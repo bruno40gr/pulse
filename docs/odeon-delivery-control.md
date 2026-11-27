@@ -428,6 +428,28 @@ needed requirement onto the single active line, with review and validation.
 - Local/unreleased; no real school records changed. Owner backup/review and real
   signed-in school acceptance remain outstanding.
 
+### Keep a copy of my changes before reloading after a failed save
+
+- Account-save failure now offers **Download my changes** outside the locked
+  editor. It downloads the current account-settings draft, including programs,
+  materials/discounts, school details, rooms, teacher setup and calendar settings.
+  Only known setup sections are included; unrelated family/lesson collections
+  are excluded. Unlike catalogue-only backup, this private recovery file may
+  include school/teacher contact details; the page and file explain this.
+- The separate recovery format identifies the account and last known saved
+  revision, labels the save unconfirmed and requires manual owner review. It is
+  not a receipt or automatic import. Download does not clear unsaved navigation
+  protection, save to the account or modify browser storage.
+- Actual downloads pass after both rejected and interrupted saves at 1440/390px.
+  Tests verify changed names, attachment retention, account/revision labels and
+  no account/storage writes. 1,307 security + 208 academy tests, TypeScript,
+  changed-file lint and diff check pass. Evidence:
+  `/private/tmp/odeon-recovery-copy-{browser,security,academy}.log`.
+- This closes keeping a manual copy, not automatic restoration/comparison with
+  newer account data. Reload still replaces the page; compare the retained file
+  with the saved account before reapplying changes. Owner actual-backup review
+  and real signed-in acceptance remain open. Local/unreleased only.
+
 At each milestone report only: completed gate, evidence, remaining gate, next
 bounded task. Do not replace blockers with another feature. Do not use “finished,”
 “live,” “backed up” or “verified” without naming which layer and evidence.

@@ -229,6 +229,26 @@ async function main() {
     await page.getByRole('button', { name: 'Save changes', exact: true }).click()
     const beforeFailedSave = writes
     const savedBeforeFailure = JSON.stringify(state)
+    const checkRecoveryDownload = async expectedName => {
+      const beforeDownload = writes
+      const pending = page.waitForEvent('download')
+      await page.getByRole('button', { name: 'Download my changes', exact: true }).click()
+      const download = await pending
+      assert.equal(download.suggestedFilename(), 'school-settings-recovery.json')
+      const copy = JSON.parse(readFileSync(await download.path(), 'utf8'))
+      assert.equal(copy.kind, 'school_setup_recovery')
+      assert.equal(copy.save_status, 'unconfirmed')
+      assert.equal(copy.school_account, tenant)
+      assert.equal(copy.last_known_saved_revision, state.revision)
+      assert.equal(copy.setup.services[0].values.name, expectedName)
+      assert.equal(JSON.parse(copy.setup.school[0].values.catalogueSettings).materials[0].fileName, 'lesson.pdf')
+      assert.deepEqual(copy.setup.teachers, state.setup.teachers)
+      assert.equal(copy.setup.people, undefined)
+      assert.equal(copy.setup.lessons, undefined)
+      assert.equal(writes, beforeDownload, 'Recovery download makes no account write')
+      assert.equal(JSON.stringify(state), savedBeforeFailure)
+      assert.equal(await page.evaluate(() => localStorage.getItem('odeon:app-sample:v2')), 'DO NOT IMPORT OR OVERWRITE')
+    }
     denied = true
     await page.getByRole('button', { name: 'Save to school account', exact: true }).click()
     await page.getByText('School settings changed. Reload before saving again.', { exact: false }).waitFor()
@@ -236,6 +256,7 @@ async function main() {
     await page.getByRole('button', { name: 'Edit Keep this school change', exact: true }).waitFor()
     assert.equal(writes, beforeFailedSave + 1)
     assert.equal(JSON.stringify(state), savedBeforeFailure, 'Rejected save does not change saved records')
+    await checkRecoveryDownload('Keep this school change')
     denied = false
     await page.reload()
     await page.getByRole('button', { name: 'Edit Updated Piano', exact: true }).click()
@@ -249,6 +270,7 @@ async function main() {
     assert.equal(await page.getByRole('button', { name: 'Save to school account', exact: true }).isDisabled(), true)
     assert.equal(await page.getByText('Saved to this school account', { exact: false }).count(), 0, 'Connection failure must not claim success')
     assert.equal(JSON.stringify(state), savedBeforeFailure)
+    await checkRecoveryDownload('Keep this connection draft')
     await page.unroute('**/api/academy/operational-onboarding?**', loseConnection)
     assert.deepEqual(errors, [])
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true)

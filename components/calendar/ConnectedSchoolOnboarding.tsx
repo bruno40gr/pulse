@@ -11,6 +11,7 @@ import { readCatalogueSettings } from '@/lib/school-catalogue-settings'
 import { readNativeInstructors, type NativeInstructor } from '@/lib/school-native-instructors'
 import { useSchoolNavigationGuard } from '@/lib/use-school-navigation-guard'
 import { emptyCalendarPolicy } from '@/lib/operational-onboarding'
+import { schoolSetupRecovery } from '@/lib/school-setup-recovery'
 
 type Setup = Record<string, SetupRecord[]>
 const emptySetup = (): Setup => ({ ...Object.fromEntries(setupAreas.map(area => [area.id, []])), school: [{ id: 'school', values: { name: '', timezone: '' } }], calendarPolicy: [{ id: 'calendar-policy', values: { policy: JSON.stringify(emptyCalendarPolicy()) } }] })
@@ -72,10 +73,22 @@ function SchoolAccount({ tenant }: { tenant: string }) {
     } catch (cause) { setError(cause instanceof Error ? cause.message : 'Save could not be confirmed.'); setBlocked(true) }
     finally { gate.current = false; setBusy(false) }
   }
+  function downloadRecovery() {
+    if (!blocked || !loaded || !draft.current) return
+    const copy = schoolSetupRecovery(tenant, loaded.revision, draft.current)
+    const url = URL.createObjectURL(new Blob([JSON.stringify(copy, null, 2)], { type: 'application/json' }))
+    const link = document.createElement('a')
+    link.href = url; link.download = 'school-settings-recovery.json'; link.click()
+    setTimeout(() => URL.revokeObjectURL(url), 1000)
+  }
   if (!loaded) return error ? <Notice variant="error">{error}</Notice> : <LoadingSkeleton label="Loading saved school onboarding" rows={6} />
   return <>
     <Notice>School account {tenant} · saved revision {loaded.revision}. Changes inside the tabs are drafts until you save to this school account. Existing browser/sample workspaces are not imported. Booking remains separately controlled.</Notice>
     {error && <Notice variant="error">{error} Reload before saving again.</Notice>}
+    {blocked && <>
+      <Notice>Before reloading, download a copy of your changes. Reloading replaces this page with the account’s saved settings. Keep the file private: it may include school and teacher contact details. Compare it with the saved account before making changes; the file does not confirm that saving succeeded.</Notice>
+      <Button variant="secondary" onClick={downloadRecovery}>Download my changes</Button>
+    </>}
     {notice && <Notice>{notice}</Notice>}
     <Button disabled={busy || blocked || editorDirty} onClick={() => void save()}>{busy ? 'Saving school settings…' : 'Save to school account'}</Button>
     <fieldset disabled={busy || blocked} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
