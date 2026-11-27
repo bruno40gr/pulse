@@ -289,6 +289,22 @@ needed requirement onto the single active line, with review and validation.
   open; do not label ODE-18 complete or enable connected source.
 - No push, deployment, SQL installation, feature enablement or booking performed.
 
+### CPU-only release isolation review — 2026-11-26 local
+
+- `8482c73` is a five-file polling-only change: dashboard layout, Conversations,
+  stored-email refresh helper, and two regression test files. It does not require
+  the onboarding/catalogue/native enrollment commits, SQL or feature flags.
+- Verified its exact patch applies cleanly to local `main` (`78004b9`) using a
+  disposable Git index (`read-tree main` + `git apply --cached --check`). The real
+  index, main branch and worktree were not changed. Shared visible-polling helper
+  is unchanged between main and the release branch. This establishes patch
+  compatibility only, not a deployed or separately built release.
+- Recommended next release decision: review/promote the CPU-only commit separately
+  rather than deploy the mixed consolidation branch. Recheck the destination ref
+  and run validation on the actual release candidate before deployment. No push,
+  main update, deployment or billing change was performed. Production CPU cause
+  and post-deployment improvement still require Vercel observations.
+
 At each milestone report only: completed gate, evidence, remaining gate, next
 bounded task. Do not replace blockers with another feature. Do not use “finished,”
 “live,” “backed up” or “verified” without naming which layer and evidence.
