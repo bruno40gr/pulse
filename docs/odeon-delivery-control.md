@@ -1,0 +1,155 @@
+# Odeon delivery control
+
+Audit date: November 26, 2026 local (some existing evidence uses November 27 UTC).
+
+**Current-state index for the pending enrollment/onboarding/calendar work.**
+Use this document before the chronological checkpoint documents. Branch cleanup
+and recovery decisions are recorded in `docs/odeon-housekeeping-20261126.md`. Those retain
+historical evidence; their older “unapplied” or “not implemented” statements are
+not current release status. This index does not override installed SQL or approve
+a deployment. Update it as each gate actually closes.
+
+## Plain-language status
+
+- The overall workflow is **not finished or released**.
+- Existing owner catalogue must be preserved before changing its source.
+- Most pending code is one connected integration, not unrelated feature work.
+- No new feature work until the current integration is reconciled and dispositioned.
+- A test pass, an installed migration and a deployed workflow are different things.
+- The initial audit made no live queries or state changes. Subsequent documentation
+  commits and local branch housekeeping are recorded separately in the housekeeping
+  record. No live settings/deployment changes are included.
+
+## Authority and evidence
+
+| Question | Current evidence / limitation |
+| --- | --- |
+| Working code | `/Users/brunowong/pulse-main`; initial audit on main at `78004b9`, then the consolidation release line; initial 35 tracked changed/deleted paths and 87 untracked files are historical counts |
+| Git remote alignment | Local cached `main...origin/main` comparison was 0/0; no fetch, so this is not a fresh remote verification |
+| Database | Prior approved installation and readback are recorded in `docs/native-enrollment-promotion-20261126.md`; not independently re-queried during this audit |
+| Hosted application | No authenticated hosted acceptance or fresh deployment inspection in this audit; do not infer hosted behavior from local code |
+| Local safety flags | `.env.local` explicitly has native server enrollment, native browser enrollment and calendar corrections false; no credentials displayed; this does not establish hosted flags |
+| Browser catalogue | Owner's authenticated browser storage is not available to these tools; workbook is historical evidence, not a replacement for newer browser edits |
+| Latest retained suite | `/private/tmp/odeon-catalogue-backup-final-suite.exit` is 0; log records 1,292 passed, 0 failed/skipped |
+| Latest retained browser evidence | `/private/tmp/odeon-catalogue-backup-browser.log` records 1440px/390px synthetic connected-host passes; not legacy-browser persistence or hosted end-to-end acceptance |
+
+## Workflow inventory and disposition
+
+“Retain” below is a scope recommendation, not a claim that physical Git isolation
+has already occurred. Exact pre-housekeeping paths, patches and hashes are in the
+verified private archive recorded in `docs/odeon-housekeeping-20261126.md`; use
+`git status` for current paths, not a checked-in snapshot that immediately goes stale.
+
+| Workflow | Local implementation | DB status from approved installation record | Release gap | Disposition |
+| --- | --- | --- | --- | --- |
+| Catalogue preservation | Download action and snapshot builder; one unit contract and connected-host download checks | No DB needed | Persisted legacy source fidelity, custom labels, enabled levels, material provenance, unsaved edits, complete payload assertions | **Active first task; not release-ready** |
+| Existing School onboarding connection | Same Services page/editor behind separate flags; owner save and revision checks | Workspace + owner policy support installed | Material/discount persistence, native teacher mapping, unsaved navigation, source handoff and hosted acceptance | **Finish next; do not enable over browser catalogue** |
+| Shared enrollment editor/native save | Promoted shared editor, strict API, reviewed atomic save and receipt path | Native enrollment + lesson traits installed | Real saved school settings, complete entry-point review, authenticated end-to-end acceptance | **Retain as core; booking stays off** |
+| Calendar corrections/resource policy | Owner correction, cancel/reverse and resource enforcement | Calendar/gateway/settings/policy installed | Real identity/capacity/availability/commitment review and authenticated acceptance | **Retain dependency; no extra scope** |
+| Contact subscription panels | Shared verified schedule cards and correction modal | Uses installed calendar reader | Real populated tenant acceptance, role/refresh integration | **Retain integration dependency; no new panel features** |
+| Existing-subscription schedule creation | Separate reviewed provisioning flow | Provisioning installed | Real source/resource review and authenticated acceptance | **Freeze optional enablement until core settings work closes** |
+| Calendar-aware BandOS removal | Review/cancellation/removal orchestration and tests | Band-removal migration NOT installed by prior approval | Migration approval, deployment and end-to-end verification | **Freeze; resolve release safety coupling before calendar corrections enablement** |
+| Family invitations/terms | Copyable invitation links, acceptance UI/API, SQL source | Invitation/terms migration NOT installed by prior approval | Separate migration/release review, acceptance security and end-to-end verification; no email delivery | **Freeze implementation; explicit decision before enrollment is called complete** |
+| Shared availability/slot interactions | Shared selection, TeacherSchedule reuse and sample calendar integration | No separate migration; operational policy applies | Native Staff/Admin protected-break reconciliation; source-vs-live boundaries | **Retain proven dependencies; freeze further expansion** |
+| Sample room-capacity adapter | Named sample-room capacity retrofit | Browser/sample only | Not evidence of real room binding, total-occupancy semantics or saved live review | **Compatibility only; not production configuration** |
+| Semi-private/group scheduling | Catalogue choices retained; no shared roster writer | No approved shared-roster implementation | Roster/capacity/ownership design and verification | **Explicitly unsupported; never approximate as private** |
+| Payments, Teacher Day, agents, new booking types | Outside this completion pass | Not established by this audit | Separate later scope | **Deferred; do not start** |
+
+### Database source-to-live ledger (previously verified; not reverified here)
+
+Source filenames are not the same as live history versions. Do not reapply source
+files simply because Git shows them untracked.
+
+| Source ID / purpose | Recorded live history version |
+| --- | --- |
+| `202611140001` workspace | `20261126234031` |
+| `202611240002` corrections | `20261126234205` |
+| `202611240003` preview | `20261126234256` |
+| `202611240004` gateway | `20261126234332` |
+| `202611260002` settings gate | `20261126234356` |
+| `202611260003` owner policy | `20261126234608` |
+| `202611260005` native enrollment | `20261126235027` |
+| `202611260004` provisioning | `20261126235146` |
+| Read-function alignment | `20261126235300` |
+| `202611260007` lesson traits | `20261127000643` |
+| `202611260001` Band removal | Not installed under that approval |
+| `202611260006` invitations/terms | Not installed under that approval |
+
+Prior readback recorded empty new setup/enrollment/calendar tables, unchanged
+existing counts, and no catalogue import, family creation or booking. Those are
+historical verified observations, not a fresh live-state guarantee.
+
+## What closes next, in order
+
+### 1. Finish the catalogue-preservation capability
+
+- Trace the actual legacy browser workspace save/load path and distinguish saved
+  records, session-only curriculum state and generated sample defaults.
+- Define exactly what the export preserves and what was never persisted. Do not
+  label sample materials as recovered owner records or invent missing data.
+- Verify labels, enabled levels, 30/60 lengths, private/semi choices, plan links,
+  curriculum and materials against saved source configuration.
+- Test legacy and connected hosts at desktop/mobile, download contents, detached
+  cloning, privacy boundary, unsaved-edit disablement, and no storage/network writes.
+- Correct the current overbroad preservation claims before a release.
+- Then prepare a reviewed release diff; no deployment of the mixed checkout.
+
+**Done means:** demonstrated faithful export of its documented source, clear limits,
+passing checks and a reviewed deployment scope. User's actual catalogue is not
+“backed up” until they download and inspect it in their own browser.
+
+### 2. Finish the existing onboarding save boundary
+
+- Reconcile material/level/discount persistence, teacher identity mapping and
+  unsaved navigation in the existing interface, not a parallel abbreviated editor.
+- Keep timezone per school; Headliner confirmation is America/Los_Angeles, never
+  a global software default. Preserve academy-configurable durations/formats/levels.
+- Design/review any catalogue transfer explicitly; no automatic browser import.
+
+**Done means:** one understandable save path that survives reload, preserves the
+reviewed catalogue, rejects stale/unauthorized saves, and passes real tenant
+acceptance. Keep connected route off until source preservation is complete.
+
+### 3. Close release scope and repository hygiene
+
+- Review retained/deferred dependency boundaries; especially Band removal's shared
+  correction flag and invitation UI/API gating. Flags alone are not physical isolation.
+- Back up affected worktrees and pass the repository-required recovery drill before
+  any destructive cleanup or worktree/branch removal.
+- Reconcile into one active release line under `docs/branch-and-worktree-rules.md`;
+  no micro branches or silent inclusion of frozen workflows. Record exact included
+  paths, deferred recovery location and tests before committing/releasing.
+- Do not reset/stash away work or delete historical migration source to make Git clean.
+
+**Done means:** no ambiguous mixed release state; every change is committed in the
+reviewed line or deliberately isolated with a verified recovery path. This audit
+has NOT accomplished physical isolation yet.
+
+### 4. Prove enrollment/calendar against reviewed real settings
+
+Use authenticated desktop/mobile browser-to-API-to-database acceptance. Establish
+real resource identities, availability, capacity and commitment horizon. Explicitly
+resolve family registration scope and private-only release limits before declaring
+enrollment complete. Catalogue support for semi-private does not mean booking support.
+Deployment, flag enablement and any real booking remain separate reviewed actions.
+
+## Worktree control
+
+Observed during audit (no modifications to these worktrees):
+
+- `/Users/brunowong/pulse-main`: `main`, integration changes inventoried here.
+- `/Users/brunowong/pulse`: `release/integrated-staff-subscriptions-20261123`;
+  earlier records say mixed work retained; contents not audited in this pass.
+- `/Users/brunowong/pulse-odeon-integration`: `explore/events-and-booking`;
+  contents not audited in this pass.
+- `/private/tmp/odeon-reuse-1794503728`: detached, reported prunable by Git;
+  not removed or presumed disposable without recovery checks.
+
+This is more than the intended one active release line. It requires deliberate
+reconciliation, not another experimental checkout. Protected refs remain protected.
+
+## Reporting discipline
+
+At each milestone report only: completed gate, evidence, remaining gate, next
+bounded task. Do not replace blockers with another feature. Do not use “finished,”
+“live,” “backed up” or “verified” without naming which layer and evidence.
