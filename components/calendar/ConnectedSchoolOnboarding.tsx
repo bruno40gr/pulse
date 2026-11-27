@@ -15,10 +15,15 @@ import { emptyCalendarPolicy } from '@/lib/operational-onboarding'
 type Setup = Record<string, SetupRecord[]>
 const emptySetup = (): Setup => ({ ...Object.fromEntries(setupAreas.map(area => [area.id, []])), school: [{ id: 'school', values: { name: '', timezone: '' } }], calendarPolicy: [{ id: 'calendar-policy', values: { policy: JSON.stringify(emptyCalendarPolicy()) } }] })
 async function request(tenant: string, body?: { revision: number; setup: Setup }) {
-  const response = await fetch(`/api/academy/operational-onboarding?tenant=${encodeURIComponent(tenant)}`, { cache: 'no-store', ...(body ? { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : {}) })
+  let response: Response
+  try {
+    response = await fetch(`/api/academy/operational-onboarding?tenant=${encodeURIComponent(tenant)}`, { cache: 'no-store', ...(body ? { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : {}) })
+  } catch {
+    throw new Error(body ? 'We could not confirm whether your changes were saved. Your changes are still on this page.' : 'We could not connect to load your school settings.')
+  }
   if (!response.headers.get('content-type')?.includes('application/json')) throw new Error('Sign in again, then reload school onboarding.')
   const result = await response.json()
-  if (!response.ok) throw new Error(result.error || 'School settings could not be loaded.')
+  if (!response.ok) throw new Error(result.error || (body ? 'School settings could not be saved.' : 'School settings could not be loaded.'))
   return result
 }
 

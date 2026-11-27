@@ -410,6 +410,24 @@ needed requirement onto the single active line, with review and validation.
 - Local test data only. Owner backup/review and real signed-in account acceptance
   remain outstanding. No deployment, data transfer or real-record changes.
 
+### Keep my changes visible when an account save fails
+
+- Connection failures now explain that saving could not be confirmed and changes
+  remain on the page. A save error without a server explanation describes saving,
+  not loading.
+- Desktop/mobile checks now reject a save containing actual changed program data,
+  then separately interrupt the connection. Both retain the changed program on
+  screen, block further saves and never report success. Test-server saved records
+  remain unchanged in these simulated failures.
+- This is not complete recovery: changes are held on the open page only. Reload
+  replaces them with saved account data. A lost response in real use may follow a
+  successful server save; do not infer that no save occurred from a network error.
+- Connected 1440/390px rehearsal, 1,306 security and 208 academy tests, TypeScript,
+  changed-file lint and diff check pass. Evidence:
+  `/private/tmp/odeon-account-save-failure-{browser,security,academy}.log`.
+- Local/unreleased; no real school records changed. Owner backup/review and real
+  signed-in school acceptance remain outstanding.
+
 At each milestone report only: completed gate, evidence, remaining gate, next
 bounded task. Do not replace blockers with another feature. Do not use “finished,”
 “live,” “backed up” or “verified” without naming which layer and evidence.
