@@ -11,6 +11,11 @@ a deployment. Update it as each gate actually closes.
 
 ## Plain-language status
 
+Repository housekeeping is now consolidated: the integration is committed on one
+active release line, primary main is clean, and the two old lines are retired to
+verified archives/tags. See the completed-consolidation section of the housekeeping
+record. Product release gates below remain open; tidy Git is not a finished product.
+
 - The overall workflow is **not finished or released**.
 - Existing owner catalogue must be preserved before changing its source.
 - Most pending code is one connected integration, not unrelated feature work.
@@ -133,20 +138,18 @@ resolve family registration scope and private-only release limits before declari
 enrollment complete. Catalogue support for semi-private does not mean booking support.
 Deployment, flag enablement and any real booking remain separate reviewed actions.
 
-## Worktree control
+## Worktree control — current
 
-Observed during audit (no modifications to these worktrees):
+- `/Users/brunowong/pulse-main`: `release/odeon-consolidation-20261126`, only
+  active development line; integration checkpoint committed, unreleased.
+- `/Users/brunowong/pulse`: clean `main`, released baseline; shared dependency
+  directory and Git metadata retained.
+- Old exploration worktree and missing detached registration retired after the
+  fresh full recovery drill. Unique work preserved in private archives and tags.
+- Protected Odeon refs and existing stashes retained; no remote branches deleted.
 
-- `/Users/brunowong/pulse-main`: `main`, integration changes inventoried here.
-- `/Users/brunowong/pulse`: `release/integrated-staff-subscriptions-20261123`;
-  earlier records say mixed work retained; contents not audited in this pass.
-- `/Users/brunowong/pulse-odeon-integration`: `explore/events-and-booking`;
-  contents not audited in this pass.
-- `/private/tmp/odeon-reuse-1794503728`: detached, reported prunable by Git;
-  not removed or presumed disposable without recovery checks.
-
-This is more than the intended one active release line. It requires deliberate
-reconciliation, not another experimental checkout. Protected refs remain protected.
+Do not reopen archived lines as parallel development. Recover only an explicitly
+needed requirement onto the single active line, with review and validation.
 
 ## Reporting discipline
 
