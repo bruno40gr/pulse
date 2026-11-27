@@ -13,6 +13,20 @@ This version has breaking changes — APIs, conventions, and file structure may 
 - `integration/odeon-release-20261030` and its backup branch hold the Odeon vision
   work and are never deleted, renamed or rewritten.
 
+## Linear and roadmap language
+
+- Write every issue, project, milestone and roadmap around a job to be done:
+  "When [situation], I want to [make progress], so I can [benefit]."
+- Use short, plain-language outcome titles that an owner, staff member, teacher
+  or family can understand without developer vocabulary. Do not merely prepend
+  a user story to a jargon-heavy implementation task.
+- Put recognizable success checks and remaining limits before technical evidence.
+  Updates explain what changed for the person, what was checked, what still
+  prevents use and the next relevant step. File paths, commits, test counts and
+  database details belong under supporting evidence, not in place of the job.
+- Preserve scope, status, dependencies, permissions and release approvals when
+  rewriting. Historical comments remain an audit trail; new updates use this rule.
+
 ## UI conventions
 
 - Data-driven screens, drawers, tabs and composers are skeleton-first. Use the
