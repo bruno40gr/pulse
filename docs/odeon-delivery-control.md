@@ -467,6 +467,19 @@ needed requirement onto the single active line, with review and validation.
   Owner catalogue preservation/review and real-account acceptance remain required.
 - Freeze extra recovery/edge-case features unless they block that main flow.
 
+### Show the review with the existing app styles
+
+- Fixed the local review runner omitting global app styles, font faces and shared
+  interaction variables. Reuses `.next/static/css/app/layout.css`, its local font
+  files and `interactionVariables`; no new design system or product styling edits.
+  The runner requires that existing generated layout CSS to be present.
+- Desktop/mobile edit/save/reload passes at 1440/390px with DM Sans loaded,
+  shared primary color resolved and no horizontal overflow. Lint/diff checks pass.
+  Screenshots: `/private/tmp/odeon-styled-school-review-{1440,390}.png`.
+- Same loopback review URL and fictional memory-only data. It is a standalone
+  review, not the full application shell or real-account acceptance. Restarting
+  the runner resets its fictional records. No production changes.
+
 At each milestone report only: completed gate, evidence, remaining gate, next
 bounded task. Do not replace blockers with another feature. Do not use “finished,”
 “live,” “backed up” or “verified” without naming which layer and evidence.
