@@ -10,6 +10,12 @@ function scenario() { return { env: { ENABLE_OPERATIONAL_CALENDAR_CORRECTIONS: '
   tenants: [{ id: HEAD }], tenant_memberships: [{ id: 'member', tenant_id: HEAD, auth_user_id: 'auth', role_id: 'role', status: 'active' }], roles: [{ id: 'role', tenant_id: HEAD, key: 'owner' }],
 }, rpcResult: ({ payload }) => ({ data: payload.p_action === 'read' ? { revision: 0, setup: null, instructors: [], series: [], bindings: [] } : { revision: payload.p_revision + 1 }, error: null }) } }
 const put = (body, headers = {}) => new Request(url, { method: 'PUT', headers, body: JSON.stringify(body) })
+test('invalid explicit catalogue settings never reach the persistence gateway', async () => {
+  const h = createHarness(); h.setScenario(scenario())
+  const response = await h.load(file).PUT(put({ revision: 0, setup: { school: [{ id: 'school', values: { catalogueSettings: '{"version":999}' } }] } }))
+  assert.equal(response.status, 422)
+  assert.equal(h.getQueries().some(q => q.operation === 'rpc'), false)
+})
 test('live onboarding uses an owner-bound gateway, not a sample store', async () => {
   const h = createHarness(); h.setScenario(scenario())
   const route = h.load(file)

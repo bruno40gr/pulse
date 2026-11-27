@@ -153,6 +153,28 @@ needed requirement onto the single active line, with review and validation.
 
 ## Reporting discipline
 
+### ODE-18 first persistence checkpoint — 2026-11-26 local
+
+- Versioned `school[0].values.catalogueSettings` reuses the existing setup envelope
+  for enabled levels, genuine explicitly saved material records, discounts and
+  combination policy. Custom names persist on the school values. Reads do not
+  seed/migrate settings. Invalid explicit settings fail closed in the connected
+  loader and HTTP save boundary. No SQL migration or hosted write performed.
+- Existing curriculum and discount tab saves now update the host draft. Connected
+  account persistence remains explicit and revision checked. Ordinary service
+  edits do not automatically persist generated material-library defaults.
+- Browser exit/reload warns for unsaved editor/account changes. Full SPA/back/forward
+  interception remains unfinished; this is not complete navigation protection.
+- 1,295 security tests pass; TypeScript and changed-file lint clean. Connected
+  1440/390px rehearsals verify custom names, enabled level 4 and material creation,
+  no tab autosave, explicit save/reload, curriculum preservation and conflict lockout.
+  Legacy 1440/390px download rehearsals still pass. Discount serialization covered
+  offline; full discount UI interaction and native database round-trip remain open.
+- Remaining ODE-18 gates: explicit native instructor selection/mapping, complete
+  navigation handling, malformed-settings UX on legacy host, expanded discount UI
+  and attachment size/privacy validation, isolated PostgreSQL/current-setting
+  round-trip, authenticated real-tenant acceptance. Do not enable connected source.
+
 ### ODE-5 source-fidelity checkpoint — 2026-11-26 local
 
 - Backup v2 distinguishes the displayed page/session snapshot from `saved_catalogue`.

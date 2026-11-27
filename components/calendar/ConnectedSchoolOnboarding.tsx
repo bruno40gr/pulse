@@ -7,6 +7,7 @@ import { getActiveTenantId } from '@/lib/tenant'
 import { LoadingSkeleton } from '@/components/ui/LoadingSkeleton'
 import { Notice } from '@/components/ui/Notice'
 import { Button } from '@/components/ui/Button'
+import { readCatalogueSettings } from '@/lib/school-catalogue-settings'
 import { emptyCalendarPolicy } from '@/lib/operational-onboarding'
 
 type Setup = Record<string, SetupRecord[]>
@@ -29,9 +30,20 @@ export default function ConnectedSchoolOnboarding() {
 
 function SchoolAccount({ tenant }: { tenant: string }) {
   const [loaded, setLoaded] = useState<{ revision: number; setup: Setup } | null>(null)
-  const [error, setError] = useState(''), [notice, setNotice] = useState(''), [busy, setBusy] = useState(false), [blocked, setBlocked] = useState(false), [editorDirty, setEditorDirty] = useState(false)
+  const [error, setError] = useState(''), [notice, setNotice] = useState(''), [busy, setBusy] = useState(false), [blocked, setBlocked] = useState(false), [editorDirty, setEditorDirty] = useState(false), [accountDirty, setAccountDirty] = useState(false)
   const draft = useRef<Setup | null>(null), gate = useRef(false)
-  const changed = useCallback((setup: Setup) => { draft.current = setup; setNotice('') }, [])
+  const changed = useCallback((setup: Setup) => {
+    draft.current = setup
+    const dirty = Boolean(loaded && JSON.stringify(setup) !== JSON.stringify(loaded.setup))
+    if (dirty) setNotice('')
+    setAccountDirty(dirty)
+  }, [loaded])
+  useEffect(() => {
+    if (!editorDirty && !accountDirty && !busy) return
+    const warn = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = '' }
+    window.addEventListener('beforeunload', warn)
+    return () => window.removeEventListener('beforeunload', warn)
+  }, [editorDirty, accountDirty, busy])
   useEffect(() => {
     let active = true
     void request(tenant).then(result => {
@@ -39,6 +51,7 @@ function SchoolAccount({ tenant }: { tenant: string }) {
       if (!active) return
       const setup = { ...emptySetup(), ...result.setup }
       if (!['school', 'services', 'locations', 'teachers', 'policies', 'plans'].every(key => Array.isArray(setup[key]))) throw new Error('Saved school settings require review.')
+      readCatalogueSettings(setup)
       draft.current = setup; setLoaded({ revision: result.revision, setup })
     }).catch(cause => { if (active) setError(cause instanceof Error ? cause.message : 'School settings could not be loaded.') })
     return () => { active = false }
@@ -51,6 +64,7 @@ function SchoolAccount({ tenant }: { tenant: string }) {
       const result = await request(tenant, { revision: loaded.revision, setup })
       if (result.revision !== loaded.revision + 1) throw new Error('Save was not confirmed. Reload before retrying.')
       setLoaded(current => current && { ...current, revision: result.revision, setup })
+      setAccountDirty(false)
       setNotice(`Saved to this school account (revision ${result.revision}). No enrollment or booking was created.`)
     } catch (cause) { setError(cause instanceof Error ? cause.message : 'Save could not be confirmed.'); setBlocked(true) }
     finally { gate.current = false; setBusy(false) }

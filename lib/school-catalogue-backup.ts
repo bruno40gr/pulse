@@ -1,4 +1,5 @@
 import type { SetupMaterial, SetupRecord } from '@/beta-source/app/content-studio-prototype/school-setup/setup-content'
+import { readCatalogueSettings } from '@/lib/school-catalogue-settings'
 
 export type CatalogueSource = { kind: 'browser-local' | 'browser-session' | 'school-account'; setup: Record<string, SetupRecord[]> }
 
@@ -16,6 +17,7 @@ export function readBrowserCatalogueSource(local: Pick<Storage, 'getItem'>, sess
 /** Catalogue only: never include contacts, learners, staff profiles or lessons. */
 export function schoolCatalogueBackup(setup: Record<string, SetupRecord[]>, levelNames: Record<string, string>, enabledLevels: string[], materials: SetupMaterial[], exportedAt = new Date().toISOString(), source?: CatalogueSource) {
   const saved = source?.setup
+  const settings = saved ? readCatalogueSettings(saved) : null
   const backup = {
     version: 2,
     kind: 'school_catalogue_backup',
@@ -26,6 +28,7 @@ export function schoolCatalogueBackup(setup: Record<string, SetupRecord[]>, leve
       material_library: 'session-only-may-include-generated-sample-defaults',
       enabled_levels: 'session-only-not-proof-of-persistence',
       saved_source: source?.kind || 'not-provided',
+      saved_settings: settings ? 'explicitly-persisted-catalogue-settings-v1' : 'legacy-settings-not-persisted',
     },
     limitations: [
       'The displayed catalogue may contain sample upgrades or draft changes. Review saved_catalogue separately.',
@@ -37,6 +40,7 @@ export function schoolCatalogueBackup(setup: Record<string, SetupRecord[]>, leve
       level_names: Object.fromEntries(Object.entries(saved.school?.[0]?.values || {}).filter(([key]) => /^level\d+$/.test(key))),
       services: saved.services || [],
       plans: saved.plans || [],
+      settings,
       scheduling: (saved.policies || []).map(record => ({ id: record.id, values: Object.fromEntries(Object.entries(record.values).filter(([key]) => ['maxTeachingGap', 'teachingBeforeBreak', 'restBreakMinutes', 'publicFrom', 'publicTo', 'publicBooking'].includes(key))) })),
     } : null,
     school: { name: setup.school?.[0]?.values.name || '', timezone: setup.school?.[0]?.values.timezone || '' },
