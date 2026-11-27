@@ -381,6 +381,22 @@ needed requirement onto the single active line, with review and validation.
 - Still local/unreleased. Owner setup preservation and real signed-in school
   acceptance remain required. No deployment or real school-record changes.
 
+### Download my saved school setup — follow-up
+
+- Materials copy now describes its purpose generically: keep books/materials
+  together and choose them for teaching levels. Future family and billing behavior
+  is not decided by this wording. This supersedes the previous negative UI copy;
+  release and payment acceptance requirements remain unchanged.
+- Expanded actual-download browser checks for older settings and explicitly saved
+  levels, materials (including an attachment), discounts and discount rules.
+  Downloads preserve these choices, exclude family/lesson records and leave
+  browser storage unchanged, with no network writes.
+- All four desktop/mobile cases pass (1440/390px, old/new saved settings), along
+  with four focused backup/settings tests, TypeScript, changed-file lint and diff
+  check. Evidence: `/private/tmp/odeon-saved-setup-download-browser.log`.
+- Test data only; not the owner's actual backup or real-account acceptance.
+  Work remains local/unreleased; no source transfer or real record changes.
+
 At each milestone report only: completed gate, evidence, remaining gate, next
 bounded task. Do not replace blockers with another feature. Do not use “finished,”
 “live,” “backed up” or “verified” without naming which layer and evidence.

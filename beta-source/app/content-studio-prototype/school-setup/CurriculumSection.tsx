@@ -116,7 +116,7 @@ export default function CurriculumSection({ levelNames, enabledLevels, materials
     </DenseSectionPanel>
     <div>
     <DenseSectionPanel title="Books & materials" headingLevel="h2" actions={<Button type="button" size="sm" variant="secondary" disabled={levelsDirty || Boolean(material)} onClick={() => editMaterial()}><Plus size={14} aria-hidden="true" />Add material</Button>}>
-      <p className={styles.sectionDescription}>Add the books and PDFs your school uses here, then select them for each level when editing a service. Saving materials here does not send them to families or add charges to an invoice.</p>
+      <p className={styles.sectionDescription}>Keep the books and materials your school uses in one place, and choose which ones go with each teaching level.</p>
       {material && !material.id && materialForm}
         {materials.length ? <ul className={styles.libraryList} aria-label="School material library">{materials.map(item => <li key={item.id} className={styles.libraryRow}>
           <div className={styles.materialLine}>

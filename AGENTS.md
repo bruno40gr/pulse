@@ -26,6 +26,9 @@ This version has breaking changes — APIs, conventions, and file structure may 
   database details belong under supporting evidence, not in place of the job.
 - Preserve scope, status, dependencies, permissions and release approvals when
   rewriting. Historical comments remain an audit trail; new updates use this rule.
+- Keep descriptive UI copy plain and purpose-led. If future behavior is undecided,
+  describe the job generically instead of promising it or declaring it will not
+  exist. Keep current release limitations in acceptance/status notes where needed.
 
 ## UI conventions
 

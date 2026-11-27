@@ -20,10 +20,12 @@ async function main() {
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve))
   const origin = `http://127.0.0.1:${server.address().port}`
   browser = await chromium.launch({ headless: true, ...(process.env.PULSE_BROWSER_EXECUTABLE ? { executablePath: process.env.PULSE_BROWSER_EXECUTABLE } : {}) })
-  for (const width of [1440, 390]) {
+  for (const width of [1440, 390]) for (const savedSettings of [false, true]) {
     const page = await browser.newPage({ viewport: { width, height: 1050 } }), errors = []
     page.setDefaultTimeout(12000); page.on('pageerror', error => errors.push(error.message))
     const setup = { school: [{ id:'school',values:{name:'Saved academy',timezone:'America/Los_Angeles',level1:'Custom foundation',level4:'Custom mastery'} }], services:[{id:'piano',values:{name:'Saved Piano',durations:'30, 60',formats:'["private","semi"]',levelIds:'["level1","level4"]',planIds:'["monthly"]'},curriculum:{level4:['saved-book-id']}}],plans:[{id:'monthly',values:{name:'Saved monthly'}}],teachers:[],locations:[],policies:[] }
+    const settings = { version: 1, enabledLevels: ['level1', 'level4'], materials: [{ id: 'saved-book-id', name: 'Owner workbook', cost: '12.50', fileName: 'workbook.pdf', fileUrl: 'data:application/pdf;base64,JVBERi0xLjQK' }], discounts: [{ id: 'sibling', name: 'Sibling discount', amount: '10', unit: '%', match: 'all', conditions: [{ id: 'family-size', field: 'familyStudents', comparison: 'gte', value: '2' }] }], discountPolicy: { combination: 'combine', order: 'fixed-first' } }
+    if (savedSettings) setup.school[0].values.catalogueSettings = JSON.stringify(settings)
     const raw = JSON.stringify({setup,snapshot:{people:['private-person'],lessons:['private-lesson']}})
     const writes=[]
     await page.route('**/*',route=>{if(route.request().method()!=='GET')writes.push(route.request().url());return route.continue()})
@@ -37,6 +39,7 @@ async function main() {
     assert.deepEqual(backup.saved_catalogue.plans,setup.plans)
     assert.equal(backup.saved_catalogue.level_names.level4,'Custom mastery')
     assert.equal(backup.provenance.saved_source,'browser-local')
+    assert.deepEqual(backup.saved_catalogue.settings, savedSettings ? settings : null, 'Download preserves saved levels, material attachments and discount choices without inventing missing settings')
     assert.match(backup.provenance.material_library,/sample-defaults/)
     assert.equal(JSON.stringify(backup).includes('private-person'),false)
     assert.equal(JSON.stringify(backup).includes('private-lesson'),false)
@@ -46,7 +49,7 @@ async function main() {
     await page.getByLabel('Service name',{exact:true}).fill('Unsaved name')
     assert.equal(await page.getByRole('button',{name:'Download catalogue backup',exact:true}).isDisabled(),true)
     assert.deepEqual(writes,[]);assert.deepEqual(errors,[])
-    await page.close(); console.log(`PASS ${width}px: legacy saved-source download, custom labels/plans/curriculum, sample provenance, privacy, no storage/network writes, dirty disablement`)
+    await page.close(); console.log(`PASS ${width}px (${savedSettings ? 'saved materials/levels/discounts' : 'legacy settings'}): saved-source download, custom labels/plans/curriculum, sample provenance, privacy, no storage/network writes, dirty disablement`)
   }
 }
 main().catch(error => { console.error(error); process.exitCode = 1 }).finally(async () => { await browser?.close(); if (server) { server.closeAllConnections(); await new Promise(resolve => server.close(resolve)) } rmSync(dir, { recursive: true, force: true }) })
