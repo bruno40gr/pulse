@@ -19,6 +19,15 @@ test('corrupt and unavailable storage is explicit and not overwritten', () => {
  assert.throws(()=>loadLocalAcademyWorkspace(local,storage())); assert.equal(local.getItem(key),'invalid')
  assert.throws(()=>saveLocalAcademyWorkspace({setItem(){throw new Error('quota')}},state()),/quota/)
 })
+test('malformed catalogue settings are not migrated, removed or overwritten', () => {
+ const local=storage(),session=storage(),broken=state()
+ broken.setup.school=[{id:'school',values:{catalogueSettings:'{"version":999}'}}]
+ const raw=JSON.stringify(broken);session.setItem(key,raw)
+ assert.throws(()=>loadLocalAcademyWorkspace(local,session),/require review/)
+ assert.equal(local.getItem(key),null);assert.equal(session.getItem(key),raw)
+ assert.throws(()=>saveLocalAcademyWorkspace(local,broken),/require review/)
+ assert.equal(local.getItem(key),null)
+})
 function scenario(permissions=['staff.read','staff.manage']) { return { authUser:{id:'auth'}, fixtures: { tenant_memberships:[{id:'member',tenant_id:HEAD,person_id:'person',auth_user_id:'auth',role_id:'role',status:'active'}],roles:[{id:'role',tenant_id:HEAD,key:'admin'}],role_permissions:permissions.map((_,i)=>({role_id:'role',permission_id:String(i)})), permissions:permissions.map((key,i)=>({id:String(i),key})),tenants:[{id:HEAD}] } } }
 const request=(body,tenant=HEAD)=>new Request(`http://synthetic.invalid/api/academy/workspace?tenant=${tenant}`,body===undefined?undefined:{method:'PUT',headers:{'content-type':'application/json'},body:JSON.stringify(body)})
 test('workspace denies anonymous and demo writes without database mutations',async()=>{

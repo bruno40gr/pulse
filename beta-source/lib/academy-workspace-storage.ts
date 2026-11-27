@@ -1,4 +1,5 @@
 import type { SetupRecord } from '../app/content-studio-prototype/school-setup/setup-content'
+import { readCatalogueSettings } from '@/lib/school-catalogue-settings'
 import type { FamilyPreviewData } from './academy-family-preview'
 import type { MakeupPreviewState } from './academy-makeup-preview'
 
@@ -30,6 +31,7 @@ export function loadLocalAcademyWorkspace(local: Storage, session: Storage): Aca
   if (!saved) return null
   const parsed: unknown = JSON.parse(saved)
   if (!validAcademyWorkspace(parsed)) throw new Error('The saved school workspace is invalid. It has not been overwritten.')
+  readCatalogueSettings(parsed.setup)
   if (!durable) {
     local.setItem(academyWorkspaceKey, saved)
     session.removeItem(academyWorkspaceKey)
@@ -39,5 +41,6 @@ export function loadLocalAcademyWorkspace(local: Storage, session: Storage): Aca
 
 export function saveLocalAcademyWorkspace(local: Storage, state: AcademyWorkspaceState) {
   if (!validAcademyWorkspace(state)) throw new Error('The school workspace cannot be saved.')
+  readCatalogueSettings(state.setup)
   local.setItem(academyWorkspaceKey, JSON.stringify(state))
 }

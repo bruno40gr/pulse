@@ -20,6 +20,7 @@ import StudentWorkspaceV3 from '@/beta-source/app/content-studio-prototype/stude
 import EmailTemplateSettings from '@/components/settings/EmailTemplateSettings'
 import { getActiveTenantId } from '@/lib/tenant'
 import SchoolSetup from '@/beta-source/app/content-studio-prototype/school-setup/SchoolSetup'
+import { readCatalogueSettings } from '@/lib/school-catalogue-settings'
 import type { SetupRecord } from '@/beta-source/app/content-studio-prototype/school-setup/setup-content'
 import { createDemoWorkspace } from '@/beta-source/lib/odeon-demo-workspace'
 import { upgradeAcademyModel } from '@/beta-source/lib/academy-model-upgrade'
@@ -83,6 +84,7 @@ export default function DemoWorkspace({ onboarding = false, bandReview }: { onbo
         if (tenant) {
           const response = await fetch(`/api/academy/workspace?tenant=${encodeURIComponent(tenant)}`, { cache: 'no-store' })
           const result = await readAcademyWorkspaceResponse(response)
+          if (result.state) readCatalogueSettings(result.state.setup)
           if (!response.ok) throw new Error(result.error || 'School workspace could not be loaded.')
           if (!validAcademyWorkspace(result.state) || result.state.snapshot.data.demoSchool) throw new Error('No live school workspace has been provisioned. Sample records will not be imported.')
           if (cancelled) return
@@ -93,6 +95,7 @@ export default function DemoWorkspace({ onboarding = false, bandReview }: { onbo
         } else {
           const parsed = loadLocalAcademyWorkspace(localStorage, sessionStorage)
           if (parsed) {
+            readCatalogueSettings(parsed.setup)
             if (!parsed.snapshot.data.demoSchool) throw new Error('Live records cannot be loaded into the sample school.')
             const upgraded = upgradeDemoDensity({ ...parsed.snapshot, data: upgradeAcademyModel(parsed.snapshot.data) }, parsed.setup, createDemoWorkspace(), createDemoSetup())
             if (cancelled) return
@@ -240,7 +243,8 @@ export default function DemoWorkspace({ onboarding = false, bandReview }: { onbo
     },
   }
   if (tenant && storageError) return <Notice variant="error"><p>{storageError}</p><p>No changes have been written to the school account. Your saved browser workspace has not been cleared.</p><a href="/dashboard/staff">Return to school staff</a></Notice>
-  if (onboarding || screen === 'setup') return <>{storageError && <Notice variant="error">{storageError}</Notice>}<SchoolSetup catalogueSource={() => { if (!tenant) return readBrowserCatalogueSource(localStorage, sessionStorage); if (!savedState.current) throw new Error('Saved school catalogue is not available.'); return { kind: 'school-account', setup: (JSON.parse(savedState.current) as AcademyWorkspaceState).setup } }} emailTemplates={onboarding ? <EmailTemplateSettings tenantId={tenant || getActiveTenantId()} /> : undefined} bookingContext={bookingContext} demo configuredData={setup} onConfiguredChange={onSetup} /></>
+  if ((onboarding || screen === 'setup') && storageError) return <Notice variant="error">{storageError} Saved browser data has not been replaced. Keep this page open and review the saved workspace before retrying.</Notice>
+  if (onboarding || screen === 'setup') return <SchoolSetup catalogueSource={() => { if (!tenant) return readBrowserCatalogueSource(localStorage, sessionStorage); if (!savedState.current) throw new Error('Saved school catalogue is not available.'); return { kind: 'school-account', setup: (JSON.parse(savedState.current) as AcademyWorkspaceState).setup } }} emailTemplates={onboarding ? <EmailTemplateSettings tenantId={tenant || getActiveTenantId()} /> : undefined} bookingContext={bookingContext} demo configuredData={setup} onConfiguredChange={onSetup} />
   return <CalendarEnrollmentContext.Provider value={enrollmentAdapter}><DashboardShell sample sampleScreen={screen} hideNavigation={parent || (workflow && enrollmentFocused)}>
     {!parent && screen !== 'teacher' && <div style={{ padding: '6px 24px', background: colors.surfaceMuted, color: colors.textSecondary, fontSize: 12 }}>{bandReview
       ? 'Private local band review · Read only · No bookings or imports'

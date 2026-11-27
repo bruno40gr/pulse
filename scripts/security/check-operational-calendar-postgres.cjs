@@ -414,10 +414,10 @@ try {
   sql(applySettingsEnd(settingsPreview().fingerprint))
   sql(readFileSync(resolve(__dirname, '../../supabase/migrations/202611260003_operational_onboarding_policy.sql'), 'utf8'))
   const liveSetup = {
-    school: [{ id: 'school', values: { timezone: 'America/Los_Angeles' } }],
+    school: [{ id: 'school', values: { timezone: 'America/Los_Angeles', level1: 'Owner foundation', level4: 'Owner mastery', catalogueSettings: JSON.stringify({ version: 1, enabledLevels: ['level1', 'level4'], materials: [{ id: 'owner-book', name: 'Owner lesson book', cost: '12.50', fileName: 'lesson.pdf', fileUrl: 'data:application/pdf;base64,JVBERi0xLjQK' }], discounts: [{ id: 'owner-discount', name: 'Sibling discount', amount: '12.5', unit: '%', match: 'all', conditions: [{ id: 'family', field: 'familyStudents', comparison: 'gte', value: '2' }] }], discountPolicy: { combination: 'combine', order: 'fixed-first' } }) } }],
     locations: [{ id: 'location', values: { name: 'School' }, rooms: [{ id: 'room', name: 'One', capacity: '6', serviceIds: ['lesson'], calendarLocation: 'School', calendarRoom: 'One' }] }],
     teachers: [{ id: id(4), values: { name: 'Native instructor', availability: JSON.stringify(Array.from({ length: 7 }, (_, day) => ({ day, from: 360, to: 1320 }))) } }],
-    services: [{ id: 'lesson', values: { name: 'Lesson' } }], policies: [],
+    services: [{ id: 'lesson', values: { name: 'Lesson', durations: '30, 60', formats: '["private","semi"]', levelIds: '["level1","level4"]', planIds: '["owner-plan"]' }, curriculum: { level4: ['owner-book'] } }], plans: [{ id: 'owner-plan', values: { name: 'Owner plan' } }], policies: [],
     calendarPolicy: [{ id: 'policy', values: { policy: JSON.stringify({ version: 1, capacity_unit: 'everyone', commitments_reviewed_from: '2026-12-01', commitments_reviewed_through: '2026-12-31', series: [{ series_id: id(10), service_id: 'lesson', required_people: 6 }], blocks: [] }) } }],
   }
   const onboarding = (action, revision = null, setup = null) => `SELECT public.operational_onboarding_gateway('${id(1)}','${id(2)}','supabase',${quote(action)},${revision === null ? 'NULL' : revision},${setup === null ? 'NULL' : quote(JSON.stringify(setup)) + '::jsonb'});`

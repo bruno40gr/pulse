@@ -12,6 +12,7 @@ import { Checkbox } from '@/beta-source/components/ui/Checkbox'
 import { ResponsiveDataTable } from '@/beta-source/components/ui/DataGridTable'
 import { SectionTitle } from '@/beta-source/components/ui/SectionTitle'
 import { levelIds, validateMaterial, type SetupMaterial } from './setup-content'
+import { cataloguePdfLimit, materialAttachmentError } from '@/lib/school-catalogue-settings'
 import styles from './school-setup.module.css'
 
 type Props = {
@@ -38,7 +39,7 @@ export default function CurriculumSection({ levelNames, enabledLevels, materials
   const editMaterial = (item?: SetupMaterial) => { scrollPosition.current = window.scrollY; setMaterial(item ? { ...item } : { id: '', name: '', cost: '0.00' }); setError(''); onDirty(false) }
   const upload = (file?: File) => {
     if (!file) return
-    if (file.type !== 'application/pdf' || file.size > 10 * 1024 * 1024) { setError('Choose a PDF under 10 MB.'); return }
+    if (file.type !== 'application/pdf' || file.size > cataloguePdfLimit) { setError('Choose a PDF under 512 KB. Larger attachments require managed file storage.'); return }
     const reader = new FileReader()
     reader.onload = () => { const url = reader.result; if (typeof url === 'string') { setMaterial(current => current ? { ...current, fileName: file.name, fileUrl: url } : null); onDirty(true) } }
     reader.onerror = () => setError('The PDF could not be read.')
@@ -46,7 +47,7 @@ export default function CurriculumSection({ levelNames, enabledLevels, materials
   }
   const materialForm = material && <form id="curriculum-material" className={styles.materialEditor} noValidate onSubmit={event => {
     event.preventDefault()
-    const message = validateMaterial(material)
+    const message = validateMaterial(material) || materialAttachmentError(material)
     if (message) { setError(message); return }
     const saved = { ...material, id: material.id || crypto.randomUUID(), name: material.name.trim() }
     onSave(levelNames, material.id ? materials.map(item => item.id === material.id ? saved : item) : [...materials, saved], enabledLevels)
@@ -58,7 +59,7 @@ export default function CurriculumSection({ levelNames, enabledLevels, materials
     </div>
     {error && <p role="alert" className={styles.error}>{error}</p>}
     <FieldGrid><Input label="Book name" required value={material.name} onChange={event => { setMaterial({ ...material, name: event.target.value }); onDirty(true) }} /><Input label="Cost (USD)" required type="number" min={0} step="0.01" value={material.cost} onChange={event => { setMaterial({ ...material, cost: event.target.value }); onDirty(true) }} /></FieldGrid>
-    <div className={styles.formSection}><Input label="PDF attachment (optional)" type="file" accept="application/pdf" hint="PDF, up to 10 MB." onChange={event => upload(event.target.files?.[0])} /></div>
+    <div className={styles.formSection}><Input label="PDF attachment (optional)" type="file" accept="application/pdf" hint="PDF, up to 512 KB. Larger files require managed storage." onChange={event => upload(event.target.files?.[0])} /></div>
     {material.fileUrl && <p className={styles.sectionDescription}><a href={material.fileUrl} target="_blank" rel="noopener noreferrer">{material.fileName}</a></p>}
   </form>
   return <div className={styles.serviceSections}>

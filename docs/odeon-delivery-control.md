@@ -226,6 +226,46 @@ needed requirement onto the single active line, with review and validation.
   ODE-5 remains open for final fidelity/release review; ODE-15 owner download/review
   and ODE-18 onboarding reconciliation remain outstanding. No source switching.
 
+### CPU polling mitigation and resumed boundary checkpoint — 2026-11-26 local
+
+- Commit `8482c73` reduces stored-email summary/detail timer frequency from 15
+  seconds to the shared 60-second cadence (75% fewer scheduled cycles for those
+  paths, not a measured CPU reduction). Legacy summary remains five-minute and
+  legacy detail remains initial-load-only. Existing visibility/single-flight
+  guards remain. Removed sidebar lead-count focus handler that forced refreshes
+  outside the shared focus throttle. Seventeen polling tests passed. Local only;
+  production attribution, deployment and usage reduction remain unverified.
+- Resumed ODE-18: captured links, beforeunload and cancellable Navigation API
+  history traversal protect unsaved drafts. Connected desktop/mobile cancellation
+  preserves editors. Unsupported browsers retain link/unload guards; unsupported
+  history and outer-app/programmatic navigation are NOT fully protected. Three
+  offline hook tests cover supported/fallback boundaries and listener cleanup.
+- PDF attachments require embedded PDF signature/base64, PDF filename and a
+  512 KB/file limit. Source links require HTTPS without credentials; settings
+  envelope is bounded to 1,500,000 characters. Metadata allowlists match current
+  SetupMaterial/SetupDiscount types, including publisher/source links. This is
+  format/size validation, not PDF malware scanning or authenticated legacy-data
+  acceptance. Invalid legacy settings are checked before migration/storage writes
+  and show an error instead of replacement defaults. Editor validation errors are
+  rendered before committing local material/discount changes.
+- Fresh evidence: **1,303 security + 208 academy tests pass**, TypeScript,
+  changed-file lint and diff check pass. Connected and legacy actual-download
+  browser rehearsals pass at 1440/390px. Connected rehearsal includes invalid/valid
+  PDF, discount/policy save-reload, acknowledged-settings export and cancelled
+  history/link navigation. Browser used installed Chromium headless shell 1217;
+  default Playwright browser revision was unavailable.
+- Isolated native PostgreSQL rehearsal passes. Expanded calendar PostgreSQL
+  rehearsal exits 0, covering saved custom levels, material/PDF, discounts/policy,
+  plans/curriculum alongside 135 atomic denial and nine weekly boundary cases.
+  These are disposable synthetic databases, not production acceptance.
+- Logs: `/private/tmp/odeon-boundary-{security,academy}.log`,
+  `/private/tmp/odeon-boundary-{connected,backup}-browser.log`,
+  `/private/tmp/odeon-boundary-{native,calendar}-postgres.log`.
+- ODE-5/ODE-18 remain In Progress: outer-SPA/browser-fallback navigation review,
+  actual owner catalogue/authenticated tenant acceptance, and scoped release
+  decision remain open. No push/deploy, SQL installation, feature enablement,
+  source switching or booking performed.
+
 At each milestone report only: completed gate, evidence, remaining gate, next
 bounded task. Do not replace blockers with another feature. Do not use “finished,”
 “live,” “backed up” or “verified” without naming which layer and evidence.

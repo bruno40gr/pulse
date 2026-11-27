@@ -9,6 +9,7 @@ import { Notice } from '@/components/ui/Notice'
 import { Button } from '@/components/ui/Button'
 import { readCatalogueSettings } from '@/lib/school-catalogue-settings'
 import { readNativeInstructors, type NativeInstructor } from '@/lib/school-native-instructors'
+import { useSchoolNavigationGuard } from '@/lib/use-school-navigation-guard'
 import { emptyCalendarPolicy } from '@/lib/operational-onboarding'
 
 type Setup = Record<string, SetupRecord[]>
@@ -39,12 +40,7 @@ function SchoolAccount({ tenant }: { tenant: string }) {
     if (dirty) setNotice('')
     setAccountDirty(dirty)
   }, [loaded])
-  useEffect(() => {
-    if (!editorDirty && !accountDirty && !busy) return
-    const warn = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = '' }
-    window.addEventListener('beforeunload', warn)
-    return () => window.removeEventListener('beforeunload', warn)
-  }, [editorDirty, accountDirty, busy])
+  useSchoolNavigationGuard(editorDirty || accountDirty || busy, !editorDirty && !busy)
   useEffect(() => {
     let active = true
     void request(tenant).then(result => {
