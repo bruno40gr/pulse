@@ -54,6 +54,9 @@ async function main() {
     assert.equal(await page.getByLabel('45 min', { exact: true }).isChecked(), false)
     assert.equal(await page.getByLabel('Semi-private', { exact: true }).isChecked(), true)
     await page.getByLabel('Service name', { exact: true }).fill('Updated Piano')
+    page.once('dialog', dialog => dialog.dismiss())
+    assert.equal(await page.evaluate(() => window.dispatchEvent(new Event('pulse:school-navigation-request', { cancelable: true }))), false, 'Programmatic exit is cancelled before logout side effects')
+    assert.equal(await page.getByLabel('Service name', { exact: true }).inputValue(), 'Updated Piano')
     await page.evaluate(() => { const link = document.createElement('a'); link.href='/outside'; link.textContent='Leave fixture'; document.body.append(link) })
     page.once('dialog', dialog => dialog.dismiss())
     await page.getByRole('link', { name: 'Leave fixture' }).click()
@@ -172,7 +175,7 @@ async function main() {
     await page.reload()
     await page.getByText('Native instructor identities are unavailable. Reload before configuring teachers.', { exact: true }).waitFor()
     assert.equal(await page.getByRole('button', { name: 'Save to school account', exact: true }).count(), 0)
-    await page.close(); console.log(`PASS ${width}px: existing Services & programs tab, saved tenant catalogue, custom levels, draft/explicit save/reload, preserved curriculum/sample storage, explicit native IDs with same-name instructors, duplicate lockout, cancelled tab navigation, missing-list fail-closed, conflict lockout`)
+    await page.close(); console.log(`PASS ${width}px: existing Services & programs tab, saved tenant catalogue, custom levels, draft/explicit save/reload, preserved curriculum/sample storage, explicit native IDs with same-name instructors, duplicate lockout, cancelled tab/link/history/programmatic navigation, missing-list fail-closed, conflict lockout`)
   }
 }
 main().catch(error => { console.error(error); process.exitCode = 1 }).finally(async () => { await browser?.close(); if (server) { server.closeAllConnections(); await new Promise(resolve => server.close(resolve)) } rmSync(dir, { recursive: true, force: true }) })

@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useRef } from 'react'
+import { schoolNavigationEvent } from './school-navigation'
 
 type NavigationEvent = Event & { canIntercept: boolean; hashChange: boolean; destination: { url: string }; navigationType: string }
 type NavigationHost = Window & { navigation?: EventTarget }
@@ -18,6 +19,7 @@ export function useSchoolNavigationGuard(dirty: boolean, allowSectionNavigation 
     }
     const confirm = () => !state.current.dirty || window.confirm('Leave without saving changes to this school account?')
     const beforeUnload = (event: BeforeUnloadEvent) => { if (state.current.dirty) { event.preventDefault(); event.returnValue = '' } }
+    const requestNavigation = (event: Event) => { if (!confirm()) event.preventDefault() }
     const click = (event: MouseEvent) => {
       if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
       const link = (event.target as Element | null)?.closest('a[href]') as HTMLAnchorElement | null
@@ -32,11 +34,13 @@ export function useSchoolNavigationGuard(dirty: boolean, allowSectionNavigation 
       if (!confirm()) event.preventDefault()
     }
     window.addEventListener('beforeunload', beforeUnload)
+    window.addEventListener(schoolNavigationEvent, requestNavigation)
     document.addEventListener('click', click, true)
     const navigation = (window as NavigationHost).navigation
     navigation?.addEventListener('navigate', traverse)
     return () => {
       window.removeEventListener('beforeunload', beforeUnload)
+      window.removeEventListener(schoolNavigationEvent, requestNavigation)
       document.removeEventListener('click', click, true)
       navigation?.removeEventListener('navigate', traverse)
     }

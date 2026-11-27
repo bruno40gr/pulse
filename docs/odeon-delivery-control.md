@@ -266,6 +266,29 @@ needed requirement onto the single active line, with review and validation.
   decision remain open. No push/deploy, SQL installation, feature enablement,
   source switching or booking performed.
 
+### ODE-18 explicit programmatic exit checkpoint — 2026-11-26 local
+
+- Outer navigation audit found both shared and Beta logout controls clear identity
+  and POST logout before routing, bypassing anchor/unload protection. Both now ask
+  the mounted school guard through a cancellable navigation-request event before
+  loading state, identity clearing, network, storage or router side effects.
+  No mounted/dirty editor preserves normal logout behaviour. No global router or
+  history monkey-patching, persistent storage, or polling introduced.
+- Six focused navigation tests pass, including cancellation/acceptance/clean
+  requests without Navigation API, listener cleanup, and execution of both actual
+  logout callbacks proving zero side effects on cancellation. Connected browser
+  rehearsals preserve a dirty editor after programmatic cancellation at 1440/390px.
+- Full evidence: **1,306 security + 208 academy tests pass**; TypeScript,
+  changed-file lint and diff check pass. Connected and legacy export rehearsals
+  pass at 1440/390px. Logs: `/private/tmp/odeon-navigation-{security,academy}.log`,
+  `/private/tmp/odeon-navigation-{connected,backup}-browser.log`.
+- Remaining navigation limitation: callers must explicitly request programmatic
+  exits; arbitrary router calls and noncancellable/unsupported same-document
+  history traversal are not universally intercepted. Captured normal outer links
+  remain guarded. Full browser/owner acceptance and scoped release review remain
+  open; do not label ODE-18 complete or enable connected source.
+- No push, deployment, SQL installation, feature enablement or booking performed.
+
 At each milestone report only: completed gate, evidence, remaining gate, next
 bounded task. Do not replace blockers with another feature. Do not use “finished,”
 “live,” “backed up” or “verified” without naming which layer and evidence.
