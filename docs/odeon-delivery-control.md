@@ -153,6 +153,32 @@ needed requirement onto the single active line, with review and validation.
 
 ## Reporting discipline
 
+### ODE-18 native instructor checkpoint — 2026-11-26 local
+
+- Connected host now consumes the gateway's active native instructor list, rejecting
+  missing/malformed/duplicate identities rather than generating fallback people.
+  The existing teacher editor requires explicit native person-ID selection for a new
+  live teacher; UUIDs distinguish same-name instructors. Existing identities cannot
+  be reassigned and already-configured identities cannot be added twice.
+- Explicit teaching assignment selections populate native `serviceIds`; no display
+  name matching or qualification inferred from a name/default. Account-save still
+  goes through the existing owner/revision gateway; SQL remains the authority for
+  membership, tenant and active-instructor validation at write time.
+- Account acknowledgement no longer resets an open editor merely because
+  `configuredData` has a new object reference. Cancelled in-app tab navigation is
+  tested to retain edited values. Full browser history and outer SPA navigation
+  protection remains open, as do other save-boundary gates below.
+- Isolated connected 1440/390px browser rehearsals select the second of two
+  same-name instructors, reject missing selection, save/reload the exact native
+  ID and qualifications, lock existing identity, disable duplicate selection,
+  fail closed on a missing gateway list, and retain conflict/privacy checks.
+  Legacy 1440/390px export rehearsals remain passing. These use synthetic
+  transport, not authenticated live-tenant or PostgreSQL acceptance.
+- TypeScript and changed-file lint pass; academy suite: 208 passing; full security
+  suite: 1,297 passing. Logs: `/private/tmp/odeon-native-identity-security.log`
+  and `/private/tmp/odeon-native-identity-academy.log`.
+  No deployment, feature enablement, SQL installation, source switch or booking.
+
 ### ODE-18 first persistence checkpoint — 2026-11-26 local
 
 - Versioned `school[0].values.catalogueSettings` reuses the existing setup envelope

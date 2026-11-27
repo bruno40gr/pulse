@@ -8,6 +8,7 @@ import { LoadingSkeleton } from '@/components/ui/LoadingSkeleton'
 import { Notice } from '@/components/ui/Notice'
 import { Button } from '@/components/ui/Button'
 import { readCatalogueSettings } from '@/lib/school-catalogue-settings'
+import { readNativeInstructors, type NativeInstructor } from '@/lib/school-native-instructors'
 import { emptyCalendarPolicy } from '@/lib/operational-onboarding'
 
 type Setup = Record<string, SetupRecord[]>
@@ -29,7 +30,7 @@ export default function ConnectedSchoolOnboarding() {
 }
 
 function SchoolAccount({ tenant }: { tenant: string }) {
-  const [loaded, setLoaded] = useState<{ revision: number; setup: Setup } | null>(null)
+  const [loaded, setLoaded] = useState<{ revision: number; setup: Setup; instructors: NativeInstructor[] } | null>(null)
   const [error, setError] = useState(''), [notice, setNotice] = useState(''), [busy, setBusy] = useState(false), [blocked, setBlocked] = useState(false), [editorDirty, setEditorDirty] = useState(false), [accountDirty, setAccountDirty] = useState(false)
   const draft = useRef<Setup | null>(null), gate = useRef(false)
   const changed = useCallback((setup: Setup) => {
@@ -52,7 +53,8 @@ function SchoolAccount({ tenant }: { tenant: string }) {
       const setup = { ...emptySetup(), ...result.setup }
       if (!['school', 'services', 'locations', 'teachers', 'policies', 'plans'].every(key => Array.isArray(setup[key]))) throw new Error('Saved school settings require review.')
       readCatalogueSettings(setup)
-      draft.current = setup; setLoaded({ revision: result.revision, setup })
+      const instructors = readNativeInstructors(result.instructors)
+      draft.current = setup; setLoaded({ revision: result.revision, setup, instructors })
     }).catch(cause => { if (active) setError(cause instanceof Error ? cause.message : 'School settings could not be loaded.') })
     return () => { active = false }
   }, [tenant])
@@ -76,7 +78,7 @@ function SchoolAccount({ tenant }: { tenant: string }) {
     {notice && <Notice>{notice}</Notice>}
     <Button disabled={busy || blocked || editorDirty} onClick={() => void save()}>{busy ? 'Saving school settings…' : 'Save to school account'}</Button>
     <fieldset disabled={busy || blocked} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
-      <SchoolSetup live embedded configuredData={loaded.setup} catalogueSource={() => ({ kind: 'school-account', setup: loaded.setup })} onConfiguredChange={changed} onDirtyChange={setEditorDirty} />
+      <SchoolSetup live embedded configuredData={loaded.setup} nativeInstructors={loaded.instructors} catalogueSource={() => ({ kind: 'school-account', setup: loaded.setup })} onConfiguredChange={changed} onDirtyChange={setEditorDirty} />
     </fieldset>
   </>
 }

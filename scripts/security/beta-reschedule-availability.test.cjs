@@ -157,7 +157,9 @@ test('a completed band enrollment appears once on the academy calendar', () => {
 test('Beta onboarding opens the academy records already configured for the sample school', () => {
   const setup = read('beta-source/app/content-studio-prototype/school-setup/SchoolSetup.tsx')
   assert.match(setup, /useState<SetupExperience>\(embedded \|\| configuredData \? 'configured' : 'new'\)/)
-  assert.match(setup, /setExperience\(embedded \|\| configuredData \|\| params\.get\('experience'\) === 'configured' \? 'configured' : 'new'\)/)
+  assert.match(setup, /const configured = Boolean\(configuredData\)/)
+  assert.match(setup, /setExperience\(embedded \|\| configured \|\| params\.get\('experience'\) === 'configured' \? 'configured' : 'new'\)/)
+  assert.match(setup, /\[demo, embedded, hasOfferingTypes, configured, hasEmailTemplates\]/, 'Account-save object changes must not reset the active editor')
 })
 
 test('teacher day, contacts and calendar rescheduling share one availability source', () => {

@@ -31,6 +31,7 @@ import AgreementsPanel from './AgreementsPanel'
 import styles from './school-setup.module.css'
 import WorkAreaNavigation from '@/components/layout/WorkAreaNavigation'
 import { readCatalogueSettings, withCatalogueSettings, type CatalogueSettings } from '@/lib/school-catalogue-settings'
+import { nativeInstructorError, type NativeInstructor } from '@/lib/school-native-instructors'
 import { schoolCatalogueBackup, type CatalogueSource } from '@/lib/school-catalogue-backup'
 
 const icons: Record<string, typeof Settings> = {
@@ -56,7 +57,8 @@ function createEditor(area: SetupArea, data: Record<string, SetupRecord[]>, reco
   return { curriculum, materials, id: record?.id || `new-${area.id}`, values, rooms, fresh: !record, title: record?.values.name || '', initial: JSON.stringify({ values, rooms, curriculum, materials }) }
 }
 
-export default function SchoolSetup({ configuredData, onConfiguredChange, catalogueSource, configuredDiscounts, configuredDiscountPolicy, onDiscountsChange, demo = false, live = false, embedded = false, companySettings, offeringTypes, billingSettings, emailTemplates, companyName, onExit, onDirtyChange }: { catalogueSource?: () => CatalogueSource; bookingContext?: BookingContext; configuredDiscountPolicy?: DiscountPolicy; configuredDiscounts?: SetupDiscount[]; onDiscountsChange?: (discounts: SetupDiscount[], policy: DiscountPolicy) => void; configuredData?: Record<string, SetupRecord[]>; onConfiguredChange?: (data: Record<string, SetupRecord[]>) => void; demo?: boolean; live?: boolean; embedded?: boolean; emailTemplates?: ReactNode; companySettings?: ReactNode; offeringTypes?: ReactNode; billingSettings?: ReactNode; companyName?: string; onExit?: () => void; onDirtyChange?: (dirty: boolean) => void } = {}) {
+export default function SchoolSetup({ configuredData, onConfiguredChange, catalogueSource, nativeInstructors, configuredDiscounts, configuredDiscountPolicy, onDiscountsChange, demo = false, live = false, embedded = false, companySettings, offeringTypes, billingSettings, emailTemplates, companyName, onExit, onDirtyChange }: { nativeInstructors?: NativeInstructor[]; catalogueSource?: () => CatalogueSource; bookingContext?: BookingContext; configuredDiscountPolicy?: DiscountPolicy; configuredDiscounts?: SetupDiscount[]; onDiscountsChange?: (discounts: SetupDiscount[], policy: DiscountPolicy) => void; configuredData?: Record<string, SetupRecord[]>; onConfiguredChange?: (data: Record<string, SetupRecord[]>) => void; demo?: boolean; live?: boolean; embedded?: boolean; emailTemplates?: ReactNode; companySettings?: ReactNode; offeringTypes?: ReactNode; billingSettings?: ReactNode; companyName?: string; onExit?: () => void; onDirtyChange?: (dirty: boolean) => void } = {}) {
+  const configured = Boolean(configuredData)
   const [savedCatalogue] = useState(() => readCatalogueSettings(configuredData))
   const hasEmailTemplates = Boolean(emailTemplates)
   const hasOfferingTypes = Boolean(offeringTypes)
@@ -84,7 +86,7 @@ export default function SchoolSetup({ configuredData, onConfiguredChange, catalo
   const [backHref, setBackHref] = useState('/content-studio-prototype/students?prototype=v3')
   const mainRef = useRef<HTMLElement>(null)
   useEffect(() => {
-    const sync = () => { const params = new URLSearchParams(window.location.search); const id = params.get('section'); setExperience(embedded || configuredData || params.get('experience') === 'configured' ? 'configured' : 'new'); setView((id === 'calendar' || id === 'curriculum' || (hasEmailTemplates && id === 'email-templates') || (hasOfferingTypes && id === 'offering-types') || setupAreas.some(area => area.id === id)) ? id! : 'overview'); setEditor(null); setCurriculumDirty(false); setError(''); setNotice('') }
+    const sync = () => { const params = new URLSearchParams(window.location.search); const id = params.get('section'); setExperience(embedded || configured || params.get('experience') === 'configured' ? 'configured' : 'new'); setView((id === 'calendar' || id === 'curriculum' || (hasEmailTemplates && id === 'email-templates') || (hasOfferingTypes && id === 'offering-types') || setupAreas.some(area => area.id === id)) ? id! : 'overview'); setEditor(null); setCurriculumDirty(false); setError(''); setNotice('') }
     sync()
     const url = new URL(demo ? '/dashboard' : window.location.pathname === '/school-setup' ? '/students' : '/content-studio-prototype/students', window.location.origin)
     url.searchParams.set('prototype', 'v3')
@@ -93,7 +95,7 @@ export default function SchoolSetup({ configuredData, onConfiguredChange, catalo
     setBackHref(url.pathname + url.search)
     window.addEventListener('popstate', sync)
     return () => window.removeEventListener('popstate', sync)
-  }, [demo, embedded, hasOfferingTypes, configuredData, hasEmailTemplates])
+  }, [demo, embedded, hasOfferingTypes, configured, hasEmailTemplates])
   function persistCatalogue(patch: Partial<CatalogueSettings>, names = schoolLevels[experience]) {
     const settings: CatalogueSettings = { version: 1, enabledLevels: enabledLevels[experience], materials: libraries[experience], discounts: discounts[experience], discountPolicy: discountPolicies[experience], ...patch }
     setExperiences(current => ({ ...current, [experience]: withCatalogueSettings(current[experience], settings, names) }))
@@ -146,12 +148,26 @@ export default function SchoolSetup({ configuredData, onConfiguredChange, catalo
   }
   function save() {
     if (!area || !editor) return
+    const teacherId = editor.fresh ? editor.values.nativeInstructorId || '' : editor.id
+    if (area.id === 'teachers' && live) {
+      const identityError = nativeInstructorError(teacherId, nativeInstructors || [], data.teachers, editor.fresh ? undefined : editor.id)
+      if (identityError) { setError(identityError); return }
+    }
     const message = (area.id === 'policies' && view !== 'calendar' ? validatePolicyDraft(editor.values) : null) || validateSetup(area, editor.values) || (area.id === 'locations' ? validateRooms(editor.rooms, data.services.map(record => record.id)) : null)
     if (message) { setError(message); return }
     if (area.id === 'teachers' && !data.services.some(record => record.id === editor.values.service)) { setError('Choose an available service.'); return }
     if (area.id === 'services' && selection(editor.values.planIds).some(id => !data.plans.some(plan => plan.id === id))) { setError('Choose available pricing models.'); return }
     if (area.id === 'teachers' && !data.locations.some(record => record.id === editor.values.location)) { setError('Choose an available location.'); return }
-    const record: SetupRecord = { id: editor.fresh ? (area.singleton ? data[area.id][0]?.id : undefined) || crypto.randomUUID() : editor.id, ...(area.id === 'locations' ? { rooms: editor.rooms.map(room => ({ ...room, name: room.name.trim() })) } : {}), values: Object.fromEntries(Object.entries(area.id === 'plans' ? normalizePricing(editor.values) : editor.values).map(([key, value]) => [key, value.trim()])) }
+    const record: SetupRecord = { id: area.id === 'teachers' && live ? teacherId : editor.fresh ? (area.singleton ? data[area.id][0]?.id : undefined) || crypto.randomUUID() : editor.id, ...(area.id === 'locations' ? { rooms: editor.rooms.map(room => ({ ...room, name: room.name.trim() })) } : {}), values: Object.fromEntries(Object.entries(area.id === 'plans' ? normalizePricing(editor.values) : editor.values).map(([key, value]) => [key, value.trim()])) }
+    if (area.id === 'teachers' && live) {
+      delete record.values.nativeInstructorId
+      // Only explicit assignment selections qualify teachers for native enrollment.
+      if (record.values.assignments) {
+        const assignments = JSON.parse(record.values.assignments) as { serviceId: string }[]
+        if (assignments.some(item => !data.services.some(service => service.id === item.serviceId))) { setError('Choose available teaching assignments.'); return }
+        record.values.serviceIds = JSON.stringify([...new Set(assignments.map(item => item.serviceId))])
+      }
+    }
     if (area.id === 'policies') record.values.agreements = data.policies[0]?.values.agreements || ''
     if (area.id === 'services') { record.curriculum = cloneCurriculum(editor.curriculum); setLibraries(current => ({ ...current, [experience]: editor.materials })) }
     if (area.id === 'services' && JSON.stringify(editor.materials) !== JSON.stringify(libraries[experience])) persistCatalogue({ materials: editor.materials })
@@ -212,6 +228,7 @@ export default function SchoolSetup({ configuredData, onConfiguredChange, catalo
           {area.id === 'locations' && <h2 className={styles.sectionTitle}>Location Details</h2>}
           {area.id === 'plans' && <p className={styles.sectionDescription} role="status">{pricingName(editor.values)}</p>}
           {area.id === 'plans' && editor.values.kind === 'Subscription' && editor.values.basis === 'Per scheduled lesson' && <DurationPricing values={editor.values} onChange={value => updateValue('durationPrices', value)} />}
+          {area.id === 'teachers' && live && <FieldGrid columns={1}><Select label="Native instructor" required disabled={!editor.fresh} value={editor.fresh ? editor.values.nativeInstructorId || '' : editor.id} hint="Select the existing instructor account explicitly. Names are not used to match identities; contact edits here do not update the staff directory." onChange={event => { const instructor = nativeInstructors?.find(item => item.id === event.target.value); setEditor({ ...editor, values: { ...editor.values, nativeInstructorId: instructor?.id || '', name: instructor?.name || '' } }); setError('') }}><option value="">Choose an instructor…</option>{!editor.fresh && !nativeInstructors?.some(item => item.id === editor.id) && <option value={editor.id}>Unavailable instructor · {editor.id}</option>}{(nativeInstructors || []).map(item => <option key={item.id} value={item.id} disabled={editor.fresh && data.teachers.some(teacher => teacher.id === item.id)}>{item.name} · {item.id}</option>)}</Select></FieldGrid>}
           {area.id === 'teachers' && <TeacherEditor bookingDefaults={data.policies[0]?.values} values={editor.values} services={data.services} locations={data.locations} levels={Object.fromEntries(enabledLevels[experience].map(id => [id, schoolLevels[experience][id]]))} onChange={values => { setEditor({ ...editor, values }); setError('') }} />}
           {area.id === 'policies' && (view === 'calendar' ? <ClosureTable values={editor.values} locations={data.locations} onChange={value => updateValue('closures', value)} /> : <PolicyEditor values={editor.values} onChange={values => { setEditor({ ...editor, values }); setError('') }} />)}
           {!['services', 'teachers', 'policies'].includes(area.id) && <div className={area.id === 'policies' || area.id === 'plans' ? styles.policyFields : undefined}><FieldGrid>{visibleFields(area, editor.values).map(item => {

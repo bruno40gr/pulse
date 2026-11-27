@@ -24,10 +24,10 @@ async function main() {
     const page = await browser.newPage({ viewport: { width, height: 1050 } }), errors = []
     page.setDefaultTimeout(12000); page.on('pageerror', error => errors.push(error.message))
     let writes = 0, denied = false
-    let state = { revision: 4, setup: { school: [{ id: 'school', values: { name: 'Real identity fixture', timezone: 'America/Los_Angeles', level1: 'Foundation', level2: 'Advanced', level3: 'Mastery' } }], services: [{ id: 'piano', values: { name: 'Configured Piano', durations: '30, 60', formats: '["private","semi"]', levelIds: '["level1","level2"]', scheduling: '["Recurring appointments"]', planIds: '[]' }, curriculum: { level1: ['preserved-material-id'] } }], locations: [], teachers: [], policies: [], plans: [] } }
+    let state = { revision: 4, setup: { school: [{ id: 'school', values: { name: 'Real identity fixture', timezone: 'America/Los_Angeles', level1: 'Foundation', level2: 'Advanced', level3: 'Mastery' } }], services: [{ id: 'piano', values: { name: 'Configured Piano', durations: '30, 60', formats: '["private","semi"]', levelIds: '["level1","level2"]', scheduling: '["Recurring appointments"]', planIds: '[]' }, curriculum: { level1: ['preserved-material-id'] } }], locations: [{ id: 'native-location', values: { name: 'Reviewed location' }, rooms: [] }], teachers: [], policies: [], plans: [] } }
     await page.route('**/api/academy/operational-onboarding?**', async route => {
       assert.equal(new URL(route.request().url()).searchParams.get('tenant'), tenant)
-      if (route.request().method() === 'GET') { await new Promise(resolve => setTimeout(resolve, 250)); return route.fulfill({ json: state }) }
+      if (route.request().method() === 'GET') { await new Promise(resolve => setTimeout(resolve, 250)); return route.fulfill({ json: { ...state, instructors: [{ id: '10000000-0000-0000-0000-000000000001', name: 'Native Teacher' }, { id: '10000000-0000-0000-0000-000000000002', name: 'Native Teacher' }] } }) }
       writes++
       if (denied) return route.fulfill({ status: 409, json: { error: 'School settings changed. Reload before saving again.' } })
       const body = route.request().postDataJSON(); assert.equal(body.revision, state.revision)
@@ -54,6 +54,10 @@ async function main() {
     assert.equal(await page.getByLabel('45 min', { exact: true }).isChecked(), false)
     assert.equal(await page.getByLabel('Semi-private', { exact: true }).isChecked(), true)
     await page.getByLabel('Service name', { exact: true }).fill('Updated Piano')
+    page.once('dialog', dialog => dialog.dismiss())
+    await page.getByRole('navigation', { name: 'School onboarding sections' }).getByRole('button', { name: 'Teachers', exact: true }).click()
+    assert.equal(await page.getByLabel('Service name', { exact: true }).inputValue(), 'Updated Piano', 'Cancelled tab navigation preserves editor')
+
     assert.equal(await page.getByRole('button', { name: 'Download catalogue backup', exact: true }).isDisabled(), true)
     assert.equal(await page.getByRole('button', { name: 'Save to school account', exact: true }).isDisabled(), true)
     await page.getByRole('button', { name: 'Save changes', exact: true }).click()
@@ -86,13 +90,43 @@ async function main() {
     assert.equal(await page.getByLabel('Level 1 name', { exact: true }).inputValue(), 'Owner foundation')
     assert.equal(await page.getByLabel('Level 4', { exact: true }).isChecked(), true)
     await page.getByText('Owner lesson book,', { exact: false }).waitFor()
+    await page.goto(`${origin}/?section=teachers`)
+    await page.getByRole('button', { name: 'Save changes', exact: true }).click()
+    await page.getByText('Choose an available native instructor from this school account.', { exact: true }).waitFor()
+    await page.getByLabel('Native instructor', { exact: true }).selectOption('10000000-0000-0000-0000-000000000002')
+    assert.equal(await page.getByLabel('Teacher name', { exact: true }).inputValue(), 'Native Teacher')
+    await page.getByLabel('Teacher email', { exact: true }).fill('native@example.test')
+    await page.getByLabel('Teacher phone', { exact: true }).fill('202-555-0101')
+    await page.getByLabel('Updated Piano', { exact: true }).uncheck()
+    await page.getByLabel('Updated Piano', { exact: true }).check()
+    const beforeTeacher = writes
+    await page.getByRole('button', { name: 'Save changes', exact: true }).click()
+    assert.equal(writes, beforeTeacher)
+    await page.getByRole('button', { name: 'Edit Native Teacher', exact: true }).waitFor()
+    await page.getByRole('button', { name: 'Save to school account', exact: true }).click()
+    await page.getByText('Saved to this school account (revision 7).', { exact: false }).waitFor()
+    assert.equal(state.setup.teachers[0].id, '10000000-0000-0000-0000-000000000002')
+    assert.deepEqual(JSON.parse(state.setup.teachers[0].values.serviceIds), ['piano'])
+    assert.equal(state.setup.teachers[0].values.nativeInstructorId, undefined)
+    await page.reload()
+    await page.getByRole('button', { name: 'Edit Native Teacher', exact: true }).click()
+    assert.equal(await page.getByLabel('Native instructor', { exact: true }).inputValue(), '10000000-0000-0000-0000-000000000002')
+    assert.equal(await page.getByLabel('Native instructor', { exact: true }).isDisabled(), true)
+    await page.getByRole('button', { name: 'Cancel', exact: true }).click()
+    await page.getByRole('button', { name: 'Add teacher', exact: true }).click()
+    assert.equal(await page.getByLabel('Native instructor', { exact: true }).locator('option[value="10000000-0000-0000-0000-000000000002"]').isDisabled(), true)
+    await page.getByRole('button', { name: 'Cancel', exact: true }).click()
     denied = true
     await page.getByRole('button', { name: 'Save to school account', exact: true }).click()
     await page.getByText('School settings changed. Reload before saving again.', { exact: false }).waitFor()
     assert.equal(await page.getByRole('button', { name: 'Save to school account', exact: true }).isDisabled(), true)
     assert.deepEqual(errors, [])
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true)
-    await page.close(); console.log(`PASS ${width}px: existing Services & programs tab, saved tenant catalogue, custom levels, draft/explicit save/reload, preserved curriculum/sample storage, conflict lockout`)
+    await page.route('**/api/academy/operational-onboarding?**', route => route.fulfill({ json: { revision: state.revision, setup: state.setup } }))
+    await page.reload()
+    await page.getByText('Native instructor identities are unavailable. Reload before configuring teachers.', { exact: true }).waitFor()
+    assert.equal(await page.getByRole('button', { name: 'Save to school account', exact: true }).count(), 0)
+    await page.close(); console.log(`PASS ${width}px: existing Services & programs tab, saved tenant catalogue, custom levels, draft/explicit save/reload, preserved curriculum/sample storage, explicit native IDs with same-name instructors, duplicate lockout, cancelled tab navigation, missing-list fail-closed, conflict lockout`)
   }
 }
 main().catch(error => { console.error(error); process.exitCode = 1 }).finally(async () => { await browser?.close(); if (server) { server.closeAllConnections(); await new Promise(resolve => server.close(resolve)) } rmSync(dir, { recursive: true, force: true }) })
