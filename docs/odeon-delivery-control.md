@@ -364,6 +364,23 @@ needed requirement onto the single active line, with review and validation.
   and the documented navigation limitations remain open. No deploy, SQL
   installation, enablement, source switch or booking.
 
+### Save school settings without losing work — follow-up
+
+- Checked that unfinished level changes prevent opening a material editor, and
+  an open material editor prevents changing level names. No new editing mechanism
+  was needed.
+- Desktop/mobile browser checks now prove a missing level name keeps the other
+  names and selected levels intact, blocks account save and makes no storage
+  request; correcting it allows the existing save/reload workflow to complete.
+- Corrected the materials description: saving a material does not send it to
+  families or charge an invoice. Removed promises of unverified portal/billing
+  behavior.
+- Connected rehearsal passes at 1440/390px, plus TypeScript, changed-file lint and
+  diff check. Browser evidence:
+  `/private/tmp/odeon-school-settings-safety-browser.log`.
+- Still local/unreleased. Owner setup preservation and real signed-in school
+  acceptance remain required. No deployment or real school-record changes.
+
 At each milestone report only: completed gate, evidence, remaining gate, next
 bounded task. Do not replace blockers with another feature. Do not use “finished,”
 “live,” “backed up” or “verified” without naming which layer and evidence.

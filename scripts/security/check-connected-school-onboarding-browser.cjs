@@ -79,8 +79,20 @@ async function main() {
     assert.equal(await page.evaluate(() => localStorage.getItem('odeon:app-sample:v2')), 'DO NOT IMPORT OR OVERWRITE')
     await page.reload(); await page.getByRole('button', { name: 'Edit Updated Piano', exact: true }).waitFor()
     await page.goto(`${origin}/?section=curriculum`)
+    const beforeLevels = writes
     await page.getByLabel('Level 1 name', { exact: true }).fill('Owner foundation')
     await page.getByLabel('Level 4', { exact: true }).check()
+    await page.getByLabel('Level 4 name', { exact: true }).fill('Owner mastery')
+    assert.equal(await page.getByRole('button', { name: 'Add material', exact: true }).isDisabled(), true, 'Finish level changes before opening a material editor')
+    assert.equal(await page.getByRole('button', { name: 'Save to school account', exact: true }).isDisabled(), true)
+    await page.getByLabel('Level 4 name', { exact: true }).fill('')
+    await page.getByRole('button', { name: 'Save changes', exact: true }).click()
+    await page.getByText('Enter a name for each enabled level.', { exact: true }).waitFor()
+    assert.equal(await page.getByLabel('Level 1 name', { exact: true }).inputValue(), 'Owner foundation', 'Failed level save preserves other names')
+    assert.equal(await page.getByLabel('Level 4', { exact: true }).isChecked(), true, 'Failed level save preserves the selected levels')
+    assert.equal(await page.getByLabel('Level 4 name', { exact: true }).inputValue(), '')
+    assert.equal(await page.getByRole('button', { name: 'Save to school account', exact: true }).isDisabled(), true)
+    assert.equal(writes, beforeLevels, 'Invalid level changes never reach account storage')
     await page.getByLabel('Level 4 name', { exact: true }).fill('Owner mastery')
     await page.getByRole('button', { name: 'Save changes', exact: true }).click()
     const beforeMaterial = writes
@@ -101,6 +113,7 @@ async function main() {
       window.delayAttachmentReads = true
     })
     await page.getByRole('button', { name: 'Add material', exact: true }).click()
+    assert.equal(await page.getByLabel('Level 1 name', { exact: true }).isDisabled(), true, 'Finish material editing before changing levels')
     await page.getByLabel('Book name', { exact: true }).fill('Cancelled material')
     await page.getByLabel('PDF attachment (optional)', { exact: true }).setInputFiles({ name: 'cancelled.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4\n%%EOF') })
     assert.equal(await page.getByRole('button', { name: 'Save material', exact: true }).isDisabled(), true)
