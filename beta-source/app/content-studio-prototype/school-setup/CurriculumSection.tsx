@@ -19,7 +19,7 @@ type Props = {
   levelNames: Record<string, string>
   enabledLevels: string[]
   materials: SetupMaterial[]
-  onSave: (names: Record<string, string>, materials: SetupMaterial[], enabled: string[]) => void
+  onSave: (names: Record<string, string>, materials: SetupMaterial[], enabled: string[]) => boolean | void
   onDirty: (dirty: boolean) => void
 }
 
@@ -50,7 +50,7 @@ export default function CurriculumSection({ levelNames, enabledLevels, materials
     const message = validateMaterial(material) || materialAttachmentError(material)
     if (message) { setError(message); return }
     const saved = { ...material, id: material.id || crypto.randomUUID(), name: material.name.trim() }
-    onSave(levelNames, material.id ? materials.map(item => item.id === material.id ? saved : item) : [...materials, saved], enabledLevels)
+    if (onSave(levelNames, material.id ? materials.map(item => item.id === material.id ? saved : item) : [...materials, saved], enabledLevels) === false) return
     cancel()
   }}>
     <div className={styles.materialEditorHeader}>
@@ -69,7 +69,7 @@ export default function CurriculumSection({ levelNames, enabledLevels, materials
         event.preventDefault()
         if (!enabled.length) { setError('Enable at least one level.'); return }
         if (enabled.some(id => !currentNames[id]?.trim())) { setError('Enter a name for each enabled level.'); return }
-        onSave(Object.fromEntries(Object.entries(currentNames).map(([key, value]) => [key, value.trim()])), materials, levelIds.filter(id => enabled.includes(id)))
+        if (onSave(Object.fromEntries(Object.entries(currentNames).map(([key, value]) => [key, value.trim()])), materials, levelIds.filter(id => enabled.includes(id))) === false) return
         setNames(null); setEnabled(levelIds.filter(id => enabled.includes(id))); setError(''); onDirty(false)
       }}>
         {!material && error && <p role="alert" className={styles.error}>{error}</p>}

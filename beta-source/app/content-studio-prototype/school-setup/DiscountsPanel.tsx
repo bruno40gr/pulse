@@ -13,7 +13,7 @@ import { conditionComparisons, discountValueLabels, discountFields, evaluateDisc
 import DiscountPolicyPanel from './DiscountPolicyPanel'
 import styles from './school-setup.module.css'
 
-export default function DiscountsPanel({ value, policy, onPolicySave, onSave, onDirty }: { policy: DiscountPolicy; onPolicySave: (policy: DiscountPolicy) => void; value: SetupDiscount[]; onSave: (value: SetupDiscount[]) => void; onDirty: (dirty: boolean) => void }) {
+export default function DiscountsPanel({ value, policy, onPolicySave, onSave, onDirty }: { policy: DiscountPolicy; onPolicySave: (policy: DiscountPolicy) => boolean | void; value: SetupDiscount[]; onSave: (value: SetupDiscount[]) => boolean | void; onDirty: (dirty: boolean) => void }) {
   const [policyEditing, setPolicyEditing] = useState(false)
   const [draft, setDraft] = useState<SetupDiscount | null>(null)
   const [initial, setInitial] = useState('')
@@ -37,7 +37,8 @@ export default function DiscountsPanel({ value, policy, onPolicySave, onSave, on
       const message = validateDiscount(draft)
       if (message) { setError(message); return }
       const saved = { ...draft, id: draft.id || crypto.randomUUID(), name: draft.name.trim(), amount: String(Number(draft.amount)), conditions: draft.conditions.map(condition => ({ ...condition, value: condition.value.trim() })) }
-      onSave(draft.id ? value.map(item => item.id === draft.id ? saved : item) : [...value, saved]); cancel()
+      if (onSave(draft.id ? value.map(item => item.id === draft.id ? saved : item) : [...value, saved]) === false) return
+      cancel()
     }}>
       {error && <p role="alert" className={styles.error}>{error}</p>}
       <FieldGrid columns={1}><Input label="Discount name" required value={draft.name} onChange={event => update({ ...draft, name: event.target.value })} /></FieldGrid>

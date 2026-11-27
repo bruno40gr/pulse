@@ -305,6 +305,48 @@ needed requirement onto the single active line, with review and validation.
   main update, deployment or billing change was performed. Production CPU cause
   and post-deployment improvement still require Vercel observations.
 
+### Authorized CPU-only production release — 2026-11-26 local
+
+- Owner explicitly approved releasing `8482c73`. Promoted its exact five-file
+  patch onto clean `main` as `96d395e1c7eaaa85390da3ce8abc1dd6ee2f0b57`, pushed
+  origin/main, and allowed the existing Git-triggered production deployment.
+  No consolidation/onboarding/API/SQL/flag changes were included. Merged main
+  back into this development line without rewriting commits.
+- Main release validation: **1,205 security tests**, production build exit 0,
+  standalone TypeScript, changed-file lint and diff check pass. The first parallel
+  standalone typecheck collided with build-generated Next types; sequential
+  rerun after build passes. Logs `/private/tmp/pulse-cpu-release-{security,build}.log`.
+- Authenticated Vercel metadata confirms deployment
+  `dpl_9Eu3xRGkkfa7dcXXLgCSirv547AW` is READY, production, for GitHub commit
+  `96d395e`; canonical `app.headlinerma.com` and existing aliases resolve there.
+  Hosted build logs show successful output deployment. Public smoke: login 200;
+  unauthenticated inbox redirects to login. This does not prove authenticated
+  polling behavior or measured CPU savings. No duplicate CLI deployment made.
+- Prior Ready production deployment retained as rollback target:
+  `dpl_3wJvHwAMgTt92xCneretTYexAjTG`
+  (`pulse-kgu0a5hqb-bruno40grs-projects.vercel.app`). No rollback performed.
+- Evidence: `/private/tmp/pulse-cpu-production-{before,after}.json`,
+  `/private/tmp/pulse-cpu-deployments.json`, `/private/tmp/pulse-cpu-hosted-build.log`.
+  Open browser tabs may need reload to receive the new client code. Actual usage
+  trend needs production observation; do not equate fewer cycles with CPU savings.
+
+### ODE-18 rejected tab-save draft retention — 2026-11-26 local
+
+- Audit found material/level/discount/policy children closed/reset their editor
+  after parent catalogue-envelope rejection. Save callbacks now propagate explicit
+  failure; children retain draft/dirty state on failure, and the host renders the
+  rejection outside ordinary record forms. Successful retry clears the old error.
+  Existing void callbacks remain compatible; only explicit false rejects a save.
+- Connected browser rehearsals at 1440/390px now submit over-envelope material
+  and discount names, verify visible rejection, exact draft retention, account-save
+  lockout and no storage request, then correct and save/reload successfully.
+- **1,306 security + 208 academy tests pass**, TypeScript, changed-file lint and
+  diff check pass. Logs `/private/tmp/odeon-rejected-save-{security,academy}.log`
+  and `/private/tmp/odeon-rejected-save-browser.log`.
+- This product checkpoint is local/unreleased. Owner catalogue acceptance,
+  authenticated tenant acceptance and remaining navigation limitations are still
+  open. No onboarding enablement, source switch, SQL installation or booking.
+
 At each milestone report only: completed gate, evidence, remaining gate, next
 bounded task. Do not replace blockers with another feature. Do not use “finished,”
 “live,” “backed up” or “verified” without naming which layer and evidence.
