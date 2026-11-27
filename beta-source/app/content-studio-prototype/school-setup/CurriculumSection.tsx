@@ -1,6 +1,6 @@
 'use client'
 
-import { useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { BookOpen, FileText, Pencil, Plus } from 'lucide-react'
 import { Button } from '@/beta-source/components/ui/Button'
 import { ControlButton } from '@/beta-source/components/ui/ControlButton'
@@ -27,6 +27,13 @@ export default function CurriculumSection({ levelNames, enabledLevels, materials
   const [names, setNames] = useState<Record<string, string> | null>(null)
   const [material, setMaterial] = useState<SetupMaterial | null>(null)
   const [enabled, setEnabled] = useState<string[]>(enabledLevels)
+  const attachmentReader = useRef<FileReader | null>(null)
+  const [readingAttachment, setReadingAttachment] = useState(false)
+  useEffect(() => () => {
+    const reader = attachmentReader.current
+    attachmentReader.current = null
+    if (reader) { reader.onload = null; reader.onerror = null; reader.abort() }
+  }, [])
   const scrollPosition = useRef<number | null>(null)
   useLayoutEffect(() => {
     if (scrollPosition.current !== null) { window.scrollTo({ top: scrollPosition.current, behavior: 'instant' }); scrollPosition.current = null }
@@ -35,18 +42,37 @@ export default function CurriculumSection({ levelNames, enabledLevels, materials
   const currentNames = names || levelNames
   const levelsDirty = JSON.stringify(currentNames) !== JSON.stringify(levelNames) || JSON.stringify([...enabled].sort()) !== JSON.stringify([...enabledLevels].sort())
   const money = (cost: string) => new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(Number(cost))
-  const cancel = () => { if (material) scrollPosition.current = window.scrollY; setNames(null); setEnabled([...enabledLevels]); setMaterial(null); setError(''); onDirty(false) }
+  const cancelAttachment = () => {
+    const reader = attachmentReader.current
+    attachmentReader.current = null
+    if (reader) { reader.onload = null; reader.onerror = null; reader.abort() }
+    setReadingAttachment(false)
+  }
+  const cancel = () => { cancelAttachment(); if (material) scrollPosition.current = window.scrollY; setNames(null); setEnabled([...enabledLevels]); setMaterial(null); setError(''); onDirty(false) }
   const editMaterial = (item?: SetupMaterial) => { scrollPosition.current = window.scrollY; setMaterial(item ? { ...item } : { id: '', name: '', cost: '0.00' }); setError(''); onDirty(false) }
   const upload = (file?: File) => {
     if (!file) return
+    cancelAttachment()
     if (file.type !== 'application/pdf' || file.size > cataloguePdfLimit) { setError('Choose a PDF under 512 KB. Larger attachments require managed file storage.'); return }
     const reader = new FileReader()
-    reader.onload = () => { const url = reader.result; if (typeof url === 'string') { setMaterial(current => current ? { ...current, fileName: file.name, fileUrl: url } : null); onDirty(true) } }
-    reader.onerror = () => setError('The PDF could not be read.')
+    attachmentReader.current = reader
+    setReadingAttachment(true); setError(''); onDirty(true)
+    reader.onload = () => {
+      if (attachmentReader.current !== reader) return
+      attachmentReader.current = null; setReadingAttachment(false)
+      const url = reader.result
+      if (typeof url === 'string') setMaterial(current => current ? { ...current, fileName: file.name, fileUrl: url } : null)
+      else setError('The PDF could not be read.')
+    }
+    reader.onerror = () => {
+      if (attachmentReader.current !== reader) return
+      attachmentReader.current = null; setReadingAttachment(false); setError('The PDF could not be read.')
+    }
     reader.readAsDataURL(file)
   }
   const materialForm = material && <form id="curriculum-material" className={styles.materialEditor} noValidate onSubmit={event => {
     event.preventDefault()
+    if (readingAttachment) return
     const message = validateMaterial(material) || materialAttachmentError(material)
     if (message) { setError(message); return }
     const saved = { ...material, id: material.id || crypto.randomUUID(), name: material.name.trim() }
@@ -55,9 +81,10 @@ export default function CurriculumSection({ levelNames, enabledLevels, materials
   }}>
     <div className={styles.materialEditorHeader}>
       <SectionTitle as="h3" variant="card">{material.id ? 'Edit material' : 'New material'}</SectionTitle>
-      <div className={styles.headerActions}><Button type="button" size="sm" variant="secondary" onClick={cancel}>Cancel material</Button><Button type="submit" size="sm">Save material</Button></div>
+      <div className={styles.headerActions}><Button type="button" size="sm" variant="secondary" onClick={cancel}>Cancel material</Button><Button type="submit" size="sm" disabled={readingAttachment}>Save material</Button></div>
     </div>
     {error && <p role="alert" className={styles.error}>{error}</p>}
+    {readingAttachment && <p role="status">Reading PDF attachment…</p>}
     <FieldGrid><Input label="Book name" required value={material.name} onChange={event => { setMaterial({ ...material, name: event.target.value }); onDirty(true) }} /><Input label="Cost (USD)" required type="number" min={0} step="0.01" value={material.cost} onChange={event => { setMaterial({ ...material, cost: event.target.value }); onDirty(true) }} /></FieldGrid>
     <div className={styles.formSection}><Input label="PDF attachment (optional)" type="file" accept="application/pdf" hint="PDF, up to 512 KB. Larger files require managed storage." onChange={event => upload(event.target.files?.[0])} /></div>
     {material.fileUrl && <p className={styles.sectionDescription}><a href={material.fileUrl} target="_blank" rel="noopener noreferrer">{material.fileName}</a></p>}

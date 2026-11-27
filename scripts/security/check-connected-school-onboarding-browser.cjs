@@ -84,7 +84,39 @@ async function main() {
     await page.getByLabel('Level 4 name', { exact: true }).fill('Owner mastery')
     await page.getByRole('button', { name: 'Save changes', exact: true }).click()
     const beforeMaterial = writes
+    await page.evaluate(() => {
+      const NativeReader = window.FileReader
+      window.attachmentReads = []
+      window.FileReader = class extends NativeReader {
+        readAsDataURL(file) {
+          if (!window.delayAttachmentReads) return super.readAsDataURL(file)
+          const callback = this.onload
+          window.attachmentReads.push({ reader: this, finish: () => {
+            Object.defineProperty(this, 'result', { value: 'data:application/pdf;base64,JVBERi0xLjQK', configurable: true })
+            callback?.call(this, new ProgressEvent('load'))
+          } })
+        }
+        abort() { this.wasAborted = true; super.abort() }
+      }
+      window.delayAttachmentReads = true
+    })
     await page.getByRole('button', { name: 'Add material', exact: true }).click()
+    await page.getByLabel('Book name', { exact: true }).fill('Cancelled material')
+    await page.getByLabel('PDF attachment (optional)', { exact: true }).setInputFiles({ name: 'cancelled.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4\n%%EOF') })
+    assert.equal(await page.getByRole('button', { name: 'Save material', exact: true }).isDisabled(), true)
+    assert.equal(await page.getByRole('button', { name: 'Save to school account', exact: true }).isDisabled(), true)
+    await page.getByRole('button', { name: 'Cancel material', exact: true }).click()
+    assert.equal(await page.evaluate(() => window.attachmentReads[0].reader.wasAborted), true)
+    await page.getByRole('button', { name: 'Add material', exact: true }).click()
+    await page.evaluate(() => window.attachmentReads[0].finish())
+    assert.equal(await page.getByRole('link', { name: 'cancelled.pdf', exact: true }).count(), 0, 'Late read cannot attach to a reopened editor')
+    await page.getByLabel('PDF attachment (optional)', { exact: true }).setInputFiles({ name: 'superseded.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4\n%%EOF') })
+    await page.getByLabel('PDF attachment (optional)', { exact: true }).setInputFiles({ name: 'latest.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4\n%%EOF') })
+    await page.evaluate(() => { window.attachmentReads[1].finish() })
+    assert.equal(await page.getByRole('button', { name: 'Save material', exact: true }).isDisabled(), true, 'Superseded callback cannot end the latest pending read')
+    await page.evaluate(() => { window.attachmentReads[2].finish(); window.delayAttachmentReads = false })
+    await page.getByRole('link', { name: 'latest.pdf', exact: true }).waitFor()
+    assert.equal(await page.getByRole('link', { name: 'superseded.pdf', exact: true }).count(), 0)
     await page.getByLabel('Book name', { exact: true }).fill('Owner lesson book')
     await page.getByLabel('Cost (USD)', { exact: true }).fill('12.50')
     await page.getByLabel('PDF attachment (optional)', { exact: true }).setInputFiles({ name: 'unsafe.pdf', mimeType: 'application/pdf', buffer: Buffer.from('not a pdf') })

@@ -347,6 +347,23 @@ needed requirement onto the single active line, with review and validation.
   authenticated tenant acceptance and remaining navigation limitations are still
   open. No onboarding enablement, source switch, SQL installation or booking.
 
+### Attachment-read draft safety checkpoint
+
+- Material PDF reads now lock material save and mark the editor dirty immediately.
+  Cancelling or unmounting aborts the pending reader; replacing a selection aborts
+  the old reader. Stale completion/error callbacks cannot mutate a later editor
+  or clear a newer read's pending state.
+- Connected browser rehearsal passes at 1440/390px with delayed read cancellation,
+  reopened-editor isolation and out-of-order replacement callbacks, followed by
+  the existing rejection/correction/account-save/reload checks.
+- 1,306 security and 208 academy tests pass; TypeScript, changed-file lint and
+  diff check pass. Evidence: `/private/tmp/odeon-attachment-race-browser.log`,
+  `/private/tmp/odeon-attachment-race-security.log` and
+  `/private/tmp/odeon-attachment-race-academy.log`.
+- Local/unreleased only. Real owner catalogue/authenticated tenant acceptance
+  and the documented navigation limitations remain open. No deploy, SQL
+  installation, enablement, source switch or booking.
+
 At each milestone report only: completed gate, evidence, remaining gate, next
 bounded task. Do not replace blockers with another feature. Do not use “finished,”
 “live,” “backed up” or “verified” without naming which layer and evidence.
