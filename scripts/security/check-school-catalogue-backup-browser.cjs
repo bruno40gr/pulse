@@ -45,6 +45,30 @@ async function main() {
     assert.equal(JSON.stringify(backup).includes('private-lesson'),false)
     assert.equal(await page.evaluate(()=>localStorage.getItem('odeon:app-sample:v2')),raw)
     assert.equal(await page.evaluate(()=>sessionStorage.getItem('sentinel')),'unchanged')
+    const updatedSetup = JSON.parse(JSON.stringify(setup))
+    updatedSetup.services[0].values.name = 'Piano saved in another tab'
+    updatedSetup.school[0].values.level4 = 'Newly saved mastery'
+    const updatedRaw = JSON.stringify({ setup: updatedSetup, snapshot: { people: ['private-person'], lessons: ['private-lesson'] } })
+    await page.evaluate(raw => localStorage.setItem('odeon:app-sample:v2', raw), updatedRaw)
+    const changedDownload = page.waitForEvent('download')
+    await page.getByRole('button',{name:'Download catalogue backup',exact:true}).click()
+    const changedFile = await changedDownload
+    const changedBackup = JSON.parse(readFileSync(await changedFile.path(), 'utf8'))
+    assert.deepEqual(changedBackup.saved_catalogue.services, updatedSetup.services, 'Read the latest saved choices when downloading')
+    assert.equal(changedBackup.saved_catalogue.level_names.level4, 'Newly saved mastery')
+    assert.equal(changedBackup.services[0].values.name, 'Saved Piano', 'Keep the older open-page view separate from saved choices')
+    assert.equal(await page.evaluate(() => localStorage.getItem('odeon:app-sample:v2')), updatedRaw)
+    const unexpectedDownloads = []
+    const recordDownload = download => unexpectedDownloads.push(download)
+    page.on('download', recordDownload)
+    const brokenRaw = '{unreadable saved setup'
+    await page.evaluate(raw => localStorage.setItem('odeon:app-sample:v2', raw), brokenRaw)
+    await page.getByRole('button',{name:'Download catalogue backup',exact:true}).click()
+    await page.getByText('Your saved school setup could not be read. No download was created and your saved data was not changed.', { exact: true }).waitFor()
+    assert.equal(unexpectedDownloads.length, 0, 'Unreadable saved data must not produce a replacement download')
+    assert.equal(await page.evaluate(() => localStorage.getItem('odeon:app-sample:v2')), brokenRaw, 'Leave unreadable saved data untouched')
+    page.off('download', recordDownload)
+    await page.evaluate(raw => localStorage.setItem('odeon:app-sample:v2', raw), updatedRaw)
     await page.getByRole('button',{name:'Edit Saved Piano',exact:true}).click()
     await page.getByLabel('Service name',{exact:true}).fill('Unsaved name')
     assert.equal(await page.getByRole('button',{name:'Download catalogue backup',exact:true}).isDisabled(),true)

@@ -397,6 +397,19 @@ needed requirement onto the single active line, with review and validation.
 - Test data only; not the owner's actual backup or real-account acceptance.
   Work remains local/unreleased; no source transfer or real record changes.
 
+### Download the latest saved choices without changing them
+
+- Desktop/mobile checks now change saved setup after the page opens and confirm
+  the download reads the latest saved choices, separately from the older page view.
+- Unreadable saved data shows a plain-language message, produces no replacement
+  download and is left untouched. Replaced the raw JSON parsing error with this
+  explanation; no fallback data or storage writes were added.
+- Four actual-download cases (1440/390px, older/newer settings), four focused
+  tests, TypeScript, changed-file lint and diff check pass. Browser evidence:
+  `/private/tmp/odeon-current-saved-download-browser.log`.
+- Local test data only. Owner backup/review and real signed-in account acceptance
+  remain outstanding. No deployment, data transfer or real-record changes.
+
 At each milestone report only: completed gate, evidence, remaining gate, next
 bounded task. Do not replace blockers with another feature. Do not use “finished,”
 “live,” “backed up” or “verified” without naming which layer and evidence.

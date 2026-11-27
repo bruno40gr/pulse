@@ -8,7 +8,9 @@ export function readBrowserCatalogueSource(local: Pick<Storage, 'getItem'>, sess
   const durable = local.getItem('odeon:app-sample:v2')
   const raw = durable || session.getItem('odeon:app-sample:v2')
   if (!raw) throw new Error('No saved browser catalogue was found. Keep this page open; no storage was changed.')
-  const parsed: unknown = JSON.parse(raw)
+  let parsed: unknown
+  try { parsed = JSON.parse(raw) }
+  catch { throw new Error('Your saved school setup could not be read. No download was created and your saved data was not changed.') }
   const setup = (parsed as { setup?: Record<string, SetupRecord[]> } | null)?.setup
   if (!setup || !['school', 'services', 'plans'].every(key => Array.isArray(setup[key]))) throw new Error('The saved browser catalogue requires review. No storage was changed.')
   return { kind: durable ? 'browser-local' : 'browser-session', setup }
