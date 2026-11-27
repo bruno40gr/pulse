@@ -450,6 +450,23 @@ needed requirement onto the single active line, with review and validation.
   with the saved account before reapplying changes. Owner actual-backup review
   and real signed-in acceptance remain open. Local/unreleased only.
 
+### Let me see and try the school setup work
+
+- Owner direction: stop expanding small failure-case work; prioritize a usable,
+  stable school setup flow. The next milestone is to see programs, edit a choice,
+  save it and find it again, then review actual owner settings safely.
+- A small local review runner reuses the existing connected school setup screens:
+  `scripts/security/serve-school-setup-review.cjs`. It listens only on loopback
+  (default port 3295), uses labelled fictional data and memory-only saves, and has
+  no production connection. It does not load the owner's browser workspace.
+- Review URL on this Mac: `http://127.0.0.1:3295/?section=services`. HTTP 200 and
+  desktop/mobile edit → account save → reload checks pass at 1440/390px. Runner
+  lint and diff checks pass. Startup log: `/private/tmp/odeon-school-review.log`.
+- This is an optional view of current work, not a new preview platform, deployed
+  feature or real-account acceptance. Changes disappear when the runner stops.
+  Owner catalogue preservation/review and real-account acceptance remain required.
+- Freeze extra recovery/edge-case features unless they block that main flow.
+
 At each milestone report only: completed gate, evidence, remaining gate, next
 bounded task. Do not replace blockers with another feature. Do not use “finished,”
 “live,” “backed up” or “verified” without naming which layer and evidence.
