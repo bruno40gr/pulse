@@ -1,5 +1,71 @@
 # Beta integration progress — November 13, 2026
 
+> Current status: `docs/odeon-delivery-control.md`. Sections below are chronological
+> checkpoints; pre-installation schema claims are historical, not live status.
+
+## Approved live Odeon database support — November 26, 2026
+
+Owner approved and completed installation of eight enrollment/calendar support
+migrations plus a read-function source alignment in live Odeon. Independent
+verification confirms migration history, all ten new tables empty, RLS/browser
+privileges closed, and unchanged existing business-record counts in all schools.
+No family, enrollment, lesson or school settings were created. Local booking
+flags are explicitly off; hosted deployment/configuration was not changed.
+Invitations/terms and band-removal migrations remain outside this installation.
+See the current-status section in `docs/native-enrollment-promotion-20261126.md`.
+
+## Main-app enrollment: real Odeon read-only inspection — November 26, 2026
+
+Existing Supabase access verified against live Odeon, not staging. Headliner has
+316 people, 264 accounts, 296 students, 22 instructors and 523 enrollments.
+The new enrollment/calendar schema and functions are absent. Existing active
+private rows do not supply usable weekly times; historical export evidence must
+not be treated as current confirmed availability. No hosted writes occurred.
+
+Locally fixed the owner service editor's missing private format/duration fields
+and Contacts' cross-tab tenant filtering/stale-response cleanup. Validation:
+1,288 security tests, TypeScript, whitespace, isolated PostgreSQL and four browser
+rehearsals at 1440/390 pass; only the existing Contacts lint warning remains.
+Live schema installation requires owner approval; booking enablement and actual
+browser-to-database acceptance remain blocked. Details are in
+`docs/native-enrollment-promotion-20261126.md`.
+
+## Native enrollment host and writer — November 26, 2026 (local/unreleased)
+
+The shared editor now has a native owner-only host at `app/dashboard/enrollment`
+with its own API (`app/api/academy/enrollments`) and a migration installed later
+(`202611260005_native_enrollment.sql`). It saves enrollment + subscription +
+bounded weekly schedule atomically, previews with a signed review token, keeps a
+durable per-operation receipt and reconciles ambiguous writes. Contacts "Enroll
+new student" now opens this host; the Beta prototype route remains only for the
+prototype. Native ownership is explicit and does not fabricate imported
+subscription/client/staff evidence.
+
+Still off: pricing/payment, invitation/registration, T&C acceptance, group or
+band enrollment and all feature flags. Approved database support is now installed;
+application code remains unreleased.
+
+See `docs/native-enrollment-promotion-20261126.md` for the identity rules,
+non-goals and recovery. Validation: 1,287 security tests, TypeScript, focused
+lint, isolated PostgreSQL atomicity/race checks and native browser checks at
+1440/390px pass.
+
+## Connected enrollment ownership — November 26, 2026 (local/unreleased)
+
+The callback-capable editor and its enrollment models/calendar components now
+have one canonical implementation under `components/enrollment/` and
+`lib/enrollment/`. Beta delegates to it and injects its fictional service
+context. Saves await callbacks, reject duplicate in-flight submissions and
+retain entries on failure. This is shared-code promotion, **not** completed
+native enrollment persistence or a production release. Contacts still uses the
+older standalone route until the native host/writer is ready. Native identity,
+atomic enrollment + schedule saving and authenticated family completion remain
+next; T&C will be implemented in the main app, not extended in Beta.
+
+See `docs/native-enrollment-promotion-20261126.md` for boundaries and recovery.
+Validation: 1,270 security tests, TypeScript, focused lint/whitespace and isolated
+shared-editor browser checks at 1440/390px pass. No hosted changes or enablement.
+
 ## One calendar, in every frame — November 17, 2026
 
 - **The reschedule draws on the calendar's own grid.** `MoveLesson` used to replace the grid

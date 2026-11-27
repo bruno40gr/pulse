@@ -32,6 +32,7 @@ export function workAreasForAccess(access: NavigationAccess): WorkArea[] {
       { href: '/dashboard/notes', label: 'Notes' },
       { href: '/dashboard/leads', label: 'Leads' },
       { href: '/dashboard/contacts', label: 'Contacts' },
+      ...(process.env.NEXT_PUBLIC_ENABLE_OPERATIONAL_CALENDAR === 'true' ? [{ href: '/dashboard/calendar', label: 'Student calendar' }] : []),
       ...(bandWorkspaceEnabled() ? [{ href: '/dashboard/bands', label: 'BandOS' }] : []),
       { href: '/dashboard/inbox', label: 'Communications' },
       { href: '/dashboard/history', label: 'Campaigns' },
@@ -49,7 +50,7 @@ export function workAreasForAccess(access: NavigationAccess): WorkArea[] {
       ],
     }] : []),
     { id: 'onboarding', label: 'School onboarding', description: 'Set up your school', links: [
-      { href: '/odeon-demo/school-setup', label: 'School onboarding' },
+      { href: process.env.NEXT_PUBLIC_ENABLE_OPERATIONAL_CALENDAR === 'true' ? '/dashboard/calendar/setup' : '/odeon-demo/school-setup', label: 'School onboarding' },
     ] },
     { id: 'funding', label: 'Funding', description: 'Manage funded students and programs', links: [
       { href: '/dashboard/funding/students', label: 'Funded students' },

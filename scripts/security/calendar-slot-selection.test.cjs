@@ -1,0 +1,36 @@
+/* eslint-disable @typescript-eslint/no-require-imports -- Offline shared drawing geometry contracts. */
+const { test } = require('node:test')
+const assert = require('node:assert/strict')
+const { readFileSync } = require('node:fs')
+const { resolve } = require('node:path')
+const { createHarness } = require('./synthetic-harness.cjs')
+const { calendarSlotRange: rawRange, calendarPointerMinute: position } = createHarness().load('beta-source/lib/calendar-slot-selection.ts')
+const range = (...args) => JSON.parse(JSON.stringify(rawRange(...args)))
+test('calendar and staff drawing include the final half-hour cell in either direction', () => {
+  assert.deepEqual(range(540, 540), { from: 540, to: 570, duration: 30 })
+  assert.deepEqual(range(540, 600), { from: 540, to: 630, duration: 90 })
+  assert.deepEqual(range(600, 540), range(540, 600))
+  assert.deepEqual(range(1290, 1290), { from: 1290, to: 1320, duration: 30 })
+})
+test('pointer positions clamp to bookable cells without inventing a 22:00 start', () => {
+  assert.equal(position(-20, 100, 960), 360)
+  assert.equal(position(100, 100, 960), 360)
+  assert.equal(position(129, 100, 960), 360)
+  assert.equal(position(130, 100, 960), 390)
+  assert.equal(position(2000, 100, 960), 1290)
+})
+test('Staff and main calendar reuse selection behavior and block renderer, not a second grid', () => {
+  const read = p => readFileSync(resolve(__dirname, '../..', p), 'utf8')
+  for (const p of ['beta-source/app/odeon-demo/AcademyCalendar.tsx', 'beta-source/app/content-studio-prototype/school-setup/TeacherSchedule.tsx']) {
+    const source = read(p)
+    assert.match(source, /useCalendarSlotSelection/)
+    assert.match(source, /<CalendarTimeGrid/)
+    assert.match(source, /<CalendarBookingBlock/)
+    assert.match(source, /slotSelection\.finish/)
+  }
+  const onboarding = read('components/calendar/OperationalOnboarding.tsx')
+  assert.match(onboarding, /<TeacherSchedule values=\{teacher.values\}/)
+  assert.match(onboarding, /revision: school.revision/)
+  assert.doesNotMatch(onboarding, /label=\{key\} rows=\{3\}/)
+  assert.match(read('beta-source/app/content-studio-prototype/school-setup/TeacherSchedule.tsx'), /event.pointerType === 'touch'/)
+})

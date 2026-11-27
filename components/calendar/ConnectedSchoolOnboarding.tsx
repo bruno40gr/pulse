@@ -1,0 +1,68 @@
+'use client'
+
+import { useCallback, useEffect, useRef, useState } from 'react'
+import SchoolSetup from '@/beta-source/app/content-studio-prototype/school-setup/SchoolSetup'
+import { setupAreas, type SetupRecord } from '@/beta-source/app/content-studio-prototype/school-setup/setup-content'
+import { getActiveTenantId } from '@/lib/tenant'
+import { LoadingSkeleton } from '@/components/ui/LoadingSkeleton'
+import { Notice } from '@/components/ui/Notice'
+import { Button } from '@/components/ui/Button'
+import { emptyCalendarPolicy } from '@/lib/operational-onboarding'
+
+type Setup = Record<string, SetupRecord[]>
+const emptySetup = (): Setup => ({ ...Object.fromEntries(setupAreas.map(area => [area.id, []])), school: [{ id: 'school', values: { name: '', timezone: '' } }], calendarPolicy: [{ id: 'calendar-policy', values: { policy: JSON.stringify(emptyCalendarPolicy()) } }] })
+async function request(tenant: string, body?: { revision: number; setup: Setup }) {
+  const response = await fetch(`/api/academy/operational-onboarding?tenant=${encodeURIComponent(tenant)}`, { cache: 'no-store', ...(body ? { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : {}) })
+  if (!response.headers.get('content-type')?.includes('application/json')) throw new Error('Sign in again, then reload school onboarding.')
+  const result = await response.json()
+  if (!response.ok) throw new Error(result.error || 'School settings could not be loaded.')
+  return result
+}
+
+/** Existing onboarding UI; only this host owns live persistence. Never reads sample storage. */
+export default function ConnectedSchoolOnboarding() {
+  const [tenant, setTenant] = useState('')
+  useEffect(() => { setTenant(getActiveTenantId()) }, [])
+  if (!tenant) return <LoadingSkeleton label="Loading school account" />
+  return <SchoolAccount key={tenant} tenant={tenant} />
+}
+
+function SchoolAccount({ tenant }: { tenant: string }) {
+  const [loaded, setLoaded] = useState<{ revision: number; setup: Setup } | null>(null)
+  const [error, setError] = useState(''), [notice, setNotice] = useState(''), [busy, setBusy] = useState(false), [blocked, setBlocked] = useState(false), [editorDirty, setEditorDirty] = useState(false)
+  const draft = useRef<Setup | null>(null), gate = useRef(false)
+  const changed = useCallback((setup: Setup) => { draft.current = setup; setNotice('') }, [])
+  useEffect(() => {
+    let active = true
+    void request(tenant).then(result => {
+      if (!Number.isSafeInteger(result.revision) || result.revision < 0 || result.setup != null && (typeof result.setup !== 'object' || Array.isArray(result.setup))) throw new Error('Saved school settings require review.')
+      if (!active) return
+      const setup = { ...emptySetup(), ...result.setup }
+      if (!['school', 'services', 'locations', 'teachers', 'policies', 'plans'].every(key => Array.isArray(setup[key]))) throw new Error('Saved school settings require review.')
+      draft.current = setup; setLoaded({ revision: result.revision, setup })
+    }).catch(cause => { if (active) setError(cause instanceof Error ? cause.message : 'School settings could not be loaded.') })
+    return () => { active = false }
+  }, [tenant])
+  async function save() {
+    if (gate.current || blocked || editorDirty || !loaded || !draft.current) return
+    gate.current = true; setBusy(true); setError(''); setNotice('')
+    try {
+      const setup = structuredClone(draft.current)
+      const result = await request(tenant, { revision: loaded.revision, setup })
+      if (result.revision !== loaded.revision + 1) throw new Error('Save was not confirmed. Reload before retrying.')
+      setLoaded(current => current && { ...current, revision: result.revision })
+      setNotice(`Saved to this school account (revision ${result.revision}). No enrollment or booking was created.`)
+    } catch (cause) { setError(cause instanceof Error ? cause.message : 'Save could not be confirmed.'); setBlocked(true) }
+    finally { gate.current = false; setBusy(false) }
+  }
+  if (!loaded) return error ? <Notice variant="error">{error}</Notice> : <LoadingSkeleton label="Loading saved school onboarding" rows={6} />
+  return <>
+    <Notice>School account {tenant} · saved revision {loaded.revision}. Changes inside the tabs are drafts until you save to this school account. Existing browser/sample workspaces are not imported. Booking remains separately controlled.</Notice>
+    {error && <Notice variant="error">{error} Reload before saving again.</Notice>}
+    {notice && <Notice>{notice}</Notice>}
+    <Button disabled={busy || blocked || editorDirty} onClick={() => void save()}>{busy ? 'Saving school settings…' : 'Save to school account'}</Button>
+    <fieldset disabled={busy || blocked} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
+      <SchoolSetup live embedded configuredData={loaded.setup} onConfiguredChange={changed} onDirtyChange={setEditorDirty} />
+    </fieldset>
+  </>
+}

@@ -49,7 +49,7 @@ test('calendar identity hues avoid teal and red/yellow/green status hues', () =>
 })
 
 test('cards and available slots are neutral; selected student blocks retain identity, without extra indicators', () => {
-  const css = read('beta-source/app/content-studio-prototype/enrollment/enrollment.module.css')
+  const css = read('components/enrollment/enrollment.module.css')
   const rule = name => css.match(new RegExp(`\\.${name} \\{([^}]+)\\}`))[1]
   for (const name of ['selectedCard', 'openSlot', 'availableLegend']) {
     assert.match(rule(name), /calendar-neutral/)

@@ -1,5 +1,6 @@
 'use client'
 
+import { useCalendarSlotSelection } from '../content-studio-prototype/enrollment/useCalendarSlotSelection'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { PageContainer } from '@/components/ui/PageContainer'
 
@@ -37,7 +38,7 @@ import { previewCalendarLessons, type PreviewMakeup, type MakeupPreviewState } f
 import { calendarResources, calendarResourceIds, calendarServiceName, type CalendarPerspective } from '@/beta-source/lib/academy-calendar-resources'
 import { placeCalendarBlocks } from '@/beta-source/lib/academy-calendar-layout'
 import { calendarServiceStyle, calendarStudentStyle } from '@/lib/calendar-appearance'
-import calendarStyles from '../content-studio-prototype/enrollment/enrollment.module.css'
+import calendarStyles from '@/components/enrollment/enrollment.module.css'
 import { Select } from '@/components/ui/Select'
 import { Tabs } from '@/components/ui/Tabs'
 import { workspaceInitial } from '@/beta-source/lib/academy-student-preview'
@@ -101,14 +102,7 @@ export default function AcademyCalendar({ data, groups, events, setup, today, on
   const [selected, setSelected] = useState<CalendarOccurrence | null>(null)
   const [booking, setBooking] = useState<BookingPrefill | null>(null)
   const [showUnavailable, setShowUnavailable] = useState(true)
-  const drawing = useRef<{ date: string; time: string; resource: string; column: string } | null>(null)
-  const [drawEnd, setDrawEnd] = useState<string | null>(null)
-  useEffect(() => {
-    const clear = () => { drawing.current = null; setDrawEnd(null) }
-    window.addEventListener('pointerup', clear)
-    window.addEventListener('pointercancel', clear)
-    return () => { window.removeEventListener('pointerup', clear); window.removeEventListener('pointercancel', clear) }
-  }, [])
+  const slotSelection = useCalendarSlotSelection()
   const [message, setMessage] = useState<{ contactId: string; channel: 'sms' | 'email' } | null>(null)
   const [studentPanel, setStudentPanel] = useState<string | null>(null)
   const [notice, setNotice] = useState('')
@@ -602,17 +596,16 @@ return (
               const index = times.indexOf(time)
               const reason = rescheduling ? 'Not available' : slotReason(column.date, time, column.resource.id)
               const occupied = occupiedRows.has(index)
-              const active = drawing.current?.column === id && drawEnd && minutesOf(time) >= Math.min(minutesOf(drawing.current.time), minutesOf(drawEnd)) && minutesOf(time) <= Math.max(minutesOf(drawing.current.time), minutesOf(drawEnd))
-              return <button key={time} type="button" disabled={Boolean(reason)} title={reason || undefined} data-unavailable={Boolean(reason) || undefined} data-available={reason ? undefined : time} aria-label={`${reason ? 'Unavailable' : 'Book'} ${column.resource.name}, ${column.date} at ${time}`} className={reason ? undefined : calendarStyles.bookableSlot} style={{ gridRow: `${index + 1} / span 2`, gridColumn: '1 / -1', border: reason ? 0 : '1.5px dotted transparent', borderRadius: reason ? 0 : 5, background: occupied || rescheduling ? undefined : reason && showUnavailable ? colors.border : active ? colors.surfaceMuted : undefined, opacity: 1, margin: 0, padding: 0, cursor: reason ? 'not-allowed' : mobile ? 'default' : 'crosshair', touchAction: 'pan-x pan-y' }} onPointerDown={event => { if (mobile || event.pointerType === 'touch' || event.button !== 0 || reason || rescheduling) return; drawing.current = { date: column.date, time, resource: column.resource.id, column: id }; setDrawEnd(time) }} onPointerEnter={() => { if (!mobile && drawing.current?.column === id) setDrawEnd(time) }} onPointerUp={event => {
+              const active = slotSelection.includes(id, minutesOf(time))
+              return <button key={time} type="button" disabled={Boolean(reason)} title={reason || undefined} data-unavailable={Boolean(reason) || undefined} data-available={reason ? undefined : time} aria-label={`${reason ? 'Unavailable' : 'Book'} ${column.resource.name}, ${column.date} at ${time}`} className={reason ? undefined : calendarStyles.bookableSlot} style={{ gridRow: `${index + 1} / span 2`, gridColumn: '1 / -1', border: reason ? 0 : '1.5px dotted transparent', borderRadius: reason ? 0 : 5, background: occupied || rescheduling ? undefined : reason && showUnavailable ? colors.border : active ? colors.surfaceMuted : undefined, opacity: 1, margin: 0, padding: 0, cursor: reason ? 'not-allowed' : mobile ? 'default' : 'crosshair', touchAction: 'pan-x pan-y' }} onPointerDown={event => { slotSelection.begin(event, id, minutesOf(time), !mobile && !reason && !rescheduling) }} onPointerEnter={() => { if (!mobile) slotSelection.extend(id, minutesOf(time)) }} onPointerUp={event => {
                 if (mobile || event.pointerType === 'touch') return
-                const start = drawing.current
-                if (!start || start.column !== id) return
-                const from = clock(Math.min(minutesOf(start.time), minutesOf(time)))
-                const duration = Math.abs(minutesOf(time) - minutesOf(start.time)) + 30
-                const invalid = slotReason(start.date, from, start.resource, duration)
-                if (!invalid) bookSlot(start.date, from, start.resource, duration)
+                const range = slotSelection.finish(id, minutesOf(time))
+                if (!range) return
+                const from = clock(range.from)
+                const duration = range.duration
+                const invalid = slotReason(column.date, from, column.resource.id, duration)
+                if (!invalid) bookSlot(column.date, from, column.resource.id, duration)
                 else setNotice(invalid)
-                drawing.current = null; setDrawEnd(null)
                 }} onClick={event => { if (reason) return; if (event.detail === 0) bookSlot(column.date, time, column.resource.id) }} />
             })}
             {runs.flatMap(({ lanes, cards }) => cards.map(card => {

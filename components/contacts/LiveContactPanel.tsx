@@ -7,12 +7,12 @@ import { ContactBandEnrollmentContext } from './ContactPrototypeContext'
 import PrototypeContactSms from './PrototypeContactSms'
 import { CalendarDays, CreditCard, ExternalLink, Landmark, Mail, MessageSquare, Pencil, Phone, RotateCcw, UserRound } from 'lucide-react'
 import type { Contact } from '@/app/dashboard/contacts/page'
-import { Avatar, Badge, Button, DenseSectionPanel, DetailField, EmptyState, NotesSection, SlidePanel, SlidePanelHeader, Tabs, StatusBadge } from '@/components/ui'
+import { Badge, Button, DenseSectionPanel, DetailField, EmptyState, NotesSection, SlidePanel, SlidePanelHeader, Tabs, StatusBadge } from '@/components/ui'
 import { ContactRelationshipBadges } from './ContactRelationshipBadges'
 import { ControlButton } from '@/components/ui/ControlButton'
 import { AccountProfileLayout } from '@/beta-source/app/content-studio-prototype/students/AccountProfileLayout'
 import { MetadataRow } from '@/beta-source/app/content-studio-prototype/students/MetadataRow'
-import { SubscriptionCard } from '@/beta-source/app/content-studio-prototype/students/SubscriptionCard'
+import { ContactSubscriptionCards } from './ContactSubscriptionCards'
 import { AccountProfileToolbar } from '@/beta-source/app/content-studio-prototype/students/AccountProfileToolbar'
 import layoutStyles from '@/beta-source/app/content-studio-prototype/students/StudentWorkspace.module.css'
 import { SectionTitle } from '@/components/ui/SectionTitle'
@@ -29,7 +29,6 @@ import { colors, spacing, typography } from '@/lib/tokens'
 import { useIsMobile } from '@/lib/useMediaQuery'
 import { LiveFamilyManagement } from './LiveFamilyManagement'
 import { Modal, ModalBody, ModalFooter, ModalHeader } from '@/components/ui/Modal'
-import { LessonSummary } from '@/components/ui/LessonSummary'
 import { displayAccountHolders, type DisplayAccountHolder } from '@/lib/family-account'
 import { profileFamilyMembers } from '@/lib/profile-family-members'
 import { FieldLabel } from '@/components/ui/FieldLabel'
@@ -353,19 +352,9 @@ export default function LiveContactPanel({ subject, tenantId, capabilities, init
                 actions={<Button size="sm" variant="secondary" onClick={() => setComingSoonFeature('Add subscription')}>Add subscription</Button>}
                 contentStyle={stack}>
                 {showsAccount && ageLabel(student.date_of_birth) && <div>{ageLabel(student.date_of_birth)}</div>}
-                {student.profile_enrollments?.map(enrollment => {
-                  const plan = enrollment.plan_name || enrollment.session_name
-                  const schedule = [enrollment.lesson_day, enrollment.lesson_time].filter(Boolean).join(' at ')
-                  const teacher = enrollment.instructor?.trim()
-                  const label = enrollment.instrument || 'Subscription'
-                  return <SubscriptionCard key={enrollment.id}
-                    title={<LessonSummary part="identity" instrument={label} level={enrollment.level} plan={plan} />}
-                    actions={{ label: `${personName(student)} ${label} subscription actions`, onManage: () => setComingSoonFeature('Manage subscription') }}
-                    detail={<LessonSummary part="details" format={enrollment.service_type} duration={enrollment.duration} plan={plan} />} schedule={schedule}
-                    instructor={teacher ? <div style={{ display: 'flex', alignItems: 'center', gap: spacing.sm }}><Avatar firstName={teacher.split(' ')[0]} lastName={teacher.split(' ').slice(1).join(' ')} size={28} />{enrollment.instructor_person_id && onOpenPerson ? <ControlButton kind="name" onClick={() => { if (canLeave()) onOpenPerson(enrollment.instructor_person_id!) }}>{teacher}</ControlButton> : teacher}</div> : <div style={muted}>Current teacher needs verification</div>}
-                    payment={<DetailField label="Payment method" value="Coming soon" />} />
-                })}
-                {!student.profile_enrollments?.length && <div style={muted}>No current subscriptions</div>}
+                <ContactSubscriptionCards key={`${tenantId}:${student.id}`} student={student} tenantId={tenantId} simulated={simulated}
+                  onOpenTeacher={onOpenPerson ? id => { if (canLeave()) onOpenPerson(id) } : undefined}
+                  onUnavailable={() => setComingSoonFeature('Manage subscription')} />
               </DenseSectionPanel>)}
           </>} side={<>
               <DenseSectionPanel title="Account Balance" actions={<Button size="sm" variant="secondary" onClick={() => setSection('billing')}>View billing</Button>}>

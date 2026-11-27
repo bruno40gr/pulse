@@ -30,6 +30,7 @@ import PolicyEditor from './PolicyEditor'
 import AgreementsPanel from './AgreementsPanel'
 import styles from './school-setup.module.css'
 import WorkAreaNavigation from '@/components/layout/WorkAreaNavigation'
+import { schoolCatalogueBackup } from '@/lib/school-catalogue-backup'
 
 const icons: Record<string, typeof Settings> = {
   school: Settings, locations: MapPin, plans: Wallet, services: BookOpen,
@@ -54,7 +55,7 @@ function createEditor(area: SetupArea, data: Record<string, SetupRecord[]>, reco
   return { curriculum, materials, id: record?.id || `new-${area.id}`, values, rooms, fresh: !record, title: record?.values.name || '', initial: JSON.stringify({ values, rooms, curriculum, materials }) }
 }
 
-export default function SchoolSetup({ configuredData, onConfiguredChange, configuredDiscounts, configuredDiscountPolicy, onDiscountsChange, demo = false, embedded = false, companySettings, offeringTypes, billingSettings, emailTemplates, companyName, onExit }: { bookingContext?: BookingContext; configuredDiscountPolicy?: DiscountPolicy; configuredDiscounts?: SetupDiscount[]; onDiscountsChange?: (discounts: SetupDiscount[], policy: DiscountPolicy) => void; configuredData?: Record<string, SetupRecord[]>; onConfiguredChange?: (data: Record<string, SetupRecord[]>) => void; demo?: boolean; embedded?: boolean; emailTemplates?: ReactNode; companySettings?: ReactNode; offeringTypes?: ReactNode; billingSettings?: ReactNode; companyName?: string; onExit?: () => void } = {}) {
+export default function SchoolSetup({ configuredData, onConfiguredChange, configuredDiscounts, configuredDiscountPolicy, onDiscountsChange, demo = false, live = false, embedded = false, companySettings, offeringTypes, billingSettings, emailTemplates, companyName, onExit, onDirtyChange }: { bookingContext?: BookingContext; configuredDiscountPolicy?: DiscountPolicy; configuredDiscounts?: SetupDiscount[]; onDiscountsChange?: (discounts: SetupDiscount[], policy: DiscountPolicy) => void; configuredData?: Record<string, SetupRecord[]>; onConfiguredChange?: (data: Record<string, SetupRecord[]>) => void; demo?: boolean; live?: boolean; embedded?: boolean; emailTemplates?: ReactNode; companySettings?: ReactNode; offeringTypes?: ReactNode; billingSettings?: ReactNode; companyName?: string; onExit?: () => void; onDirtyChange?: (dirty: boolean) => void } = {}) {
   const hasEmailTemplates = Boolean(emailTemplates)
   const hasOfferingTypes = Boolean(offeringTypes)
   const [view, setView] = useState('overview')
@@ -62,11 +63,11 @@ export default function SchoolSetup({ configuredData, onConfiguredChange, config
   const [experiences, setExperiences] = useState(() => ({ new: createSetupData('new'), configured: configuredData || createSetupData('configured') }))
   useEffect(() => { onConfiguredChange?.(experiences.configured) }, [experiences.configured, onConfiguredChange])
   const data = experiences[experience]
-  const [libraries, setLibraries] = useState(() => ({ new: createMaterials('new'), configured: createMaterials('configured') }))
-  const [schoolLevels, setSchoolLevels] = useState(() => ({ new: { ...defaultLevelNames }, configured: { ...defaultLevelNames } }))
+  const [libraries, setLibraries] = useState(() => ({ new: createMaterials('new'), configured: live ? [] : createMaterials('configured') }))
+  const [schoolLevels, setSchoolLevels] = useState(() => ({ new: { ...defaultLevelNames }, configured: { ...defaultLevelNames, ...Object.fromEntries(levelIds.flatMap(id => configuredData?.school?.[0]?.values[id] ? [[id, configuredData.school[0].values[id]]] : [])) } }))
   const [enabledLevels, setEnabledLevels] = useState(() => ({ new: levelIds.slice(0, 3), configured: levelIds.slice(0, 3) }))
   const [discountPolicies, setDiscountPolicies] = useState<Record<SetupExperience, DiscountPolicy>>({ new: { combination: 'best', order: 'percentage-first' }, configured: configuredDiscountPolicy || { combination: 'best', order: 'percentage-first' } })
-  const [discounts, setDiscounts] = useState(() => ({ new: createDiscounts('new'), configured: configuredDiscounts || createDiscounts('configured') }))
+  const [discounts, setDiscounts] = useState(() => ({ new: createDiscounts('new'), configured: configuredDiscounts || (live ? [] : createDiscounts('configured')) }))
   useEffect(() => { onDiscountsChange?.(discounts.configured, discountPolicies.configured) }, [discounts.configured, discountPolicies.configured, onDiscountsChange])
   const [curriculumDirty, setCurriculumDirty] = useState(false)
   const [lastServices, setLastServices] = useState<Record<SetupExperience, string>>({ new: '', configured: '' })
@@ -75,6 +76,7 @@ export default function SchoolSetup({ configuredData, onConfiguredChange, config
   const inlineSettings = Boolean(area?.singleton)
   const editor = draft || (area && (inlineSettings || (area.id !== 'plans' && !data[area.id].length)) ? createEditor(area, data, area.singleton ? data[area.id][0] : undefined, lastServices[experience], libraries[experience]) : null)
   const dirty = Boolean(editor && editor.initial !== JSON.stringify({ values: editor.values, rooms: editor.rooms, curriculum: editor.curriculum, materials: editor.materials }))
+  useEffect(() => { onDirtyChange?.(dirty || curriculumDirty) }, [dirty, curriculumDirty, onDirtyChange])
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [backHref, setBackHref] = useState('/content-studio-prototype/students?prototype=v3')
@@ -91,6 +93,15 @@ export default function SchoolSetup({ configuredData, onConfiguredChange, config
     return () => window.removeEventListener('popstate', sync)
   }, [demo, embedded, hasOfferingTypes, configuredData, hasEmailTemplates])
   function canLeave() { return !(dirty || curriculumDirty) || window.confirm('Discard unsaved changes?') }
+  function downloadCatalogue() {
+    if (dirty || curriculumDirty) { setError('Save or cancel the current tab changes before downloading the catalogue backup.'); return }
+    const backup = schoolCatalogueBackup(data, schoolLevels[experience], enabledLevels[experience], libraries[experience])
+    const url = URL.createObjectURL(new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json' }))
+    const link = document.createElement('a')
+    link.href = url; link.download = 'school-catalogue-backup.json'; link.click()
+    setTimeout(() => URL.revokeObjectURL(url), 1000)
+    setNotice('Catalogue backup downloaded. No data was uploaded or imported. Keep this file before switching school storage.')
+  }
   function navigate(next: string) {
     if (!canLeave()) return
     setView(next); setCurriculumDirty(false); setEditor(null); setError(''); setNotice('')
@@ -176,7 +187,7 @@ export default function SchoolSetup({ configuredData, onConfiguredChange, config
         {demo && !embedded && view !== 'email-templates' && <p role="status" className={styles.betaNotice}>Beta · Sample data · No live school changes, payments or messages. Changes are not shared with other testers.</p>}
 
         <section className={styles.progress} aria-label="Setup progress"><div><span>{completed} of {setupAreas.length} sections set up</span><strong>{Math.round(completed / setupAreas.length * 100)}%</strong></div><progress aria-label="School setup completion" max={setupAreas.length} value={completed} /></section>
-        <header className={styles.pageHeader}><div>{area && editor && !inlineSettings && data[area.id].length > 0 && <ControlButton kind="link" onClick={closeEditor}>{area.title}</ControlButton>}<div className={styles.editorTitle}>{area && editor && !inlineSettings && data[area.id].length > 0 && <ControlButton kind="icon" aria-label={editor ? `Back to ${data[area.id].length ? area.title : 'overview'}` : 'Back to overview'} onClick={editor ? closeEditor : () => navigate('overview')}><ArrowLeft size={24} /></ControlButton>}<h1>{inlineSettings ? (embedded && area?.id === 'school' ? 'Company settings' : area?.title) : editor && area ? (view === 'calendar' ? 'Edit calendar' : editor.fresh ? (area.singleton ? area.title : `Add ${area.singular}`) : `Edit ${area.id === 'locations' ? `“${editor.title}”` : editor.title}`) : area?.title || (view === 'email-templates' ? 'Email templates' : view === 'curriculum' ? 'Curriculum' : view === 'offering-types' ? 'Group & event types' : null) || (experience === 'new' ? 'Set up your school' : 'School Setup')}</h1></div></div><div className={styles.actions}>{actions}</div></header>
+        <header className={styles.pageHeader}><div>{area && editor && !inlineSettings && data[area.id].length > 0 && <ControlButton kind="link" onClick={closeEditor}>{area.title}</ControlButton>}<div className={styles.editorTitle}>{area && editor && !inlineSettings && data[area.id].length > 0 && <ControlButton kind="icon" aria-label={editor ? `Back to ${data[area.id].length ? area.title : 'overview'}` : 'Back to overview'} onClick={editor ? closeEditor : () => navigate('overview')}><ArrowLeft size={24} /></ControlButton>}<h1>{inlineSettings ? (embedded && area?.id === 'school' ? 'Company settings' : area?.title) : editor && area ? (view === 'calendar' ? 'Edit calendar' : editor.fresh ? (area.singleton ? area.title : `Add ${area.singular}`) : `Edit ${area.id === 'locations' ? `“${editor.title}”` : editor.title}`) : area?.title || (view === 'email-templates' ? 'Email templates' : view === 'curriculum' ? 'Curriculum' : view === 'offering-types' ? 'Group & event types' : null) || (experience === 'new' ? 'Set up your school' : 'School Setup')}</h1></div></div><div className={styles.actions}>{view === 'services' && <Button variant="secondary" disabled={dirty || curriculumDirty} onClick={downloadCatalogue}>Download catalogue backup</Button>}{actions}</div></header>
         {view === 'plans' && !editor && <p className={styles.sectionDescription}>Create reusable pricing models for your school. Choose which models to offer when editing each service; the same model can be used by multiple services.</p>}
         {inlineSettings && dirty && <p role="status" className={styles.sectionDescription}>Unsaved changes</p>}
         {notice && <p role="status" className={styles.notice}>{notice}</p>}

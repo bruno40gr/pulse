@@ -21,6 +21,51 @@ function setup(options = {}) {
   return h
 }
 const request = (method, body = { tenant_id: HEAD, band: 'La Paz', person_id: person }) => new Request('https://synthetic.invalid/api/bands/members', { method, headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
+function calendarSetup(result, options = {}) {
+  const h = createHarness(), calls = []
+  h.setScenario({ env: { ENABLE_OPERATIONAL_CALENDAR_CORRECTIONS: 'true' }, authUser: { id: 'auth' }, fixtures: {
+    tenants: [{ id: HEAD }], tenant_memberships: [{ id: 'member', tenant_id: HEAD, auth_user_id: 'auth', role_id: 'role', status: 'active' }], roles: [{ id: 'role', tenant_id: HEAD, key: options.role || 'owner' }],
+    permissions: [{ id: 'manage', key: 'contacts.manage' }], role_permissions: [{ role_id: 'role', permission_id: 'manage' }],
+  }, rpcResult: ({ name, payload }) => {
+    if (name !== 'remove_band_member_with_calendar') return null
+    calls.push(payload)
+    if (options.fail) return { data: null, error: { code: '42501', message: 'private failure' } }
+    return { data: payload.p_action === 'inspect' ? { fingerprint: 'a'.repeat(64), enrollments: [{ id: person, student_id: 'student', service_type: 'band', session_name: 'La Paz', status: 'active', custom_fields: { status: 'active', band_name: 'La Paz' } }] } : result, error: null }
+  } })
+  return { h, calls }
+}
+test('calendar-enabled removal stops before writes and returns explicit cancellation review', async () => {
+  const { h, calls } = calendarSetup({ calendar_review_required: true, series: [{ id: person, timezone: 'America/Los_Angeles' }] })
+  const response = await h.load(route).DELETE(request('DELETE'))
+  assert.equal(response.status, 409)
+  assert.equal((await response.json()).calendar_review_required, true)
+  assert.equal(h.getWrites().filter(q => q.operation !== 'rpc').length, 0)
+  assert.equal(calls.length, 2)
+  assert.equal(calls[1].p_tenant, HEAD)
+  assert.equal(calls[1].p_actor, 'member')
+  assert.deepEqual(Array.from(calls[1].p_enrollments), [person])
+})
+test('calendar-enabled removal confirms only an atomic gateway result and never falls back', async () => {
+  for (const [result, status] of [[{ removed: true, calendar_checked: true, endedEnrollments: 1 }, 200], [{ removed: true }, 503], [{ not_found: true }, 404]]) {
+    const { h } = calendarSetup(result)
+    assert.equal((await h.load(route).DELETE(request('DELETE'))).status, status)
+    assert.equal(h.getWrites().filter(q => q.operation !== 'rpc').length, 0)
+  }
+  const { h } = calendarSetup(null, { fail: true })
+  const response = await h.load(route).DELETE(request('DELETE'))
+  assert.equal(response.status, 503)
+  assert.equal((await response.text()).includes('private failure'), false)
+  assert.equal(h.getWrites().filter(q => q.operation !== 'rpc').length, 0)
+})
+test('calendar-enabled band removal requires owner and rejects cross-site requests', async () => {
+  const staff = calendarSetup(null, { role: 'staff' })
+  assert.equal((await staff.h.load(route).DELETE(request('DELETE'))).status, 403)
+  assert.equal(staff.calls.length, 0)
+  const owner = calendarSetup(null)
+  const req = request('DELETE'); req.headers.set('origin', 'https://foreign.invalid')
+  assert.equal((await owner.h.load(route).DELETE(req)).status, 403)
+  assert.equal(owner.calls.length, 0)
+})
 test('adding a member writes an explicit membership scoped to the account', async () => {
   const h = setup()
   const response = await h.load(route).POST(request('POST', { tenant_id: HEAD, band: 'La Paz', person_id: person, instrument: 'Bass' }))

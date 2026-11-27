@@ -11,7 +11,13 @@
 .sliderTrack:focus-within { outline: 2px solid var(--teacher-accent); outline-offset: 12px; }
 .levelLabels { display: flex; justify-content: space-between; font-size: var(--teacher-small); }
 @media (max-width: 540px) { .assignmentHeader, .assignment { grid-template-columns: minmax(0, 1fr) minmax(120px, 45%); } }
-.day { position: relative; height: calc(64 * var(--calendar-slot-height)); background: repeating-linear-gradient(to bottom, transparent 0, transparent calc(var(--calendar-slot-height) - 1px), var(--teacher-border) calc(var(--calendar-slot-height) - 1px), var(--teacher-border) var(--calendar-slot-height)); touch-action: none; user-select: none; }
-.block { position: absolute; left: 2px; right: 2px; min-height: 10px; background: var(--teacher-surface); border: 1px solid var(--teacher-accent); border-radius: var(--teacher-radius); color: var(--teacher-accent); cursor: grab; font-size: var(--teacher-small); overflow: hidden; box-sizing: border-box; }
+.day { position: relative; height: calc(64 * var(--calendar-slot-height)); background: repeating-linear-gradient(to bottom, transparent 0, transparent calc(var(--calendar-slot-height) - 1px), var(--teacher-border) calc(var(--calendar-slot-height) - 1px), var(--teacher-border) var(--calendar-slot-height)); touch-action: pan-x pan-y; user-select: none; }
+.availabilitySlot { position: absolute; left: 0; right: 0; width: 100%; padding: 0; margin: 0; border: 1.5px dotted transparent; background: transparent; cursor: crosshair; touch-action: pan-x pan-y; }
+.availabilitySlot:focus-visible { outline: 2px solid var(--interaction-focus); outline-offset: -2px; }
+.block, .selection, .timeOff { --calendar-student-surface: var(--interaction-selectedSurface); --calendar-student-text: var(--interaction-selectedText); --calendar-student-border: var(--interaction-selected); }
+.block, .selection { position: absolute; left: 2px; right: 2px; min-height: 10px; font-size: var(--teacher-small); overflow: hidden; box-sizing: border-box; }
+.selection { pointer-events: none; z-index: 3; }
+.move { display: block; font-size: 10px; cursor: grab; }
 .resize { position: absolute; bottom: 0; left: 0; right: 0; height: 8px; background: var(--teacher-accent); cursor: ns-resize; }
-.timeOff { position: absolute; left: 2px; right: 2px; z-index: 2; box-sizing: border-box; background: var(--teacher-surface); border: 1px dashed var(--teacher-muted); border-radius: var(--teacher-radius); overflow: hidden; }
+.timeOff { position: absolute; left: 2px; right: 2px; z-index: 2; box-sizing: border-box; border-style: dashed; overflow: hidden; }
+@media (pointer: coarse) { .move, .resize { display: none; } .availabilitySlot { cursor: default; } }

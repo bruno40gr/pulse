@@ -31,7 +31,8 @@ test('restored workspace loading and tenant staff redirect cannot expose sample 
 })
 test('restoration retains shared contact follow-ups and scoped admin relationship UI', () => {
   const panel = read('components/contacts/LiveContactPanel.tsx')
-  assert.match(panel, /<LessonSummary /)
+  assert.match(panel, /<ContactSubscriptionCards /)
+  assert.match(read('components/contacts/ContactSubscriptionCards.tsx'), /<LessonSummary /)
   assert.match(panel, /<ContactFollowUps /)
   assert.match(read('app/dashboard/contacts/page.tsx'), /ContactRelationshipBadges/)
   assert.match(read('components/notes/MentionTextarea.tsx'), /mention/i)

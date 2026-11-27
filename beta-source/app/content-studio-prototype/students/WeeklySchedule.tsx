@@ -8,7 +8,7 @@ import { makeupPreviewNow, previewCalendarLessons, type PreviewMakeup } from '@/
 import type { FamilyPreviewData } from '@/beta-source/lib/academy-family-preview'
 import { previewStudentName, type WorkspaceLocation } from '@/beta-source/lib/academy-student-preview'
 import { spacing, typography } from '@/beta-source/lib/tokens'
-import styles from '../enrollment/enrollment.module.css'
+import styles from '@/components/enrollment/enrollment.module.css'
 import { CalendarTimeGrid } from '../enrollment/CalendarTimeGrid'
 import { CalendarTeacherFilter } from '../enrollment/CalendarTeacherFilter'
 import { CalendarWeekToolbar } from '../enrollment/CalendarWeekToolbar'

@@ -216,9 +216,8 @@ export function calendarEnrollmentAvailability(context: BookingContext, events: 
   }
 }
 
-export class EnrollmentTimeError extends Error {
-  constructor(public readonly lessonId: string, message: string) { super(message) }
-}
+import { EnrollmentTimeError } from '@/lib/enrollment/enrollment-errors'
+export { EnrollmentTimeError } from '@/lib/enrollment/enrollment-errors'
 
 /** Reuse enrollment's price/payment decisions and validate its proposed series before writing. */
 export function completeCalendarEnrollment(context: BookingContext, draft: StaffEnrollment, enrollmentId: string, events: Parameters<typeof betaCalendarOccurrences>[2] = []): FamilyPreviewData {

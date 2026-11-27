@@ -32,10 +32,11 @@ test('identity and details split level from format and duration without guessing
 })
 
 test('subscription and scheduling surfaces reuse the same summary component', () => {
-  for (const file of ['components/contacts/LiveContactPanel.tsx', 'beta-source/app/content-studio-prototype/students/AccountSubscriptions.tsx', 'beta-source/app/content-studio-prototype/students/UpcomingBookings.tsx', 'beta-source/app/content-studio-prototype/students/CalendarBookingLayout.tsx']) {
+  for (const file of ['components/contacts/ContactSubscriptionCards.tsx', 'beta-source/app/content-studio-prototype/students/AccountSubscriptions.tsx', 'beta-source/app/content-studio-prototype/students/UpcomingBookings.tsx', 'beta-source/app/content-studio-prototype/students/CalendarBookingLayout.tsx']) {
     assert.match(read(file), /<LessonSummary /)
   }
   const panel = read('components/contacts/LiveContactPanel.tsx')
+  assert.match(panel, /<ContactSubscriptionCards /)
   assert.doesNotMatch(panel, /detail=\{plan\}/)
   // Instructor offboarding retains its existing confirmation; contact discard uses the app modal.
   assert.equal((panel.match(/window\.confirm/g) || []).length, 1)

@@ -2,6 +2,7 @@ import { createOdeonDemo, demoHours, demoServices } from './odeon-demo'
 import { createSetupData, normalizePricing, type SetupRecord } from '../app/content-studio-prototype/school-setup/setup-content'
 import { schedulingDefaults } from './academy-scheduling-policy'
 import { demoRoomNames } from './odeon-demo-rooms'
+import { upgradeSampleRoomCapacities } from './owner-room-capacities'
 
 /** Adapter keeps the existing onboarding editor and the public sandbox on one seed. */
 export function createDemoSetup(): Record<string, SetupRecord[]> {
@@ -27,7 +28,7 @@ export function createDemoSetup(): Record<string, SetupRecord[]> {
   })
   data.roomRoster = [{ id: 'room-roster', values: { version: '1' } }]
   data.policies[0].values = { ...data.policies[0].values, ...schedulingDefaults, closure: '', start: '', end: '' }
-  return upgradeDemoBookingSetup(data)
+  return upgradeSampleRoomCapacities(upgradeDemoBookingSetup(data), true)
 }
 
 /** Add only missing mock service/configuration records once. Never restore tester deletions. */

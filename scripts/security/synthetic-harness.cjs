@@ -28,6 +28,8 @@ function createHarness() {
     return {
       async rpc(name, payload) {
         queries.push({ database, table: name, operation: 'rpc', filters: [], payload })
+        const override = scenario.rpcResult?.({ database, name, payload })
+        if (override) return override
         return { data: scenario.rpcResults?.[name] ?? null, error: scenario.rpcErrors?.[name] || null }
       },
       from(table) {

@@ -1,0 +1,102 @@
+import { NextResponse } from 'next/server'
+import { authorizeTenantRequest } from '@/lib/tenant-request'
+import { supabaseAdmin } from '@/lib/supabase/admin'
+import { nativeEnrollmentApproval, nativeProposal, validNativeResult, uuid, type NativeSchool } from '@/lib/enrollment/native-enrollment'
+import { operationalCalendarSecret, signCalendarPreview, verifyCalendarPreview } from '@/lib/operational-calendar-correction'
+import { readEnrollmentDrafts } from '@/lib/enrollment/academy-enrollment-drafts'
+
+const headers = { 'Cache-Control': 'private, no-store', Vary: 'Cookie, Authorization' }
+const reply = (body: unknown, status = 200) => NextResponse.json(body, { status, headers })
+async function accessFor(request: Request) {
+  const access = await authorizeTenantRequest(request, { allowDemo: false })
+  if (!access.ok) return { response: reply({ error: access.error }, access.status) }
+  if (access.context?.roleKey !== 'owner') return { response: reply({ error: 'Native enrollment requires the school owner.' }, 403) }
+  if (process.env.ENABLE_NATIVE_ENROLLMENT !== 'true' || process.env.ENABLE_OPERATIONAL_CALENDAR_CORRECTIONS !== 'true') return { response: reply({ error: 'Native enrollment is not enabled.' }, 404) }
+  const q = new URL(request.url).searchParams
+  if (q.getAll('tenant').length !== 1 || [...q.keys()].some(k => !['tenant', 'draft_id', 'operation_id'].includes(k)) || q.getAll('draft_id').length > 1 || q.getAll('operation_id').length > 1 || q.has('draft_id') && q.has('operation_id')) return { response: reply({ error: 'Choose one school and request.' }, 400) }
+  return { identity: { tenantId: access.tenantId, membershipId: access.context.membershipId, authSource: access.context.authSource }, rpc: { p_tenant: access.tenantId, p_actor: access.context.membershipId, p_auth_source: access.context.authSource } }
+}
+export async function GET(request: Request) {
+  const access = await accessFor(request)
+  if (access.response) return access.response
+  const q = new URL(request.url).searchParams, operation = q.get('operation_id'), draft = q.get('draft_id')
+  if ((operation && !uuid(operation)) || (draft && !uuid(draft))) return reply({ error: 'Invalid enrollment request.' }, 400)
+  try {
+    if (operation || draft) {
+      const { data, error } = await supabaseAdmin.rpc('native_enrollment_gateway', { ...access.rpc, p_action: operation ? 'result' : 'draft_read', p_operation: operation || draft })
+      if (error || !data) return reply({ error: 'Enrollment status could not be verified. Keep this page open.' }, 503)
+      if (operation && (typeof data.saved !== 'boolean' || data.saved && (!nativeProposal(data.proposal) || !validNativeResult(data.result, data.proposal, false)))) return reply({ error: 'Saved enrollment requires review.' }, 503)
+      if (draft && (!Number.isSafeInteger(data.revision) || data.revision < 0 || data.record && readEnrollmentDrafts(JSON.stringify({ version: 2, records: [data.record] })).length !== 1)) return reply({ error: 'Saved draft requires review.' }, 503)
+      return reply(data)
+    }
+    const { data: inputs, error } = await supabaseAdmin.rpc('native_enrollment_gateway', { ...access.rpc, p_action: 'inputs' })
+    if (error || !inputs) throw new Error('School unavailable')
+    const { school, people, students, holders, occurrences, instructors, series } = inputs as { school: { revision: number; setup: Record<string, { id: string; values: Record<string, string>; rooms?: { id: string; capacity: string; serviceIds: string[]; allServices?: boolean }[] }[]>; bindings: { location_id: string; room_id: string; calendar_location: string; calendar_room: string }[] }; people: { id: string; first_name: string | null; last_name: string | null; email: string | null; phone: string | null; date_of_birth: string | null; custom_fields: Record<string, unknown> | null }[]; students: { id: string; person_id: string; account_id: string }[]; holders: { person_id: string; account_id: string }[]; occurrences: { series_id: string; teacher_person_id: string; wall_start: string; duration_minutes: number; location: string; room: string; status: string }[]; instructors: { person_id: string }[]; series: { id: string; student_id: string }[] }
+    if (!school?.setup || !Number.isSafeInteger(school.revision) || !Array.isArray(school.bindings) || ![people,students,holders,occurrences,instructors,series].every(Array.isArray)) throw new Error('School unavailable')
+    const setup = school.setup, policy = JSON.parse(setup.calendarPolicy?.[0]?.values?.policy || 'null')
+    const timezone = setup.school?.[0]?.values?.timezone
+    if (!timezone || !policy?.commitments_reviewed_from || !policy?.commitments_reviewed_through) throw new Error('Saved commitment review required')
+    // Native identity is a database UUID. Legacy/sample string IDs are never offered.
+    const staff = new Set<string>(instructors.map(i => i.person_id).filter((id): id is string => uuid(id)))
+    const nativePeople = people.filter(p => uuid(String(p.id)))
+    const levels = Object.entries(setup.school[0].values).filter(([key, name]) => /^level[0-9]+$/.test(key) && name.trim()).map(([id, name]) => ({ id, name }))
+    const services = setup.services.filter((s: { values: Record<string, string> }) => (s.values.bookingKind || 'lesson') === 'lesson' && JSON.parse(s.values.formats || '[]').includes('private') && JSON.parse(s.values.levelIds || '[]').some((id: string) => levels.some(level => level.id === id)))
+    const teachers = setup.teachers.flatMap((t: { id: string; values: Record<string, string> }) => {
+      const p = nativePeople.find(p => p.id === t.id)
+      const qualified: unknown = JSON.parse(t.values.serviceIds || '[]')
+      if (!p || !staff.has(p.id) || !Array.isArray(qualified) || ['sunset', 'inactive', 'ended', 'archived'].includes(String((p.custom_fields as Record<string, unknown>)?.staff_status || 'active'))) return []
+      return [{ id: t.id, name: `${p.first_name} ${p.last_name}`, instruments: services.filter((s: { id: string }) => qualified.includes(s.id)).map((s: { values: Record<string, string> }) => s.values.name), values: Object.fromEntries(['availability', 'availabilityWeeks', 'availabilityOverrides', 'timeOff'].map(k => [k, t.values[k] || '[]'])) }]
+    })
+    if (new Set(teachers.map((t: { name: string }) => t.name)).size !== teachers.length) throw new Error('Instructor names ambiguous in current editor')
+    const rooms: NativeSchool['rooms'] = school.bindings.flatMap((b: { location_id: string; room_id: string; calendar_location: string; calendar_room: string }) => {
+      const l = setup.locations.find((l: { id: string }) => l.id === b.location_id), r = l?.rooms?.find((r: { id: string }) => r.id === b.room_id)
+      return r && Number(r.capacity) >= 2 ? [{ location_id: b.location_id, room_id: b.room_id, name: `${b.calendar_location} / ${b.calendar_room}`, capacity: Number(r.capacity), service_ids: r.allServices ? services.map((s: { id: string }) => s.id) : r.serviceIds }] : []
+    })
+    const response: NativeSchool = { revision: school.revision, timezone, starts_on: policy.commitments_reviewed_from, through_date: policy.commitments_reviewed_through,
+      services, levels, teachers, rooms, blocks: policy.blocks,
+      people: nativePeople.filter(p => !staff.has(p.id)).map(p => {
+        const h = holders.filter(h => h.person_id === p.id), s = students.filter(s => s.person_id === p.id)
+        return { id: String(p.id), firstName: String(p.first_name || ''), lastName: String(p.last_name || ''), email: String(p.email || ''), phone: String(p.phone || ''), birthday: String(p.date_of_birth || ''), activeTeacher: false, ...(h.length === 1 ? { accountId: String(h[0].account_id), accountHolder: true } : s.length === 1 ? { accountId: String(s[0].account_id) } : {}) }
+      }), occurrences: occurrences.filter(o => o.status === 'confirmed').map(o => {
+        const binding = school.bindings.find((b: { calendar_location: string; calendar_room: string }) => b.calendar_location === o.location && b.calendar_room === o.room)
+        const schedule = series.find(s => s.id === o.series_id), student = students.find(s => s.id === schedule?.student_id)
+        if (!binding || !student) throw new Error('Unverified existing schedule')
+        return { person_id: String(student.person_id), teacher_id: String(o.teacher_person_id), location_id: binding.location_id, room_id: binding.room_id, wall_start: String(o.wall_start), duration: Number(o.duration_minutes) }
+      }) }
+    return reply(response)
+  } catch { return reply({ error: 'Enrollment inputs are unavailable. Review saved school settings, staff service assignments, room bindings and commitment horizon.' }, 503) }
+}
+export async function POST(request: Request) {
+  const access = await accessFor(request)
+  if (access.response) return access.response
+  const q = new URL(request.url).searchParams
+  if (q.has('draft_id') || q.has('operation_id')) return reply({ error: 'Use the enrollment action body.' }, 400)
+  const origin = request.headers.get('origin')
+  if ((origin && origin !== new URL(request.url).origin) || request.headers.get('sec-fetch-site') === 'cross-site') return reply({ error: 'Cross-origin enrollment is not allowed.' }, 403)
+  if (request.headers.get('content-type')?.split(';')[0].trim().toLowerCase() !== 'application/json') return reply({ error: 'Use JSON.' }, 415)
+  try {
+    const raw = await request.text()
+    if (raw.length > 60000) return reply({ error: 'Enrollment is too large.' }, 413)
+    const body = JSON.parse(raw)
+    if (body?.action === 'draft_save') {
+      if (Object.keys(body).sort().join(',') !== 'action,draft_id,record,revision' || !uuid(body.draft_id) || !Number.isSafeInteger(body.revision) || body.revision < 0 || body.record?.id !== body.draft_id) return reply({ error: 'Invalid draft.' }, 400)
+      readEnrollmentDrafts(JSON.stringify({ version: 2, records: [body.record] }))
+      // A staff draft never stores simulated payment or someone else's consent.
+      if (body.record.draft?.payment !== 'later' || body.record.draft?.consent?.termsAccepted || body.record.draft?.consent?.serviceSms) return reply({ error: 'Drafts cannot store payment state or consent acceptance.' }, 400)
+      const { data, error } = await supabaseAdmin.rpc('native_enrollment_gateway', { ...access.rpc, p_action: 'draft_save', p_operation: body.draft_id, p_proposal: { revision: body.revision, record: body.record } })
+      if (error || data?.revision !== body.revision + 1) return reply({ error: 'Draft save was not confirmed. Reload its saved revision before retrying.' }, 409)
+      return reply(data)
+    }
+    if (!body || !['preview', 'apply'].includes(body.action) || Object.keys(body).sort().join(',') !== (body.action === 'preview' ? 'action,proposal' : 'action,preview_token,proposal')) return reply({ error: 'Invalid enrollment action.' }, 400)
+    const proposal = nativeProposal(body.proposal), secret = operationalCalendarSecret()
+    if (!proposal) return reply({ error: 'Invalid enrollment proposal.' }, 400)
+    if (!secret) return reply({ error: 'Enrollment review is unavailable.' }, 503)
+    const approval = nativeEnrollmentApproval(proposal)
+    const verified = body.action === 'apply' ? verifyCalendarPreview(body.preview_token, access.identity, approval, secret) : null
+    if (body.action === 'apply' && !verified) return reply({ error: 'Enrollment review expired or changed. Review again.' }, 409)
+    const { data, error } = await supabaseAdmin.rpc('native_enrollment_gateway', { ...access.rpc, p_action: body.action, p_proposal: proposal, ...(verified ? { p_fingerprint: verified } : {}) })
+    if (error) return reply({ error: error.code === 'P0001' ? 'Enrollment was not saved. Reload and review identities, account ownership, qualifications, availability, room capacity and conflicts.' : 'Enrollment could not be confirmed. Check its operation status before retrying.' }, error.code === 'P0001' ? 409 : 503)
+    if (!validNativeResult(data, proposal, body.action === 'preview')) return reply({ error: 'Enrollment result could not be verified. Check its operation status before retrying.' }, 503)
+    return reply({ ...data, ...(body.action === 'preview' ? { preview_token: signCalendarPreview(access.identity, approval, data.fingerprint!, secret), expires_in_seconds: 300 } : {}) })
+  } catch { return reply({ error: 'Invalid enrollment request. If a save was attempted, verify its operation status before retrying.' }, 400) }
+}

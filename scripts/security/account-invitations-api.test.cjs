@@ -1,0 +1,141 @@
+/* eslint-disable @typescript-eslint/no-require-imports -- Offline invitation API contracts. */
+const { test } = require('node:test')
+const assert = require('node:assert/strict')
+const { createHash } = require('node:crypto')
+const { createHarness, HEAD, DEMO } = require('./synthetic-harness.cjs')
+const id = n => `00000000-0000-0000-0000-${String(n).padStart(12, '0')}`
+const academy = 'app/api/academy/invitations/route.ts'
+const acceptFile = 'app/api/register/accept/route.ts'
+const params = { params: Promise.resolve({}) }
+const endpoint = `http://synthetic.invalid/api/academy/invitations?tenant=${HEAD}`
+const acceptUrl = 'http://synthetic.invalid/api/register/accept'
+const sha = value => createHash('sha256').update(value).digest('hex')
+const post = (url, body, headers = {}) => new Request(url, { method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: JSON.stringify(body) })
+function scenario() {
+  return { env: { ENABLE_NATIVE_ENROLLMENT: 'true' }, authUser: { id: 'auth' }, fixtures: {
+    tenants: [{ id: HEAD }], tenant_memberships: [{ id: id(2), tenant_id: HEAD, person_id: id(5), auth_user_id: 'auth', role_id: id(3), status: 'active' }], roles: [{ id: id(3), tenant_id: HEAD, key: 'owner' }], role_permissions: [], permissions: [],
+    terms_versions: [{ tenant_id: HEAD, version: 'v1', published_at: '2026-11-26T00:00:00.000Z' }],
+  }, rpcResult: ({ name, payload }) => {
+    if (name === 'publish_terms_version') return { data: { version: payload.p_version, sha256: 'a'.repeat(64) }, error: null }
+    if (name === 'create_account_invitation') return { data: { id: payload.p_id, expires_at: '2026-12-03T00:00:00.000Z', terms_version: payload.p_terms_version }, error: null }
+    return null
+  } }
+}
+const harness = (s = scenario()) => { const h = createHarness(); h.setScenario(s); return h }
+const inviteBody = () => ({ action: 'invite', account_id: id(20), person_id: id(10), email: 'holder@example.test', terms_version: 'v1' })
+
+test('invitations require an enabled native school owner in the same tenant', async () => {
+  const admin = scenario(); admin.fixtures.roles[0].key = 'admin'
+  const suspended = scenario(); suspended.fixtures.tenant_memberships[0].status = 'suspended'
+  const disabled = scenario(); disabled.env.ENABLE_NATIVE_ENROLLMENT = 'false'
+  for (const [s, target, status] of [[{}, post(endpoint, inviteBody()), 401], [{ actor: { access: { kind: 'demo', tenantId: DEMO } } }, post(endpoint, inviteBody()), 403], [admin, post(endpoint, inviteBody()), 403], [suspended, post(endpoint, inviteBody()), 403], [disabled, post(endpoint, inviteBody()), 404], [scenario(), post(endpoint.replace(HEAD, DEMO), inviteBody()), 403]]) {
+    const h = harness(s), response = await h.load(academy).POST(target, params)
+    assert.equal(response.status, status)
+    assert.equal(h.getQueries().some(q => q.operation === 'rpc'), false)
+    assert.match(response.headers.get('cache-control'), /no-store/)
+  }
+})
+
+test('invitation bodies are strictly parsed and reject cross-site writes', async () => {
+  for (const [request, status] of [
+    [post(endpoint, inviteBody(), { origin: 'https://foreign.invalid' }), 403],
+    [post(endpoint, inviteBody(), { 'sec-fetch-site': 'cross-site' }), 403],
+    [post(`${endpoint}&account_id=${id(20)}`, inviteBody()), 400],
+    [post(endpoint, { action: 'invite' }), 400],
+    [post(endpoint, { ...inviteBody(), account_id: 'account' }), 400],
+    [post(endpoint, { ...inviteBody(), person_id: id(10).replace('0000-0000-0000-000000000010', 'nope') }), 400],
+    [post(endpoint, { ...inviteBody(), email: 'not-an-email' }), 400],
+    [post(endpoint, { ...inviteBody(), terms_version: 'bad version!' }), 400],
+    [post(endpoint, { ...inviteBody(), hours: 0 }), 400],
+    [post(endpoint, { ...inviteBody(), hours: 721 }), 400],
+    [post(endpoint, { ...inviteBody(), staff_note: 'x' }), 400],
+    [post(endpoint, { action: 'publish_terms', version: 'v2', body: 'short' }), 400],
+    [post(endpoint, { action: 'publish_terms', version: 'v2', body: 'x'.repeat(200001) }), 400],
+    [post(endpoint, { action: 'publish_terms', version: 'v2', body: 'x'.repeat(220000) }), 413],
+    [post(endpoint, { action: 'revoke' }), 400],
+  ]) {
+    const h = harness(), response = await h.load(academy).POST(request, params)
+    assert.equal(response.status, status)
+    assert.equal(h.getQueries().some(q => q.operation === 'rpc'), false)
+  }
+})
+
+test('terms publish once, and only a hash of the invitation token reaches storage', async () => {
+  const h = harness(), route = h.load(academy)
+  const published = await route.POST(post(endpoint, { action: 'publish_terms', version: 'v2', body: 'Synthetic terms body long enough to publish.' }), params)
+  assert.equal(published.status, 200)
+  const created = await route.POST(post(endpoint, inviteBody()), params)
+  assert.equal(created.status, 200)
+  const body = await created.json()
+  assert.match(body.accept_path, /^\/register\/accept\?token=[a-f0-9]{64}$/)
+  const token = body.accept_path.split('token=')[1]
+  const rpcs = h.getQueries().filter(q => q.operation === 'rpc')
+  assert.deepEqual(rpcs.map(q => q.table), ['publish_terms_version', 'create_account_invitation'])
+  assert.equal(rpcs[0].payload.p_body, 'Synthetic terms body long enough to publish.')
+  const invite = rpcs[1].payload
+  assert.equal(invite.p_account, id(20))
+  assert.equal(invite.p_person, id(10))
+  assert.equal(invite.p_terms_version, 'v1')
+  assert.equal(invite.p_hours, 168)
+  assert.equal(invite.p_token_hash, sha(token), 'Storage receives the hash of the emitted token')
+  assert.ok(!JSON.stringify(h.getQueries()).includes(token), 'The raw token never reaches storage')
+  assert.ok(h.getWrites().every(q => q.operation === 'rpc'), 'No direct table writes')
+})
+
+test('invitation failures never fabricate a link', async () => {
+  for (const [code, status] of [['P0001', 409], ['XX000', 503]]) {
+    const s = scenario()
+    s.rpcResult = () => ({ data: null, error: { code, message: 'private detail' } })
+    const h = harness(s), response = await h.load(academy).POST(post(endpoint, inviteBody()), params)
+    assert.equal(response.status, status)
+    const text = await response.text()
+    assert.equal(JSON.parse(text).accept_path, undefined)
+    assert.ok(!text.includes('private detail'))
+  }
+})
+
+test('acceptance is public but only through a valid one-time token', async () => {
+  const token = 'a'.repeat(64)
+  const read = async (query, data) => {
+    const s = scenario(); s.rpcResult = ({ payload }) => payload.p_token_hash ? { data, error: null } : null
+    const h = harness(s), response = await h.load(acceptFile).GET(new Request(`${acceptUrl}${query}`), params)
+    return { h, response }
+  }
+  assert.equal((await read('', null)).response.status, 400)
+  assert.equal((await read('?token=short', null)).response.status, 400)
+  assert.equal((await read(`?token=${token}&x=1`, null)).response.status, 400)
+  const invite = { person_name: 'Fictional Holder', account_name: 'Fictional Family', email: 'holder@example.test', expires_at: '2026-12-03T00:00:00.000Z', terms_version: 'v1', terms_body: 'Synthetic terms body.', terms_sha256: 'b'.repeat(64) }
+  const ok = await read(`?token=${token}`, invite)
+  assert.equal(ok.response.status, 200)
+  assert.equal((await ok.response.json()).terms_version, 'v1')
+  const rpc = ok.h.getQueries().find(q => q.operation === 'rpc')
+  assert.equal(rpc.payload.p_token_hash, sha(token), 'Lookup uses the hash, never the token')
+  const disabled = scenario(); disabled.env.ENABLE_NATIVE_ENROLLMENT = 'false'
+  assert.equal((await harness(disabled).load(acceptFile).GET(new Request(`${acceptUrl}?token=${token}`), params)).status, 404)
+})
+
+test('acceptance records the version and maps refusals without leaking detail', async () => {
+  const token = 'c'.repeat(64)
+  const accept = async (s, body = { token }, headers = { 'user-agent': 'Synthetic Browser/1.0' }) => { const h = harness(s); return { h, response: await h.load(acceptFile).POST(post(acceptUrl, body, headers), params) } }
+  assert.equal((await accept(scenario(), { token: 'nope' })).response.status, 400)
+  assert.equal((await accept(scenario(), { token, extra: 1 })).response.status, 400)
+  assert.equal((await accept(scenario(), { token }, { origin: 'https://foreign.invalid' })).response.status, 403)
+  for (const [message, status] of [['Invitation expired', 410], ['Invitation was withdrawn', 410], ['Invitation already accepted', 409], ['Invitation is not valid', 404], ['private database detail', 404]]) {
+    const s = scenario(); s.rpcResult = () => ({ data: null, error: { code: 'P0001', message } })
+    const { response } = await accept(s)
+    assert.equal(response.status, status)
+    assert.ok(!(await response.text()).includes('private database detail'))
+  }
+  const s = scenario()
+  s.rpcResult = ({ payload }) => payload.p_user_agent ? { data: { tenant_id: HEAD, account_id: id(20), person_id: id(10), terms_version: 'v1', accepted_at: '2026-11-26T12:00:00.000Z', enrollments_updated: 2 }, error: null } : null
+  const { h, response } = await accept(s)
+  assert.equal(response.status, 200)
+  const body = await response.json()
+  assert.equal(body.terms_version, 'v1')
+  assert.equal(body.enrollments_updated, 2)
+  const rpc = h.getQueries().find(q => q.operation === 'rpc')
+  assert.equal(rpc.payload.p_token_hash, sha(token))
+  assert.equal(rpc.payload.p_user_agent, 'Synthetic Browser/1.0')
+  const unconfirmed = scenario(); unconfirmed.rpcResult = () => ({ data: { accepted_at: null }, error: null })
+  assert.equal((await accept(unconfirmed)).response.status, 503)
+})

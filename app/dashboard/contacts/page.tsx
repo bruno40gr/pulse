@@ -18,6 +18,8 @@ import { PersonName } from '@/components/ui/PersonName'
 import Link from 'next/link'
 import { useState, useEffect, useRef } from 'react'
 import { getActiveTenantId } from '@/lib/tenant'
+import { subscriptionScheduleEvent } from '@/lib/contact-subscription-schedule'
+import { nativeEnrollmentEvent } from '@/lib/enrollment/native-enrollment'
 import { RefreshCw, Sparkles } from 'lucide-react'
 import { SlidePanelHeader } from '@/components/ui'
 import { useTablePreferences } from '@/components/ui/TableDisplayControls'
@@ -123,8 +125,8 @@ interface SyncStatusResponse {
   last_synced_at?: string | null
 }
 
-/** Owner/admin-gated enrollment prototype that owns its own access check. */
-const ENROLLMENT_PATH = '/content-studio-prototype/enrollment'
+/** The connected native enrollment host owns authorization and persistence. */
+const ENROLLMENT_PATH = '/dashboard/enrollment'
 
 const PLACEHOLDER_MESSAGES = [
   "Find students who haven't attended in 3 weeks...",
@@ -414,6 +416,41 @@ export default function ContactsPage() {
       })
       .catch(() => {})
   }, [tenantId, sampleContacts])
+
+  // A confirmed native enrollment (or schedule correction) refreshes the roster.
+  // Previews, rejections and unverified applies dispatch nothing.
+  useEffect(() => {
+    if (simulated) return
+    let active = true
+    let requestId = 0
+    const controller = new AbortController()
+    const refresh = (event: Event) => {
+      const tenant = event instanceof MessageEvent ? event.data?.tenantId : (event as CustomEvent<{ tenantId?: string } | undefined>).detail?.tenantId
+      if (tenant !== tenantId) return
+      const currentRequest = ++requestId
+      void fetch(`/api/contacts?tenant=${tenantId}`, { cache: 'no-store', signal: controller.signal })
+        .then(async response => {
+          const rows = await response.json()
+          if (active && currentRequest === requestId && response.ok && Array.isArray(rows)) {
+            setCapabilities(contactCapabilities(response))
+            setContacts(rows)
+          }
+        })
+        .catch(() => { /* Reopening the panel reloads the roster. */ })
+    }
+    const enrollmentChannel = typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel(nativeEnrollmentEvent) : null
+    const scheduleChannel = typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel(subscriptionScheduleEvent) : null
+    if (enrollmentChannel) enrollmentChannel.onmessage = refresh
+    if (scheduleChannel) scheduleChannel.onmessage = refresh
+    window.addEventListener(nativeEnrollmentEvent, refresh)
+    window.addEventListener(subscriptionScheduleEvent, refresh)
+    return () => {
+      active = false; controller.abort()
+      window.removeEventListener(nativeEnrollmentEvent, refresh)
+      window.removeEventListener(subscriptionScheduleEvent, refresh)
+      enrollmentChannel?.close(); scheduleChannel?.close()
+    }
+  }, [tenantId, simulated])
 
   // Cycle placeholder prompts
   useEffect(() => {

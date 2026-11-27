@@ -44,6 +44,7 @@ import { saveCalendarBooking } from '@/beta-source/lib/academy-calendar-booking'
 
 import { loadLocalAcademyWorkspace, saveLocalAcademyWorkspace, validAcademyWorkspace, readAcademyWorkspaceResponse, type AcademyWorkspaceState } from '@/beta-source/lib/academy-workspace-storage'
 import { Notice } from '@/components/ui/Notice'
+import { upgradeSampleRoomCapacities } from '@/beta-source/lib/owner-room-capacities'
 import { LoadingSkeleton } from '@/components/ui/LoadingSkeleton'
 import { Button } from '@/components/ui/Button'
 export default function DemoWorkspace({ onboarding = false, bandReview }: { onboarding?: boolean; bandReview?: import('@/lib/band-review-data').BandReviewData }) {
@@ -96,7 +97,7 @@ export default function DemoWorkspace({ onboarding = false, bandReview }: { onbo
             if (cancelled) return
             const renamed = upgradeDemoRoomNames(upgraded.snapshot, upgradeDemoBookingSetup(upgraded.setup))
             setSnapshot(renamed.snapshot)
-            setSetup(withPackagedOfferings(renamed.setup))
+            setSetup(withPackagedOfferings(upgradeSampleRoomCapacities(renamed.setup, renamed.snapshot.data.demoSchool === true)))
           }
         }
       } catch (error) {

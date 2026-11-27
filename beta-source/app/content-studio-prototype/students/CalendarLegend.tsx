@@ -1,5 +1,5 @@
 import type { CSSProperties } from 'react'
-import styles from '../enrollment/enrollment.module.css'
+import styles from '@/components/enrollment/enrollment.module.css'
 
 /** Shared, vertically centered calendar color key. */
 export function CalendarLegend({ moving = false }: { moving?: boolean }) {
