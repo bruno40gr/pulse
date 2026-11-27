@@ -30,7 +30,7 @@ import PolicyEditor from './PolicyEditor'
 import AgreementsPanel from './AgreementsPanel'
 import styles from './school-setup.module.css'
 import WorkAreaNavigation from '@/components/layout/WorkAreaNavigation'
-import { schoolCatalogueBackup } from '@/lib/school-catalogue-backup'
+import { schoolCatalogueBackup, type CatalogueSource } from '@/lib/school-catalogue-backup'
 
 const icons: Record<string, typeof Settings> = {
   school: Settings, locations: MapPin, plans: Wallet, services: BookOpen,
@@ -55,7 +55,7 @@ function createEditor(area: SetupArea, data: Record<string, SetupRecord[]>, reco
   return { curriculum, materials, id: record?.id || `new-${area.id}`, values, rooms, fresh: !record, title: record?.values.name || '', initial: JSON.stringify({ values, rooms, curriculum, materials }) }
 }
 
-export default function SchoolSetup({ configuredData, onConfiguredChange, configuredDiscounts, configuredDiscountPolicy, onDiscountsChange, demo = false, live = false, embedded = false, companySettings, offeringTypes, billingSettings, emailTemplates, companyName, onExit, onDirtyChange }: { bookingContext?: BookingContext; configuredDiscountPolicy?: DiscountPolicy; configuredDiscounts?: SetupDiscount[]; onDiscountsChange?: (discounts: SetupDiscount[], policy: DiscountPolicy) => void; configuredData?: Record<string, SetupRecord[]>; onConfiguredChange?: (data: Record<string, SetupRecord[]>) => void; demo?: boolean; live?: boolean; embedded?: boolean; emailTemplates?: ReactNode; companySettings?: ReactNode; offeringTypes?: ReactNode; billingSettings?: ReactNode; companyName?: string; onExit?: () => void; onDirtyChange?: (dirty: boolean) => void } = {}) {
+export default function SchoolSetup({ configuredData, onConfiguredChange, catalogueSource, configuredDiscounts, configuredDiscountPolicy, onDiscountsChange, demo = false, live = false, embedded = false, companySettings, offeringTypes, billingSettings, emailTemplates, companyName, onExit, onDirtyChange }: { catalogueSource?: () => CatalogueSource; bookingContext?: BookingContext; configuredDiscountPolicy?: DiscountPolicy; configuredDiscounts?: SetupDiscount[]; onDiscountsChange?: (discounts: SetupDiscount[], policy: DiscountPolicy) => void; configuredData?: Record<string, SetupRecord[]>; onConfiguredChange?: (data: Record<string, SetupRecord[]>) => void; demo?: boolean; live?: boolean; embedded?: boolean; emailTemplates?: ReactNode; companySettings?: ReactNode; offeringTypes?: ReactNode; billingSettings?: ReactNode; companyName?: string; onExit?: () => void; onDirtyChange?: (dirty: boolean) => void } = {}) {
   const hasEmailTemplates = Boolean(emailTemplates)
   const hasOfferingTypes = Boolean(offeringTypes)
   const [view, setView] = useState('overview')
@@ -95,12 +95,15 @@ export default function SchoolSetup({ configuredData, onConfiguredChange, config
   function canLeave() { return !(dirty || curriculumDirty) || window.confirm('Discard unsaved changes?') }
   function downloadCatalogue() {
     if (dirty || curriculumDirty) { setError('Save or cancel the current tab changes before downloading the catalogue backup.'); return }
-    const backup = schoolCatalogueBackup(data, schoolLevels[experience], enabledLevels[experience], libraries[experience])
+    let source: CatalogueSource | undefined
+    try { source = catalogueSource?.() }
+    catch (cause) { setError(cause instanceof Error ? cause.message : 'Saved catalogue could not be read. No storage was changed.'); return }
+    const backup = schoolCatalogueBackup(data, schoolLevels[experience], enabledLevels[experience], libraries[experience], undefined, source)
     const url = URL.createObjectURL(new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json' }))
     const link = document.createElement('a')
     link.href = url; link.download = 'school-catalogue-backup.json'; link.click()
     setTimeout(() => URL.revokeObjectURL(url), 1000)
-    setNotice('Catalogue backup downloaded. No data was uploaded or imported. Keep this file before switching school storage.')
+    setNotice('Catalogue snapshot downloaded. Review saved_catalogue and provenance: session materials may include sample defaults and are not proof of saved records. No data was uploaded or imported.')
   }
   function navigate(next: string) {
     if (!canLeave()) return

@@ -153,6 +153,31 @@ needed requirement onto the single active line, with review and validation.
 
 ## Reporting discipline
 
+### ODE-5 source-fidelity checkpoint — 2026-11-26 local
+
+- Backup v2 distinguishes the displayed page/session snapshot from `saved_catalogue`.
+  Legacy extraction reads `odeon:app-sample:v2` directly, local first then session,
+  without migration, sample upgrades or writes. Connected hosts supply their last
+  acknowledged account state, not the current tab draft.
+- Saved section preserves school name/timezone, saved custom level labels, complete
+  service/plan records (including durations, formats, offered levels, scheduling,
+  plan links and curriculum references), and scheduling-policy allowlisted fields.
+  Contact/staff/learner/lesson records are excluded. Output is detached JSON.
+- Legacy standalone library edits and enabled-level choices were never persisted
+  by SchoolSetup. Current page library can include generated seeds; export labels
+  it session-only, not recovered owner data. Missing previous-session edits cannot
+  be reconstructed. Existing loaders can already have upgraded/rewritten browser
+  state before export; this is not a historical pre-load recovery mechanism.
+- Evidence: 1,293 security tests; TypeScript; changed-file lint clean; actual JSON
+  download rehearsals at 1440/390px for legacy SchoolSetup and connected host.
+  Legacy rehearsal proves no storage/network writes, privacy and dirty disablement;
+  connected rehearsal additionally proves explicit save/reload and conflict lockout.
+  These are isolated browser fixtures, NOT authenticated hosted acceptance.
+- Backup-only release scope: requires exporter, SchoolSetup and both host adapters;
+  do not deploy the consolidation branch wholesale. No deployment approved/performed.
+  ODE-5 remains open for final fidelity/release review; ODE-15 owner download/review
+  and ODE-18 onboarding reconciliation remain outstanding. No source switching.
+
 At each milestone report only: completed gate, evidence, remaining gate, next
 bounded task. Do not replace blockers with another feature. Do not use “finished,”
 “live,” “backed up” or “verified” without naming which layer and evidence.

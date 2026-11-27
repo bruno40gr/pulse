@@ -50,7 +50,7 @@ function SchoolAccount({ tenant }: { tenant: string }) {
       const setup = structuredClone(draft.current)
       const result = await request(tenant, { revision: loaded.revision, setup })
       if (result.revision !== loaded.revision + 1) throw new Error('Save was not confirmed. Reload before retrying.')
-      setLoaded(current => current && { ...current, revision: result.revision })
+      setLoaded(current => current && { ...current, revision: result.revision, setup })
       setNotice(`Saved to this school account (revision ${result.revision}). No enrollment or booking was created.`)
     } catch (cause) { setError(cause instanceof Error ? cause.message : 'Save could not be confirmed.'); setBlocked(true) }
     finally { gate.current = false; setBusy(false) }
@@ -62,7 +62,7 @@ function SchoolAccount({ tenant }: { tenant: string }) {
     {notice && <Notice>{notice}</Notice>}
     <Button disabled={busy || blocked || editorDirty} onClick={() => void save()}>{busy ? 'Saving school settings…' : 'Save to school account'}</Button>
     <fieldset disabled={busy || blocked} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
-      <SchoolSetup live embedded configuredData={loaded.setup} onConfiguredChange={changed} onDirtyChange={setEditorDirty} />
+      <SchoolSetup live embedded configuredData={loaded.setup} catalogueSource={() => ({ kind: 'school-account', setup: loaded.setup })} onConfiguredChange={changed} onDirtyChange={setEditorDirty} />
     </fieldset>
   </>
 }

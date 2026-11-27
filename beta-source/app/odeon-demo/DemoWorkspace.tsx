@@ -44,6 +44,7 @@ import { saveCalendarBooking } from '@/beta-source/lib/academy-calendar-booking'
 
 import { loadLocalAcademyWorkspace, saveLocalAcademyWorkspace, validAcademyWorkspace, readAcademyWorkspaceResponse, type AcademyWorkspaceState } from '@/beta-source/lib/academy-workspace-storage'
 import { Notice } from '@/components/ui/Notice'
+import { readBrowserCatalogueSource } from '@/lib/school-catalogue-backup'
 import { upgradeSampleRoomCapacities } from '@/beta-source/lib/owner-room-capacities'
 import { LoadingSkeleton } from '@/components/ui/LoadingSkeleton'
 import { Button } from '@/components/ui/Button'
@@ -239,7 +240,7 @@ export default function DemoWorkspace({ onboarding = false, bandReview }: { onbo
     },
   }
   if (tenant && storageError) return <Notice variant="error"><p>{storageError}</p><p>No changes have been written to the school account. Your saved browser workspace has not been cleared.</p><a href="/dashboard/staff">Return to school staff</a></Notice>
-  if (onboarding || screen === 'setup') return <>{storageError && <Notice variant="error">{storageError}</Notice>}<SchoolSetup emailTemplates={onboarding ? <EmailTemplateSettings tenantId={tenant || getActiveTenantId()} /> : undefined} bookingContext={bookingContext} demo configuredData={setup} onConfiguredChange={onSetup} /></>
+  if (onboarding || screen === 'setup') return <>{storageError && <Notice variant="error">{storageError}</Notice>}<SchoolSetup catalogueSource={() => { if (!tenant) return readBrowserCatalogueSource(localStorage, sessionStorage); if (!savedState.current) throw new Error('Saved school catalogue is not available.'); return { kind: 'school-account', setup: (JSON.parse(savedState.current) as AcademyWorkspaceState).setup } }} emailTemplates={onboarding ? <EmailTemplateSettings tenantId={tenant || getActiveTenantId()} /> : undefined} bookingContext={bookingContext} demo configuredData={setup} onConfiguredChange={onSetup} /></>
   return <CalendarEnrollmentContext.Provider value={enrollmentAdapter}><DashboardShell sample sampleScreen={screen} hideNavigation={parent || (workflow && enrollmentFocused)}>
     {!parent && screen !== 'teacher' && <div style={{ padding: '6px 24px', background: colors.surfaceMuted, color: colors.textSecondary, fontSize: 12 }}>{bandReview
       ? 'Private local band review · Read only · No bookings or imports'
