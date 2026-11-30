@@ -79,7 +79,8 @@ export default function SchoolWeekCalendar() {
     load={[]}
     makeups={emptyMakeups}
     today={today}
-    canCreateBookings={false}
+    canCreateBookings
+    canCreateLessons={false}
     onApply={apply}
     onSetup={updateSetup}
     onEnroll={() => {}}

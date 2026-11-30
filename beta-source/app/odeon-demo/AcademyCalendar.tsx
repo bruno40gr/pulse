@@ -66,10 +66,12 @@ const minutesOf = (time: string) => Number(time.slice(0, 2)) * 60 + Number(time.
 const clock = (value: number) => `${String(Math.floor(value / 60)).padStart(2, '0')}:${String(value % 60).padStart(2, '0')}`
 const dayName = (date: string) => new Date(`${date}T12:00:00Z`).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' })
 
-export default function AcademyCalendar({ data, groups, events, setup, today, onApply, makeups, onDemoChange, onSetup, onEnroll, initialReschedule, siblingRequest, rescheduleAccount, initialScope, canCreateBookings = true }: {
+export default function AcademyCalendar({ data, groups, events, setup, today, onApply, makeups, onDemoChange, onSetup, onEnroll, initialReschedule, siblingRequest, rescheduleAccount, initialScope, canCreateBookings = true, canCreateLessons = true }: {
   onEnroll: (booking: CalendarBooking, action: 'staff' | 'send') => void
   /** Off until enrolment can create real lessons; the week stays readable meanwhile. */
   canCreateBookings?: boolean
+  /** Lessons are created through enrolment; until then the calendar only blocks time. */
+  canCreateLessons?: boolean
   /** Lesson to open for rescheduling on arrival, so other surfaces can deep-link here. */
   initialReschedule?: string
   siblingRequest?: string
@@ -751,7 +753,7 @@ return (
 
       {studentPanel && <StudentWorkspaceV3 initialData={data} initialMakeups={makeups} initialLocation={{ ...workspaceInitial, view: 'quick', section: 'profile', studentId: studentPanel, accountId: data.accounts.find(account => account.studentIds.includes(studentPanel))?.id || '' }} onClose={() => setStudentPanel(null)} renderContacts={() => null} onDemoChange={onDemoChange} />}
 
-      {booking && <CalendarBookingModal initial={booking} context={bookingContext} onClose={() => setBooking(null)} onSave={(draft, action = 'staff') => {
+      {booking && <CalendarBookingModal initial={booking} blockOnly={!canCreateLessons} context={bookingContext} onClose={() => setBooking(null)} onSave={(draft, action = 'staff') => {
         try {
           if (draft.kind === 'lesson') { onEnroll(draft, action); setBooking(null); if (action === 'send') setNotice('Enrollment request sent · draft saved. Preview it in the family portal.'); return null }
           // Revalidate against the latest local snapshot inside the mutation as well.
