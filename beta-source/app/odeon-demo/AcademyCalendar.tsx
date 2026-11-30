@@ -66,8 +66,10 @@ const minutesOf = (time: string) => Number(time.slice(0, 2)) * 60 + Number(time.
 const clock = (value: number) => `${String(Math.floor(value / 60)).padStart(2, '0')}:${String(value % 60).padStart(2, '0')}`
 const dayName = (date: string) => new Date(`${date}T12:00:00Z`).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' })
 
-export default function AcademyCalendar({ data, groups, events, setup, today, onApply, makeups, onDemoChange, onSetup, onEnroll, initialReschedule, siblingRequest, rescheduleAccount, initialScope }: {
+export default function AcademyCalendar({ data, groups, events, setup, today, onApply, makeups, onDemoChange, onSetup, onEnroll, initialReschedule, siblingRequest, rescheduleAccount, initialScope, canCreateBookings = true }: {
   onEnroll: (booking: CalendarBooking, action: 'staff' | 'send') => void
+  /** Off until enrolment can create real lessons; the week stays readable meanwhile. */
+  canCreateBookings?: boolean
   /** Lesson to open for rescheduling on arrival, so other surfaces can deep-link here. */
   initialReschedule?: string
   siblingRequest?: string
@@ -443,6 +445,7 @@ export default function AcademyCalendar({ data, groups, events, setup, today, on
       serviceId: perspective === 'service' ? setup.services.find(service => service.values.name === resourceId)?.id : undefined }
   }
   function bookSlot(date: string, time: string, resourceId?: string, duration = 30) {
+    if (!canCreateBookings) return
     const initial = { ...defaults(date, time, resourceId), duration }
     if (sharedBooking?.openBooking) sharedBooking.openBooking(initial)
     else setBooking(initial)
@@ -491,7 +494,7 @@ return (
             }}>Confirm changes</ConfirmActionButton>
             <Button variant="secondary" onClick={leaveReschedule}>Cancel</Button>
           </div>
-          : <div style={{ display: 'flex', alignItems: 'flex-end', gap: spacing.md, flexWrap: 'wrap' }}><Button style={{ whiteSpace: 'nowrap' }} onClick={() => bookSlot(focusDate, '15:00')}><Plus size={16} />Add booking</Button></div>} />
+          : canCreateBookings && <div style={{ display: 'flex', alignItems: 'flex-end', gap: spacing.md, flexWrap: 'wrap' }}><Button style={{ whiteSpace: 'nowrap' }} onClick={() => bookSlot(focusDate, '15:00')}><Plus size={16} />Add booking</Button></div>} />
 
       {familyPlanning && (!familyFocus || familyError) && <Notice variant="error">{familyError || 'These lessons are unavailable. Return to the record and select two to four scheduled lessons.'}</Notice>}
       <div>

@@ -32,7 +32,7 @@ export function workAreasForAccess(access: NavigationAccess): WorkArea[] {
       { href: '/dashboard/notes', label: 'Notes' },
       { href: '/dashboard/leads', label: 'Leads' },
       { href: '/dashboard/contacts', label: 'Contacts' },
-      ...(process.env.NEXT_PUBLIC_ENABLE_OPERATIONAL_CALENDAR === 'true' ? [{ href: '/dashboard/calendar', label: 'Calendar' }] : []),
+      { href: '/dashboard/calendar', label: 'Calendar' },
       ...(bandWorkspaceEnabled() ? [{ href: '/dashboard/bands', label: 'BandOS' }] : []),
       { href: '/dashboard/inbox', label: 'Communications' },
       { href: '/dashboard/history', label: 'Campaigns' },
