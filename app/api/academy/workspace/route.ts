@@ -3,6 +3,7 @@ import { authorizeTenantRequest } from '@/lib/tenant-request'
 import { PERMISSIONS } from '@/lib/permissions'
 import { supabaseAdmin } from '@/lib/supabase/admin'
 import { validAcademyWorkspace } from '@/beta-source/lib/academy-workspace-storage'
+import { linkConfiguredTeachers } from './link'
 
 export async function GET(request: Request) {
   const access = await authorizeTenantRequest(request, { permission: PERMISSIONS.staffRead, allowDemo: false })
@@ -24,6 +25,8 @@ export async function PUT(request: Request) {
   if (!Number.isSafeInteger(body?.revision) || body.revision < 0 || body.revision >= Number.MAX_SAFE_INTEGER || !validAcademyWorkspace(body.state)) return NextResponse.json({ error: 'Invalid school workspace or revision.' }, { status: 400 })
   // The fictional sandbox must never be imported into a real account by autosave.
   if (body.state.snapshot.data.demoSchool) return NextResponse.json({ error: 'Sample school records cannot be saved into a live school account.' }, { status: 400 })
+  // A configured teacher adopts its staff identity before the save, so hours can attach.
+  body.state = await linkConfiguredTeachers(access, body.state)
   // Settings authority and the revision comparison must happen under the same DB lock.
   // Never fall back to the unguarded writer if the additive migration is unavailable.
   const { data, error } = await supabaseAdmin.rpc('save_authorized_academy_workspace', { p_tenant: access.tenantId, p_actor: access.context!.membershipId, p_auth_source: access.context!.authSource, p_revision: body.revision, p_state: body.state })
