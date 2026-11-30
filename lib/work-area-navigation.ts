@@ -50,7 +50,7 @@ export function workAreasForAccess(access: NavigationAccess): WorkArea[] {
       ],
     }] : []),
     { id: 'onboarding', label: 'School onboarding', description: 'Set up your school', links: [
-      { href: '/dashboard/school-setup', label: 'School onboarding' },
+      { href: '/school-setup', label: 'School onboarding' },
     ] },
     { id: 'funding', label: 'Funding', description: 'Manage funded students and programs', links: [
       { href: '/dashboard/funding/students', label: 'Funded students' },
@@ -79,7 +79,7 @@ export function settingsLinks(access: NavigationAccess): NavigationLink[] {
 }
 
 export function workAreaForPath(pathname: string): WorkAreaId {
-  if (pathname === '/dashboard/school-setup' || pathname === '/odeon-demo/school-setup' || pathname === '/school-setup') return 'onboarding'
+  if (pathname === '/school-setup' || pathname === '/odeon-demo/school-setup') return 'onboarding'
   if (pathname === '/odeon-demo' || pathname.startsWith('/odeon-demo/') || pathname === '/beta' || pathname.startsWith('/beta/')) return 'beta'
   if (pathname === '/dashboard/settings' || pathname.startsWith('/dashboard/settings/')) return 'settings'
   if (pathname.startsWith('/dashboard/funding/') || pathname === '/dashboard/funded-cases') return 'funding'
