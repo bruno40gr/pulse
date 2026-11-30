@@ -71,7 +71,10 @@ BEGIN
     THEN RAISE EXCEPTION 'Existing administrative assignments require this duty'; END IF;
   END IF;
   -- Unimported legacy commitments are not certified by the operational calendar.
-  IF EXISTS(SELECT 1 FROM public.enrollments e WHERE e.tenant_id=p_tenant AND e.instructor_person_id=p_person
+  -- Duty and eligibility changes cannot alter a lesson or its hours. Every
+  -- scheduling field still requires reconciled commitments.
+  IF (p_values - ARRAY['adminResponsibilityIds','canPerformAdmin']) <> '{}'::jsonb AND
+    EXISTS(SELECT 1 FROM public.enrollments e WHERE e.tenant_id=p_tenant AND e.instructor_person_id=p_person
     AND lower(coalesce(e.status,'active')) NOT IN ('cancelled','canceled','inactive','ended','archived')
     AND NOT EXISTS(SELECT 1 FROM public.operational_calendar_series s WHERE s.tenant_id=p_tenant AND s.enrollment_id=e.id))
   THEN RAISE EXCEPTION 'Existing teaching commitments require reconciliation before editing staff settings'; END IF;
