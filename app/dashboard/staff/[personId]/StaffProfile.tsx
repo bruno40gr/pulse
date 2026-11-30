@@ -11,7 +11,6 @@ import { Button } from '@/components/ui/Button'
 import { Notice } from '@/components/ui/Notice'
 import { LoadingSkeleton } from '@/components/ui/LoadingSkeleton'
 import TeacherSchedule from '@/beta-source/app/content-studio-prototype/school-setup/TeacherSchedule'
-import TeacherPhoto from '@/beta-source/app/content-studio-prototype/school-setup/TeacherPhoto'
 import type { SetupRecord } from '@/beta-source/app/content-studio-prototype/school-setup/setup-content'
 import { spacing } from '@/lib/tokens'
 
@@ -26,6 +25,8 @@ export default function StaffProfile({ tenantId, personId, onClose }: { tenantId
   const [error, setError] = useState('')
   const [status, setStatus] = useState('')
   const [saving, setSaving] = useState(false)
+  const [contact, setContact] = useState({ first: '', last: '', email: '', phone: '' })
+  const [savingContact, setSavingContact] = useState(false)
 
   const url = `/api/staff/work-settings?tenant=${encodeURIComponent(tenantId)}&person=${encodeURIComponent(personId)}`
   useEffect(() => {
@@ -35,6 +36,8 @@ export default function StaffProfile({ tenantId, personId, onClose }: { tenantId
         const body = await response.json().catch(() => null)
         if (!response.ok || !body?.record) throw new Error(body?.error || 'Staff profile could not be loaded.')
         setLoaded(body); setValues(body.record.values || {})
+        const full = (body.record.values?.name || '').trim().split(/\s+/)
+        setContact({ first: full.slice(0, -1).join(' ') || full[0] || '', last: full.length > 1 ? full[full.length - 1] : '', email: body.record.values?.email || '', phone: body.record.values?.phone || '' })
       })
       .catch(cause => { if ((cause as Error)?.name !== 'AbortError') setError((cause as Error).message) })
     return () => controller.abort()
@@ -52,6 +55,33 @@ export default function StaffProfile({ tenantId, personId, onClose }: { tenantId
     } catch (cause) { setError((cause as Error).message); setStatus('') }
     finally { setSaving(false) }
   }, [loaded, saving, url, values])
+
+  useEffect(() => {
+    const controller = new AbortController()
+    void fetch(`/api/contacts/${encodeURIComponent(personId)}?tenant=${encodeURIComponent(tenantId)}`, { cache: 'no-store', signal: controller.signal })
+      .then(response => response.ok ? response.json() : null)
+      .then(person => { if (!person) return; setContact(current => ({ first: person.first_name ?? current.first, last: person.last_name ?? current.last, email: person.email ?? current.email, phone: person.phone ?? current.phone })) })
+      .catch(() => {})
+    return () => controller.abort()
+  }, [personId, tenantId])
+
+  const saveContact = useCallback(async () => {
+    if (savingContact) return
+    setSavingContact(true); setError(''); setStatus('')
+    try {
+      const payload: Record<string, string> = {}
+      if (contact.first.trim()) payload.first_name = contact.first.trim()
+      if (contact.last.trim()) payload.last_name = contact.last.trim()
+      if (contact.email.trim()) payload.email = contact.email.trim()
+      if (contact.phone.trim()) payload.phone = contact.phone.trim()
+      const response = await fetch(`/api/contacts/${personId}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) })
+      const body = await response.json().catch(() => null)
+      if (!response.ok) throw new Error(body?.error || 'Contact details could not be saved.')
+      setValues(current => ({ ...current, name: [contact.first.trim(), contact.last.trim()].filter(Boolean).join(' '), email: contact.email.trim(), phone: contact.phone.trim() }))
+      setStatus('Contact details saved.')
+    } catch (cause) { setError((cause as Error).message) }
+    finally { setSavingContact(false) }
+  }, [contact, personId, savingContact])
 
   if (error && !loaded) return <Notice variant="error">{error}</Notice>
   if (!loaded) return <LoadingSkeleton label="Loading staff profile" />
@@ -76,15 +106,13 @@ export default function StaffProfile({ tenantId, personId, onClose }: { tenantId
       ]} />
       <div style={{ display: 'grid', gap: spacing.lg, marginTop: spacing.lg }}>
         {error && <Notice variant="error">{error}</Notice>}
-        {tab === 'info' && <DenseSectionPanel title="Contact details" actions={<><span role="status">{status}</span><Button onClick={saveHours} disabled={saving}>Save</Button></>}>
-          <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 160px) minmax(0, 1fr)', gap: spacing.lg, alignItems: 'start' }}>
-            <TeacherPhoto value={values.photo || ''} onChange={photo => setValues({ ...values, photo })} />
-            <FieldGrid>
-              <Input label="Name" value={values.name || ''} onChange={event => setValues({ ...values, name: event.target.value })} />
-              <Input label="Email" type="email" value={values.email || ''} onChange={event => setValues({ ...values, email: event.target.value })} />
-              <Input label="Phone" type="tel" value={values.phone || ''} onChange={event => setValues({ ...values, phone: event.target.value })} />
-            </FieldGrid>
-          </div>
+        {tab === 'info' && <DenseSectionPanel title="Contact details" actions={<><span role="status">{savingContact ? 'Saving…' : status}</span><Button onClick={saveContact} disabled={savingContact}>Save</Button></>}>
+          <FieldGrid>
+            <Input label="First name" value={contact.first} onChange={event => setContact({ ...contact, first: event.target.value })} />
+            <Input label="Last name" value={contact.last} onChange={event => setContact({ ...contact, last: event.target.value })} />
+            <Input label="Email" type="email" value={contact.email} onChange={event => setContact({ ...contact, email: event.target.value })} />
+            <Input label="Phone" type="tel" value={contact.phone} onChange={event => setContact({ ...contact, phone: event.target.value })} />
+          </FieldGrid>
         </DenseSectionPanel>}
         {tab === 'business' && <>
           <DenseSectionPanel title="Teaching qualifications">
