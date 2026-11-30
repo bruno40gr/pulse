@@ -11,6 +11,7 @@ import { Button } from '@/components/ui/Button'
 import { Notice } from '@/components/ui/Notice'
 import { LoadingSkeleton } from '@/components/ui/LoadingSkeleton'
 import TeacherSchedule from '@/beta-source/app/content-studio-prototype/school-setup/TeacherSchedule'
+import TeacherPhoto from '@/beta-source/app/content-studio-prototype/school-setup/TeacherPhoto'
 import type { SetupRecord } from '@/beta-source/app/content-studio-prototype/school-setup/setup-content'
 import { spacing } from '@/lib/tokens'
 
@@ -75,11 +76,16 @@ export default function StaffProfile({ tenantId, personId, onClose }: { tenantId
       ]} />
       <div style={{ display: 'grid', gap: spacing.lg, marginTop: spacing.lg }}>
         {error && <Notice variant="error">{error}</Notice>}
-        {tab === 'info' && <DenseSectionPanel title="Contact details" actions={<Button variant="secondary" onClick={onClose}>Back to staff</Button>}><FieldGrid>
-          <Input label="Name" value={name} readOnly onChange={() => {}} />
-          <Input label="Email" value={values.email || ''} readOnly onChange={() => {}} />
-          <Input label="Phone" value={values.phone || ''} readOnly onChange={() => {}} />
-        </FieldGrid></DenseSectionPanel>}
+        {tab === 'info' && <DenseSectionPanel title="Contact details" actions={<><span role="status">{status}</span><Button onClick={saveHours} disabled={saving}>Save</Button></>}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 160px) minmax(0, 1fr)', gap: spacing.lg, alignItems: 'start' }}>
+            <TeacherPhoto value={values.photo || ''} onChange={photo => setValues({ ...values, photo })} />
+            <FieldGrid>
+              <Input label="Name" value={values.name || ''} onChange={event => setValues({ ...values, name: event.target.value })} />
+              <Input label="Email" type="email" value={values.email || ''} onChange={event => setValues({ ...values, email: event.target.value })} />
+              <Input label="Phone" type="tel" value={values.phone || ''} onChange={event => setValues({ ...values, phone: event.target.value })} />
+            </FieldGrid>
+          </div>
+        </DenseSectionPanel>}
         {tab === 'business' && <>
           <DenseSectionPanel title="Teaching qualifications">
             {teaching.length ? <ul style={{ margin: 0, paddingLeft: spacing.lg }}>{teaching.map(item => <li key={item}>{item}</li>)}</ul>
