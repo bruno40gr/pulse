@@ -17,6 +17,7 @@ import type { SetupRecord } from '@/beta-source/app/content-studio-prototype/sch
 import { spacing } from '@/lib/tokens'
 
 type Loaded = { revision: number; record: SetupRecord; setup: Record<string, SetupRecord[]> }
+const parseArray = <T,>(value: string | undefined): T[] => { try { return value ? JSON.parse(value) as T[] : [] } catch { return [] } }
 const parse = <T,>(value: string | undefined, fallback: T): T => { try { return value ? JSON.parse(value) as T : fallback } catch { return fallback } }
 
 /** A person's profile: what they can teach, what they may do, and when they work. */
@@ -55,7 +56,22 @@ export default function StaffProfile({ tenantId, personId, onClose }: { tenantId
       if (!response.ok) throw new Error(body?.error || 'Hours could not be saved.')
       setLoaded({ ...loaded, revision: body.revision, record: { ...loaded.record, values } })
       setStatus('Hours saved.')
-    } catch (cause) { setError((cause as Error).message); setStatus('') }
+    } catch (cause) {
+      const message = (cause as Error).message || ''
+      if (/teaching qualification/i.test(message)) {
+        const serviceRows = loaded.setup.services || []
+        const before = parseArray<{ serviceId: string; maxLevel: number }>(loaded.record.values.assignments)
+        const after = parseArray<{ serviceId: string; maxLevel: number }>(values.assignments)
+        const removed = before.filter(old => !after.some(next => next.serviceId === old.serviceId && next.maxLevel >= old.maxLevel))
+        const names = removed.map(row => { const name = serviceRows.find(service => service.id === row.serviceId)?.values.name; return name ? `${name} level ${row.maxLevel}` : '' }).filter(Boolean)
+        setError(names.length
+          ? `${names.join(' and ')} cannot be removed yet. Lessons are already booked with this teacher at that level. Move those lessons to another teacher first, or keep the level.`
+          : 'This qualification cannot be removed yet. Lessons are already booked with this teacher at that level. Move those lessons to another teacher first, or keep the level.')
+        setStatus('')
+        return
+      }
+      setError(message); setStatus('')
+    }
     finally { setSaving(false) }
   }, [loaded, saving, url, values])
 
@@ -91,7 +107,7 @@ export default function StaffProfile({ tenantId, personId, onClose }: { tenantId
 
   const services = loaded.setup.services || []
   const teaching = parse<{ serviceId: string; maxLevel: number }[]>(values.assignments, [])
-    .map(item => { const name = services.find(service => service.id === item.serviceId)?.values.name; return name ? `${name} — Level ${item.maxLevel}` : '' })
+    .map(item => { const name = services.find(service => service.id === item.serviceId)?.values.name; return name ? `${name}, Level ${item.maxLevel}` : '' })
     .filter(Boolean)
   const duties = parse<string[]>(values.adminResponsibilityIds, [])
     .map(id => (loaded.setup.adminResponsibilities || []).find(item => item.id === id)?.values.name)
