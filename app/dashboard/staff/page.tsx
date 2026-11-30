@@ -199,7 +199,7 @@ export default function StaffPage() {
         skeletonRows={6}
         emptyContent="No staff found."
         onRowClick={(member) => {
-          if (member.person_id) setProfileStaff(member)
+          if (member.person_id) router.push(`/dashboard/staff/${member.person_id}`)
         }}
         getRowStyle={(member) => ({
           background: selectedStaffIds.has(member.id) ? colors.surfaceMuted : colors.surface,
