@@ -92,6 +92,11 @@ route and no operational calendar component. 2.1 therefore had nowhere to be tes
 data, and only the BETA preview (sample data) exercised the rules. Per the Beta principle,
 that preview is engineering evidence, never acceptance.
 
+Correction, November 30, 2026: `/dashboard/calendar` now exists on main and is linked in
+Operations. It renders the school's saved week with its real teachers, rooms, services and
+configured blocks. No approved path saves the reviewed calendar policy, so staff scheduling
+changes are still refused until that path exists.
+
 Revised order, to be reflected in Linear only with explicit owner approval:
 
 1. **2.1a — See my school's week in the real app.** The existing calendar composition rendered
