@@ -56,13 +56,22 @@ function createEditor(area: SetupArea, data: Record<string, SetupRecord[]>, reco
   return { curriculum, materials, id: record?.id || `new-${area.id}`, values, rooms, fresh: !record, title: record?.values.name || '', initial: JSON.stringify({ values, rooms, curriculum, materials }) }
 }
 
+/** A saved setup can legitimately miss a section; the editor still has to render. */
+function configuredSetup(data?: Record<string, SetupRecord[]>): Record<string, SetupRecord[]> {
+  const base = createSetupData('new')
+  if (!data) return createSetupData('configured')
+  const merged: Record<string, SetupRecord[]> = { ...base }
+  for (const [key, value] of Object.entries({ ...base, ...data })) merged[key] = Array.isArray(value) ? value : (base[key] || [])
+  return merged
+}
+
 export default function SchoolSetup({ configuredData, onConfiguredChange, onSaveConfigured, configuredDiscounts, configuredDiscountPolicy, onDiscountsChange, persistenceStatus, demo = false, embedded = false, companySettings, offeringTypes, billingSettings, emailTemplates, companyName, onExit }: { onSaveConfigured?: (data: Record<string, SetupRecord[]>) => Promise<boolean>; bookingContext?: BookingContext; persistenceStatus?: string; configuredDiscountPolicy?: DiscountPolicy; configuredDiscounts?: SetupDiscount[]; onDiscountsChange?: (discounts: SetupDiscount[], policy: DiscountPolicy) => void; configuredData?: Record<string, SetupRecord[]>; onConfiguredChange?: (data: Record<string, SetupRecord[]>) => void; demo?: boolean; embedded?: boolean; emailTemplates?: ReactNode; companySettings?: ReactNode; offeringTypes?: ReactNode; billingSettings?: ReactNode; companyName?: string; onExit?: () => void } = {}) {
   const configured = Boolean(configuredData)
   const hasEmailTemplates = Boolean(emailTemplates)
   const hasOfferingTypes = Boolean(offeringTypes)
   const [view, setView] = useState('overview')
   const [experience, setExperience] = useState<SetupExperience>(embedded || configuredData ? 'configured' : 'new')
-  const [experiences, setExperiences] = useState(() => ({ new: createSetupData('new'), configured: configuredData || createSetupData('configured') }))
+  const [experiences, setExperiences] = useState(() => ({ new: createSetupData('new'), configured: configuredSetup(configuredData) }))
   useEffect(() => { onConfiguredChange?.(experiences.configured) }, [experiences.configured, onConfiguredChange])
   const data = experiences[experience]
   const [initialCatalogue] = useState(() => readCatalogueSettings(experiences.configured))
