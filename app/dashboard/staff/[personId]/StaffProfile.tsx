@@ -8,6 +8,7 @@ import { DenseSectionPanel } from '@/components/ui/DenseSectionPanel'
 import { FieldGrid } from '@/components/ui/FieldGrid'
 import { Input } from '@/components/ui/Input'
 import { Button } from '@/components/ui/Button'
+import { Checkbox } from '@/components/ui/Checkbox'
 import { Notice } from '@/components/ui/Notice'
 import { LoadingSkeleton } from '@/components/ui/LoadingSkeleton'
 import TeacherSchedule from '@/beta-source/app/content-studio-prototype/school-setup/TeacherSchedule'
@@ -31,6 +32,8 @@ export default function StaffProfile({ tenantId, personId, onClose }: { tenantId
   const [contact, setContact] = useState({ first: '', last: '', email: '', phone: '' })
   const [savingContact, setSavingContact] = useState(false)
   const [editingQualifications, setEditingQualifications] = useState(false)
+  const [dutyIds, setDutyIds] = useState<string[]>([])
+  const [dutyStatus, setDutyStatus] = useState('')
 
   const url = `/api/staff/work-settings?tenant=${encodeURIComponent(tenantId)}&person=${encodeURIComponent(personId)}`
   useEffect(() => {
@@ -40,6 +43,7 @@ export default function StaffProfile({ tenantId, personId, onClose }: { tenantId
         const body = await response.json().catch(() => null)
         if (!response.ok || !body?.record) throw new Error(body?.error || 'Staff profile could not be loaded.')
         setLoaded(body); setValues(body.record.values || {})
+        setDutyIds(parseArray<string>(body.record.values?.adminResponsibilityIds))
         const full = (body.record.values?.name || '').trim().split(/\s+/)
         setContact({ first: full.slice(0, -1).join(' ') || full[0] || '', last: full.length > 1 ? full[full.length - 1] : '', email: body.record.values?.email || '', phone: body.record.values?.phone || '' })
       })
@@ -74,6 +78,25 @@ export default function StaffProfile({ tenantId, personId, onClose }: { tenantId
     }
     finally { setSaving(false) }
   }, [loaded, saving, url, values])
+  const saveDuties = useCallback(async () => {
+    if (!loaded || saving) return
+    setSaving(true); setDutyStatus('Saving duties…'); setError('')
+    try {
+      const response = await fetch(url, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ revision: loaded.revision, values: { adminResponsibilityIds: JSON.stringify(dutyIds) } }) })
+      const body = await response.json().catch(() => null)
+      if (!response.ok) throw new Error(body?.error || 'Duties could not be saved.')
+      const nextValues = { ...loaded.record.values, adminResponsibilityIds: JSON.stringify(dutyIds) }
+      setLoaded({ ...loaded, revision: body.revision, record: { ...loaded.record, values: nextValues } })
+      setValues(nextValues)
+      setDutyStatus('Duties saved.')
+    } catch (cause) {
+      setError((cause as Error).message || 'Duties could not be saved.')
+      setDutyStatus('')
+    }
+    finally { setSaving(false) }
+  }, [dutyIds, loaded, saving, url])
+
+
 
   useEffect(() => {
     const controller = new AbortController()
@@ -109,9 +132,7 @@ export default function StaffProfile({ tenantId, personId, onClose }: { tenantId
   const teaching = parse<{ serviceId: string; maxLevel: number }[]>(values.assignments, [])
     .map(item => { const name = services.find(service => service.id === item.serviceId)?.values.name; return name ? `${name}, Level ${item.maxLevel}` : '' })
     .filter(Boolean)
-  const duties = parse<string[]>(values.adminResponsibilityIds, [])
-    .map(id => (loaded.setup.adminResponsibilities || []).find(item => item.id === id)?.values.name)
-    .filter(Boolean)
+  const availableDuties = (loaded.setup.adminResponsibilities || []).filter(item => item.values.enabled !== 'No')
   const timezone = loaded.setup.school?.[0]?.values.timezone || 'America/Los_Angeles'
   const levels = Object.fromEntries(levelIds.map(id => [id, loaded.setup.school?.[0]?.values?.[id] || defaultLevelNames[id]]))
   const name = (values.name || `${loaded.record.values.first_name || ''} ${loaded.record.values.last_name || ''}`).trim() || 'Staff member'
@@ -120,8 +141,8 @@ export default function StaffProfile({ tenantId, personId, onClose }: { tenantId
     <PageContainer>
       <PageHeader title={name} />
       <Tabs ariaLabel="Staff profile sections" activeKey={tab} onChange={setTab} items={[
-        { key: 'info', label: 'Info' },
-        { key: 'business', label: 'Staff business information' },
+        { key: 'info', label: 'Details' },
+        { key: 'business', label: 'Qualifications' },
         { key: 'hours', label: 'Hours & Pay' },
       ]} />
       <div style={{ display: 'grid', gap: spacing.lg, marginTop: spacing.lg }}>
@@ -150,9 +171,10 @@ export default function StaffProfile({ tenantId, personId, onClose }: { tenantId
               {teaching.length ? <ul style={{ margin: 0, paddingLeft: spacing.lg }}>{teaching.map(item => <li key={item}>{item}</li>)}</ul>
                 : <p style={{ margin: 0 }}>No qualifications assigned yet.</p>}
             </DenseSectionPanel>}
-          <DenseSectionPanel title="Additional duties">
-            {duties.length ? <ul style={{ margin: 0, paddingLeft: spacing.lg }}>{duties.map(item => <li key={item}>{item}</li>)}</ul>
-              : <p style={{ margin: 0 }}>No admin duties assigned yet.</p>}
+          <DenseSectionPanel title="Additional duties" actions={<><span role="status">{dutyStatus}</span><Button onClick={saveDuties} disabled={saving}>{saving ? 'Saving…' : 'Save'}</Button></>}>
+            {availableDuties.length
+              ? <div style={{ display: 'grid', gap: spacing.sm }}>{availableDuties.map(duty => <Checkbox key={duty.id} label={duty.values.name} checked={dutyIds.includes(duty.id)} onChange={event => setDutyIds(current => event.target.checked ? [...current, duty.id] : current.filter(id => id !== duty.id))} />)}</div>
+              : <p style={{ margin: 0 }}>No admin duties are set up yet.</p>}
           </DenseSectionPanel>
         </>}
         {tab === 'hours' && <>
