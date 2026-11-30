@@ -4,7 +4,49 @@
 This version has breaking changes — APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` before writing any code. Heed deprecation notices.
 <!-- END:nextjs-agent-rules -->
 
-## Branch and worktree rules
+## Product principles
+
+- Read `docs/product-principles/README.md` and
+  `docs/product-principles/product-intent.md` before planning product work.
+  Keep durable owner decisions there; current delivery status and release
+  evidence remain in their existing documents.
+
+## Implementation guardrails
+
+These rules come from repeated failures recorded in
+`docs/odeon-delivery-control.md` ("Implementation issues and standing corrections"). They are
+not optional and not superseded by speed.
+
+- **Prove the failure first.** Get the actual error (message, stack, failing request) before
+  changing code. Two speculative "fixes" cost a release; one real error message ended it.
+- **Validate the committed tree, not the working tree.** Type-check a clean checkout of the exact
+  commit (`git worktree add --detach <sha>`, symlinked `node_modules`) before pushing. Local checks
+  against uncommitted files have produced failed production builds.
+- **Hooks stay above conditional returns.** A hook added below a loading `return` is a guaranteed
+  React #310 crash; also exercise every loading → loaded render path.
+- **Preview flags must not change branding or account copy.** Sandbox/demo state and the school's
+  own identity are separate concerns; one boolean must never swap both.
+- **Do not nest a shell that owns its sidebar.** Compositions with their own navigation and
+  workspace switcher render as their own page, not inside the dashboard layout.
+- **Gate in the caller; never fork the component.** Hide a section a context doesn't need through an
+  explicit prop defaulting to existing behaviour. Do not copy or locally restyle a shared component.
+- **Layout fixes use tokens and shared primitives.** No literals, no page-specific overrides, no
+  parallel cards or fields.
+- **Never read a local credential probe as production.** `.env.local` points at dormant staging;
+  production state is only production evidence.
+- **Narrow scope by excluding unfinished work, never the approved experience.** If the owner's
+  current composition exists, it ships; unfinished adjacent work is what waits.
+
+
+
+- `/Users/brunowong/pulse` is the owner's canonical repository and working
+  location, not a frozen checkout. Read `docs/repository-map.md` first.
+  `/Users/brunowong/pulse-main` is a linked release worktree of this repository,
+  not another repository or the `main` branch. Do not silently work there.
+- Current delivery status: `docs/odeon-delivery-control.md`. Release policy:
+  `docs/staging-and-release-workflow.md`. Persistent staging is optional, not a
+  release gate. Historical proposals and release-worktree WIP are not approval
+  to replace the original editor or merge unfinished work.
 
 - Follow `docs/branch-and-worktree-rules.md`. One worktree per active line, no
   micro branches, merge and delete together, and `main` stays pushed.
@@ -14,6 +56,19 @@ This version has breaking changes — APIs, conventions, and file structure may 
   work and are never deleted, renamed or rewritten.
 
 ## UI conventions
+
+- Read `docs/component-reuse-directives.md` before UI or prototype work. It owns
+  complete-experience reuse, prototype copy restrictions, plain-language labels,
+  concise communication and separate visual/behavioral verification. Reuse our
+  actual components and compositions; do not add explanatory text or jargon to
+  compensate for unclear interactions. Do not make the user think.
+
+- Owner approval is required for UI changes. Preserve branding, styling, layout,
+  navigation, controls and established editing/save behavior. Backend/persistence
+  work does not authorize new buttons, banners, screens, confirmation steps or
+  alternative workflows. If a visible change is necessary, explain it and obtain
+  explicit approval first. Fix/restore means the original implementation, not a
+  newly invented replacement. See `docs/ui-layout-rules.md`.
 
 - Data-driven screens, drawers, tabs and composers are skeleton-first. Use the
   shared `LoadingSkeleton` until all required initial requests settle; never
@@ -29,7 +84,7 @@ This version has breaking changes — APIs, conventions, and file structure may 
 - Follow `docs/ui-interaction-colors.md` for selected/on/progress/focus colors. Use the `interaction` roles and canonical `components/ui` controls; no page-level accent colors or new parallel Beta primitives.
 
 - For Beta/prototype reconciliation, follow `docs/integration-principles.md` and
-  the current status in `docs/beta-integration-progress.md`. Improve shared UI
+  the current status in `docs/odeon-delivery-control.md`. Improve shared UI
   deliberately; never overwrite newer behavior or import a second sample-contact
   directory merely because it accompanied a prototype.
 
@@ -39,3 +94,15 @@ This version has breaking changes — APIs, conventions, and file structure may 
 
 - Reuse existing UI components and design tokens. Place card-level action buttons in the card header's top-right actions slot (for example, `DenseSectionPanel.actions`), not below scrolling content.
 - Keep conversation channel toggles in the conversation surface header's top-right corner using `ControlButton` with `kind="toggle"` and `aria-pressed`, consistently across list and contact views.
+
+## Delivery communication
+
+- Describe jobs and recognizable outcomes before technical implementation details.
+  Separate local implementation, passing tests, recorded deployment and owner
+  acceptance. None implies the next. Keep Linear aligned with the current index.
+- Continue safe local work independently; ask only for genuine decisions, missing
+  access or separately bounded production/write approval. Do not ask the owner to
+  recreate settings, repeat rejected checklists or debug fictional staging data.
+- Do not investigate browser profiles/storage or perform configuration recovery
+  unless specifically relevant and authorized. The current priority is the
+  original editor and reliable persistence, not a replacement migration workflow.
