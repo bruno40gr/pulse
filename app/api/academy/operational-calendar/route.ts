@@ -35,6 +35,12 @@ export async function GET(request: Request) {
       const serviceId = services.find(service => alias(service.values.name) === alias(String(row.instrument || '')))?.id
       const start = wall.slice(11, 16)
       const duration = Number(row.duration_minutes) || 0
+      const studentNames = Array.isArray(row.student_names)
+        ? row.student_names.map(String).filter(Boolean)
+        : row.student_name ? [String(row.student_name)] : []
+      const studentIds = Array.isArray(row.student_person_ids)
+        ? row.student_person_ids.map(String).filter(Boolean)
+        : row.student_person_id ? [String(row.student_person_id)] : []
       return {
         id: String(row.id),
         kind: 'lesson',
@@ -50,8 +56,8 @@ export async function GET(request: Request) {
         room: String(row.room || ''),
         roomId: row.room_id ? String(row.room_id) : undefined,
         locationId: row.location_id ? String(row.location_id) : undefined,
-        studentIds: row.student_person_id ? [String(row.student_person_id)] : row.student_id ? [String(row.student_id)] : [],
-        studentNames: row.student_name ? [String(row.student_name)] : [],
+        studentIds,
+        studentNames,
         enrollmentId: row.enrollment_id ? String(row.enrollment_id) : undefined,
         status: String(row.status) === 'confirmed' ? 'Scheduled' : String(row.status || 'Scheduled'),
         originalDate: String(row.date || wall.slice(0, 10)),
