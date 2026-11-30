@@ -67,6 +67,10 @@ export default function SchoolWeekCalendar() {
   if (error) return <Notice variant="error">{error}</Notice>
   if (!data || !setup) return <LoadingSkeleton label="Loading school calendar" />
 
+  // The school's own day, not UTC: after 4pm in the Pacific the UTC date is already tomorrow.
+  const timezone = setup.school?.[0]?.values?.timezone || 'America/Los_Angeles'
+  const today = new Intl.DateTimeFormat('en-CA', { timeZone: timezone }).format(new Date())
+
   return <AcademyCalendar
     data={data}
     setup={setup}
@@ -74,7 +78,7 @@ export default function SchoolWeekCalendar() {
     events={[]}
     load={[]}
     makeups={emptyMakeups}
-    today={new Date().toISOString().slice(0, 10)}
+    today={today}
     canCreateBookings={false}
     onApply={apply}
     onSetup={updateSetup}
