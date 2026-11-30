@@ -6,6 +6,7 @@ import AcademyCalendar from '@/beta-source/app/odeon-demo/AcademyCalendar'
 import type { FamilyPreviewData } from '@/beta-source/lib/academy-family-preview'
 import type { MakeupPreviewState } from '@/beta-source/lib/academy-makeup-preview'
 import type { SetupRecord } from '@/beta-source/app/content-studio-prototype/school-setup/setup-content'
+import type { CalendarOccurrence } from '@/beta-source/lib/beta-academy-calendar'
 import { createAcademyWorkspaceProjection } from '@/beta-source/lib/academy-workspace-projection'
 import { createAcademyWorkspaceWriter } from '@/beta-source/lib/academy-workspace-writer'
 import { createSchoolOnboardingWorkspace } from '@/beta-source/lib/academy-workspace-initialization'
@@ -20,6 +21,7 @@ export default function SchoolWeekCalendar() {
   const router = useRouter()
   const [data, setData] = useState<FamilyPreviewData | null>(null)
   const [setup, setSetup] = useState<Record<string, SetupRecord[]> | null>(null)
+  const [externalOccurrences, setExternalOccurrences] = useState<CalendarOccurrence[]>([])
   const [error, setError] = useState('')
   const writer = useRef<ReturnType<typeof createAcademyWorkspaceWriter> | null>(null)
   const loaded = useRef(false)
@@ -44,6 +46,10 @@ export default function SchoolWeekCalendar() {
         })
         setData(projection.state.snapshot.data)
         setSetup(projection.state.setup)
+        const calendar = await fetch('/api/academy/operational-calendar', { cache: 'no-store' })
+          .then(response => response.ok ? response.json() : { occurrences: [] })
+          .catch(() => ({ occurrences: [] }))
+        if (!cancelled) setExternalOccurrences(Array.isArray(calendar.occurrences) ? calendar.occurrences : [])
         loaded.current = true
       } catch (cause) {
         if (!cancelled) setError(cause instanceof Error ? cause.message : 'School calendar could not be loaded.')
@@ -81,6 +87,7 @@ export default function SchoolWeekCalendar() {
     today={today}
     canCreateBookings
     canCreateLessons={false}
+    externalOccurrences={externalOccurrences}
     onApply={apply}
     onSetup={updateSetup}
     onEnroll={() => {}}

@@ -66,7 +66,7 @@ const minutesOf = (time: string) => Number(time.slice(0, 2)) * 60 + Number(time.
 const clock = (value: number) => `${String(Math.floor(value / 60)).padStart(2, '0')}:${String(value % 60).padStart(2, '0')}`
 const dayName = (date: string) => new Date(`${date}T12:00:00Z`).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' })
 
-export default function AcademyCalendar({ data, groups, events, setup, today, onApply, makeups, onDemoChange, onSetup, onEnroll, initialReschedule, siblingRequest, rescheduleAccount, initialScope, canCreateBookings = true, canCreateLessons = true }: {
+export default function AcademyCalendar({ data, groups, events, setup, today, onApply, makeups, onDemoChange, onSetup, onEnroll, initialReschedule, siblingRequest, rescheduleAccount, initialScope, canCreateBookings = true, canCreateLessons = true, externalOccurrences }: {
   onEnroll: (booking: CalendarBooking, action: 'staff' | 'send') => void
   /** Off until enrolment can create real lessons; the week stays readable meanwhile. */
   canCreateBookings?: boolean
@@ -85,6 +85,8 @@ export default function AcademyCalendar({ data, groups, events, setup, today, on
   events: readonly ExplorerEvent[]
   load: readonly BetaTeachingLoad[]
   setup: Record<string, SetupRecord[]>
+  /** Lessons from the school's operational calendar, already shaped for the grid. */
+  externalOccurrences?: CalendarOccurrence[]
   today: string
   onExit: () => void
   onApply: (change: (current: FamilyPreviewData) => FamilyPreviewData) => void
@@ -154,10 +156,13 @@ export default function AcademyCalendar({ data, groups, events, setup, today, on
   const dates = useMemo(() => (dayMode && !rescheduling ? [focusDate] : betaWeekDates(week)), [dayMode, focusDate, week, rescheduling])
   // The same recurring expansion the family portal sees, so both agree.
   const expanded = useMemo(() => expandPreviewCalendar(data, dates[dates.length - 1]), [data, dates])
-  const occurrences = useMemo(() => betaCalendarOccurrences({ ...expanded, calendarBookings: [...(expanded.calendarBookings || []), ...configuredBlocks(setup)] }, groups, events, dates).map(item => {
-    const booking = [...(expanded.calendarBookings || []), ...configuredBlocks(setup)].find(booking => booking.id === item.bookingId)
-    return booking ? { ...item, room: roomRecords(setup).find(room => room.id === booking.roomId)?.name || '', teacherName: setup.teachers.find(teacher => teacher.id === booking.teacherId)?.values.name || '' } : item
-  }), [expanded, groups, events, dates, setup])
+  const occurrences = useMemo(() => [
+    ...betaCalendarOccurrences({ ...expanded, calendarBookings: [...(expanded.calendarBookings || []), ...configuredBlocks(setup)] }, groups, events, dates).map(item => {
+      const booking = [...(expanded.calendarBookings || []), ...configuredBlocks(setup)].find(booking => booking.id === item.bookingId)
+      return booking ? { ...item, room: roomRecords(setup).find(room => room.id === booking.roomId)?.name || '', teacherName: setup.teachers.find(teacher => teacher.id === booking.teacherId)?.values.name || '' } : item
+    }),
+    ...(externalOccurrences || []),
+  ], [expanded, groups, events, dates, setup, externalOccurrences])
   // The scope is the difference between the whole school and one family's week.
   const scopeSummary = useMemo(() => {
     if (!scope) return null
