@@ -22,7 +22,7 @@ function canonical(value: string) {
  * Give a configured teacher the staff person's identity so hours and admin time can attach.
  * Only an exact single match, only when nothing references the record, and never a duplicate.
  */
-async function linkConfiguredTeachers(access: { tenantId: string; context: { membershipId: string; authSource: string } | null }, state: Record<string, any>) {
+export async function linkConfiguredTeachers(access: { tenantId: string; context: { membershipId: string; authSource: string } | null }, state: Record<string, any>) {
   const teachers: any[] = Array.isArray(state?.setup?.teachers) ? state.setup.teachers : []
   if (!teachers.length || !access.context) return state
   const referenced = new Set<string>([
