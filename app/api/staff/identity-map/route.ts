@@ -7,20 +7,22 @@ import type { SetupRecord } from '@/beta-source/app/content-studio-prototype/sch
 const headers = { 'Cache-Control': 'private, no-store', Vary: 'Cookie, Authorization' }
 const reply = (body: unknown, status = 200) => NextResponse.json(body, { status, headers })
 
-/** Nicknames the owner confirmed; nothing else is inferred. */
-const ALIASES: Record<string, string> = { drew: 'andrew', no: 'noah' }
-const words = (value: string) => value.toLowerCase().replace(/[^a-z\s]/g, ' ').split(/\s+/)
-  .filter(Boolean).map(word => ALIASES[word] || word)
+import { staffAliasGroups } from '@/beta-source/lib/staff-avatars'
 
+const GROUPS = staffAliasGroups()
+const tidy = (value: string) => value.toLowerCase().replace(/-/g, ' ').replace(/[^a-z\s]/g, ' ').split(/\s+/).filter(Boolean)
+/** Two names are the same person only when the roster groups say so, or they read identically. */
+function canonical(value: string) {
+  const words = tidy(value)
+  for (const group of GROUPS) for (const alias of group) {
+    const aliasWords = tidy(alias)
+    if (aliasWords.length && aliasWords.every(word => words.includes(word))) return tidy(group[0]).join(' ')
+  }
+  return words.join(' ')
+}
 function plausible(teacherName: string, personName: string) {
-  const a = words(teacherName), b = words(personName)
-  if (!a.length || !b.length) return false
-  if (a.join(' ') === b.join(' ')) return true
-  if (a[0] !== b[0]) return false
-  // Same first name, and one name's remaining words are contained in the other's.
-  const rest = (list: string[]) => list.slice(1)
-  const [short, long] = rest(a).length <= rest(b).length ? [rest(a), rest(b)] : [rest(b), rest(a)]
-  return short.length === 0 || short.every(word => long.includes(word))
+  const a = canonical(teacherName), b = canonical(personName)
+  return Boolean(a) && a === b
 }
 
 /** Read-only preview of teacher → staff mapping. Writes nothing. */
