@@ -36,7 +36,79 @@ direct-write risk, exact recovery and production approval still apply. The
 41 focused settings persistence/identity/logout tests passed this continuation;
 no new signed-in acceptance, deployment, commit, push or hosted access occurred.
 
-### First production attempt — November 29, 2026 (Pacific)
+### Implementation issues and standing corrections — November 29–30, 2026
+
+Recorded because the same mistakes repeated across releases. Each entry is a symptom, its cause,
+and the rule that now applies. These are engineering corrections, not product decisions.
+
+1. **Settings page crashed with "Application error".** A `useMemo` was added below the shell's
+   loading `return`, so the first render used one hook fewer than the next (React #310). Cause:
+   hooks placed after an early return while wiring calendar availability. Rule: hooks stay above
+   any conditional return, and every render-path change needs a loading → loaded render check.
+   Two earlier "fixes" (partial-setup normalisation, error surfacing) were attempted before the
+   error message was captured; one is retained as genuine robustness, neither was the cause.
+   Rule: obtain the actual failure before changing code.
+2. **The account editor displayed "Beta · Sample data".** The short-lived `demo` flag controlled
+   both the sandbox disclaimer and the brand, so suppressing the notice swapped Headliner for the
+   Odeon mark. Rule: sample/preview flags must not silently change branding or account copy;
+   separate the notice from the brand, and verify both.
+3. **Two navigation bars and a large gap.** The onboarding editor owns its sidebar and workspace
+   switcher; nesting it inside the dashboard layout produced a second shell. It now renders at
+   `/school-setup`, protected by the existing middleware, as its own page.
+4. **Teacher section showed a variant nobody chose.** The corrected teacher editor (level sliders,
+   no availability in school configuration) lived in the working tree but was excluded to "keep the
+   release narrow", shipping the older copy instead. Rule: preserve the owner's current composition;
+   narrowing scope may exclude unfinished work, never the approved experience.
+5. **Booking rules / self-booking appeared in school configuration.** Availability and booking
+   policy belong to the main app. They are now hidden here through explicit props rather than by
+   editing shared layout. Rule: gate a section in the caller, do not fork the component.
+6. **Clean builds failed twice (missing module, prop mismatch).** Local type-checks validated the
+   dirty working tree while Vercel built the commit. Rule: validate a clean checkout of the exact
+   commit (`git worktree add --detach <sha>` + symlinked node_modules) before pushing.
+7. **Production code existed only on one laptop.** Upload-based deploys plus uncommitted work meant
+   production could not be rebuilt. The Vercel upload quota forced the switch to git deploys;
+   production, `main` and the release branch are now the same commit.
+8. **Staging credentials were mistaken for production.** Both `.env.local` files point at the
+   dormant staging project, so a probe reported a function "missing" while production was a different
+   database. Rule: never report a local-credential probe as a production result.
+9. **The teaching-level slider overflowed its card.** Grid columns used `minmax(180px, 32%)` with no
+   `min-width: 0` on the child and a slider input sized `calc(100% + 20px)`. Fixed with containment
+   only: zero minimums, input inside the track, no new components or literals.
+
+Standing rules that follow: prove the failure before fixing it; validate the committed tree; keep
+hooks above returns; never let preview flags change branding; never nest a shell that owns its
+sidebar; prefer gating over copying a component; and keep layout fixes to tokens and shared
+primitives.
+
+**Backlog, not part of the current milestone:** general spacing/alignment polish for school
+onboarding and the calendar (card gutters, heading rhythm, full-width rows for long selects), the
+fixed sample anchor still used to build the booking-conflict window, removing the temporary error
+message once the page is stable, and retiring the staged preview credentials.
+
+
+The agreed order assumed a calendar already existed in the product for the "which teacher and
+room can really take this lesson" job. It does not: production has no `/dashboard/calendar`
+route and no operational calendar component. 2.1 therefore had nowhere to be tested on real
+data, and only the BETA preview (sample data) exercised the rules. Per the Beta principle,
+that preview is engineering evidence, never acceptance.
+
+Revised order, to be reflected in Linear only with explicit owner approval:
+
+1. **2.1a — See my school's week in the real app.** The existing calendar composition rendered
+   inside the dashboard for the signed-in school: real teachers, rooms, services, configured
+   blocks. Protected route, existing controls, no new screen, nothing resembling the rejected
+   OperationalCalendar/PupilExceptionReview surface.
+2. **2.1b — Know who can really teach.** Availability rules on that surface: working hours,
+   qualifications, room capacity, existing commitments. Acceptance for ODE-19 happens here,
+   on the school's own data.
+3. 2.2 families and 2.3 enrolment stay as agreed; lessons appear once bookings exist.
+4. 3.1 becomes refinement of an existing calendar, not "build the calendar".
+
+Expectation set with the owner: the first real calendar will show a genuine week with the
+school's own teachers and rooms and an empty grid until lessons exist — correct behaviour, not
+a defect. Linear tickets are unchanged; this note is the current order authority until the
+owner approves the ticket edits.
+
 
 - Shipped as production `dpl_DZYboGeGSzyY6kTr6TomUydQxEBN`, built from the **downloaded live
   production source** (1,412 files) plus only the settings unit: 14 files changed
