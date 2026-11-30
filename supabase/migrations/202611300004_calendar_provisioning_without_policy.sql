@@ -97,5 +97,6 @@ BEGIN
     VALUES(series,p_tenant,p_actor,p_auth_source,trim(p_proposal->>'reason'),p_proposal,school.revision+1,public.operational_calendar_image(series));
   RETURN jsonb_build_object('series',result,'settings_revision',school.revision+1);
 END;
+$$;
 
 COMMIT;
