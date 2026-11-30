@@ -96,10 +96,11 @@ export default function StaffProfile({ tenantId, personId, onClose }: { tenantId
               : <p style={{ margin: 0 }}>No admin duties assigned yet.</p>}
           </DenseSectionPanel>
         </>}
-        {tab === 'hours' && <DenseSectionPanel title="Available hours" actions={<Button onClick={saveHours} disabled={saving}>Save hours</Button>}>
-          {status && <p role="status" style={{ margin: `0 0 ${spacing.md}px` }}>{status}</p>}
-          <TeacherSchedule values={values} timezone={timezone} onChange={next => setValues(next)} />
-        </DenseSectionPanel>}
+        {tab === 'hours' && <>
+          {status && <p role="status" style={{ margin: 0 }}>{status}</p>}
+          <TeacherSchedule values={values} timezone={timezone} onChange={next => setValues(next)}
+            headerAction={<Button onClick={saveHours} disabled={saving}>{saving ? 'Saving…' : 'Save'}</Button>} />
+        </>}
       </div>
     </PageContainer>
   )

@@ -1,6 +1,6 @@
 'use client'
 
-import { useRef, useState } from 'react'
+import { useRef, useState, type ReactNode } from 'react'
 import { Button } from '@/beta-source/components/ui/Button'
 import { ControlButton } from '@/beta-source/components/ui/ControlButton'
 import { DenseSectionPanel } from '@/beta-source/components/ui/DenseSectionPanel'
@@ -26,7 +26,7 @@ const minute = (value: string) => value ? Number(value.slice(0, 2)) * 60 + Numbe
 function parse<T>(value: string, fallback: T): T { try { return JSON.parse(value) as T } catch { return fallback } }
 type Edit = { date: string; block: Block; originalId?: string }
 
-export default function TeacherSchedule({ values, onChange, readOnly = false, timezone = 'America/Los_Angeles' }: { values: Record<string, string>; onChange: (values: Record<string, string>) => void; readOnly?: boolean; timezone?: string }) {
+export default function TeacherSchedule({ values, onChange, readOnly = false, timezone = 'America/Los_Angeles', headerAction }: { values: Record<string, string>; onChange: (values: Record<string, string>) => void; readOnly?: boolean; timezone?: string; headerAction?: ReactNode }) {
   const base = parse<Block[]>(values.availability, days.flatMap((day, index) => values.days?.includes(day) ? [{ id: `day-${index}`, day: index, from: minute(values.from || '12:00'), to: minute(values.to || '18:00') }] : []))
   const overrides = parse<TeacherDateOverride[]>(values.availabilityOverrides, [])
   const timeOff = parse<TeacherTimeOff[]>(values.timeOff, [])
@@ -57,7 +57,7 @@ export default function TeacherSchedule({ values, onChange, readOnly = false, ti
   const newOff = (date: string) => { if (readOnly) { setMessage('Time off is managed by the school office.'); return } setError(''); setOff({ id: crypto.randomUUID(), sickLeave: false, start: date, end: date, allDay: true, from: 720, to: 780 }) }
   const restore = (date: string) => { if (readOnly) { setMessage('Availability is managed by the school office.'); return } onChange({ ...values, availabilityOverrides: JSON.stringify(overrides.filter(item => item.date !== date)) }); setMessage('Weekly availability restored.'); setEdit(null) }
   const position = (element: HTMLElement, y: number) => { const rect = element.getBoundingClientRect(); return calendarPointerMinute(y, rect.top, rect.height) }
-  return <DenseSectionPanel title="Availability" headingLevel="h2" actions={readOnly ? undefined : <div className={styles.sectionHeader}><Button type="button" variant="secondary" onClick={() => newOff(week)}>Add time off</Button><Button type="button" variant="secondary" onClick={() => open({ date: week, block: { id: crypto.randomUUID(), day: 0, from: 720, to: 780 } })}>Add availability</Button></div>} contentStyle={{ display: 'grid', gap: spacing['2xl'] }}>
+  return <DenseSectionPanel title="Availability" headingLevel="h2" actions={readOnly ? undefined : <div className={styles.sectionHeader}><Button type="button" variant="secondary" onClick={() => newOff(week)}>Add time off</Button><Button type="button" variant="secondary" onClick={() => open({ date: week, block: { id: crypto.randomUUID(), day: 0, from: 720, to: 780 } })}>Add availability</Button>{headerAction}</div>} contentStyle={{ display: 'grid', gap: spacing['2xl'] }}>
     <p>{readOnly ? 'Published teaching hours. The school office sets availability and time off, so your calendar always matches what the school agreed with you.' : 'Set when this staff member can work. Schedule teaching and administrative assignments in the Calendar. Earlier weeks stay unchanged.'}</p>
     <CalendarWeekToolbar week={week} lastDate={dates[6]} onWeek={date => { setWeek(date); setDraft(null); drag.current = null; slotSelection.clear() }} />
     {message && <p role="status">{message}</p>}{error && !edit && !off && <p role="alert">{error}</p>}
