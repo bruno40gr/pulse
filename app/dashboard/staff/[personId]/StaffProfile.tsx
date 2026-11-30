@@ -11,6 +11,8 @@ import { Button } from '@/components/ui/Button'
 import { Notice } from '@/components/ui/Notice'
 import { LoadingSkeleton } from '@/components/ui/LoadingSkeleton'
 import TeacherSchedule from '@/beta-source/app/content-studio-prototype/school-setup/TeacherSchedule'
+import TeacherEditor from '@/beta-source/app/content-studio-prototype/school-setup/TeacherEditor'
+import { defaultLevelNames, levelIds } from '@/beta-source/app/content-studio-prototype/school-setup/setup-content'
 import type { SetupRecord } from '@/beta-source/app/content-studio-prototype/school-setup/setup-content'
 import { spacing } from '@/lib/tokens'
 
@@ -27,6 +29,7 @@ export default function StaffProfile({ tenantId, personId, onClose }: { tenantId
   const [saving, setSaving] = useState(false)
   const [contact, setContact] = useState({ first: '', last: '', email: '', phone: '' })
   const [savingContact, setSavingContact] = useState(false)
+  const [editingQualifications, setEditingQualifications] = useState(false)
 
   const url = `/api/staff/work-settings?tenant=${encodeURIComponent(tenantId)}&person=${encodeURIComponent(personId)}`
   useEffect(() => {
@@ -94,6 +97,7 @@ export default function StaffProfile({ tenantId, personId, onClose }: { tenantId
     .map(id => (loaded.setup.adminResponsibilities || []).find(item => item.id === id)?.values.name)
     .filter(Boolean)
   const timezone = loaded.setup.school?.[0]?.values.timezone || 'America/Los_Angeles'
+  const levels = Object.fromEntries(levelIds.map(id => [id, loaded.setup.school?.[0]?.values?.[id] || defaultLevelNames[id]]))
   const name = (values.name || `${loaded.record.values.first_name || ''} ${loaded.record.values.last_name || ''}`).trim() || 'Staff member'
 
   return (
@@ -115,10 +119,21 @@ export default function StaffProfile({ tenantId, personId, onClose }: { tenantId
           </FieldGrid>
         </DenseSectionPanel>}
         {tab === 'business' && <>
-          <DenseSectionPanel title="Teaching qualifications">
-            {teaching.length ? <ul style={{ margin: 0, paddingLeft: spacing.lg }}>{teaching.map(item => <li key={item}>{item}</li>)}</ul>
-              : <p style={{ margin: 0 }}>No qualifications assigned yet.</p>}
-          </DenseSectionPanel>
+          {editingQualifications
+            ? <>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: spacing.sm }}>
+                <span role="status">{status}</span>
+                <Button variant="secondary" onClick={() => setEditingQualifications(false)}>Cancel</Button>
+                <Button onClick={async () => { await saveHours(); setEditingQualifications(false) }} disabled={saving}>Save</Button>
+              </div>
+              <TeacherEditor values={values} services={loaded.setup.services || []} locations={loaded.setup.locations || []}
+                levels={levels} showAvailability={false} showAdminDuties={false} showBookingRules={false}
+                onChange={next => setValues(next)} />
+            </>
+            : <DenseSectionPanel title="Teaching qualifications" actions={<Button variant="secondary" onClick={() => setEditingQualifications(true)}>Edit qualifications</Button>}>
+              {teaching.length ? <ul style={{ margin: 0, paddingLeft: spacing.lg }}>{teaching.map(item => <li key={item}>{item}</li>)}</ul>
+                : <p style={{ margin: 0 }}>No qualifications assigned yet.</p>}
+            </DenseSectionPanel>}
           <DenseSectionPanel title="Additional duties">
             {duties.length ? <ul style={{ margin: 0, paddingLeft: spacing.lg }}>{duties.map(item => <li key={item}>{item}</li>)}</ul>
               : <p style={{ margin: 0 }}>No admin duties assigned yet.</p>}
