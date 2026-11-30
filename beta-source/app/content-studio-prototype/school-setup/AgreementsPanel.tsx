@@ -15,7 +15,7 @@ import type { SetupRecord } from './setup-content'
 
 type Version = { scope: string; service: string; version: number; title: string; content: string; effective: string; audience: string }
 type Agreement = { id: string; title: string; scope: string; service: string; content: string; effective: string; audience: string; revisions: Version[] }
-export default function AgreementsPanel({ value, services, onSave, onDirty }: { value: string; services: SetupRecord[]; onSave: (value: string) => void; onDirty: (dirty: boolean) => void }) {
+export default function AgreementsPanel({ value, services, onSave, onDirty }: { value: string; services: SetupRecord[]; onSave: (value: string) => boolean | void | Promise<boolean | void>; onDirty: (dirty: boolean) => void }) {
   const agreements: Agreement[] = value ? JSON.parse(value) : []
   const [draft, setDraft] = useState<Agreement | null>(null)
   const [preview, setPreview] = useState(false)
@@ -24,12 +24,13 @@ export default function AgreementsPanel({ value, services, onSave, onDirty }: { 
   const layout = { display: 'grid', gap: spacing.lg }
   const close = () => { setDraft(null); setPreview(false); setError(''); onDirty(false) }
   const update = (next: Agreement) => { setDraft(next); setPreview(false); onDirty(true) }
-  const save = (publish: boolean) => {
+  const save = async (publish: boolean) => {
     if (!draft) return
     if (!draft.title.trim() || !draft.content.trim() || (draft.scope === 'Special offering' && !services.some(item => item.id === draft.service))) { setError('Enter a title, agreement text and an applicable offering.'); return }
     if (publish && (!draft.effective || !Number.isFinite(Date.parse(draft.effective)))) { setError('Choose an effective date before publishing.'); return }
     const next = publish ? { ...draft, revisions: [...draft.revisions, { scope: draft.scope, service: draft.service, version: draft.revisions.length + 1, title: draft.title, content: draft.content, effective: draft.effective, audience: draft.audience }] } : draft
-    onSave(JSON.stringify([...agreements.filter(item => item.id !== next.id), next])); close(); setMessage(publish ? 'Version saved. No acceptance requests or notifications have been sent.' : 'Agreement draft saved.')
+    if (await onSave(JSON.stringify([...agreements.filter(item => item.id !== next.id), next])) === false) return
+    close(); setMessage(publish ? 'Version saved. No acceptance requests or notifications have been sent.' : 'Agreement draft saved.')
   }
   const add = () => { setMessage(''); setDraft({ id: crypto.randomUUID(), title: '', scope: agreements.some(item => item.scope === 'School-wide') ? 'Special offering' : 'School-wide', service: '', content: '', effective: '', audience: 'New enrollments only', revisions: [] }); onDirty(true) }
   return <DenseSectionPanel title="Agreements & acceptance" headingLevel="h2" contentStyle={layout} actions={!draft && agreements.length ? <Button type="button" variant="secondary" onClick={add}>Add agreement</Button> : undefined}>

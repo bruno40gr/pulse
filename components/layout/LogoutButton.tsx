@@ -6,6 +6,7 @@ import { useState } from 'react'
 import { LogOut } from 'lucide-react'
 import { useRouter } from 'next/navigation'
 import { useIdentity } from './IdentityProvider'
+import { requestSchoolNavigation } from '@/lib/school-navigation'
 
 export default function LogoutButton({ onLogout }: { onLogout?: () => void }) {
   const router = useRouter()
@@ -13,7 +14,7 @@ export default function LogoutButton({ onLogout }: { onLogout?: () => void }) {
   const [loading, setLoading] = useState(false)
 
   const handleLogout = async () => {
-    if (loading) return
+    if (loading || !requestSchoolNavigation()) return
     setLoading(true)
     clearIdentity()
     try {

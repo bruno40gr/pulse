@@ -18,7 +18,7 @@ type Props = {
   levelNames: Record<string, string>
   enabledLevels: string[]
   materials: SetupMaterial[]
-  onSave: (names: Record<string, string>, materials: SetupMaterial[], enabled: string[]) => void
+  onSave: (names: Record<string, string>, materials: SetupMaterial[], enabled: string[]) => boolean | void | Promise<boolean | void>
   onDirty: (dirty: boolean) => void
 }
 
@@ -44,12 +44,13 @@ export default function CurriculumSection({ levelNames, enabledLevels, materials
     reader.onerror = () => setError('The PDF could not be read.')
     reader.readAsDataURL(file)
   }
-  const materialForm = material && <form id="curriculum-material" className={styles.materialEditor} noValidate onSubmit={event => {
+  const materialForm = material && <form id="curriculum-material" className={styles.materialEditor} noValidate onSubmit={async event => {
     event.preventDefault()
     const message = validateMaterial(material)
     if (message) { setError(message); return }
-    const saved = { ...material, id: material.id || crypto.randomUUID(), name: material.name.trim() }
-    onSave(levelNames, material.id ? materials.map(item => item.id === material.id ? saved : item) : [...materials, saved], enabledLevels)
+    const previous = materials.find(item => item.id === material.id)
+    const saved = { ...material, id: material.id || crypto.randomUUID(), name: material.name === previous?.name ? material.name : material.name.trim() }
+    if (await onSave(levelNames, material.id ? materials.map(item => item.id === material.id ? saved : item) : [...materials, saved], enabledLevels) === false) return
     cancel()
   }}>
     <div className={styles.materialEditorHeader}>
@@ -64,11 +65,11 @@ export default function CurriculumSection({ levelNames, enabledLevels, materials
   return <div className={styles.serviceSections}>
     <p className={styles.sectionDescription}>Set the level names used throughout your school and keep books and PDFs in one reusable library. Choose materials for each level when editing a service.</p>
     <DenseSectionPanel title="Set up progression levels" headingLevel="h2" actions={levelsDirty ? <Button type="submit" form="curriculum-levels" size="sm">Save changes</Button> : undefined}>
-      <form id="curriculum-levels" noValidate onSubmit={event => {
+      <form id="curriculum-levels" noValidate onSubmit={async event => {
         event.preventDefault()
         if (!enabled.length) { setError('Enable at least one level.'); return }
         if (enabled.some(id => !currentNames[id]?.trim())) { setError('Enter a name for each enabled level.'); return }
-        onSave(Object.fromEntries(Object.entries(currentNames).map(([key, value]) => [key, value.trim()])), materials, levelIds.filter(id => enabled.includes(id)))
+        if (await onSave(Object.fromEntries(Object.entries(currentNames).map(([key, value]) => [key, value === levelNames[key] ? value : value.trim()])), materials, levelIds.filter(id => enabled.includes(id))) === false) return
         setNames(null); setEnabled(levelIds.filter(id => enabled.includes(id))); setError(''); onDirty(false)
       }}>
         {!material && error && <p role="alert" className={styles.error}>{error}</p>}

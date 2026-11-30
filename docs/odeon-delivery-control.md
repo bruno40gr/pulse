@@ -1,0 +1,1844 @@
+# Odeon delivery control
+
+Canonical current index — November 28, 2026 (Pacific).
+Repository authority: `/Users/brunowong/pulse/docs/repository-map.md`.
+
+## Current owner outcome and boundaries
+
+### Delivery priority — school settings only (November 29, 2026)
+
+Owner correction: the agent expanded ODE-18, not the owner. Linear's current
+description now restores the original save → leave → reopen settings boundary.
+Recurring subscription changes, main Contacts/Calendar integration, pupil-review
+placement and migration 016 provisioning are not additional ODE-18 closeout gates.
+Preserve their work/evidence without automatically expanding ODE-19 or ODE-6.
+Existing issue statuses and dependencies remain unchanged.
+
+The owner then directed us to stop the small-case audit and move toward delivery.
+Do not resume isolated materials/PDF cases or adjacent integration as the next
+step. No application change was made for the newly reproduced PDF-read race;
+that finding is not a newly approved delivery gate.
+
+Next work is a bounded school-settings release selection, compatibility and
+recovery review, followed by explicit release and named signed-in write acceptance
+approval. The broader historical release proposal below is not the scope authority.
+A settings-only static inventory selects the existing school route, app/dashboard
+layouts, workspace API and candidate 003, without Staff/Calendar HTTP roots or
+duty qualification/catalogue SQL. It has no unresolved imports or reported
+unapproved-Staff import blocker. This removes the earlier broad inventory's Staff
+blocker from this narrower selection; it does not certify an artifact or runtime
+exclusion. Shared DemoWorkspace still brings conservative dependencies.
+
+Evidence: `/private/tmp/pulse-ode18-settings-only-inventory.json` (575 files,
+one SQL input). This is not an immutable application build, hosted predecessor
+check or permission to install candidate 003. Existing booked-work protections,
+direct-write risk, exact recovery and production approval still apply. The
+41 focused settings persistence/identity/logout tests passed this continuation;
+no new signed-in acceptance, deployment, commit, push or hosted access occurred.
+
+### First production attempt — November 29, 2026 (Pacific)
+
+- Shipped as production `dpl_DZYboGeGSzyY6kTr6TomUydQxEBN`, built from the **downloaded live
+  production source** (1,412 files) plus only the settings unit: 14 files changed
+  (12 editor/persistence files + 2 test helpers), 6 new workspace modules, 3 migrations,
+  **0 files deleted**. TypeScript passes on that tree. The live route calls
+  `save_authorized_academy_workspace`.
+- Database: candidate `202611280003_operational_workspace_safe_settings.sql` was applied by
+  the owner in Supabase. It could not be verified from this machine (see staging note).
+- **Staging is dormant, not a gate.** Hosted project `xpnygavujqmzkdmcktdm` holds synthetic
+  schools and both `.env.local` files point at it. It must not be populated, rebuilt or used
+  as evidence. Two preview deployments carry those credentials through Vercel's Preview
+  environment; changing or removing them needs explicit owner approval, as does deleting the
+  hosted project.
+- Local credentials are staging, not production. Never report a staging probe as a production
+  result.
+- **No customer-facing entry existed before this release attempt.** The live dashboard's
+  "School onboarding" item (added in commit `195932d`, not owner-designed) linked to
+  `/odeon-demo/school-setup`, whose title was "School onboarding sandbox" and which rendered
+  without a tenant, so the editor fell back to browser storage and never reached the school
+  account. That is now superseded by `/dashboard/school-setup`; the sandbox route remains for
+  preview only and must not be offered as acceptance evidence.
+- **Owner decision — entry point.** The editor in question is the existing `SchoolSetup`
+  experience (School details, locations and rooms, services/programs, plans and discounts,
+  curriculum and materials, teachers, policies/agreements) — the "school onboarding"
+  experience, not a new screen. For now it is reached inside that onboarding experience and
+  must load the signed-in school rather than the sandbox or browser storage. At release it
+  must be reachable from the **workspace dropdown**. No redesign, rename or new workflow.
+- **Accepted — November 29, 2026 (Pacific):** the owner signed in to the live school account,
+  changed a setting in the School onboarding editor, saved ("Saved to school account"), left,
+  and reopened it unchanged. Production `dpl_J1B6r5AmgNepMgSaov1YBDCAwwSh` serves
+  `/dashboard/school-setup` (protected route, resolves the signed-in school, no tenant
+  parameter). Acceptance is the owner's statement; no separate hosted write test was run by
+  the agent.
+- Remaining follow-ups, not part of this acceptance: (1) at release the entry must be the
+  workspace dropdown (it is currently the School onboarding area); (2) the deployed source is
+  not yet committed, so production is not reproducible from git; (3) staging stays dormant;
+  (4) the two temporary preview deployments carrying staging credentials can be removed.
+- Rollback if needed: `dpl_DZYboGeGSzyY6kTr6TomUydQxEBN` (settings save, old entry) or
+  `dpl_Dmn77ft93GVQRxiSWcSvecCepJU9` (before the settings unit).
+
+Historical integration claims and next steps below are superseded where they
+conflict with this settings-only boundary.
+
+
+### Latest local continuation — duty-list saves survive recovery
+
+**Owner rejected the exposed experience — supersedes the completion claims below:**
+The port-3318 preview exposed the separate `OperationalCalendar` /
+`PupilExceptionReview` engineering workflow, including technical explanation,
+source identifiers and unapproved preview/apply/reload controls. The owner
+explicitly rejected this as not the agreed customer experience. Existing code,
+shared primitives and passing persistence checks are not UI approval or complete
+experience reuse. The preview has been stopped; its disposable database is retained,
+not deleted. Do not relaunch or offer this screen as the customer test journey.
+
+The database adapter/checks below remain engineering evidence only. They do NOT
+establish completion of the approved school-settings → Staff/Calendar → pupil
+journey. Resume by tracing the chosen actual customer compositions and existing
+actions, then connect persistence there without inventing controls, explanatory
+copy or alternate save steps. Do not merely relabel or cosmetically simplify this
+rejected screen. ODE-18 remains In Progress; no hosted changes or owner acceptance.
+
+**Historical engineering preview (stopped; not approved customer UI):** the existing loopback preview now accepts
+a PostgreSQL adapter and routes pupil-review requests through the actual API
+handlers. `--connected-review` installs the bounded school-settings and Calendar
+packages in one network-isolated Docker database and seeds one fictional bound
+pupil lesson once, not per request. Original room Save/reopen, Calendar signed
+preview/apply/reopen and pupil review preview/apply/history reload/reopen all pass
+at 1440/390px against that same committed database. Staff table → profile →
+qualifications/availability also opens against its saved setup. No product UI
+files changed. Existing prototype copy is unchanged; its “not shared” disclaimer
+does not describe this adapter's shared local database. Identity/contact listing
+remain synthetic, not real-account acceptance or an authenticated Next server.
+
+Historical preview address, now stopped (not an owner testing recommendation):
+`http://127.0.0.1:3318/dashboard/calendar?tenant=00000000-0000-0000-0000-000000000001`.
+Fixture lesson is December 1, 2099, 15:00 America/Los_Angeles, subscription
+`review-sub`. Page reloads/tabs share committed saves while the preview/database
+remain running; this is not disk-backed restart persistence. Runner command:
+`PULSE_REVIEW_PORT=3318 PULSE_ESBUILD_MODULE=/Users/brunowong/Portfolio/node_modules/esbuild PULSE_GLOBAL_CSS=/Users/brunowong/pulse-main/.next/static/css/app/layout.css node /Users/brunowong/pulse/scripts/security/check-staff-duty-qualifications-postgres.cjs /Users/brunowong/pulse-main --connected-review`.
+Stop the recorded process and its explicitly named `pulse-duty-qualifications-<pid>`
+container to discard the fictional school. Evidence:
+`/private/tmp/pulse-connected-{review,pupil-browser,school-save}.log`, desktop/mobile
+screenshots `/private/tmp/pulse-connected-pupil-{1440,390}.png`. This supersedes the
+earlier simulated-only browser/persistent-integration gap for this bounded local
+journey. Hosted compatibility/release, initial 016 provisioning and post-use
+history-preserving recovery remain open; ODE-18 remains In Progress. No hosted
+writes, deployment, commits or pushes.
+
+**Calendar database setup assembled:** an offline builder now produces a single
+install/recovery/manifest package for owner Calendar choices and pupil approvals,
+using retained 010–013/015 plus only 014's private choices reader and the bounded
+service projection/owner-gateway addition. No administrator permission expansion,
+016 initial provisioning, seeds or feature-flag changes. It commits successfully
+on disposable PostgreSQL without rewriting settings/assignments; exact function,
+owner and permission recovery passes. Repeat installation and unexpected recovery
+dependencies refuse atomically. Recovery refuses any saved approval/history rows
+rather than discard them; post-use forward recovery is still a release gap.
+
+Builder: `/Users/brunowong/pulse/scripts/releases/calendar-school-package.cjs`.
+Artifacts: `/private/tmp/pulse-calendar-school-package/{install.sql,recover.sql,manifest.json}`;
+run the disposable runner with `--calendar-release-package` and explicit
+`PULSE_CALENDAR_PACKAGE_DIR`. Artifact guards bind the synthetic local predecessor,
+NOT the real school. Hosted read-only compatibility, integration with the wider
+school-settings package and persistent browser flow remain open. No hosted
+installation, release approval or deployment. Focused disposable install/recovery,
+lint/syntax/whitespace only; no broad test rerun.
+
+**Approval saves now refresh Calendar:** runtime connection added between the
+existing approval panel and its parent Calendar. Successful approval apply clears
+the old Calendar correction preview and reloads the schedule and any open saved
+teacher/room choices. An uncertain apply response also invalidates Calendar's
+old approval; the approval panel still requires its established history reload.
+A synchronous in-flight guard prevents duplicate panel submissions. No labels,
+controls, layout or save steps changed. This supersedes the earlier fixture-only
+statement for these two components, not the database installation/release limits.
+
+Focused desktop/mobile approval-panel browser check passes, including one parent
+notification after save; responses are simulated, not persistent PostgreSQL
+acceptance (`/private/tmp/pulse-review-connection-browser.log`, exit 0).
+TypeScript and focused ESLint/whitespace pass. No full-suite rerun. Database
+dependencies remain uninstalled outside disposable tests; not live or complete
+pupil-review acceptance. No hosted operations, deployment, commit or push.
+
+**Pupil-review API/database contract:** actual existing GET/POST handlers now
+execute retained 015's real service-role operator with 010–013 dependencies inside
+rolled-back disposable transactions. Read, signed rereview/revoke preview/apply,
+exact review audit/binding, edited-request rejection before RPC, stale school and
+changed-source refusals pass. Revoking approval while confirmed outside-hours
+lessons depend on it is refused; ordinary lessons and school settings are unchanged.
+Anon/authenticated execution is denied. Every call restores exact predecessor
+function definitions/owners/ACLs and removes fictional lessons/review tables.
+No retained 014 permission expansion or 016 provisioning path is installed.
+This narrows the operator dependency gap, NOT persistent/browser pupil-review or
+release acceptance; synthetic source/approval/binding prerequisites are seeded per
+call. Existing persistent room-save/correction path is untouched.
+
+Run `--pupil-review-contract` with the disposable runner. Evidence:
+`/private/tmp/pulse-pupil-contract.log` and `.exit` (0); seven focused contract
+tests, focused ESLint, syntax and whitespace pass. No broad/browser rerun for this
+fixture-only addition. Initial fixture missed the fictional teacher external ID;
+corrected synthetic prerequisite, no runtime defect claimed. ODE-18 In Progress;
+existing UI-style failure and inventory exit-2 release blocker remain open.
+No hosted access/writes, runtime/UI changes, commits, pushes or deployment.
+
+**Original save → correction preview/apply → reopen:** the existing Calendar now
+passes this bounded journey at 1440/390px against the SAME persistent disposable
+database after the actual original room-capacity Save. Actual GET/POST handlers
+and the existing service-role gateway execute real SQL, not fulfilled browser
+responses. Signed preview rolls back occurrence/revision/audit writes; editing
+invalidates approval, and outside saved teacher availability is refused. Apply
+commits exactly one reviewed fictional occurrence move (15:00 → 16:00), one
+revision and one owner audit; replay is rejected with 409. Reopen reads 16:00
+without autosaving. Saved school settings remain exact throughout. Explicit
+correction recovery restores the original fictional lesson/revision/audit before
+gateway recovery and prerequisite cleanup preserve the original editor save.
+
+Only fixture/test changes, no runtime/UI or release SQL changes. Authentication
+is synthetic; this does not establish other correction scopes, pupil-review,
+Admin/duty placement, real-account acceptance or hosted compatibility. Dependency
+inspection confirms the existing pupil-review API calls
+`pupil_exception_operator_gateway` from retained 015, with binding/review/lifecycle
+dependencies across 010–013 (and later preserved-schedule behavior in 016).
+None of that chain, or retained 014's administrator permission expansion, was
+installed. Next integration work must review that exact operator contract and
+recovery boundary rather than treating ordinary correction success as approval.
+
+Evidence: `/private/tmp/pulse-saved-correction.log` and `.exit` (complete matched
+browser/database installation/recovery, exit 0); security suite 1,320 pass
+(`/private/tmp/pulse-saved-correction-tests.log`); TypeScript pass
+(`/private/tmp/pulse-saved-correction-types.log`); focused ESLint/syntax/whitespace
+pass. Broader all-folder run: 1,582/1,583 pass, one failed UI button-boundary test
+reporting appearance overrides in untouched `BandCommunications.tsx` and
+`LiveContactPanel.tsx` (`/private/tmp/pulse-saved-correction-all-tests.log`). Do
+not call this a fully green suite. Inventory remains 617 files/three SQL inputs,
+expected exit 2 for unapproved Staff composition
+(`/private/tmp/pulse-saved-correction-scope.json`). An earlier preview-only run
+failed on a duplicate error-text selector; scoped to the existing dialog. Final
+complete run is authoritative. ODE-18 stays In Progress; no hosted writes,
+permissions expansion, deployment, commits or pushes.
+
+**Original save → persistent Calendar follow-through:** at 1440/390px the actual
+original room-capacity Save now flows into the unchanged Calendar through its
+actual GET handler/service-role gateway against the SAME persistent disposable
+database. Calendar's returned capacity matches the actual editor save, its room
+label preserves saved whitespace, and reopening sends no autosave/correction
+write. Only fictional source/series/binding/review prerequisites are added;
+saved services, teachers and locations are asserted unchanged, not reseeded for
+each request. Exact gateway recovery and prerequisite cleanup preserve the
+original editor save. This supersedes the previous per-RPC reseeding limitation
+for this bounded room save/read journey, not full Calendar correction acceptance.
+
+Local fixture: `/Users/brunowong/pulse/scripts/security/fixtures/calendar-saved-settings.cjs`;
+run the matched original-editor browser rehearsal with `--saved-settings-calendar`.
+Final `/private/tmp/pulse-saved-settings-calendar.log` and `.exit` confirm both
+widths and the complete matched installation/recovery pass (exit 0). Initial runs
+failed because the synthetic API module captured its environment before its
+fictional preview secret was set; corrected fixture initialization, not runtime.
+All 1,534 tests pass (`/private/tmp/pulse-saved-settings-calendar-tests.log`),
+TypeScript/focused lint/syntax/whitespace pass. Inventory stays 617 files/three
+SQL inputs, expected exit 2 (`/private/tmp/pulse-saved-settings-calendar-scope.json`).
+Authentication remains synthetic; the owner-only SQL proposal is not release SQL.
+Correction preview/apply, pupil review, duty placement and hosted acceptance remain
+open. No UI/runtime changes, hosted writes, permission expansion or deployment.
+
+**Calendar owner-read integration follow-through:** the unchanged Calendar screen
+now has 1440/390px evidence through its actual GET handler and service-role
+PostgreSQL gateway, not fulfilled browser API responses. A bounded local owner-only
+proposal adds the missing `choices` branch to the complete captured gateway body;
+it preserves the existing owner check, list/read/lifecycle/preview/apply branches,
+owner and ACL. This deliberately avoids retained 014's separate administrator
+permission expansion and pupil-review dependency. It does not install 010–014 or
+authorize omitting that chain from a future administrator/pupil-review release.
+
+The fictional source-linked series includes a real PostgreSQL occurrence. Delayed
+choices keep the existing skeleton/selectors and preview blocked; verified saved
+native IDs and room populate the original editor, unsupported duration blocks
+preview, and deliberately unavailable choices remain a visible failure on reopen.
+Both same-name instructors stay distinct by ID. The test host refuses all API
+writes. Each RPC uses a rolled-back fixture transaction, not persistent edits via
+the original school editor; authentication is fictional. No preview/apply success,
+pupil-review, Admin calendar, real-account or deployment acceptance is claimed.
+
+Full-definition/owner/ACL guards refuse gateway drift/repeat installation and ACL
+drift during recovery. Service-only gateway/private reader access, owner/tenant/
+series/source refusals and active-versus-ended lifecycle behavior pass; exact
+inverse restores gateway definition/owner/ACL. Workspace, Calendar rows/audit and
+permission catalogue stay exact after all rolled-back reads. Runtime/UI unchanged.
+Desktop/mobile screenshots were inspected for the existing editor layout; this
+is not owner visual approval or a full dashboard-shell fidelity claim.
+
+Files under `/Users/brunowong/pulse/scripts/security/fixtures/`:
+`calendar-owner-choices-gateway.cjs`, `calendar-choices-browser.cjs`, expanded
+`calendar-choices-contract.cjs`; opt in with both `--calendar-choices-contract`
+and `--calendar-choices-browser`. Proposal remains outside release SQL/inventory.
+Evidence: `/private/tmp/pulse-calendar-owner-final.log` (complete matched original
+editor browser/database install/recovery, exit 0),
+`/private/tmp/pulse-calendar-owner-expanded.log` (additional source/admin checks),
+`/private/tmp/pulse-calendar-owner-tests.log` (1,533 pass),
+`/private/tmp/pulse-calendar-owner-types.log` (pass),
+`/private/tmp/pulse-calendar-owner-choices-{1440,390}.png`.
+Focused lint/syntax/whitespace pass; inventory stays 617 files/three SQL inputs,
+expected exit 2 (`/private/tmp/pulse-calendar-owner-release-scope.json`).
+This supersedes the earlier statement that only a SQL/filter contract has been
+tested; full correction/pupil-review integration, duty placement and hosted
+compatibility/release/real-account acceptance remain open. ODE-18 In Progress;
+no hosted access/writes, changed permissions, deployment, commit or push.
+
+**Calendar saved-choice contract:** disposable PostgreSQL now executes the exact
+private choices reader extracted from retained 014 against the actual existing
+owner/lifecycle series reader. The before-fix regression proves missing services
+turn otherwise valid teachers/rooms into empty browser suggestions. A bounded
+local-only projection proposal adds only the reviewed service ID and durations;
+private fields and unrelated services stay out. The existing browser filter now
+accepts reviewed choices while missing review/service, unsupported duration,
+revoked qualifications, inactive instructors, insufficient capacity and room
+service exclusions still fail closed. Owner/tenant/series refusals, missing or
+changed predecessor, repeat application and changed SECURITY DEFINER boundary
+are checked. Owner/ACL remain exact with no execution grants, and captured inverse
+restores the exact definition/owner/ACL. All fixture writes/functions roll back.
+
+Files: `scripts/security/fixtures/calendar-choices-contract.cjs`,
+`scripts/security/fixtures/calendar-choices-services.sql`; explicit runner option
+`--calendar-choices-contract`. This is NOT full 014 installation, a replacement
+gateway, release SQL or full Calendar-screen acceptance. No runtime/UI changes.
+The matched 008/009 gateway still lacks choices; pupil-lifecycle/predecessor
+reconciliation remains open. The proposal is deliberately outside release SQL.
+
+Evidence: `/private/tmp/pulse-calendar-choices-before.log` (expected missing-choice
+failure), `/private/tmp/pulse-calendar-choices-expanded.log` (exit 0),
+`/private/tmp/pulse-calendar-choices-final.log` (complete original-editor browser
+and matched install/recovery, exit 0), `/private/tmp/pulse-calendar-choices-tests.log`
+(all 1,531 tests pass), `/private/tmp/pulse-calendar-choices-types.log` (pass).
+Focused lint/syntax/whitespace pass. Inventory remains 617 files/three SQL inputs,
+expected exit 2: `/private/tmp/pulse-calendar-choices-release-scope.json`.
+No hosted access/write, permission changes, deployment, commits or pushes;
+ODE-18 stays In Progress with duty placement and real-account acceptance open.
+
+**Latest completed original-editor checks:** changing only room capacity also
+reproduced trimming of the untouched saved room name. The existing Save now
+compares names by saved room ID before trimming edited names. Before-fix browser
+failure: `/private/tmp/pulse-room-preservation-before.log`. Actual original room
+Save → API/PostgreSQL → reopen passes at 1440/390px with exact untouched room and
+address strings, extension metadata, curriculum and Staff intact; no autosave.
+Fictional address/metadata baseline is explicitly seeded, not claimed as an
+accepted original-editor address change. The first post-fix room run exposed a
+fixture no-op at the second width (capacity already saved); corrected the fixture
+to change capacity at each width. Partial runs are not counted as success.
+
+Complementary discount name-only and condition-only Saves now pass at both widths:
+untouched formatted amount `10.00`, valid condition string `02`, sibling records,
+extensions and unrelated state remain exact; edited name keeps existing trimming.
+Whitespace-bearing condition values are rejected by the existing validator, so
+they are not claimed as valid-save coverage and validation was not loosened.
+Full final matched browser/database install/recovery exits 0:
+`/private/tmp/pulse-original-editor-final-browser.log`.
+All 1,529 tests pass (`/private/tmp/pulse-room-preservation-tests.log`); TypeScript
+(`/private/tmp/pulse-room-preservation-types.log`), focused lint and whitespace pass.
+Final 617-file/three-SQL inventory still exits 2 for unapproved Staff composition:
+`/private/tmp/pulse-original-editor-final-release-scope.json`.
+No UI, styling, copy, workflow, hosted access/write, permission change, deployment,
+commit or push. ODE-18 remains In Progress; Calendar compatibility and duty
+placement/release/real-account acceptance boundaries remain open.
+
+**Calendar inventory correction:** static imports omitted the existing Calendar
+HTTP handlers reached through browser requests. A regression failed before adding
+the correction, pupil-review and Admin-assignment routes as explicit source roots.
+The inventory now hashes those handlers/dependencies: 617 files, the same three
+SQL inputs, no unresolved imports, still exit 2 for unapproved Staff composition.
+All 1,529 tests pass. Evidence: `/private/tmp/pulse-calendar-inventory-before.log`,
+`/private/tmp/pulse-calendar-inventory-after.log`,
+`/private/tmp/pulse-calendar-inventory-tests.log`,
+`/private/tmp/pulse-calendar-inventory-release-scope.json`.
+This is a better source inventory, not a deployable artifact or Calendar acceptance.
+Inspection found that the matched 008/009 database baseline lacks Calendar's
+`choices` action; retained 014 adds it but requires the pupil-lifecycle predecessor
+and its returned setup omits `services`, which the current choice filter requires.
+Do not claim the current API-only Calendar reads prove that screen or silently
+install retained migrations/permissions to make a fixture pass. That integration
+remains open and needs bounded predecessor/recovery reconciliation locally first.
+
+**Curriculum untouched-value fixes:** real original-editor database regressions
+reproduced two defects before the fix: changing material cost trimmed its untouched
+book name, and renaming one progression level trimmed another saved level name.
+The existing curriculum editor now normalizes only edited names, preserving exact
+unchanged strings. Actual material cost and level-name Save → API/PostgreSQL →
+reopen passes at 1440/390px with attachment, publisher, extension metadata, Staff
+and unrelated state preserved; edited level names retain existing trimming.
+No UI, copy, controls or save workflow changed. All 1,528 tests, TypeScript,
+focused ESLint, syntax/whitespace and full matched install/recovery pass.
+Evidence: `/private/tmp/pulse-curriculum-preservation-before.log` (expected failure
+reporting both defects), `/private/tmp/pulse-curriculum-preservation-after.log`
+(exit 0), `/private/tmp/pulse-curriculum-preservation-tests.log` (exit 0),
+`/private/tmp/pulse-curriculum-preservation-types.log`. Refreshed inventory still
+exits 2: `/private/tmp/pulse-curriculum-preservation-release-scope.json`.
+No hosted access/writes, deployment, permission changes, commits or pushes.
+
+The original curriculum callback also passes committed-save uncertain-response
+checks at both widths: synthetically lost/malformed acknowledgements retain the
+exact draft and departure guard, never claim success, and block duplicate retry.
+Reopen reads the committed level name without autosave and clears the guard;
+material, untouched level whitespace, catalogue metadata and Staff remain intact.
+The complete expanded install/recovery run exits 0:
+`/private/tmp/pulse-curriculum-uncertain-browser.log`.
+
+**Original-editor acknowledgement and catalogue preservation:** the actual
+onboarding service Save now has 1440/390px database evidence for committed writes
+whose response is deliberately lost or malformed: no false success, exact draft
+and departure guard retained, blind retry sends no duplicate, and reopening reads
+the committed service without autosave while preserving Staff and saved metadata.
+This extends the Staff-only uncertain-acknowledgement checks below.
+
+A failing regression identified another real preservation defect: curriculum
+Save reconstructed catalogue settings and dropped unknown saved envelope/policy
+metadata. `withCatalogueSettings` now merges saved metadata with explicit editor
+values, retaining intentionally empty libraries and refusing malformed existing
+metadata rather than overwriting it. The regression failed before the fix and
+passes after it. Actual original curriculum Save → API → disposable PostgreSQL
+→ reopen passes at both sizes; Staff, operational state and extension fields stay
+intact. Fictional metadata is explicitly seeded before opening, not represented
+as an editor save. No application UI/layout/copy or save workflow changed.
+The follow-through original discount-policy Save → API/PostgreSQL → reopen also
+passes at both sizes: only combination changes; curriculum, empty libraries,
+catalogue/policy extensions and unrelated state remain saved. Evidence:
+`/private/tmp/pulse-catalogue-policy-browser.log` (full matched run exits 0).
+
+**Discount record follow-through:** an actual amount-only Save reproduced another
+untouched-value defect: it trimmed the saved discount name. The before-fix browser
+run fails on precisely that difference. The existing discount editor now preserves
+unchanged names, amounts and condition values while retaining normalization for
+edited values. Actual amount Save → API/PostgreSQL → reopen passes at 1440/390px,
+preserving name whitespace, condition/record extensions and all unrelated state.
+No controls, styling, copy or editing workflow changed. Fresh 1,528 tests,
+TypeScript, focused ESLint, syntax/whitespace and full matched browser/database
+install/recovery pass. Evidence: `/private/tmp/pulse-discount-preservation-before.log`
+(expected failure), `/private/tmp/pulse-discount-preservation-after.log` (exit 0),
+`/private/tmp/pulse-discount-preservation-tests.log` (exit 0),
+`/private/tmp/pulse-discount-preservation-types.log`. Refreshed release inventory
+still exits 2: `/private/tmp/pulse-discount-preservation-release-scope.json`.
+
+Fresh validation: 1,528 tests, TypeScript, changed-file ESLint, syntax/whitespace
+and the expanded matched browser/PostgreSQL install/recovery run pass (exit 0).
+Logs: `/private/tmp/pulse-catalogue-metadata-tests.log`,
+`/private/tmp/pulse-catalogue-metadata-types.log`,
+`/private/tmp/pulse-catalogue-metadata-browser.log`.
+Release inventory remains blocked (exit 2) for the unapproved Staff composition:
+`/private/tmp/pulse-catalogue-metadata-release-scope.json`.
+Duty placement, Calendar-screen integration and hosted release/acceptance limits
+remain open. No hosted access/writes, permissions, deployment, commits or pushes.
+Continue safe local engineering; a passing batch is not a request for checkpoint
+approval or a reason to stop while a concrete local gap remains.
+
+**Uncertain Staff acknowledgement continuation:** at 1440/390px the actual Staff
+API/database now commits a duty qualification before the browser deliberately
+loses the response or receives malformed JSON. Both cases retain the exact draft
+and departure guard, block blind retry without a second write, and reconcile to
+the committed selection on reopen without autosave. A subsequent real unchanged
+Save closes normally without a revision bump. Catalogue, same-name sibling and
+unrelated workspace state remain intact. Only acknowledgement delivery is
+synthetic; the commit and unchanged response use the actual local writer/SQL.
+No application behavior or visible UI changed in this continuation.
+
+Fresh validation: all 1,526 tests, TypeScript, fixture ESLint/syntax and whitespace
+pass; the complete matched browser/PostgreSQL installation/recovery run exits 0.
+The first foreground run hit the command runner's 30-second limit, so its exact
+disposable container was stopped and a fresh background run completed; the partial
+run is not counted as success. Logs:
+`/private/tmp/pulse-staff-uncertain-postgres-browser.log`,
+`/private/tmp/pulse-staff-uncertain-tests.log`,
+`/private/tmp/pulse-staff-uncertain-types.log`.
+The refreshed 614-file/three-SQL inventory still exits 2 for the unapproved
+combined Staff composition (`/private/tmp/pulse-staff-uncertain-release-scope.json`).
+Original duty placement, full Calendar navigation and hosted release/acceptance
+limits below remain open; no hosted access/write, deployment, permission change,
+commit or push occurred. ODE-18 remains In Progress.
+
+**Original editor and Staff continuation:** actual `DemoWorkspace onboarding`
+and `SchoolSetup` now run through the real queue/projection and API handlers into
+disposable PostgreSQL at 1440/390px. Opening does not write; original service Save,
+leave to `ConnectedStaffWorkProfile`, saved service checkbox, duty qualification
+Save/reopen and return to the original editor pass. Only the exact person's duty
+IDs change; the same-name sibling, catalogue and unrelated workspace stay intact.
+Both editors retain drafts/departure guards on a competing save and block blind
+retries. Staff is its actual connected qualifications composition, not the full
+Staff list/contact shell. Calendar remains an API-read check, not full screen
+navigation; original onboarding duty placement is still unproved/unapproved.
+
+Fixed two nonvisual original-editor defects: configured saves now require explicit
+`true`, and editing a saved record preserves unknown record fields and unchanged
+string values (including whitespace) instead of rebuilding/trimming them away.
+Undefined/truthy-object/false/thrown callbacks retain drafts without a saved
+notice or write at both sizes. A deliberately synthetic delayed/422 transport
+response retains the original draft; its subsequent retry uses the real database.
+Actual database conflicts and successful writes are not synthetic responses.
+
+1,526 security/academy tests, TypeScript, changed-file ESLint, matched browser/SQL
+and standalone PostgreSQL pass. Evidence:
+`/private/tmp/pulse-original-preservation-tests.log`,
+`/private/tmp/pulse-original-preservation-types.log`,
+`/private/tmp/pulse-original-postgres-browser.log`,
+`/private/tmp/pulse-original-preservation-standalone.log`.
+Screenshots `/private/tmp/pulse-original-postgres-{conflict,staff}-{1440,390}.png`
+were inspected: no tested page overflow, but remote logo/photos were deliberately
+blocked and the standalone host omits dashboard framing. The existing outer
+error notice can be obscured by the onboarding fixed header/sidebar; this is a
+remaining presentation limitation, not visual parity or approval to redesign.
+No UI composition, styling, copy, hosted access/write, deployment, permission,
+commit or push changed. ODE-18 remains open; continue safe local integration.
+
+#### Earlier connected-component evidence (superseded where extended above)
+
+**Connected browser continuation:** the existing duty editor now runs through
+the actual workspace queue, projection and API handlers into disposable
+PostgreSQL at 1440/390px. Rename/add, saved Staff catalogue and qualification
+reads, Calendar revision, reload/reopen, duplicate-name draft retention,
+archive and competing-writer conflict pass. Conflicts keep the draft and unload
+guard active and block blind retries. This uses an isolated adapter: Staff and
+Calendar are API reads, not navigation through their complete screens. The
+original onboarding duty placement and full cross-screen journey remain unproved.
+
+The original host reconstructs only `{ snapshot, setup }` on save. Projection
+previously let this silently remove unknown saved root fields (or trigger a
+refusal). It now retains the loaded metadata without sharing mutable references.
+A regression checks no opening autosave and preservation on explicit save;
+the connected browser/database fixture checks the same original host save shape.
+No application UI, controls, copy or navigation changed.
+
+The release inventory now fingerprints all three SQL proposal inputs, including
+the catalogue extension. Its 614-file inventory still exits 2 for the reachable
+unapproved combined Staff composition. It remains neither a release artifact nor
+an installation approval. No new visible decision or hosted action was requested.
+
+Fresh evidence: 1,526 security/academy tests, TypeScript, changed-file ESLint,
+matched and standalone PostgreSQL and whitespace checks pass. Logs:
+`/private/tmp/pulse-duty-continuation-tests.log`,
+`/private/tmp/pulse-duty-full-browser.log`,
+`/private/tmp/pulse-duty-preservation-types.log`,
+`/private/tmp/pulse-duty-continuation-standalone.log`.
+Run the connected rehearsal with `--matched-release --catalogue-browser` on
+`/Users/brunowong/pulse/scripts/security/check-staff-duty-qualifications-postgres.cjs`
+and the existing local esbuild/Playwright/CSS environment overrides. No hosted
+access/writes, deployment, permissions, commits or pushes occurred. ODE-18 stays
+open; continue safe local work without checkpoint approval requests.
+
+**Save acknowledgement continuation:** the existing duty editor now requires an
+explicit `true` before closing; `undefined`, `false` and thrown saves retain the
+draft. Its existing caller returns `true` only after validating the server
+acknowledgement. No layout, controls, copy, navigation or catalogue placement
+changed; the unapproved Staff composition was not expanded or accepted.
+
+The actual `createAcademyWorkspaceWriter` and workspace PUT/GET handlers now run
+against the disposable PostgreSQL installation in the matched rehearsal, not a
+mock success response. Add/rename/reopen, actual Staff GET with saved catalogue
+and qualification IDs, Calendar settings revision, database validation refusal,
+corrected archive retry and stale-conflict retry blocking pass. Recovery also
+preserves these API-acknowledged saves. SQL fixtures now use the valid original
+workspace shape (empty fictional student/account/lesson arrays and makeup map).
+
+Existing duty component browser checks pass at 1440/390px: unconfirmed/rejected
+saves retain drafts, pending saves prevent editing/duplicate submission and an
+explicit success closes the same dialog. Screenshots inspected for overflow and
+unchanged component structure; this isolated component host is not visual parity
+or original onboarding placement approval. Full original duty onboarding journey
+remains unproved. The referenced Next.js local docs directory is absent in this
+installation; no Next.js API or route implementation changed.
+
+Fresh evidence: 1,525 security/academy tests, TypeScript, changed-file lint,
+matched PostgreSQL, browser checks and whitespace pass. Logs:
+`/private/tmp/pulse-duty-api-postgres.log`,
+`/private/tmp/pulse-duty-ack-browser.log`,
+`/private/tmp/pulse-duty-ack-tests.log`,
+`/private/tmp/pulse-duty-ack-types.log`.
+Supporting scripts: `scripts/security/fixtures/school-duty-catalogue-save.cjs`
+and `scripts/security/check-duty-save-acknowledgement-browser.cjs`.
+No hosted school access/writes, deployment, permission/configuration changes,
+commits or pushes. ODE-18 stays open; do not conflate the separately passing
+component and writer/API/database checks with a completed onboarding journey.
+
+ODE-18 remains In Progress; Linear's description now reflects the approved
+Additional duties selector, local-only progress and outstanding release limits.
+The older comment requesting another selector decision is superseded. ODE-19
+remains Backlog; scope, dependencies and live approvals are unchanged.
+
+The separate duty-catalogue proposal can now be composed after 003 and Staff
+qualifications inside the same guarded disposable installation transaction.
+Full predecessor definitions/owners/effective ACLs are checked by this wrapper;
+standalone catalogue SQL still has only partial guards and must not be installed
+as-is. Unknown definitions/ACLs and a failure in the third body are refused with
+no partial installation. Recovery before writes, reinstall, catalogue rename,
+reopen, stale-save refusal and two simultaneous catalogue saves pass. Exactly
+one concurrent save wins. A dependent object blocks recovery atomically; after
+its removal the exact prior functions/ACLs are restored while acknowledged
+catalogue changes, revision and Staff qualification IDs remain saved.
+
+Fresh checks: 1,525 security/academy tests pass; matched PostgreSQL rehearsal,
+changed-script ESLint, syntax and whitespace checks pass. Evidence:
+`/private/tmp/pulse-catalogue-release-postgres.log` and
+`/private/tmp/pulse-catalogue-release-tests.log`. No browser checks rerun in this
+batch. This is not a production-approved installation or recovery package;
+restoring legacy enforcement does not authorize resuming writes.
+
+Original-editor inspection found an important remaining integration gap: active
+`setup-content.ts` has no administrative-duty area and active `SchoolSetup.tsx`
+does not render a duty catalogue. The retained worktree does have that area,
+but its save callback only updates local state and returns success. Therefore
+the original onboarding duty-list Save → Staff/Calendar → reopen journey cannot
+honestly be claimed from the database rehearsal or existing service journey.
+Do not substitute the unapproved combined Staff page, seed via API and call it
+an editor save, or copy the retained false-success callback. Next inspect the
+historical/reference composition and reconcile the real acknowledgement chain;
+any genuinely new visible experience requires owner approval, not an assumed
+permission from this database work. No application/UI changes in this batch.
+History search identifies `3e634f0458fe7d6b75ee0038d03db5cf4e220207`
+as the introduction of the retained duty area and its local-state save callback;
+this establishes provenance, not owner acceptance of that composition.
+
+Hosted compatibility, bounded release artifact, direct-write permissions,
+verified write pause and real-account acceptance remain open. No hosted access,
+permission/configuration changes, installation, deployment, agent-run commits or
+pushes occurred.
+
+When I set up my school, I want to use the original Headliner editor and retain
+my choices when I return, so I can trust my setup without losing the UI I built.
+
+- Preserve the original UI, branding, navigation, controls and save workflow.
+- The connected-account replacement, source-review/download UI and two-stage
+  migration workflow were rejected. Do not continue them as the default direction.
+- Continue local technical work independently. No browser-profile investigation,
+  account writes, SQL installation, production/configuration changes or deployment
+  is authorized by this housekeeping/development task.
+
+## Existing subscription save-chain follow-up
+
+The existing subscription card → Manage subscription → Change recurring schedule
+path uses `WorkspaceManagement`, `MoveLesson` and the shared lesson picker, not
+the rejected `OperationalCalendar` / `PupilExceptionReview` experience. This is
+code tracing against the recorded subscription-management direction, not owner
+acceptance of every existing detail or confirmation.
+
+Local bounded change: that existing recurring confirmation now awaits synchronous
+or asynchronous save results, prevents duplicate submission/dismissal while
+saving, and retains the chosen booking on refusal or rejection. The student
+workspace accepts an optional authoritative save callback and adopts its returned
+data only after success; existing demo callers keep their prior simulation.
+**Superseded by the local continuation below:** the callback was disconnected at
+the end of that pass; it is now connected in the existing account workspace host.
+
+### Native subscription save connection — November 29, 2026
+
+When staff change a recurring time in the existing subscription experience, the
+local account host can now save the native schedule and reopen the committed time.
+No new screen, control, copy or confirmation step was added. The rejected Calendar
+and pupil-review screens remain stopped and were not used for browser testing.
+
+- The existing card → Manage subscription → Change recurring schedule → shared
+  picker/confirmation calls the signed Calendar preview/apply path through a
+  tenant-scoped native enrollment/student/series resolver. Missing/ambiguous
+  bindings, stale revisions and denied writes fail closed; no demo-save fallback
+  is used for tenant accounts.
+- Native schedule loading is gated by the existing
+  `NEXT_PUBLIC_ENABLE_OPERATIONAL_CALENDAR` flag. Initial loading settles before
+  mounting the editor. Native occurrences are not extended by sample recurrence
+  expansion and are kept out of the separate workspace autosave snapshot.
+- A successful save rereads native occurrences before returning the workspace
+  data; the same host's subscription and Calendar consume that refreshed data.
+  Reopening reloads from the database. Independent open tabs are not live-refreshed.
+- Local PostgreSQL browser checks passed at 1440px and 390px using the actual
+  existing composition, real API handlers, synthetic identity and a disposable
+  network-isolated database. A refused apply retained the chosen time and retried
+  successfully; two committed changes survived browser reload. Screenshots were
+  inspected separately. Existing prototype disclaimers and a missing test-host
+  logo remain visible; these are not acceptance or branding-parity evidence.
+
+Remaining limits: `LiveContactPanel` still does not mount this complete experience;
+the account host still needs an authoritative native account/enrollment context
+loader rather than pre-existing workspace presentation records. Pupil-approval
+placement, provisioning/migration 016, main Calendar entry-point connection,
+authenticated Next reopen, hosted compatibility/recovery and release approval are
+not complete. The current date-based SQL contract only supports a later time/day
+within the same Sunday-based lesson week in this adapter; other week changes are
+refused, not silently reinterpreted. Other subscription actions remain outside this
+bounded connection. ODE-18 remains incomplete. No hosted writes, deployment,
+commit or push.
+
+Supporting evidence: `/private/tmp/pulse-native-browser.log`,
+`/private/tmp/pulse-native-subscription-{1440,390}.png`; reproducible local check:
+`node scripts/security/check-staff-duty-qualifications-postgres.cjs /Users/brunowong/pulse-main --native-schedule-browser`
+with the existing optional esbuild/Playwright module paths supplied. Unit/route
+coverage lives in `scripts/security/native-subscription-schedule.test.cjs` alongside
+the existing async-save/duplicate-prevention component tests. Final targeted
+regression run: 53 passing tests; TypeScript and changed-code lint (zero warnings)
+passed, as did `git diff --check`. Selected-picker screenshots are retained at
+`/private/tmp/pulse-native-picker-{1440,390}.png`. Mobile uses the existing
+scrolling grid and stacked controls; no replacement responsive layout was added.
+
+## Current product decisions — retrospective clarification
+
+This section supersedes conflicting placement/parity claims in the historical
+implementation notes below. It records owner direction, not completed work or
+release approval. Durable principles: `docs/product-principles/product-intent.md`.
+
+| Job | Owner-confirmed direction | Implementation limits / disposition |
+| --- | --- | --- |
+| Define and use administrative duties | School onboarding creates/saves the duty catalogue. Each main-app Staff profile consumes it for that person's duty-specific qualifications. Owner approved the Additional duties fallback using existing shared controls and catalogue-driven options, not a hard-coded checkbox menu. | Local Staff profile now uses the canonical MultiSelect with saved catalogue IDs/names. The exact remembered Staff table has not been recovered. Hosted persistence and assignment enforcement are not established. The assistant-added Staff-header page combining catalogue and assignments remains unapproved; this approval does not authorize continuing it. |
+| Manage the actual subscription schedule | Connect the existing subscription-management experience to authoritative schedules and refresh Calendar/student/account views. | Agreed integration work; not completed or hosted-accepted by this clarification. |
+| Freeze a subscription | Offer Freeze within Manage subscription, using a modal to select the time frame. The optional charge means a freeze fee, not tuition. Show freeze-fee controls in the main app and parent portal only when enabled in school onboarding. | Disabling the fee does not hide Freeze itself. Retained no-fee-only behavior is not the full clarified contract. Fee amount/basis use school configuration; no new tuition policy, actual charge or payment implementation is authorized here. |
+| Find a Band rehearsal opportunity | Students save availability using the shared calendar; administrators cross-reference overlapping intervals from the Band slide panel. | Future scope only. Linear ODE-21, Backlog: https://linear.app/heycohen/issue/ODE-21/find-rehearsal-times-when-all-band-students-are-available. Detailed UI remains undecided; no backend/UI implementation now. |
+| Complete connected enrollment | Wire the chosen experience to the authoritative saved outcome regardless of production entry point; carry known context into that experience. | Withdraw the finding that intentionally unwired standalone/Beta enrollment is a product inconsistency. Beta exists to test UI/workflows and does not require production parity or preservation of every route. |
+| See saved service selections | Do not silently hide unresolved saved pricing models, levels or materials. | An implementation bug to fix within the established editor, not an owner discovery/design assignment. Retained warnings/removal controls are not automatically approved UI. |
+| Use the current Calendar | Target the latest operational Calendar work, not parity with the prototype Calendar. | Preserve newer behavior and verify the selected operational journey. This decision does not certify release readiness. |
+
+Engineering follow-up, not new UX scope: rejected onboarding curriculum/discount
+saves were reproduced locally with forms marked clean/closed before persistence,
+no unload protection and loss on reload. Canonical logout also omits the shared
+navigation request. Correct the existing save/draft/departure chain; do not treat
+mounted in-memory state as durable recovery or add another save/download workflow.
+These findings qualify earlier broad draft-protection claims. No application code,
+database, flags or deployment changed as part of this retrospective documentation.
+
+## Current continuation — confirmed saves retain the original editor
+
+When saving school configuration fails, the edited values and existing Save
+action now remain available instead of the form closing or becoming clean before
+persistence. The actual onboarding host passes an explicit persistence
+acknowledgement through SchoolSetup to curriculum, materials, discounts, discount
+policy and agreement saves. Ordinary record saves use the same acknowledgement.
+No replacement editor, extra save step or download workflow was introduced.
+
+- Only confirmed saves update the editor's committed configuration. The original
+  surface is inert while saving to prevent edits/cancel from racing acknowledgement.
+- A definite validation rejection (422) permits an explicit corrected retry at the
+  same revision. Conflicts, permission errors, uncertain transport and malformed
+  acknowledgements remain fail-closed. No blind uncertain-write retry.
+- Onboarding now uses the shared document/link/traversal/programmatic departure
+  guard. Canonical logout asks it before clearing identity or invoking logout.
+  The work-area links no longer ask a second time after the shared capture guard.
+- Saved unavailable pricing models, disabled/unknown levels and missing materials
+  are rendered through existing selection/list/removal controls, not hidden or
+  replaced with another warning/remediation screen. No retained warning UI imported.
+
+Fresh local evidence: 1,512 offline security/academy tests, TypeScript, changed-file
+ESLint and whitespace checks pass. Actual desktop/mobile components (1440/390px)
+pass delayed/rejected curriculum, material, discount policy, discount and service
+save checks, unload/programmatic cancellation, validation retry/reload, unresolved
+reference visibility/removal, and the original Save → Staff → Calendar → reopen
+journey. Logout handler tests prove a canceled exit causes no auth/storage/router
+side effects. These are fictional loopback transport/storage checks, not hosted
+compatibility, deployment, owner visual acceptance or real-account acceptance.
+The existing sample-storage browser suite also passes at 1440/390px, including
+PDF/discount reload, quota recovery and stale-tab refusal. Screenshot inspection
+confirms the exercised controls remain in the existing compositions, but the
+isolated host blocks external images and does not serve the logo asset; those
+missing assets prevent a claim of complete visual fidelity. Browser traversal
+coverage remains limited to the shared guard's supported Navigation API behavior;
+no cross-browser back/forward acceptance is claimed.
+
+Supporting scripts: `scripts/security/check-school-save-failures-browser.cjs`,
+`scripts/security/school-logout-guard.test.cjs`; local logs:
+`/private/tmp/pulse-retro-{all-final,failures-final,journey-final}.log`.
+Screenshots: `/private/tmp/pulse-{save-failure,service-references}-{1440,390}.png`.
+The installed Next package has no `dist/docs`; no Next API was changed.
+
+Historical boundary, superseded by the approved Additional duties fallback below:
+duty-specific Staff selection remained unrecovered
+after checking active/retained files and relevant branch history. Do not implement
+a new selector or continue the unapproved combined Staff page without presenting
+the specific visible change for owner approval. Candidate 003's operational-duty
+catalogue veto is unchanged; hosted compatibility and release/write approval still
+remain. Subscription/Freeze and future Band work were not expanded in this pass.
+Both dirty worktrees remain preserved; no agent-run commit, push, merge, hosted
+write, migration, configuration change or deployment.
+
+## Current release preparation — ODE-18 remains open
+
+When an owner saves school settings or a Staff duty qualification, they should be
+able to reopen the same choices without changing booked work. The bounded release
+sequence and recovery decisions are now detailed in
+`/Users/brunowong/pulse/docs/school-settings-release-unit.md`.
+
+- This supersedes the older release recipe that named only candidate 003 and
+  assumed a previous authorized workspace writer existed. Production metadata
+  inspection found that writer absent; the matched unit must also include the
+  Staff duty-ID writer/validator extension. Retained 008/009 are not reinstalled.
+- Local preparation only: no exact application artifact, production-reviewed SQL
+  package or verified server-side write pause exists yet. A separate disposable
+  matched-release mode now exercises guarded atomic 003 → qualifications installation
+  with the authorized writer initially absent and exact inverse function/ACL
+  recovery. The original duty rehearsal remains separate and uses another order.
+- Separate customer-data read approval is required to assess all tenants affected
+  by the global qualification validator. The earlier metadata-only exception does
+  not authorize that inspection. Existing assignment compatibility is unknown;
+  no inferred qualifications, backfills or assignment repairs are approved.
+- Operational duty-catalogue edits remain vetoed by candidate 003. Raw workspace
+  service-role writes remain a permission/risk decision, not a closed security
+  boundary. The unapproved combined Staff scheduling experience is unchanged and
+  must not become reachable as a side effect of release flags or artifact selection.
+- Next local engineering gate: freeze the bounded application manifest and review
+  the local installation/recovery evidence against approved predecessor metadata.
+  The new guard captures a synthetic baseline, not a trusted hosted baseline. Hosted reads,
+  installation, permission/configuration changes, deployment and signed-in write
+  acceptance each retain their separate approval boundaries. No hosted actions,
+  UI edits, commits or pushes were performed by this release-plan continuation.
+- Validation for this documentation-only continuation: existing disposable
+  PostgreSQL qualification rehearsal passed again, as did all 16 focused duty/
+  Staff work-settings tests and tracked whitespace checks. No new install-order
+  or recovery rehearsal is claimed. Evidence:
+  `/private/tmp/pulse-duty-release-plan-postgres.log` and
+  `/private/tmp/pulse-duty-release-plan-tests.log`.
+- Subsequent local SQL-rehearsal continuation: matched installation/recovery passed
+  with full function-definition/owner/effective-ACL guards, trigger refusal, later
+  incompatibility rolling back 003, pre-write recovery/reinstall, successful saves
+  retained through recovery, helper privacy and unchanged catalogue veto. Recovery
+  refuses ACL drift and unexpected dependencies without partial restoration. Raw
+  workspace DML remains explicitly unresolved. Script:
+  `/Users/brunowong/pulse/scripts/security/check-staff-duty-qualifications-postgres.cjs`
+  with explicit retained checkout and `--matched-release`; evidence:
+  `/private/tmp/pulse-matched-release-postgres.log`. No application/UI/hosted change
+  or claim that the recovered weaker validator is safe for resumed writes.
+- Validation for that continuation: both disposable PostgreSQL modes passed;
+  18 focused composition/duty/Staff tests passed; changed-script ESLint and
+  whitespace checks passed. Test evidence:
+  `/private/tmp/pulse-matched-release-tests.log` and
+  `/private/tmp/pulse-duty-matched-regression-postgres.log`. The broader 1,516-test
+  suite, TypeScript and browser checks were not rerun for these script/docs changes.
+- Current local release-scope continuation: an offline source/checksum inventory
+  now follows the selected onboarding/Staff/Calendar/API/subscription dependencies
+  and candidate SQL inputs. It intentionally blocks the current tree because
+  `/Users/brunowong/pulse/app/dashboard/staff/page.tsx` directly imports the
+  unapproved combined Staff catalogue/assignment screen. Existing API flags can
+  advertise its entry; no runtime flags were inspected or changed. No UI was
+  removed or redesigned. Inventory:
+  `/private/tmp/pulse-school-settings-release-scope.json`; command:
+  `/Users/brunowong/pulse/scripts/security/check-school-settings-release-scope.cjs`.
+  Exit 2 means blocked, not release-ready. Static imports (including shared barrels)
+  do not establish runtime activation or a bounded deployable artifact. No hosted
+  reads/writes, configuration changes, commits or pushes in this continuation.
+- In the same continuation, the disposable permission proposal proves raw workspace
+  INSERT/UPDATE/DELETE can be refused while the tested Staff/workspace saves and
+  Admin read still work. All proposed permission changes and test saves roll back;
+  external jobs and assignment-write compatibility remain unverified. No live
+  permission change or claim that the bypass is closed. PostgreSQL evidence:
+  `/private/tmp/pulse-release-scope-permissions-postgres.log`.
+- Current validation: all **1,524 security/academy tests**, TypeScript without emit,
+  changed-script ESLint, syntax/whitespace and matched PostgreSQL rehearsal pass.
+  Logs: `/private/tmp/pulse-release-scope-final-tests.log`,
+  `/private/tmp/pulse-release-scope-types-checked.log` (exit 0). No application/UI
+  code changed; browser checks were not rerun. The release-scope inventory still
+  reports the unapproved Staff composition, rather than pretending a releasable
+  application artifact has been assembled.
+
+## Local school duty-list continuation
+
+When the owner adds, renames or removes a duty, Staff selections and booked work
+should keep their identity. A separate, rolled-back SQL proposal now passes local
+add/rename/archive checks through the existing authorized workspace writer without
+changing candidate 003 or UI. It preserves booked assignment details and Staff
+qualifications; archived duties cannot gain new assignments or qualifications.
+Malformed/duplicate duties, identity deletion, unknown-field changes, unrelated
+settings/snapshot/root changes, foreign/staff actors and stale saves are refused.
+The private helper and all test writes disappear on rollback. Existing 003 veto
+remains unchanged outside this proposal.
+
+Supporting files:
+`/Users/brunowong/pulse/scripts/security/fixtures/school-duty-catalogue.sql` and
+`/Users/brunowong/pulse/scripts/security/fixtures/school-duty-catalogue-rehearsal.cjs`.
+Evidence: `/private/tmp/pulse-duty-catalogue-postgres.log` and
+`/private/tmp/pulse-duty-catalogue-tests.log` (1,524 security/academy tests pass).
+This is local feasibility evidence, not production repair or a matched release
+addition. Full predecessor/recovery integration, concurrency, original onboarding
+end-to-end acceptance and hosted compatibility remain open. No hosted access,
+permission changes, UI edits, deployment, commits or pushes.
+
+## Last recorded production restoration (not freshly rechecked live)
+
+On November 28 at 23:20 UTC, production was restored using an exact source rebuild
+of `96d395e1c7eaaa85390da3ce8abc1dd6ee2f0b57`:
+
+- Deployment: `dpl_Dmn77ft93GVQRxiSWcSvecCepJU9`.
+- Source checksum: `f571d86c1b33f92bf0c7f0fcd8a8b55021c4008ae0c70fa155880c3ad7ae10db`.
+- Original `DemoWorkspace` route and browser/shared-workspace loading/autosave
+  behavior restored. This does not prove all editor state is persisted.
+- Recorded hosted build/configuration/types and local desktop/mobile checks
+  passed; established aliases, login and anonymous redirect were checked.
+- Actual signed-in rendering, original configuration completeness and real
+  save/reopen acceptance remain unverified. No account writes were performed.
+- Immediate application rollback: `dpl_4M3ki3ECGxJMBFohkTbKCoa4rXhd` (rejected
+  intermediate interface, not a recommended product direction). Application
+  rollback does not reverse data writes.
+
+Evidence: `/private/tmp/headliner-original-editor-live-20261128.json`, related
+`upload`/`promote` receipts and deploy log. Temporary artifacts are supporting
+evidence, not durable storage or permission to repeat a deployment.
+
+## Owner roadmap — November 28, 2026 (Pacific)
+
+### Current continuation — select a person's school-defined duties
+
+When I edit a staff member, I want to select the duties they are qualified for
+from my school's saved catalogue, so I can retain their qualifications without
+recreating duties or scheduling assignments in their profile.
+
+- Owner approved the fallback in the existing **Additional duties** section,
+  conditional on shared-component reuse and no hard-coded selector/options.
+- Local implementation reuses `components/ui/MultiSelect.tsx` directly. It
+  consumes onboarding's `adminResponsibilities` and stores selected stable IDs
+  in the person's `adminResponsibilityIds`, independently of legacy general
+  eligibility, teaching qualifications, permissions and scheduled assignments.
+- Current catalogue names appear automatically. Saved archived/missing references
+  stay visible/removable; unavailable duties cannot be newly granted by the API.
+  Existing Save/Cancel, skeleton loading, retained rejected-save drafts, explicit
+  validation retry and conflict lockout remain in place.
+- Local checks: 1,516 offline tests passed; TypeScript, changed-file ESLint and
+  whitespace checks passed. Chromium loopback checks at 1440/390px passed for
+  shared-menu keyboard selection, save/reload/revoke, catalogue rename, unavailable
+  reference removal, 422 retention/retry, conflict lockout and permission visibility.
+  The broader shared Staff/contact journey also passed at both widths.
+- Follow-up recovered the exact Staff/Admin SQL definitions from the retained
+  release worktree (008/009), not the canonical migration inventory. The retained
+  Staff writer rejects `adminResponsibilityIds`; its Admin validator checks only
+  `canPerformAdmin`. These are demonstrated compatibility gaps, not evidence that
+  hosted definitions match retained source. Never repeat their recorded installation.
+- A **local rehearsal fixture**, `scripts/security/fixtures/staff-duty-qualifications.sql`,
+  now adds strict catalogue-ID validation to the existing Staff writer and replaces
+  only the Admin eligibility check with duty-specific qualification enforcement.
+  No legacy-flag backfill, catalogue edit, booking or role changes. Existing
+  authorization, identity, lock/revision order, reservations, availability/rest
+  checks and ACLs are preserved. Unknown predecessors and incompatible existing
+  assignments refuse the whole candidate. It is not an approved hosted migration.
+- Disposable network-isolated PostgreSQL 17 rehearsal passed: candidate refusal
+  and rollback, exact same-name person/tenant/owner checks, invalid/foreign/archived
+  refusal, save/reopen/no-op/conflict, signed preview/apply, required qualification
+  revocation rollback, availability/overlap rollback, cancellation then revocation,
+  unavailable reference retention/removal, concurrent revision winner, private
+  helper ACLs, original onboarding save preservation and unchanged candidate 003
+  catalogue veto. All 1,516 offline tests passed again; TypeScript/lint/whitespace
+  passed. Evidence: `/private/tmp/pulse-duty-postgres.log`,
+  `/private/tmp/pulse-duty-continuation-tests.log`.
+- **Initial hosted compatibility stop, superseded by the narrow approval below:** the dedicated Supabase read-only endpoint
+  connected as `supabase_read_only_user` with `transaction_read_only=on`, but the
+  project's safety probe returned `elevated_role=true` and
+  `can_execute_public_writers=true`. Table writes and schema/database creation
+  were false. This failed the standing enforced read-only policy; the initial
+  probe fetched no function definitions, account rows or customer settings.
+- **Owner-approved metadata-only exception completed:** owner subsequently
+  approved the existing production connection solely for schema, function
+  definitions and permissions in enforced read-only transactions. The dedicated
+  endpoint confirmed `transaction_read_only=on`; each catalog inspection also
+  required that setting. Production project `jbrntsxmibfldocsuslt`, not staging.
+  No application functions were invoked, customer records read, credentials
+  displayed, generic SQL fallback used or hosted changes made. This is a bounded
+  exception, not a relaxation of the standing policy or release/write approval.
+- Production catalog findings: Staff save function fingerprint
+  `97509cc3a45eeffa66dbd23b9fa8a5a7` still has the old allowlist and no duty-ID
+  support; Admin validator fingerprint `d7073082ec1f612ede022529be98f5ac`
+  still has the exact general-eligibility predecessor guard. The Admin settings
+  trigger is enabled. All 16 inspected required columns match expected types.
+  Staff/Admin gateways are service-role executable, not anon/authenticated;
+  underlying validators and pre-policy writer are private. Admin tables/resource
+  bindings retain RLS and deny raw writes to all three application roles.
+  `academy_workspaces` retains RLS but still grants service-role raw writes.
+- The authorized workspace writer is **absent in production**. Production's
+  `save_academy_workspace` fingerprint `72dd177b491614bbe5e7f58e7d90d56f`
+  is the existing protected wrapper, rejecting setup changes once calendar policy
+  exists. Local application calls to the new authorized writer therefore need a
+  matched, separately approved database release; compatibility is not a pass.
+  This inspection does not establish whether any saved assignment lacks a duty
+  qualification: account-data reads were expressly excluded.
+- Remaining limits: the unapproved combined Staff scheduling surface still uses
+  legacy general eligibility. It was not changed or expanded. The new fixture
+  does not make that surface approved or usable end to end. Candidate 003 still
+  vetoes operational catalogue edits. Initial hosted metadata inspection is now
+  complete and confirms missing release prerequisites. Exact release/recovery
+  review, bounded data-compatibility checks and real-auth acceptance remain
+  outstanding. ODE-18 stays in progress.
+- No commit, push, migration, deployment or hosted write. Browser transport was
+  fictional, not hosted acceptance; external images/logo are absent and cross-
+  browser fidelity is not established. Linear has not been updated by this step.
+
+Supporting evidence: `/private/tmp/pulse-duty-all-tests.log`,
+`/private/tmp/pulse-duty-browser.log`, `/private/tmp/pulse-duty-types.log`,
+`/private/tmp/odeon-connected-staff-{1440,390}.png`.
+
+### Current continuation — original Save reaches Calendar and Staff locally
+
+**Unapproved local composition — not accepted UX:** the owner-only, server-gated
+Staff header entry now reuses the retained duty catalogue/Configure modal and
+the native administrative assignment calendar. It preserves duty IDs, archives
+removals, retains failed-save drafts and recorded assignment labels, and refreshes
+the shared settings revision after assignment writes. Configure and assignment
+drafts cannot overwrite one another. No replacement Staff table/profile or
+onboarding admin controls were introduced by that composition. Its placement does
+not follow the clarified catalogue-in-onboarding / qualifications-in-Staff flow
+above; technical checks do not establish product acceptance.
+
+Twenty-six focused tests, TypeScript, focused lint and desktop/mobile browser
+checks passed. The browser exercised actual handlers with synthetic storage:
+configure/archive/reopen, rejected-save retention, signed assignment review/save,
+protected rest, revision refresh and permission visibility. Evidence:
+`/private/tmp/pulse-admin-reconcile-tests.log`,
+`/private/tmp/pulse-staff-admin-reconciliation-browser.log`,
+`/private/tmp/pulse-staff-admin-{1440,390}.png`.
+
+Release blocker: candidate 003 intentionally still rejects changes to
+`adminResponsibilities` on operational schools. The new narrow owner endpoint
+uses the existing authorized writer and reports that veto; it does not bypass it.
+Synthetic catalogue saves are NOT proof of installed-schema persistence. No SQL,
+hosted flags or records were changed; full hosted admin-time use is not complete.
+
+Related retained UX comparison found additional gaps; see the bounded inventory
+in `docs/school-settings-release-unit.md`. Do not wholesale-copy the retained
+application or treat absent files as proof of missing behavior.
+
+Teacher Save follow-up: removed requirements for hidden legacy day/time summary
+fields when using structured availability. Service/location checks now follow
+the editor's selected assignments and locations, not missing legacy summaries.
+Owner-requested placement correction: Availability is now excluded from the
+school onboarding teacher editor and retained in main-app Staff. The shared
+editor defaults remain unchanged for Staff; onboarding explicitly hides the
+section without clearing saved data or adding a replacement control.
+Administrative-time eligibility follows the same owner-requested placement:
+hidden in onboarding, retained in Staff. Desktop/mobile browser checks exercise
+both enabled and disabled values, save/reopen in Staff, and exact preservation
+through subsequent onboarding saves. Studio engineering is unchanged.
+Loopback browser checks at 1440/390px assert Availability and its actions are
+absent from onboarding, Staff availability edit/save works, and onboarding
+Save/reopen preserves every saved schedule field exactly, without `days/from/to`.
+Fourteen focused tests, TypeScript, focused lint and whitespace passed.
+Evidence: `/private/tmp/pulse-teacher-save-browser.log`,
+`/private/tmp/pulse-teacher-save-tests.log`. This remains synthetic local
+acceptance, not hosted or owner acceptance.
+
+When the owner saves an existing service in original onboarding, Staff now reads
+its saved name/levels with the exact native teacher work record, Calendar offers
+saved lesson lengths and verified resource choices, and subscriptions retain the
+same saved labels. Reconciled the retained Calendar/Staff compositions into the
+canonical worktree; preserved the original onboarding destination and Save flow.
+No new replacement onboarding or transfer/review screen was introduced.
+
+Local acceptance now includes the actual original editor -> Save -> leave ->
+Staff qualification label -> Calendar resource choices -> reopen exact service
+and lesson lengths, at 1440/390px. Existing Staff save/reload, permission visibility,
+draft retention and Calendar correction/preview/conflict journeys also pass.
+Browser transport/identity/storage are synthetic; this is not hosted acceptance.
+
+Unapplied replacement candidate 003 narrowly permits existing-record service
+length, staff availability and room label/capacity edits through the original
+authorized writer. It preserves owner authority, revision conflicts, exact
+identities, unknown fields, operational policy, room bindings and snapshots.
+Recorded assignment/level edits remain outside this exception. Unreconciled active
+enrollments block scheduling changes. Exact retained reservation validation and
+the installed Admin trigger can veto a save, rolling back data, revision and audit.
+Confirmed lessons retain required qualifications and saved lesson lengths.
+
+Disposable PostgreSQL proved safe saves/reopen and rollback for incompatible
+lengths, removed qualifications, unavailable teacher hours, insufficient capacity,
+timezone mismatch, binding tampering and unknown settings, plus concurrent save
+conflicts. This does not certify real school resources or install SQL anywhere.
+Candidate 003 supersedes 002 for the verified operational schema, not a migration
+sweep; 001 remains the alternative canonical-only candidate. Do not reinstall
+retained Staff/Admin 008/009.
+
+Current final checks: 1,498 tests, TypeScript, focused ESLint and whitespace pass.
+Read-only preflight SQL was exercised in disposable PostgreSQL and refused both
+superuser and table-write access. It has NOT been run against hosted storage.
+Evidence: `/private/tmp/pulse-calendar-staff-all-tests.log`,
+`/private/tmp/pulse-calendar-staff-types.log`,
+`/private/tmp/pulse-calendar-staff-lint.log`,
+`/private/tmp/pulse-safe-settings-postgres.log`,
+`/private/tmp/pulse-calendar-staff-onboarding-browser.log`,
+`/private/tmp/pulse-settings-journey-browser.log`,
+`/private/tmp/pulse-calendar-browser.log`, `/private/tmp/pulse-staff-browser.log`.
+
+Owner review: loopback port 3317 hosts the actual original editor, Staff and
+Calendar with fictional in-memory data and actual API handlers. No hosted
+credentials or account storage; restarting resets it. Script:
+`/Users/brunowong/pulse/scripts/security/preview-school-settings-local.cjs`.
+The local review deliberately refuses Calendar writes; it is not scheduling
+acceptance. Separate synthetic browser/database checks exercise those guards.
+
+Remaining release gates: enforced read-only hosted compatibility, exact reviewed
+artifact selection from dirty worktrees, explicit release/write-pause approval,
+and bounded signed-in acceptance. Prepared plan:
+`/Users/brunowong/pulse/docs/school-settings-release-unit.md`; compatibility SQL:
+`/Users/brunowong/pulse/scripts/security/school-settings-hosted-readonly.sql`.
+No real workbook import, live source-ID repair, policy/binding creation, account
+write, flag change, migration, deployment, commit, push or merge was performed.
+Both dirty worktrees remain preserved. ODE-18 remains In Progress; full operational
+reconciliation is not declared complete.
+
+### Supporting previous continuation — saved settings reach subscriptions
+
+When the owner saves school service/level names, existing subscription cards and
+contact list/detail/post-edit responses now consume the same tenant's persisted
+configuration. Recorded service IDs and level IDs are used; legacy numeric levels
+use their existing level ordinal. No service or teacher is matched by name. The
+original level value is preserved separately from the saved display label. The
+existing summary/card displays that label without a replacement UI or workflow.
+Teacher assignments still resolve by the enrollment's native person ID, including
+same-name staff; saved settings do not grant qualifications or change assignments.
+
+Already supplied evidence was located and read locally: the November 27
+subscription export (245 rows, 217 active), private lesson configuration workbook,
+and all 14 approved teacher identities. Do not request these again or repeat the
+mapping approval. They are private source evidence, not permission to import or
+overwrite newer saved configuration. The recorded ten missing teacher external-ID
+repairs remain prepared, not applied; see the retained worktree's exact repair
+evidence rather than inferring that approved identity means completed storage.
+
+Acceptance checks: account-writer/API transport -> persisted-state reader ->
+actual subscription summary passes with synthetic storage. List/detail/post-edit
+agreement, tenant isolation, no lookup on denied access, duplicate/sample refusal,
+unchanged recorded enrollment/teacher identity, and missing-account compatibility
+are covered. Actual existing profile panel passed at 1440/390px with saved service
+and custom level labels, recorded teacher, no overflow/runtime errors or writes.
+This is synthetic local evidence, not hosted SQL or real-auth acceptance.
+
+The Calendar/Staff continuation above supersedes this earlier subscription-only
+boundary. Workbook import and full real-account operational reconciliation remain
+unfinished. No calendar policy, room mapping, qualification or schedule is invented.
+
+Supporting evidence: `/Users/brunowong/pulse/lib/school-subscription-settings.ts`,
+`/Users/brunowong/pulse/scripts/security/school-subscription-settings.test.cjs`,
+and `/private/tmp/pulse-subscription-consumers-{all-tests,types,lint,browser}.log`.
+The final full run passed 1,449 tests and TypeScript after consumer alignment.
+Changed-file ESLint has zero
+errors and one pre-existing unused `optionsFor` warning in Contacts.
+
+Finish outcomes, not infrastructure initiatives. The agent owns technical sequencing
+and should ask only for genuine product decisions, missing access or bounded live
+write/release approval. Do not make the owner manage implementation steps.
+
+1. **Configure my school once and find it unchanged when I return — ODE-18.**
+   Only active implementation priority. Finish the original editor's compatible
+   account save path, preserve complete settings and drafts, enforce owner settings
+   authority without blocking staff operations, then verify desktop/mobile signed-in
+   save → leave → reopen. No replacement UI or owner backup/transfer prerequisite.
+2. **Use that configuration throughout the school — ODE-19.** Reconcile existing
+   operational Calendar, classroom bindings and Staff/Admin connections into the
+   canonical application. Verify actual saved resource identities/commitments;
+   do not rebuild completed connectors or treat historical empty counts as current.
+3. **Trust the booked result everywhere — ODE-6.** Reuse the existing atomic private
+   enrollment writer and profile schedule cards. Verify booking → Calendar → correct
+   student/account-holder profile, permissions, refresh, conflicts and retry safety.
+   Preserve registration/terms dependencies; shared booking is not private booking.
+4. **Release each usable outcome deliberately — ODE-9.** Prepare one exact release,
+   activation, data-impact, acceptance/cleanup and recovery package when needed.
+   This is a gate across milestones, not an extra feature or a reason to hold a
+   separately usable setup fix. No live writes/deployments authorized by this plan.
+5. **Then expand.** Return to Teacher Day, shared lessons, substitute reporting,
+   billing and the agreed agent-proposal direction after the trusted core works.
+   Do not expand those implementations during school-setup completion.
+
+ODE-5 and ODE-15 are canceled as standalone initiatives per owner direction.
+Necessary preservation safeguards remain under ODE-18. Existing work is retained;
+no new download, transfer, recovery screen or owner checklist is implied.
+
+### Corrected completed-work baseline
+
+Read-only source review confirmed operational Calendar routes/APIs, room-binding
+onboarding writer, Staff editor, Admin assignments/protected breaks and shared
+contact subscription cards already exist in the retained checkout. Profile refresh
+already includes same-window notification, BroadcastChannel and focus/reopen.
+These components are absent from canonical main: reconcile, do not rebuild or
+copy the retained application wholesale. Focused recheck: 37 tests passed; log
+`/private/tmp/pulse-wiring-recheck-20261128.log`. No new browser/live check claimed.
+
+The exact Staff/Admin 008/009 installation record in
+`/Users/brunowong/pulse-main/docs/operational-admin-release-gate.md` records successful
+installation on November 27, 2026 UTC. It supersedes older uninstalled/native-Admin
+missing notes in the retained delivery index. Application enablement and signed-in
+acceptance remain outstanding in that record, not freshly verified hosted state.
+Do not repeat installation. Freeze/held-slot implementation exists in retained
+source; check compatibility of the selected release path, not a new-feature build.
+
+## Jobs and delivery gates
+
+| Job | Linear position checked November 28 | Remaining outcome |
+| --- | --- | --- |
+| Keep work recoverable and prepare safe storage | ODE-16/17 Done | Maintain recovery protections; not enrollment release |
+| Backup/download initiative (not a user job) | ODE-5 Canceled | Safeguards only under ODE-18; no standalone release or owner task |
+| Transfer initiative (not a user job) | ODE-15 Canceled | Preserve data under ODE-18; no new workflow or owner checklist |
+| Configure my school once and find it unchanged | ODE-18 In Progress | First finish line: original editor, full persistence and signed-in acceptance |
+| Enrol a student into a deliverable lesson | ODE-19/7/6/9 Backlog | Availability, registration, schedule integrity and separately approved rollout |
+| Teaching day and shared lessons | ODE-10 Backlog; ODE-13 In Progress | Dependencies and real saved behavior before release claims |
+| Correct charges and routine assistance | ODE-14/11/12/8 Backlog | Later milestones; real payments/messages need bounded approval |
+
+## Current engineering queue
+
+Owner direction after the integration rehearsals: avoid repetitive safety-test
+loops. The combined SQL fixture is parked at its documented authority/caller/release
+gates; do not expand it merely to increase test coverage or counts. Prioritize
+concrete original-editor defects. Live-policy block authority and release-chain
+selection need an explicit bounded decision before a deployable combined path.
+
+1. Finish the remaining original-editor account-save integration for ODE-18;
+   stop re-auditing already-fixed materials, discounts and browser recovery unless
+   a demonstrated defect requires it. Select a compatible caller/database unit
+   without weakening existing operational resource protections.
+   Fresh November 28 read-only verification below confirms the hosted database
+   already has the retained policy wrapper, no authorized gate, and zero workspace
+   rows. Canonical-only migration is not a valid hosted release. Do not deploy the
+   current account caller alone or initialize from sample/browser defaults.
+2. Verify the exact original editor's saved configuration and owner/staff behavior;
+   prepare a bounded approval package for signed-in writes/release when necessary.
+3. After ODE-18, reconcile the completed operational pieces for ODE-19 and prove
+   the joined booking/Calendar/profile outcome under ODE-6. Use the roadmap above.
+4. Keep local implementation, tested behavior, recorded installation/deployment
+   and owner acceptance distinct. Do not restart SQL permutations or broaden scope
+   merely because a live approval is pending; report the exact blocker.
+
+Use `/Users/brunowong/pulse-main/docs/odeon-delivery-control.md` for historical
+release/WIP evidence, not its superseded "current release" headings as direction.
+
+## Local continuation — original editor persistence
+
+Housekeeping now makes the canonical location explicit in AGENTS, README,
+repository map, branch rules and integration directions. Standing release policy
+is available in this checkout. Both worktrees and their unrelated dirty files are
+preserved. Linear ODE-18 received a correction explaining the final original-UI
+restoration; its status remains In Progress.
+
+Bounded local implementation (not deployed):
+
+- Original curriculum/material and discount save callbacks now retain a versioned
+  catalogue in the existing school setup/workspace envelope. No new API, migration,
+  flag, control, banner, styling or account-transfer workflow.
+- Reopen restores materials/PDFs, enabled levels, custom level names, discount
+  rules and combination/order. Saved empty libraries stay empty. Missing legacy
+  metadata is not evidence that historical choices were recovered.
+- Invalid catalogue metadata blocks workspace load/save rather than overwriting
+  the saved copy. Existing corrupt-storage/quota errors and shared revision checks
+  remain in place. Storage failure does not mutate the supplied draft.
+- Navigation synchronization depends on whether a configured workspace exists,
+  not every parent setup-object update, avoiding unintended draft resets.
+
+Validation: 11 offline tests pass; full checkout TypeScript, changed-file ESLint
+and `git diff --check` pass. Isolated synthetic browser checks pass at 1440px and
+390px: curriculum/PDF/discount save → storage settlement → reload, draft retention,
+original Headliner branding, no replacement controls, no overflow/runtime errors.
+The loopback host bundles the actual original DemoWorkspace/SchoolSetup but stubs
+Next navigation/API transport; this is not compiled Next route/auth acceptance.
+An isolated optimized Next production build also completed successfully, including
+types and page generation, using synthetic loopback database configuration and
+no copied environment files/customer secrets. Receipt:
+`/private/tmp/pulse-original-persistence-build-20261128.log`. This is not a hosted
+production-configuration check or signed-in browser check of the compiled route.
+
+Remaining technical scope: real account owner-only authority, stale-save behavior
+in the actual original UI, failure recovery/retry, original-data completeness,
+cross-tab conflicts and production compatibility still require bounded review.
+The old workspace API uses staff-manage permission; do not claim ODE-18 owner-only
+acceptance from local persistence checks. Large PDFs can exceed browser quota;
+this patch does not introduce managed file storage or change upload limits.
+
+## Local continuation — failed saves and stale browser tabs
+
+- Browser workspace saves now compare the stored copy with the copy this editor
+  loaded/last saved. A sequential stale tab cannot silently overwrite a newer
+  copy, including externally cleared storage. Identical writes remain safe.
+- Storage-full/unavailable errors keep the original editor mounted and its state
+  intact. A later existing save action retries rather than remaining permanently
+  blocked. Successful retry clears the existing error notice. Conflict and invalid
+  load blocks are not automatically retried or replaced with sample records.
+- No controls, layouts, styling or copy were added; existing storage-error and
+  conflict messages are reused. No account permission policy was changed: the
+  workspace endpoint also saves operational records, so a blanket owner-only
+  restriction would need a separate caller/data-boundary review.
+
+Browser checks at 1440px/390px now exercise an injected quota failure, retained
+editor, recovery through the next save, a second tab's newer write, stale-save
+refusal and unchanged newer storage. Earlier curriculum/PDF/discount reload checks
+also pass. TypeScript, changed-file ESLint and whitespace checks pass.
+The focused offline suites now pass 14/14, including cross-account refusal and
+membership-check failures before workspace domain access. Those authorization
+tests exercise mocked identity/database responses, not a live account.
+
+Limit: localStorage comparison is not an atomic lock. Perfectly simultaneous
+read/check/write races and same-tab writers outside this host are not solved by
+this change. The shared-account path still uses server revisions; this pass does
+not redesign that path, automatically retry uncertain account writes or claim
+real-account acceptance. All changes remain local/uncommitted and undeployed.
+
+## Autonomous roadmap batch — November 28, 2026 (Pacific)
+
+Owner direction: work in substantial roadmap batches without pausing for minor
+details or requiring screen supervision. Ask only for material product decisions,
+missing access or separately bounded production/write approval. Track engineering
+details here and in Linear; do not confuse autonomous development with autonomous
+production operations.
+
+Locally implemented, not deployed or accepted:
+
+- ODE-18: each loaded shared account now owns its save queue and revision. Changing
+  account disposes pending old-account saves; late responses cannot update the new
+  queue or report success/failure in its place. The load/save boundary also refuses
+  to enqueue a previous account's state while the new account loads.
+- Shared saves snapshot submitted state, serialize requests and coalesce queued
+  edits to the latest draft. Success must acknowledge exactly the next revision.
+  Conflicts, failed/uncertain writes and malformed acknowledgements stop the queue;
+  there is no blind retry. An already submitted request may still commit after
+  navigation: disposal is not server-side cancellation or rollback.
+- ODE-19/6 groundwork: unknown, non-finite, fractional, zero or negative room
+  capacity can no longer be offered as available or accepted by the existing
+  browser booking domain. No booking UI, room assignments or capacity policy was
+  redesigned. This does not implement live resource binding or held occupancy.
+- Corrected an outdated source-contract assertion to retain the intentional
+  boolean-configured dependency that prevents parent updates resetting drafts.
+
+Validation: 239 offline academy/persistence/rescheduling tests pass. The actual
+original editor loopback harness passes at 1440/390px for curriculum/PDF/discount
+reopen, storage-full retry, stale-tab refusal and retained drafts, with no overflow
+or runtime errors. Shared-account lifecycle tests use deferred synthetic requests;
+they do not establish authenticated route/browser or real-account acceptance.
+TypeScript, changed-file lint and whitespace checks pass. The final isolated
+optimized Next build including the account queue and capacity safeguard passed
+with exit 0 using synthetic loopback configuration and no copied environment
+files or secrets.
+
+Evidence: `/private/tmp/pulse-roadmap-{all-tests,types,browser,production-build}-20261128.log`.
+All existing unrelated dirty work remains untouched. No commits, pushes, merges,
+schema installation, account writes, configuration changes or deployment.
+
+Next substantive roadmap work: review canonical versus retained implementation
+boundaries for held occupancy and recurring availability; extend proven scheduling
+checks locally without inventing native identities, resource bindings, weekly
+commitments or owner acceptance. Preserve the remaining ODE-18 owner-settings
+authorization audit: shared workspace staff-manage permission also supports
+operational records and must not be restricted wholesale. Canonical caller review
+found DemoWorkspace loads the envelope and its extracted writer saves it; the
+service-only SQL routine atomically checks the envelope revision but does not
+distinguish school-rule changes from operational changes. Enforcing owner-only
+settings needs a scoped, revision-safe server/domain change (and disposable DB
+rehearsal), not just hiding editor controls or changing a blanket permission.
+No authority changes were made. ODE-18 remains In Progress;
+ODE-19/6 are not complete. Real-school compatibility and bounded release acceptance
+remain the path to shipping, not cosmetic iteration or more replacement UI.
+
+## Continuation — recurring choices agree with confirmation
+
+November 28, 2026 (Pacific), local only:
+
+- Compared the retained operational freeze projection with the canonical preview
+  model. The retained SQL requires operational lifecycle, series, segment and native
+  enrollment input dependencies absent here. No partial SQL transplant, invented
+  identities/bindings, synthetic held lessons or new Freeze feature was introduced.
+  Existing held-slot work remains preserved in the linked worktree, not reconciled
+  or released by this pass.
+- Fixed the canonical enrollment picker checking only the first date while final
+  confirmation checks 52 weekly dates. Both now use the same bounded horizon and
+  require one suitable room throughout. Later time off, closures, duties, saved
+  subscriptions without materialized lessons and sibling drafts affect choices.
+  One-off lessons still check only their date. This is not infinite availability
+  or a newly approved live booking horizon.
+- Retained the actual LessonSchedule and all styling/controls unchanged. Saved
+  occupancy is cached separately from editable sibling drafts. Weekly expansion
+  and per-date indexing avoid repeatedly processing the whole generated calendar.
+  Informal synthetic full-sample-week resolver timing improved from roughly 4.6s
+  during initial implementation to 1.1s cold / 0.85s warm. These are local harness
+  timings, not production performance acceptance; remaining picker cost warrants
+  measurement in the real workflow before release.
+- Added regressions for first-versus-last-week conflicts, stable-room requirements,
+  sibling isolation/cache freshness, malformed dates, bounded horizon, unmaterialized
+  subscriptions, duplicate refusal and unchanged source data after a later lesson
+  fails. The latter proves pure local projection rollback, not server transactions.
+
+Validation: 245 offline academy/persistence/rescheduling tests pass; TypeScript,
+changed-file ESLint and whitespace checks pass. Actual unchanged picker synthetic
+browser checks pass at 1440/390px: conflicting weekly time absent, one-off/cleared
+time selectable, no page overflow/runtime errors. Inspected screenshots separately;
+mobile retains the existing horizontally scrollable grid, not a redesigned layout.
+Original editor curriculum/PDF/discount reopen, quota recovery, stale-tab refusal
+and draft retention also pass at both widths. Final isolated optimized Next build
+passes with synthetic loopback configuration and no copied environment files.
+
+Evidence: `/private/tmp/pulse-recurring-{all-tests,types,picker-browser,editor-browser,production-build}-20261128.log`.
+The picker fixture host is disposable test support, not a new product page or owner
+acceptance task. Neither browser harness verifies real authentication, bindings,
+timezone/DST behavior or server-side concurrency. ODE-18 remains In Progress;
+ODE-19/6 remain open. No commit, push, deployment, schema installation, production
+configuration or real-account write. Existing unrelated work remains intact.
+
+## Continuation — scoped owner settings authority (unapplied)
+
+November 28, 2026 (Pacific): added local migration
+`202611280001_academy_workspace_settings_authority.sql` and changed the canonical
+workspace PUT to use its authorized gate. No UI was changed. The gate rechecks
+tenant membership, role, status, authentication source and staff-manage permission,
+holding those rows through the write. Owners may change settings; authorized staff
+may save operational snapshot changes and `setup.resourceBlocks`. Every other
+setup key, including future keys and catalogue materials/discounts, is protected.
+Only an owner can initialize a workspace. Settings comparison and optimistic
+revision check occur under the same workspace row lock. Old service-role RPC
+execution is revoked; the route never falls back when the new gate is unavailable.
+The API also refuses malformed/uncertain success receipts and revision overflow.
+
+Disposable network-isolated PostgreSQL 17 rehearsal passes owner/staff separation,
+changed/deleted/unknown setup sections, legacy-auth rules, invalid/revoked/cross-tenant
+membership, stale writes, real competing owner/staff writes, unchanged rejected
+state/revision/audit, browser-role/old-RPC denial and upgrade/rollback/reapply without
+data changes. Route tests cover gate absence, denial, forged/invalid receipts and
+verified actor/auth-source forwarding; shared writer tests stop on 403 without
+replaying pending changes. This is local evidence, not authenticated live acceptance.
+
+Release gates remain:
+
+- Deploy the migration and API as one reviewed unit; absent migration means saves
+  fail closed. Do not install this onto retained operational-policy wrappers without
+  dependency reconciliation: the installation preflight now explicitly refuses
+  known retained operational schema markers. This is a canonical-only gate.
+- Legacy `withPackagedOfferings` can add missing group/event defaults on load. Such
+  a staff submission correctly fails settings authorization. The local compatibility
+  continuation below separates display defaults from persisted values without a
+  permission exception, seed or server merge; live acceptance remains outstanding.
+- Service-role direct table access is a trusted backend capability, not constrained
+  by this RPC gate. Identity authentication still belongs to the API; passing an
+  actor ID from a privileged backend is not independent end-user authentication.
+- Table/permission changes may contend with saves; bounded transaction/deadlock
+  failures must fail closed, not be blindly retried. Real browser permission UX,
+  actual setup completeness and signed-in save/reopen still need acceptance.
+
+Recovery rehearsed for this migration only: pause workspace writes/roll back the API
+first, drop `save_authorized_academy_workspace(uuid,uuid,text,bigint,jsonb)`, restore
+`save_academy_workspace(uuid,uuid,bigint,jsonb)` search_path to `public` and grant its
+EXECUTE to service_role only. This restores the old weaker settings policy, not a
+safe normal operating state; do not reopen writes without explicit review. Do not
+alter workspace rows/revisions or grant browser access. Reapplying the new migration
+reinstates the gate without changing data. Do not run recovery against additional
+operational wrappers or hosted databases without approved dependency review.
+
+All changes remain local, uncommitted and undeployed. ODE-18 remains In Progress;
+no hosted schema/configuration, records, flags, deployment, commits or pushes.
+
+Validation: 345 offline academy, persistence, rescheduling, tenant-selection,
+account-identity and membership-login tests pass. Full TypeScript, changed-file
+ESLint, script syntax and whitespace checks pass. Final isolated optimized Next
+build passes with synthetic loopback configuration/no environment files. Original
+editor browser regressions at 1440/390px still pass curriculum/PDF/discount reopen,
+quota recovery, stale-tab refusal and retained controls/drafts with no overflow or
+runtime errors. Those browser tests use synthetic transport, not the new SQL gate
+through a signed-in browser. No UI files were changed in this authority batch.
+Disposable PostgreSQL container and loopback editor host were stopped/removed.
+Evidence: `/private/tmp/pulse-authority-{postgres,all-tests,types,editor-browser,production-build}-20261128.log`.
+
+## Continuation — legacy display defaults versus saved settings
+
+November 28, 2026 (Pacific), local and unapplied:
+
+- Shared-account loading now captures an isolated original/settings-display pair.
+  Missing or saved-empty group/event offerings still display the same packaged
+  defaults. Unchanged display-only values serialize as their exact original absent
+  or empty values. No UI, sample-workspace upgrade, SQL policy or permission changed.
+- Actual offering edits/removals and all other setup sections remain submitted to
+  the existing authority gate. Once an explicit offering edit is acknowledged,
+  returning to the initial display values is a real persisted edit too. Queued
+  drafts are snapshotted, then serialized against the latest acknowledged boundary
+  only when sent. Account projections cannot share or mutate baseline state.
+- Offline regressions cover missing/empty/custom settings, operational lesson/block
+  saves, original state immutability, explicit edits and queued owner edit/revert.
+  Disposable PostgreSQL also exercises this actual projection with the unchanged
+  gate: staff operational saves succeed without seeding defaults; offering edits
+  are denied without changing saved state/revision/audit.
+- Read-only retained-wrapper review: `202611260003_operational_onboarding_policy.sql`
+  renames the old implementation and wraps `save_academy_workspace`. The authorized
+  gate would still invoke that wrapper, not bypass it. Its table-level workspace
+  lock is acquired after the new gate's row lock, and it prohibits calendar-policy
+  edits and all setup changes once live policy exists (including resourceBlocks).
+  Reconcile lock ordering and operational-policy authority before combining paths;
+  the canonical rehearsal does not prove compatibility. No linked files changed.
+
+Validation: 349 offline tests pass, full TypeScript and changed-file ESLint pass,
+as do whitespace checks and disposable PostgreSQL authority/concurrency/recovery
+rehearsal. Existing original-editor browser checks pass at 1440/390px for saved
+curriculum/PDF/discount reload, quota recovery, stale-tab refusal, retained controls
+and drafts, with no overflow/runtime errors. Browser transport remains synthetic
+and these checks target sample persistence, not shared-account projection through
+authenticated SQL. No new visual design or visual-parity acceptance is claimed.
+The optimized Next build was not rerun in this continuation; the prior authority
+batch's build is historical evidence only.
+
+Evidence: `/private/tmp/pulse-compat-{focused,all-tests,types,postgres,editor-browser}-20261128.log`.
+ODE-18 remains In Progress; ODE-19/6 remain open. Real signed-in acceptance, original
+setup completeness, operational wrappers/bindings/held occupancy and reviewed API +
+migration rollout remain release gates. No commit, push, deploy, hosted migration,
+configuration/flag change or real-account write. Unrelated dirty work is preserved.
+
+## Continuation — enforce canonical-only migration installation
+
+November 28, 2026 (Pacific), local only:
+
+- Added a transaction-initial preflight to the unapplied authorization migration.
+  It raises SQLSTATE `55000` before function creation or ACL changes when retained
+  operational series, resource bindings, the renamed workspace writer or onboarding
+  gateway exists. Partial installations are refused too. No operational wrapper or
+  settings permission was weakened, and no UI or application code changed.
+- Extended the disposable PostgreSQL rehearsal to optionally read exact retained
+  SQL from an explicit local checkout argument. Rehearsed migrations
+  `202611240002`, `202611240003`, `202611240004`, `202611260002` and `202611260003`
+  with synthetic foundation tables in a cached-image, network-isolated container.
+  No retained application, environment files, identities or school records copied.
+- Confirmed retained live-policy snapshot saves and stale revision refusal still
+  work. Both owner and staff setup/block changes are refused; browser roles cannot
+  execute either writer and service_role cannot execute the private underlying
+  writer. Refused gate installation leaves every saved state/revision/audit value,
+  public function body, ACL, search path and security mode unchanged.
+
+This is an enforced installation boundary, **not combined-path reconciliation**.
+It does not support installing operational wrappers after the gate either; later
+migrations could reset writer grants or recreate incompatible locking. The runtime
+refusal added below protects the new API path, not the complete migration chain. Combined
+release still needs a reviewed migration chain, consistent lock ordering across
+onboarding/corrections/saves and an explicit decision about resource-block versus
+live-policy review authority. Do not change retained rules simply to make tests
+pass. No migration-specific rollback over retained schemas has been authorized or
+rehearsed. The prior canonical-only recovery procedure remains bounded as stated.
+
+Validation: 350 offline tests and changed-file ESLint/whitespace checks pass.
+Disposable canonical authority/concurrency/rollback/reapply and partial/complete
+retained-schema refusal checks pass. Test results
+are recorded in `/private/tmp/pulse-wrapper-{all-tests,postgres}-20261128.log`.
+No TypeScript, browser or optimized build rerun is claimed for this SQL/test-only
+continuation. The disposable container was removed. ODE-18 remains In Progress;
+ODE-19/6 remain open. No commit, push, deploy, hosted migration, configuration/flag
+change or real-account write; linked worktree and unrelated changes preserved.
+
+## Continuation — reverse ordering and fail-closed membership status
+
+November 28, 2026 (Pacific), local and unapplied:
+
+- The authorized save function now repeats the operational-schema check before
+  authorization locks or workspace access. Exact retained migrations applied after
+  the gate cause authorized owner/staff saves to fail closed with SQLSTATE `55000`.
+  Partial retained-schema markers are also refused at runtime. This is a sequential
+  schema-change safety check, not synchronization with concurrent DDL; releases
+  must still pause writes and use a reviewed migration chain.
+- Membership status must be non-NULL. SQL's three-valued comparison previously
+  allowed a NULL status through the local gate if its role/permission checks passed.
+  The API remains a separate identity check, but the database now independently
+  refuses this malformed state. Disposable tests cover owner/admin/legacy-owner
+  membership under both Supabase and legacy auth, without persisted changes.
+- Rehearsed exact reverse migration ordering using synthetic foundation tables and
+  the retained SQL chain. Confirmed a remaining independent risk: retained policy
+  migration grants service_role the old workspace wrapper again. Runtime refusal
+  does **not** undo that grant, secure the old RPC, or reconcile live policy. Neither
+  ordering is approved for release; no retained files or permissions were changed.
+- Competing retained owner/staff snapshot saves complete with a five-second SQL
+  statement bound: one winner, one stale conflict, one revision increment and
+  unchanged live setup. This tests the retained wrapper in isolation, not combined
+  onboarding/correction concurrency or production contention/performance.
+
+Validation: 351 offline tests pass, changed-file ESLint/script syntax/whitespace
+checks pass, and disposable PostgreSQL authority/concurrency/recovery, installation
+refusal and reverse-order checks pass. Evidence:
+`/private/tmp/pulse-reverse-{all-tests,postgres}-20261128.log`.
+No TypeScript, browser or optimized build rerun for this SQL/test-only batch.
+Disposable container removed. ODE-18 remains In Progress; ODE-19/6 remain open.
+Original UI and unrelated dirty work preserved. No commit, push, deployment,
+hosted migration, configuration/flag change or real-account write.
+
+## Continuation — isolated combined-authority candidate, not a migration
+
+November 28, 2026 (Pacific): created local SQL test fixture
+`scripts/security/fixtures/academy-workspace-operational-authority.sql`. It is
+outside the migration directory and is not an approved installation/release unit.
+The canonical migration still refuses operational schemas. No linked files changed.
+
+Candidate behavior and disposable evidence:
+
+- Uses retained calendar-table → membership/native-table → workspace-table/row lock
+  ordering, adding permission-table protection and fresh actor/auth-source/status/
+  role/permission checks. Both old writer RPCs lose service/browser execution;
+  only the authorized gate is service-executable. The gate still calls the retained
+  policy wrapper internally, preserving its resource-review restrictions.
+- Staff snapshot saves work with live policy. Owner/staff setup and resourceBlocks
+  edits stay denied once live policy exists. Before policy exists, owner settings
+  changes and staff blocks remain possible; unknown settings remain owner-only.
+  Neither owner nor staff can initialize/change calendarPolicy through autosave.
+- Tested rejected roles/cross-tenant/unknown actors, missing status, permission
+  removal, unsupported transaction isolation, browser access and old-RPC access.
+  Denials preserve saved state/revision/audit. Candidate installation does not
+  rewrite workspaces. Two candidate snapshot saves yield one winner/one conflict.
+- An actual retained onboarding **read** and candidate staff save complete within
+  five-second statement bounds. Calendar corrections and onboarding writes are
+  not exercised concurrently here; no combined-path performance acceptance.
+- Rehearsed fail-closed recovery replaces only the authorized function with its
+  canonical rejecting body while keeping both old writer grants revoked. Data,
+  revisions and audit fields remain unchanged; saves intentionally become unavailable.
+  This is not a hosted recovery command or approval to restore the weaker old RPC.
+
+Remaining before this could become a reviewed migration: test the broader retained
+chain (provisioning/administration/Freeze), corrections and onboarding writes;
+reconcile grants/search paths across all wrappers; define a bounded installation
+and recovery unit. The retained application still calls the old RPC, so candidate
+revocation would break it unless its caller is switched in the same reviewed unit.
+Broad table locks serialize schools and can contend with revocation and calendar
+operations; do not claim production throughput. Live-policy block editing remains
+a material workflow/authority boundary, not silently relaxed by this candidate.
+
+Validation: 351 offline tests, changed-script ESLint/syntax/whitespace and expanded
+disposable PostgreSQL checks pass. No application, UI or canonical migration changes
+in this batch; no TypeScript/browser/optimized build rerun. Evidence:
+`/private/tmp/pulse-combined-{postgres,all-tests}-20261128.log`.
+Container removed. ODE-18 remains In Progress; ODE-19/6 remain open. No commit, push,
+deployment, hosted migration, configuration/flag change or real-account write.
+
+## Continuation — actual onboarding/cancellation writes and later SQL
+
+November 28, 2026 (Pacific), local rehearsal only:
+
+- Added `scripts/security/fixtures/academy-workspace-operational-writes.cjs`, called
+  by the existing optional retained-chain PostgreSQL harness. Actual owner onboarding
+  save and candidate staff autosave race on one workspace revision: one succeeds,
+  one conflicts, with no lost settings or snapshot edits. If onboarding conflicts,
+  the fixture explicitly submits it against the new revision for subsequent checks.
+- Created isolated synthetic native relationships/series/occurrence and exercised
+  the actual calendar gateway preview/apply for an occurrence cancellation. Preview
+  is read-only. Cancellation and autosave use separate revisions and produce exactly
+  one calendar audit; setup remains unchanged by the staff write.
+- Initial rehearsal correctly refused correction approval when autosave changed the
+  workspace revision after preview (`Calendar preview changed; review again`). Test
+  now preserves that safeguard: a raced stale refusal must leave calendar image/
+  audit untouched, then the fixture obtains and explicitly approves a fresh preview.
+  There is no product blind retry or fingerprint weakening. Race order is not forced;
+  either correction-first success or autosave-first stale approval is valid. The
+  initial failure log was superseded by the passing final receipt.
+- Applied exact retained provisioning (`202611260004`) and Admin (`202611260009`)
+  migrations in the disposable database. Neither reopens the two old writer grants;
+  staff autosave passes with the Admin settings trigger installed and no assignments.
+  These checks do not exercise provisioning/Admin writes, populated assignments or
+  the intervening full retained chain. Candidate SQL and canonical gate unchanged.
+- Read-only Freeze inspection confirms dependencies on enrollment lifecycles and
+  recurrences, with additional resource-binding/lifecycle locks. No Freeze migration
+  installed or combined Freeze behavior claimed. Broader chain reconciliation,
+  populated Admin/Freeze contention, retained caller switch and live-policy block
+  authority still gate any deployable integration.
+
+Validation: expanded disposable PostgreSQL write/concurrency/recovery checks pass
+with five-second statement bounds on competing operations; 351 offline tests and
+changed-script ESLint/syntax/whitespace pass. Evidence:
+`/private/tmp/pulse-write-integration-{postgres,all-tests}-20261128.log`.
+No application/UI/canonical migration changes, TypeScript/browser/optimized-build
+rerun or authenticated acceptance. Container removed. ODE-18 remains In Progress;
+ODE-19/6 remain open. No commit, push, deploy, hosted migration, configuration/flag
+change or real-account write. Linked worktree/unrelated dirty work preserved.
+
+## Continuation — finish browser-storage recovery defect, park SQL loop
+
+November 28, 2026 (Pacific): returned to original-editor persistence rather than
+expanding the combined SQL candidate. Fixed durable-storage presence checks:
+an existing empty entry is corrupt, not an absent workspace and not permission to
+overwrite it with an older session copy. Missing remains strictly `null`. An empty
+session entry also fails load rather than silently initializing sample records.
+
+Once a valid session workspace is written durably, denied session cleanup no longer
+reports a failed load. The durable copy remains authoritative; a failed durable write
+still leaves the session recovery source intact. No UI, workflow, SQL or authority
+changes. Storage comparison remains non-atomic, as previously documented.
+
+Validation: 354 offline tests pass; full TypeScript, changed-file ESLint and whitespace
+checks pass. Actual original-editor synthetic browser checks pass at 1440/390px for
+empty durable preservation and migration with denied cleanup, plus existing
+curriculum/PDF/discount reload, quota recovery, stale-tab refusal and retained drafts.
+These are synthetic sample-browser checks, not authenticated shared-account or owner
+acceptance. No production build rerun. Evidence:
+`/private/tmp/pulse-storage-recovery-{focused,all-tests,types,browser}-20261128.log`.
+Loopback host stopped. SQL candidate stays test-only and parked; no additional
+database rehearsal in this batch. ODE-18 remains In Progress. Unrelated work intact;
+no commit, push, deploy, hosted migration/configuration change or real-account write.
+
+## Continuation — original account transport and retained drafts
+
+November 28, 2026 (Pacific), local only:
+
+- Actual Chromium execution exposed a blocker missed by mocked fetch tests:
+  calling native `fetch` as `options.request(...)` binds the options object as its
+  receiver and throws `Illegal invocation`. The extracted writer now invokes an
+  unbound transport. Regression covers the receiver and the actual browser/API path.
+- JSONB/editor object-key ordering is no longer treated as an edit. Canonical
+  fingerprints ignore object property order, retain array order, and leave actual
+  payload/projection acknowledgement ordering untouched. Account opening performs
+  no implicit save; display-only offering defaults remain unpersisted.
+- Failed account saves keep the original editor mounted, including a material
+  draft entered while the request was in flight. Conflicts/permission failures
+  still stop the queue without retries or false success. Failed initial loading
+  retains the existing error surface and never mounts sample data. Account changes
+  clear stale status and remount the editor for the newly loaded account.
+- The original status slot uses the existing account writer status instead of
+  declaring `Changes saved.` before the account acknowledges. No new surface,
+  controls, navigation, styles or product copy; sample behavior remains unchanged.
+
+Validation: 356 offline tests, full TypeScript, changed-file ESLint and whitespace
+checks pass. Original editor browser checks pass at 1440/390px for both sample
+storage and account transport. Account checks exercise actual workspace GET/PUT,
+membership authorization, writer and projection with synthetic identity/database
+responses: delayed loading, zero writes on open, delayed save acknowledgement,
+levels/material/PDF/discount reopen, conflict and permission draft retention, stopped
+queue and separate account values. They do **not** execute hosted SQL or real auth.
+No optimized Next build or real-account acceptance claimed in this continuation.
+The installed Next 15.5.29 package has no `dist/docs/`; no Next API was changed.
+
+Evidence: `/private/tmp/pulse-school-account-{all-tests,types,lint,browser,local-browser}-20261128.log`.
+Account screenshots at `/private/tmp/pulse-school-account-{1440,390}-20261128.png`
+are test artifacts, not owner visual approval. Existing styling/layout is untouched.
+Screenshots were inspected separately: desktop/mobile form geometry remains intact;
+the external logo is blocked by the network-isolated harness, and the existing
+sample disclaimer remains visible on its synthetic account rendering. Neither is
+evidence of hosted branding fidelity; no logo/copy redesign was attempted.
+
+### Fresh hosted compatibility findings — read-only, not a release
+
+Enforced `SUPABASE_RUN_READ_ONLY_QUERY` against project `jbrntsxmibfldocsuslt`
+confirmed `current_user=supabase_read_only_user`, `transaction_read_only=on`:
+
+- Retained `save_academy_workspace` and `operational_onboarding_gateway` are
+  installed; the former still refuses all setup changes after live policy exists.
+  `save_authorized_academy_workspace` is absent. Source bodies were read, not run.
+- `public.academy_workspaces` has **zero rows** at this check. This is a fresh
+  aggregate observation about this table/project only, not a claim that the school
+  has no configuration anywhere or permission to investigate browser profiles.
+- The installed owner onboarding gateway can initialize storage but requires
+  validated native teacher identities and an explicit calendar-policy envelope.
+  The original editor does not collect that policy/binding review. Routing normal
+  saves there blindly would fail validation or invent authority. Generic autosave
+  also cannot provide owner-only settings authority or bypass the policy wrapper.
+
+Supporting receipts: `log_piqFFhZkb8Kc` (signatures/ACL), `log_StMY4e6skOSG`
+(aggregate presence), `log_ZHDvshmx9TSX` (installed function bodies).
+
+### Bounded release assessment
+
+The newly fixed client files are `DemoWorkspace.tsx`, `SchoolSetup.tsx` and
+`academy-workspace-writer.ts`; they depend on the prior local catalogue/projection/
+storage work and cannot be released independently as a working account-save fix.
+The current workspace API requires a gate that is absent hosted. Its canonical-only
+migration explicitly refuses the installed operational schema. The test-only combined
+SQL candidate remains parked and is not part of an approvable migration package.
+
+Before release: select a compatible owner settings writer that preserves existing
+snapshot/resource identities and operational policy protections, establish the
+authoritative existing configuration without sample promotion, and bound the first
+real-account initialization/write. No automatic conversion, calendar-policy seeds,
+new review workflow or owner recreation checklist. Any application/migration unit
+must include write pause, exact dependencies/ACL changes, data-preserving recovery
+and explicit approval; do not reinstall Staff/Admin 008/009.
+
+ODE-18 remains In Progress. ODE-19/6 are unchanged. Both dirty worktrees preserved;
+no commit, push, merge, deployment, hosted migration/configuration change or account
+write. Read-only access is available; the remaining seam is authority/data provenance,
+not a missing fetch connector or another round of SQL rehearsal permutations.
+
+## Current continuation — compatible catalogue writer, initialization still blocked
+
+November 28, 2026 (Pacific), local only. When the owner changes catalogue choices,
+the original editor must reopen those exact values without changing calendar
+authority. Added a bounded installed-schema writer candidate in
+`supabase/migrations/202611280002_operational_workspace_settings_authority.sql`.
+This supersedes the previous blanket conclusion that no compatible writer exists;
+it does **not** complete ODE-18 or establish configuration provenance.
+
+- Owner-only level names, the existing catalogue envelope (materials/PDFs,
+  enabled levels, discounts/order), and service curriculum links can pass the
+  retained blanket setup refusal. Every service identity/value, school identity,
+  unknown field and operational section must still compare equal. This is not
+  permission to change programs, plans, timezone, staff or resource policy.
+- Staff retain the existing permission-checked operational snapshot path;
+  resource-block changes still follow the installed wrapper's policy restriction.
+  Both old direct writer grants are revoked. Membership/permission checks and
+  revision comparison happen in one transaction with the retained lock order.
+- The retained revision writer supplies update attribution and the installed
+  Admin trigger still runs. No bindings, teacher mappings, policy seeds,
+  snapshots or setup defaults are rewritten during installation.
+- Absent/null/non-live workspace initialization is explicitly refused without
+  inserting a placeholder. The original editor already refuses to open such an
+  account. Configuration provenance and the approved initialization operation
+  remain unresolved; no browser-profile investigation or sample conversion.
+
+Validation: 1,442 offline tests pass across `scripts/security/*.test.cjs` and
+`scripts/academy/*.test.cjs`; full TypeScript, changed-test ESLint and whitespace
+checks pass. Updated one stale restoration-source assertion to require the existing
+account-loading guard rather than reject its stronger account isolation. No UI
+implementation changed. Disposable PostgreSQL 17 coverage passes with the exact
+retained onboarding/provisioning/Staff/Admin function definitions: catalogue and
+curriculum save/reopen, staff denial and operational success, stale/concurrent
+revisions, revoked owner, sample rejection, unchanged resource/calendar images,
+disabled-trigger installation refusal and AFTER UPDATE veto rollback. Admin
+assignments are absent in this fixture: this is not confirmed-Admin acceptance or
+proof against every later installed migration. The old rehearsal candidate remains
+test-only. No new hosted compatibility check or optimized Next build claimed.
+
+Original-editor account browser regressions also pass at 1440/390px: actual API
+transport with synthetic identity/database replies, delayed loading/acknowledgement,
+save/reopen and retained conflict/permission drafts. This browser pass does not
+execute the new SQL or establish real-auth acceptance. No visual implementation
+changed; fresh visual parity/owner acceptance is not claimed.
+
+Evidence: `/private/tmp/pulse-owner-settings-{sql,all-tests,types,lint,browser}-20261128.log`.
+The SQL run completed successfully (exit receipt `pulse-owner-settings-sql-20261128.exit`).
+
+### Proposed installation boundary — not approved or ready to run
+
+1. Establish the actual authorized configuration source and exact existing
+   workspace/snapshot envelope. A zero-row aggregate is insufficient. Determine
+   the first-account installation payload and recovery before requesting writes;
+   no default snapshot, name-based bindings or calendar policy may be invented.
+2. Fresh enforced read-only checks must compare the actual writer bodies,
+   roles/permissions, Staff 008, Admin 009/trigger, and subsequent workspace
+   triggers/writers with this candidate. Do not reinstall 008/009. Local coverage
+   is not an installation-history receipt or full hosted-schema parity.
+3. Explicitly approve one application/database unit: current workspace API,
+   original editor/storage/catalogue/projection/writer dependencies, and **002
+   only** on the retained operational schema. Canonical-only 001 must be excluded;
+   an ordinary pending-migration sweep would hit its intentional refusal. The
+   existing test fixture is not part of that installation unit.
+4. Pause workspace/settings/Staff/Admin/calendar writes at the application entry
+   points while capturing exact function definitions, owners, ACLs and the target
+   workspace revision/state/attribution. No new product pause screen is authorized.
+   Apply the transactional SQL only after dependency verification. Revoke direct
+   execution of both retained save RPCs; grant only the authorized gate to
+   `service_role`. No table/RLS grants or feature flags change.
+5. Verify read-only load and grants first. Separately approve the bounded owner
+   edit → save → leave → reopen and permission/conflict acceptance actions on
+   named records. Signed-in acceptance and an authoritative initialization test
+   are still required; synthetic browser/API replies cannot substitute for them.
+6. On failure keep writes paused; restore the application and disable the new
+   gate's service-role grant rather than reopen weaker direct writers. Preserve
+   saved rows/revisions/attribution. Any data restoration must compare the captured
+   revision and account for later writes under separate approval, never reset an
+   entire table. Retained onboarding/Staff/Admin functions are not replaced by
+   this candidate. Restore reviewed definitions/ACLs only after a specific recovery
+   decision, then recheck before lifting the write pause.
+
+ODE-18 remains In Progress. ODE-19/6 remain queued. Both dirty worktrees preserved;
+no commit, push, merge, deployment, hosted migration/configuration change or real
+account write. This is a locally tested partial integration, not a release request.
+
+## Current direction — onboarding creates the account configuration
+
+Owner clarification, November 28, 2026 (Pacific): configuration is entered in the
+original school onboarding experience; saving it persists to the account and the
+main app consumes that same configuration. A separate source-selection/provisioning
+workflow is not the product requirement. This supersedes the preceding claim that
+an absent account inherently needs a configuration-provenance decision from the owner.
+It does not authorize overwriting an existing configuration or changing role grants.
+
+Local implementation now opens the original editor for a verified absent account
+at revision zero, using empty configuration/operational collections rather than
+sample-school fixtures. Opening is read-only. The existing Save changes action
+creates revision one; subsequent onboarding saves update the same workspace. The
+SQL candidate allows owner-authorized initial configuration only with the exact
+empty operational envelope and no invented calendarPolicy. Staff settings authority
+is unchanged; the user's role wording is not treated as permission to elevate roles.
+Existing populated accounts still load their persisted values, never a fresh draft.
+
+Checks: 1,444 offline tests, TypeScript, changed-file ESLint and whitespace pass.
+Disposable PostgreSQL integration passes actual initialization, subsequent program/
+plan configuration update, exact reopen and stale initial revision refusal alongside
+the retained policy/ACL checks. Browser coverage now includes an absent account,
+zero writes on open, first school-details save and reload, in the original editor.
+Evidence: `/private/tmp/pulse-onboarding-first-save-{all-tests,types,sql,browser}.log`.
+
+Still not complete: main-app consumer agreement across all settings and safe changes
+to scheduling-sensitive configuration once operational policy exists. The current
+candidate still preserves that wrapper restriction; do not claim every onboarding
+field is fully integrated merely because initial save works. Real-auth/hosted SQL,
+fresh hosted compatibility, release approval and bounded account acceptance remain
+outstanding. No UI redesign, production change, commit, push or merge.

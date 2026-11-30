@@ -270,7 +270,10 @@ export function validateSetup(area: SetupArea, values: Record<string, string>): 
     const rates = durationRates(values)
     if (!rates.length || new Set(rates.map(rate => rate.minutes)).size !== rates.length || rates.some(rate => rate.minutes < 5 || rate.minutes > 480 || !/^\d+(\.\d{1,2})?$/.test(rate.price))) return 'Set a valid price for each lesson duration, with no duplicate durations.'
   }
-  for (const item of (area.id === 'policies' && values.timelyAction !== undefined ? [] : visibleFields(area, values))) {
+  // TeacherEditor owns structured assignments, locations and the shared availability
+  // calendar. Its legacy summary fields are not editable inputs or required data.
+  const fields = visibleFields(area, values).filter(item => area.id !== 'teachers' || item.key === 'name' || (item.key === 'service' && values.assignments === undefined) || (item.key === 'location' && values.locationIds === undefined))
+  for (const item of (area.id === 'policies' && values.timelyAction !== undefined ? [] : fields)) {
     const value = values[item.key]?.trim() || ''
     if (!value && !item.optional) return `Enter ${item.label.toLowerCase()}.`
     if (value && item.options && !item.options.includes(value)) return `Choose ${item.label.toLowerCase()}.`
@@ -304,12 +307,14 @@ export function validateSetup(area: SetupArea, values: Record<string, string>): 
     if (values.availability) {
       try {
         const blocks = JSON.parse(values.availability)
-        if (!Array.isArray(blocks) || !blocks.length || blocks.some(item => !Number.isInteger(item.day) || item.day < 0 || item.day > 6 || !Number.isInteger(item.from) || !Number.isInteger(item.to) || item.from < 360 || item.to > 1320 || item.to <= item.from)) return 'Set availability between 6am and 10pm, with end times after start times.'
+        if (!Array.isArray(blocks) || blocks.some(item => !item || !Number.isInteger(item.day) || item.day < 0 || item.day > 6 || !Number.isInteger(item.from) || !Number.isInteger(item.to) || item.from < 360 || item.to > 1320 || item.to <= item.from)) return 'Set availability between 6am and 10pm, with end times after start times.'
         if (blocks.some((item, index) => blocks.some((other, otherIndex) => index !== otherIndex && item.day === other.day && item.from < other.to && other.from < item.to))) return 'Availability blocks on the same day cannot overlap.'
       } catch { return 'Check weekly availability.' }
     }
-    if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(values.from) || !/^([01]\d|2[0-3]):[0-5]\d$/.test(values.to) || values.to <= values.from) return 'End time must be after start time.'
-    if (!values.days.split(',').every(day => ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'].includes(day.trim()))) return 'Enter full working-day names separated by commas.'
+    if (values.availability === undefined && values.days) {
+      if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(values.from) || !/^([01]\d|2[0-3]):[0-5]\d$/.test(values.to) || values.to <= values.from) return 'End time must be after start time.'
+      if (!values.days.split(',').every(day => ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'].includes(day.trim()))) return 'Check weekly availability.'
+    }
   }
   if (area.id === 'plans' && values.kind !== 'Subscription' && (values.cadence !== 'Once' || values.basis !== 'Fixed amount')) return 'Choose Once for a single lesson, pack or prepaid term.'
   if (area.id === 'policies' && (values.closure || values.start || values.end) && (!values.closure?.trim() || !values.start || !values.end || values.end < values.start)) return 'Enter a closure name and a valid start/end date range.'

@@ -39,14 +39,18 @@ import { CalendarEnrollmentContext } from '@/beta-source/app/odeon-demo/Calendar
 import BookingFlow from './BookingFlow'
 import CalendarStatesPreview from './CalendarStatesPreview'
 import type { BookingPrefill } from './CalendarBookingModal'
+import { loadNativeSchedule, nativeScheduleSnapshot, projectNativeSchedule, saveNativeRecurringSchedule } from '@/beta-source/lib/academy-native-schedule'
 import { newWorkflowDraft } from '@/beta-source/lib/academy-workflow-drafts'
 import { saveCalendarBooking } from '@/beta-source/lib/academy-calendar-booking'
 
-import { loadLocalAcademyWorkspace, saveLocalAcademyWorkspace, validAcademyWorkspace, readAcademyWorkspaceResponse, type AcademyWorkspaceState } from '@/beta-source/lib/academy-workspace-storage'
+import { academyWorkspaceKey, AcademyWorkspaceConflict, loadLocalAcademyWorkspace, saveLocalAcademyWorkspace, validAcademyWorkspace, readAcademyWorkspaceResponse } from '@/beta-source/lib/academy-workspace-storage'
 import { Notice } from '@/components/ui/Notice'
+import { createAcademyWorkspaceWriter } from '@/beta-source/lib/academy-workspace-writer'
+import { createAcademyWorkspaceProjection } from '@/beta-source/lib/academy-workspace-projection'
+import { createSchoolOnboardingWorkspace } from '@/beta-source/lib/academy-workspace-initialization'
 import { LoadingSkeleton } from '@/components/ui/LoadingSkeleton'
 import { Button } from '@/components/ui/Button'
-export default function DemoWorkspace({ onboarding = false, bandReview }: { onboarding?: boolean; bandReview?: import('@/lib/band-review-data').BandReviewData }) {
+export default function DemoWorkspace({ onboarding = false, bandReview, account = false }: { account?: boolean; onboarding?: boolean; bandReview?: import('@/lib/band-review-data').BandReviewData }) {
   const params = useSearchParams()
   const router = useRouter()
   const [queue, updateQueue] = usePortalQueue()
@@ -57,6 +61,10 @@ export default function DemoWorkspace({ onboarding = false, bandReview }: { onbo
   const [staffId, setStaffId] = useState<string | null>(null)
   const [bookingEntry, setBookingEntry] = useState<BookingPrefill | null>(null)
   const tenant = params.get('tenant') || ''
+  // The dashboard settings page renders this editor without a tenant parameter;
+  // the API resolves the signed-in member's school in that case.
+  const accountWorkspace = Boolean(tenant) || account
+  const accountOnboarding = onboarding || params.get('screen') === 'setup'
   const liveStaff = Boolean(tenant && params.get('screen') === 'staff')
   useEffect(() => {
     if (!liveStaff) return
@@ -65,31 +73,55 @@ export default function DemoWorkspace({ onboarding = false, bandReview }: { onbo
   }, [liveStaff, params, router])
   const [storageError, setStorageError] = useState('')
   const blockedSave = useRef(false)
-  const revision = useRef(0)
-  const savedState = useRef('')
-  const pendingState = useRef<AcademyWorkspaceState | null>(null)
-  const saving = useRef(false)
+  const localSavedState = useRef<string | null>(null)
+  const loadedAccount = useRef<string | null | undefined>(undefined)
+  const accountWriter = useRef<ReturnType<typeof createAcademyWorkspaceWriter> | null>(null)
   const [saveStatus, setSaveStatus] = useState('')
   useEffect(() => {
     let cancelled = false
+    loadedAccount.current = undefined
+    accountWriter.current?.dispose()
+    accountWriter.current = null
     if (liveStaff) return
     blockedSave.current = false
     setReady(false)
     setStorageError('')
+    setSaveStatus('')
     const load = async () => {
       try {
-        if (tenant) {
-          const response = await fetch(`/api/academy/workspace?tenant=${encodeURIComponent(tenant)}`, { cache: 'no-store' })
+        if (accountWorkspace) {
+          const response = await fetch(`/api/academy/workspace${tenant ? `?tenant=${encodeURIComponent(tenant)}` : ''}`, { cache: 'no-store' })
           const result = await readAcademyWorkspaceResponse(response)
           if (!response.ok) throw new Error(result.error || 'School workspace could not be loaded.')
-          if (!validAcademyWorkspace(result.state) || result.state.snapshot.data.demoSchool) throw new Error('No live school workspace has been provisioned. Sample records will not be imported.')
+          // An absent account starts in the actual onboarding editor. Only its
+          // existing save actions create configuration; opening performs no write.
+          const initial = result.state === null && result.revision === 0 && accountOnboarding
+            ? createSchoolOnboardingWorkspace() : result.state
+          if (!validAcademyWorkspace(initial) || initial.snapshot.data.demoSchool) throw new Error('No live school workspace has been provisioned. Sample records will not be imported.')
           if (cancelled) return
-          revision.current = result.revision
-          savedState.current = JSON.stringify(result.state)
-          setSnapshot(result.state.snapshot)
-          setSetup(withPackagedOfferings(result.state.setup))
+          const projection = createAcademyWorkspaceProjection(initial)
+          // Account snapshots carry presentation/billing context, not authority to
+          // replace native occurrences. Refresh before exposing any editor.
+          let nativeData = projection.state.snapshot.data
+          for (const student of accountOnboarding || process.env.NEXT_PUBLIC_ENABLE_OPERATIONAL_CALENDAR !== 'true' ? [] : nativeData.students) for (const enrollment of student.enrollments) {
+            nativeData = projectNativeSchedule(nativeData, await loadNativeSchedule(tenant, enrollment.id))
+          }
+          if (cancelled) return
+          accountWriter.current = createAcademyWorkspaceWriter({
+            tenant, revision: result.revision, state: initial, request: fetch,
+            prepareState: current => projection.persist({ ...current, snapshot: {
+              ...current.snapshot,
+              data: nativeScheduleSnapshot(initial.snapshot.data, current.snapshot.data),
+            } }),
+            onSaved: state => { projection.acknowledge(state); setStorageError('') },
+            onStatus: setSaveStatus,
+            onError: (error, retryable) => { blockedSave.current = !retryable; setStorageError(error.message) },
+          })
+          setSnapshot({ ...projection.state.snapshot, data: nativeData })
+          setSetup(projection.state.setup)
         } else {
           const parsed = loadLocalAcademyWorkspace(localStorage, sessionStorage)
+          localSavedState.current = localStorage.getItem(academyWorkspaceKey)
           if (parsed) {
             if (!parsed.snapshot.data.demoSchool) throw new Error('Live records cannot be loaded into the sample school.')
             const upgraded = upgradeDemoDensity({ ...parsed.snapshot, data: upgradeAcademyModel(parsed.snapshot.data) }, parsed.setup, createDemoWorkspace(), createDemoSetup())
@@ -104,44 +136,47 @@ export default function DemoWorkspace({ onboarding = false, bandReview }: { onbo
         blockedSave.current = true
         setStorageError((error as Error).message)
       }
-      if (!cancelled) setReady(true)
+      if (!cancelled) { loadedAccount.current = tenant; setReady(true) }
     }
     void load()
-    return () => { cancelled = true }
-  }, [tenant, liveStaff])
+    return () => { cancelled = true; accountWriter.current?.dispose(); accountWriter.current = null; loadedAccount.current = undefined }
+  }, [tenant, liveStaff, accountOnboarding, account])
   useEffect(() => {
-    if (!ready || liveStaff || blockedSave.current) return
+    if (!ready || liveStaff || blockedSave.current || loadedAccount.current !== tenant) return
     const state = { snapshot, setup }
-    if (!tenant) {
-      try { saveLocalAcademyWorkspace(localStorage, state); setSaveStatus('') }
-      catch { blockedSave.current = true; setStorageError('Browser storage is unavailable or full. Changes are not saved. Keep this page open and free browser storage before reloading.') }
+    if (!accountWorkspace) {
+      try {
+        localSavedState.current = saveLocalAcademyWorkspace(localStorage, state, localSavedState.current)
+        setStorageError(''); setSaveStatus('')
+      } catch (error) {
+        if (error instanceof AcademyWorkspaceConflict) {
+          blockedSave.current = true
+          setStorageError(error.message)
+        } else {
+          // Keep the editor mounted and retry on its next existing save action.
+          setStorageError('Browser storage is unavailable or full. Changes are not saved. Keep this page open and free browser storage before reloading.')
+        }
+      }
       return
     }
-    pendingState.current = state
-    const flush = async () => {
-      if (saving.current || blockedSave.current) return
-      saving.current = true
-      try {
-        while (pendingState.current && !blockedSave.current) {
-          const next = pendingState.current
-          pendingState.current = null
-          const serialized = JSON.stringify(next)
-          if (serialized === savedState.current) continue
-          setSaveStatus('Saving school changes…')
-          const response = await fetch(`/api/academy/workspace?tenant=${encodeURIComponent(tenant)}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ revision: revision.current, state: next }) })
-          const result = await readAcademyWorkspaceResponse(response)
-          if (!response.ok) throw new Error(result.error || 'School changes could not be saved.')
-          revision.current = result.revision
-          savedState.current = serialized
-          setSaveStatus('Saved to school account')
-        }
-      } catch (error) { blockedSave.current = true; setStorageError((error as Error).message); setSaveStatus('Not saved') }
-      finally { saving.current = false }
-    }
-    void flush()
-  }, [snapshot, setup, ready, tenant, liveStaff])
+    void accountWriter.current?.enqueue(state)
+  }, [snapshot, setup, ready, tenant, liveStaff, accountWorkspace])
   const onChange = useCallback((data: FamilyPreviewData, makeups: MakeupPreviewState) => setSnapshot({ data, makeups }), [])
   const onSetup = useCallback((data: Record<string, SetupRecord[]>) => setSetup(data), [])
+  const saveSetup = useCallback(async (data: Record<string, SetupRecord[]>) => {
+    if (!ready || blockedSave.current || loadedAccount.current !== tenant) return false
+    const state = { snapshot, setup: data }
+    if (accountWorkspace) return accountWriter.current ? accountWriter.current.save(state) : false
+    try {
+      localSavedState.current = saveLocalAcademyWorkspace(localStorage, state, localSavedState.current)
+      setStorageError(''); setSaveStatus('')
+      return true
+    } catch (error) {
+      if (error instanceof AcademyWorkspaceConflict) blockedSave.current = true
+      setStorageError(error instanceof AcademyWorkspaceConflict ? error.message : 'Browser storage is unavailable or full. Changes are not saved. Keep this page open and free browser storage before reloading.')
+      return false
+    }
+  }, [ready, snapshot, tenant, accountWorkspace])
   const parent = params.get('view') === 'parent', staff = params.get('screen') === 'staff'
   const screen = betaScreen(params.get('screen'), params.get('view'))
   // Prototype comparison of calendar cell states; not part of the calendar itself.
@@ -213,7 +248,7 @@ export default function DemoWorkspace({ onboarding = false, bandReview }: { onbo
   }, [teacherIdForName, queue.academy.groups, queue.state.events, snapshot.data, setup])
   const [enrollmentFocused, setEnrollmentFocused] = useState(false)
   const enrollmentAvailability = useMemo(() => calendarEnrollmentAvailability({ data: snapshot.data, setup, groups: queue.academy.groups, occurrences: [] }, queue.state.events), [snapshot.data, setup, queue.academy.groups, queue.state.events])
-  if (!ready || liveStaff) return <LoadingSkeleton label="Loading school workspace" />
+  if (!ready || liveStaff || loadedAccount.current !== tenant) return <LoadingSkeleton label="Loading school workspace" />
   const bookingContext = { data: snapshot.data, setup, groups: queue.academy.groups, occurrences: [] }
   const startCalendarEnrollment = (proposal: CalendarBooking, action: 'staff' | 'send') => {
     const expanded = expandPreviewCalendar(snapshot.data, proposal.date)
@@ -237,8 +272,10 @@ export default function DemoWorkspace({ onboarding = false, bandReview }: { onbo
       if (complete) setSnapshot(current => ({ ...current, data: result.data }))
     },
   }
-  if (tenant && storageError) return <Notice variant="error"><p>{storageError}</p><p>No changes have been written to the school account. Your saved browser workspace has not been cleared.</p><a href="/dashboard/staff">Return to school staff</a></Notice>
-  if (onboarding || screen === 'setup') return <>{storageError && <Notice variant="error">{storageError}</Notice>}<SchoolSetup emailTemplates={onboarding ? <EmailTemplateSettings tenantId={tenant || getActiveTenantId()} /> : undefined} bookingContext={bookingContext} demo configuredData={setup} onConfiguredChange={onSetup} /></>
+  // Failed initial loads must not mount a sample school. Once loaded, a failed
+  // account save must not unmount the editor and destroy its unsaved draft.
+  if (accountWorkspace && storageError && !accountWriter.current) return <Notice variant="error"><p>{storageError}</p><p>No changes have been written to the school account. Your saved browser workspace has not been cleared.</p><a href="/dashboard/staff">Return to school staff</a></Notice>
+  if (onboarding || screen === 'setup') return <>{storageError && <Notice variant="error">{storageError}</Notice>}<SchoolSetup key={tenant || 'sample'} persistenceStatus={accountWorkspace ? saveStatus : undefined} emailTemplates={onboarding ? <EmailTemplateSettings tenantId={tenant || getActiveTenantId()} /> : undefined} bookingContext={bookingContext} demo configuredData={setup} onConfiguredChange={onSetup} onSaveConfigured={saveSetup} /></>
   return <CalendarEnrollmentContext.Provider value={enrollmentAdapter}><DashboardShell sample sampleScreen={screen} hideNavigation={parent || (workflow && enrollmentFocused)}>
     {!parent && screen !== 'teacher' && <div style={{ padding: '6px 24px', background: colors.surfaceMuted, color: colors.textSecondary, fontSize: 12 }}>{bandReview
       ? 'Private local band review · Read only · No bookings or imports'
@@ -271,7 +308,7 @@ export default function DemoWorkspace({ onboarding = false, bandReview }: { onbo
   /> : workflow ? <EventExplorer key={`book:${params.get('draft') || ''}`} bookingContext={bookingContext} embedded bandReview={bandReview} samplePerformance={!tenant && snapshot.data.demoSchool === true} initialScreen={screen as BetaWorkflowScreen} configuredData={setup} onConfiguredChange={onSetup} intent={workflowIntent} onIntentHandled={clearIntent} onWorkflowCompleted={onWorkflowCompleted} onEnrollmentFocus={setEnrollmentFocused} teachingLoad={teachingLoad} /> : staff ? <>
       <StaffView sampleStaff={sampleStaff} onOpenSample={setStaffId} />
       {staffDetail && <StaffSlidePanel staffId={staffDetail.id} sampleStaff={staffDetail} onClose={() => setStaffId(null)} onViewStudent={id => { const account = snapshot.data.accounts.find(item => item.studentIds.includes(id)); if (account) window.location.href = `/odeon-demo?view=quick&account=${encodeURIComponent(account.id)}&student=${encodeURIComponent(id)}` }} />}
-    </> : <StudentWorkspaceV3 key={parent ? params.get('account') || 'parent' : 'staff'} initialData={snapshot.data} initialMakeups={snapshot.makeups} onDemoChange={onChange} renderContacts={({ data, onOpen }) => <SampleContacts data={data} onOpen={onOpen} onWorkflow={beginWorkflow} />} />}
+    </> : <StudentWorkspaceV3 key={parent ? params.get('account') || 'parent' : 'staff'} initialData={snapshot.data} initialMakeups={snapshot.makeups} onDemoChange={onChange} onSaveRecurringSchedule={tenant ? change => saveNativeRecurringSchedule(tenant, snapshot.data, change) : undefined} renderContacts={({ data, onOpen }) => <SampleContacts data={data} onOpen={onOpen} onWorkflow={beginWorkflow} />} />}
     {bookingEntry && <BookingFlow initial={bookingEntry} context={bookingContext}
       onClose={() => setBookingEntry(null)}
       onSaveBooking={draft => {

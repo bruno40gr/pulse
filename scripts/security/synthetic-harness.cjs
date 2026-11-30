@@ -28,6 +28,8 @@ function createHarness() {
     return {
       async rpc(name, payload) {
         queries.push({ database, table: name, operation: 'rpc', filters: [], payload })
+        const override = scenario.rpcResult?.({ database, name, payload })
+        if (override) return override
         return { data: scenario.rpcResults?.[name] ?? null, error: scenario.rpcErrors?.[name] || null }
       },
       from(table) {
@@ -159,7 +161,7 @@ function createHarness() {
       require: localRequire, module: loadedModule, exports: loadedModule.exports,
       process: { env: { PULSE_SESSION_SECRET: 'synthetic-only-key', NEXT_PUBLIC_SUPABASE_URL: 'http://127.0.0.1:9', NEXT_PUBLIC_SUPABASE_ANON_KEY: 'synthetic-only', ANTHROPIC_API_KEY: 'synthetic-only', ...scenario.env } },
       console: { log() {}, info() {}, warn() {}, error() {} }, fetch: blockedFetch,
-      Request, Response, URL, TextEncoder, TextDecoder, Buffer, FormData, Blob, AbortSignal, crypto: webcrypto,
+      Request, Response, URL, URLSearchParams, TextEncoder, TextDecoder, Buffer, FormData, Blob, AbortSignal, crypto: webcrypto,
       btoa, atob, setTimeout, clearTimeout,
     })
     new vm.Script(code, { filename: file }).runInContext(context)

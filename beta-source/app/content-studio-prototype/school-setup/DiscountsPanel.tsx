@@ -13,7 +13,7 @@ import { conditionComparisons, discountValueLabels, discountFields, evaluateDisc
 import DiscountPolicyPanel from './DiscountPolicyPanel'
 import styles from './school-setup.module.css'
 
-export default function DiscountsPanel({ value, policy, onPolicySave, onSave, onDirty }: { policy: DiscountPolicy; onPolicySave: (policy: DiscountPolicy) => void; value: SetupDiscount[]; onSave: (value: SetupDiscount[]) => void; onDirty: (dirty: boolean) => void }) {
+export default function DiscountsPanel({ value, policy, onPolicySave, onSave, onDirty }: { policy: DiscountPolicy; onPolicySave: (policy: DiscountPolicy) => boolean | void | Promise<boolean | void>; value: SetupDiscount[]; onSave: (value: SetupDiscount[]) => boolean | void | Promise<boolean | void>; onDirty: (dirty: boolean) => void }) {
   const [policyEditing, setPolicyEditing] = useState(false)
   const [draft, setDraft] = useState<SetupDiscount | null>(null)
   const [initial, setInitial] = useState('')
@@ -32,12 +32,13 @@ export default function DiscountsPanel({ value, policy, onPolicySave, onSave, on
     ? <Button type="button" size="sm" variant="secondary" disabled={policyEditing} onClick={() => edit()}><Plus size={14} aria-hidden="true" />Add discount</Button>
     : <div className={styles.headerActions}><Button type="button" size="sm" variant="secondary" onClick={cancel}>Cancel discount</Button><Button type="submit" form="school-discounts" size="sm">Save discount</Button></div>}>
     <p className={styles.sectionDescription}>Create percentage or fixed-amount discounts with your own names and eligibility conditions, separately from pricing models.</p>
-    {draft ? <form id="school-discounts" noValidate onSubmit={event => {
+    {draft ? <form id="school-discounts" noValidate onSubmit={async event => {
       event.preventDefault()
       const message = validateDiscount(draft)
       if (message) { setError(message); return }
-      const saved = { ...draft, id: draft.id || crypto.randomUUID(), name: draft.name.trim(), amount: String(Number(draft.amount)), conditions: draft.conditions.map(condition => ({ ...condition, value: condition.value.trim() })) }
-      onSave(draft.id ? value.map(item => item.id === draft.id ? saved : item) : [...value, saved]); cancel()
+      const previous = value.find(item => item.id === draft.id)
+      const saved = { ...draft, id: draft.id || crypto.randomUUID(), name: draft.name === previous?.name ? draft.name : draft.name.trim(), amount: draft.amount === previous?.amount ? draft.amount : String(Number(draft.amount)), conditions: draft.conditions.map(condition => ({ ...condition, value: condition.value === previous?.conditions.find(item => item.id === condition.id)?.value ? condition.value : condition.value.trim() })) }
+      if (await onSave(draft.id ? value.map(item => item.id === draft.id ? saved : item) : [...value, saved]) === false) return; cancel()
     }}>
       {error && <p role="alert" className={styles.error}>{error}</p>}
       <FieldGrid columns={1}><Input label="Discount name" required value={draft.name} onChange={event => update({ ...draft, name: event.target.value })} /></FieldGrid>

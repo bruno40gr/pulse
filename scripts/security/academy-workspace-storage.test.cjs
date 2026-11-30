@@ -5,7 +5,7 @@ const { createHarness, HEAD, DEMO } = require('./synthetic-harness.cjs')
 const h = createHarness()
 const { academyWorkspaceKey: key, loadLocalAcademyWorkspace, saveLocalAcademyWorkspace } = h.load('beta-source/lib/academy-workspace-storage.ts')
 const state = () => ({ snapshot: { data: {students: [], accounts: [], lessons: []}, makeups: {} }, setup: {teachers: [], locations: [], services: [], policies: []} })
-const storage = () => { const map = new Map(); return { getItem: key => map.get(key) || null, setItem: (key,value) => map.set(key,value), removeItem: key => map.delete(key) } }
+const storage = () => { const map = new Map(); return { getItem: key => map.get(key) ?? null, setItem: (key,value) => map.set(key,value), removeItem: key => map.delete(key) } }
 test('session workspace migrates once; durable data survives fresh sessions without stale overwrite', () => {
  const local=storage(), session=storage(); session.setItem(key,JSON.stringify(state()))
  assert.ok(loadLocalAcademyWorkspace(local,session)); assert.equal(session.getItem(key),null)
@@ -19,6 +19,60 @@ test('corrupt and unavailable storage is explicit and not overwritten', () => {
  assert.throws(()=>loadLocalAcademyWorkspace(local,storage())); assert.equal(local.getItem(key),'invalid')
  assert.throws(()=>saveLocalAcademyWorkspace({setItem(){throw new Error('quota')}},state()),/quota/)
 })
+test('empty durable or session entries are corrupt, not permission to restore or initialize', () => {
+ for (const durable of [true,false]) {
+  const local=storage(),session=storage()
+  if(durable) {local.setItem(key,'');session.setItem(key,JSON.stringify(state()))}
+  else session.setItem(key,'')
+  const beforeLocal=local.getItem(key),beforeSession=session.getItem(key)
+  const readLocal={getItem:name=>name===key?beforeLocal:null,setItem(){throw Error('Must not overwrite corrupt storage')}}
+  const readSession={getItem:name=>name===key?beforeSession:null,removeItem(){throw Error('Must not clear corrupt storage')}}
+  assert.throws(()=>loadLocalAcademyWorkspace(readLocal,readSession))
+  assert.equal(local.getItem(key),beforeLocal)
+  assert.equal(session.getItem(key),beforeSession)
+ }
+})
+test('durable copy loads without accessing denied session storage', () => {
+ const local=storage();local.setItem(key,JSON.stringify(state()))
+ assert.ok(loadLocalAcademyWorkspace(local,{getItem(){throw Error('Session storage denied')}}))
+})
+test('successful durable migration survives session cleanup denial; failed write retains recovery source', () => {
+ const local=storage(),session=storage(),serialized=JSON.stringify(state())
+ session.setItem(key,serialized)
+ const deniedCleanup={getItem:session.getItem,removeItem(){throw Error('Session cleanup denied')}}
+ assert.ok(loadLocalAcademyWorkspace(local,deniedCleanup))
+ assert.equal(local.getItem(key),serialized)
+ assert.equal(session.getItem(key),serialized)
+ const newer=state();newer.setup.teachers=[{id:'new',values:{name:'New durable choice'}}]
+ saveLocalAcademyWorkspace(local,newer)
+ assert.equal(loadLocalAcademyWorkspace(local,deniedCleanup).setup.teachers[0].id,'new')
+ const unavailable={getItem:()=>null,setItem(){throw Error('Quota')}}
+ assert.throws(()=>loadLocalAcademyWorkspace(unavailable,session),/Quota/)
+ assert.equal(session.getItem(key),serialized)
+})
+test('stale local copies cannot replace a newer save or restore an externally deleted copy', () => {
+ const local=storage(), first=state()
+ const baseline=saveLocalAcademyWorkspace(local,first,null)
+ const newer=state(); newer.setup.teachers=[{id:'newer',values:{name:'Newer save'}}]
+ const latest=saveLocalAcademyWorkspace(local,newer,baseline)
+ const stale=state(); stale.setup.teachers=[{id:'stale',values:{name:'Stale tab'}}]
+ assert.throws(()=>saveLocalAcademyWorkspace(local,stale,baseline),/Another staff member/)
+ assert.equal(local.getItem(key),latest)
+ local.removeItem(key)
+ assert.throws(()=>saveLocalAcademyWorkspace(local,stale,latest),/Another staff member/)
+ assert.equal(local.getItem(key),null)
+})
+test('matching copy, identical concurrent state and recovered quota permit a safe retry', () => {
+ const local=storage(), draft=state()
+ const baseline=saveLocalAcademyWorkspace(local,draft,null)
+ assert.equal(saveLocalAcademyWorkspace(local,draft,null),baseline)
+ draft.setup.teachers=[{id:'draft',values:{name:'Kept draft'}}]
+ const failed={getItem:local.getItem,setItem(){throw Error('quota')}}
+ assert.throws(()=>saveLocalAcademyWorkspace(failed,draft,baseline),/quota/)
+ assert.equal(local.getItem(key),baseline)
+ const saved=saveLocalAcademyWorkspace(local,draft,baseline)
+ assert.equal(JSON.parse(saved).setup.teachers[0].values.name,'Kept draft')
+})
 function scenario(permissions=['staff.read','staff.manage']) { return { authUser:{id:'auth'}, fixtures: { tenant_memberships:[{id:'member',tenant_id:HEAD,person_id:'person',auth_user_id:'auth',role_id:'role',status:'active'}],roles:[{id:'role',tenant_id:HEAD,key:'admin'}],role_permissions:permissions.map((_,i)=>({role_id:'role',permission_id:String(i)})), permissions:permissions.map((key,i)=>({id:String(i),key})),tenants:[{id:HEAD}] } } }
 const request=(body,tenant=HEAD)=>new Request(`http://synthetic.invalid/api/academy/workspace?tenant=${tenant}`,body===undefined?undefined:{method:'PUT',headers:{'content-type':'application/json'},body:JSON.stringify(body)})
 test('workspace denies anonymous and demo writes without database mutations',async()=>{
@@ -31,13 +85,47 @@ test('workspace uses tenant-scoped load and revision-checked RPC; rejects sample
  const base=scenario(); harness.setScenario({...base,fixtures:{...base.fixtures,academy_workspaces:[{tenant_id:HEAD,revision:4,state:state()}]}})
  assert.equal((await (await route.GET(request())).json()).revision,4)
  assert.ok(harness.getQueries().find(q=>q.table==='academy_workspaces').filters.some(f=>f[0]==='eq'&&f[1]==='tenant_id'&&f[2]===HEAD))
- harness.setScenario({...base,rpcResults:{save_academy_workspace:{revision:5}}})
+  harness.setScenario({...base,rpcResults:{save_authorized_academy_workspace:{revision:5}}})
  assert.equal((await route.PUT(request({revision:4,state:state()}))).status,200)
- const rpc=harness.getQueries().find(q=>q.table==='save_academy_workspace'); assert.equal(rpc.payload.p_tenant,HEAD); assert.equal(rpc.payload.p_revision,4)
- harness.setScenario({...base,rpcResults:{save_academy_workspace:{conflict:true,revision:5}}}); assert.equal((await route.PUT(request({revision:4,state:state()}))).status,409)
+  const rpc=harness.getQueries().find(q=>q.table==='save_authorized_academy_workspace'); assert.equal(rpc.payload.p_tenant,HEAD); assert.equal(rpc.payload.p_revision,4)
+  assert.equal(rpc.payload.p_actor,'member'); assert.equal(rpc.payload.p_auth_source,'supabase')
+  harness.setScenario({...base,rpcResults:{save_authorized_academy_workspace:{conflict:true,revision:5}}}); assert.equal((await route.PUT(request({revision:4,state:state()}))).status,409)
  const sample=state(); sample.snapshot.data.demoSchool=true; harness.setScenario(base)
  assert.equal((await route.PUT(request({revision:0,state:sample}))).status,400); assert.equal(harness.getWrites().length,0)
  harness.setScenario(scenario(['staff.read'])); assert.equal((await route.PUT(request({revision:0,state:state()}))).status,403)
+})
+test('workspace refuses cross-account selection and failed authority checks before domain reads or writes',async()=>{
+ const harness=createHarness(), route=harness.load('app/api/academy/workspace/route.ts')
+ for (const operation of ['GET','PUT']) {
+  harness.setScenario(scenario())
+  const response=await route[operation](request(operation==='PUT'?{revision:0,state:state()}:undefined,DEMO))
+  assert.equal(response.status,403)
+  assert.ok(!harness.getQueries().some(q=>['academy_workspaces','save_academy_workspace','save_authorized_academy_workspace'].includes(q.table)))
+  const base=scenario()
+  harness.setScenario({...base,errors:{tenant_memberships:{message:'Synthetic membership unavailable'}}})
+  assert.notEqual((await route[operation](request(operation==='PUT'?{revision:0,state:state()}:undefined))).status,200)
+  assert.equal(harness.getWrites().length,0)
+ }
+})
+
+test('workspace authorization gate fails closed without falling back to the old writer',async()=>{
+ const harness=createHarness(),route=harness.load('app/api/academy/workspace/route.ts'),base=scenario()
+ for(const [error,status] of [[{code:'42501',message:'private DB detail'},403],[{code:'PGRST202',message:'routine absent'},503]]) {
+  harness.setScenario({...base,rpcErrors:{save_authorized_academy_workspace:error}})
+  const response=await route.PUT(request({revision:4,state:state()}))
+  assert.equal(response.status,status)
+  assert.ok(!(await response.text()).includes(error.message))
+  assert.ok(!harness.getQueries().some(q=>q.table==='save_academy_workspace'))
+ }
+ for(const data of [null,{}, {revision:4},{revision:6},{revision:'5'}]) {
+  harness.setScenario({...base,rpcResults:{save_authorized_academy_workspace:data}})
+  assert.equal((await route.PUT(request({revision:4,state:state()}))).status,503)
+ }
+ for(const revision of [-1,1.5,Number.MAX_SAFE_INTEGER]) {
+  harness.setScenario(base)
+  assert.equal((await route.PUT(request({revision,state:state()}))).status,400)
+  assert.ok(!harness.getQueries().some(q=>q.table==='save_authorized_academy_workspace'))
+ }
 })
 
 test('migration restricts direct access and locks revisions before updating', () => {
@@ -48,6 +136,22 @@ test('migration restricts direct access and locks revisions before updating', ()
  assert.match(sql,/FOR UPDATE/)
  assert.match(sql,/current_revision <> p_revision/)
  assert.match(sql,/REVOKE ALL ON FUNCTION.*FROM PUBLIC, anon, authenticated/)
+})
+test('canonical authority migration refuses known operational dependencies before altering its gate or ACLs', () => {
+ const fs=require('node:fs'),path=require('node:path')
+ const sql=fs.readFileSync(path.join(__dirname,'../../supabase/migrations/202611280001_academy_workspace_settings_authority.sql'),'utf8')
+ for(const marker of ['save_academy_workspace_before_operational_policy','operational_onboarding_gateway','operational_resource_bindings','operational_calendar_series']) assert.ok(sql.includes(marker))
+ assert.match(sql,/ERRCODE='55000'/)
+ assert.ok(sql.indexOf('DO $preflight$')<sql.indexOf('CREATE FUNCTION public.save_authorized_academy_workspace'))
+ assert.ok(sql.indexOf('$preflight$;')<sql.indexOf('REVOKE ALL ON FUNCTION'))
+})
+test('authorized writer rechecks operational compatibility and rejects missing membership status', () => {
+ const fs=require('node:fs'),path=require('node:path')
+ const sql=fs.readFileSync(path.join(__dirname,'../../supabase/migrations/202611280001_academy_workspace_settings_authority.sql'),'utf8')
+ const gate=sql.slice(sql.indexOf('CREATE FUNCTION public.save_authorized_academy_workspace'))
+ for(const marker of ['save_academy_workspace_before_operational_policy','operational_onboarding_gateway','operational_resource_bindings','operational_calendar_series']) assert.ok(gate.includes(marker))
+ assert.ok(gate.indexOf('lock-order reconciliation')<gate.indexOf('FOR SHARE OF m,r'))
+ assert.match(gate,/NOT FOUND OR member_status IS NULL/)
 })
 test('family makeup slots exclude persisted duties and release cancelled coverage', () => {
  const harness=createHarness()

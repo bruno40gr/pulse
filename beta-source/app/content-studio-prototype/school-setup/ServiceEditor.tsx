@@ -43,6 +43,9 @@ export default function ServiceEditor({ values, levelNames, enabledLevels = leve
     const selected = selection(values[key])
     onValue(key, JSON.stringify(checked ? [...selected, id] : selected.filter(value => value !== id)))
   }
+  const selectedPlans = selection(values.planIds)
+  const visiblePlans = [...plans, ...selectedPlans.filter(id => !plans.some(plan => plan.id === id)).map(id => ({ id, values: { name: `Unavailable pricing model: ${id}` } }))]
+  const visibleLevels = [...new Set([...enabledLevels, ...selection(values.levelIds), ...Object.keys(curriculum)])]
   const attach = (id: string) => {
     if (!picker) return
     onCurriculum({ ...curriculum, [picker]: [...new Set([...(curriculum[picker] || []), id])] })
@@ -76,21 +79,21 @@ export default function ServiceEditor({ values, levelNames, enabledLevels = leve
     <section aria-label="Pricing models">
       <SectionTitle>Pricing models</SectionTitle>
       <p className={styles.sectionDescription}>Choose the pricing models available for this service. Manage their prices and billing rules in Plans &amp; prices. The same model can be offered across multiple services.</p>
-      {plans.length ? <div className={styles.stackedChoices}>{plans.map(plan => <Checkbox key={plan.id} label={plan.values.name} aria-label={plan.values.name} description={pricingSummary(plan.values)} checked={selection(values.planIds).includes(plan.id)} onChange={event => toggle('planIds', plan.id, event.target.checked)} />)}</div> : <EmptyState variant="embedded" density="compact" title="No pricing models yet" description="Create a model in Plans & prices, then select it here." />}
+      {visiblePlans.length ? <div className={styles.stackedChoices}>{visiblePlans.map(plan => <Checkbox key={plan.id} label={plan.values.name} aria-label={plan.values.name} description={plans.some(item => item.id === plan.id) ? pricingSummary(plan.values) : undefined} checked={selection(values.planIds).includes(plan.id)} onChange={event => toggle('planIds', plan.id, event.target.checked)} />)}</div> : <EmptyState variant="embedded" density="compact" title="No pricing models yet" description="Create a model in Plans & prices, then select it here." />}
     </section>
     <section aria-label="Levels">
       <SectionTitle>Levels</SectionTitle>
-      <div className={styles.records}>{enabledLevels.map(id => {
+      <div className={styles.records}>{visibleLevels.map(id => {
         const index = levelIds.indexOf(id)
-        const name = levelNames[id] || defaultLevelNames[id]
+        const name = levelNames[id] || defaultLevelNames[id] || `Unavailable level: ${id}`
         const offered = selection(values.levelIds).includes(id)
-        const assigned = (curriculum[id] || []).flatMap(materialId => materials.find(item => item.id === materialId) || [])
+        const assigned = (curriculum[id] || []).map(materialId => materials.find(item => item.id === materialId) || { id: materialId, name: `Unavailable material: ${materialId}`, cost: '' })
         return <DenseSectionPanel key={id}
           title={<Checkbox label={<SectionTitle as="h3" style={{ marginBottom: 0 }}>{name}</SectionTitle>} checked={offered} onChange={event => toggle('levelIds', id, event.target.checked)} />}
           actions={offered ? <Button type="button" variant="secondary" size="sm" aria-label={`Add material to Level ${index + 1}`} aria-expanded={picker === id} onClick={() => setPicker(picker === id ? null : id)}><Plus size={16} aria-hidden="true" />Add material</Button> : undefined}>
-          {offered && <div className={styles.levelMaterials}><FieldLabel>Books &amp; materials</FieldLabel>
+          {(offered || assigned.length > 0) && <div className={styles.levelMaterials}><FieldLabel>Books &amp; materials</FieldLabel>
           {assigned.length ? <ul className={styles.materialList} aria-label={`${name} materials`}>{assigned.map(item => <li className={styles.materialLine} key={item.id}>
-            <MaterialLabel material={item} />
+            {materials.some(material => material.id === item.id) ? <MaterialLabel material={item} /> : <span className={styles.materialLabel}>{item.name}</span>}
             <ControlButton type="button" kind="icon" aria-label={`Remove ${item.name} from ${name}`} onClick={() => onCurriculum({ ...curriculum, [id]: (curriculum[id] || []).filter(value => value !== item.id) })}><Trash2 size={16} aria-hidden="true" /></ControlButton>
           </li>)}</ul> : <EmptyState variant="embedded" density="compact" icon={<BookOpen size={28} aria-hidden="true" />} title="No materials selected" description="Add a book or PDF from the library for this level." />}
           {picker === id && offered && <section aria-label={`Level ${index + 1} material library`} className={styles.materialSearch}>
