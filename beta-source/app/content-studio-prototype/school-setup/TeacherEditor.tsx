@@ -19,10 +19,12 @@ import { staffDutyOptions } from '@/beta-source/lib/administrative-time-duties'
 type Assignment = { serviceId: string; maxLevel: number }
 function parse<T>(value: string, fallback: T): T { try { return JSON.parse(value) as T } catch { return fallback } }
 
-export default function TeacherEditor({ values, services, locations, levels, onChange, bookingDefaults, workOnly = false, showAvailability = true, showAdminDuties = true, administrativeDuties }: {
+export default function TeacherEditor({ values, services, locations, levels, onChange, bookingDefaults, workOnly = false, showAvailability = true, showAdminDuties = true, showBookingRules = true, administrativeDuties }: {
   administrativeDuties?: SetupRecord[]
   showAdminDuties?: boolean
   showAvailability?: boolean
+  /** Booking rules belong to the main app, not school configuration. */
+  showBookingRules?: boolean
   workOnly?: boolean
   values: Record<string, string>; services: SetupRecord[]; locations: SetupRecord[]; levels: Record<string, string>
   onChange: (values: Record<string, string>) => void
@@ -66,6 +68,6 @@ export default function TeacherEditor({ values, services, locations, levels, onC
       {!workOnly && <Select label="Studio engineering" hint="Level 1 or above can be assigned to studio recordings." value={values.engineeringLevel || '0'} onChange={event => onChange({ ...values, engineeringLevel: event.target.value })}><option value="0">Not an engineer</option><option value="1">Level 1 · Assistant engineer</option><option value="2">Level 2 · Engineer</option><option value="3">Level 3 · Senior engineer</option></Select>}
     </DenseSectionPanel>}
     {showAvailability && <TeacherSchedule values={values} onChange={onChange} />}
-    {!workOnly && <SchedulingRules teacher values={values} defaults={bookingDefaults} onChange={onChange} />}
+    {!workOnly && showBookingRules && <SchedulingRules teacher values={values} defaults={bookingDefaults} onChange={onChange} />}
   </div>
 }
