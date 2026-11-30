@@ -237,7 +237,6 @@ export default function DemoWorkspace({ onboarding = false, bandReview, account 
   }, [teacherIdForName, queue.academy.groups, queue.state.events, snapshot.data, setup])
   const [enrollmentFocused, setEnrollmentFocused] = useState(false)
   const enrollmentAvailability = useMemo(() => calendarEnrollmentAvailability({ data: snapshot.data, setup, groups: queue.academy.groups, occurrences: [] }, queue.state.events), [snapshot.data, setup, queue.academy.groups, queue.state.events])
-  if (!ready || liveStaff || loadedAccount.current !== tenant) return <LoadingSkeleton label="Loading school workspace" />
   // The picker and the calendar must answer from the same commitments: the
   // calendar draws bookings, blocks and enrollments, so the picker receives the
   // same occurrences for the reviewed eight-week window instead of an empty list.
@@ -248,6 +247,7 @@ export default function DemoWorkspace({ onboarding = false, bandReview, account 
       calendarBookings: [...(snapshot.data.calendarBookings || []), ...configuredBlocks(setup)],
     }, queue.academy.groups, queue.state.events, dates)
   }, [snapshot.data, setup, queue.academy.groups, queue.state.events])
+  if (!ready || liveStaff || loadedAccount.current !== tenant) return <LoadingSkeleton label="Loading school workspace" />
   const bookingContext = { data: snapshot.data, setup, groups: queue.academy.groups, occurrences: bookingOccurrences }
   const startCalendarEnrollment = (proposal: CalendarBooking, action: 'staff' | 'send') => {
     const expanded = expandPreviewCalendar(snapshot.data, proposal.date)
