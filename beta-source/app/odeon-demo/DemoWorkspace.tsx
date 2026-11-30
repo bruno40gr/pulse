@@ -39,7 +39,6 @@ import { CalendarEnrollmentContext } from '@/beta-source/app/odeon-demo/Calendar
 import BookingFlow from './BookingFlow'
 import CalendarStatesPreview from './CalendarStatesPreview'
 import type { BookingPrefill } from './CalendarBookingModal'
-import { loadNativeSchedule, nativeScheduleSnapshot, projectNativeSchedule, saveNativeRecurringSchedule } from '@/beta-source/lib/academy-native-schedule'
 import { newWorkflowDraft } from '@/beta-source/lib/academy-workflow-drafts'
 import { saveCalendarBooking } from '@/beta-source/lib/academy-calendar-booking'
 
@@ -100,24 +99,14 @@ export default function DemoWorkspace({ onboarding = false, bandReview, account 
           if (!validAcademyWorkspace(initial) || initial.snapshot.data.demoSchool) throw new Error('No live school workspace has been provisioned. Sample records will not be imported.')
           if (cancelled) return
           const projection = createAcademyWorkspaceProjection(initial)
-          // Account snapshots carry presentation/billing context, not authority to
-          // replace native occurrences. Refresh before exposing any editor.
-          let nativeData = projection.state.snapshot.data
-          for (const student of accountOnboarding || process.env.NEXT_PUBLIC_ENABLE_OPERATIONAL_CALENDAR !== 'true' ? [] : nativeData.students) for (const enrollment of student.enrollments) {
-            nativeData = projectNativeSchedule(nativeData, await loadNativeSchedule(tenant, enrollment.id))
-          }
-          if (cancelled) return
           accountWriter.current = createAcademyWorkspaceWriter({
             tenant, revision: result.revision, state: initial, request: fetch,
-            prepareState: current => projection.persist({ ...current, snapshot: {
-              ...current.snapshot,
-              data: nativeScheduleSnapshot(initial.snapshot.data, current.snapshot.data),
-            } }),
+            prepareState: projection.persist,
             onSaved: state => { projection.acknowledge(state); setStorageError('') },
             onStatus: setSaveStatus,
             onError: (error, retryable) => { blockedSave.current = !retryable; setStorageError(error.message) },
           })
-          setSnapshot({ ...projection.state.snapshot, data: nativeData })
+          setSnapshot(projection.state.snapshot)
           setSetup(projection.state.setup)
         } else {
           const parsed = loadLocalAcademyWorkspace(localStorage, sessionStorage)
@@ -318,7 +307,7 @@ export default function DemoWorkspace({ onboarding = false, bandReview, account 
   /> : workflow ? <EventExplorer key={`book:${params.get('draft') || ''}`} bookingContext={bookingContext} embedded bandReview={bandReview} samplePerformance={!tenant && snapshot.data.demoSchool === true} initialScreen={screen as BetaWorkflowScreen} configuredData={setup} onConfiguredChange={onSetup} intent={workflowIntent} onIntentHandled={clearIntent} onWorkflowCompleted={onWorkflowCompleted} onEnrollmentFocus={setEnrollmentFocused} teachingLoad={teachingLoad} /> : staff ? <>
       <StaffView sampleStaff={sampleStaff} onOpenSample={setStaffId} />
       {staffDetail && <StaffSlidePanel staffId={staffDetail.id} sampleStaff={staffDetail} onClose={() => setStaffId(null)} onViewStudent={id => { const account = snapshot.data.accounts.find(item => item.studentIds.includes(id)); if (account) window.location.href = `/odeon-demo?view=quick&account=${encodeURIComponent(account.id)}&student=${encodeURIComponent(id)}` }} />}
-    </> : <StudentWorkspaceV3 key={parent ? params.get('account') || 'parent' : 'staff'} initialData={snapshot.data} initialMakeups={snapshot.makeups} onDemoChange={onChange} onSaveRecurringSchedule={tenant ? change => saveNativeRecurringSchedule(tenant, snapshot.data, change) : undefined} renderContacts={({ data, onOpen }) => <SampleContacts data={data} onOpen={onOpen} onWorkflow={beginWorkflow} />} />}
+    </> : <StudentWorkspaceV3 key={parent ? params.get('account') || 'parent' : 'staff'} initialData={snapshot.data} initialMakeups={snapshot.makeups} onDemoChange={onChange} renderContacts={({ data, onOpen }) => <SampleContacts data={data} onOpen={onOpen} onWorkflow={beginWorkflow} />} />}
     {bookingEntry && <BookingFlow initial={bookingEntry} context={bookingContext}
       onClose={() => setBookingEntry(null)}
       onSaveBooking={draft => {
