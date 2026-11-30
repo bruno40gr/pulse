@@ -58,7 +58,7 @@ export function bookingCapacity(context: BookingContext, booking: CalendarBookin
 
 export function roomSupportsBooking(context: BookingContext, booking: CalendarBooking, room: ReturnType<typeof roomRecords>[number]) {
   if (booking.kind === 'block' || isStaffDuty(booking.kind)) return true
-  if (bookingCapacity(context, booking) > Number(room.capacity)) return false
+  if (!Number.isSafeInteger(Number(room.capacity)) || Number(room.capacity) < 1 || bookingCapacity(context, booking) > Number(room.capacity)) return false
   if (booking.kind === 'lesson') return Boolean(room.allServices || room.serviceIds.includes(booking.serviceId))
   // Studio hire belongs to rooms the school lists for it, not to every bookable space.
   if (booking.kind === 'rehearsal' || booking.kind === 'event' || booking.kind === 'studio') return Boolean(room.allServices || context.setup.services?.some(service => service.values.bookingKind === (booking.kind === 'studio' ? 'room' : booking.kind) && room.serviceIds.includes(service.id)))
@@ -112,7 +112,7 @@ export function bookingReason(context: BookingContext, booking: CalendarBooking,
     if (room && !teacher.values.locationIds && teacher.values.location && teacher.values.location !== room.locationId) return 'The teacher is not assigned to this location.'
   }
   if (room && booking.kind !== 'block' && !duty) {
-    if (bookingCapacity(context, booking) > Number(room.capacity)) return 'The required participant capacity exceeds room capacity.'
+    if (!Number.isSafeInteger(Number(room.capacity)) || Number(room.capacity) < 1 || bookingCapacity(context, booking) > Number(room.capacity)) return 'The required participant capacity exceeds room capacity.'
     if (booking.kind === 'lesson' && service && !room.allServices && !room.serviceIds.includes(service.id)) return 'This room is not configured for that lesson service.'
     if ((booking.kind === 'rehearsal' || booking.kind === 'event') && !roomSupportsBooking(context, booking, room)) return `This room is not configured for ${booking.kind === 'rehearsal' ? 'band rehearsal' : 'events'}.`
   }
@@ -124,16 +124,26 @@ export function bookingReason(context: BookingContext, booking: CalendarBooking,
   if (blocked.some(item => item.id !== booking.id && bookingOnDate(item, booking.date) && (!item.publicOnly || audience === 'public') && ((item.teacherId && item.teacherId === booking.teacherId) || (item.roomId && item.roomId === booking.roomId)) && overlap(from, to, timeMinutes(item.time), timeMinutes(item.time) + item.duration))) return 'This time is blocked for the teacher or room.'
   const dutyConflicts = (data.calendarBookings || []).filter(item => item.id !== booking.id && isStaffDuty(item.kind) && bookingOnDate(item, booking.date) && overlap(from, to, timeMinutes(item.time), timeMinutes(item.time) + item.duration))
   if (dutyConflicts.some(item => (booking.teacherId && item.teacherId === booking.teacherId) || (booking.roomId && item.roomId === booking.roomId))) return 'The staff member or room is already assigned to a duty.'
+  // Prefer stable record ids; fall back to names only for legacy rows without them.
+  const sameTeacher = (item: CalendarOccurrence) => {
+    const ids = item.teacherIds?.length ? item.teacherIds : item.teacherId ? [item.teacherId] : []
+    if (ids.length) return Boolean(teacher && ids.includes(teacher.id))
+    const names = item.teacherNames?.length ? item.teacherNames : [item.teacherName]
+    return Boolean(teacher && names.filter(Boolean).includes(teacher.values.name))
+  }
+  const sameRoom = (item: CalendarOccurrence) => item.roomId
+    ? item.roomId === booking.roomId
+    : (item.rooms?.length ? item.rooms : [item.room]).filter(Boolean).includes(room?.name || '')
   const conflicts = occurrences.filter(item => item.id !== booking.id && item.date === booking.date && item.status !== 'Cancelled' && item.kind !== 'block' && overlap(from, to, timeMinutes(item.start), timeMinutes(item.end)))
   for (const item of conflicts) {
-    if (teacher && ((item.teacherIds || [item.teacherId]).includes(teacher.id) || (item.teacherNames || [item.teacherName]).includes(teacher.values.name))) return 'The teacher already has a booking.'
-    if (room && (item.rooms || [item.room]).includes(room.name)) return 'The room already has an exclusive booking.'
+    if (teacher && sameTeacher(item)) return 'The teacher already has a booking.'
+    if (room && sameRoom(item)) return 'The room already has an exclusive booking.'
     if (studentIds.some(id => item.studentIds.includes(id))) return 'A participant already has a booking at this time.'
   }
   if (teacher && booking.kind !== 'block' && !duty) {
     const rules = readSchedulingPolicy(policy, teacher.values)
     if (audience === 'public' && (!rules.publicEnabled || from < timeMinutes(rules.publicFrom) || to > timeMinutes(rules.publicTo))) return 'This time is not offered for public self-booking.'
-    const teaching = occurrences.filter(item => item.date === booking.date && item.status !== 'Cancelled' && item.kind !== 'block' && !isStaffDuty(item.kind) && ((item.teacherIds || [item.teacherId]).includes(teacher.id) || (item.teacherNames || [item.teacherName]).includes(teacher.values.name)))
+    const teaching = occurrences.filter(item => item.date === booking.date && item.status !== 'Cancelled' && item.kind !== 'block' && !isStaffDuty(item.kind) && sameTeacher(item))
     const shift = teacherHours(setup, teacher.id, booking.date).find(block => from >= block.from && to <= block.to)
     const sameShift = teaching.filter(item => !shift || (timeMinutes(item.start) >= shift.from && timeMinutes(item.end) <= shift.to))
     const reason = teachingPolicyReason(sameShift.map(item => ({ time: item.start, duration: timeMinutes(item.end) - timeMinutes(item.start) })), booking.time, booking.duration, rules)
@@ -188,30 +198,55 @@ function enrollmentRooms(context: BookingContext, probe: CalendarBooking) {
   return roomRecords(context.setup).filter(room => !probe.roomId || room.id === probe.roomId)
 }
 
+/** Match confirmation's bounded weekly horizon; never imply infinite availability. */
+function enrollmentDates(start: string, frequency: string) {
+  return Array.from({ length: frequency === 'À-la-carte' ? 1 : 52 }, (_, week) => shiftBookingDate(start, week * 7))
+}
+
 export function calendarEnrollmentAvailability(context: BookingContext, events: Parameters<typeof betaCalendarOccurrences>[2]) {
   const teachers = betaAcademyTeachers(context.setup)
   const days = new Map<string, BookingContext>()
+  let expanded = context.data
+  let expandedThrough = ''
+  const lessonsByDate = new Map<string, typeof context.data.lessons>()
   return (date: string, time: string, lesson: LessonChoice, siblings: readonly LessonChoice[] = []) => {
-    if (!date || !time || !lesson.studentId || !time.endsWith(':00') && !time.endsWith(':30')) return []
-    let day = days.get(date)
-    if (!day) {
-      const data = expandPreviewCalendar(context.data, date)
-      day = { ...context, data, occurrences: betaCalendarOccurrences(data, context.groups, events, [date]) }
-      days.set(date, day)
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !Number.isFinite(Date.parse(date)) || new Date(date).toISOString().slice(0, 10) !== date || !time || !lesson.studentId || !time.endsWith(':00') && !time.endsWith(':30')) return []
+    const dates = enrollmentDates(date, lesson.frequency)
+    const through = dates[dates.length - 1]
+    if (through > expandedThrough) {
+      expanded = expandPreviewCalendar(expanded, through); expandedThrough = through
+      lessonsByDate.clear()
+      for (const item of expanded.lessons) {
+        const list = lessonsByDate.get(item.date) || []
+        list.push(item); lessonsByDate.set(item.date, list)
+      }
     }
-    const occurrences = [...day.occurrences]
-    const proposed = { ...day, occurrences }
-    for (const sibling of siblings) {
-      if (sibling.id === lesson.id || !lessonOccursOn(sibling, date)) continue
-      const teacher = teachers.find(item => item.name === sibling.teacher)
-      const probe = enrollmentProbe(proposed, sibling, date, sibling.time, teacher?.id || '')
-      const room = enrollmentRooms(proposed, probe).find(item => !bookingReason(proposed, { ...probe, roomId: item.id }))
-      const end = timeMinutes(sibling.time) + probe.duration
-      occurrences.push({ id: probe.id, kind: 'lesson', date, start: sibling.time, end: `${String(Math.floor(end / 60)).padStart(2, '0')}:${String(end % 60).padStart(2, '0')}`, title: sibling.instrument, program: sibling.instrument, serviceType: sibling.service, room: room?.name || '', teacherName: sibling.teacher, teacherId: teacher?.id, studentIds: probe.studentIds, studentNames: [], status: 'Scheduled' })
+    // Date caches contain saved occupancy only; sibling drafts change while editing.
+    const proposedDays = new Map<string, BookingContext>()
+    const proposedDay = (dayDate: string) => {
+      const cached = proposedDays.get(dayDate)
+      if (cached) return cached
+      let day = days.get(dayDate)
+      if (!day) {
+        day = { ...context, data: expanded, occurrences: betaCalendarOccurrences({ ...expanded, lessons: lessonsByDate.get(dayDate) || [] }, context.groups, events, [dayDate]) }
+        days.set(dayDate, day)
+      }
+      const occurrences = [...day.occurrences]
+      const proposed = { ...day, occurrences }
+      for (const sibling of siblings) {
+        if (sibling.id === lesson.id || !lessonOccursOn(sibling, dayDate)) continue
+        const teacher = teachers.find(item => item.name === sibling.teacher)
+        const probe = enrollmentProbe(proposed, sibling, dayDate, sibling.time, teacher?.id || '')
+        const room = enrollmentRooms(proposed, probe).find(item => !bookingReason(proposed, { ...probe, roomId: item.id }))
+        const end = timeMinutes(sibling.time) + probe.duration
+        occurrences.push({ id: probe.id, kind: 'lesson', date: dayDate, start: sibling.time, end: `${String(Math.floor(end / 60)).padStart(2, '0')}:${String(end % 60).padStart(2, '0')}`, title: sibling.instrument, program: sibling.instrument, serviceType: sibling.service, room: room?.name || '', teacherName: sibling.teacher, teacherId: teacher?.id, studentIds: probe.studentIds, studentNames: [], status: 'Scheduled' })
+      }
+      proposedDays.set(dayDate, proposed)
+      return proposed
     }
     return teachers.filter(teacher => {
-      const probe = enrollmentProbe(proposed, lesson, date, time, teacher.id)
-      return enrollmentRooms(proposed, probe).some(room => !bookingReason(proposed, { ...probe, roomId: room.id }))
+      const probe = enrollmentProbe(context, lesson, date, time, teacher.id)
+      return enrollmentRooms(context, probe).some(room => dates.every(dayDate => !bookingReason(proposedDay(dayDate), { ...probe, date: dayDate, roomId: room.id })))
     }).map(teacher => ({ name: teacher.name }))
   }
 }
@@ -228,7 +263,7 @@ export function completeCalendarEnrollment(context: BookingContext, draft: Staff
     const studentId = lesson.studentId || draft.student?.id || ''
     const initial = enrollmentProbe(context, { ...lesson, studentId }, lesson.start, lesson.time, teacher?.id || '')
     // Validate a rolling year for an ongoing subscription; it is not an infinite guarantee.
-    const dates = Array.from({ length: lesson.frequency === 'À-la-carte' ? 1 : 52 }, (_, week) => shiftBookingDate(lesson.start, week * 7))
+    const dates = enrollmentDates(lesson.start, lesson.frequency)
     const expanded = expandPreviewCalendar(working, dates[dates.length - 1])
     const occurrences = betaCalendarOccurrences(expanded, context.groups, events, dates)
     let problem = 'No suitable room is available.'

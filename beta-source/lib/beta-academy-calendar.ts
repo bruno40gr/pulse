@@ -18,6 +18,7 @@ export type CalendarOccurrence = {
   teacherNames?: string[]
   rooms?: string[]
   room: string
+  roomId?: string
   teacherId?: string
   teacherName: string
   studentIds: string[]
@@ -146,7 +147,9 @@ export function betaCalendarOccurrences(data: FamilyPreviewData, groups: readonl
       id: booking.id, bookingId: booking.id, kind: booking.kind === 'lesson' ? 'event' as const : booking.kind,
       date, start: booking.time, end: clock(minutes(booking.time) + booking.duration), title: booking.title,
       program: booking.title, serviceType: booking.kind, serviceId: booking.serviceId, locationId: booking.locationId, notes: booking.notes,
-      room: booking.roomName || '', teacherId: booking.teacherId || undefined, teacherName: booking.teacherName || '', studentIds: booking.studentIds,
+      room: booking.roomName || '', roomId: booking.roomId || undefined,
+      teacherIds: booking.teacherId ? [booking.teacherId] : undefined,
+      teacherId: booking.teacherId || undefined, teacherName: booking.teacherName || '', studentIds: booking.studentIds,
       studentNames: booking.studentIds.map(id => data.students.find(student => student.id === id)).filter(Boolean).map(student => `${student!.firstName} ${student!.lastName}`),
       groupId: booking.groupId || undefined, status: booking.status,
     }))),

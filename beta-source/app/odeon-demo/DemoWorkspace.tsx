@@ -34,7 +34,7 @@ import { expandPreviewCalendar } from '@/beta-source/lib/academy-makeup-preview'
 import StaffSlidePanel, { type StaffMember } from '@/beta-source/components/contacts/StaffSlidePanel'
 import { colors, spacing } from '@/beta-source/lib/tokens'
 import { createCalendarEnrollment, saveCalendarEnrollment, matchingSubscriptions } from '@/beta-source/lib/academy-calendar-enrollment'
-import { calendarEnrollmentAvailability, completeCalendarEnrollment, type CalendarBooking } from '@/beta-source/lib/academy-calendar-booking'
+import { calendarEnrollmentAvailability, completeCalendarEnrollment, configuredBlocks, type CalendarBooking } from '@/beta-source/lib/academy-calendar-booking'
 import { CalendarEnrollmentContext } from '@/beta-source/app/odeon-demo/CalendarEnrollmentContext'
 import BookingFlow from './BookingFlow'
 import CalendarStatesPreview from './CalendarStatesPreview'
@@ -249,7 +249,17 @@ export default function DemoWorkspace({ onboarding = false, bandReview, account 
   const [enrollmentFocused, setEnrollmentFocused] = useState(false)
   const enrollmentAvailability = useMemo(() => calendarEnrollmentAvailability({ data: snapshot.data, setup, groups: queue.academy.groups, occurrences: [] }, queue.state.events), [snapshot.data, setup, queue.academy.groups, queue.state.events])
   if (!ready || liveStaff || loadedAccount.current !== tenant) return <LoadingSkeleton label="Loading school workspace" />
-  const bookingContext = { data: snapshot.data, setup, groups: queue.academy.groups, occurrences: [] }
+  // The picker and the calendar must answer from the same commitments: the
+  // calendar draws bookings, blocks and enrollments, so the picker receives the
+  // same occurrences for the reviewed eight-week window instead of an empty list.
+  const bookingOccurrences = useMemo(() => {
+    const dates = Array.from({ length: 56 }, (_, index) => betaShiftDate(betaPreviewToday, index))
+    return betaCalendarOccurrences({
+      ...snapshot.data,
+      calendarBookings: [...(snapshot.data.calendarBookings || []), ...configuredBlocks(setup)],
+    }, queue.academy.groups, queue.state.events, dates)
+  }, [snapshot.data, setup, queue.academy.groups, queue.state.events])
+  const bookingContext = { data: snapshot.data, setup, groups: queue.academy.groups, occurrences: bookingOccurrences }
   const startCalendarEnrollment = (proposal: CalendarBooking, action: 'staff' | 'send') => {
     const expanded = expandPreviewCalendar(snapshot.data, proposal.date)
     const result = createCalendarEnrollment(queue, { ...bookingContext, data: expanded, occurrences: betaCalendarOccurrences(expanded, queue.academy.groups, queue.state.events, [proposal.date]) }, proposal, action === 'send')
