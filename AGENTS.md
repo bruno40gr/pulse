@@ -95,6 +95,17 @@ not optional and not superseded by speed.
 - Reuse existing UI components and design tokens. Place card-level action buttons in the card header's top-right actions slot (for example, `DenseSectionPanel.actions`), not below scrolling content.
 - Keep conversation channel toggles in the conversation surface header's top-right corner using `ControlButton` with `kind="toggle"` and `aria-pressed`, consistently across list and contact views.
 
+## Deployment checks
+
+- Check a Vercel deployment at most once per task unless the owner explicitly
+  asks for monitoring. Use the exact deployment ID or commit SHA.
+- If Vercel returns `BUILDING` or `QUEUED`, report that it is pending and
+  continue independent work. Do not sleep-and-retry.
+- Only say a commit is live after confirming the production domain points to
+  that deployment.
+- If live verification is the only remaining step, end the turn and say what
+  remains.
+
 ## Delivery communication
 
 - Describe jobs and recognizable outcomes before technical implementation details.
