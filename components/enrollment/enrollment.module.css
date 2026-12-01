@@ -1,0 +1,279 @@
+.editorFields {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+}
+.workspace { min-height: 100vh; line-height: 1.5; font-size: 14px; }
+.workspace h1, .workspace h2, .workspace h3, .workspace p { margin: 0; }
+.header { padding: 20px 36px; border-bottom: 1px solid #e5e7eb; display: flex; align-items: center; justify-content: space-between; gap: 20px; background: white; }
+.brand { font-family: var(--font-baloo-2), sans-serif; font-size: 26px; font-weight: 700; }
+.demo { font-size: 12px; color: #6b7280; }
+.container { max-width: 1050px; padding: 38px 28px 70px; margin: auto; }
+.container h1 { font-family: var(--font-baloo-2), sans-serif; font-size: 30px; letter-spacing: -.02em; margin-bottom: 26px; outline: none; }
+.steps { display: flex; flex-wrap: wrap; gap: 30px; margin-bottom: 32px; }
+.steps > button { display: flex; align-items: center; gap: 8px; color: #6b7280; border: 0; background: transparent; padding: 4px 0; font: inherit; cursor: pointer; }
+.steps > button > span { display: flex; align-items: center; justify-content: center; width: 23px; height: 23px; border: 1px solid #d1d5db; border-radius: 50%; font-size: 11px; }
+.steps .current { color: #1a130f; font-weight: 600; }
+.steps .current > span { background: #1a130f; color: white; border-color: #1a130f; }
+.layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: 28px; align-items: start; }
+.card, .saved { background: white; border: 1px solid #e5e7eb; border-radius: 8px; padding: 18px; }
+.card h2, .saved h2 { font-size: 20px; font-weight: 600; margin-bottom: 14px; }
+.personPicker { margin-bottom: 14px; display: grid; gap: 14px; }
+.personPicker > label { margin-bottom: 12px; }
+.person { display: flex; justify-content: space-between; gap: 12px; align-items: start; }
+.person p, .summary p, .lesson > p { color: #6b7280; font-size: 13px; }
+.personActions { display: flex; gap: 4px; }
+.workspace label:not(:has(input[type="checkbox"])):not(:has(input[type="radio"])) { display: flex; flex-direction: column; gap: 7px; font-size: 13px; font-weight: 500; }
+.workspace input:not([type=radio]):not([type=checkbox]), .workspace select { width: 100%; min-width: 0; min-height: 42px; border: 1px solid #d1d5db; border-radius: 6px; padding: 9px 11px; font: inherit; color: #1a1a1a; background: white; }
+.workspace select:not([multiple]):not([size]), .workspace select[size="1"] { appearance: none; padding-right: 38px; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%236b7280' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 12px center; background-size: 16px; }
+@media (forced-colors: active) {
+  .workspace select:not([multiple]):not([size]), .workspace select[size="1"] { appearance: auto; background-image: none; }
+}
+
+.fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
+.inlineActions { display: flex; gap: 10px; margin-top: 18px; }
+.results { border: 1px solid #e5e7eb; border-radius: 6px; margin: 10px 0 14px; overflow: hidden; }
+.results button { display: flex; flex-direction: column; gap: 4px; padding: 12px; width: 100%; border: 0; border-bottom: 1px solid #e5e7eb; text-align: left; background: white; color: #1a1a1a; cursor: pointer; font: inherit; }
+.results button:hover { background: #f6f8f8; }
+.results span, .results p { font-size: 12px; color: #6b7280; }
+.results p { padding: 12px; }
+.sectionHeading { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+.sectionHeading h3 { margin-bottom: 0; }
+.payer { margin-top: 26px; }
+.lesson { padding: 22px 0; border-top: 1px solid #e5e7eb; }
+.lesson:first-of-type { border-top: 0; padding-top: 0; }
+.timezone { color: #6b7280; font-size: 12px; margin-bottom: 18px !important; }
+.workspace dl { display: grid; grid-template-columns: 1fr auto; gap: 14px; margin-top: 20px; }
+.workspace dd { margin: 0; text-align: right; }
+.total { border-top: 1px solid #e5e7eb; padding-top: 14px; font-weight: 600; }
+.payerLine { color: #6b7280; }
+.paymentOptions { display: flex; flex-direction: column; gap: 16px; margin: 26px 0 46px; }
+.paymentOptions label { flex-direction: row; align-items: center; gap: 12px; padding: 16px; border: 1px solid #e5e7eb; border-radius: 8px; cursor: pointer; }
+.paymentOptions input { accent-color: var(--interaction-selected); width: 16px; height: 16px; }
+.termsText { border: 1px solid #d1d5db; border-radius: 8px; padding: 16px; max-height: 310px; overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable; display: flex; flex-direction: column; gap: 12px; font-size: 13px; padding-right: 14px; }
+.termsText h3 { margin-bottom: 0; margin-top: 8px; }
+.consentChoices { display: flex; flex-direction: column; gap: 16px; margin-top: 24px; }
+.workspace .consentChoice, .workspace .selfToggle { flex-direction: row; align-items: flex-start; gap: 8px; font-size: 13px; font-weight: 400; }
+.consentChoice input { flex-shrink: 0; width: 16px; height: 16px; margin-top: 2px; accent-color: var(--interaction-selected); }
+.termsText:focus-visible { outline: 2px solid var(--interaction-focus); outline-offset: 3px; }
+.familyStudent { padding: 16px; border: 1px solid #e5e7eb; border-radius: 8px; }
+.familyStudent .selfToggle { margin-bottom: 16px; }
+.familyStudent .personPicker { margin-bottom: 16px; }
+.formFooter { display: flex; align-items: center; justify-content: space-between; gap: 8px; border-top: 1px solid #e5e7eb; padding-top: 14px; margin-top: 18px; }
+.summary { padding: 6px 0; }
+.summary h2 { font-size: 13px; color: #6b7280; font-weight: 500; margin-bottom: 18px; }
+.summary > div { padding-top: 18px; margin-top: 18px; border-top: 1px solid #e5e7eb; }
+.summary p { margin-top: 5px; }
+.error { color: #b91c1c; margin-top: 16px !important; }
+.saved { max-width: 650px; }
+.saved > svg { color: #3d8b5f; margin-bottom: 18px; }
+.saved h2 { margin-bottom: 8px; }
+.savedLesson { padding: 20px 0; border-top: 1px solid #e5e7eb; }
+.savedLesson p, .saved > p { color: #6b7280; margin: 6px 0; }
+.scheduleLayout { grid-template-columns: minmax(0, 1fr); }
+.scheduleLayout .summary { display: none; }
+.schedule { margin-top: 24px; }
+.calendarToolbar, .weekToolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 16px; }
+.weekToolbar { justify-content: flex-start; gap: 8px; margin-bottom: 10px; }
+.weekToolbarActions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; margin-left: auto; min-width: 0; }
+.weekToolbar strong { font-size: 14px; font-weight: 500; }
+.viewButtons, .teacherFilters { display: flex; gap: 6px; flex-wrap: wrap; }
+.viewButtons button, .teacherFilters button { font: inherit; font-size: 12px; color: #4b5563; background: white; border: 1px solid #e5e7eb; border-radius: 6px; padding: 7px 12px; cursor: pointer; }
+.viewButtons button[aria-pressed=true], .teacherFilters button[aria-pressed=true] { background: var(--interaction-selected); border-color: var(--interaction-selected); color: var(--interaction-onSelected); }
+.sampleLabel { color: #6b7280; font-size: 12px; }
+.teacherFilters { margin-bottom: 16px; }
+.container:has(.bookingLayout) { max-width: 1050px; }
+.bookingLayout { display: grid; grid-template-columns: minmax(0, 1fr); gap: 28px; align-items: start; }
+.studentCards { display: flex; flex-direction: column; gap: 14px; }
+.studentCard { border: 1px solid #e5e7eb; border-radius: 10px; padding: 18px; background: white; cursor: pointer; }
+.studentCard .fields { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+.selectedCard { border-color: var(--calendar-neutral-strong); background: var(--calendar-neutral-surface); }
+.cardSelect { background: transparent; border: 0; text-align: left; padding: 0; font: inherit; font-size: 15px; font-weight: 600; color: #1a130f; cursor: pointer; }
+.bookingLayout .schedule { margin-top: 0; min-width: 0; }
+.teacherPreference { margin: 0 0 16px; font-size: 12px; color: #6b7280; }
+.teacherPreference .teacherFilters { margin-top: 12px; }
+.timeTeachers { display: flex; flex-direction: column; gap: 4px; padding: 7px 0; }
+.timeTeachers button { font: inherit; border: 1px solid #d1d5db; padding: 7px 5px; border-radius: 4px; background: white; color: #1a130f; cursor: pointer; text-align: left; }
+@media (max-width: 1050px) { .bookingLayout { grid-template-columns: minmax(0, 1fr); } .studentCards { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); } }
+.calendarScroll { overflow-x: auto; scroll-padding-left: 80px; scroll-padding-top: 56px; border: 1px solid #e5e7eb; border-radius: 8px; }
+.calendar { width: 100%; min-width: 700px; table-layout: fixed; border-collapse: collapse; font-size: 11px; }
+.calendar th, .calendar td { border-right: 1px solid #e5e7eb; border-bottom: 1px solid #e5e7eb; }
+.calendar th:last-child, .calendar td:last-child { border-right: 0; }
+.calendar tr:last-child th, .calendar tr:last-child td { border-bottom: 0; }
+.calendar thead th { padding: 12px 4px; background: #fafbf9; font-weight: 400; color: #6b7280; }
+.calendar thead th span, .calendar thead th strong { display: block; }
+.calendar thead th strong { color: #1a1a1a; font-size: 16px; margin-top: 3px; }
+.calendar th:first-child { width: 75px; }
+.calendar tbody th { font-weight: 400; color: #6b7280; vertical-align: top; padding: 8px 4px; }
+.calendar td { padding: 4px; vertical-align: top; height: 66px; }
+.calendarEvent, .plannedEvent { display: flex; flex-direction: column; border-radius: 4px; padding: 5px; background: #f0f1f3; color: #4b5563; margin-bottom: 3px; }
+.plannedEvent { background: #e8f3eb; color: #245c3a; }
+.calendarEvent strong, .plannedEvent strong { font-weight: 500; }
+.openSlot { display: flex; flex-direction: column; width: 100%; border: 1px dotted var(--calendar-neutral-border); color: var(--calendar-neutral-text); padding: 5px; border-radius: 4px; text-align: left; font: inherit; background: transparent; cursor: pointer; transition: background 120ms ease, border-color 120ms ease, box-shadow 120ms ease; }
+.openSlot:hover, .openSlot:focus-visible { background: var(--calendar-neutral-surface); border-color: var(--calendar-neutral-strong); border-style: solid; box-shadow: inset 0 0 0 1px var(--calendar-neutral-strong), 0 1px 4px rgb(0 0 0 / 8%); }
+.openSlot[aria-pressed=true] { background: #fff; border-style: solid; border-color: var(--calendar-neutral-strong); box-shadow: inset 0 0 0 1px var(--calendar-neutral-strong); }
+.openSlot + .openSlot { margin-top: 4px; }
+.openSlot span:last-child { font-size: 10px; }
+.selectedCell { background: var(--calendar-neutral-surface); }
+.calendarTimezone { color: #6b7280; font-size: 11px; margin-top: 10px !important; }
+.students { margin-top: 28px; }
+.lessonTime { display: flex; align-items: center; justify-content: space-between; gap: 14px; margin-top: 18px; color: #6b7280; }
+.familySchedule { border-top: 1px solid #e5e7eb; margin-top: 26px; padding-top: 22px; }
+.familySchedule h4 { font-size: 13px; color: #6b7280; margin: 18px 0 10px; font-weight: 500; }
+.familySchedule p { display: flex; gap: 16px; padding: 8px 0; }
+.familySchedule p strong { min-width: 70px; font-weight: 500; }
+.chosenSlot { display: flex; align-items: center; gap: 8px; margin-top: 16px; color: #245c3a; flex-wrap: wrap; }
+.chosenSlot button { margin-left: auto; }
+@media (max-width: 750px) { .header { padding: 16px 20px; } .container { padding: 26px 18px; } .layout { grid-template-columns: minmax(0, 1fr); } .summary { border-top: 1px solid #e5e7eb; padding-top: 24px; } .card { padding: 22px; } .steps { gap: 15px; flex-wrap: wrap; font-size: 12px; } }
+@media (max-width: 420px) { .fields { grid-template-columns: minmax(0, 1fr); } .demo { max-width: 170px; text-align: right; } }
+.selectionRow { display: flex; flex-direction: column; gap: 6px; padding: 14px; border-radius: 6px; border: 1px solid; }
+.selectionRow .timeTeachers { flex-direction: row; flex-wrap: wrap; }
+.billingLine { margin: 18px 0; }
+
+.timeGrid { --calendar-slot-height: 30px; display: grid; grid-template-columns: 75px repeat(5, minmax(0, 1fr)); min-width: 850px; font-size: 11px; }
+.dayHeading { height: 52px; display: flex; flex-direction: column; align-items: center; justify-content: center; background: #fafbf9; border-bottom: 1px solid #e5e7eb; color: #6b7280; }
+.dayHeading strong { font-size: 16px; color: #1a1a1a; }
+.dayColumn, .timeAxis { border-right: 1px solid #e5e7eb; }
+.dayColumn:last-child { border-right: 0; }
+.timeAxis { position: sticky; left: 0; z-index: 4; background: var(--calendar-neutral-surface, #fafbf9); }
+.dayHeading { position: sticky; top: 0; z-index: 3; }
+.timeAxis .dayHeading { z-index: 5; }
+.timeLabel { height: var(--calendar-slot-height); box-sizing: border-box; border-bottom: 1px solid #e5e7eb; padding: 3px 4px; color: #6b7280; }
+.daySlots { display: grid; grid-template-rows: repeat(20, var(--calendar-slot-height)); background: repeating-linear-gradient(to bottom, transparent 0, transparent calc(var(--calendar-slot-height) - 1px), #e5e7eb calc(var(--calendar-slot-height) - 1px), #e5e7eb var(--calendar-slot-height)); }
+.daySlots > button, .daySlots > div { margin: 4px 3px; min-width: 0; width: auto; overflow-wrap: anywhere; justify-content: center; }
+/* Empty cells are not cards: no fill, no edge of their own, so the grid's rules show through. */
+.daySlots > button.bookableSlot, .daySlots > button[data-unavailable] { background: transparent; border: 0; border-radius: 0; }
+/* Booked lessons keep the surface calendarServiceStyle gives them. */
+.daySlots > button.bookedSlot { background: var(--calendar-student-surface); border-color: var(--calendar-student-border); color: var(--calendar-student-text); }
+.bookedSlot { background: var(--calendar-student-surface); color: var(--calendar-student-text); border: 1px solid var(--calendar-student-border); border-radius: 5px; padding: 5px; text-align: left; font: inherit; font-weight: 600; }
+.activeBookedSlot { border: 2px solid var(--calendar-student-border); box-shadow: inset 0 0 0 1px var(--calendar-student-border); }
+.replacementSlot { background: var(--calendar-student-surface); border: 2px solid var(--calendar-student-border); color: var(--calendar-student-text); box-shadow: inset 0 0 0 1px var(--calendar-student-border); }
+.familyReferenceSlot { background: var(--calendar-student-surface); border: 1px dashed var(--calendar-student-border); color: var(--calendar-student-text); opacity: .8; }
+.unavailableSlot { background: rgb(0 0 0 / 9%); }
+/* Occupancy and availability are different facts: an unbooked cell inside the
+   teacher or room's hours carries a faint dotted hint, a closed one does not. */
+/* Calendar: bookable time keeps its outline and gains a faint tint. */
+.bookableSlot { position: relative; background: transparent; border-color: transparent; transition: background 120ms ease, box-shadow 120ms ease; }
+.bookableSlot::after { content: none; }
+.bookableSlot:hover, .bookableSlot:focus-visible { background: rgba(17,24,39,0.04); border-color: rgb(107 114 128 / 75%); box-shadow: inset 0 0 0 1px rgb(107 114 128 / 20%); }
+.bookableSlot:hover::after, .bookableSlot:focus-visible::after { content: "Available"; }
+
+/* Reschedule: available time borrows the active student's colour and stays faint
+   until hovered. The time lives on the row axis, so only the time is shown. */
+.replacementCalendar .openSlot { background: var(--calendar-student-surface); border: 1px dotted var(--calendar-student-border); color: var(--calendar-student-text); opacity: .55; }
+.replacementCalendar .openSlot.detailedSlot span:nth-child(1),
+.replacementCalendar .openSlot.detailedSlot span:nth-child(2) { display: none; }
+.replacementCalendar .openSlot.detailedSlot span:last-child { font-size: 12px; font-weight: 600; }
+.replacementCalendar .openSlot:hover, .replacementCalendar .openSlot:focus-visible { border-style: solid; opacity: 1; box-shadow: inset 0 0 0 1px var(--calendar-student-border); }
+.replacementCalendar .openSlot[aria-pressed=true] { border: 2px solid var(--calendar-student-border); opacity: 1; box-shadow: inset 0 0 0 2px var(--calendar-student-border); }
+.availableLegend { background: transparent; border-color: var(--calendar-neutral-border); border-style: dotted; color: var(--calendar-neutral-text); opacity: .8; }
+
+
+.teacherFilters label { flex-direction: row; align-items: center; gap: 7px; color: #1a1a1a; }
+.teacherFilters input { width: 16px; height: 16px; accent-color: var(--interaction-selected); }
+.payerEditor { margin-top: 20px; }
+.workspace .lookupToggle { flex-direction: row; align-items: center; gap: 8px; margin-bottom: 16px; }
+.lookupToggle input { width: 16px; height: 16px; accent-color: var(--interaction-selected); }
+.slotOption { position: relative; display: flex; }
+.slotOption > .openSlot { height: 100%; margin: 0; justify-content: center; }
+.slotOption:focus-within { z-index: 3; }
+.inlineTeachers { position: absolute; z-index: 4; top: 100%; left: 0; width: 100%; max-width: none; box-sizing: border-box; padding: 4px; display: flex; flex-direction: column; gap: 6px; background: white; border: 1px solid #b18bd1; border-radius: 6px; box-shadow: 0 4px 14px #0002; }
+.inlineTeachers button { min-width: 0; overflow-wrap: anywhere; padding: 10px 4px; text-align: left; font: inherit; border: 1px solid #d1d5db; border-radius: 4px; background: #fff; color: #1a1a1a; cursor: pointer; }
+.daySlots > .bookedSlot { display: flex; align-items: center; }
+.daySlots > button.bookedSlot { cursor: pointer; }
+
+.bookingActions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 16px; padding-bottom: 12px; border-bottom: 1px solid #e5e7eb; font-size: 12px; }
+.editTeachers { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; width: 100%; }
+.editTeachers > button { padding: 8px 12px; border: 1px solid #d1d5db; border-radius: 5px; background: white; font: inherit; cursor: pointer; }
+.editTeachers > button[aria-pressed=true] { border-color: var(--interaction-selected); background: var(--interaction-selectedSurface); }
+
+/* Scheduling: single-row lesson navigation above calendar and weekly agenda. */
+.bookingLayout .studentCards { display: grid; grid-auto-flow: column; grid-template-columns: none; grid-auto-columns: calc((100% - 36px) / 4); gap: 12px; overflow-x: auto; padding: 2px 2px 8px; scroll-snap-type: x proximity; }
+.bookingLayout .studentCard { min-width: 0; padding: 10px 12px; border-radius: 7px; scroll-snap-align: start; }
+.bookingLayout .studentCard .sectionHeading { gap: 6px; margin-bottom: 5px; }
+.bookingLayout .cardSelect { font-size: 13px; overflow-wrap: anywhere; }
+.bookingLayout .studentCard > p { margin: 4px 0 0; font-size: 12px; }
+.lessonStatus { display: flex; flex-direction: column; gap: 3px; color: #526359; }
+.lessonStatus > span:first-child { display: flex; align-items: center; gap: 4px; font-weight: 600; }
+.bookingLayout .studentCards > button { justify-self: start; }
+.bookingLayout .schedule { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; align-items: start; }
+.calendarColumn { min-width: 0; }
+.bookingLayout .familySchedule { margin: 0; padding: 0 0 0 20px; border-top: 0; border-left: 1px solid #e5e7eb; }
+.bookingLayout .familySchedule p { flex-direction: column; gap: 4px; }
+@media (max-width: 1050px) {
+  .bookingLayout .studentCards { grid-auto-columns: calc((100% - 12px) / 2); }
+  .bookingLayout .schedule { grid-template-columns: minmax(0, 1fr); }
+  .bookingLayout .familySchedule { padding: 22px 0 0; border-left: 0; border-top: 1px solid #e5e7eb; }
+}
+@media (max-width: 750px) {
+  .bookingLayout .studentCards { grid-auto-columns: 75%; }
+}
+
+.bookingCheck { color: #24804a; flex-shrink: 0; }
+.studentCard .lessonDelete { opacity: 0; transition: opacity 120ms; }
+.studentCard:hover .lessonDelete, .studentCard:focus-within .lessonDelete { opacity: 1; }
+@media (hover: none) { .studentCard .lessonDelete { opacity: 0.65; } }
+.bookedCell { position: relative; min-width: 0; display: flex; }
+.bookedCell > .bookedSlot { width: 100%; height: 100%; display: flex; align-items: center; cursor: pointer; }
+.replacementCalendar .detailedSlot, .replacementCalendar .bookedCell > .detailedSlot { display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 0; line-height: 12px; font-size: 10px; overflow: hidden; box-sizing: border-box; }
+.replacementCalendar .detailedSlot span { font-size: 10px; line-height: 12px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bookedCell:has(.bookingPopover) { z-index: 5; }
+.bookingPopover { position: absolute; z-index: 5; top: 100%; right: 0; width: 190px; padding: 8px; display: flex; flex-direction: column; gap: 6px; background: white; border: 1px solid #d1d5db; border-radius: 6px; box-shadow: 0 4px 14px #0002; }
+.bookingPopover strong { font-size: 12px; color: #6b7280; }
+.bookingPopover button { padding: 8px; text-align: left; font: inherit; font-size: 12px; border: 1px solid #d1d5db; border-radius: 4px; background: white; cursor: pointer; }
+.bookingPopover button[aria-pressed="true"] { background: var(--interaction-selectedSurface); border-color: var(--interaction-selected); }
+.bookingPopover .clearSlot { margin-top: 6px; border: 0; border-top: 1px solid #e5e7eb; border-radius: 0; padding-top: 12px; }
+
+.addLesson { margin-top: 20px; }
+.bookingLayout .teacherPreference .teacherFilters { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; }
+.bookingLayout .teacherPreference { min-width: 0; padding-top: 8px; }
+.bookingLayout .teacherPreference label { white-space: normal; }
+@media (max-width: 1050px) {
+  .bookingLayout .schedule { grid-template-columns: minmax(0, 1fr); }
+  .bookingLayout .familySchedule { grid-column: 2; }
+}
+@media (max-width: 750px) {
+  .bookingLayout .schedule { grid-template-columns: minmax(0, 1fr); }
+  .bookingLayout .familySchedule { grid-column: 1; }
+}
+
+.teacherNote, .scheduleNotice { color: #6b7280; font-size: 12px; margin-top: 12px !important; }
+.billingIntro { color: #6b7280; font-size: 13px; }
+.lessonReview { display: flex; flex-direction: column; gap: 10px; margin-bottom: 22px; }
+.priceSummary { margin: 20px 0 28px; border-top: 1px solid #e5e7eb; }
+.pricePeriod { padding: 16px 0; border-bottom: 1px solid #e5e7eb; }
+.priceHeading { display: flex; justify-content: space-between; gap: 16px; align-items: baseline; }
+.priceHeading > strong { font-size: 18px; font-variant-numeric: tabular-nums; }
+.pricePeriod > p { color: #6b7280; font-size: 12px; margin-top: 6px; }
+.priceLine { display: flex; justify-content: space-between; gap: 16px; padding-top: 14px; font-size: 13px; }
+.priceLine > div { display: flex; flex-direction: column; gap: 3px; }
+.priceLine span { color: inherit; font-size: inherit; }
+.payerRow { display: flex; align-items: flex-end; gap: 16px; margin-top: 24px; }
+.payerRow label { flex: 1; }
+.cardEntry { margin-top: 28px; padding-top: 22px; border-top: 1px solid #e5e7eb; }
+.cardEntry > p { font-size: 12px; color: #6b7280; margin-bottom: 16px; }
+.cardEntry > button { margin-top: 16px; }
+.paymentDeferred { margin-top: 24px; display: flex; gap: 16px; align-items: center; }
+@media (max-width: 750px) { .payerRow { align-items: stretch; flex-direction: column; } }
+
+.deferPayment { margin: 12px 0 20px; }
+.studentCards .lessonDelete { opacity: 1; }
+
+.bookedCell > .scheduleDetails { flex-direction: column; align-items: flex-start; justify-content: center; gap: 0; overflow: hidden; font-size: 10px; line-height: 12px; box-sizing: border-box; }
+.scheduleDetails span { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.bookingLayout { grid-template-columns: minmax(190px, 240px) minmax(0, 1fr); gap: 20px; }
+.bookingLayout .studentCards { display: flex; flex-direction: column; gap: 10px; padding: 12px; overflow: visible; border-radius: 8px; background: var(--calendar-neutral-surface, #fafbf9); }
+.bookingLayout .studentCard { background: white; }
+.bookingLayout .selectedCard { border-color: #71717a; box-shadow: inset 0 0 0 1px #71717a; }
+.studentCard .fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.studentCard input[readonly] { background: var(--calendar-neutral-surface, #fafbf9); }
+.slotOption > [data-bookable-slot] { height: 100%; }
+.bookingLayout [data-bookable-slot]:focus-visible, .bookingLayout [data-bookable-slot] select:focus-visible { outline: 2px solid currentColor; outline-offset: -2px; }
+@media (max-width: 1000px) {
+  .bookingLayout { grid-template-columns: minmax(0, 1fr); }
+  .bookingLayout .studentCards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)); }
+}
+
+.bookingLayout [data-bookable-slot] select { min-height: 16px; padding: 0 13px 0 0; background-size: 11px; background-position: right center; border: 0; font-size: 11px; }
