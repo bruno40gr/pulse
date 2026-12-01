@@ -2030,3 +2030,6 @@ student.
   branch to `create_native_enrollment`.
 - Production remains disabled until the owner accepts the one-family test and
   explicitly enables the flags.
+- Production verification with the flags off: `payerAccounts` is empty, Tim Shaw
+  has 0 person/account-holder rows, and `native_enrollment_operations` still has
+  only the confirmed Shaun operation.
