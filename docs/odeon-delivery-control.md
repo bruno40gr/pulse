@@ -2039,10 +2039,12 @@ date. This is the bounded fix described in ODE-22 and does not add a new screen
 or control.
 
 Verified locally: 3 new date/window tests, TypeScript, and the existing family
-booking/reschedule tests pass. A related `beta-reschedule-availability.test.cjs`
-assertion fails identically on the untouched `HEAD`, so it is pre-existing and
-not attributed to this change. No deployment or signed-in browser acceptance has
-been recorded.
+booking/reschedule tests pass. Commit `170ab79c` is the Ready production
+deployment `dpl_AAwSXdyBzLUNw8DTmYm7Z4bz2Bny`, assigned to
+`app.headlinerma.com`. Signed-in browser acceptance has not been recorded. A
+related `beta-reschedule-availability.test.cjs` assertion fails identically on
+the untouched previous `HEAD`, so it is pre-existing and not attributed to this
+change.
 
 ## Enrollment review discard confirmation
 
