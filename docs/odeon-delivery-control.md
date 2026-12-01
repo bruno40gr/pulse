@@ -2048,11 +2048,20 @@ and without copying any contact value onto a student.
   with unsaved changes now warns first through the existing navigation guard; it
   is not a new custom dialog.
 
-These are local implementation changes; a fresh signed-in desktop/mobile
-browser pass is still required. The existing 44 enrollment tests exercise the
-**prototype** editor, so 8 new native tests cover the native label and render,
-draft status, balanced width, contact-card footer, selected-slot handling,
-navigation guard and final-step heading. They do not replace a browser pass.
+- Native enrollment uses the dashboard’s full task width instead of the 960px
+  wizard column, including step 1. Its calendar starts lessons only on the hour
+  or half hour; quarter-hour grid rows remain for layout. A chosen availability
+  slot stays in its lane and uses the neutral interaction color, not the
+  student’s purple identity color. The room picker is replaced by a read-only
+  **Best available room** outcome; the proposal assigns the smallest compatible
+  room that is free for every occurrence. These are local implementation
+  changes; a signed-in browser pass is still required.
+
+The existing 44 enrollment tests exercise the **prototype** editor, so 11
+native tests cover the native label and render, draft status, dashboard width,
+half-hour starts, contact-card footer, selected-slot handling and neutral
+styling, best-room assignment, navigation guard and final-step heading. They do
+not replace a browser pass.
 
 ## Calendar booking chooser
 

@@ -27,19 +27,56 @@ const person = (v: unknown): v is EnrollmentPerson => object(v) && keys(v, 'acti
 export function nativeProposal(v: unknown): NativeEnrollmentProposal | null {
   if (!object(v) || !keys(v, 'contact,lessons,operation_id,settings_revision,students') || !uuid(v.operation_id) || !Number.isSafeInteger(v.settings_revision) || Number(v.settings_revision) < 0 || !person(v.contact) || (!v.contact.email.trim() && !v.contact.phone.trim()) || !Array.isArray(v.students) || !v.students.length || v.students.length > 10 || !v.students.every(person) || new Set(v.students.map(p => p.id)).size !== v.students.length || !Array.isArray(v.lessons) || !v.lessons.length || v.lessons.length > 20) return null
   for (const l of v.lessons) {
-    if (!object(l) || !keys(l, 'duration_minutes,enrollment_id,format,frequency,lesson_time,level_id,location_id,room_id,series_id,service_id,starts_on,student_key,teacher_person_id,through_date') || l.format !== 'private' || typeof l.level_id !== 'string' || !l.level_id.trim() || l.level_id.length > 200 || !uuid(l.enrollment_id) || !uuid(l.series_id) || !uuid(l.teacher_person_id) || !v.students.some(p => p.id === l.student_key) || !['Monthly subscription', 'À-la-carte'].includes(String(l.frequency)) || !date(l.starts_on) || !date(l.through_date) || l.through_date < l.starts_on || Date.parse(l.through_date) - Date.parse(l.starts_on) > 366 * 86400000 || (l.frequency === 'À-la-carte' && l.starts_on !== l.through_date) || typeof l.lesson_time !== 'string' || !/^([01]\d|2[0-3]):[0-5]\d:00$/.test(l.lesson_time) || !Number.isInteger(l.duration_minutes) || Number(l.duration_minutes) < 5 || Number(l.duration_minutes) > 480 || Number(l.lesson_time.slice(0, 2)) * 60 + Number(l.lesson_time.slice(3, 5)) + Number(l.duration_minutes) >= 1440 || !['location_id', 'room_id', 'service_id'].every(k => typeof l[k] === 'string' && (l[k] as string).trim().length > 0 && (l[k] as string).length <= 200)) return null
+    if (!object(l) || !keys(l, 'duration_minutes,enrollment_id,format,frequency,lesson_time,level_id,location_id,room_id,series_id,service_id,starts_on,student_key,teacher_person_id,through_date') || l.format !== 'private' || typeof l.level_id !== 'string' || !l.level_id.trim() || l.level_id.length > 200 || !uuid(l.enrollment_id) || !uuid(l.series_id) || !uuid(l.teacher_person_id) || !v.students.some(p => p.id === l.student_key) || !['Monthly subscription', 'À-la-carte'].includes(String(l.frequency)) || !date(l.starts_on) || !date(l.through_date) || l.through_date < l.starts_on || Date.parse(l.through_date) - Date.parse(l.starts_on) > 366 * 86400000 || (l.frequency === 'À-la-carte' && l.starts_on !== l.through_date) || typeof l.lesson_time !== 'string' || !/^([01]\d|2[0-3]):[0-5]\d:00$/.test(l.lesson_time) || !/(00|30):00$/.test(l.lesson_time) || !Number.isInteger(l.duration_minutes) || Number(l.duration_minutes) < 5 || Number(l.duration_minutes) > 480 || Number(l.lesson_time.slice(0, 2)) * 60 + Number(l.lesson_time.slice(3, 5)) + Number(l.duration_minutes) >= 1440 || !['location_id', 'room_id', 'service_id'].every(k => typeof l[k] === 'string' && (l[k] as string).trim().length > 0 && (l[k] as string).length <= 200)) return null
   }
   if (new Set(v.lessons.flatMap(l => [l.enrollment_id, l.series_id])).size !== v.lessons.length * 2 || v.students.some(p => !(v.lessons as NativeEnrollmentProposal['lessons']).some(l => l.student_key === p.id))) return null
   return v as NativeEnrollmentProposal
 }
 const snapshotPerson = (p: EnrollmentPerson): EnrollmentPerson => ({ id: p.id, firstName: p.firstName, lastName: p.lastName, email: p.email, phone: p.phone, birthday: p.birthday || '', activeTeacher: false })
+const clockMinutes = (time: string) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3, 5))
+const endClock = (time: string, duration: number) => {
+  const total = clockMinutes(time) + duration
+  return `${String(Math.floor(total / 60)).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`
+}
+const roomFitsService = (room: NativeSchool['rooms'][number], serviceId: string) => room.capacity >= 2 && room.service_ids.includes(serviceId)
+/** One room on one date; recurring lessons are checked date by date. */
+function roomFreeOn(school: NativeSchool, room: NativeSchool['rooms'][number], day: string, time: string, duration: number) {
+  if (!date(day) || !/^([01]\d|2[0-3]):[0-5]\d$/.test(time) || !Number.isFinite(duration) || duration < 5) return false
+  const wall = `${day}T${time}:00`, until = `${day}T${endClock(time, duration)}:00`
+  if (school.blocks.some(b => b.location_id === room.location_id && b.room_id === room.room_id && wall < b.end && b.start < until)) return false
+  if (school.occurrences.some(o => o.location_id === room.location_id && o.room_id === room.room_id && wall < new Date(Date.parse(`${o.wall_start}Z`) + o.duration * 60000).toISOString().slice(0, 19) && o.wall_start < until)) return false
+  return true
+}
+function lessonDays(school: NativeSchool, lesson: LessonChoice) {
+  if (!date(lesson.start)) return []
+  const through = lesson.frequency === 'À-la-carte' ? lesson.start : school.through_date
+  if (!date(through) || through < lesson.start) return []
+  const days: string[] = []
+  for (let t = Date.parse(lesson.start); t <= Date.parse(through); t += 86400000) {
+    if (new Date(t).getUTCDay() === new Date(lesson.start).getUTCDay()) days.push(new Date(t).toISOString().slice(0, 10))
+  }
+  return days
+}
+/** Choose the smallest compatible room that is free for every occurrence. */
+export function nativeRoomFor(school: NativeSchool, lesson: LessonChoice, used: readonly { room_id: string; days: readonly string[]; start: number; end: number }[] = []) {
+  const duration = Number(lesson.duration), start = clockMinutes(lesson.time), end = start + duration, days = lessonDays(school, lesson)
+  return school.rooms
+    .filter(room => roomFitsService(room, lesson.serviceId || ''))
+    .filter(room => !used.some(use => use.room_id === room.room_id && use.start < end && start < use.end && use.days.some(day => days.includes(day))))
+    .filter(room => days.every(day => roomFreeOn(school, room, day, lesson.time, duration)))
+    .sort((a, b) => a.capacity - b.capacity || a.name.localeCompare(b.name))[0] || null
+}
 export function enrollmentProposal(record: EnrollmentDraftRecord, school: NativeSchool, operation: string, ids: Record<string, { enrollment: string; series: string }>): NativeEnrollmentProposal {
   const draft = record.draft
   if (!draft.contact || draft.payment !== 'later' || draft.payer === 'other' || draft.consent.termsAccepted || draft.consent.serviceSms) throw new Error('Use the selected account holder. Payments and account-holder consent are completed separately.')
   const students = [draft.student, ...draft.additionalStudents].filter((p): p is EnrollmentPerson => Boolean(p))
+  const usedRooms: { room_id: string; days: readonly string[]; start: number; end: number }[] = []
   const proposal = nativeProposal({ operation_id: operation, settings_revision: school.revision, contact: snapshotPerson(draft.contact), students: students.map(snapshotPerson), lessons: draft.lessons.map(l => {
-    const teacher = school.teachers.find(t => t.name === l.teacher), room = school.rooms.find(r => r.room_id === l.roomId)
-    if (!teacher || !room || !ids[l.id] || l.service !== 'Private') throw new Error('Choose a verified private lesson instructor and room.')
+    const teacher = school.teachers.find(t => t.name === l.teacher), room = nativeRoomFor(school, l, usedRooms)
+    if (!teacher || !ids[l.id] || l.service !== 'Private') throw new Error('Choose a verified private lesson instructor and service.')
+    if (!room) throw new Error('No compatible room is available for every lesson date. Choose another time.')
+    if (!/^\d{2}:(00|30)$/.test(l.time)) throw new Error('Lesson starts are on the hour or half hour.')
+    usedRooms.push({ room_id: room.room_id, days: lessonDays(school, l), start: clockMinutes(l.time), end: clockMinutes(l.time) + Number(l.duration) })
     return { enrollment_id: ids[l.id].enrollment, series_id: ids[l.id].series, student_key: l.studentId || draft.student?.id || '', teacher_person_id: teacher.id, service_id: l.serviceId || '', level_id: l.levelId || '', format: 'private', location_id: room.location_id, room_id: room.room_id, starts_on: l.start, through_date: l.frequency === 'À-la-carte' ? l.start : school.through_date, lesson_time: `${l.time}:00`, duration_minutes: Number(l.duration), frequency: l.frequency }
   }) })
   if (!proposal) throw new Error('Check students, saved services, rooms, dates and lesson choices before review.')
@@ -64,9 +101,12 @@ export function validNativeResult(v: unknown, p: NativeEnrollmentProposal, previ
 /** Advisory picker only. SQL revalidates every recurrence at preview/apply. */
 export function nativeAvailability(school: NativeSchool, day: string, time: string, lesson: LessonChoice, siblings: readonly LessonChoice[] = []) {
   if (!date(day) || day < school.starts_on || day > school.through_date || !/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) return []
-  const start = Number(time.slice(0, 2)) * 60 + Number(time.slice(3)), end = start + Number(lesson.duration), weekday = (new Date(day).getUTCDay() + 6) % 7
-  const room = school.rooms.find(r => r.room_id === lesson.roomId)
-  if (!room || !room.service_ids.includes(lesson.serviceId || '') || room.capacity < 2) return []
+  const start = clockMinutes(time), duration = Number(lesson.duration), end = start + duration, weekday = (new Date(day).getUTCDay() + 6) % 7
+  // Native lesson starts are 00 or 30, never a quarter-hour.
+  if (start % 30 !== 0 || !Number.isFinite(duration) || duration < 5) return []
+  if (start + duration >= 1440) return []
+  const rooms = school.rooms.filter(room => roomFitsService(room, lesson.serviceId || ''))
+  if (!rooms.length) return []
   return school.teachers.filter(t => {
     if (!t.instruments.includes(lesson.instrument)) return false
     try {
@@ -77,11 +117,16 @@ export function nativeAvailability(school: NativeSchool, day: string, time: stri
       if (override) blocks = override.blocks
       if (!blocks.some((b: { day?: number; from: number; to: number }) => (b.day ?? weekday) === weekday && b.from <= start && b.to >= end)) return false
       if (JSON.parse(t.values.timeOff || '[]').some((b: { start: string; end: string; allDay: boolean; from: number; to: number }) => day >= b.start && day <= b.end && (b.allDay || start < b.to && b.from < end))) return false
-      const wall = `${day}T${time}:00`, until = `${day}T${String(Math.floor(end / 60)).padStart(2, '0')}:${String(end % 60).padStart(2, '0')}:00`
-      if (school.blocks.some(b => (b.teacher_person_id === t.id || b.location_id === room.location_id && b.room_id === room.room_id) && wall < b.end && b.start < until)) return false
-      if (school.occurrences.some(o => (o.teacher_id === t.id || o.location_id === room.location_id && o.room_id === room.room_id || o.person_id === lesson.studentId) && wall < new Date(Date.parse(`${o.wall_start}Z`) + o.duration * 60000).toISOString().slice(0, 19) && o.wall_start < until)) return false
-      if (siblings.some(l => l.id !== lesson.id && l.start && (l.start === day || l.frequency === 'Monthly subscription' && l.start <= day && new Date(l.start).getUTCDay() === new Date(day).getUTCDay()) && (l.teacher === t.name || l.roomId === room.room_id || l.studentId === lesson.studentId) && start < Number(l.time.slice(0, 2)) * 60 + Number(l.time.slice(3)) + Number(l.duration) && Number(l.time.slice(0, 2)) * 60 + Number(l.time.slice(3)) < end)) return false
-      return true
+      const wall = `${day}T${time}:00`, until = `${day}T${endClock(time, duration)}:00`
+      if (school.blocks.some(b => b.teacher_person_id === t.id && wall < b.end && b.start < until)) return false
+      if (school.occurrences.some(o => (o.teacher_id === t.id || o.person_id === lesson.studentId) && wall < new Date(Date.parse(`${o.wall_start}Z`) + o.duration * 60000).toISOString().slice(0, 19) && o.wall_start < until)) return false
+      if (siblings.some(l => l.id !== lesson.id && l.start && (l.start === day || l.frequency === 'Monthly subscription' && l.start <= day && new Date(l.start).getUTCDay() === new Date(day).getUTCDay()) && (l.teacher === t.name || l.studentId === lesson.studentId) && start < clockMinutes(l.time) + Number(l.duration) && clockMinutes(l.time) < end)) return false
+      // Any compatible room that is free for the whole series keeps this
+      // teacher/time available. The proposal assigns the best one before preview.
+      const seriesLesson = { ...lesson, start: day }
+      return rooms.some(room => lessonDays(school, seriesLesson).every(date => roomFreeOn(school, room, date, time, duration)))
     } catch { return false }
   })
+
+
 }

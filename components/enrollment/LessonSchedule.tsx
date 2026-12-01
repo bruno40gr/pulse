@@ -19,7 +19,7 @@ type CalendarBlock = {
   teachers?: readonly { name: string }[]; studentId?: string; unavailable?: boolean
 }
 
-export default function LessonSchedule({ lesson, lessons, student, students = [], calendarStudentIds, manager, onChange, onSelectLesson, availability, initialDate, compactCopy = false, teacherPreference = '', referenceLessons = [], replacementMode = false, onWeek, toolbarActions, detailedReplacementSlots = false, chooseTeacherOnClick = false, enrollmentPicker = false }: {
+export default function LessonSchedule({ lesson, lessons, student, students = [], calendarStudentIds, manager, onChange, onSelectLesson, availability, initialDate, compactCopy = false, teacherPreference = '', referenceLessons = [], replacementMode = false, onWeek, toolbarActions, detailedReplacementSlots = false, chooseTeacherOnClick = false, enrollmentPicker = false, halfHourStarts = false }: {
   lesson: LessonChoice; lessons: readonly LessonChoice[]; student: EnrollmentPerson | null
   students?: readonly EnrollmentPerson[]; manager: EnrollmentPerson | null; onChange: (value: Partial<LessonChoice>) => void
   calendarStudentIds?: readonly string[]
@@ -32,6 +32,7 @@ export default function LessonSchedule({ lesson, lessons, student, students = []
   replacementMode?: boolean
   chooseTeacherOnClick?: boolean
   enrollmentPicker?: boolean
+  halfHourStarts?: boolean
   detailedReplacementSlots?: boolean
   toolbarActions?: ReactNode
   onWeek?: (week: string) => void
@@ -64,10 +65,15 @@ export default function LessonSchedule({ lesson, lessons, student, students = []
   // A calendar proposal can start before the legacy 2pm sample grid.
   const firstMinute = Math.min(sharedAvailability ? 6 * 60 : 14 * 60, ...lessons.filter(item => item.time).map(item => Number(item.time.slice(0, 2)) * 60 + Number(item.time.slice(3))))
   const lastMinute = Math.max(sharedAvailability ? 22 * 60 : 19 * 60, ...lessons.filter(item => item.time).map(item => Number(item.time.slice(0, 2)) * 60 + Number(item.time.slice(3)) + Number(item.duration)))
-  const gridTimes = Array.from({ length: (lastMinute - firstMinute) / 15 }, (_, index) => {
-    const minute = firstMinute + index * 15
+  // Native enrollment offers lesson starts on the hour or half hour. Quarter-hour
+  // rows remain so blocks can span a 15-minute grid; they are not start options.
+  const gridStart = halfHourStarts ? Math.floor(firstMinute / 30) * 30 : firstMinute
+  const gridEnd = halfHourStarts ? Math.ceil(lastMinute / 30) * 30 : lastMinute
+  const gridTimes = Array.from({ length: (gridEnd - gridStart) / 15 }, (_, index) => {
+    const minute = gridStart + index * 15
     return `${String(Math.floor(minute / 60)).padStart(2, '0')}:${String(minute % 60).padStart(2, '0')}`
   })
+  const startTimes = halfHourStarts ? gridTimes.filter(time => Number(time.slice(3)) % 30 === 0) : gridTimes
 
   return <div className={`${styles.schedule} ${replacementMode ? styles.replacementCalendar : ''}`} style={calendarStudentStyle(lesson.studentId || student?.id || '', colorIds)} data-replacement-calendar={replacementMode ? '' : undefined}>
     <div className={styles.calendarColumn}><CalendarWeekToolbar week={week} lastDate={dates[dates.length - 1]} onWeek={date => { setWeek(date); onWeek?.(date); setChoice(null) }}>{toolbarActions}</CalendarWeekToolbar>
@@ -82,17 +88,19 @@ export default function LessonSchedule({ lesson, lessons, student, students = []
             ...existing.map(event => ({ id: event.id, studentId: event.studentId, time: event.time, duration: event.duration, label: `${event.studentName}, ${event.instrument} with ${event.teacher.split(' ')[0]}`, booked: true })),
           ]
           const open: CalendarBlock[] = []
-          for (const time of gridTimes) {
+          const selectedBlock: CalendarBlock | undefined = activeSelected && activeSelected.teacher ? { id: activeSelected.id, time: activeSelected.time, duration: Number(activeSelected.duration), label: `${formatScheduleDate(date, { weekday: 'long', month: 'short', day: 'numeric' })} ${formatScheduleTime(activeSelected.time)}, ${activeSelected.teacher}`, booked: false, selected: true, teachers: [{ name: activeSelected.teacher }] } : undefined
+          for (const time of startTimes) {
+            // Keep the chosen availability slot in its original grid position.
+            if (selectedBlock && time === selectedBlock.time) { open.push(selectedBlock); continue }
             if (sharedAvailability && Number(time.slice(0, 2)) * 60 + Number(time.slice(3)) + Number(lesson.duration) > lastMinute) continue
             if (activeSelected && overlap(time, Number(lesson.duration), activeSelected.time, Number(activeSelected.duration))) continue
             if ((sharedAvailability ? booked.filter(item => item.active) : [...booked, ...open]).some(item => item.blocksAvailability !== false && overlap(time, Number(lesson.duration), item.time, item.duration))) continue
             const available = availableTeachers(date, time).filter(matchesPreference)
             if (available.length) open.push({ id: `open-${time}`, time, duration: Number(lesson.duration), label: `${formatScheduleDate(date, { weekday: 'long', month: 'short', day: 'numeric' })} ${formatScheduleTime(time)}, ${available.length} ${available.length === 1 ? 'teacher' : 'teachers'} available`, booked: false, teachers: available })
           }
-          const selectedBlock: CalendarBlock | undefined = activeSelected && activeSelected.teacher ? { id: activeSelected.id, time: activeSelected.time, duration: Number(activeSelected.duration), label: `${formatScheduleDate(date, { weekday: 'long', month: 'short', day: 'numeric' })} ${formatScheduleTime(activeSelected.time)}, ${activeSelected.teacher}`, booked: false, selected: true, teachers: [{ name: activeSelected.teacher }] } : undefined
           // Blank cells are ambiguous; show the times this lesson cannot move to.
-          const unavailable: CalendarBlock[] = replacementMode ? gridTimes.flatMap(time => [time]).filter(time => ![...booked, ...open, ...(selectedBlock ? [selectedBlock] : [])].some(item => overlap(time, 15, item.time, item.duration))).map(time => ({ id: `unavailable-${time}`, time, duration: 15, label: `Not available at ${formatScheduleTime(time)}`, booked: false, unavailable: true })) : []
-          const layout = placeBlocks([...booked, ...open, ...(selectedBlock ? [selectedBlock] : []), ...unavailable], firstMinute)
+          const unavailable: CalendarBlock[] = replacementMode ? gridTimes.flatMap(time => [time]).filter(time => ![...booked, ...open].some(item => overlap(time, 15, item.time, item.duration))).map(time => ({ id: `unavailable-${time}`, time, duration: 15, label: `Not available at ${formatScheduleTime(time)}`, booked: false, unavailable: true })) : []
+          const layout = placeBlocks([...booked, ...open, ...unavailable], gridStart)
           return <div className={styles.daySlots} style={{ gridTemplateRows: `repeat(${gridTimes.length}, var(--calendar-slot-height))`, gridTemplateColumns: `repeat(${layout.lanes}, minmax(0, 1fr))` }}>
             {layout.blocks.map(block => {
               const personId = block.studentId || lessons.find(item => item.id === block.id)?.studentId || student?.id || ''
@@ -129,7 +137,8 @@ export default function LessonSchedule({ lesson, lessons, student, students = []
                   constrainText={enrollmentPicker || detailedReplacementSlots}
                   teachers={(block.teachers || availableTeachers(date, block.time)).map(teacher => teacher.name)}
                   selectedTeacher={block.selected || choosing ? lesson.teacher : undefined}
-                  picked={Boolean(block.selected) || (!enrollmentPicker && choosing)}
+                  picked={!enrollmentPicker && choosing}
+                  selected={Boolean(block.selected)}
                   teacherLabel={`Teachers at ${formatScheduleTime(block.time)}`}
                   onPick={() => {
                     if (block.teachers?.length === 1 && !chooseTeacherOnClick) { onChange(selectScheduleSlot(lesson, date, block.time, block.teachers[0].name)); setChoice(null) } else setChoice(choosing ? null : { date, time: block.time })
@@ -139,7 +148,7 @@ export default function LessonSchedule({ lesson, lessons, student, students = []
             })}
           </div>
         }} />
-    {!compactCopy && <p className={styles.calendarTimezone}>America/Los_Angeles · Each grid unit is 15 minutes. Blocks show their full duration. Available windows do not overlap; selecting one keeps it in place.</p>}
+    {!compactCopy && <p className={styles.calendarTimezone}>America/Los_Angeles · Each grid unit is 15 minutes.{halfHourStarts ? ' Lesson starts are on the hour or half hour.' : ''} Blocks show their full duration. Available windows do not overlap; selecting one keeps it in place.</p>}
     </div>
   </div>
 }
