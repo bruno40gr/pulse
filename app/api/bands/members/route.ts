@@ -23,7 +23,7 @@ async function authorize(request: Request, body: Record<string, unknown> | null)
   if (typeof band !== 'string' || !bandName.test(band) || !band.trim() || typeof personId !== 'string' || !uuid.test(personId)) {
     return { ok: false as const, response: Response.json({ error: 'Choose a band and a student.' }, { status: 400, headers }) }
   }
-  return { ok: true as const, tenantId: access.tenantId, band: band.trim(), personId }
+  return { ok: true as const, tenantId: access.tenantId, band: band.trim(), personId, context: access.context }
 }
 
 const MEMBERSHIPS = new Set(['prospect', 'pending', 'confirmed'])
@@ -118,6 +118,23 @@ export async function DELETE(request: Request) {
   const body = await readBody(request)
   const auth = await authorize(request, body)
   if (!auth.ok) return auth.response
+  if (process.env.ENABLE_OPERATIONAL_CALENDAR_CORRECTIONS === 'true') {
+    if (auth.context?.roleKey !== 'owner') return Response.json({ error: 'Calendar-linked band removal requires the account owner.' }, { status: 403, headers })
+    const origin = request.headers.get('origin')
+    if ((origin && origin !== new URL(request.url).origin) || request.headers.get('sec-fetch-site') === 'cross-site') return Response.json({ error: 'Cross-origin band removal is not allowed.' }, { status: 403, headers })
+    try {
+      const identity = { p_tenant: auth.tenantId, p_actor: auth.context.membershipId, p_auth_source: auth.context.authSource, p_person: auth.personId, p_band: auth.band }
+      const inspected = await supabaseAdmin.rpc('remove_band_member_with_calendar', { ...identity, p_action: 'inspect' })
+      if (inspected.error || !Array.isArray(inspected.data?.enrollments) || typeof inspected.data?.fingerprint !== 'string' || !/^[a-f0-9]{64}$/.test(inspected.data.fingerprint)) throw new Error('Inspection unavailable')
+      const targets = currentBandEnrollments(inspected.data.enrollments).filter(row => (row.custom_fields?.band_name || row.session_name || '') === auth.band).map(row => row.id)
+      const result = await supabaseAdmin.rpc('remove_band_member_with_calendar', { ...identity, p_action: 'remove', p_fingerprint: inspected.data.fingerprint, p_enrollments: targets })
+      if (result.error) return Response.json({ error: 'Band removal could not be confirmed. Reload and review the membership and calendar before retrying.' }, { status: result.error.code === 'P0001' ? 409 : 503, headers })
+      if (result.data?.calendar_review_required === true && Array.isArray(result.data.series)) return Response.json({ error: 'Review and apply calendar cancellation before removing this member. No membership or enrollment was changed.', calendar_review_required: true, series: result.data.series }, { status: 409, headers })
+      if (result.data?.not_found === true) return Response.json({ error: 'That person is not in this band.' }, { status: 404, headers })
+      if (result.data?.removed !== true || result.data.calendar_checked !== true || !Number.isSafeInteger(result.data.endedEnrollments) || result.data.endedEnrollments < 0) throw new Error('Removal unconfirmed')
+      return Response.json(result.data, { headers })
+    } catch { return Response.json({ error: 'Band removal storage is unavailable. No unreviewed fallback was attempted; reload before retrying.' }, { status: 503, headers }) }
+  }
   try {
     const membership = await supabaseAdmin.from('band_memberships').delete()
       .eq('tenant_id', auth.tenantId).eq('band_name', auth.band).eq('person_id', auth.personId).select('person_id')

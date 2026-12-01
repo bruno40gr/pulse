@@ -2177,6 +2177,23 @@ published terms and an invitation decision, and band removal still needs the
 calendar-review support installed and tested. ODE-7 must not be marked done from
 the current evidence.
 
+### Prepared branch — safe band removal
+
+Branch `feat/ode7-safe-band-removal` adds the checkpoint migration and wires the
+band removal path to `remove_band_member_with_calendar` when calendar corrections
+are enabled. It requires the account owner, rejects cross-origin requests, never
+falls back to the old delete/end path, returns an explicit calendar-review
+requirement, and links to the affected calendar series. The Remove dialog now
+holds the user on the review step instead of pretending removal completed.
+
+The migration remains **unapplied**, and the branch is **not merged or
+deployed**. Invitations/terms remain untouched. Applying the migration requires
+explicit approval, and the migration must be installed before the API/UI branch
+is released; otherwise removal would fail closed because the RPC is absent.
+
+Validation on the branch: 14 focused band-removal route tests, TypeScript and
+ESLint pass. Registration and real signed-in acceptance remain open.
+
 ## Contacts enrollment entry point
 
 The owner confirmed that Contacts **Enroll new student** should open the native

@@ -85,6 +85,7 @@ export default function ProductionBandsWorkspace() {
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   const [removing, setRemoving] = useState<Member | null>(null)
+  const [calendarReviews, setCalendarReviews] = useState<{ id: string; timezone: string }[]>([])
   const [creating, setCreating] = useState(false)
   const mobile = useIsMobile()
 
@@ -140,6 +141,9 @@ export default function ProductionBandsWorkspace() {
     try {
       const response = await fetch(path, { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...payload, tenant_id: getActiveTenantId() }) })
       const data = await response.json()
+      if (method === 'DELETE' && data.calendar_review_required === true && Array.isArray(data.series)) {
+        setCalendarReviews(data.series.filter((s: { id?: unknown; timezone?: unknown }) => typeof s?.id === 'string' && /^[a-f0-9-]{36}$/.test(s.id) && typeof s.timezone === 'string'))
+      }
       if (!response.ok) throw new Error(data.error || 'Could not save that change.')
       reload()
       return true
@@ -254,7 +258,7 @@ export default function ProductionBandsWorkspace() {
                   { label: 'Enroll student', onSelect: () => void mutate('PATCH', '/api/bands/members', { band: band.name, person_id: row.person_id, membership: 'confirmed' }) },
                   { label: 'Request enrollment', onSelect: () => void mutate('PATCH', '/api/bands/members', { band: band.name, person_id: row.person_id, membership: 'pending' }) },
                 ] : []),
-                ...(band.status === 'forming' ? [] : [{ label: 'Remove from band', onSelect: () => setRemoving(row) }]),
+                ...(band.status === 'forming' ? [] : [{ label: 'Remove from band', onSelect: () => { setCalendarReviews([]); setError(''); setRemoving(row) } }]),
               ]} />) },
           ]} />
         </DenseSectionPanel> : panelTab === 'notes' ? <DenseSectionPanel>
@@ -320,10 +324,13 @@ export default function ProductionBandsWorkspace() {
         }}>{saving ? 'Adding…' : 'Add to band'}</Button>
       </ModalFooter>
     </Modal>}
-    {removing && band && <Modal isOpen onClose={() => setRemoving(null)} ariaLabel="Remove from band">
-      <ModalHeader title="Remove from band" onClose={() => setRemoving(null)} />
+    {removing && band && <Modal isOpen onClose={() => { if (!saving) setRemoving(null) }} ariaLabel="Remove from band">
+      <ModalHeader title="Remove from band" onClose={() => { if (!saving) setRemoving(null) }} />
       <ModalBody>
         <p>Remove {removing.name} from {band.name}? This ends their band enrolment for this band.</p>
+        {error && <Notice variant="error">{error}</Notice>}
+        {calendarReviews.length > 0 && <Notice variant="warning">Removal is blocked until the owner reviews and applies calendar cancellation. Then return here and retry removal. No membership or enrollment was changed.</Notice>}
+        {calendarReviews.map(series => <p key={series.id}><a href={`/dashboard/calendar?series_id=${encodeURIComponent(series.id)}&view=lifecycle&tenant=${encodeURIComponent(getActiveTenantId())}`}>Review calendar cancellation ({series.timezone})</a></p>)}
       </ModalBody>
       <ModalFooter>
         <Button variant="secondary" onClick={() => setRemoving(null)} disabled={saving}>Cancel</Button>
