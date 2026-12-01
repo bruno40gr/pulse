@@ -2030,7 +2030,7 @@ and without copying any contact value onto a student.
 - Account summaries remain display-only in Contacts; they are used only as the
   payer for an enrollment, never as messaging recipients or student details.
 
-## ODE-18 acceptance closeout — ready for owner sign-off
+## ODE-18 acceptance — owner confirmed, Done
 
 Live owner evidence is recorded in
 `/Users/brunowong/odeon-private/ode18-acceptance-20261130/`:
@@ -2044,8 +2044,8 @@ Live owner evidence is recorded in
   19 teachers.
 - The settings branch is merged into `main`.
 
-What remains is an explicit owner acceptance decision and moving ODE-18 to Done.
-No further settings implementation is required for this boundary.
+The owner confirmed the acceptance test passed on December 1, 2026. ODE-18 is
+Done in Linear. This closes the school-settings save/reopen boundary only.
 
 ## ODE-7 prerequisite audit — December 1, 2026
 
