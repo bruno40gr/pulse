@@ -1975,26 +1975,39 @@ owner membership.
 
 ## Release — ODE-6 native enrollment composer live
 
-The native enrollment composer and its API are now on `main` and deployed to
-production. Feature commit `48462776`; policy fix `cac70ecb`; no-room conflict
-fix `e48518ba`. Deployment `pulse-k6b57fptj-bruno40grs-projects.vercel.app` is
-Ready at `https://app.headlinerma.com`.
+The native enrollment composer and its API are on `main` and deployed to
+production at `https://app.headlinerma.com`. Feature commit `48462776`; route
+fixes `cac70ecb` and `e48518ba`; policy-optional SQL migration
+`202611300014_native_enrollment_without_policy.sql`.
 
 Production flags added: `ENABLE_NATIVE_ENROLLMENT=true`,
 `ENABLE_OPERATIONAL_CALENDAR_CORRECTIONS=true`,
-`NEXT_PUBLIC_ENABLE_NATIVE_ENROLLMENT=true`. The additive invitation schema
-`202611260006_account_holder_invitations.sql` is applied. The native enrollment
-tables/functions already existed.
+`NEXT_PUBLIC_ENABLE_NATIVE_ENROLLMENT=true`, and a dedicated 32+ byte
+`OPERATIONAL_CALENDAR_PREVIEW_SECRET` (value not recorded here). The additive
+invitation schema `202611260006_account_holder_invitations.sql` is applied; the
+native enrollment tables/functions already existed.
 
 Verification: 16 API tests, TypeScript, ESLint and the production build pass.
-The signed-in owner page loads real inputs — 316 people, 296 students, 190 series
-and 4,940 occurrences. Two adaptations were required for the current school:
-the removed calendar policy is no longer required (the first/last real occurrence
-defines the horizon), and no-room lessons remain in teacher/student conflicts
-with empty room fields.
+The signed-in owner page loads real inputs — 316 people, 296 students, 190
+series and 4,940 occurrences. Three adaptations were required for the current
+school: no reviewed policy is required, no-room lessons remain in teacher/student
+conflicts with empty room fields, and setup/reservation validation derives
+service and occupancy from the real enrollment/roster when policy is absent.
 
-No production booking has been created. The remaining step is a named real
-student, lesson, teacher and time. Invitation tables are empty; publishing terms
-is required only before inviting an account holder, not before saving a booking.
+**Booking accepted.** Shaun Bass, Voice Level 1, Josh Brent, Thursdays 17:00,
+Rolling Stones, 30 minutes, 2026-12-10 through 2027-06-05. Enrollment
+`dd17b507-fc2c-44af-843e-909d726745d7`; series
+`59335d2a-4433-4138-ac8d-01749f954a1f`; 26 confirmed occurrences through
+2027-06-03. The existing Kay Bass account now has Kay as its account holder using
+the owner-provided `kaybass414@gmail.com` / `+19259636699`; Shaun remains attached
+to that account.
+
+The calendar API returns 4,966 occurrences, including all 26 Shaun lessons. The
+student profile shows “Voice · Level 1, Private · 30 min, Thursday at 17:00,
+Josh Brent.” A deliberate duplicate preview was refused with “Calendar resource
+overlap.” Active enrolments are 212, with zero active enrolments lacking a
+schedule; workspace revision is 227. Invitation tables remain empty; publishing
+terms is required only before inviting an account holder. Payment remains
+uncollected by design.
+
 Release package: `/Users/brunowong/odeon-private/ode6-release-20261130/release-package.md`.
-ODE-9 remains the release/acceptance gate for the booking itself.
