@@ -33,6 +33,7 @@ export default function NativeEnrollmentHost({ tenantId, initialRecord }: { tena
   const [error, setError] = useState(''), [busy, setBusy] = useState(false), [confirmed, setConfirmed] = useState(false)
   const [approval, setApproval] = useState<{ proposal: NativeEnrollmentProposal; result: NativeEnrollmentResult; token: string; expires: number } | null>(null)
   const [discardReview, setDiscardReview] = useState(false)
+  const [editorVersion, setEditorVersion] = useState(0)
   const [saved, setSaved] = useState<NativeEnrollmentResult | null>(null), [draftSaved, setDraftSaved] = useState(false), [contactEmail, setContactEmail] = useState('')
   const [ambiguous, setAmbiguous] = useState(false), [clock, setClock] = useState(Date.now())
   const gate = useRef(false), draftRevision = useRef(0), operation = useRef(''), draftId = useRef('')
@@ -71,6 +72,16 @@ export default function NativeEnrollmentHost({ tenantId, initialRecord }: { tena
     const result = await request(endpoint, { action: 'draft_save', draft_id: draftId.current, revision: draftRevision.current, record: value })
     if (result.revision !== draftRevision.current + 1) throw new Error('Draft save could not be verified.')
     draftRevision.current = result.revision; latest.current = value; setDraftSaved(true)
+    setLoaded(current => current ? { ...current, record: value } : current)
+  }
+  function discardChanges() {
+    if (gate.current || busy || ambiguous || !loaded) return
+    latest.current = structuredClone(loaded.record)
+    lessonIds.current = {}
+    pending.current = null
+    setApproval(null); setDiscardReview(false); setConfirmed(false)
+    setError(''); setContactEmail(''); setDraftSaved(false)
+    setEditorVersion(version => version + 1)
   }
   async function preview(draft: EnrollmentDraft, step: number, reviewedSteps: number[]) {
     if (ambiguous) throw new Error('Verify the previous save before making another booking.')
@@ -145,7 +156,7 @@ export default function NativeEnrollmentHost({ tenantId, initialRecord }: { tena
     {error && <Notice variant="warning">{error}</Notice>}
     {ambiguous && <><Notice variant="warning">This save is not yet confirmed. Verify the operation receipt before closing or retrying; a second booking could duplicate it.</Notice><Button disabled={busy} onClick={verify}>Verify saved operation</Button></>}
     <fieldset disabled={ambiguous || busy} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
-      <StaffEnrollment native={{ levels: loaded.school.levels, rooms: loaded.school.rooms, initialDate: loaded.school.starts_on }} initialRecord={loaded.record} availablePeople={[...loaded.school.people, ...payerPeople]} academyTeachers={loaded.school.teachers} services={loaded.school.services} availability={(day, time, lesson, siblings) => nativeAvailability(loaded.school, day, time, lesson, siblings)} onSaveAndClose={saveDraft} onComplete={preview} onDraftChange={(draft, step, reviewed) => { latest.current = record(draft, step, reviewed); setDraftSaved(false) }} />
+      <StaffEnrollment key={editorVersion} native={{ levels: loaded.school.levels, rooms: loaded.school.rooms, initialDate: loaded.school.starts_on }} initialRecord={loaded.record} availablePeople={[...loaded.school.people, ...payerPeople]} academyTeachers={loaded.school.teachers} services={loaded.school.services} availability={(day, time, lesson, siblings) => nativeAvailability(loaded.school, day, time, lesson, siblings)} onSaveAndClose={saveDraft} onComplete={preview} onDraftChange={(draft, step, reviewed) => { latest.current = record(draft, step, reviewed); setDraftSaved(false) }} />
     </fieldset>
     {approval && !discardReview && <Modal isOpen ariaLabel="Review native enrollment" size="wide" onClose={busy ? undefined : () => setDiscardReview(true)} closeOnEscape={!busy} closeOnBackdrop={!busy}>
       <ModalHeader title="Review enrollment and schedule" onClose={busy ? undefined : () => setDiscardReview(true)} />
@@ -161,12 +172,12 @@ export default function NativeEnrollmentHost({ tenantId, initialRecord }: { tena
         <Button disabled={busy || ambiguous || !confirmed || approval.expires <= clock} onClick={() => void apply()}>{busy ? 'Saving and verifying…' : 'Create reviewed enrollment and schedule'}</Button>
       </ModalBody>
     </Modal>}
-    {discardReview && approval && <Modal isOpen ariaLabel="Close enrollment review" size="sm" layout="content" onClose={busy ? undefined : () => setDiscardReview(false)} closeOnEscape={!busy} closeOnBackdrop={!busy}>
-      <ModalHeader title="Close this review?" onClose={busy ? undefined : () => setDiscardReview(false)} />
-      <ModalBody><p style={{ margin: 0 }}>Your enrollment is not saved yet. Closing the review keeps your choices on this page.</p></ModalBody>
+    {discardReview && approval && <Modal isOpen ariaLabel="Discard unsaved changes" size="sm" layout="content" onClose={busy ? undefined : () => setDiscardReview(false)} closeOnEscape={!busy} closeOnBackdrop={!busy}>
+      <ModalHeader title="Discard unsaved changes?" onClose={busy ? undefined : () => setDiscardReview(false)} />
+      <ModalBody><p style={{ margin: 0 }}>Your unsaved enrollment changes will be lost.</p></ModalBody>
       <ModalFooter>
-        <Button variant="secondary" onClick={() => setDiscardReview(false)}>Keep reviewing</Button>
-        <Button onClick={() => { setDiscardReview(false); setApproval(null); setConfirmed(false) }}>Close review</Button>
+        <Button variant="secondary" onClick={() => setDiscardReview(false)}>Keep editing</Button>
+        <Button variant="destructive" disabled={busy || ambiguous} onClick={discardChanges}>Discard changes</Button>
       </ModalFooter>
     </Modal>}
   </>
