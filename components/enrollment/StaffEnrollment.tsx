@@ -157,7 +157,7 @@ export default function StaffEnrollment({ initialRecord, onSaveAndClose, onDraft
   const initialDraft = useRef(draft)
   const dirty = JSON.stringify(draft) !== JSON.stringify(initialDraft.current)
   useEffect(() => { setDraftSaved(false) }, [draft])
-  useSchoolNavigationGuard(dirty, false, 'Leave this enrollment without saving your draft?')
+  const navigationPrompt = useSchoolNavigationGuard(dirty, false, 'Leave this enrollment without saving your draft?', true)
   useEffect(() => { onDraftChange?.(draft, step, reviewedSteps) }, [draft, step, reviewedSteps, onDraftChange])
   const students = enrollmentStudents(draft)
   const lessonStudents = [...new Map([...students, ...(draft.contact ? [draft.contact] : [])].map(person => [person.id, person])).values()]
@@ -334,5 +334,6 @@ export default function StaffEnrollment({ initialRecord, onSaveAndClose, onDraft
         </div>
       </>}
     </EnrollmentLayout>
+    {navigationPrompt}
   </main>
 }

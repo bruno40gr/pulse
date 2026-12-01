@@ -64,17 +64,23 @@ test('native lesson starts are on the hour or half hour', () => {
 test('a selected enrollment slot stays in place instead of becoming a booked block', () => {
   assert.match(schedule, /const activeSelected = enrollmentPicker \? planned\.find/)
   assert.match(schedule, /planned\.filter\(item => item\.id !== activeSelected\?\.id\)/)
-  assert.match(schedule, /if \(selectedBlock && time === selectedBlock\.time\) \{ open\.push\(selectedBlock\); continue \}/)
-  assert.match(schedule, /selected=\{Boolean\(block\.selected\)\}/)
-  assert.match(schedule, /picked=\{!enrollmentPicker && choosing\}/)
-  assert.match(schedule, /booked: false, selected: true/)
+  assert.match(schedule, /const selectedIndex = open\.findIndex\(item => item\.time === selectedBlock\.time\)/)
+  assert.match(schedule, /open\[selectedIndex\] = selectedBlock/)
+  assert.match(schedule, /const visibleBlocks = layout\.blocks\.filter/)
+  assert.match(schedule, /picked=\{Boolean\(block\.selected\)/)
+  assert.ok(!schedule.includes('selected={Boolean(block.selected)}'))
   const slot = fs.readFileSync(path.join(root, 'components/enrollment/BookableSlot.tsx'), 'utf8')
-  assert.match(slot, /selected\s*\?\s*\{ border: '2px solid var\(--interaction-selected\)'/)
-  assert.ok(!slot.includes('data-picked={picked || selected'))
+  assert.ok(!slot.includes('data-selected'))
+  assert.ok(!slot.includes('--interaction-selectedSurface'))
 })
 
 test('leaving native enrollment asks before discarding a dirty draft', () => {
-  assert.ok(staff.includes("useSchoolNavigationGuard(dirty, false, 'Leave this enrollment without saving your draft?')"))
+  assert.ok(staff.includes("useSchoolNavigationGuard(dirty, false, 'Leave this enrollment without saving your draft?', true)"))
+  assert.ok(staff.includes('{navigationPrompt}'))
+  const guard = fs.readFileSync(path.join(root, 'lib/use-school-navigation-guard.tsx'), 'utf8')
+  assert.match(guard, /<ModalHeader title="Leave without saving\?"/)
+  assert.ok(guard.includes('Keep editing'))
+  assert.ok(guard.includes('Leave without saving'))
 })
 
 test('native enrollment shows a best-room outcome instead of a room picker', () => {
