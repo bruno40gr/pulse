@@ -23,11 +23,13 @@ test('date and note sorts are independent and missing values stay last in both d
 })
 test('preferences retire status, preserve density/page size, and migrate date viewers to include notes', () => {
   const prefs = normalizeTablePreferences({ columns: ['name', 'status', 'followUp'], sort: { key: 'status', direction: 'desc' }, density: 'compact', pageSize: 100 }, CONTACT_TABLE_SCHEMA)
-  assert.deepEqual([...prefs.columns], ['name', 'followUp', 'followUpNote'])
+  assert.deepEqual([...prefs.columns], ['name', 'service', 'followUp', 'followUpNote'])
   assert.equal(prefs.sort.key, 'name'); assert.equal(prefs.density, 'compact'); assert.equal(prefs.pageSize, 100)
   assert.equal(normalizeTablePreferences({ sort: { key: 'followUpNote', direction: 'desc' } }, CONTACT_TABLE_SCHEMA).sort.key, 'followUpNote')
   assert.equal(normalizeTablePreferences({ columns: ['name', 'phone'], version: 2 }, CONTACT_TABLE_SCHEMA).columns.includes('followUpNote'), true)
   assert.equal(normalizeTablePreferences({ columns: ['name', 'phone'], version: 3 }, CONTACT_TABLE_SCHEMA).columns.includes('followUpNote'), false, 'Users can still hide newly introduced columns after migration')
+  assert.equal(normalizeTablePreferences({ columns: ['name', 'phone'], version: 3 }, CONTACT_TABLE_SCHEMA).columns.includes('service'), true)
+  assert.equal(normalizeTablePreferences({ columns: ['name', 'phone'], version: 4 }, CONTACT_TABLE_SCHEMA).columns.includes('service'), false)
 })
 test('Contacts badges are name relationships, not a status column; date/note columns are independently sortable', () => {
   const source = readFileSync(resolve(__dirname, '../../app/dashboard/contacts/page.tsx'), 'utf8')
@@ -35,6 +37,8 @@ test('Contacts badges are name relationships, not a status column; date/note col
   assert.match(source, /renderPersonRole=\{contact => <><ContactRelationshipBadges/)
   assert.match(source, /id: 'followUpNote', header: 'Follow-up note'.*sortable: true, sortKey: 'followUpNote'/)
   assert.match(source, /id: 'followUp', header: 'Follow-up date'.*sortable: true, sortKey: 'followUp'/)
+  assert.match(source, /id: 'service',\s*header: 'Service'/)
+  assert.match(source, /columns=\{\['name', 'phone', 'email', 'service', 'funded'/)
 })
 test('missing follow-up dates leave the table cell empty instead of an action placeholder', () => {
   const source = readFileSync(resolve(__dirname, '../../app/dashboard/contacts/page.tsx'), 'utf8')

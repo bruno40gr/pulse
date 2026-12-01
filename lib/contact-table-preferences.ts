@@ -2,10 +2,11 @@ export const CONTACT_SORT_KEYS = ['name', 'accountManager', 'contact', 'instruct
 export type ContactSortKey = typeof CONTACT_SORT_KEYS[number]
 
 export const CONTACT_TABLE_SCHEMA = {
-  columnIds: ['name', 'phone', 'email', 'funded', 'instructor', 'followUp', 'followUpNote', 'students'],
-  defaultColumns: ['name', 'phone', 'email', 'funded', 'instructor', 'followUp', 'followUpNote'],
-  version: 3,
-  addedDefaultColumns: ['followUp', 'followUpNote'],
+  columnIds: ['name', 'phone', 'email', 'service', 'funded', 'instructor', 'followUp', 'followUpNote', 'students'],
+  defaultColumns: ['name', 'phone', 'email', 'service', 'funded', 'instructor', 'followUp', 'followUpNote'],
+  version: 4,
+  addedDefaultColumns: ['followUp', 'followUpNote', 'service'],
+  addedDefaultColumnsByVersion: { 3: ['service'] },
   columnMigrations: { followUp: 'followUpNote' },
   requiredColumns: ['name'],
   storagePrefix: 'pulse_contacts_table_v1',

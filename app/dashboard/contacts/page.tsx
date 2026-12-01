@@ -112,13 +112,6 @@ const contactCapabilities = (response: Response): ContactCapabilities => ({
 
 type ContactSortKey = import('@/lib/contact-table-preferences').ContactSortKey
 
-interface TenantField {
-  field_key: string
-  field_label: string
-  field_type: string
-  field_options: string[] | null
-}
-
 interface SyncStatusResponse {
   last_synced_at?: string | null
 }
@@ -160,7 +153,6 @@ export default function ContactsPage() {
   const followUpsEnabled = sharedFollowUpsEnabled() && !sampleContacts && !prototype
   const tablePreferences = useTablePreferences(CONTACT_TABLE_SCHEMA)
   const [contacts, setContacts] = useState<Contact[]>(sampleContacts || [])
-  const [tenantFields, setTenantFields] = useState<TenantField[]>([])
   const [loading, setLoading] = useState(!sampleContacts)
   const [query, setQuery] = useState('')
   const [aiLoading, setAiLoading] = useState(false)
@@ -374,7 +366,6 @@ export default function ContactsPage() {
     setLoading(true)
     setContacts([])
     setCapabilities(noContactCapabilities)
-    setTenantFields([])
     setSearchError('')
     void fetch(`/api/contacts?tenant=${tenantId}`, { signal: controller.signal })
       .then(async response => {
@@ -387,10 +378,6 @@ export default function ContactsPage() {
       })
       .catch(error => { if (!cancelled) setSearchError(error instanceof Error ? error.message : 'Could not load contacts.') })
       .finally(() => { if (!cancelled) setLoading(false) })
-    void fetch(`/api/tenant-fields?tenant=${tenantId}`, { signal: controller.signal })
-      .then(r => r.json())
-      .then(fieldData => { if (!cancelled) setTenantFields(Array.isArray(fieldData) ? fieldData : []) })
-      .catch(() => { /* Optional custom fields must not block contact rows. */ })
     return () => { cancelled = true; controller.abort() }
   }, [tenantId, sampleContacts])
 
@@ -508,17 +495,6 @@ export default function ContactsPage() {
   }
 
   // Explicit filter roles: imported fields must not create duplicate controls.
-  const optionsFor = (keys: string[]) => [...new Set([
-    ...tenantFields.filter(field => keys.includes(field.field_key)).flatMap(field => field.field_options || []),
-    ...contacts.flatMap(contact => keys.flatMap(key => {
-      const value = contact.custom_fields?.[key]
-      return typeof value === 'string' && value.trim() ? [value] : []
-    })),
-    ...contacts.flatMap(contact => (contact.profile_enrollments || []).flatMap(enrollment => keys.flatMap(key => {
-      const value = enrollment[key as keyof typeof enrollment]
-      return typeof value === 'string' && value.trim() ? [value] : []
-    }))),
-  ])].sort((a, b) => a.localeCompare(b))
   const lessonOptionSet = lessonServiceOptions(contacts.flatMap(contact => lessonServicesForContact(contact)))
   const appliedFilterCount = displayIds === null ? Object.values(appliedFilters).filter(value => value.trim()).length : 0
   const instructors = [...new Map(contacts.flatMap(contact => [
@@ -541,6 +517,10 @@ export default function ContactsPage() {
       openFamilyAccount(id, contacts.filter(row => row.tenant_id === contact.tenant_id && (row.reminder_account_id || row.account_id) === id))
     } else openFamilyPerson(contact)
   }
+  const contactServiceNames = (contact: Contact) => [...new Set([
+    ...(contact.profile_enrollments || []).map(enrollment => enrollment.instrument || enrollment.appointment_class_name || enrollment.session_name || enrollment.plan_name || enrollment.service_type),
+    ...(contact.active_students || []).map(student => student.instrument || student.service_type),
+  ].filter((value): value is string => Boolean(value)))]
   const contactColumns: DataTableColumn<Contact, ContactSortKey>[] = [
     ...(followUpsEnabled ? [{ id: 'followUp', header: 'Follow-up date', width: '180px', sortable: true, sortKey: 'followUp' as const,
       render: (contact: Contact) => contact.follow_up_at ? <ControlButton kind="name" title={contact.follow_up_note || undefined} onClick={() => openContactFollowUps(contact)}>
@@ -615,6 +595,16 @@ export default function ContactsPage() {
       render: (contact) => {
         const destination = contactDestination(contact)
         return destination.holder ? null : <span style={{ color: colors.tableSecondary, overflowWrap: 'anywhere' }}>{destination.email || ''}</span>
+      },
+    },
+    {
+      id: 'service',
+      header: 'Service',
+      width: 'minmax(150px, 0.9fr)',
+      render: (contact) => {
+        const services = contactServiceNames(contact)
+        if (!services.length) return null
+        return <span title={services.join(' · ')} style={{ color: colors.tableSecondary, overflowWrap: 'anywhere' }}>{services.slice(0, 2).join(' · ')}{services.length > 2 ? ` +${services.length - 2}` : ''}</span>
       },
     },
     {
@@ -811,7 +801,7 @@ export default function ContactsPage() {
               openFamilyPerson(members[0])
             }
           }}
-          columns={['name', 'phone', 'email', 'funded', 'instructor', 'followUp', 'followUpNote', 'students'].flatMap(id => contactColumns.filter(column => column.id === id))}
+          columns={['name', 'phone', 'email', 'service', 'funded', 'instructor', 'followUp', 'followUpNote', 'students'].flatMap(id => contactColumns.filter(column => column.id === id))}
           getRowKey={(contact) => contact.id}
           sort={contactSort}
           onSortChange={nextSort => { setContactSort(nextSort); tablePreferences.updatePreferences({ ...tablePreferences.preferences, sort: nextSort }) }}

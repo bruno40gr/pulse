@@ -17,6 +17,8 @@ export type TablePreferenceSchema = {
   version?: number
   columnMigrations?: Readonly<Record<string, string>>
   addedDefaultColumns?: readonly string[]
+  /** Columns introduced for a specific stored schema version. */
+  addedDefaultColumnsByVersion?: Readonly<Record<number, readonly string[]>>
 }
 
 export function normalizeTablePreferences(value: unknown, schema: TablePreferenceSchema): TablePreferences {
@@ -24,7 +26,9 @@ export function normalizeTablePreferences(value: unknown, schema: TablePreferenc
   const stored = input.columns
   const migratedColumns = Array.isArray(stored) ? [...stored] : null
   if (migratedColumns && schema.version && input.version !== schema.version) {
-    for (const added of schema.addedDefaultColumns || []) if (!migratedColumns.includes(added)) migratedColumns.push(added)
+    const storedVersion = typeof input.version === 'number' ? input.version : 0
+    const additions = schema.addedDefaultColumnsByVersion?.[storedVersion] ?? (schema.addedDefaultColumns || [])
+    for (const added of additions) if (!migratedColumns.includes(added)) migratedColumns.push(added)
     for (const [existing, added] of Object.entries(schema.columnMigrations || {})) {
       if (migratedColumns.includes(existing) && !migratedColumns.includes(added)) migratedColumns.push(added)
     }

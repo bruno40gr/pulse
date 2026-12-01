@@ -2071,6 +2071,19 @@ stability, switchable overlap alternatives, calendar-level scroll persistence,
 cached availability, styled navigation warning, best-room assignment and
 final-step heading. They do not replace a browser pass.
 
+## Contacts service column — December 1, 2026
+
+- Contacts now shows **Service** by default, before **Funding**. The column uses
+  current enrollment instruments, with session/plan/class names as fallbacks; it
+  aggregates unique services on family rows and keeps the full value in the
+  title.
+- Existing Contacts table preferences migrate once to include Service without
+  restoring columns a user later hid. Service remains available in Table
+  Preferences.
+- Verified in a fresh local session: the Contacts headers are Name, Phone, Email,
+  **Service**, Funding, Instructor. Evidence:
+  `/Users/brunowong/odeon-private/enrollment-ui-verification-20261201/contacts-service-column.png`.
+
 ## Enrollment UI browser verification — December 1, 2026
 
 A one-time owner session was used on `app.headlinerma.com`; no password was

@@ -21,6 +21,10 @@
   import and sync are transitional. Align these and enrollment in the header’s
   top-right actions slot next to the title; wrap on narrow screens. There is no
   separate Add contact action: enrollment is the creation entry point.
+- Contacts defaults to **Service** before **Funding**, sourced from current
+  enrollment instruments with session/plan/class fallbacks. Family rows show
+  unique services; Table Preferences can still hide the column. Existing
+  preferences migrate once without restoring other hidden columns.
 - Contacts renders Enroll new student as the primary action linking to
   `/dashboard/enrollment`. Use an anchor styled from the exported Button style
   objects so navigation keeps middle-click and open-in-new-tab; do not nest a
