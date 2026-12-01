@@ -1943,6 +1943,9 @@ Noah 5 availability blocks/8 assignments, Drew 7/10, Cohen 0/0 with 10 duties.
 
 Limits, stated plainly: OPUS truncates qualification lists ("and N others"), so the
 saved assignments use only services proven by teaching history or named in the
-owner's excerpt; hidden services were not invented. Seven pending a-la-carte requests
-remain unscheduled. Provisioned lessons still have no in-app edit/move/cancel path;
+owner's excerpt; hidden services were not invented. The seven stale pending
+a-la-carte requests were cleared on November 30; their full rows are backed up at
+`/Users/brunowong/odeon-private/calendar-reconciliation-20261130/pending-7-backup.json`
+(SHA-256 `9cd81e29a3fcf397fc3464b7222cc74ab39cebb531023d5bccd6c108a5f8b9e8`).
+Provisioned lessons still have no in-app edit/move/cancel path;
 corrections use the audited data path the owner accepted.
