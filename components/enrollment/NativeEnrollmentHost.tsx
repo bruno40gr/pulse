@@ -32,6 +32,7 @@ export default function NativeEnrollmentHost({ tenantId, initialRecord }: { tena
   const [loaded, setLoaded] = useState<{ school: NativeSchool; record: EnrollmentDraftRecord } | null>(null)
   const [error, setError] = useState(''), [busy, setBusy] = useState(false), [confirmed, setConfirmed] = useState(false)
   const [approval, setApproval] = useState<{ proposal: NativeEnrollmentProposal; result: NativeEnrollmentResult; token: string; expires: number } | null>(null)
+  const [discardReview, setDiscardReview] = useState(false)
   const [saved, setSaved] = useState<NativeEnrollmentResult | null>(null), [draftSaved, setDraftSaved] = useState(false), [contactEmail, setContactEmail] = useState('')
   const [ambiguous, setAmbiguous] = useState(false), [clock, setClock] = useState(Date.now())
   const gate = useRef(false), draftRevision = useRef(0), operation = useRef(''), draftId = useRef('')
@@ -80,7 +81,7 @@ export default function NativeEnrollmentHost({ tenantId, initialRecord }: { tena
     const token: unknown = result.preview_token, expires: unknown = result.expires_in_seconds
     if (!validNativeResult(result, proposal, true) || typeof token !== 'string' || expires !== 300) throw new Error('Enrollment preview could not be verified.')
     latest.current = value; setContactEmail(value.draft.contact?.email || ''); setError(''); setConfirmed(false)
-    setApproval({ proposal, result, token, expires: Date.now() + 300000 })
+    setApproval({ proposal, result, token, expires: Date.now() + 300000 }); setDiscardReview(false)
   }
   async function reconcile() {
     const status = await request(`${endpoint}&operation_id=${operation.current}`)
@@ -146,8 +147,8 @@ export default function NativeEnrollmentHost({ tenantId, initialRecord }: { tena
     <fieldset disabled={ambiguous || busy} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
       <StaffEnrollment native={{ levels: loaded.school.levels, rooms: loaded.school.rooms, initialDate: loaded.school.starts_on }} initialRecord={loaded.record} availablePeople={[...loaded.school.people, ...payerPeople]} academyTeachers={loaded.school.teachers} services={loaded.school.services} availability={(day, time, lesson, siblings) => nativeAvailability(loaded.school, day, time, lesson, siblings)} onSaveAndClose={saveDraft} onComplete={preview} onDraftChange={(draft, step, reviewed) => { latest.current = record(draft, step, reviewed); setDraftSaved(false) }} />
     </fieldset>
-    {approval && <Modal isOpen ariaLabel="Review native enrollment" size="wide" onClose={busy ? undefined : () => setApproval(null)} closeOnEscape={!busy} closeOnBackdrop={!busy}>
-      <ModalHeader title="Review enrollment and schedule" onClose={busy ? undefined : () => setApproval(null)} />
+    {approval && !discardReview && <Modal isOpen ariaLabel="Review native enrollment" size="wide" onClose={busy ? undefined : () => setDiscardReview(true)} closeOnEscape={!busy} closeOnBackdrop={!busy}>
+      <ModalHeader title="Review enrollment and schedule" onClose={busy ? undefined : () => setDiscardReview(true)} />
       <ModalBody><Notice>No records have been saved by this preview. Review every student, date, instructor and room before creating the enrollment.</Notice>
         {ambiguous && <><Notice variant="warning">{error || 'This save is not yet confirmed.'}</Notice><Button disabled={busy} onClick={verify}>Verify saved operation</Button></>}
         {approval.result.enrollments.map((e, i) => { const l = approval.proposal.lessons[i], person = approval.proposal.students.find(s => s.id === l.student_key), teacher = loaded.school.teachers.find(t => t.id === l.teacher_person_id); return <DenseSectionPanel key={e.enrollment_id} title={`${person?.firstName} ${person?.lastName}`}>
@@ -158,6 +159,16 @@ export default function NativeEnrollmentHost({ tenantId, initialRecord }: { tena
         <Checkbox label="I reviewed these students, account-holder identity, lesson dates, assigned instructors and rooms. This does not accept terms for the account holder." checked={confirmed} disabled={busy || ambiguous} onChange={e => setConfirmed(e.target.checked)} />
         {approval.expires <= clock && <Notice variant="warning">This review expired. Close it and review again.</Notice>}
         <Button disabled={busy || ambiguous || !confirmed || approval.expires <= clock} onClick={() => void apply()}>{busy ? 'Saving and verifying…' : 'Create reviewed enrollment and schedule'}</Button>
+      </ModalBody>
+    </Modal>}
+    {discardReview && approval && <Modal isOpen ariaLabel="Close enrollment review" onClose={busy ? undefined : () => setDiscardReview(false)} closeOnEscape={!busy} closeOnBackdrop={!busy}>
+      <ModalHeader title="Close this review?" onClose={busy ? undefined : () => setDiscardReview(false)} />
+      <ModalBody>
+        <Notice>This enrollment has not been saved. Closing the review keeps your choices on this page; you will need to review again to save it.</Notice>
+        <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', flexWrap: 'wrap' }}>
+          <Button variant="secondary" onClick={() => setDiscardReview(false)}>Keep reviewing</Button>
+          <Button onClick={() => { setDiscardReview(false); setApproval(null); setConfirmed(false) }}>Close review</Button>
+        </div>
       </ModalBody>
     </Modal>}
   </>

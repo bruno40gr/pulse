@@ -2030,6 +2030,14 @@ and without copying any contact value onto a student.
 - Account summaries remain display-only in Contacts; they are used only as the
   payer for an enrollment, never as messaging recipients or student details.
 
+## Enrollment review close confirmation
+
+Closing the native enrollment review now asks for confirmation. The confirmation
+keeps the enrollment choices on the page and only closes the preview; it does not
+save a draft or booking. **Save & close** remains the explicit draft action.
+This covers the review X, backdrop and Escape. It does not intercept a browser
+tab close or refresh; those still require **Save & close** first.
+
 ## Calendar horizon moved to December 1, 2026
 
 The 190 imported series now start from a Dec 1 horizon while keeping every
