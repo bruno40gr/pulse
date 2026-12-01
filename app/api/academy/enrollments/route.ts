@@ -35,7 +35,12 @@ export async function GET(request: Request) {
     if (!school?.setup || !Number.isSafeInteger(school.revision) || !Array.isArray(school.bindings) || ![people,students,holders,occurrences,instructors,series].every(Array.isArray)) throw new Error('School unavailable')
     const setup = school.setup, policy = JSON.parse(setup.calendarPolicy?.[0]?.values?.policy || 'null')
     const timezone = setup.school?.[0]?.values?.timezone
-    if (!timezone || !policy?.commitments_reviewed_from || !policy?.commitments_reviewed_through) throw new Error('Saved commitment review required')
+    if (!timezone) throw new Error('Saved school timezone required')
+    const occurrenceDates = occurrences.map(o => String(o.wall_start).slice(0, 10)).filter(Boolean).sort()
+    const earliestOccurrence = occurrenceDates[0], latestOccurrence = occurrenceDates.at(-1)
+    const startsOn = typeof policy?.commitments_reviewed_from === 'string' ? policy.commitments_reviewed_from : earliestOccurrence
+    const throughDate = typeof policy?.commitments_reviewed_through === 'string' ? policy.commitments_reviewed_through : latestOccurrence
+    if (!startsOn || !throughDate || throughDate < startsOn) throw new Error('Saved schedule horizon unavailable')
     // Native identity is a database UUID. Legacy/sample string IDs are never offered.
     const staff = new Set<string>(instructors.map(i => i.person_id).filter((id): id is string => uuid(id)))
     const nativePeople = people.filter(p => uuid(String(p.id)))
@@ -52,8 +57,8 @@ export async function GET(request: Request) {
       const l = setup.locations.find((l: { id: string }) => l.id === b.location_id), r = l?.rooms?.find((r: { id: string }) => r.id === b.room_id)
       return r && Number(r.capacity) >= 2 ? [{ location_id: b.location_id, room_id: b.room_id, name: `${b.calendar_location} / ${b.calendar_room}`, capacity: Number(r.capacity), service_ids: r.allServices ? services.map((s: { id: string }) => s.id) : r.serviceIds }] : []
     })
-    const response: NativeSchool = { revision: school.revision, timezone, starts_on: policy.commitments_reviewed_from, through_date: policy.commitments_reviewed_through,
-      services, levels, teachers, rooms, blocks: policy.blocks,
+    const response: NativeSchool = { revision: school.revision, timezone, starts_on: startsOn, through_date: throughDate,
+      services, levels, teachers, rooms, blocks: Array.isArray(policy?.blocks) ? policy.blocks : [],
       people: nativePeople.filter(p => !staff.has(p.id)).map(p => {
         const h = holders.filter(h => h.person_id === p.id), s = students.filter(s => s.person_id === p.id)
         return { id: String(p.id), firstName: String(p.first_name || ''), lastName: String(p.last_name || ''), email: String(p.email || ''), phone: String(p.phone || ''), birthday: String(p.date_of_birth || ''), activeTeacher: false, ...(h.length === 1 ? { accountId: String(h[0].account_id), accountHolder: true } : s.length === 1 ? { accountId: String(s[0].account_id) } : {}) }
