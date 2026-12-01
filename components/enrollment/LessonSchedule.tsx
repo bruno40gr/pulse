@@ -15,7 +15,7 @@ import styles from './enrollment.module.css'
 import { calendarStudentStyle } from '@/lib/calendar-appearance'
 
 type CalendarBlock = {
-  id: string; time: string; duration: number; label: string; booked: boolean; active?: boolean; selected?: boolean; disabled?: boolean; blocksAvailability?: boolean; lines?: string[]; proposed?: boolean
+  id: string; time: string; duration: number; label: string; booked: boolean; active?: boolean; selected?: boolean; blocksAvailability?: boolean; lines?: string[]; proposed?: boolean
   teachers?: readonly { name: string }[]; studentId?: string; unavailable?: boolean
 }
 
@@ -106,7 +106,7 @@ export default function LessonSchedule({ lesson, lessons, student, students = []
           // Blank cells are ambiguous; show the times this lesson cannot move to.
           const unavailable: CalendarBlock[] = replacementMode ? gridTimes.flatMap(time => [time]).filter(time => ![...booked, ...open].some(item => overlap(time, 15, item.time, item.duration))).map(time => ({ id: `unavailable-${time}`, time, duration: 15, label: `Not available at ${formatScheduleTime(time)}`, booked: false, unavailable: true })) : []
           const layout = placeBlocks([...booked, ...open, ...unavailable], gridStart)
-          const displayBlocks = layout.blocks.map(block => activeSelected && !block.selected && !block.booked && !block.unavailable && overlap(block.time, block.duration, activeSelected.time, Number(activeSelected.duration)) ? { ...block, disabled: true } : block)
+          const displayBlocks = layout.blocks
           return <div className={styles.daySlots} style={{ gridTemplateRows: `repeat(${gridTimes.length}, var(--calendar-slot-height))`, gridTemplateColumns: `repeat(${layout.lanes}, minmax(0, 1fr))` }}>
             {displayBlocks.map(block => {
               const personId = block.studentId || lessons.find(item => item.id === block.id)?.studentId || student?.id || ''
@@ -136,7 +136,7 @@ export default function LessonSchedule({ lesson, lessons, student, students = []
                 </div>}</div>
               }
               const choosing = !choice?.editing && choice?.date === date && choice.time === block.time
-              return <div key={block.id} className={styles.slotOption} style={position} data-disabled={block.disabled ? '' : undefined} data-booking-menu={choosing ? '' : undefined}>
+              return <div key={block.id} className={styles.slotOption} style={position} data-booking-menu={choosing ? '' : undefined}>
                 <BookableSlot
                   title={lesson.instrument}
                   when={enrollmentPicker ? formatScheduleTime(block.time) : `${formatScheduleDate(date, { weekday: 'short', month: 'short', day: 'numeric' })} · ${formatScheduleTime(block.time)}`}
@@ -144,7 +144,6 @@ export default function LessonSchedule({ lesson, lessons, student, students = []
                   teachers={(block.teachers || availableTeachers(date, block.time)).map(teacher => teacher.name)}
                   selectedTeacher={block.selected || choosing ? lesson.teacher : undefined}
                   picked={Boolean(block.selected) || (!enrollmentPicker && choosing)}
-                  disabled={Boolean(block.disabled)}
                   teacherLabel={`Teachers at ${formatScheduleTime(block.time)}`}
                   onPick={() => {
                     if (block.teachers?.length === 1 && !chooseTeacherOnClick) { onChange(selectScheduleSlot(lesson, date, block.time, block.teachers[0].name)); setChoice(null) } else setChoice(choosing ? null : { date, time: block.time })
