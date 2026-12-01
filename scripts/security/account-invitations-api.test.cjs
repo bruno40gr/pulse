@@ -24,6 +24,26 @@ function scenario() {
 const harness = (s = scenario()) => { const h = createHarness(); h.setScenario(s); return h }
 const inviteBody = () => ({ action: 'invite', account_id: id(20), person_id: id(10), email: 'holder@example.test', terms_version: 'v1' })
 
+const middlewareFile = 'middleware.ts'
+function anonymousMiddleware(pathname, method = 'GET') {
+  const h = createHarness()
+  const url = new URL(`http://synthetic.invalid${pathname}`)
+  const request = new Request(url, { method })
+  request.nextUrl = url
+  request.cookies = { get: () => undefined, getAll: () => [], set: () => {} }
+  return { h, response: () => h.load(middlewareFile).middleware(request) }
+}
+
+test('the account-holder registration page and acceptance API are public', async () => {
+  for (const [pathname, method] of [['/register/accept', 'GET'], ['/api/register/accept', 'GET'], ['/api/register/accept', 'POST']]) {
+    const { h, response } = anonymousMiddleware(pathname, method)
+    assert.equal((await response()).status, 200)
+    assert.equal(h.getWrites().length, 0)
+  }
+  const { response: dashboard } = anonymousMiddleware('/dashboard')
+  assert.equal((await dashboard()).status, 307)
+})
+
 test('invitations require an enabled native school owner in the same tenant', async () => {
   const admin = scenario(); admin.fixtures.roles[0].key = 'admin'
   const suspended = scenario(); suspended.fixtures.tenant_memberships[0].status = 'suspended'
