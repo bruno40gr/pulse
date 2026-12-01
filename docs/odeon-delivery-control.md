@@ -2012,24 +2012,20 @@ uncollected by design.
 
 Release package: `/Users/brunowong/odeon-private/ode6-release-20261130/release-package.md`.
 
-## Account payer support — built, tested, still off
+## Account payer support — enabled globally
 
-The existing-account payer path is implemented behind
-`ENABLE_ACCOUNT_PAYER_ENROLLMENT` and `NEXT_PUBLIC_ENABLE_ACCOUNT_PAYER`. It is
-off in production. It uses an existing account summary as the payer without
-creating a person or account and without copying any contact value onto a
-student.
+The existing-account payer path is enabled in production with
+`ENABLE_ACCOUNT_PAYER_ENROLLMENT` and `NEXT_PUBLIC_ENABLE_ACCOUNT_PAYER`. It uses
+an existing account summary as the payer without creating a person or account
+and without copying any contact value onto a student.
 
-- The API returns 222 eligible account summaries when enabled.
-- Local flag-on test: `Tim Shaw (account)` selected in the real contact picker,
-  with Alison Shaw shown as the child; preview returned 200 with 26 occurrences
-  and `contact_person_id: null`.
-- No apply was made for that test. No person, account, family link or student
-  phone/email was created or changed.
+- The production API returns 222 eligible account summaries.
+- Production test: `Tim Shaw (account)` selected in the real contact picker, with
+  Alison Shaw shown as the child; preview returned 200 with 26 occurrences and
+  `contact_person_id: null`.
+- No apply was made for that family. No person, account, family link or student
+  phone/email was created or changed; native operations remain 1 (Shaun only).
 - Migration `202611300015_account_payer_enrollment.sql` adds the existing-account
   branch to `create_native_enrollment`.
-- Production remains disabled until the owner accepts the one-family test and
-  explicitly enables the flags.
-- Production verification with the flags off: `payerAccounts` is empty, Tim Shaw
-  has 0 person/account-holder rows, and `native_enrollment_operations` still has
-  only the confirmed Shaun operation.
+- Account summaries remain display-only in Contacts; they are used only as the
+  payer for an enrollment, never as messaging recipients or student details.
