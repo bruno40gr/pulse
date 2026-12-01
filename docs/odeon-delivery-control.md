@@ -2030,6 +2030,24 @@ and without copying any contact value onto a student.
 - Account summaries remain display-only in Contacts; they are used only as the
   payer for an enrollment, never as messaging recipients or student details.
 
+## Enrollment UI corrections — December 1, 2026
+
+- The account-holder card now contains the **Classes are for this person**
+  toggle, instead of placing it below the card.
+- Enrollment uses one stable 960px wizard width across steps; scheduling no
+  longer expands the whole task to 1100px.
+- Selecting an available time keeps that block in place and only applies the
+  selected treatment; it no longer becomes a booked block or changes lanes.
+- The Back/Continue footer is sticky at the bottom of the viewport.
+- The explanatory **Review enrollment** notice is removed from the final native
+  step.
+- **Save & close** shows **Draft saved** beside the action after a confirmed
+  save. Leaving or refreshing with unsaved changes now warns first through the
+  existing navigation guard; it is not a new custom dialog.
+
+These are local implementation changes; a fresh signed-in desktop/mobile
+browser pass is still required.
+
 ## Calendar booking chooser
 
 The live calendar now opens the existing booking-type card chooser instead of

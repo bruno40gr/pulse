@@ -14,7 +14,7 @@ export function EnrollmentLayout({ title, actions, steps, currentStep, onStepCha
   currentStep: number
   onStepChange?: (step: number) => void
   completedSteps?: readonly number[]
-  width?: 'focused' | 'expanded'
+  width?: 'focused' | 'balanced' | 'expanded'
   fullWidth?: boolean
   children: ReactNode
 }) {

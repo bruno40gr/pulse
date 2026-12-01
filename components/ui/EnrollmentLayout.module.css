@@ -5,6 +5,7 @@
   margin-inline: auto;
 }
 
+.task[data-width='balanced'] { max-width: 960px; }
 .task[data-width='expanded'] { max-width: 1100px; }
 .steps { margin-bottom: 18px; }
 .mobileSteps { display: none; }

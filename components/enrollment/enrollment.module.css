@@ -60,7 +60,7 @@
 .familyStudent { padding: 16px; border: 1px solid #e5e7eb; border-radius: 8px; }
 .familyStudent .selfToggle { margin-bottom: 16px; }
 .familyStudent .personPicker { margin-bottom: 16px; }
-.formFooter { display: flex; align-items: center; justify-content: space-between; gap: 8px; border-top: 1px solid #e5e7eb; padding-top: 14px; margin-top: 18px; }
+.formFooter { display: flex; align-items: center; justify-content: space-between; gap: 8px; border-top: 1px solid #e5e7eb; padding: 14px 0; margin-top: 18px; position: sticky; bottom: 0; z-index: 6; background: white; }
 .summary { padding: 6px 0; }
 .summary h2 { font-size: 13px; color: #6b7280; font-weight: 500; margin-bottom: 18px; }
 .summary > div { padding-top: 18px; margin-top: 18px; border-top: 1px solid #e5e7eb; }

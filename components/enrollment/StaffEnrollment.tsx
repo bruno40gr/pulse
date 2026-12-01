@@ -2,6 +2,7 @@
 
 import { EnrollmentTimeError } from '@/lib/enrollment/enrollment-errors'
 import { createEnrollmentSaveGate } from '@/lib/enrollment/enrollment-save'
+import { useSchoolNavigationGuard } from '@/lib/use-school-navigation-guard'
 import { EnrollmentLayout } from '@/components/ui/EnrollmentLayout'
 import { personFieldErrors } from '@/lib/enrollment/academy-staff-enrollment'
 import { Input } from '@/components/ui/Input'
@@ -14,7 +15,7 @@ import { Select } from '@/components/ui/Select'
 import { scheduleTeachers } from '@/lib/enrollment/academy-enrollment-schedule'
 import { SectionTitle } from '@/components/ui/SectionTitle'
 
-import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { ArrowLeft, ArrowRight, Check, Plus, Trash2, X } from 'lucide-react'
 import { DenseSectionPanel } from '@/components/ui/DenseSectionPanel'
 import { FieldGrid } from '@/components/ui/FieldGrid'
@@ -44,7 +45,7 @@ const lessonEndTime = (lesson: LessonChoice) => {
   return `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`
 }
 
-export function PersonPicker({ title, value, people, onChange, onAdd, contactSelection = false, startWithLookup = false, relationship, onRelationship, relationshipLabel = 'Relationship to contact', showErrors = false, requireContact = false }: {
+export function PersonPicker({ title, value, people, onChange, onAdd, contactSelection = false, startWithLookup = false, relationship, onRelationship, relationshipLabel = 'Relationship to contact', showErrors = false, requireContact = false, footer }: {
   title: string; value: EnrollmentPerson | null; people: readonly EnrollmentPerson[]
   onChange: (person: EnrollmentPerson | null) => void; onAdd: (person: EnrollmentPerson) => void
   contactSelection?: boolean
@@ -52,6 +53,7 @@ export function PersonPicker({ title, value, people, onChange, onAdd, contactSel
   startWithLookup?: boolean
   relationship?: string; onRelationship?: (relationship: string) => void; relationshipLabel?: string
   showErrors?: boolean; requireContact?: boolean
+  footer?: ReactNode
 }) {
   const [creating, setCreating] = useState(!value)
   const [finding, setFinding] = useState((contactSelection || startWithLookup) && !value)
@@ -86,7 +88,7 @@ export function PersonPicker({ title, value, people, onChange, onAdd, contactSel
       setCreating(selectedMode === 'new')
       setSelectedExisting(selectedMode === 'existing' && !!selected)
     }} />}
-    {value && !creating && !finding ? <div className={styles.person}><SurfacePanel appearance="flat" style={{ display: 'flex', justifyContent: 'space-between', gap: 12, width: '100%', minWidth: 0, boxSizing: 'border-box', flexWrap: 'wrap' }}><div style={{ minWidth: 0, overflowWrap: 'anywhere', flex: '1 1 120px' }}><strong>{fullName(value)}</strong>{value.email && <p>{value.email}</p>}{value.phone && <p>{value.phone}</p>}{value.birthday && <p>Birthday · {formatScheduleDate(value.birthday, { month: 'short', day: 'numeric', year: 'numeric' })}</p>}{onRelationship && <p>{relationshipLabel} · {relationship || 'Not specified'}</p>}</div><div className={styles.personActions}><Button type="button" variant="ghost" onClick={() => { if (existing) { onChange(null); setFinding(contactSelection); setCreating(true); setSelectedExisting(false) } else setCreating(true) }}>{existing ? 'Remove' : 'Edit'}</Button></div></SurfacePanel></div>
+    {value && !creating && !finding ? <div className={styles.person}><SurfacePanel appearance="flat" style={{ display: 'flex', justifyContent: 'space-between', gap: 12, width: '100%', minWidth: 0, boxSizing: 'border-box', flexWrap: 'wrap' }}><div style={{ minWidth: 0, overflowWrap: 'anywhere', flex: '1 1 120px' }}><strong>{fullName(value)}</strong>{value.email && <p>{value.email}</p>}{value.phone && <p>{value.phone}</p>}{value.birthday && <p>Birthday · {formatScheduleDate(value.birthday, { month: 'short', day: 'numeric', year: 'numeric' })}</p>}{onRelationship && <p>{relationshipLabel} · {relationship || 'Not specified'}</p>}</div><div className={styles.personActions}><Button type="button" variant="ghost" onClick={() => { if (existing) { onChange(null); setFinding(contactSelection); setCreating(true); setSelectedExisting(false) } else setCreating(true) }}>{existing ? 'Remove' : 'Edit'}</Button></div>{footer && <div style={{ flexBasis: '100%', marginTop: spacing.sm }}>{footer}</div>}</SurfacePanel></div>
       : !finding ? <div style={contactSelection ? { display: 'grid', gap: spacing.lg, marginTop: spacing.lg } : undefined}>
         {contactSelection && <SectionTitle as="h3">Contact details</SectionTitle>}
         <div onBlur={event => {
@@ -151,6 +153,11 @@ export default function StaffEnrollment({ initialRecord, onSaveAndClose, onDraft
   const saveGate = useRef(createEnrollmentSaveGate())
   const [saved, setSaved] = useState<EnrollmentDraft | null>(initialRecord?.completedAt ? initialRecord.draft : null)
   const [reviewedSteps, setReviewedSteps] = useState<number[]>(initialRecord?.reviewedSteps || [])
+  const [draftSaved, setDraftSaved] = useState(false)
+  const initialDraft = useRef(draft)
+  const dirty = JSON.stringify(draft) !== JSON.stringify(initialDraft.current)
+  useEffect(() => { setDraftSaved(false) }, [draft])
+  useSchoolNavigationGuard(dirty, false, 'Leave this enrollment without saving your draft?')
   useEffect(() => { onDraftChange?.(draft, step, reviewedSteps) }, [draft, step, reviewedSteps, onDraftChange])
   const students = enrollmentStudents(draft)
   const lessonStudents = [...new Map([...students, ...(draft.contact ? [draft.contact] : [])].map(person => [person.id, person])).values()]
@@ -184,14 +191,15 @@ export default function StaffEnrollment({ initialRecord, onSaveAndClose, onDraft
     move(next)
   }
   // The academy's own availability decides which teacher can take a booked slot.
-  async function persist(action: () => void | Promise<void>) {
-    if (saveGate.current.pending) return
+  async function persist(action: () => void | Promise<void>): Promise<boolean> {
+    if (saveGate.current.pending) return false
     setError('')
     setSaving(true)
-    try { await saveGate.current.run(action) }
+    try { await saveGate.current.run(action); return true }
     catch (cause) {
       if (cause instanceof EnrollmentTimeError) { setActiveLessonId(cause.lessonId); setStep(2) }
       setError(cause instanceof Error ? cause.message : 'Enrollment could not be confirmed. Your entries are still here.')
+      return false
     }
     finally { setSaving(false) }
   }
@@ -234,7 +242,7 @@ export default function StaffEnrollment({ initialRecord, onSaveAndClose, onDraft
 
   return <main className={styles.workspace} style={{ background: colors.background, color: colors.text, fontFamily: typography.fontSans }}>
     {!onSaveAndClose && !onComplete && <header className={styles.header}><span className={styles.brand}>odeon</span><span className={styles.demo}>Local preview · changes stay on this page</span></header>}
-    <EnrollmentLayout title={saved ? 'Booking' : singleSession ? 'Single lesson / trial' : 'Enroll a student'} width={!saved && step === 2 ? 'expanded' : 'focused'} fullWidth={!saved && step === 2} currentStep={step} steps={saved ? undefined : steps} onStepChange={jumpToStep} actions={onSaveAndClose ? <Button type="button" variant="secondary" disabled={saving} onClick={() => void persist(() => onSaveAndClose(draft, step, reviewedSteps))}>{saving ? 'Saving…' : saved ? 'Close' : 'Save & close'}</Button> : undefined}>
+    <EnrollmentLayout title={saved ? 'Booking' : singleSession ? 'Single lesson / trial' : 'Enroll a student'} width={saved ? 'focused' : 'balanced'} currentStep={step} steps={saved ? undefined : steps} onStepChange={jumpToStep} actions={onSaveAndClose ? <><span role="status" style={{ color: colors.textSecondary, fontFamily: typography.fontSans, fontSize: typography.sizeSm }}>{draftSaved ? 'Draft saved' : ''}</span><Button type="button" variant="secondary" disabled={saving} onClick={async () => { if (await persist(() => onSaveAndClose(draft, step, reviewedSteps))) { initialDraft.current = structuredClone(draft); setDraftSaved(true) } }}>{saving ? 'Saving…' : saved ? 'Close' : 'Save & close'}</Button></> : undefined}>
       {initialRecord?.preferences?.some(item => item.interest || item.availability?.preferredDays || item.availability?.preferredTimes) && <Notice title="From the inquiry">
         {initialRecord.preferences.map(item => <p key={item.studentId}>{item.name}: {[item.interest, item.availability?.preferredDays, item.availability?.preferredTimes, item.availability?.preferredDate, item.availability?.timeWindow].filter(Boolean).join(' · ') || 'No preferences recorded'}</p>)}
       </Notice>}
@@ -250,12 +258,11 @@ export default function StaffEnrollment({ initialRecord, onSaveAndClose, onDraft
             <fieldset disabled={saving} className={styles.editorFields}>
             {step === 0 && <>
               <SectionTitle as="h2">Add a contact</SectionTitle>
-              <PersonPicker contactSelection showErrors={!!error} requireContact studentLookup startWithLookup title="" value={draft.contact} people={people} onAdd={addPerson} onChange={contact => setDraft(current => selectEnrollmentContact(current, contact, people))} />
-              {contactReady && <div className={styles.selfToggle}><Switch inline label="Classes are for this person" checked={draft.contactIsStudent} onChange={event => {
+              <PersonPicker contactSelection showErrors={!!error} requireContact studentLookup startWithLookup title="" value={draft.contact} people={people} onAdd={addPerson} onChange={contact => setDraft(current => selectEnrollmentContact(current, contact, people))} footer={contactReady ? <Switch inline label="Classes are for this person" checked={draft.contactIsStudent} onChange={event => {
                 const self = event.target.checked
                 if (self) separateStudents.current = { student: draft.student, additionalStudents: draft.additionalStudents, lessons: draft.lessons, studentRelationships: draft.studentRelationships }
                 patch({ contactIsStudent: self, student: self ? draft.contact : separateStudents.current?.student || null, additionalStudents: self ? [] : separateStudents.current?.additionalStudents || [], manager: self ? null : draft.contact, payer: self ? 'student' : 'manager', studentRelationships: self && draft.contact ? { ...draft.studentRelationships, [draft.contact.id]: 'Self' } : separateStudents.current?.studentRelationships || draft.studentRelationships, lessons: self ? draft.lessons.filter(lesson => lesson.studentId === draft.contact?.id) : separateStudents.current?.lessons || [] })
-              }} /></div>}
+              }} /> : undefined} />
               {contactReady && !draft.contactIsStudent && <div className={styles.students}>
                 <DenseSectionPanel title="Student 1" actions={<Button type="button" variant="secondary" size="sm" onClick={() => patch({ additionalStudents: [...draft.additionalStudents, null] })}><Plus size={15} aria-hidden="true" />Add another student</Button>}>
 
@@ -291,7 +298,7 @@ export default function StaffEnrollment({ initialRecord, onSaveAndClose, onDraft
             </section>)}</div>{step === 1 && <Button className={styles.addLesson} type="button" variant="secondary" onClick={() => { const id = crypto.randomUUID(); const nextStudent = lessonStudents.length === 1 ? lessonStudents[0] : null; patch({ lessons: [...draft.lessons, { ...newLesson(id), ...initialRecord?.entryLesson, studentId: nextStudent?.id || '', addedLesson: true }] }); setActiveLessonId(id) }}><Plus size={15} aria-hidden="true" />Add another lesson</Button>}
               {step === 2 && activeLesson && calendar}
             </div></>}
-            {step === 3 && <>{native ? <Notice title="Review enrollment">The next step previews the complete subscription and bounded schedule before saving. Pricing and payments are not collected. Account-holder registration and terms remain required; staff cannot accept on their behalf.</Notice> : <>
+            {step === 3 && <>{native ? <h2>Pricing & payment</h2> : <>
               <h2>Pricing & payment</h2>
               <section className={styles.lessonReview} aria-label="Review selected lessons">
                 {draft.lessons.map(lesson => <div key={lesson.id} className={styles.person}><SurfacePanel appearance="flat" tone="muted" style={{ width: '100%' }}>

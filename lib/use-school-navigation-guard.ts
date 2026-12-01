@@ -7,9 +7,9 @@ type NavigationEvent = Event & { canIntercept: boolean; hashChange: boolean; des
 type NavigationHost = Window & { navigation?: EventTarget }
 
 /** Guard document/SPA links and browser traversal without replacing router history methods. */
-export function useSchoolNavigationGuard(dirty: boolean, allowSectionNavigation = false) {
-  const state = useRef({ dirty, allowSectionNavigation })
-  state.current = { dirty, allowSectionNavigation }
+export function useSchoolNavigationGuard(dirty: boolean, allowSectionNavigation = false, message = 'Leave without saving changes to this school account?') {
+  const state = useRef({ dirty, allowSectionNavigation, message })
+  state.current = { dirty, allowSectionNavigation, message }
   useEffect(() => {
     const isSection = (destination: string) => {
       const from = new URL(window.location.href), to = new URL(destination, from)
@@ -17,7 +17,7 @@ export function useSchoolNavigationGuard(dirty: boolean, allowSectionNavigation 
       from.hash = ''; to.hash = ''
       return from.href === to.href
     }
-    const confirm = () => !state.current.dirty || window.confirm('Leave without saving changes to this school account?')
+    const confirm = () => !state.current.dirty || window.confirm(state.current.message)
     const beforeUnload = (event: BeforeUnloadEvent) => { if (state.current.dirty) { event.preventDefault(); event.returnValue = '' } }
     const requestNavigation = (event: Event) => { if (!confirm()) event.preventDefault() }
     const click = (event: MouseEvent) => {

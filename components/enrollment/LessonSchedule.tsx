@@ -15,7 +15,7 @@ import styles from './enrollment.module.css'
 import { calendarStudentStyle } from '@/lib/calendar-appearance'
 
 type CalendarBlock = {
-  id: string; time: string; duration: number; label: string; booked: boolean; active?: boolean; blocksAvailability?: boolean; lines?: string[]; proposed?: boolean
+  id: string; time: string; duration: number; label: string; booked: boolean; active?: boolean; selected?: boolean; blocksAvailability?: boolean; lines?: string[]; proposed?: boolean
   teachers?: readonly { name: string }[]; studentId?: string; unavailable?: boolean
 }
 
@@ -75,21 +75,24 @@ export default function LessonSchedule({ lesson, lessons, student, students = []
     <CalendarTimeGrid dates={dates} times={gridTimes} label="Available lesson times" initialScrollTime={sharedAvailability ? lesson.time || '14:00' : undefined} maxHeight={enrollmentPicker ? '64vh' : undefined} renderDay={date => {
           const planned = lessons.filter(item => lessonOccursOn(item, date))
           const existing = family.filter(event => event.date === date)
+          const activeSelected = enrollmentPicker ? planned.find(item => item.id === lesson.id) : undefined
           const booked: CalendarBlock[] = [
             ...referenceLessons.filter(item => item.date === date).map(item => ({ ...item, booked: true })),
-            ...planned.map(item => ({ id: item.id, time: item.time, duration: Number(item.duration), label: item.id === lesson.id ? name(item.studentId || student?.id) : `${name(item.studentId || student?.id)}, ${item.instrument} with ${item.teacher.split(' ')[0]}`, lines: [item.instrument, name(item.studentId || student?.id), `${item.time} · ${item.teacher}`], booked: true, active: item.id === lesson.id })),
+            ...planned.filter(item => item.id !== activeSelected?.id).map(item => ({ id: item.id, time: item.time, duration: Number(item.duration), label: item.id === lesson.id ? name(item.studentId || student?.id) : `${name(item.studentId || student?.id)}, ${item.instrument} with ${item.teacher.split(' ')[0]}`, lines: [item.instrument, name(item.studentId || student?.id), `${item.time} · ${item.teacher}`], booked: true, active: item.id === lesson.id })),
             ...existing.map(event => ({ id: event.id, studentId: event.studentId, time: event.time, duration: event.duration, label: `${event.studentName}, ${event.instrument} with ${event.teacher.split(' ')[0]}`, booked: true })),
           ]
           const open: CalendarBlock[] = []
           for (const time of gridTimes) {
             if (sharedAvailability && Number(time.slice(0, 2)) * 60 + Number(time.slice(3)) + Number(lesson.duration) > lastMinute) continue
+            if (activeSelected && overlap(time, Number(lesson.duration), activeSelected.time, Number(activeSelected.duration))) continue
             if ((sharedAvailability ? booked.filter(item => item.active) : [...booked, ...open]).some(item => item.blocksAvailability !== false && overlap(time, Number(lesson.duration), item.time, item.duration))) continue
             const available = availableTeachers(date, time).filter(matchesPreference)
             if (available.length) open.push({ id: `open-${time}`, time, duration: Number(lesson.duration), label: `${formatScheduleDate(date, { weekday: 'long', month: 'short', day: 'numeric' })} ${formatScheduleTime(time)}, ${available.length} ${available.length === 1 ? 'teacher' : 'teachers'} available`, booked: false, teachers: available })
           }
+          const selectedBlock: CalendarBlock | undefined = activeSelected && activeSelected.teacher ? { id: activeSelected.id, time: activeSelected.time, duration: Number(activeSelected.duration), label: `${formatScheduleDate(date, { weekday: 'long', month: 'short', day: 'numeric' })} ${formatScheduleTime(activeSelected.time)}, ${activeSelected.teacher}`, booked: false, selected: true, teachers: [{ name: activeSelected.teacher }] } : undefined
           // Blank cells are ambiguous; show the times this lesson cannot move to.
-          const unavailable: CalendarBlock[] = replacementMode ? gridTimes.flatMap(time => [time]).filter(time => ![...booked, ...open].some(item => overlap(time, 15, item.time, item.duration))).map(time => ({ id: `unavailable-${time}`, time, duration: 15, label: `Not available at ${formatScheduleTime(time)}`, booked: false, unavailable: true })) : []
-          const layout = placeBlocks([...booked, ...open, ...unavailable], firstMinute)
+          const unavailable: CalendarBlock[] = replacementMode ? gridTimes.flatMap(time => [time]).filter(time => ![...booked, ...open, ...(selectedBlock ? [selectedBlock] : [])].some(item => overlap(time, 15, item.time, item.duration))).map(time => ({ id: `unavailable-${time}`, time, duration: 15, label: `Not available at ${formatScheduleTime(time)}`, booked: false, unavailable: true })) : []
+          const layout = placeBlocks([...booked, ...open, ...(selectedBlock ? [selectedBlock] : []), ...unavailable], firstMinute)
           return <div className={styles.daySlots} style={{ gridTemplateRows: `repeat(${gridTimes.length}, var(--calendar-slot-height))`, gridTemplateColumns: `repeat(${layout.lanes}, minmax(0, 1fr))` }}>
             {layout.blocks.map(block => {
               const personId = block.studentId || lessons.find(item => item.id === block.id)?.studentId || student?.id || ''
@@ -125,8 +128,8 @@ export default function LessonSchedule({ lesson, lessons, student, students = []
                   when={enrollmentPicker ? formatScheduleTime(block.time) : `${formatScheduleDate(date, { weekday: 'short', month: 'short', day: 'numeric' })} · ${formatScheduleTime(block.time)}`}
                   constrainText={enrollmentPicker || detailedReplacementSlots}
                   teachers={(block.teachers || availableTeachers(date, block.time)).map(teacher => teacher.name)}
-                  selectedTeacher={choosing ? lesson.teacher : undefined}
-                  picked={!enrollmentPicker && choosing}
+                  selectedTeacher={block.selected || choosing ? lesson.teacher : undefined}
+                  picked={Boolean(block.selected) || (!enrollmentPicker && choosing)}
                   teacherLabel={`Teachers at ${formatScheduleTime(block.time)}`}
                   onPick={() => {
                     if (block.teachers?.length === 1 && !chooseTeacherOnClick) { onChange(selectScheduleSlot(lesson, date, block.time, block.teachers[0].name)); setChoice(null) } else setChoice(choosing ? null : { date, time: block.time })
