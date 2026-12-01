@@ -86,11 +86,12 @@ export default function SchoolWeekCalendar() {
     makeups={emptyMakeups}
     today={today}
     canCreateBookings
-    canCreateLessons={false}
+    canCreateLessons
+    onStartLesson={() => router.push('/dashboard/enrollment')}
     externalOccurrences={externalOccurrences}
     onApply={apply}
     onSetup={updateSetup}
-    onEnroll={() => {}}
+    onEnroll={() => router.push('/dashboard/enrollment')}
     onExit={exit}
   />
 }

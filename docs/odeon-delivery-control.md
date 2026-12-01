@@ -2030,6 +2030,15 @@ and without copying any contact value onto a student.
 - Account summaries remain display-only in Contacts; they are used only as the
   payer for an enrollment, never as messaging recipients or student details.
 
+## Calendar booking chooser
+
+The live calendar now opens the existing booking-type card chooser instead of
+forcing **Block / unavailable**. Lesson and Single lesson cards route to
+`/dashboard/enrollment`; Studio, Band rehearsal, Event, Staff duty and Block
+continue through the existing booking modal. The Resource Blocks editor keeps
+its intentional block-only mode. Signed-in browser verification is still
+outstanding.
+
 ## ODE-18 acceptance — owner confirmed, Done
 
 Live owner evidence is recorded in
