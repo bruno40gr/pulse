@@ -11,7 +11,7 @@ import { Notice } from '@/components/ui/Notice'
 import { Button } from '@/components/ui/Button'
 import { DenseSectionPanel } from '@/components/ui/DenseSectionPanel'
 import { Checkbox } from '@/components/ui/Checkbox'
-import { Modal, ModalHeader, ModalBody } from '@/components/ui/Modal'
+import { Modal, ModalHeader, ModalBody, ModalFooter } from '@/components/ui/Modal'
 import { InviteAccountHolder } from './InviteAccountHolder'
 
 async function request(url: string, body?: unknown) {
@@ -161,15 +161,13 @@ export default function NativeEnrollmentHost({ tenantId, initialRecord }: { tena
         <Button disabled={busy || ambiguous || !confirmed || approval.expires <= clock} onClick={() => void apply()}>{busy ? 'Saving and verifying…' : 'Create reviewed enrollment and schedule'}</Button>
       </ModalBody>
     </Modal>}
-    {discardReview && approval && <Modal isOpen ariaLabel="Close enrollment review" onClose={busy ? undefined : () => setDiscardReview(false)} closeOnEscape={!busy} closeOnBackdrop={!busy}>
+    {discardReview && approval && <Modal isOpen ariaLabel="Close enrollment review" size="sm" layout="content" onClose={busy ? undefined : () => setDiscardReview(false)} closeOnEscape={!busy} closeOnBackdrop={!busy}>
       <ModalHeader title="Close this review?" onClose={busy ? undefined : () => setDiscardReview(false)} />
-      <ModalBody>
-        <Notice>This enrollment has not been saved. Closing the review keeps your choices on this page; you will need to review again to save it.</Notice>
-        <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', flexWrap: 'wrap' }}>
-          <Button variant="secondary" onClick={() => setDiscardReview(false)}>Keep reviewing</Button>
-          <Button onClick={() => { setDiscardReview(false); setApproval(null); setConfirmed(false) }}>Close review</Button>
-        </div>
-      </ModalBody>
+      <ModalBody><p style={{ margin: 0 }}>Your enrollment is not saved yet. Closing the review keeps your choices on this page.</p></ModalBody>
+      <ModalFooter>
+        <Button variant="secondary" onClick={() => setDiscardReview(false)}>Keep reviewing</Button>
+        <Button onClick={() => { setDiscardReview(false); setApproval(null); setConfirmed(false) }}>Close review</Button>
+      </ModalFooter>
     </Modal>}
   </>
 }
