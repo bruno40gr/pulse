@@ -2253,11 +2253,29 @@ Families must check the acceptance statement themselves; staff have no path to
 accept terms for them. The acceptance record retains the terms version, body
 hash, timestamp, user agent, and single-use invitation evidence.
 
-Current limitation: possession of the single-use link is the only identity
-check. There is no family email verification or family login, and invitation
-email delivery remains intentionally unimplemented. A controlled acceptance
-test in a real signed-in school account has not yet been run. ODE-7 remains
-open until that check is recorded.
+Controlled acceptance — December 1, 2026:
+
+- The owner created a single-use invitation for the existing **Bruno Demo
+  Account** (Noah Demo Account, `bruwong@gmail.com`); no email was sent.
+- A clean browser context with no staff cookies loaded the invitation page and
+  received the published `2026-08-11` terms.
+- Acceptance returned 200 and recorded invitation
+  `2c70a7d9-46d1-4be5-abba-1d91a5163c5e` at
+  `2026-12-01T20:46:57.921337Z`.
+- Stored acceptance hash:
+  `638d80511a08de18d45c199a67428f16682f9db96d353f5f77e167e14df35ec2`;
+  it matches the published terms hash exactly.
+- Browser evidence: HeadlessChrome/147 on macOS; acceptance recorded a
+  non-empty user agent.
+- `enrollments_updated: 0` because the demo account has no native enrollment
+  carrying `registration_status = required`; the invitation acceptance itself
+  is persisted and verified.
+
+The public acceptance route fix is commit `9523b63f`; the middleware
+regression test passes. The owner approved the link-only acceptance scope:
+possession of the single-use link is the identity check, there is no family
+login, no email verification, and invitation email delivery remains
+intentionally unimplemented. ODE-7 acceptance is complete.
 
 ## Contacts enrollment entry point
 
