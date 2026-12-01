@@ -2072,7 +2072,8 @@ assignment and final-step heading. They do not replace a browser pass.
 A one-time owner session was used on `app.headlinerma.com`; no password was
 changed. The live signed-in page was checked at 1440px and 390px. **No draft was
 saved and no enrollment was applied.** Production verification was rerun after
-deployment `dpl_7tbUMSUaYo1f6zzcpSC1aCGMeKen` (commit `c9e88eb18208`).
+deployment `dpl_5FNZ7Fc1ag5ks87NYH4kx18y58NK` (commit `c433ddc7`, containing
+`eb91b290`).
 
 - Desktop task width measured 1132px; mobile measured 334px. The 960px cap is
   gone, including step 1.
@@ -2082,9 +2083,9 @@ deployment `dpl_7tbUMSUaYo1f6zzcpSC1aCGMeKen` (commit `c9e88eb18208`).
 - A 60-minute Bass check produced 18 calendar blocks before and after
   selecting 3:00 pm with Drew Johnson. Clicking the overlapping 3:30 pm option
   then switched the same lesson to 3:30; all 18 blocks stayed in their original
-  positions. The selection update completed in 49 ms locally instead of the
-  previous two-second delay. The selected styling was left as it was; color was
-  not part of this change.
+  positions. The selection update completed in 49 ms locally and 26 ms on
+  production instead of the previous two-second delay. The selected styling was
+  left as it was; color was not part of this change.
 - Leaving the dirty form via **Contacts** opened the styled Pulse dialog
   **Leave without saving?** with **Keep editing** and **Leave without saving**.
   Keep editing returned to the unchanged form; Leave without saving reached
@@ -2094,10 +2095,9 @@ deployment `dpl_7tbUMSUaYo1f6zzcpSC1aCGMeKen` (commit `c9e88eb18208`).
   no records had been saved; **Create reviewed enrollment and schedule** was not
   clicked.
 
-The switchable-overlap and cached-availability correction is commit `eb91b290`.
-Its production deployment was not confirmed when this record was written; the
-local signed-in verification above covers the switch and cache behavior. A
-teacher already selected for another overlapping lesson remains unavailable.
+The switchable-overlap and cached-availability correction is live in commit
+`c433ddc7` (code `eb91b290`). A teacher already selected for another overlapping
+lesson remains unavailable.
 
 Evidence: `/Users/brunowong/odeon-private/enrollment-ui-verification-20261201/`
 (`desktop-step1.png`, `desktop-step2.png`, `desktop-preview.png`,
