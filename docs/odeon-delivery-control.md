@@ -2222,6 +2222,43 @@ no terms or invitations were created.
 Validation on the merged branch: 38 focused band route tests, TypeScript and
 ESLint pass.
 
+## ODE-7 account-holder registration — terms published
+
+The account-holder invitation support is recorded as applied in production
+(`account_holder_invitations`, migration history `20261201011913`). Runtime
+checks exposed two missing grants in the original installation:
+
+- `service_role` had execute permission on the invitation functions but no
+  direct table access; the terms list and invitation functions therefore failed
+  closed with 503.
+- The invitation functions call `operational_onboarding_owner`, but
+  `service_role` lacked execute permission on that helper.
+
+`202612010002_account_invitation_service_access.sql` restores only the required
+table access, and `202612010003_account_invitation_owner_helper_access.sql`
+grants the helper execution permission. Anon and authenticated access remains
+revoked.
+
+The existing public **Headliner Music Academy Terms and Conditions** page dated
+August 11, 2026 was approved as the registration terms and published in
+production as version `2026-08-11`:
+
+- Body length: 2,405 characters
+- SHA-256: `638d80511a08de18d45c199a67428f16682f9db96d353f5f77e167e14df35ec2`
+- Published at: December 1, 2026 at 20:32 UTC
+- Invitations created: none
+
+The registration page displays the exact published body before acceptance.
+Families must check the acceptance statement themselves; staff have no path to
+accept terms for them. The acceptance record retains the terms version, body
+hash, timestamp, user agent, and single-use invitation evidence.
+
+Current limitation: possession of the single-use link is the only identity
+check. There is no family email verification or family login, and invitation
+email delivery remains intentionally unimplemented. A controlled acceptance
+test in a real signed-in school account has not yet been run. ODE-7 remains
+open until that check is recorded.
+
 ## Contacts enrollment entry point
 
 The owner confirmed that Contacts **Enroll new student** should open the native
