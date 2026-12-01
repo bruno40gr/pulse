@@ -2188,9 +2188,21 @@ holds the user on the review step instead of pretending removal completed.
 
 The migration was applied to production on December 1, 2026, and the removal
 function and both protective triggers were verified present. The branch was
-merged into `main` as `46c56f27`. Its deployment was still queued/building:
-`dpl_4gZ9LVbbDMuqv5BPEpDWCWDNyXpZ` / `dpl_2DTdiniwdmyDFuYrPviEGt96Lzgp`.
-The production alias still pointed to the previous deployment at the last check.
+merged into `main` as `46c56f27`. The safe-removal code is live through
+`dpl_4gZ9LVbbDMuqv5BPEpDWCWDNyXpZ`; the later documentation commit
+`2fbf6eeb` was still building when last checked.
+
+Live owner verification:
+- **Young Thursday Band / Alek Kurdin:** the API returned 409 with
+  `calendar_review_required: true` and series
+  `cab69e60-0c36-432a-8136-4d38bdc31c56`; the modal showed the calendar-review
+  link. No membership or enrollment was changed.
+- **AJ Athena Band / AJ Parrera:** the prospect membership was also blocked,
+  but by calendar series belonging to **New Thursday Band**, not by an AJ Athena
+  Band enrollment. The person has no matching band enrollment for AJ Athena, so
+  this is a conservative false block in the membership-delete trigger. The
+  generic error shown in that edge case should be scoped to the membership’s
+  band before calling it accepted removal behavior.
 
 Until the new deployment is live, the old removal code is blocked by the new
 triggers for calendar-linked band members; it fails closed rather than deleting
