@@ -2029,3 +2029,19 @@ and without copying any contact value onto a student.
   branch to `create_native_enrollment`.
 - Account summaries remain display-only in Contacts; they are used only as the
   payer for an enrollment, never as messaging recipients or student details.
+
+## Calendar horizon moved to December 1, 2026
+
+The 190 imported series now start from a Dec 1 horizon while keeping every
+weekday, time, teacher and room. Monday classes still first meet Dec 7; Tuesday–
+Saturday classes gained their first occurrence on Dec 1–5.
+
+- Added 139 confirmed first-week occurrences: Tue 38, Wed 41, Thu 22, Fri 16,
+  Sat 22; Monday 0.
+- Total calendar: 5,105 occurrences; earliest Dec 1 14:30; latest Jun 5.
+- Shaun Bass’s Dec 10 booking is unchanged at 26 occurrences.
+- No existing occurrence was moved or deleted; through dates are unchanged.
+- No teacher/room/student overlap was found. No teacher has time-off, week or
+  date exceptions covering the new week.
+- Backup tables: `_backup_calendar_series_dec1_20261130` and
+  `_backup_calendar_segments_dec1_20261130` (190 series and 190 segments).
