@@ -22,9 +22,9 @@
   top-right actions slot next to the title; wrap on narrow screens. There is no
   separate Add contact action: enrollment is the creation entry point.
 - Contacts renders Enroll new student as the primary action linking to
-  `/content-studio-prototype/enrollment`. Use an anchor styled from the exported
-  Button style objects so navigation keeps middle-click and open-in-new-tab; do not
-  nest a button inside a link. That destination performs its own owner/admin check,
+  `/dashboard/enrollment`. Use an anchor styled from the exported Button style
+  objects so navigation keeps middle-click and open-in-new-tab; do not nest a
+  button inside a link. The enrollment API continues to enforce the owner check,
   so the header must not duplicate the enrollment access rule.
 
 ## Contextual selection mode

@@ -2030,6 +2030,14 @@ and without copying any contact value onto a student.
 - Account summaries remain display-only in Contacts; they are used only as the
   payer for an enrollment, never as messaging recipients or student details.
 
+## Contacts enrollment entry point
+
+The owner confirmed that Contacts **Enroll new student** should open the native
+enrollment form. The live action now links to `/dashboard/enrollment`; the
+prototype form remains available only in its prototype area and is no longer the
+Contacts destination. The anchor styling and middle-click/open-in-new-tab
+behavior are unchanged. The enrollment API still enforces the owner check.
+
 ## ODE-22 local correction — school-local booking window
 
 The connected workspace now derives its eight-week booking window and calendar

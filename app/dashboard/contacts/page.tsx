@@ -124,7 +124,7 @@ interface SyncStatusResponse {
 }
 
 /** Owner/admin-gated enrollment prototype that owns its own access check. */
-const ENROLLMENT_PATH = '/content-studio-prototype/enrollment'
+const ENROLLMENT_PATH = '/dashboard/enrollment'
 
 const PLACEHOLDER_MESSAGES = [
   "Find students who haven't attended in 3 weeks...",
