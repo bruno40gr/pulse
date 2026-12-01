@@ -2030,6 +2030,45 @@ and without copying any contact value onto a student.
 - Account summaries remain display-only in Contacts; they are used only as the
   payer for an enrollment, never as messaging recipients or student details.
 
+## ODE-18 acceptance closeout — ready for owner sign-off
+
+Live owner evidence is recorded in
+`/Users/brunowong/odeon-private/ode18-acceptance-20261130/`:
+
+- Changed only the school phone, saved, left, reopened on desktop 1440px and
+  mobile 390px; both showed the new value.
+- Restored the original value and confirmed it in a fresh session on both sizes.
+- Workspace revision moved 224 → 226; no other field changed.
+- The owner membership now links to `bruwong@gmail.com`; a personal recovery
+  session returned `isOwner: true` and opened `/school-setup` with the school's
+  19 teachers.
+- The settings branch is merged into `main`.
+
+What remains is an explicit owner acceptance decision and moving ODE-18 to Done.
+No further settings implementation is required for this boundary.
+
+## ODE-7 prerequisite audit — December 1, 2026
+
+Read-only production schema check:
+
+- `terms_versions` and `account_invitations` exist, and
+  `publish_terms_version`, `create_account_invitation` and
+  `accept_account_invitation` are installed. Both tables currently contain zero
+  rows, so no terms are published and no invitation has been issued.
+- The band-removal migration is **not** applied. Its helper
+  `remove_band_member_with_calendar` and both calendar-review triggers are
+  absent. The migration file exists only in checkpoint `cb946bbf`, not in the
+  current tree.
+- The live `DELETE /api/bands/members` path deletes the membership first and then
+  ends matching band enrollments. The **Remove from band** dialog only confirms
+  that the band enrollment will end; it does not review affected lessons.
+- Band workspace writes are enabled by default.
+
+Implication: invitation infrastructure is present, but registration still needs
+published terms and an invitation decision, and band removal still needs the
+calendar-review support installed and tested. ODE-7 must not be marked done from
+the current evidence.
+
 ## Contacts enrollment entry point
 
 The owner confirmed that Contacts **Enroll new student** should open the native
