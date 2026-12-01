@@ -66,12 +66,18 @@ test('a selected enrollment slot stays in place instead of becoming a booked blo
   assert.match(schedule, /planned\.filter\(item => item\.id !== activeSelected\?\.id\)/)
   assert.match(schedule, /const selectedIndex = open\.findIndex\(item => item\.time === selectedBlock\.time\)/)
   assert.match(schedule, /open\[selectedIndex\] = selectedBlock/)
-  assert.match(schedule, /const visibleBlocks = layout\.blocks\.filter/)
+  assert.match(schedule, /const displayBlocks = layout\.blocks\.map/)
+  assert.match(schedule, /disabled: true/)
+  assert.match(schedule, /data-disabled=\{block\.disabled/)
+  assert.match(schedule, /disabled=\{Boolean\(block\.disabled\)\}/)
   assert.match(schedule, /picked=\{Boolean\(block\.selected\)/)
   assert.ok(!schedule.includes('selected={Boolean(block.selected)}'))
   const slot = fs.readFileSync(path.join(root, 'components/enrollment/BookableSlot.tsx'), 'utf8')
-  assert.ok(!slot.includes('data-selected'))
-  assert.ok(!slot.includes('--interaction-selectedSurface'))
+  assert.ok(slot.includes('data-disabled={disabled'))
+  assert.ok(slot.includes('aria-disabled={disabled'))
+  const css = fs.readFileSync(path.join(root, 'components/enrollment/enrollment.module.css'), 'utf8')
+  assert.match(css, /\.slotOption\[data-disabled\][\s\S]*?opacity/)
+  assert.match(css, /prefers-reduced-motion[\s\S]*?\.slotOption/)
 })
 
 test('leaving native enrollment asks before discarding a dirty draft', () => {
@@ -117,6 +123,10 @@ test('native enrollment assigns the best room without a room choice', () => {
   const lesson = { ...domain.newLesson('lesson-1'), serviceId: 'lesson', levelId: 'level1', teacher: 'Teacher One', start: '2026-12-01', time: '10:00', duration: '30' }
   assert.equal(native.nativeAvailability(school, '2026-12-01', '10:00', lesson, []).length, 1)
   assert.equal(native.nativeAvailability(school, '2026-12-01', '10:15', lesson, []).length, 0)
+  const cached = native.createNativeAvailability(school)
+  const first = cached('2026-12-01', '10:00', lesson, [])
+  const second = cached('2026-12-01', '10:00', { ...lesson, time: '13:00', teacher: 'Another teacher', start: '2026-12-08' }, [])
+  assert.equal(second, first)
   assert.equal(native.nativeRoomFor(school, lesson).room_id, 'small')
   const blocked = { ...school, blocks: [{ start: '2026-12-08T10:00:00', end: '2026-12-08T10:30:00', location_id: 'location', room_id: 'small' }] }
   assert.equal(native.nativeRoomFor(blocked, lesson).room_id, 'large')

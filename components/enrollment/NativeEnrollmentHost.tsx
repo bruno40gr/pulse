@@ -1,10 +1,10 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import StaffEnrollment from './StaffEnrollment'
 import { newStaffEnrollment, type StaffEnrollment as EnrollmentDraft } from '@/lib/enrollment/academy-staff-enrollment'
 import type { EnrollmentDraftRecord } from '@/lib/enrollment/academy-enrollment-drafts'
-import { enrollmentProposal, nativeAvailability, nativeEnrollmentEvent, validNativeResult, uuid, type NativeSchool, type NativeEnrollmentProposal, type NativeEnrollmentResult } from '@/lib/enrollment/native-enrollment'
+import { createNativeAvailability, enrollmentProposal, nativeEnrollmentEvent, validNativeResult, uuid, type NativeSchool, type NativeEnrollmentProposal, type NativeEnrollmentResult } from '@/lib/enrollment/native-enrollment'
 import { subscriptionScheduleEvent } from '@/lib/contact-subscription-schedule'
 import { LoadingSkeleton } from '@/components/ui/LoadingSkeleton'
 import { Notice } from '@/components/ui/Notice'
@@ -39,6 +39,8 @@ export default function NativeEnrollmentHost({ tenantId, initialRecord }: { tena
   const gate = useRef(false), draftRevision = useRef(0), operation = useRef(''), draftId = useRef('')
   const lessonIds = useRef<Record<string, { enrollment: string; series: string }>>({})
   const latest = useRef<EnrollmentDraftRecord | null>(null), pending = useRef<NativeEnrollmentProposal | null>(null)
+  const schoolForAvailability = loaded?.school
+  const availability = useMemo(() => schoolForAvailability ? createNativeAvailability(schoolForAvailability) : undefined, [schoolForAvailability])
   const endpoint = `/api/academy/enrollments?tenant=${encodeURIComponent(tenantId)}`
   useEffect(() => {
     let active = true
@@ -156,7 +158,7 @@ export default function NativeEnrollmentHost({ tenantId, initialRecord }: { tena
     {error && <Notice variant="warning">{error}</Notice>}
     {ambiguous && <><Notice variant="warning">This save is not yet confirmed. Verify the operation receipt before closing or retrying; a second booking could duplicate it.</Notice><Button disabled={busy} onClick={verify}>Verify saved operation</Button></>}
     <fieldset disabled={ambiguous || busy} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
-      <StaffEnrollment key={editorVersion} native={{ levels: loaded.school.levels, rooms: loaded.school.rooms, initialDate: loaded.school.starts_on }} initialRecord={loaded.record} availablePeople={[...loaded.school.people, ...payerPeople]} academyTeachers={loaded.school.teachers} services={loaded.school.services} availability={(day, time, lesson, siblings) => nativeAvailability(loaded.school, day, time, lesson, siblings)} onSaveAndClose={saveDraft} onComplete={preview} onDraftChange={(draft, step, reviewed) => { latest.current = record(draft, step, reviewed); setDraftSaved(false) }} />
+      <StaffEnrollment key={editorVersion} native={{ levels: loaded.school.levels, rooms: loaded.school.rooms, initialDate: loaded.school.starts_on }} initialRecord={loaded.record} availablePeople={[...loaded.school.people, ...payerPeople]} academyTeachers={loaded.school.teachers} services={loaded.school.services} availability={availability} onSaveAndClose={saveDraft} onComplete={preview} onDraftChange={(draft, step, reviewed) => { latest.current = record(draft, step, reviewed); setDraftSaved(false) }} />
     </fieldset>
     {approval && !discardReview && <Modal isOpen ariaLabel="Review native enrollment" size="wide" onClose={busy ? undefined : () => setDiscardReview(true)} closeOnEscape={!busy} closeOnBackdrop={!busy}>
       <ModalHeader title="Review enrollment and schedule" onClose={busy ? undefined : () => setDiscardReview(true)} />

@@ -98,6 +98,27 @@ export function validNativeResult(v: unknown, p: NativeEnrollmentProposal, previ
     return s.teacher_person_id === l.teacher_person_id && s.lesson_time === l.lesson_time && s.duration_minutes === l.duration_minutes && e.series.occurrences.length === dates.length && e.series.occurrences.every((o, n) => o.original_date === dates[n] && o.wall_start === `${dates[n]}T${l.lesson_time}` && o.teacher_person_id === l.teacher_person_id && o.duration_minutes === l.duration_minutes && o.status === 'confirmed' && !o.is_exception)
   })
 }
+/** Reuse one availability grid across selections without changing its result. */
+export function createNativeAvailability(school: NativeSchool) {
+  const cache = new Map<string, ReturnType<typeof nativeAvailability>>()
+  return (day: string, time: string, lesson: LessonChoice, siblings: readonly LessonChoice[] = []) => {
+    // Selection changes lesson.time/start/teacher, but not availability for any
+    // other grid cell. Exclude those fields and the active lesson from the key so
+    // clicking a slot reuses the complete availability grid.
+    const key = JSON.stringify({
+      day, time, id: lesson.id, instrument: lesson.instrument, duration: lesson.duration,
+      serviceId: lesson.serviceId, studentId: lesson.studentId, frequency: lesson.frequency,
+      siblings: siblings.filter(item => item.id !== lesson.id).map(item => [item.id, item.start, item.time, item.duration, item.teacher, item.studentId, item.frequency]),
+    })
+    const cached = cache.get(key)
+    if (cached) return cached
+    if (cache.size > 1000) cache.clear()
+    const value = nativeAvailability(school, day, time, lesson, siblings)
+    cache.set(key, value)
+    return value
+  }
+}
+
 /** Advisory picker only. SQL revalidates every recurrence at preview/apply. */
 export function nativeAvailability(school: NativeSchool, day: string, time: string, lesson: LessonChoice, siblings: readonly LessonChoice[] = []) {
   if (!date(day) || day < school.starts_on || day > school.through_date || !/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) return []
