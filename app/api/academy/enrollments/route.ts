@@ -65,8 +65,8 @@ export async function GET(request: Request) {
       }), occurrences: occurrences.filter(o => o.status === 'confirmed').map(o => {
         const binding = school.bindings.find((b: { calendar_location: string; calendar_room: string }) => b.calendar_location === o.location && b.calendar_room === o.room)
         const schedule = series.find(s => s.id === o.series_id), student = students.find(s => s.id === schedule?.student_id)
-        if (!binding || !student) throw new Error('Unverified existing schedule')
-        return { person_id: String(student.person_id), teacher_id: String(o.teacher_person_id), location_id: binding.location_id, room_id: binding.room_id, wall_start: String(o.wall_start), duration: Number(o.duration_minutes) }
+        if (!student) throw new Error('Unverified existing schedule')
+        return { person_id: String(student.person_id), teacher_id: String(o.teacher_person_id), location_id: binding?.location_id || '', room_id: binding?.room_id || '', wall_start: String(o.wall_start), duration: Number(o.duration_minutes) }
       }) }
     return reply(response)
   } catch { return reply({ error: 'Enrollment inputs are unavailable. Review saved school settings, staff service assignments, room bindings and commitment horizon.' }, 503) }
