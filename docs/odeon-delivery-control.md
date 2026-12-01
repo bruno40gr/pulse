@@ -2186,10 +2186,16 @@ falls back to the old delete/end path, returns an explicit calendar-review
 requirement, and links to the affected calendar series. The Remove dialog now
 holds the user on the review step instead of pretending removal completed.
 
-The migration remains **unapplied**, and the branch is **not merged or
-deployed**. Invitations/terms remain untouched. Applying the migration requires
-explicit approval, and the migration must be installed before the API/UI branch
-is released; otherwise removal would fail closed because the RPC is absent.
+The migration was applied to production on December 1, 2026, and the removal
+function and both protective triggers were verified present. The branch was
+merged into `main` as `46c56f27`. Its deployment was still queued/building:
+`dpl_4gZ9LVbbDMuqv5BPEpDWCWDNyXpZ` / `dpl_2DTdiniwdmyDFuYrPviEGt96Lzgp`.
+The production alias still pointed to the previous deployment at the last check.
+
+Until the new deployment is live, the old removal code is blocked by the new
+triggers for calendar-linked band members; it fails closed rather than deleting
+without review. Invitations/terms remain untouched and no terms or invitations
+were created.
 
 Validation on the branch: 14 focused band-removal route tests, TypeScript and
 ESLint pass. Registration and real signed-in acceptance remain open.
