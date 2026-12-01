@@ -1964,11 +1964,14 @@ school's own 19 teachers / 18 services.
   (`saved-mobile-0199.png`, `reopened-desktop-0100.png`,
   `reopened-mobile-0100.png`, `setup-overview.png`, `verify.log`).
 
-Open identity issue: the owner membership is linked to the auth user
-`admin@headlinermusicacademy.com`, while `bruwong@gmail.com` is a separate auth
-user with no membership. The owner session and setup persistence are proven, but
-Bruno's personal password login still resolves to the unlinked auth user and is
-refused. Do not change that owner mapping without an explicit owner decision.
+Identity mapping resolved with owner approval: the owner membership now links to
+the `bruwong@gmail.com` auth user (previously `admin@headlinermusicacademy.com`).
+The previous membership and both auth users are backed up in
+`owner-membership-backup.json`. A personal recovery session returned
+`isOwner: true`, `email: bruwong@gmail.com`, `canUpdateCredentials: true`, and
+opened `/school-setup` with the school's 19 teachers. Evidence:
+`personal-owner-session.png`. The `admin@` auth user remains but is no longer the
+owner membership.
 
 ## Blocker — ODE-6 production booking
 
