@@ -2296,10 +2296,21 @@ or control.
 Verified locally: 3 new date/window tests, TypeScript, and the existing family
 booking/reschedule tests pass. Commit `170ab79c` is the Ready production
 deployment `dpl_AAwSXdyBzLUNw8DTmYm7Z4bz2Bny`, assigned to
-`app.headlinerma.com`. Signed-in browser acceptance has not been recorded. A
-related `beta-reschedule-availability.test.cjs` assertion fails identically on
-the untouched previous `HEAD`, so it is pre-existing and not attributed to this
-change.
+`app.headlinerma.com`. Signed-in browser acceptance has been recorded.
+
+Signed-in owner acceptance on December 1, 2026:
+
+- Opened the connected calendar at
+  `/odeon-demo?tenant=00000000-0000-0000-0000-000000000001&screen=calendar`.
+- Saved school timezone is `America/Los_Angeles`; expected school-local date is
+  December 1, 2026.
+- The calendar opened on **Tue, Dec 1**, not the sample November 4 week.
+- The workspace API returned 200; no page errors or writes occurred.
+- Evidence: `/Users/brunowong/odeon-private/ode22-acceptance-20261201/`.
+
+A related `beta-reschedule-availability.test.cjs` assertion fails identically
+on the untouched previous `HEAD`, so it is pre-existing and not attributed to
+this change.
 
 ## Enrollment review discard confirmation
 
