@@ -2041,12 +2041,18 @@ and without copying any contact value onto a student.
 - The Back/Continue footer is sticky at the bottom of the viewport.
 - The explanatory **Review enrollment** notice is removed from the final native
   step.
-- **Save & close** shows **Draft saved** beside the action after a confirmed
-  save. Leaving or refreshing with unsaved changes now warns first through the
-  existing navigation guard; it is not a new custom dialog.
+- Native **Save & close** is relabeled **Save draft**, because it writes a
+  draft and stays on the page. It shows **Draft saved** beside the action after
+  a confirmed save; the page URL resumes that draft. Embedded/prototype editors
+  that collapse to a saved record retain **Save & close**. Leaving or refreshing
+  with unsaved changes now warns first through the existing navigation guard; it
+  is not a new custom dialog.
 
 These are local implementation changes; a fresh signed-in desktop/mobile
-browser pass is still required.
+browser pass is still required. The existing 44 enrollment tests exercise the
+**prototype** editor, so 8 new native tests cover the native label and render,
+draft status, balanced width, contact-card footer, selected-slot handling,
+navigation guard and final-step heading. They do not replace a browser pass.
 
 ## Calendar booking chooser
 
@@ -2126,9 +2132,10 @@ Closing the native enrollment review via X, backdrop or Escape now asks:
 **Discard unsaved changes?** **Keep editing** returns to the review.
 **Discard changes** restores the last saved draft, or the starting state for a
 new enrollment, and closes the review. It does not delete a saved draft or
-create a booking; **Save & close** remains the explicit draft action. This does
-not intercept a browser tab close or refresh; those still require **Save &
-close** first.
+create a booking; **Save draft** remains the explicit draft action. Page
+departure is separate: while the draft is dirty, the enrollment navigation
+guard asks first and the browser controls refresh/tab-close warnings. A
+confirmed save clears that dirty state.
 
 The behavior is covered by 15 focused native-enrollment tests, TypeScript and
 ESLint. The discard change is in commit `35a4f554`; its production deployment
