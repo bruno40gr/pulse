@@ -1973,20 +1973,28 @@ opened `/school-setup` with the school's 19 teachers. Evidence:
 `personal-owner-session.png`. The `admin@` auth user remains but is no longer the
 owner membership.
 
-## Blocker — ODE-6 production booking
+## Release — ODE-6 native enrollment composer live
 
-No production booking was created. Canonical `main` contains only the local
-preview at `/content-studio-prototype/enrollment`; its "save" is
-`saveLocalEnrollment` and stays in browser storage. Canonical `main` has no
-`/api/academy/enrollments` route or native enrollment host.
+The native enrollment composer and its API are now on `main` and deployed to
+production. Feature commit `48462776`; policy fix `cac70ecb`; no-room conflict
+fix `e48518ba`. Deployment `pulse-k6b57fptj-bruno40grs-projects.vercel.app` is
+Ready at `https://app.headlinerma.com`.
 
-The real native writer (`create_native_enrollment` /
-`native_enrollment_gateway`) and `/dashboard/enrollment` exist only on
-`release/odeon-consolidation-20261126`. The `/Users/brunowong/pulse-main`
-worktree is on that branch but points at a different Supabase project
-(`xpnygavujqmzkdmcktdm`) and has `ENABLE_NATIVE_ENROLLMENT=false`. It cannot be
-used as production acceptance without a deliberate release/configuration change.
+Production flags added: `ENABLE_NATIVE_ENROLLMENT=true`,
+`ENABLE_OPERATIONAL_CALENDAR_CORRECTIONS=true`,
+`NEXT_PUBLIC_ENABLE_NATIVE_ENROLLMENT=true`. The additive invitation schema
+`202611260006_account_holder_invitations.sql` is applied. The native enrollment
+tables/functions already existed.
 
-ODE-6 therefore needs the native enrollment route/UI enabled against production
-and a named real student, teacher and time. ODE-9 remains held until that is
-resolved.
+Verification: 16 API tests, TypeScript, ESLint and the production build pass.
+The signed-in owner page loads real inputs — 316 people, 296 students, 190 series
+and 4,940 occurrences. Two adaptations were required for the current school:
+the removed calendar policy is no longer required (the first/last real occurrence
+defines the horizon), and no-room lessons remain in teacher/student conflicts
+with empty room fields.
+
+No production booking has been created. The remaining step is a named real
+student, lesson, teacher and time. Invitation tables are empty; publishing terms
+is required only before inviting an account holder, not before saving a booking.
+Release package: `/Users/brunowong/odeon-private/ode6-release-20261130/release-package.md`.
+ODE-9 remains the release/acceptance gate for the booking itself.
