@@ -6,7 +6,7 @@ import EventExplorer, { type BetaWorkflowCompletion } from '@/beta-source/app/co
 import AcademyCalendar from '@/beta-source/app/odeon-demo/AcademyCalendar'
 import TeacherExperience from '@/beta-source/app/odeon-demo/TeacherExperience'
 import { academyRescheduleAvailability } from '@/beta-source/lib/academy-reschedule-availability'
-import { betaPreviewToday, betaShiftDate, betaCalendarOccurrences, betaNextWeekday, betaMinutes } from '@/beta-source/lib/beta-academy-calendar'
+import { betaPreviewToday, betaTodayInTimezone, betaShiftDate, betaCalendarOccurrences, betaNextWeekday, betaMinutes } from '@/beta-source/lib/beta-academy-calendar'
 import { projectBetaBandMembership } from '@/beta-source/lib/beta-workflow-projection'
 import { betaAcademyTeachers, betaTeachingLoad } from '@/beta-source/lib/beta-academy-schedule'
 import { betaScreen, betaWorkflowScreens, type BetaWorkflowScreen } from '@/beta-source/lib/beta-workspace-navigation'
@@ -63,6 +63,10 @@ export default function DemoWorkspace({ onboarding = false, bandReview, account 
   // The dashboard settings page renders this editor without a tenant parameter;
   // the API resolves the signed-in member's school in that case.
   const accountWorkspace = Boolean(tenant) || account
+  const timezone = setup.school?.[0]?.values?.timezone
+  // Sample data keeps its fixed preview date. A connected school uses the same
+  // school-local date that the real calendar opens on.
+  const today = useMemo(() => accountWorkspace ? betaTodayInTimezone(timezone) : betaPreviewToday, [accountWorkspace, timezone])
   const accountOnboarding = onboarding || params.get('screen') === 'setup'
   const liveStaff = Boolean(tenant && params.get('screen') === 'staff')
   useEffect(() => {
@@ -213,9 +217,9 @@ export default function DemoWorkspace({ onboarding = false, bandReview, account 
   }, [setup, staffId, snapshot.data, sampleStaff])
   // Teaching already booked, so scheduling never offers a busy staff member.
   const teachingLoad = useMemo(() => {
-    const expanded = expandPreviewCalendar(snapshot.data, betaShiftDate(betaPreviewToday, 84))
-    return betaTeachingLoad(expanded.students, expanded.lessons.filter(lesson => lesson.date >= betaPreviewToday))
-  }, [snapshot.data])
+    const expanded = expandPreviewCalendar(snapshot.data, betaShiftDate(today, 84))
+    return betaTeachingLoad(expanded.students, expanded.lessons.filter(lesson => lesson.date >= today))
+  }, [snapshot.data, today])
   // A finished workflow becomes a real record in the family's own Beta data.
   const onWorkflowCompleted = useCallback((completion: BetaWorkflowCompletion) => {
     if (completion.kind === 'enrollment') {
@@ -229,24 +233,24 @@ export default function DemoWorkspace({ onboarding = false, bandReview, account 
         const band = completion.band
         const account = current.data.accounts.find(item => item.studentIds.includes(completion.record.studentId))
         // The band's own weekly schedule becomes the enrollment series, so Calendar and Contacts read one record.
-        const bandStart = band?.dailySchedule?.days?.length ? betaNextWeekday(band.dailySchedule.days[0], betaPreviewToday) : undefined
+        const bandStart = band?.dailySchedule?.days?.length ? betaNextWeekday(band.dailySchedule.days[0], today) : undefined
         const bandDuration = band?.dailySchedule ? betaMinutes(band.dailySchedule.to) - betaMinutes(band.dailySchedule.from) : undefined
         return { ...current, data: projectBetaBandMembership(current.data, { enrollmentId: `beta:band:${completion.record.id}`, studentId: completion.record.studentId, payerId: account?.holderId || '', paymentMethod: completion.record.paymentMethod === 'demo_card' ? 'Demo Visa ···· 4242' : 'Add payment later', amountMinor: Math.round(Number(completion.record.monthlyPrice || 0) * 100), paid: completion.record.paymentStatus === 'succeeded', bandName: band?.name || 'Band program', teacher: band?.leader || 'Staff team', teacherId: teacherIdForName(band?.leader || ''), seriesId: band?.id, time: band?.dailySchedule?.from, duration: bandDuration, start: bandStart }) }
       } catch { return current }
     })
-  }, [teacherIdForName, queue.academy.groups, queue.state.events, snapshot.data, setup])
+  }, [teacherIdForName, queue.academy.groups, queue.state.events, snapshot.data, setup, today])
   const [enrollmentFocused, setEnrollmentFocused] = useState(false)
   const enrollmentAvailability = useMemo(() => calendarEnrollmentAvailability({ data: snapshot.data, setup, groups: queue.academy.groups, occurrences: [] }, queue.state.events), [snapshot.data, setup, queue.academy.groups, queue.state.events])
   // The picker and the calendar must answer from the same commitments: the
   // calendar draws bookings, blocks and enrollments, so the picker receives the
   // same occurrences for the reviewed eight-week window instead of an empty list.
   const bookingOccurrences = useMemo(() => {
-    const dates = Array.from({ length: 56 }, (_, index) => betaShiftDate(betaPreviewToday, index))
+    const dates = Array.from({ length: 56 }, (_, index) => betaShiftDate(today, index))
     return betaCalendarOccurrences({
       ...snapshot.data,
       calendarBookings: [...(snapshot.data.calendarBookings || []), ...configuredBlocks(setup)],
     }, queue.academy.groups, queue.state.events, dates)
-  }, [snapshot.data, setup, queue.academy.groups, queue.state.events])
+  }, [snapshot.data, setup, queue.academy.groups, queue.state.events, today])
   if (!ready || liveStaff || loadedAccount.current !== tenant) return <LoadingSkeleton label="Loading school workspace" />
   const bookingContext = { data: snapshot.data, setup, groups: queue.academy.groups, occurrences: bookingOccurrences }
   const startCalendarEnrollment = (proposal: CalendarBooking, action: 'staff' | 'send') => {
@@ -257,7 +261,7 @@ export default function DemoWorkspace({ onboarding = false, bandReview, account 
   }
   const enrollmentAdapter = {
     services: setup.services,
-    openBooking: (initial?: BookingPrefill) => setBookingEntry(initial || { date: betaPreviewToday, time: '15:00', duration: 30 }),
+    openBooking: (initial?: BookingPrefill) => setBookingEntry(initial || { date: today, time: '15:00', duration: 30 }),
     rescheduleAvailability: academyRescheduleAvailability({ setup, groups: queue.academy.groups, events: queue.state.events }),
     teachers: academyTeachers,
     availability: enrollmentAvailability,
@@ -287,7 +291,7 @@ export default function DemoWorkspace({ onboarding = false, bandReview, account 
       const target = params.get('impersonateReturn') || ''
       window.location.assign(target.startsWith('/odeon-demo?') ? target : '/odeon-demo')
     }}>Exit impersonation</Button></div>}
-    {statesPreview ? <CalendarStatesPreview /> : screen === 'teacher' ? <TeacherExperience data={snapshot.data} groups={queue.academy.groups} events={queue.state.events} setup={setup} today={betaPreviewToday} onSetup={setSetup} sample={!tenant} /> : calendar ? <AcademyCalendar
+    {statesPreview ? <CalendarStatesPreview /> : screen === 'teacher' ? <TeacherExperience data={snapshot.data} groups={queue.academy.groups} events={queue.state.events} setup={setup} today={today} onSetup={setSetup} sample={!tenant} /> : calendar ? <AcademyCalendar
     data={snapshot.data}
     onSetup={onSetup}
     onEnroll={startCalendarEnrollment}
@@ -301,7 +305,7 @@ export default function DemoWorkspace({ onboarding = false, bandReview, account 
     events={queue.state.events}
     load={teachingLoad}
     setup={setup}
-    today={betaPreviewToday}
+    today={today}
     onExit={() => { const next = new URLSearchParams(params.toString()); next.delete('screen'); router.push(`/odeon-demo?${next}`) }}
     onApply={change => setSnapshot(current => ({ ...current, data: change(current.data) }))}
   /> : workflow ? <EventExplorer key={`book:${params.get('draft') || ''}`} bookingContext={bookingContext} embedded bandReview={bandReview} samplePerformance={!tenant && snapshot.data.demoSchool === true} initialScreen={screen as BetaWorkflowScreen} configuredData={setup} onConfiguredChange={onSetup} intent={workflowIntent} onIntentHandled={clearIntent} onWorkflowCompleted={onWorkflowCompleted} onEnrollmentFocus={setEnrollmentFocused} teachingLoad={teachingLoad} /> : staff ? <>

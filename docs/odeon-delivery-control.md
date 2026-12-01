@@ -2030,6 +2030,20 @@ and without copying any contact value onto a student.
 - Account summaries remain display-only in Contacts; they are used only as the
   payer for an enrollment, never as messaging recipients or student details.
 
+## ODE-22 local correction — school-local booking window
+
+The connected workspace now derives its eight-week booking window and calendar
+date from the saved school timezone. The fictional demo keeps its fixed
+`2026-11-04` preview date; connected accounts use their current school-local
+date. This is the bounded fix described in ODE-22 and does not add a new screen
+or control.
+
+Verified locally: 3 new date/window tests, TypeScript, and the existing family
+booking/reschedule tests pass. A related `beta-reschedule-availability.test.cjs`
+assertion fails identically on the untouched `HEAD`, so it is pre-existing and
+not attributed to this change. No deployment or signed-in browser acceptance has
+been recorded.
+
 ## Enrollment review discard confirmation
 
 Closing the native enrollment review via X, backdrop or Escape now asks:

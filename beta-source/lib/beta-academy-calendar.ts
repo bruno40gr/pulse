@@ -51,6 +51,18 @@ export function betaNextWeekday(dayName: string, from: string) {
 /** The academy's preview day, matching the fictional November 2026 records. */
 export const betaPreviewToday = '2026-11-04'
 
+/** The connected school's calendar date, independent of the browser's timezone. */
+export function betaTodayInTimezone(timezone: string | undefined, now = new Date()) {
+  if (timezone) {
+    try {
+      return new Intl.DateTimeFormat('en-CA', {
+        timeZone: timezone, year: 'numeric', month: '2-digit', day: '2-digit',
+      }).format(now)
+    } catch { /* An invalid saved zone falls back to the current UTC date. */ }
+  }
+  return now.toISOString().slice(0, 10)
+}
+
 export function betaShiftDate(date: string, days: number) {
   const value = new Date(`${date}T12:00:00Z`)
   value.setUTCDate(value.getUTCDate() + days)
