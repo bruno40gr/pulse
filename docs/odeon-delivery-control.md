@@ -1949,3 +1949,41 @@ a-la-carte requests were cleared on November 30; their full rows are backed up a
 (SHA-256 `9cd81e29a3fcf397fc3464b7222cc74ab39cebb531023d5bccd6c108a5f8b9e8`).
 Provisioned lessons still have no in-app edit/move/cancel path;
 corrections use the audited data path the owner accepted.
+
+## Acceptance — owner setup save/reopen, November 30, 2026 (Pacific)
+
+Signed-in acceptance used a one-time recovery session for the existing owner
+membership. The password was not changed. The UI resolved to Bruno Wong and the
+school's own 19 teachers / 18 services.
+
+- Changed only the school phone: 202-555-0100 → 202-555-0199. Saved, left the
+  editor, reopened on desktop 1440px and mobile 390px; both showed 0199.
+- Restored 202-555-0100 and saved. A fresh session then read 0100 on desktop and
+  mobile. Workspace revision moved 224 → 226; no other field changed.
+- Evidence: `/Users/brunowong/odeon-private/ode18-acceptance-20261130/`
+  (`saved-mobile-0199.png`, `reopened-desktop-0100.png`,
+  `reopened-mobile-0100.png`, `setup-overview.png`, `verify.log`).
+
+Open identity issue: the owner membership is linked to the auth user
+`admin@headlinermusicacademy.com`, while `bruwong@gmail.com` is a separate auth
+user with no membership. The owner session and setup persistence are proven, but
+Bruno's personal password login still resolves to the unlinked auth user and is
+refused. Do not change that owner mapping without an explicit owner decision.
+
+## Blocker — ODE-6 production booking
+
+No production booking was created. Canonical `main` contains only the local
+preview at `/content-studio-prototype/enrollment`; its "save" is
+`saveLocalEnrollment` and stays in browser storage. Canonical `main` has no
+`/api/academy/enrollments` route or native enrollment host.
+
+The real native writer (`create_native_enrollment` /
+`native_enrollment_gateway`) and `/dashboard/enrollment` exist only on
+`release/odeon-consolidation-20261126`. The `/Users/brunowong/pulse-main`
+worktree is on that branch but points at a different Supabase project
+(`xpnygavujqmzkdmcktdm`) and has `ENABLE_NATIVE_ENROLLMENT=false`. It cannot be
+used as production acceptance without a deliberate release/configuration change.
+
+ODE-6 therefore needs the native enrollment route/UI enabled against production
+and a named real student, teacher and time. ODE-9 remains held until that is
+resolved.
