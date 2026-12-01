@@ -2052,16 +2052,19 @@ and without copying any contact value onto a student.
   wizard column, including step 1. Its calendar starts lessons only on the hour
   or half hour; quarter-hour grid rows remain for layout. A chosen availability
   slot keeps its position because lanes are computed from the full option set
-  before overlapping choices are hidden; the selected treatment is unchanged.
+  before overlapping choices are faded to disabled; overlapping choices remain in place
+  as 35% opacity, non-clickable placeholders. Availability results are cached by
+  day/time and lesson signature, so changing the selected time reuses the grid.
+  The selected treatment is unchanged.
   The room picker is replaced by a read-only **Best available room** outcome; the
   proposal assigns the smallest compatible room that is free for every
   occurrence. A signed-in browser pass is recorded below.
 
 The existing 44 enrollment tests exercise the **prototype** editor, so 11
 native tests cover the native label and render, draft status, dashboard width,
-half-hour starts, contact-card footer, selected-slot lane stability, styled
-navigation warning, best-room assignment and final-step heading. They do not
-replace a browser pass.
+half-hour starts, contact-card footer, selected-slot lane stability, faded
+overlap placeholders, cached availability, styled navigation warning, best-room
+assignment and final-step heading. They do not replace a browser pass.
 
 ## Enrollment UI browser verification — December 1, 2026
 
@@ -2076,9 +2079,11 @@ deployment `dpl_7tbUMSUaYo1f6zzcpSC1aCGMeKen` (commit `c9e88eb18208`).
 - Voice Level 1 open options were only `:00` or `:30` (for example 2:00, 2:30,
   3:00, 3:30, 4:30, 6:00). No `:15`/`:45` starts appeared at either size.
 - A 60-minute Bass check produced 18 calendar blocks before and 18 after
-  selecting 4:00 pm with Drew Johnson. Every remaining block kept the same
-  bounding box; the selected block did not move or reflow the others. The
-  selected styling was left as it was; color was not part of this change.
+  selecting 3:00 pm with Drew Johnson. One overlapping option remained in place
+  as a non-clickable 35%-opacity placeholder with a 160 ms transition; every
+  block kept the same bounding box. The selection update completed in 51 ms
+  locally instead of the previous two-second delay. The selected styling was
+  left as it was; color was not part of this change.
 - Leaving the dirty form via **Contacts** opened the styled Pulse dialog
   **Leave without saving?** with **Keep editing** and **Leave without saving**.
   Keep editing returned to the unchanged form; Leave without saving reached
@@ -2088,10 +2093,14 @@ deployment `dpl_7tbUMSUaYo1f6zzcpSC1aCGMeKen` (commit `c9e88eb18208`).
   no records had been saved; **Create reviewed enrollment and schedule** was not
   clicked.
 
+The cache/fade correction is commit `53d11ec2`. Its production deployment was
+still building when last checked; the cache and disabled-placeholder behavior
+has local signed-in browser verification at this writing.
+
 Evidence: `/Users/brunowong/odeon-private/enrollment-ui-verification-20261201/`
 (`desktop-step1.png`, `desktop-step2.png`, `desktop-preview.png`,
 `production-warning-modal.png`, `production-selected-stable.png`,
-`mobile-step2.png`).
+`mobile-step2.png`, `local-warning-modal.png`, `local-disabled-stable.png`).
 
 ## Calendar booking chooser
 
