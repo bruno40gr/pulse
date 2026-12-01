@@ -92,6 +92,16 @@ test('native enrollment shows a best-room outcome instead of a room picker', () 
   assert.ok(!staff.includes('<Select label="Room"'))
 })
 
+test('native levels default to Level 1 and calendar scroll persists', () => {
+  assert.ok(staff.includes('defaultNativeLevelId'))
+  assert.ok(staff.includes('levelId: native ? defaultNativeLevelId(service.id)'))
+  assert.ok(!staff.includes('key={`${activeLesson.id}'))
+  assert.match(schedule, /useEffect\(\(\) => \{ setChoice\(null\) \}, \[lesson\.id\]\)/)
+  const grid = fs.readFileSync(path.join(root, 'components/enrollment/CalendarTimeGrid.tsx'), 'utf8')
+  assert.match(grid, /positioned\.current = true/)
+  assert.ok(grid.indexOf('positioned.current = true') < grid.indexOf('if (!initialScrollTime)'))
+})
+
 test('the native editor renders Save draft while the embedded editor keeps Save & close', () => {
   const domain = load(path.join(root, 'lib/enrollment/academy-staff-enrollment.ts'))
   const draft = { ...domain.newStaffEnrollment(), contact: domain.enrollmentPeople[0], contactIsStudent: true, student: domain.enrollmentPeople[0], lessons: [] }

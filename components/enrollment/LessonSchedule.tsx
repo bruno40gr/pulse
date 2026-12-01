@@ -39,6 +39,7 @@ export default function LessonSchedule({ lesson, lessons, student, students = []
 }) {
   const [week, setWeek] = useState(() => weekStart(initialDate || lesson.start || sampleWeek))
   const [choice, setChoice] = useState<{ date: string; time: string; editing?: boolean } | null>(null)
+  useEffect(() => { setChoice(null) }, [lesson.id])
   useEffect(() => {
     if (!choice) return
     const dismiss = (event: PointerEvent) => {

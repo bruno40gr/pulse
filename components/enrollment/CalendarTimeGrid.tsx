@@ -7,11 +7,12 @@ export function CalendarTimeGrid({ dates, times, label, renderDay, renderDayHead
   const scrollRef = useRef<HTMLDivElement>(null)
   const positioned = useRef(false)
   useEffect(() => {
-    if (positioned.current || !initialScrollTime || !scrollRef.current) return
+    if (positioned.current || !scrollRef.current) return
+    positioned.current = true
+    if (!initialScrollTime) return
     const index = times.findIndex(time => time >= initialScrollTime)
     if (index < 0) return
     scrollRef.current.scrollTop = index * slotHeight
-    positioned.current = true
   }, [initialScrollTime, times, slotHeight])
   return <div ref={scrollRef} className={styles.calendarScroll} style={{ maxHeight }} tabIndex={0} role="region" aria-label={label} data-calendar-grid="">
     <div className={styles.timeGrid} style={{ '--calendar-slot-height': `${slotHeight}px`, gridTemplateColumns: `75px repeat(${dates.length}, minmax(0, 1fr))`, minWidth: minimumColumnWidth ? 75 + dates.length * minimumColumnWidth : dates.length > 5 ? 900 : 650 } as CSSProperties}>
