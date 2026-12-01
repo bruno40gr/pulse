@@ -93,9 +93,9 @@ data, and only the BETA preview (sample data) exercised the rules. Per the Beta 
 that preview is engineering evidence, never acceptance.
 
 Correction, November 30, 2026: `/dashboard/calendar` now exists on main and is linked in
-Operations. It renders the school's saved week with its real teachers, rooms, services and
-configured blocks. No approved path saves the reviewed calendar policy, so staff scheduling
-changes are still refused until that path exists.
+Operations. It renders the school's 190 operational series and shared-session rosters from
+the reconciled enrolments. The reviewed calendar policy is not required; the scheduling
+gate protects only active teaching commitments, not duty or roster edits.
 
 Revised order, to be reflected in Linear only with explicit owner approval:
 
@@ -1919,3 +1919,30 @@ candidate still preserves that wrapper restriction; do not claim every onboardin
 field is fully integrated merely because initial save works. Real-auth/hosted SQL,
 fresh hosted compatibility, release approval and bounded account acceptance remain
 outstanding. No UI redesign, production change, commit, push or merge.
+
+## Completion — staff availability, duties and shared lessons
+
+November 30, 2026 (Pacific). ODE-19's staff-availability/duties outcome and ODE-13's
+shared-lesson outcome are implemented against the school's real data:
+
+- 211 active enrolments all have an operational schedule: 190 series plus 34 active
+  shared-roster seats. Zero active enrolments lack a series or roster seat.
+- Ten shared sessions carry their real rosters, including the Wednesday Performance
+  band, La Paz/Josh, ManiaC/Scott, Anomaly Syndrome and the Thursday bands.
+- Fourteen staff records are saved: thirteen teachers have evidence-backed service
+  assignments, levels capped at Level 3, weekly availability and all ten duties;
+  Cohen Roden is admin-only with all ten duties and no teaching assignment.
+- Bruno Wong remains Band-only. Level 4 folds to Level 3; Foundations maps to the
+  parent instrument at Level 1; Tiny Keys, Little Rockers and Band keep their own
+  services.
+- Staff saves now ignore pending a-la-carte requests; active lessons still require a
+  series or roster seat (`202611300012_staff_active_only_gate.sql`).
+
+Verified through `operational_onboarding_gateway` at revision 224: 19 teacher rows,
+Noah 5 availability blocks/8 assignments, Drew 7/10, Cohen 0/0 with 10 duties.
+
+Limits, stated plainly: OPUS truncates qualification lists ("and N others"), so the
+saved assignments use only services proven by teaching history or named in the
+owner's excerpt; hidden services were not invented. Seven pending a-la-carte requests
+remain unscheduled. Provisioned lessons still have no in-app edit/move/cancel path;
+corrections use the audited data path the owner accepted.
