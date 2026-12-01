@@ -2030,13 +2030,21 @@ and without copying any contact value onto a student.
 - Account summaries remain display-only in Contacts; they are used only as the
   payer for an enrollment, never as messaging recipients or student details.
 
-## Enrollment review close confirmation
+## Enrollment review discard confirmation
 
-Closing the native enrollment review now asks for confirmation. The confirmation
-keeps the enrollment choices on the page and only closes the preview; it does not
-save a draft or booking. **Save & close** remains the explicit draft action.
-This covers the review X, backdrop and Escape. It does not intercept a browser
-tab close or refresh; those still require **Save & close** first.
+Closing the native enrollment review via X, backdrop or Escape now asks:
+**Discard unsaved changes?** **Keep editing** returns to the review.
+**Discard changes** restores the last saved draft, or the starting state for a
+new enrollment, and closes the review. It does not delete a saved draft or
+create a booking; **Save & close** remains the explicit draft action. This does
+not intercept a browser tab close or refresh; those still require **Save &
+close** first.
+
+The behavior is covered by 15 focused native-enrollment tests, TypeScript and
+ESLint. The discard change is in commit `35a4f554`; its production deployment
+`dpl_cLRmfGq1EDgpXTARS9eYrGmMWpuW` reached Ready and was assigned to
+`app.headlinerma.com`. A signed-in browser pass of the two actions has not been
+recorded.
 
 ## Calendar horizon moved to December 1, 2026
 
