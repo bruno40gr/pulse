@@ -2054,14 +2054,41 @@ and without copying any contact value onto a student.
   slot stays in its lane and uses the neutral interaction color, not the
   student’s purple identity color. The room picker is replaced by a read-only
   **Best available room** outcome; the proposal assigns the smallest compatible
-  room that is free for every occurrence. These are local implementation
-  changes; a signed-in browser pass is still required.
+  room that is free for every occurrence. A signed-in browser pass is recorded
+  below.
 
 The existing 44 enrollment tests exercise the **prototype** editor, so 11
 native tests cover the native label and render, draft status, dashboard width,
 half-hour starts, contact-card footer, selected-slot handling and neutral
 styling, best-room assignment, navigation guard and final-step heading. They do
 not replace a browser pass.
+
+## Enrollment UI browser verification — December 1, 2026
+
+A one-time owner session was used on `app.headlinerma.com`; no password was
+changed. The live signed-in page was checked at 1440px and 390px. **No draft was
+saved and no enrollment was applied.**
+
+- Desktop task width measured 1132px; mobile measured 334px. The 960px cap is
+  gone, including step 1.
+- Step 1 showed read-only **Room: Best available room** and no room picker.
+- Voice Level 1 open options were only `:00` or `:30` (for example 2:00, 2:30,
+  3:00, 3:30, 4:30, 6:00). No `:15`/`:45` starts appeared at either size.
+- Selecting 2:30 pm Josh Brent left the block at the exact same bounding box
+  before and after. Its computed background became teal `rgb(230, 249, 252)`
+  with a teal border, not the student purple.
+- Leaving the dirty form via **Contacts** showed the browser confirmation
+  **“Leave this enrollment without saving your draft?”**; dismissing it kept the
+  enrollment URL and form. This is the browser dialog, not a custom branded
+  modal.
+- A preview-only request for Voice Level 1, Tuesday 2:30 pm, assigned
+  `room-carole-king` (“Main / Carole King”) automatically. The review modal said
+  no records had been saved; **Create reviewed enrollment and schedule** was not
+  clicked.
+
+Evidence: `/Users/brunowong/odeon-private/enrollment-ui-verification-20261201/`
+(`desktop-step1.png`, `desktop-step2.png`, `desktop-preview.png`,
+`step0-warning.png`, `mobile-step2.png`).
 
 ## Calendar booking chooser
 
