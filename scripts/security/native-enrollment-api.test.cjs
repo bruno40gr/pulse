@@ -190,11 +190,11 @@ test('identity directory never substitutes sample people or unqualified instruct
   assert.equal(ok.body.services.length, 1, 'Private remains selectable on a multi-format service')
   assert.equal(ok.body.people.some(p => p.id === 'demo-avery'), false)
   assert.deepEqual(ok.body.rooms, [{ location_id: 'location', room_id: 'room', name: 'Fictional School / One', capacity: 2, service_ids: ['lesson'] }])
-  // Missing authority blocks the editor; empty catalogues surface as empty, not sample data.
-  for (const change of [v => { v.occurrences = [{ ...v.occurrences[0], room: 'Unbound' }] }, v => { v.school.setup.calendarPolicy = [] }]) {
-    const changed = value(); change(changed)
-    assert.equal((await load(changed)).status, 503)
-  }
+  // An existing confirmed occurrence without a reviewed binding cannot be verified at all.
+  const unbound = value(); unbound.occurrences = [{ ...unbound.occurrences[0], room: 'Unbound' }]
+  assert.equal((await load(unbound)).status, 503)
+  const noPolicy = value(); noPolicy.school.setup.calendarPolicy = []
+  assert.equal((await load(noPolicy)).status, 200, 'A missing calendar policy no longer blocks the composer')
   const noInstructors = value(); noInstructors.instructors = []
   assert.deepEqual((await load(noInstructors)).body.teachers, [])
   // An existing confirmed occurrence without a reviewed binding cannot be verified at all.

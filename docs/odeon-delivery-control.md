@@ -2011,3 +2011,22 @@ terms is required only before inviting an account holder. Payment remains
 uncollected by design.
 
 Release package: `/Users/brunowong/odeon-private/ode6-release-20261130/release-package.md`.
+
+## Account payer support — built, tested, still off
+
+The existing-account payer path is implemented behind
+`ENABLE_ACCOUNT_PAYER_ENROLLMENT` and `NEXT_PUBLIC_ENABLE_ACCOUNT_PAYER`. It is
+off in production. It uses an existing account summary as the payer without
+creating a person or account and without copying any contact value onto a
+student.
+
+- The API returns 222 eligible account summaries when enabled.
+- Local flag-on test: `Tim Shaw (account)` selected in the real contact picker,
+  with Alison Shaw shown as the child; preview returned 200 with 26 occurrences
+  and `contact_person_id: null`.
+- No apply was made for that test. No person, account, family link or student
+  phone/email was created or changed.
+- Migration `202611300015_account_payer_enrollment.sql` adds the existing-account
+  branch to `create_native_enrollment`.
+- Production remains disabled until the owner accepts the one-family test and
+  explicitly enables the flags.

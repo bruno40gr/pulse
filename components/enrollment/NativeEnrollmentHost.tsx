@@ -122,16 +122,29 @@ export default function NativeEnrollmentHost({ tenantId, initialRecord }: { tena
     <p>Operation receipt: {saved.operation_id}</p>
     {saved.enrollments.map(e => <p key={e.enrollment_id}>{e.series.occurrences.length} confirmed lessons · {e.series.starts_on} through {e.series.through_date} · {e.series.timezone}</p>)}
     <Button onClick={() => { window.location.href = '/dashboard/contacts' }}>Review account and student panels</Button>
-    <InviteAccountHolder tenantId={tenantId} accountId={saved.account_id} personId={saved.contact_person_id} email={contactEmail} />
+    {saved.contact_person_id && <InviteAccountHolder tenantId={tenantId} accountId={saved.account_id} personId={saved.contact_person_id} email={contactEmail} />}
   </DenseSectionPanel>
   if (!loaded) return error ? <Notice variant="warning">{error}</Notice> : <LoadingSkeleton />
   if (!loaded.school.services.length || !loaded.school.teachers.length || !loaded.school.rooms.length) return <Notice variant="warning">Native enrollment is blocked until private services, qualified native instructors, reviewed rooms and availability are configured. No sample data is substituted.</Notice>
+  const payerPeople = process.env.NEXT_PUBLIC_ENABLE_ACCOUNT_PAYER === 'true'
+    ? (loaded.school.payerAccounts || []).map(account => ({
+        id: `account:${account.account_id}`,
+        firstName: account.name,
+        lastName: '(account)',
+        email: account.email,
+        phone: account.phone,
+        birthday: '',
+        activeTeacher: false,
+        accountId: account.account_id,
+        accountHolder: true,
+      }))
+    : []
   return <>
     {draftSaved && <Notice>Draft saved in this school account. Resume from this page’s URL; no enrollment or reservation has been created.</Notice>}
     {error && <Notice variant="warning">{error}</Notice>}
     {ambiguous && <><Notice variant="warning">This save is not yet confirmed. Verify the operation receipt before closing or retrying; a second booking could duplicate it.</Notice><Button disabled={busy} onClick={verify}>Verify saved operation</Button></>}
     <fieldset disabled={ambiguous || busy} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
-      <StaffEnrollment native={{ levels: loaded.school.levels, rooms: loaded.school.rooms, initialDate: loaded.school.starts_on }} initialRecord={loaded.record} availablePeople={loaded.school.people} academyTeachers={loaded.school.teachers} services={loaded.school.services} availability={(day, time, lesson, siblings) => nativeAvailability(loaded.school, day, time, lesson, siblings)} onSaveAndClose={saveDraft} onComplete={preview} onDraftChange={(draft, step, reviewed) => { latest.current = record(draft, step, reviewed); setDraftSaved(false) }} />
+      <StaffEnrollment native={{ levels: loaded.school.levels, rooms: loaded.school.rooms, initialDate: loaded.school.starts_on }} initialRecord={loaded.record} availablePeople={[...loaded.school.people, ...payerPeople]} academyTeachers={loaded.school.teachers} services={loaded.school.services} availability={(day, time, lesson, siblings) => nativeAvailability(loaded.school, day, time, lesson, siblings)} onSaveAndClose={saveDraft} onComplete={preview} onDraftChange={(draft, step, reviewed) => { latest.current = record(draft, step, reviewed); setDraftSaved(false) }} />
     </fieldset>
     {approval && <Modal isOpen ariaLabel="Review native enrollment" size="wide" onClose={busy ? undefined : () => setApproval(null)} closeOnEscape={!busy} closeOnBackdrop={!busy}>
       <ModalHeader title="Review enrollment and schedule" onClose={busy ? undefined : () => setApproval(null)} />

@@ -57,15 +57,28 @@ export async function GET(request: Request) {
       const l = setup.locations.find((l: { id: string }) => l.id === b.location_id), r = l?.rooms?.find((r: { id: string }) => r.id === b.room_id)
       return r && Number(r.capacity) >= 2 ? [{ location_id: b.location_id, room_id: b.room_id, name: `${b.calendar_location} / ${b.calendar_room}`, capacity: Number(r.capacity), service_ids: r.allServices ? services.map((s: { id: string }) => s.id) : r.serviceIds }] : []
     })
+    let payerAccounts: NativeSchool['payerAccounts'] = []
+    if (process.env.ENABLE_ACCOUNT_PAYER_ENROLLMENT === 'true') {
+      const accountIds = [...new Set(students.map((s: { account_id: string }) => s.account_id).filter(Boolean))]
+      if (accountIds.length) {
+        const { data: accountRows } = await supabaseAdmin.from('accounts').select('id,name,email,phone').eq('tenant_id', access.identity.tenantId).in('id', accountIds)
+        const held = new Set(holders.map((h: { account_id: string }) => h.account_id))
+        payerAccounts = (accountRows || [])
+          .filter((account: { id: string; name: string | null; email: string | null; phone: string | null }) => !held.has(account.id) && Boolean(account.name?.trim()) && Boolean(account.email || account.phone))
+          .map((account: { id: string; name: string; email: string | null; phone: string | null }) => ({ account_id: account.id, name: account.name, email: account.email || '', phone: account.phone || '' }))
+          .sort((a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name))
+      }
+    }
     const response: NativeSchool = { revision: school.revision, timezone, starts_on: startsOn, through_date: throughDate,
       services, levels, teachers, rooms, blocks: Array.isArray(policy?.blocks) ? policy.blocks : [],
+      payerAccounts,
       people: nativePeople.filter(p => !staff.has(p.id)).map(p => {
         const h = holders.filter(h => h.person_id === p.id), s = students.filter(s => s.person_id === p.id)
-        return { id: String(p.id), firstName: String(p.first_name || ''), lastName: String(p.last_name || ''), email: String(p.email || ''), phone: String(p.phone || ''), birthday: String(p.date_of_birth || ''), activeTeacher: false, ...(h.length === 1 ? { accountId: String(h[0].account_id), accountHolder: true } : s.length === 1 ? { accountId: String(s[0].account_id) } : {}) }
+        return { id: String(p.id), firstName: String(p.first_name || ''), lastName: String(p.last_name || ''), email: String(p.email || ''), phone: String(p.phone || ''), birthday: String(p.date_of_birth || ''), activeTeacher: false, ...(h.length === 1 ? { accountId: String(h[0].account_id), accountHolder: true } : s.length ? { accountId: String(s[0].account_id) } : {}) }
       }), occurrences: occurrences.filter(o => o.status === 'confirmed').map(o => {
         const binding = school.bindings.find((b: { calendar_location: string; calendar_room: string }) => b.calendar_location === o.location && b.calendar_room === o.room)
         const schedule = series.find(s => s.id === o.series_id), student = students.find(s => s.id === schedule?.student_id)
-        if (!student) throw new Error('Unverified existing schedule')
+        if (!student || !binding && String(o.room || '').trim()) throw new Error('Unverified existing schedule')
         return { person_id: String(student.person_id), teacher_id: String(o.teacher_person_id), location_id: binding?.location_id || '', room_id: binding?.room_id || '', wall_start: String(o.wall_start), duration: Number(o.duration_minutes) }
       }) }
     return reply(response)
@@ -95,6 +108,7 @@ export async function POST(request: Request) {
     if (!body || !['preview', 'apply'].includes(body.action) || Object.keys(body).sort().join(',') !== (body.action === 'preview' ? 'action,proposal' : 'action,preview_token,proposal')) return reply({ error: 'Invalid enrollment action.' }, 400)
     const proposal = nativeProposal(body.proposal), secret = operationalCalendarSecret()
     if (!proposal) return reply({ error: 'Invalid enrollment proposal.' }, 400)
+    if (proposal.contact.id.startsWith('account:') && process.env.ENABLE_ACCOUNT_PAYER_ENROLLMENT !== 'true') return reply({ error: 'Account payer is not enabled.' }, 403)
     if (!secret) return reply({ error: 'Enrollment review is unavailable.' }, 503)
     const approval = nativeEnrollmentApproval(proposal)
     const verified = body.action === 'apply' ? verifyCalendarPreview(body.preview_token, access.identity, approval, secret) : null

@@ -9,6 +9,8 @@ export type NativeSchool = {
   levels: { id: string; name: string }[]
   revision: number; timezone: string; through_date: string; starts_on: string
   people: EnrollmentPerson[]
+  /** Display-only account summaries that may be used as an existing account payer. */
+  payerAccounts?: { account_id: string; name: string; email: string; phone: string }[]
   services: { id: string; values: Record<string, string> }[]
   teachers: { id: string; name: string; instruments: string[]; values: Record<string, string> }[]
   rooms: { location_id: string; room_id: string; name: string; capacity: number; service_ids: string[] }[]
@@ -21,7 +23,7 @@ export type NativeEnrollmentProposal = {
 }
 const object = (v: unknown): v is Record<string, unknown> => Boolean(v) && typeof v === 'object' && !Array.isArray(v)
 const keys = (v: Record<string, unknown>, expected: string) => Object.keys(v).sort().join(',') === expected
-const person = (v: unknown): v is EnrollmentPerson => object(v) && keys(v, 'activeTeacher,birthday,email,firstName,id,lastName,phone') && typeof v.id === 'string' && (uuid(v.id) || /^local-[a-f0-9-]{36}$/.test(v.id)) && ['firstName', 'lastName'].every(k => typeof v[k] === 'string' && (v[k] as string).trim().length > 0 && (v[k] as string).length <= 100) && ['email', 'phone', 'birthday'].every(k => typeof v[k] === 'string' && (v[k] as string).length <= 254) && (v.email === '' || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(v.email))) && (v.birthday === '' || date(v.birthday)) && v.activeTeacher === false
+const person = (v: unknown): v is EnrollmentPerson => object(v) && keys(v, 'activeTeacher,birthday,email,firstName,id,lastName,phone') && typeof v.id === 'string' && (uuid(v.id) || /^local-[a-f0-9-]{36}$/.test(v.id) || /^account:[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(v.id)) && ['firstName', 'lastName'].every(k => typeof v[k] === 'string' && (v[k] as string).trim().length > 0 && (v[k] as string).length <= 100) && ['email', 'phone', 'birthday'].every(k => typeof v[k] === 'string' && (v[k] as string).length <= 254) && (v.email === '' || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(v.email))) && (v.birthday === '' || date(v.birthday)) && v.activeTeacher === false
 export function nativeProposal(v: unknown): NativeEnrollmentProposal | null {
   if (!object(v) || !keys(v, 'contact,lessons,operation_id,settings_revision,students') || !uuid(v.operation_id) || !Number.isSafeInteger(v.settings_revision) || Number(v.settings_revision) < 0 || !person(v.contact) || (!v.contact.email.trim() && !v.contact.phone.trim()) || !Array.isArray(v.students) || !v.students.length || v.students.length > 10 || !v.students.every(person) || new Set(v.students.map(p => p.id)).size !== v.students.length || !Array.isArray(v.lessons) || !v.lessons.length || v.lessons.length > 20) return null
   for (const l of v.lessons) {
@@ -47,9 +49,10 @@ export function enrollmentProposal(record: EnrollmentDraftRecord, school: Native
 export function nativeEnrollmentApproval(p: NativeEnrollmentProposal) {
   return { series_id: p.operation_id, revision: p.settings_revision, reason: 'Native enrollment review', scope: 'series_from_date' as const, patch: { domain: 'native-enrollment-v1', proposal: p } }
 }
-export type NativeEnrollmentResult = { operation_id: string; account_id: string; contact_person_id: string; settings_revision: number; registration_status: 'required'; payment_status: 'not_collected'; enrollments: { enrollment_id: string; person_id: string; student_id: string; series: OperationalSeries }[]; fingerprint?: string; version?: number }
+export type NativeEnrollmentResult = { operation_id: string; account_id: string; contact_person_id: string | null; settings_revision: number; registration_status: 'required'; payment_status: 'not_collected'; enrollments: { enrollment_id: string; person_id: string; student_id: string; series: OperationalSeries }[]; fingerprint?: string; version?: number }
 export function validNativeResult(v: unknown, p: NativeEnrollmentProposal, preview: boolean): v is NativeEnrollmentResult {
-  if (!object(v) || v.operation_id !== p.operation_id || !uuid(v.account_id) || !uuid(v.contact_person_id) || v.settings_revision !== p.settings_revision + 1 || v.registration_status !== 'required' || v.payment_status !== 'not_collected' || !Array.isArray(v.enrollments) || v.enrollments.length !== p.lessons.length || (preview && (v.version !== 1 || typeof v.fingerprint !== 'string' || !/^[a-f0-9]{64}$/.test(v.fingerprint)))) return false
+  const accountPayer = p.contact.id.startsWith('account:')
+  if (!object(v) || v.operation_id !== p.operation_id || !uuid(v.account_id) || (!accountPayer && !uuid(v.contact_person_id)) || (accountPayer && (v.contact_person_id !== null || v.account_id !== p.contact.id.slice(8))) || v.settings_revision !== p.settings_revision + 1 || v.registration_status !== 'required' || v.payment_status !== 'not_collected' || !Array.isArray(v.enrollments) || v.enrollments.length !== p.lessons.length || (preview && (v.version !== 1 || typeof v.fingerprint !== 'string' || !/^[a-f0-9]{64}$/.test(v.fingerprint)))) return false
   return v.enrollments.every((e, i) => {
     const l = p.lessons[i]
     if (!object(e) || e.enrollment_id !== l.enrollment_id || !uuid(e.person_id) || !uuid(e.student_id) || !validOperationalSeries(e.series, preview) || e.series.id !== l.series_id || e.series.revision !== 0 || e.series.starts_on !== l.starts_on || e.series.through_date !== l.through_date || e.series.segments.length !== 1) return false
