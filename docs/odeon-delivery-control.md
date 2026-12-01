@@ -2056,16 +2056,20 @@ and without copying any contact value onto a student.
   current choice without reflowing the calendar. A teacher already selected for a
   different overlapping lesson remains unavailable; only the active lesson’s own
   alternatives are switchable. Availability results are cached by day/time and
-  grid. The selected treatment is unchanged. The room picker is replaced by a
-  read-only **Best available room** outcome; the proposal assigns the smallest
-  compatible room that is free for every occurrence. A signed-in browser pass is
-  recorded below.
+  lesson signature, so changing the selected time reuses the grid. Service
+  selection defaults to Level 1 when it is offered. The calendar stays mounted
+  across active-lesson switches, and its scroll position belongs to the calendar,
+  not the lesson. The selected treatment is unchanged. The room picker is
+  replaced by a read-only **Best available room** outcome; the proposal assigns
+  the smallest compatible room that is free for every occurrence. A signed-in
+  browser pass is recorded below.
 
-The existing 44 enrollment tests exercise the **prototype** editor, so 11
+The existing 44 enrollment tests exercise the **prototype** editor, so 12
 native tests cover the native label and render, draft status, dashboard width,
-half-hour starts, contact-card footer, selected-slot lane stability, switchable
-overlap alternatives, cached availability, styled navigation warning, best-room
-assignment and final-step heading. They do not replace a browser pass.
+half-hour starts, Level 1 defaulting, contact-card footer, selected-slot lane
+stability, switchable overlap alternatives, calendar-level scroll persistence,
+cached availability, styled navigation warning, best-room assignment and
+final-step heading. They do not replace a browser pass.
 
 ## Enrollment UI browser verification — December 1, 2026
 
@@ -2080,12 +2084,15 @@ deployment `dpl_5FNZ7Fc1ag5ks87NYH4kx18y58NK` (commit `c433ddc7`, containing
 - Step 1 showed read-only **Room: Best available room** and no room picker.
 - Voice Level 1 open options were only `:00` or `:30` (for example 2:00, 2:30,
   3:00, 3:30, 4:30, 6:00). No `:15`/`:45` starts appeared at either size.
-- A 60-minute Bass check produced 18 calendar blocks before and after
+- A 60-minute Bass check produced 18 calendar blocks before and 18 after
   selecting 3:00 pm with Drew Johnson. Clicking the overlapping 3:30 pm option
   then switched the same lesson to 3:30; all 18 blocks stayed in their original
   positions. The selection update completed in 49 ms locally and 26 ms on
   production instead of the previous two-second delay. The selected styling was
   left as it was; color was not part of this change.
+- With two lessons on the form, selecting Bass set **Level 1** automatically on
+  both. Setting the calendar scroll position to 420 and switching between the
+  lesson cards preserved 420. The calendar remains a single mounted surface.
 - Leaving the dirty form via **Contacts** opened the styled Pulse dialog
   **Leave without saving?** with **Keep editing** and **Leave without saving**.
   Keep editing returned to the unchanged form; Leave without saving reached
@@ -2099,10 +2106,15 @@ The switchable-overlap and cached-availability correction is live in commit
 `c433ddc7` (code `eb91b290`). A teacher already selected for another overlapping
 lesson remains unavailable.
 
+The Level 1 default and calendar-scroll correction is commit `a167a060`. Its
+production deployment `dpl_6Di5moSJAW27Q4ndDj8cm11JtT1Q` was still building
+when last checked; the two-lesson Level 1 and 420px scroll-preservation check is
+local evidence at this writing.
+
 Evidence: `/Users/brunowong/odeon-private/enrollment-ui-verification-20261201/`
 (`desktop-step1.png`, `desktop-step2.png`, `desktop-preview.png`,
 `production-warning-modal.png`, `production-selected-stable.png`,
-`mobile-step2.png`, `local-warning-modal.png`).
+`mobile-step2.png`, `local-warning-modal.png`, `local-level-scroll.png`).
 
 ## Calendar booking chooser
 
