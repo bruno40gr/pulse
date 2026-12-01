@@ -2163,19 +2163,20 @@ Read-only production schema check:
   `publish_terms_version`, `create_account_invitation` and
   `accept_account_invitation` are installed. Both tables currently contain zero
   rows, so no terms are published and no invitation has been issued.
-- The band-removal migration is **not** applied. Its helper
-  `remove_band_member_with_calendar` and both calendar-review triggers are
-  absent. The migration file exists only in checkpoint `cb946bbf`, not in the
-  current tree.
-- The live `DELETE /api/bands/members` path deletes the membership first and then
-  ends matching band enrollments. The **Remove from band** dialog only confirms
-  that the band enrollment will end; it does not review affected lessons.
+- At audit time, the band-removal migration was **not** applied. Its helper
+  `remove_band_member_with_calendar` and both calendar-review triggers were
+  absent. The migration file existed only in checkpoint `cb946bbf`, not in the
+  current tree. The migration was applied later on December 1; see below.
+- At audit time, the live `DELETE /api/bands/members` path deleted the membership
+  first and then ended matching band enrollments. The **Remove from band** dialog
+  only confirmed that the band enrollment would end; it did not review affected
+  lessons.
 - Band workspace writes are enabled by default.
 
 Implication: invitation infrastructure is present, but registration still needs
-published terms and an invitation decision, and band removal still needs the
-calendar-review support installed and tested. ODE-7 must not be marked done from
-the current evidence.
+published terms and an invitation decision. Band removal is now installed and
+has passing live checks below; ODE-7 must not be marked done until registration
+is complete.
 
 ### Prepared branch — safe band removal
 
@@ -2197,20 +2198,29 @@ Live owner verification:
   `calendar_review_required: true` and series
   `cab69e60-0c36-432a-8136-4d38bdc31c56`; the modal showed the calendar-review
   link. No membership or enrollment was changed.
-- **AJ Athena Band / AJ Parrera:** the prospect membership was also blocked,
-  but by calendar series belonging to **New Thursday Band**, not by an AJ Athena
-  Band enrollment. The person has no matching band enrollment for AJ Athena, so
-  this is a conservative false block in the membership-delete trigger. The
-  generic error shown in that edge case should be scoped to the membership’s
-  band before calling it accepted removal behavior.
+- **AJ Athena Band / AJ Parrera:** this was a duplicate/legacy band record. The
+  owner approved canonicalising **New Thursday Band** and archiving AJ Athena.
+  The stale AJ Athena prospect memberships were removed, Elijah Shifrin was
+  moved to New Thursday as a prospect, and the ended Athena enrollment and its
+  attendance history were preserved.
+- The follow-up migration `202612010001_band_removal_scope.sql` was applied to
+  production. It scopes the membership-delete guard to the band being left, so
+  a stale membership in one band is not blocked by another band's lessons;
+  ambiguous band/group enrollments remain conservatively blocked.
+- A post-cleanup live API check returned 409 with
+  `calendar_review_required: true` and series
+  `18379d3d-3ed4-44d2-b432-5cd2fb41b5b5` for **New Thursday Band / AJ Parrera**.
+  The archived AJ Athena Band no longer appears in the working band list, and
+  New Thursday shows AJ, Athena, and Rowan confirmed with Elijah as a prospect.
+- No membership or active enrollment was changed by the New Thursday check.
+  The old AJ Athena enrollment remains ended and intact.
 
-Until the new deployment is live, the old removal code is blocked by the new
-triggers for calendar-linked band members; it fails closed rather than deleting
-without review. Invitations/terms remain untouched and no terms or invitations
-were created.
+The cleanup therefore resolves the false block without weakening the real
+calendar-review guard. Registration and real signed-in acceptance remain open;
+no terms or invitations were created.
 
-Validation on the branch: 14 focused band-removal route tests, TypeScript and
-ESLint pass. Registration and real signed-in acceptance remain open.
+Validation on the merged branch: 38 focused band route tests, TypeScript and
+ESLint pass.
 
 ## Contacts enrollment entry point
 
