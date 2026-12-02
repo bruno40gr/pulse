@@ -282,7 +282,7 @@ export default function TeacherExperience({ data, groups, events, setup, today, 
         teacherContext
         initialData={studentContext.data}
         initialNotes={studentContext.notes}
-        initialLocation={{ ...workspaceInitial, view: 'quick', section: 'profile', studentId: studentPanel, accountId: studentContext.data.accounts[0]?.id || '' }}
+        initialLocation={{ ...workspaceInitial, view: 'quick', section: 'profile', studentId: studentContext.data.students[0]?.id || '', accountId: studentContext.data.accounts[0]?.id || '' }}
         onAddTeacherNote={saveStudentNote}
         onClose={() => setStudentPanel(null)}
       />}
