@@ -2358,8 +2358,18 @@ Live production preview — December 1, 2026:
 - The signed-in enrollment form now lists **Band**, **Little Rockers**, and
   **Tiny Keys**. Selecting Little Rockers for two students showed **Group**,
   **45 minutes**, Level 1, and group availability slots with Drew Johnson.
-- No group enrollment has been saved; the final save/acceptance write still
-  requires separate approval.
+- The approved disposable production save was then exercised with Kay Bass,
+  Shaun Bass, and Grant Bass:
+  - preview `200`
+  - apply `200`
+  - 2 group enrollments
+  - 1 shared series
+  - 1 occurrence
+  - 2-person roster
+  - capacity 30
+  - payment not collected
+- Cleanup removed the two enrollments, shared series, roster, occurrence,
+  identities, and operation; all return zero records.
 
 ## Enrollment review discard confirmation
 
