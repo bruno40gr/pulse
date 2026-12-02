@@ -55,7 +55,7 @@ export async function GET(request: Request) {
   if (!access.context) return NextResponse.json({ error: 'A staff account is required.' }, { status: 403, headers })
   const context = access.context
   const requestedTeacher = new URL(request.url).searchParams.get('teacher')?.trim() || ''
-  if (requestedTeacher && requestedTeacher !== context.personId && context.roleKey !== 'owner') {
+  if (requestedTeacher && requestedTeacher !== context.personId && !['owner', 'admin'].includes(context.roleKey)) {
     return NextResponse.json({ error: 'You can only open your own teaching day.' }, { status: 403, headers })
   }
   const teacherPersonId = requestedTeacher || context.personId
@@ -90,7 +90,7 @@ export async function GET(request: Request) {
         studentIds: Array.isArray(row.student_person_ids) ? row.student_person_ids.map(String) : [],
         studentNames: Array.isArray(row.student_names) ? row.student_names.map(String) : [],
         enrollmentId: row.enrollment_id ? String(row.enrollment_id) : undefined,
-        status: String(row.status) === 'confirmed' ? 'Scheduled' : String(row.status || 'Scheduled'),
+        status: String(row.status || '').toLowerCase() === 'cancelled' ? 'Cancelled' : String(row.status || '').toLowerCase() === 'confirmed' ? 'Scheduled' : String(row.status || 'Scheduled'),
       }
     })
     const occurrenceIds = occurrences.map(item => item.id)
@@ -163,7 +163,7 @@ export async function POST(request: Request) {
       .maybeSingle()
     if (occurrenceError) throw occurrenceError
     if (!occurrence) return NextResponse.json({ error: 'The lesson is no longer available.' }, { status: 404, headers })
-    if (context.roleKey !== 'owner' && occurrence.teacher_person_id !== context.personId) {
+    if (!['owner', 'admin'].includes(context.roleKey) && occurrence.teacher_person_id !== context.personId) {
       return NextResponse.json({ error: 'You can only update your own lessons.' }, { status: 403, headers })
     }
     const { data: calendarRows, error: calendarError } = await supabaseAdmin.rpc('read_school_calendar_occurrences', { p_tenant: access.tenantId })

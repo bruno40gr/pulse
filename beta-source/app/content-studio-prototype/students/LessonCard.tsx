@@ -6,8 +6,8 @@ import { ControlButton } from '@/components/ui/ControlButton'
 import { colors, spacing, typography } from '@/lib/tokens'
 
 /** Shared Contacts/teacher lesson card: identity and actions above lesson metadata. */
-export function LessonCard({ title, subtitle, metadata, actions, leading, selected, onSelect, selectLabel, cancelled = false }: {
-  title: ReactNode; subtitle: ReactNode; metadata: ReactNode; actions?: ReactNode; leading?: ReactNode
+export function LessonCard({ title, subtitle, metadata, actions, details, leading, selected, onSelect, selectLabel, cancelled = false }: {
+  title: ReactNode; subtitle: ReactNode; metadata: ReactNode; actions?: ReactNode; details?: ReactNode; leading?: ReactNode
   selected?: boolean; onSelect?: () => void; selectLabel?: string; cancelled?: boolean
 }) {
   const identity = <><span style={{ ...typography.h2, margin: 0, color: colors.text, fontWeight: typography.weightBold, ...(cancelled ? { textDecoration: 'line-through' } : {}) }}>{title}</span><span style={{ ...typography.bodySmall, color: colors.textSecondary }}>{subtitle}</span></>
@@ -18,5 +18,6 @@ export function LessonCard({ title, subtitle, metadata, actions, leading, select
       {actions && <div style={{ display: 'flex', flexWrap: 'wrap', gap: spacing.sm, maxWidth: '100%', marginLeft: 'auto' }}>{actions}</div>}
     </div>
     <div style={{ display: 'flex', alignItems: 'center', gap: spacing.sm, flexWrap: 'wrap', minWidth: 0, marginLeft: leading ? `calc(18px + ${spacing.lg})` : undefined }}>{metadata}</div>
+    {details && <div style={{ display: 'flex', flexDirection: 'column', gap: spacing.xs, minWidth: 0, marginLeft: leading ? `calc(18px + ${spacing.lg})` : undefined }}>{details}</div>}
   </SurfacePanel>
 }

@@ -8,7 +8,6 @@ import type { SetupRecord } from '../content-studio-prototype/school-setup/setup
 import { betaAcademyTeachers } from '@/beta-source/lib/beta-academy-schedule'
 import { betaCalendarOccurrences, betaShiftDate, betaWeekDates, betaWeekStart, type CalendarOccurrence } from '@/beta-source/lib/beta-academy-calendar'
 import { expandPreviewCalendar } from '@/beta-source/lib/academy-makeup-preview'
-import { attendanceOutcomes } from '@/beta-source/lib/academy-session'
 import { PageContainer } from '@/components/ui/PageContainer'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { DenseSectionPanel } from '@/components/ui/DenseSectionPanel'
@@ -22,18 +21,16 @@ import { Select } from '@/components/ui/Select'
 import { Input } from '@/components/ui/Input'
 import { Textarea } from '@/components/ui/Textarea'
 import { Tabs } from '@/components/ui/Tabs'
-import { FieldGrid } from '@/components/ui/FieldGrid'
 import { Modal, ModalHeader, ModalBody, ModalFooter } from '@/components/ui/Modal'
 import { LessonCard } from '../content-studio-prototype/students/LessonCard'
 import { LessonStatus } from '../content-studio-prototype/students/LessonStatus'
-import TeacherSchedule from '../content-studio-prototype/school-setup/TeacherSchedule'
-import TeacherPhoto from '../content-studio-prototype/school-setup/TeacherPhoto'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { NOTE_INK, noteBackground } from '@/lib/dashboard-note-appearance'
 import { colors, radius, spacing, typography } from '@/lib/tokens'
+import { LoadingSkeleton } from '@/components/ui/LoadingSkeleton'
 import styles from './teacher-experience.module.css'
 
-type Area = 'schedule' | 'tasks' | 'availability' | 'profile'
+const teacherAttendanceOutcomes = ['Present', 'No-show'] as const
 const longDate = (date: string) => new Date(`${date}T12:00:00Z`).toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric', timeZone: 'UTC' })
 const shortDate = (date: string) => new Date(`${date}T12:00:00Z`).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' })
 /** Section heading date without a duplicated comma: "Wed Nov 4". */
@@ -47,7 +44,7 @@ function parse<T>(value: string | undefined, fallback: T): T { try { return valu
 
 /** One three-option attendance control for the schedule and the task queue. */
 function AttendanceChoices({ label, value, onChange }: { label: string; value: string; onChange: (outcome: string) => void }) {
-  return <div role="group" aria-label={label} style={{ display: 'flex', gap: spacing.xs, flexWrap: 'wrap' }}>{attendanceOutcomes.map(outcome => <ControlButton key={outcome} type="button" kind="tab" selected={value === outcome} aria-pressed={value === outcome} onClick={() => onChange(outcome)}>{outcome}</ControlButton>)}</div>
+  return <div role="group" aria-label={label} style={{ display: 'flex', gap: spacing.xs, flexWrap: 'wrap' }}>{teacherAttendanceOutcomes.map(outcome => <ControlButton key={outcome} type="button" kind="tab" selected={value === outcome} aria-pressed={value === outcome} onClick={() => onChange(outcome)}>{outcome}</ControlButton>)}</div>
 }
 
 type LiveTeacherDay = {
@@ -60,7 +57,7 @@ type LiveTeacherDay = {
 }
 
 /** Sample teacher workspace. Edits are local until live teacher identity and storage exist. */
-export default function TeacherExperience({ data, groups, events, setup, today, onSetup, sample = false }: { data: FamilyPreviewData; groups: readonly AcademyGroup[]; events: readonly ExplorerEvent[]; setup: Record<string, SetupRecord[]>; today: string; onSetup?: (setup: Record<string, SetupRecord[]>) => void; sample?: boolean }) {
+export default function TeacherExperience({ data, groups, events, setup, today, sample = false }: { data: FamilyPreviewData; groups: readonly AcademyGroup[]; events: readonly ExplorerEvent[]; setup: Record<string, SetupRecord[]>; today: string; onSetup?: (setup: Record<string, SetupRecord[]>) => void; sample?: boolean }) {
   const teachers = useMemo(() => betaAcademyTeachers(setup), [setup])
   const [teacherId, setTeacherId] = useState(teachers[0]?.id || '')
   const teacher = teachers.find(item => item.id === teacherId)
@@ -72,7 +69,7 @@ export default function TeacherExperience({ data, groups, events, setup, today, 
     if (sample) { setCanChooseTeacher(true); return }
     const controller = new AbortController()
     fetch('/api/account/me', { cache: 'no-store', signal: controller.signal })
-      .then(async response => { if (!response.ok) return; const result = await response.json(); setMe(result); setCanChooseTeacher(result.roleKey === 'owner') })
+      .then(async response => { if (!response.ok) return; const result = await response.json(); setMe(result); setCanChooseTeacher(result.roleKey === 'owner' || result.roleKey === 'admin') })
       .catch(() => {})
     return () => controller.abort()
   }, [sample])
@@ -103,15 +100,10 @@ export default function TeacherExperience({ data, groups, events, setup, today, 
   }, [ownTeacher, teachers])
   const [range, setRange] = useState<'Day' | 'Week'>('Day')
   const [date, setDate] = useState(today)
-  const [area, setArea] = useState<Area>('schedule')
   const [attendance, setAttendance] = useState<Record<string, string>>({})
   const [notes, setNotes] = useState<Record<string, string>>({})
   const [savedNotes, setSavedNotes] = useState<Record<string, string>>({})
-  const [recipient, setRecipient] = useState('')
-  const [lessonAction, setLessonAction] = useState<{ sessionId: string; kind: 'notes' | 'message'; participantId?: string } | null>(null)
-  const [channel, setChannel] = useState<'sms' | 'email'>('sms')
-  const [message, setMessage] = useState('')
-  const [drafts, setDrafts] = useState<{ teacherId: string; sessionId: string; recipient: string; channel: 'sms' | 'email'; text: string }[]>([])
+  const [lessonAction, setLessonAction] = useState<{ sessionId: string; kind: 'notes'; participantId?: string } | null>(null)
   const [notice, setNotice] = useState('')
   const live = !sample ? liveDay : null
   useEffect(() => {
@@ -119,7 +111,6 @@ export default function TeacherExperience({ data, groups, events, setup, today, 
     setAttendance(liveDay.attendance)
     setSavedNotes(Object.fromEntries(Object.entries(liveDay.notes).map(([id, note]) => [id, note.body])))
     setNotes(Object.fromEntries(Object.entries(liveDay.notes).map(([id, note]) => [id, note.body])))
-    setDrafts(liveDay.messages.map(message => ({ teacherId, sessionId: message.occurrence_id, recipient: message.account_id, channel: message.channel, text: message.body })))
   }, [liveDay, teacherId])
   const dates = useMemo(() => range === 'Day' ? [date] : betaWeekDates(betaWeekStart(date)), [date, range])
   const expanded = useMemo(() => expandPreviewCalendar(data, dates[dates.length - 1]), [data, dates])
@@ -150,7 +141,6 @@ export default function TeacherExperience({ data, groups, events, setup, today, 
   const notesDone = (item: TeacherParticipant) => Boolean(savedNotes[item.id])
   const pendingAttendance = actionable.filter(item => !attendanceDone(item))
   const pendingNotes = actionable.filter(item => !notesDone(item))
-  const todo = actionable.filter(item => !attendanceDone(item) || !notesDone(item))
   const studentIds = new Set(sessions.filter(item => item.status !== 'Cancelled').flatMap(item => item.studentIds))
   const students = live
     ? [...new Map(sessions.flatMap(session => session.studentIds.map((id, index) => {
@@ -161,15 +151,8 @@ export default function TeacherExperience({ data, groups, events, setup, today, 
   const mentioned = useMemo(() => live ? [] : teacher ? expanded.students.flatMap(student => student.notes.filter(note => note.mentions?.includes(teacher.name) || note.text.includes(`@${teacher.name}`)).map(note => ({ note, student }))) : [], [expanded.students, teacher, live])
   const activeSession = sessions.find(session => session.id === lessonAction?.sessionId)
   const activeParticipants = participants.filter(item => item.session.id === activeSession?.id && (!lessonAction?.participantId || item.id === lessonAction.participantId))
-  function sessionAccounts(session: CalendarOccurrence | undefined) {
-    if (live) return [...new Map((session?.studentIds || []).map(id => live.accounts[id]).filter((account): account is { id: string; name: string; email: string | null; phone: string | null } => Boolean(account)).map(account => [account.id, { ...account, holderName: account.name }])).values()]
-    return data.accounts.filter(account => session?.studentIds.some(id => account.studentIds.includes(id)))
-  }
-  const accounts = sessionAccounts(activeSession)
-  function openAction(sessionId: string, kind: 'notes' | 'message', participantId?: string) {
-    const session = sessions.find(item => item.id === sessionId)
-    setRecipient(sessionAccounts(session)[0]?.id || '')
-    setMessage(''); setChannel('sms'); setLessonAction({ sessionId, kind, participantId })
+  function openAction(sessionId: string, participantId?: string) {
+    setLessonAction({ sessionId, kind: 'notes', participantId })
   }
   async function saveAttendance(owners: TeacherParticipant[], outcome: string) {
     setAttendance(current => { const next = { ...current }; owners.forEach(item => { next[item.id] = outcome }); return next })
@@ -201,43 +184,23 @@ export default function TeacherExperience({ data, groups, events, setup, today, 
     setSavedNotes(current => ({ ...current, [item.id]: body }))
     setNotice('Lesson note saved.')
   }
-  async function saveMessageDraft() {
-    if (!activeSession || !recipient || !message.trim()) return
-    if (!live) {
-      setDrafts(current => [...current, { teacherId, sessionId: activeSession.id, recipient, channel, text: message.trim() }])
-      setMessage('')
-      return
-    }
-    if (!live.permissions.messages) { setNotice('You do not have permission to save messages.'); return }
-    const studentPersonId = activeSession.studentIds.find(id => live.accounts[id]?.id === recipient) || activeSession.studentIds[0]
-    setNotice('Saving draft…')
-    const response = await fetch('/api/academy/teacher-day', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ action: 'message', occurrence_id: activeSession.id, student_person_id: studentPersonId, account_id: recipient, channel, body: message.trim() }),
-    })
-    const result = await response.json().catch(() => null)
-    if (!response.ok) { setNotice(result?.error || 'The draft could not be saved.'); return }
-    setDrafts(current => [...current, { teacherId, sessionId: activeSession.id, recipient, channel, text: message.trim() }])
-    setMessage('')
-    setNotice('Draft saved · not sent.')
-  }
-  function updateTeacher(patch: Record<string, string>) {
-    onSetup?.({ ...setup, teachers: (setup.teachers || []).map(record => record.id === teacherId ? { ...record, values: { ...record.values, ...patch } } : record) })
-  }
   const summary = [{ label: 'Sessions', value: sessions.filter(item => item.status !== 'Cancelled').length }, { label: 'Students', value: students.length }, { label: 'Attendance to mark', value: pendingAttendance.length }, { label: 'Lesson notes to add', value: pendingNotes.length }]
 
   function sessionCard(session: CalendarOccurrence) {
     const cancelled = session.status === 'Cancelled'
     const rescheduled = Boolean(session.originalDate && session.originalDate !== session.date)
     const owners = participants.filter(item => item.session.id === session.id)
-    const marked = owners.map(item => attendance[item.id] || item.lesson?.attendance || '')
-    const value = marked.length && marked.every(item => item === marked[0]) ? marked[0] : ''
+    const group = owners.length > 1
     const badge = cancelled ? 'Cancelled' : rescheduled ? 'Rescheduled' : session.status
+    const noteAction = (item: TeacherParticipant) => <Button size="sm" variant="secondary" onClick={() => openAction(session.id, item.id)}>{savedNotes[item.id] ? 'Edit note' : 'Add note'}</Button>
+    const attendanceControl = (item: TeacherParticipant) => <AttendanceChoices label={`Attendance for ${item.student.firstName} ${item.student.lastName}`} value={attendance[item.id] || item.lesson?.attendance || ''} onChange={outcome => void saveAttendance([item], outcome)} />
+    const privateOwner = owners.length === 1 ? owners[0] : null
     return <LessonCard key={`${session.id}:${session.date}`} cancelled={cancelled}
       title={timeRange(session.start, session.end)}
-      subtitle={session.studentNames.join(', ') || 'No students assigned'}
-      actions={!cancelled ? <AttendanceChoices label={`Attendance for ${session.studentNames.join(', ') || 'this lesson'}`} value={value} onChange={outcome => void saveAttendance(owners, outcome)} /> : undefined}
-      metadata={<><span className={styles.muted}>{session.title} · {session.room || 'Room unassigned'}</span>{badge !== 'Scheduled' && badge !== 'Booked' && <LessonStatus status={badge} />}</>} />
+      subtitle={`${session.title} · ${session.room || 'Room unassigned'}`}
+      metadata={<><span style={{ ...typography.body, color: colors.text }}>{session.studentNames.join(', ') || 'No students assigned'}</span>{badge !== 'Scheduled' && badge !== 'Booked' && <LessonStatus status={badge} />}</>}
+      actions={!cancelled && privateOwner ? <>{attendanceControl(privateOwner)}{noteAction(privateOwner)}</> : undefined}
+      details={!cancelled && group ? <div className={styles.list}>{owners.map(item => <div key={item.id} className={styles.roster} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: spacing.sm, flexWrap: 'wrap' }}><span>{item.student.firstName} {item.student.lastName}</span><div style={{ display: 'flex', alignItems: 'center', gap: spacing.xs, flexWrap: 'wrap' }}>{attendanceControl(item)}{noteAction(item)}</div></div>)}</div> : undefined} />
   }
 
   // A staff account with no teaching record must never see another teacher's day.
@@ -248,13 +211,15 @@ export default function TeacherExperience({ data, groups, events, setup, today, 
     </div>
   </PageContainer>
 
+  if (!sample && !liveDay && !liveError) return <PageContainer><LoadingSkeleton label="Loading teaching day" /></PageContainer>
+
   return <PageContainer>
     <div data-teacher-experience className={styles.workspace} style={{ '--teacher-border': colors.border, '--teacher-muted': colors.textSecondary } as React.CSSProperties}>
       <PageHeader title="My teaching day" subtitle="Your schedule, students and follow-through in one place." />
       {liveError && <Notice variant="error">{liveError}</Notice>}
       {sample && <p className={styles.muted} role="note">Sample school · these are fictional teachers and students, not a real school.</p>}
       <div className={styles.controls}>
-        {canChooseTeacher && <Select label="Preview teacher" value={teacherId} onChange={event => { setTeacherId(event.target.value); setLessonAction(null); setRecipient(''); setMessage(''); setNotice('') }}>{teachers.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</Select>}
+        {canChooseTeacher && <Select label="Preview teacher" value={teacherId} onChange={event => { setTeacherId(event.target.value); setLiveDay(null); setLiveError(''); setLessonAction(null); setNotice('') }}>{teachers.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</Select>}
         <Tabs ariaLabel="Teaching range" variant="prominent" activeKey={range} onChange={setRange} items={[{ key: 'Day', label: 'Day' }, { key: 'Week', label: 'Week' }]} />
         {range === 'Day' ? <div className={styles.dateControls}>
           <Button variant="secondary" onClick={() => setDate(today)}>Today</Button>
@@ -268,44 +233,21 @@ export default function TeacherExperience({ data, groups, events, setup, today, 
       </div>
       <div aria-label="Teaching summary" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: spacing.md }}>{summary.map(item => <SurfacePanel key={item.label} appearance="flat" padding={spacing.lg}><FieldLabel>{item.label}</FieldLabel><FieldValue style={typography.h1}>{item.value}</FieldValue></SurfacePanel>)}</div>
       {notice && <p role="status" className={styles.muted}>{notice}</p>}
-      <div className={styles.tabs}><Tabs<Area> ariaLabel="Teacher workspace" activeKey={area} onChange={setArea} items={[{ key: 'schedule', label: 'Schedule' }, { key: 'tasks', label: 'To do', count: todo.length }, { key: 'availability', label: 'Availability' }, { key: 'profile', label: 'Profile' }]} /></div>
-      {area === 'schedule' && <div className={styles.columns}>
+      <div className={styles.list}>
         {range === 'Day' ? <DenseSectionPanel title={date === today ? `Today, ${dayStamp(date)}` : longDate(date)}>
           {!sessions.length && <p className={styles.muted}>No sessions in this period.</p>}
           <div className={styles.list}>{sessions.map(sessionCard)}</div>
         </DenseSectionPanel> : dates.filter(day => sessions.some(session => session.date === day)).map(day => <DenseSectionPanel key={day} title={day === today ? `Today, ${dayStamp(day)}` : longDate(day)}><div className={styles.list}>{sessions.filter(session => session.date === day).map(sessionCard)}</div></DenseSectionPanel>)}
-        <DenseSectionPanel title="Student roster"><div className={styles.list}>{students.map(student => {
-          const next = actionable.find(item => item.student.id === student.id)
-          return <div key={student.id} className={styles.roster}><div><strong>{student.firstName} {student.lastName}</strong><p className={styles.muted}>{live ? next?.session.title || 'Lesson' : (student as { enrollments: { teacherId?: string; teacher?: string; program?: string }[] }).enrollments.filter(item => item.teacherId === teacherId || item.teacher === teacher?.name).map(item => item.program).join(' · ')}</p></div><div style={{ display: 'flex', gap: spacing.xs, flexWrap: 'wrap' }}><Button size="sm" variant="secondary" disabled={!next} onClick={() => next && openAction(next.session.id, 'notes', next.id)}>Add note</Button><Button size="sm" variant="secondary" disabled={!next} onClick={() => next && openAction(next.session.id, 'message')}>Send message</Button></div></div>
-        })}{!students.length && <p className={styles.muted}>No students in this period.</p>}</div></DenseSectionPanel>
-      </div>}
-      {area === 'tasks' && <>
-        <DenseSectionPanel title="Attendance & lesson notes">
-          {!todo.length && <p className={styles.muted}>Nothing to do in this period.</p>}
-          <div className={styles.list}>{todo.map(item => <article key={item.id} className={styles.task}>
-            <div><h3 className={styles.title}>{item.student.firstName} {item.student.lastName}</h3><p className={styles.muted}>{shortDate(item.session.date)} · {timeRange(item.session.start, item.session.end)} · {item.session.title}</p></div>
-            {!attendanceDone(item) && <AttendanceChoices label={`Attendance for ${item.student.firstName} ${item.student.lastName}`} value={attendance[item.id] || item.lesson?.attendance || ''} onChange={outcome => void saveAttendance([item], outcome)} />}
-            {!notesDone(item) && <div><Button size="sm" variant="secondary" onClick={() => openAction(item.session.id, 'notes', item.id)}>Leave notes</Button></div>}
-          </article>)}</div>
-        </DenseSectionPanel>
-        <DenseSectionPanel title="Sticky notes mentioning you">
-          {mentioned.length ? <div className={styles.list}>{mentioned.map(({ note, student }) => <div key={note.id} style={{ background: noteBackground('yellow', Boolean(note.completed_at)), color: NOTE_INK, borderRadius: radius.md, padding: spacing.md }}><p style={{ margin: 0, whiteSpace: 'pre-wrap' }}>{note.text}</p><span className={styles.muted}>{student.firstName} {student.lastName} · {note.actor_name}</span></div>)}</div> : <p className={styles.muted}>No sticky notes mention you in this period.</p>}
-        </DenseSectionPanel>
-      </>}
-      {area === 'availability' && (teacher ? <TeacherSchedule values={teacher.values} onChange={updateTeacher} readOnly /> : <DenseSectionPanel title="Availability"><p className={styles.muted}>No teacher selected.</p></DenseSectionPanel>)}
-      {area === 'profile' && (teacher ? <TeacherProfile key={teacherId} teacher={teacher} services={setup.services || []} onSave={updateTeacher} /> : <DenseSectionPanel title="Profile"><p className={styles.muted}>Choose a teacher to edit their profile.</p></DenseSectionPanel>)}
-      <Modal isOpen={Boolean(activeSession && lessonAction)} onClose={() => setLessonAction(null)} ariaLabel={lessonAction?.kind === 'notes' ? 'Leave notes' : 'Message family'}>
-        <ModalHeader title={lessonAction?.kind === 'notes' ? 'Leave notes' : 'Message family'} onClose={() => setLessonAction(null)} />
+        {teacher && <TeacherAvailabilityBlocks values={teacher.values} />}
+        {mentioned.length > 0 && <DenseSectionPanel title="Sticky notes mentioning you">
+          <div className={styles.list}>{mentioned.map(({ note, student }) => <div key={note.id} style={{ background: noteBackground('yellow', Boolean(note.completed_at)), color: NOTE_INK, borderRadius: radius.md, padding: spacing.md }}><p style={{ margin: 0, whiteSpace: 'pre-wrap' }}>{note.text}</p><span className={styles.muted}>{student.firstName} {student.lastName} · {note.actor_name}</span></div>)}</div>
+        </DenseSectionPanel>}
+      </div>
+      <Modal isOpen={Boolean(activeSession && lessonAction)} onClose={() => setLessonAction(null)} ariaLabel="Leave notes">
+        <ModalHeader title="Leave notes" onClose={() => setLessonAction(null)} />
         <ModalBody><div className={styles.list}>
           {activeSession && <p className={styles.muted}>{shortDate(activeSession.date)} · {timeRange(activeSession.start, activeSession.end)} · {activeSession.title}</p>}
           {lessonAction?.kind === 'notes' && activeParticipants.map(item => <div key={item.id} className={styles.list}><Textarea label={`Lesson note for ${item.student.firstName} ${item.student.lastName}`} value={notes[item.id] || ''} onChange={event => setNotes(current => ({ ...current, [item.id]: event.target.value }))} /><Button disabled={!notes[item.id]?.trim() || Boolean(live && !live.permissions.notes)} onClick={() => void saveLessonNote(item)}>Save note</Button>{savedNotes[item.id] && <p role="status">Saved · not published</p>}</div>)}
-          {lessonAction?.kind === 'message' && <>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: spacing.xs }} role="group" aria-label="Message channel">{(['sms', 'email'] as const).map(kind => <ControlButton key={kind} kind="toggle" aria-pressed={channel === kind} selected={channel === kind} onClick={() => setChannel(kind)}>{kind === 'sms' ? 'SMS' : 'Email'}</ControlButton>)}</div>
-            <Select label="Family" value={recipient} onChange={event => setRecipient(event.target.value)}><option value="">Choose a family from this lesson</option>{accounts.map(account => <option key={account.id} value={account.id}>{account.holderName} · {account.name}</option>)}</Select>
-            <Textarea label={`${channel === 'sms' ? 'SMS' : 'Email'} draft`} value={message} onChange={event => setMessage(event.target.value)} placeholder="Write a lesson follow-up or scheduling question…" />
-            <Button disabled={!accounts.some(account => account.id === recipient) || !message.trim() || Boolean(live && !live.permissions.messages)} onClick={() => void saveMessageDraft()}>Save draft</Button>
-            {drafts.filter(draft => draft.teacherId === teacherId && draft.sessionId === activeSession?.id).map((draft, index) => <article key={index} className={styles.roster}><strong>{accounts.find(account => account.id === draft.recipient)?.holderName || draft.recipient} · {draft.channel === 'sms' ? 'SMS' : 'Email'}</strong><p style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{draft.text}</p><span className={styles.muted}>Draft · not sent</span></article>)}
-          </>}
         </div></ModalBody>
         <ModalFooter><Button onClick={() => setLessonAction(null)}>Done</Button></ModalFooter>
       </Modal>
@@ -313,16 +255,28 @@ export default function TeacherExperience({ data, groups, events, setup, today, 
   </PageContainer>
 }
 
-function TeacherProfile({ teacher, services, onSave }: { teacher: ReturnType<typeof betaAcademyTeachers>[number]; services: SetupRecord[]; onSave: (patch: Record<string, string>) => void }) {
-  const [draft, setDraft] = useState({ name: teacher.values.name || '', email: teacher.values.email || '', photo: teacher.values.photo || '' })
-  const [skills, setSkills] = useState(() => parse<{ serviceId?: string; maxLevel?: number }[]>(teacher.values.assignments, []))
-  const serviceName = (id?: string) => services.find(service => service.id === id)?.values.name || 'Service unavailable'
-  return <DenseSectionPanel title="Profile" actions={<Button onClick={() => onSave({ name: draft.name, email: draft.email, photo: draft.photo, assignments: JSON.stringify(skills) })}>Save profile</Button>}>
+
+const availabilityDays = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
+function clockFromMinutes(value: number) { return `${String(Math.floor(value / 60)).padStart(2, '0')}:${String(value % 60).padStart(2, '0')}` }
+
+/** Read-only availability blocks; editing stays with the school office. */
+function TeacherAvailabilityBlocks({ values }: { values: Record<string, string> }) {
+  const blocks = parse<{ day: number; from: number; to: number }[]>(values.availability, [])
+  const fallback = availabilityDays.flatMap((day, index) => values.days?.includes(day)
+    ? [{ day: index, from: Number(values.from?.slice(0, 2) || 9) * 60 + Number(values.from?.slice(3) || 0), to: Number(values.to?.slice(0, 2) || 18) * 60 + Number(values.to?.slice(3) || 0) }]
+    : [])
+  const visible = blocks.length ? blocks : fallback
+  const timeOff = parse<{ start: string; end: string; allDay?: boolean }[]>(values.timeOff, [])
+  return <DenseSectionPanel title="Availability" headingLevel="h2">
     <div className={styles.list}>
-      <TeacherPhoto value={draft.photo} onChange={photo => setDraft(current => ({ ...current, photo }))} />
-      <FieldGrid><Input label="Name" value={draft.name} onChange={event => setDraft(current => ({ ...current, name: event.target.value }))} /><Input label="Email" type="email" value={draft.email} onChange={event => setDraft(current => ({ ...current, email: event.target.value }))} /></FieldGrid>
-      <h3 className={styles.title}>Teaching skills by level</h3>
-      {skills.length ? skills.map((skill, index) => <div key={`${skill.serviceId}:${index}`} className={styles.roster}><strong>{serviceName(skill.serviceId)}</strong><Select label={`Level for ${serviceName(skill.serviceId)}`} value={String(skill.maxLevel || 1)} onChange={event => setSkills(current => current.map((item, position) => position === index ? { ...item, maxLevel: Number(event.target.value) } : item))}>{[1, 2, 3].map(level => <option key={level} value={level}>Level {level}</option>)}</Select></div>) : <p className={styles.muted}>No teaching skills configured yet.</p>}
+      {availabilityDays.map((day, index) => <div key={day} style={{ display: 'grid', gridTemplateColumns: '90px minmax(0, 1fr)', gap: spacing.sm, alignItems: 'start' }}>
+        <span className={styles.muted}>{day}</span>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: spacing.xs }}>
+          {visible.filter(block => block.day === index).map((block, blockIndex) => <span key={`${day}:${blockIndex}`} style={{ background: colors.surfaceMuted, border: `1px solid ${colors.border}`, borderRadius: radius.sm, padding: `${spacing.xs} ${spacing.sm}`, fontSize: typography.sizeSm }}>{timeRange(clockFromMinutes(block.from), clockFromMinutes(block.to))}</span>)}
+          {!visible.some(block => block.day === index) && <span className={styles.muted}>Unavailable</span>}
+        </div>
+      </div>)}
+      {timeOff.length > 0 && <p className={styles.muted}>Time off: {timeOff.map(item => `${item.start}${item.end !== item.start ? `–${item.end}` : ''}${item.allDay ? ' · all day' : ''}`).join(', ')}</p>}
     </div>
   </DenseSectionPanel>
 }
