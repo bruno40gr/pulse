@@ -2398,6 +2398,21 @@ Acceptance save — December 2, 2026:
 - Removed that exact booking by ID; the workspace returned to **0 calendar
   bookings** at revision 240.
 
+## Event space
+
+**Event space** is configured as a 60/120/180/240-minute single appointment with
+`bookingKind: event`. The live calendar exposes **Add booking → Event** with
+required capacity, room selection, and the existing event fields.
+
+Acceptance save — December 2, 2026:
+
+- Created one disposable **Event space** booking in the Performance Room at
+  15:00 with required capacity 10.
+- The workspace saved it (revision 241 → 242) and the calendar rendered the
+  event block.
+- Removed that exact booking by ID; the workspace returned to **0 calendar
+  bookings** at revision 243.
+
 Live production preview — December 1, 2026:
 
 - Called `/api/academy/enrollments` with a two-student **Little Rockers** group
