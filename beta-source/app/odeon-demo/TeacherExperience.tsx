@@ -54,6 +54,7 @@ type LiveTeacherDay = {
   occurrences: CalendarOccurrence[]
   attendance: Record<string, string>
   notes: Record<string, { body: string; updated_at?: string }>
+  messages: { id: string; occurrence_id: string; student_person_id: string; account_id: string; channel: 'sms' | 'email'; body: string; updated_at?: string }[]
   accounts: Record<string, { id: string; name: string; email: string | null; phone: string | null } | null>
   permissions: { attendance: boolean; notes: boolean; messages: boolean }
 }
@@ -114,7 +115,8 @@ export default function TeacherExperience({ data, groups, events, setup, today, 
     setAttendance(liveDay.attendance)
     setSavedNotes(Object.fromEntries(Object.entries(liveDay.notes).map(([id, note]) => [id, note.body])))
     setNotes(Object.fromEntries(Object.entries(liveDay.notes).map(([id, note]) => [id, note.body])))
-  }, [liveDay])
+    setDrafts(liveDay.messages.map(message => ({ teacherId, sessionId: message.occurrence_id, recipient: message.account_id, channel: message.channel, text: message.body })))
+  }, [liveDay, teacherId])
   const dates = useMemo(() => range === 'Day' ? [date] : betaWeekDates(betaWeekStart(date)), [date, range])
   const expanded = useMemo(() => expandPreviewCalendar(data, dates[dates.length - 1]), [data, dates])
   const sessions = (live
@@ -194,6 +196,26 @@ export default function TeacherExperience({ data, groups, events, setup, today, 
     if (!response.ok) { setNotice(result?.error || 'The lesson note could not be saved.'); return }
     setSavedNotes(current => ({ ...current, [item.id]: body }))
     setNotice('Lesson note saved.')
+  }
+  async function saveMessageDraft() {
+    if (!activeSession || !recipient || !message.trim()) return
+    if (!live) {
+      setDrafts(current => [...current, { teacherId, sessionId: activeSession.id, recipient, channel, text: message.trim() }])
+      setMessage('')
+      return
+    }
+    if (!live.permissions.messages) { setNotice('You do not have permission to save messages.'); return }
+    const studentPersonId = activeSession.studentIds.find(id => live.accounts[id]?.id === recipient) || activeSession.studentIds[0]
+    setNotice('Saving draft…')
+    const response = await fetch('/api/academy/teacher-day', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'message', occurrence_id: activeSession.id, student_person_id: studentPersonId, account_id: recipient, channel, body: message.trim() }),
+    })
+    const result = await response.json().catch(() => null)
+    if (!response.ok) { setNotice(result?.error || 'The draft could not be saved.'); return }
+    setDrafts(current => [...current, { teacherId, sessionId: activeSession.id, recipient, channel, text: message.trim() }])
+    setMessage('')
+    setNotice('Draft saved · not sent.')
   }
   function updateTeacher(patch: Record<string, string>) {
     onSetup?.({ ...setup, teachers: (setup.teachers || []).map(record => record.id === teacherId ? { ...record, values: { ...record.values, ...patch } } : record) })
@@ -277,8 +299,8 @@ export default function TeacherExperience({ data, groups, events, setup, today, 
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: spacing.xs }} role="group" aria-label="Message channel">{(['sms', 'email'] as const).map(kind => <ControlButton key={kind} kind="toggle" aria-pressed={channel === kind} selected={channel === kind} onClick={() => setChannel(kind)}>{kind === 'sms' ? 'SMS' : 'Email'}</ControlButton>)}</div>
             <Select label="Family" value={recipient} onChange={event => setRecipient(event.target.value)}><option value="">Choose a family from this lesson</option>{accounts.map(account => <option key={account.id} value={account.id}>{account.holderName} · {account.name}</option>)}</Select>
             <Textarea label={`${channel === 'sms' ? 'SMS' : 'Email'} draft`} value={message} onChange={event => setMessage(event.target.value)} placeholder="Write a lesson follow-up or scheduling question…" />
-            <Button disabled={!accounts.some(account => account.id === recipient) || !message.trim()} onClick={() => { if (!activeSession) return; setDrafts(current => [...current, { teacherId, sessionId: activeSession.id, recipient, channel, text: message.trim() }]); setMessage('') }}>Save draft</Button>
-            {drafts.filter(draft => draft.teacherId === teacherId && draft.sessionId === activeSession?.id).map((draft, index) => <article key={index} className={styles.roster}><strong>{data.accounts.find(account => account.id === draft.recipient)?.holderName} · {draft.channel === 'sms' ? 'SMS' : 'Email'}</strong><p style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{draft.text}</p><span className={styles.muted}>Draft · not sent</span></article>)}
+            <Button disabled={!accounts.some(account => account.id === recipient) || !message.trim() || Boolean(live && !live.permissions.messages)} onClick={() => void saveMessageDraft()}>Save draft</Button>
+            {drafts.filter(draft => draft.teacherId === teacherId && draft.sessionId === activeSession?.id).map((draft, index) => <article key={index} className={styles.roster}><strong>{accounts.find(account => account.id === draft.recipient)?.holderName || draft.recipient} · {draft.channel === 'sms' ? 'SMS' : 'Email'}</strong><p style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{draft.text}</p><span className={styles.muted}>Draft · not sent</span></article>)}
           </>}
         </div></ModalBody>
         <ModalFooter><Button onClick={() => setLessonAction(null)}>Done</Button></ModalFooter>

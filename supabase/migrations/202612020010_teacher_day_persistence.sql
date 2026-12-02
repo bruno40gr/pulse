@@ -46,5 +46,7 @@ REVOKE ALL ON TABLE public.operational_lesson_attendance FROM PUBLIC;
 REVOKE ALL ON TABLE public.operational_lesson_notes FROM PUBLIC;
 GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.operational_lesson_attendance TO service_role;
 GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.operational_lesson_notes TO service_role;
+-- The teacher-day POST validates the occurrence before writing.
+GRANT SELECT ON TABLE public.operational_calendar_occurrences TO service_role;
 
 COMMIT;

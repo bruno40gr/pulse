@@ -95,12 +95,15 @@ export async function GET(request: Request) {
     })
     const occurrenceIds = occurrences.map(item => item.id)
     const studentPersonIds = [...new Set(occurrences.flatMap(item => item.studentIds))]
-    const [attendanceRows, noteRows, studentResult] = await Promise.all([
+    const [attendanceRows, noteRows, messageRows, studentResult] = await Promise.all([
       occurrenceIds.length
         ? readOccurrenceRows<{ occurrence_id: string; student_person_id: string; status: string; updated_at: string }>('operational_lesson_attendance', 'occurrence_id, student_person_id, status, updated_at', access.tenantId, occurrenceIds)
         : Promise.resolve([]),
       occurrenceIds.length
         ? readOccurrenceRows<{ occurrence_id: string; student_person_id: string; body: string; updated_at: string }>('operational_lesson_notes', 'occurrence_id, student_person_id, body, updated_at', access.tenantId, occurrenceIds)
+        : Promise.resolve([]),
+      occurrenceIds.length
+        ? readOccurrenceRows<{ id: string; occurrence_id: string; student_person_id: string; account_id: string; channel: 'sms' | 'email'; body: string; updated_at: string }>('operational_lesson_message_drafts', 'id, occurrence_id, student_person_id, account_id, channel, body, updated_at', access.tenantId, occurrenceIds)
         : Promise.resolve([]),
       studentPersonIds.length
         ? supabaseAdmin.from('students').select('id, person_id, account_id').eq('tenant_id', access.tenantId).in('person_id', studentPersonIds)
@@ -121,12 +124,14 @@ export async function GET(request: Request) {
     }))
     const attendance = Object.fromEntries(attendanceRows.map(row => [key(row.occurrence_id, row.student_person_id), row.status]))
     const notes = Object.fromEntries(noteRows.map(row => [key(row.occurrence_id, row.student_person_id), { body: row.body, updated_at: row.updated_at }]))
+    const messages = messageRows.map(row => ({ ...row, status: 'draft' as const }))
     const canWriteNotes = context.roleKey === 'owner' || context.permissions.has(PERMISSIONS.notesManage)
     return NextResponse.json({
       teacher_person_id: teacherPersonId,
       occurrences,
       attendance,
       notes,
+      messages,
       accounts: accountsByPerson,
       permissions: {
         attendance: context.roleKey === 'owner' || context.permissions.has(PERMISSIONS.staffRead),
@@ -146,7 +151,7 @@ export async function POST(request: Request) {
   if (!access.context) return NextResponse.json({ error: 'A staff account is required.' }, { status: 403, headers })
   const context = access.context
   try {
-    const body = await request.json() as { action?: string; occurrence_id?: string; student_person_id?: string; status?: string; body?: string }
+    const body = await request.json() as { action?: string; occurrence_id?: string; student_person_id?: string; status?: string; body?: string; channel?: 'sms' | 'email'; account_id?: string }
     const occurrenceId = typeof body.occurrence_id === 'string' ? body.occurrence_id : ''
     const studentPersonId = typeof body.student_person_id === 'string' ? body.student_person_id : ''
     if (!occurrenceId || !studentPersonId) return NextResponse.json({ error: 'Choose a lesson and participant.' }, { status: 400, headers })
@@ -201,7 +206,34 @@ export async function POST(request: Request) {
       if (error) throw error
       return NextResponse.json({ note: data }, { headers })
     }
-    return NextResponse.json({ error: 'Choose an attendance or lesson-note update.' }, { status: 400, headers })
+
+    if (body.action === 'message') {
+      if (context.roleKey !== 'owner' && !context.permissions.has(PERMISSIONS.communicationsSend)) {
+        return NextResponse.json({ error: 'You do not have permission to save messages.' }, { status: 403, headers })
+      }
+      const channel = body.channel
+      const accountId = typeof body.account_id === 'string' ? body.account_id : ''
+      const draft = typeof body.body === 'string' ? body.body.trim() : ''
+      if ((channel !== 'sms' && channel !== 'email') || !accountId || !draft || draft.length > 12000) {
+        return NextResponse.json({ error: 'Choose a family, channel, and message of 1–12000 characters.' }, { status: 400, headers })
+      }
+      const { data: student, error: studentError } = await supabaseAdmin.from('students').select('account_id').eq('tenant_id', access.tenantId).eq('person_id', studentPersonId).maybeSingle()
+      if (studentError) throw studentError
+      if (!student || student.account_id !== accountId) return NextResponse.json({ error: 'That family is not linked to this student.' }, { status: 409, headers })
+      const { data, error } = await supabaseAdmin.from('operational_lesson_message_drafts').insert({
+        tenant_id: access.tenantId,
+        occurrence_id: occurrenceId,
+        student_person_id: studentPersonId,
+        account_id: accountId,
+        channel,
+        body: draft,
+        author_membership_id: context.membershipId,
+        author_person_id: context.personId,
+      }).select('id, occurrence_id, student_person_id, account_id, channel, body, updated_at').single()
+      if (error) throw error
+      return NextResponse.json({ message: { ...data, status: 'draft' } }, { headers })
+    }
+    return NextResponse.json({ error: 'Choose an attendance, lesson-note, or message update.' }, { status: 400, headers })
   } catch (error) {
     console.error('[teacher-day][POST]', error instanceof Error ? error.message : error)
     return NextResponse.json({ error: 'The teaching day update could not be saved.' }, { status: 503, headers })
