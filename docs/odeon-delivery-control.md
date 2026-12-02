@@ -2359,6 +2359,14 @@ Live UI check — December 1, 2026:
   **Semi-private · Piano · Weekly · 30 minutes** for both.
 - Shared semi-private availability was shown; no enrollment was saved.
 
+## Studio booking service
+
+The first standalone service is configured as **Studio booking** with
+30/60/90/120-minute single appointments. The live calendar exposes
+**Add booking → Studio booking** and the room/engineer fields. The default
+selected slot reports no available studio engineer, so the next check is staff
+availability and room eligibility; no booking was saved.
+
 Live production preview — December 1, 2026:
 
 - Called `/api/academy/enrollments` with a two-student **Little Rockers** group
