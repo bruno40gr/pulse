@@ -45,7 +45,10 @@ export async function GET(request: Request) {
     const staff = new Set<string>(instructors.map(i => i.person_id).filter((id): id is string => uuid(id)))
     const nativePeople = people.filter(p => uuid(String(p.id)))
     const levels = Object.entries(setup.school[0].values).filter(([key, name]) => /^level[0-9]+$/.test(key) && name.trim()).map(([id, name]) => ({ id, name }))
-    const services = setup.services.filter((s: { values: Record<string, string> }) => (s.values.bookingKind || 'lesson') === 'lesson' && JSON.parse(s.values.formats || '[]').includes('private') && JSON.parse(s.values.levelIds || '[]').some((id: string) => levels.some(level => level.id === id)))
+    const formats = (service: { values: Record<string, string> }) => {
+      try { return JSON.parse(service.values.formats || '[]') as string[] } catch { return [] as string[] }
+    }
+    const services = setup.services.filter((s: { values: Record<string, string> }) => (s.values.bookingKind || 'lesson') === 'lesson' && ['private', 'group'].some(format => formats(s).includes(format)) && JSON.parse(s.values.levelIds || '[]').some((id: string) => levels.some(level => level.id === id)))
     const teachers = setup.teachers.flatMap((t: { id: string; values: Record<string, string> }) => {
       const p = nativePeople.find(p => p.id === t.id)
       const qualified: unknown = JSON.parse(t.values.serviceIds || '[]')

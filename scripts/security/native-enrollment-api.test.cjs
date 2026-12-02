@@ -202,6 +202,9 @@ test('identity directory never substitutes sample people or unqualified instruct
   assert.deepEqual(ok.body.teachers.map(t => t.id), [id(4)])
   assert.deepEqual(ok.body.levels, [{ id: 'level1', name: 'Foundation' }])
   assert.equal(ok.body.services.length, 1, 'Private remains selectable on a multi-format service')
+  const withGroup = value()
+  withGroup.school.setup.services.push({ id: 'group', values: { name: 'Little Rockers', durations: '45', formats: '["group"]', levelIds: '["level1"]' } })
+  assert.deepEqual((await load(withGroup)).body.services.map(service => service.id), ['lesson', 'group'], 'Group service is available to the composer')
   assert.equal(ok.body.people.some(p => p.id === 'demo-avery'), false)
   assert.deepEqual(ok.body.rooms, [{ location_id: 'location', room_id: 'room', name: 'Fictional School / One', capacity: 2, service_ids: ['lesson'] }])
   // An existing confirmed occurrence without a reviewed binding cannot be verified at all.
