@@ -2352,6 +2352,13 @@ The native editor now offers a format choice when a service supports both
 private and semi-private, while group-only services remain Group. Semi-private
 one-off lessons use the same `À-la-carte` payment choice as private lessons.
 
+Live UI check — December 1, 2026:
+
+- Piano now offers **Private** and **Semi-private** formats.
+- Selecting Semi-private for two students produced
+  **Semi-private · Piano · Weekly · 30 minutes** for both.
+- Shared semi-private availability was shown; no enrollment was saved.
+
 Live production preview — December 1, 2026:
 
 - Called `/api/academy/enrollments` with a two-student **Little Rockers** group
