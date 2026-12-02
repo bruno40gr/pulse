@@ -11,6 +11,7 @@ import { expandPreviewCalendar } from '@/beta-source/lib/academy-makeup-preview'
 import { PageContainer } from '@/components/ui/PageContainer'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { DenseSectionPanel } from '@/components/ui/DenseSectionPanel'
+import { SectionTitle } from '@/components/ui/SectionTitle'
 import { SurfacePanel } from '@/components/ui/SurfacePanel'
 import { FieldLabel } from '@/components/ui/FieldLabel'
 import { FieldValue } from '@/components/ui/FieldValue'
@@ -269,10 +270,14 @@ export default function TeacherExperience({ data, groups, events, setup, today, 
       <div aria-label="Teaching summary" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: spacing.md }}>{summary.map(item => <SurfacePanel key={item.label} appearance="flat" padding={spacing.lg}><FieldLabel>{item.label}</FieldLabel><FieldValue style={typography.h1}>{item.value}</FieldValue></SurfacePanel>)}</div>
       {notice && <p role="status" className={styles.muted}>{notice}</p>}
       <div className={styles.list}>
-        {range === 'Day' ? <DenseSectionPanel title={date === today ? `Today, ${dayStamp(date)}` : longDate(date)}>
+        {range === 'Day' ? <section>
+          <SectionTitle as="h2">{date === today ? `Today, ${dayStamp(date)}` : longDate(date)}</SectionTitle>
           {!sessions.length && <p className={styles.muted}>No sessions in this period.</p>}
           <div className={styles.list}>{sessions.map(sessionCard)}</div>
-        </DenseSectionPanel> : dates.filter(day => sessions.some(session => session.date === day)).map(day => <DenseSectionPanel key={day} title={day === today ? `Today, ${dayStamp(day)}` : longDate(day)}><div className={styles.list}>{sessions.filter(session => session.date === day).map(sessionCard)}</div></DenseSectionPanel>)}
+        </section> : dates.filter(day => sessions.some(session => session.date === day)).map(day => <section key={day}>
+          <SectionTitle as="h2">{day === today ? `Today, ${dayStamp(day)}` : longDate(day)}</SectionTitle>
+          <div className={styles.list}>{sessions.filter(session => session.date === day).map(sessionCard)}</div>
+        </section>)}
         {teacher && <TeacherAvailabilityBlocks values={teacher.values} />}
         {mentioned.length > 0 && <DenseSectionPanel title="Sticky notes mentioning you">
           <div className={styles.list}>{mentioned.map(({ note, student }) => <div key={note.id} style={{ background: noteBackground('yellow', Boolean(note.completed_at)), color: NOTE_INK, borderRadius: radius.md, padding: spacing.md }}><p style={{ margin: 0, whiteSpace: 'pre-wrap' }}>{note.text}</p><span className={styles.muted}>{student.firstName} {student.lastName} · {note.actor_name}</span></div>)}</div>
