@@ -2391,6 +2391,16 @@ No band-program group selector or participant roster is used for rehearsal.
 The four known rehearsal names — Andrew Hernandez, Jennifer Bell, Bertie Gogo,
 and Rob Ridge — belong in the Band name field.
 
+Acceptance save — December 2, 2026:
+
+- Created one disposable **Andrew Hernandez** rental in the Performance Room at
+  15:00. The saved record had no group, no roster members, and no band-program
+  linkage.
+- The workspace saved it (revision 243 → 244) and the calendar rendered the
+  rental block.
+- Removed that exact booking by ID; the workspace returned to **0 calendar
+  bookings** at revision 245.
+
 ## Event space
 
 **Event space** is configured as a 60/120/180/240-minute single appointment with

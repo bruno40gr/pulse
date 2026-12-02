@@ -71,7 +71,7 @@ export default function CalendarBookingModal({ initial, context, onClose, onSave
     if (lesson && booking.arrangement === 'Monthly subscription' && subscriptions.length && !accepted) { setPendingAction(action); return }
     if (lesson && action === 'send' && !sendConfirmed) { setPendingAction(action); setConfirmSend(true); return }
     const service = serviceOptions.find(item => item.id === booking.serviceId)
-    const result = onSave({ ...booking, title: booking.title.trim() || (block ? 'Unavailable' : lesson ? service?.values.name || 'Lesson' : kind === 'studio' ? 'Studio booking' : kind === 'rehearsal' ? context.groups.find(group => group.id === booking.groupId)?.name || 'Band rehearsal' : 'Event') }, action)
+    const result = onSave({ ...booking, title: booking.title.trim() || (block ? 'Unavailable' : lesson ? service?.values.name || 'Lesson' : kind === 'studio' ? 'Studio booking' : kind === 'rehearsal' ? 'Band rehearsal' : 'Event') }, action)
     if (result) setError(result)
     setPendingAction(null); setConfirmSend(false)
   }
@@ -160,7 +160,6 @@ export default function CalendarBookingModal({ initial, context, onClose, onSave
 
         {lesson && <Select label="Lesson arrangement" value={booking.arrangement || 'Monthly subscription'} onChange={event => patch({ arrangement: event.target.value as CalendarBooking['arrangement'] })}><option value="À-la-carte">À-la-carte · one lesson</option><option value="Monthly subscription">Ongoing · monthly subscription</option></Select>}
         {lesson && <p role="status">This time is only held once enrollment is complete.</p>}
-        {kind === 'rehearsal' && !eligibleTeachers.length && <Notice>No band-qualified staff are available at this time. Choose another time or assign band teaching in staff setup.</Notice>}
         {kind === 'studio' && !eligibleTeachers.length && <Notice>No studio engineer is available at this time. Choose another time or set a studio engineering level in staff setup.</Notice>}
         {kind === 'event' && <Input label="Required event capacity" type="number" min={1} value={booking.requiredCapacity || ''} error={fieldError(/capacity/)} onChange={event => patch({ requiredCapacity: Number(event.target.value) || undefined })} />}
         {!lesson && !block && !duty && kind !== 'rehearsal' && <>
