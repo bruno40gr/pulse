@@ -2471,4 +2471,32 @@ Saturday classes gained their first occurrence on Dec 1–5.
 - No teacher/room/student overlap was found. No teacher has time-off, week or
   date exceptions covering the new week.
 - Backup tables: `_backup_calendar_series_dec1_20261130` and
+
+## Teacher's Day foundation
+
+The existing **My teaching day** screen now reads the signed-in teacher's
+operational lessons instead of the empty preview snapshot. Teacher records link
+to the real person record by person ID, and a teacher account can only open its
+own day; the owner retains the existing teacher-preview control.
+
+Acceptance — December 2, 2026, using Noah Campos's real teacher account:
+
+- Loaded **6 sessions / 7 students** for Wed Dec 2 from the operational
+  calendar, with the correct lesson, room, student and teacher data.
+- Saved **Present** attendance and a lesson note through the screen.
+- Reloaded the page and confirmed both records came back from the server.
+- Saved a family SMS follow-up as **Draft · not sent**; it survived reload and
+  was never shown as delivered.
+- Removed the exact attendance, note, and draft test rows; all three return
+  zero records.
+
+Persistence uses `operational_lesson_attendance`,
+`operational_lesson_notes`, and `operational_lesson_message_drafts`, scoped by
+tenant, occurrence, and student person. Reads are batched by occurrence.
+
+Remaining gap: follow-up messages are saved as drafts only. The screen does not
+send SMS/email and must not claim a draft was delivered. Real teacher-account
+acceptance is recorded; the first write attempt exposed a missing
+`service_role` occurrence grant, which was fixed before the successful pass.
+
   `_backup_calendar_segments_dec1_20261130` (190 series and 190 segments).
