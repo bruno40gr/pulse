@@ -166,3 +166,12 @@ flags now distinguish student context, billing, subscriptions, scheduling,
 families and preview access. A permission remains a server boundary: a hidden
 section must not arrive in the response. The lean student-context drawer is a
 future adapter over `StudentWorkspaceV3`, not a lookalike panel.
+
+### Lean V3 context mode — December 2, 2026
+
+`StudentWorkspaceV2`/`V3` now accepts an opt-in `teacherContext` prop. It limits
+the drawer to Account and Notes, hides billing/subscription/makeup/account
+balance sections and contact editing, and leaves the existing V3 behavior
+unchanged for staff. The mode is not yet mounted from Teacher Day: it needs a
+scoped live student-context adapter before it can replace the separate note
+actions.

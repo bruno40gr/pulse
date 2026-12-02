@@ -45,7 +45,7 @@ import { expandPreviewCalendar, previewCalendarLessons, movePreviewLesson, resch
 
 export type WorkspaceContactsRenderer = (props: { data: ReturnType<typeof createFamilyPreview>; onOpen: (accountId: string, studentId?: string) => void }) => ReactNode
 
-export default function StudentWorkspaceV2({ inlineTasks = false, renderContacts, initialData, initialMakeups, onDemoChange, initialLocation, onClose }: { inlineTasks?: boolean; renderContacts?: WorkspaceContactsRenderer; initialData?: FamilyPreviewData; initialMakeups?: MakeupPreviewState; onDemoChange?: (data: FamilyPreviewData, makeups: MakeupPreviewState) => void; initialLocation?: WorkspaceLocation; onClose?: () => void }) {
+export default function StudentWorkspaceV2({ inlineTasks = false, teacherContext = false, renderContacts, initialData, initialMakeups, onDemoChange, initialLocation, onClose }: { inlineTasks?: boolean; teacherContext?: boolean; renderContacts?: WorkspaceContactsRenderer; initialData?: FamilyPreviewData; initialMakeups?: MakeupPreviewState; onDemoChange?: (data: FamilyPreviewData, makeups: MakeupPreviewState) => void; initialLocation?: WorkspaceLocation; onClose?: () => void }) {
   const resolveSlots = useRescheduleAvailability()
   const { confirm, confirmation } = useActionConfirmation()
   const [data, setData] = useState(() => expandPreviewCalendar(initialData || createFamilyPreview(), '2027-02-03'))
@@ -204,13 +204,14 @@ export default function StudentWorkspaceV2({ inlineTasks = false, renderContacts
   } : undefined} previewV2 key={`${account.id}:${intent.kind}:${intent.enrollmentId || ''}`} data={contentData} account={account} studentId={location.studentId} intent={intent} onApply={apply} onClose={() => panelReturn.current ? backToPanel() : setIntent(null)} />
   const selectedStudent = projectedStudents.find(student => student.id === location.studentId)
   const profileTitle = selectedStudent ? previewStudentName(selectedStudent) : account?.holderName || ''
-  const panelTabs = <nav aria-label="Account sections" className={styles.tabs}><Tabs items={[{ key: 'profile', label: 'Account' }, { key: 'enrollments', label: 'Upcoming lessons' }, { key: 'notes', label: 'Notes' }]} activeKey={location.section} onChange={section => update({ section: section as WorkspaceLocation['section'], enrollmentId: '' })} /></nav>
+  const panelTabs = <nav aria-label="Account sections" className={styles.tabs}><Tabs items={teacherContext ? [{ key: 'profile', label: 'Account' }, { key: 'notes', label: 'Notes' }] : [{ key: 'profile', label: 'Account' }, { key: 'enrollments', label: 'Upcoming lessons' }, { key: 'notes', label: 'Notes' }]} activeKey={location.section} onChange={section => update({ section: section as WorkspaceLocation['section'], enrollmentId: '' })} /></nav>
   const nextPaymentDate = nextPreviewPaymentDate(contentData, projectedStudents.map(student => student.id), makeupPreviewNow.slice(0, 10))
   const hasOverdueInvoices = contentData.invoices.some(item => item.accountId === account?.id && invoiceStatus(item) === 'Overdue')
   const unpaidInvoiceCount = contentData.invoices.filter(item => item.accountId === account?.id && item.status === 'Open').length
-  const sectionTabs = <nav aria-label="Family sections" className={styles.tabs}><Tabs items={[{ key: 'profile', label: 'Account' }, { key: 'notes', label: 'Notes' }, { key: 'enrollments', label: 'Schedule & lessons' }, { key: 'billing', label: 'Billing' }, { key: 'makeups', label: 'Makeups', count: visibleMakeups.filter(item => !item.booking).length || undefined, countAppearance: 'bubble' }]} activeKey={location.section === 'scheduling' ? 'enrollments' : location.section === 'payment-methods' ? 'billing' : location.section} onChange={section => update({ section: section as WorkspaceLocation['section'], enrollmentId: '' })} style={{ width: 'max-content', minWidth: '100%' }} /></nav>
+  const sectionTabs = <nav aria-label="Family sections" className={styles.tabs}><Tabs items={teacherContext ? [{ key: 'profile', label: 'Account' }, { key: 'notes', label: 'Notes' }] : [{ key: 'profile', label: 'Account' }, { key: 'notes', label: 'Notes' }, { key: 'enrollments', label: 'Schedule & lessons' }, { key: 'billing', label: 'Billing' }, { key: 'makeups', label: 'Makeups', count: visibleMakeups.filter(item => !item.booking).length || undefined, countAppearance: 'bubble' }]} activeKey={teacherContext ? location.section : location.section === 'scheduling' ? 'enrollments' : location.section === 'payment-methods' ? 'billing' : location.section} onChange={section => update({ section: section as WorkspaceLocation['section'], enrollmentId: '' })} style={{ width: 'max-content', minWidth: '100%' }} /></nav>
 
   function renderSection(section: WorkspaceLocation['section'], presentation?: 'details' | 'subscriptions' | 'follow-up') {
+    if (teacherContext && !['profile', 'notes'].includes(section)) return null
     if (section === 'payment-methods') return paymentMethodsContent
     return account && !invalid ? <WorkspaceSections onFamilyGroup={setFamilyCanvas} followUpOnly={presentation === 'follow-up'} onPaymentMethods={openPaymentMethods} lessonView={lessonView} onLessonView={setLessonView} lessonWeek={lessonWeek} onLessonWeek={setLessonWeek} hideSubscriptions={presentation === 'details'} subscriptionsOnly={presentation === 'subscriptions'} onCancelLesson={id => {
       try { const next = recordPreviewAbsence(contentData, makeups, account.id, id, false, parent); setData(current => ({ ...current, lessons: current.lessons.map(item => next.data.lessons.find(updated => updated.id === item.id) || item) })); setMakeups(next.state); confirm('Lesson cancelled.'); return null } catch (error) { return error instanceof Error ? error.message : 'Unable to cancel lesson.' }
@@ -257,7 +258,7 @@ export default function StudentWorkspaceV2({ inlineTasks = false, renderContacts
           <Button aria-label="Call" disabled title="Calling is disabled in this preview"><Phone size={16} aria-hidden="true" />Call{inlineTasks && <span className={v3Styles.contactValue}>{activeContact?.phone || 'Not added'}</span>}</Button>
           <Button aria-label="Send SMS" variant="secondary" disabled={inlineTasks && !activeContact?.phone?.trim()} onClick={() => openCommunication('sms')} title="Open SMS conversation preview"><MessageSquare size={16} aria-hidden="true" />Send SMS{inlineTasks && <span className={v3Styles.contactValue}>{activeContact?.phone || 'Not added'}</span>}</Button>
           <Button aria-label="Send email" variant="secondary" disabled={inlineTasks && !activeContact?.email?.trim()} onClick={() => openCommunication('email')} title="Open email conversation preview"><Mail size={16} aria-hidden="true" />Send email{inlineTasks && <span className={v3Styles.contactValue}>{activeContact?.email || 'Not added'}</span>}</Button>
-        </>} actions={inlineTasks && <><Button variant="ghost" onClick={() => { setIntent(null); setCalendarOpen(false); setMoveId(null); setLessonId(null); setMakeupId(null); setReplacementCancelId(null); setFamilyCanvas('edit') }}><Pencil size={14} aria-hidden="true" />Edit Contact</Button>
+        </>} actions={inlineTasks && !teacherContext && <><Button variant="ghost" onClick={() => { setIntent(null); setCalendarOpen(false); setMoveId(null); setLessonId(null); setMakeupId(null); setReplacementCancelId(null); setFamilyCanvas('edit') }}><Pencil size={14} aria-hidden="true" />Edit Contact</Button>
           {data.demoSchool && <ControlButton kind="icon" aria-label={`Impersonate ${account.holderName}`} title={`Impersonate ${account.holderName} · Parent portal`} onClick={() => {
             const returnTo = `/odeon-demo${workspaceLocationSearch({ ...location, view: 'quick' }, '')}`
             const params = new URLSearchParams({ view: 'parent', account: account.id, impersonateReturn: returnTo })
@@ -268,24 +269,24 @@ export default function StudentWorkspaceV2({ inlineTasks = false, renderContacts
       <div ref={panelContent} data-workspace-content="" className={[styles.panelContent, inlineTasks ? v3Styles.content : '', communicationActive ? styles.communicationContent : ''].filter(Boolean).join(' ')} style={{ background: colors.surfaceMuted }}>
         {inlineTasks && (together.length || familyCanvas || communicationActive || movingLesson || cancellingReplacement || calendarOpen || intent || selectedMakeup) ? workspaceContent : lesson ? lessonContent : location.section === 'profile' ? <AccountProfileLayout details={<>
           {renderSection('profile', 'details')}
-          {inlineTasks && selectedStudent && renderSection('profile', 'subscriptions')}
-          {!inlineTasks && <>          <DenseSectionPanel title="Account Balance" actions={<Button size="sm" variant={hasOverdueInvoices ? 'destructive' : 'secondary'} onClick={() => openWorkspace('billing')}>View billing</Button>}>
+          {inlineTasks && !teacherContext && selectedStudent && renderSection('profile', 'subscriptions')}
+          {!inlineTasks && !teacherContext && <>          <DenseSectionPanel title="Account Balance" actions={<Button size="sm" variant={hasOverdueInvoices ? 'destructive' : 'secondary'} onClick={() => openWorkspace('billing')}>View billing</Button>}>
             <p style={{ ...typography.h1, margin: `0 0 ${spacing.md}` }}>{previewMoney(contentData.invoices.filter(item => item.accountId === account.id && item.status === 'Open').reduce((total, item) => total + invoiceOutstanding(item), 0), 'USD')}</p>
             <p style={{ ...typography.bodySmall, color: colors.textSecondary }}>{unpaidInvoiceCount} unpaid invoice{unpaidInvoiceCount === 1 ? '' : 's'}</p>
             {nextPaymentDate && <DetailField label="Next payment" value={formatScheduleDate(nextPaymentDate)} />}
           </DenseSectionPanel>
           </>}
-          {!inlineTasks && <DenseSectionPanel title="Makeup credits" actions={<Button size="sm" variant="secondary" disabled={!visibleMakeups.some(item => !item.booking)} onClick={() => openWorkspace('makeups')}>Book makeup</Button>}>
+          {!inlineTasks && !teacherContext && <DenseSectionPanel title="Makeup credits" actions={<Button size="sm" variant="secondary" disabled={!visibleMakeups.some(item => !item.booking)} onClick={() => openWorkspace('makeups')}>Book makeup</Button>}>
             {projectedStudents.map(student => <DetailField key={student.id} label={previewStudentName(student)} value={`${visibleMakeups.filter(item => item.studentId === student.id && !item.booking).length} available`} />)}
           </DenseSectionPanel>}
           </>} side={<>
-            {inlineTasks && <>          <DenseSectionPanel title="Account Balance" actions={<Button size="sm" variant={hasOverdueInvoices ? 'destructive' : 'secondary'} onClick={() => openWorkspace('billing')}>View billing</Button>}>
+            {inlineTasks && !teacherContext && <>          <DenseSectionPanel title="Account Balance" actions={<Button size="sm" variant={hasOverdueInvoices ? 'destructive' : 'secondary'} onClick={() => openWorkspace('billing')}>View billing</Button>}>
             <p style={{ ...typography.h1, margin: `0 0 ${spacing.md}` }}>{previewMoney(contentData.invoices.filter(item => item.accountId === account.id && item.status === 'Open').reduce((total, item) => total + invoiceOutstanding(item), 0), 'USD')}</p>
             <p style={{ ...typography.bodySmall, color: colors.textSecondary }}>{unpaidInvoiceCount} unpaid invoice{unpaidInvoiceCount === 1 ? '' : 's'}</p>
             {nextPaymentDate && <DetailField label="Next payment" value={formatScheduleDate(nextPaymentDate)} />}
           </DenseSectionPanel>
             </>}
-            {inlineTasks ? renderSection('profile', 'follow-up') : renderSection('profile', 'subscriptions')}
+            {teacherContext ? null : inlineTasks ? renderSection('profile', 'follow-up') : renderSection('profile', 'subscriptions')}
           </>} /> : <>{renderSection(location.section)}</>}
       </div>
     </SlidePanel>}
