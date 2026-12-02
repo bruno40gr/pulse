@@ -33,6 +33,7 @@ export function workAreasForAccess(access: NavigationAccess): WorkArea[] {
       { href: '/dashboard/leads', label: 'Leads' },
       { href: '/dashboard/contacts', label: 'Contacts' },
       { href: '/dashboard/calendar', label: 'Calendar' },
+      { href: '/dashboard/teacher', label: 'Teacher day' },
       ...(bandWorkspaceEnabled() ? [{ href: '/dashboard/bands', label: 'BandOS' }] : []),
       { href: '/dashboard/inbox', label: 'Communications' },
       { href: '/dashboard/history', label: 'Campaigns' },
@@ -45,7 +46,7 @@ export function workAreasForAccess(access: NavigationAccess): WorkArea[] {
       label: 'Beta',
       description: 'Preview with fictional sample data — never a real school',
       links: [
-        { href: '/odeon-demo?screen=teacher', label: 'Teacher day' },
+        { href: '/odeon-demo?screen=teacher', label: 'Teacher day preview' },
         { href: '/odeon-demo?screen=calendar', label: 'Calendar' },
       ],
     }] : []),

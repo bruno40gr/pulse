@@ -57,7 +57,7 @@ assert.match(base, /^http:\/\/127\.0\.0\.1:/)
       }
       await page.goto(`${base}/odeon-demo?screen=staff`)
       if (width === 390) await page.getByRole('button', { name: 'Open menu', exact: true }).click()
-      const teacherLink = page.getByRole('link', { name: 'Teacher day', exact: true })
+      const teacherLink = page.getByRole('link', { name: 'Teacher day preview', exact: true })
       assert.equal(await teacherLink.evaluate(element => element.nextElementSibling.textContent.trim()), 'Calendar')
       await teacherLink.click()
       await page.getByRole('heading', { name: 'My teaching day', exact: true }).waitFor()
