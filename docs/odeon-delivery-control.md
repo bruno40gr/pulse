@@ -2577,3 +2577,17 @@ Deterministic browser-clock check on Bruno's December 2 band lesson:
 - At **19:30**, after the lesson ended without marks, each student row showed
   **Attendance needed**; the card did not turn red and there was no animation.
 - The student rows continued to show Present/No-show and Add note.
+
+### Teacher Day note placement and cancellation card
+
+Browser check against production `600ab174`:
+
+- Normal group card: **4 attendance groups**, **1 Add note** action; the note
+  action is outside the attendance groups and appears after the student rows.
+- Mocked same-day cancellation: the lesson card stays visible with the same
+  time, program, room and student names, shows the **Cancelled** badge, and has
+  **0 attendance groups**, **0 Present buttons**, and **0 No-show buttons**.
+- The cancellation check intercepted only the browser response; no live
+  booking, attendance, note, or cancellation record was changed.
+- Screenshots: `teacher-day-note-placement.png` and
+  `teacher-day-cancelled.png` in the local Odeon acceptance folder.
