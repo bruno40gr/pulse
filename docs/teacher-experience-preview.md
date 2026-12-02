@@ -133,3 +133,16 @@ interactions above:
   present in the current operational data; do not infer them.
 - **No per-student message control.** Message-draft persistence remains
   unimplemented in this view; do not present a draft as delivered.
+
+### Visual state cues — December 2, 2026
+
+- **In progress** is an information badge on the current lesson card. It is
+  static; there is no pulsing or motion.
+- **Attendance needed** is a warning badge, not a red card. It appears only
+  after the lesson ends without an attendance mark.
+- On group cards, the warning is attached to each missing student row, not the
+  whole card.
+- Cancelled lessons keep the existing dashed card and status treatment and have
+  no attendance actions.
+- Red remains reserved for errors/blocked states; missing attendance is a calm
+  follow-through reminder.

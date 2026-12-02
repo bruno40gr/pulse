@@ -40,6 +40,7 @@ function clockLabel(time: string) {
   return `${hour % 12 || 12}${minute ? `:${String(minute).padStart(2, '0')}` : ''}${hour >= 12 ? 'pm' : 'am'}`
 }
 const timeRange = (start: string, end: string) => `${clockLabel(start)}–${clockLabel(end)}`
+const minutesOf = (time: string) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3))
 function parse<T>(value: string | undefined, fallback: T): T { try { return value ? JSON.parse(value) as T : fallback } catch { return fallback } }
 
 /** One three-option attendance control for the schedule and the task queue. */
@@ -100,12 +101,17 @@ export default function TeacherExperience({ data, groups, events, setup, today, 
   }, [ownTeacher, teachers])
   const [range, setRange] = useState<'Day' | 'Week'>('Day')
   const [date, setDate] = useState(today)
+  const [now, setNow] = useState(() => Date.now())
+  useEffect(() => { const timer = window.setInterval(() => setNow(Date.now()), 60000); return () => window.clearInterval(timer) }, [])
   const [attendance, setAttendance] = useState<Record<string, string>>({})
   const [notes, setNotes] = useState<Record<string, string>>({})
   const [savedNotes, setSavedNotes] = useState<Record<string, string>>({})
   const [lessonAction, setLessonAction] = useState<{ sessionId: string; kind: 'notes'; participantId?: string } | null>(null)
   const [notice, setNotice] = useState('')
   const live = !sample ? liveDay : null
+  const schoolTimezone = setup.school?.[0]?.values?.timezone || 'America/Los_Angeles'
+  const nowParts = new Intl.DateTimeFormat('en-US', { timeZone: schoolTimezone, hour: '2-digit', minute: '2-digit', hour12: false }).formatToParts(new Date(now))
+  const nowMinutes = Number(nowParts.find(part => part.type === 'hour')?.value || 0) * 60 + Number(nowParts.find(part => part.type === 'minute')?.value || 0)
   useEffect(() => {
     if (!liveDay) return
     setAttendance(liveDay.attendance)
@@ -192,15 +198,19 @@ export default function TeacherExperience({ data, groups, events, setup, today, 
     const owners = participants.filter(item => item.session.id === session.id)
     const group = owners.length > 1
     const badge = cancelled ? 'Cancelled' : rescheduled ? 'Rescheduled' : session.status
+    const start = minutesOf(session.start), end = minutesOf(session.end)
+    const inProgress = !sample && !cancelled && session.date === today && nowMinutes >= start && nowMinutes < end
+    const afterClass = !sample && !cancelled && (session.date < today || (session.date === today && nowMinutes >= end))
+    const needsAttendance = (item: TeacherParticipant) => afterClass && !attendanceDone(item)
     const noteAction = (item: TeacherParticipant) => <Button size="sm" variant="secondary" onClick={() => openAction(session.id, item.id)}>{savedNotes[item.id] ? 'Edit note' : 'Add note'}</Button>
     const attendanceControl = (item: TeacherParticipant) => <AttendanceChoices label={`Attendance for ${item.student.firstName} ${item.student.lastName}`} value={attendance[item.id] || item.lesson?.attendance || ''} onChange={outcome => void saveAttendance([item], outcome)} />
     const privateOwner = owners.length === 1 ? owners[0] : null
     return <LessonCard key={`${session.id}:${session.date}`} cancelled={cancelled}
       title={timeRange(session.start, session.end)}
       subtitle={`${session.title} · ${session.room || 'Room unassigned'}`}
-      metadata={<><span style={{ ...typography.body, color: colors.text }}>{session.studentNames.join(', ') || 'No students assigned'}</span>{badge !== 'Scheduled' && badge !== 'Booked' && <LessonStatus status={badge} />}</>}
+      metadata={<><span style={{ ...typography.body, color: colors.text }}>{session.studentNames.join(', ') || 'No students assigned'}</span>{inProgress && <LessonStatus status="In progress" />}{!inProgress && privateOwner && needsAttendance(privateOwner) && <LessonStatus status="Attendance needed" />}{badge !== 'Scheduled' && badge !== 'Booked' && !inProgress && <LessonStatus status={badge} />}</>}
       actions={!cancelled && privateOwner ? <>{attendanceControl(privateOwner)}{noteAction(privateOwner)}</> : undefined}
-      details={!cancelled && group ? <div className={styles.list}>{owners.map(item => <div key={item.id} className={styles.roster} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: spacing.sm, flexWrap: 'wrap' }}><span>{item.student.firstName} {item.student.lastName}</span><div style={{ display: 'flex', alignItems: 'center', gap: spacing.xs, flexWrap: 'wrap' }}>{attendanceControl(item)}{noteAction(item)}</div></div>)}</div> : undefined} />
+      details={!cancelled && group ? <div className={styles.list}>{owners.map(item => <div key={item.id} className={styles.roster} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: spacing.sm, flexWrap: 'wrap' }}><span>{item.student.firstName} {item.student.lastName}</span><div style={{ display: 'flex', alignItems: 'center', gap: spacing.xs, flexWrap: 'wrap' }}>{needsAttendance(item) && <LessonStatus status="Attendance needed" />}{attendanceControl(item)}{noteAction(item)}</div></div>)}</div> : undefined} />
   }
 
   // A staff account with no teaching record must never see another teacher's day.
