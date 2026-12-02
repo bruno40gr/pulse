@@ -2568,3 +2568,12 @@ Live check as Bruno Wong (owner):
 Cancellation reasons and teacher/student last-minute distinctions remain
 unavailable because the operational occurrence only carries a status today; the
 UI does not infer them. The live check found no cancelled occurrence to render.
+
+### Teacher Day visual cues — acceptance
+
+Deterministic browser-clock check on Bruno's December 2 band lesson:
+
+- At **18:30**, the 18:00–19:00 group lesson showed **In progress**.
+- At **19:30**, after the lesson ended without marks, each student row showed
+  **Attendance needed**; the card did not turn red and there was no animation.
+- The student rows continued to show Present/No-show and Add note.
