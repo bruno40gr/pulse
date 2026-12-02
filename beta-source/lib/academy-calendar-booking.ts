@@ -83,9 +83,7 @@ export function bookingReason(context: BookingContext, booking: CalendarBooking,
   if (booking.teacherId && !teacher) return 'Choose an available teacher.'
   if (booking.roomId && !room) return 'Choose an available room.'
   if (booking.groupId && !groups.some(group => group.id === booking.groupId)) return 'Choose an existing band.'
-  // Band members come from the live band roster, not the preview fixture's student list.
-  const knownParticipants = new Set([...data.students.map(student => student.id), ...groups.flatMap(group => group.memberIds)])
-  if (studentIds.some(id => !knownParticipants.has(id))) return 'A participant is no longer in the academy.'
+  if (studentIds.some(id => !data.students.some(student => student.id === id))) return 'A participant is no longer in the academy.'
   if (duty) {
     if (audience === 'public') return 'Staff duties are internal and cannot be self-booked.'
     if (!teacher || !dutyEligible(teacher.values, booking.kind)) return 'Choose a staff member eligible for this duty in teacher setup.'

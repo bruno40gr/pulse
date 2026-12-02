@@ -67,7 +67,6 @@ export default function CalendarBookingModal({ initial, context, onClose, onSave
   const submit = (action: 'staff' | 'send', accepted = false, sendConfirmed = false) => {
     setSubmitted(true)
     if (kind === 'studio' && !booking.teacherId) { setError('Choose a studio engineer.'); return }
-    if (kind === 'rehearsal' && !booking.groupId && !participants.length) { setError('Choose a band or at least one participant.'); return }
     if (reason) { setError(reason); return }
     if (lesson && booking.arrangement === 'Monthly subscription' && subscriptions.length && !accepted) { setPendingAction(action); return }
     if (lesson && action === 'send' && !sendConfirmed) { setPendingAction(action); setConfirmSend(true); return }
@@ -147,7 +146,7 @@ export default function CalendarBookingModal({ initial, context, onClose, onSave
           {!studentOptions.length && <p role="status">Everyone who already holds this lesson type is hidden. Choose a different service.</p>}
         </div>}
         {lesson && <Select error={submitted && !booking.serviceId ? 'Choose a service.' : fieldError(/service/i)} label="Lesson service" disabled={Boolean(constraints.serviceId)} value={booking.serviceId} onChange={event => { const serviceId = event.target.value; const offered = durationsFor(serviceId); patch({ serviceId, ...(offered.length && !offered.includes(booking.duration) ? { duration: offered[0] } : {}) }) }}><option value="">Choose a service</option>{[...options.services, ...serviceOptions.filter(service => service.id === booking.serviceId && !options.services.some(option => option.id === service.id))].map(service => <option key={service.id} value={service.id}>{service.values.name}</option>)}</Select>}
-        {!lesson && !duty && <Input label={block ? 'Block reason' : 'Booking name'} value={booking.title} onChange={event => patch({ title: event.target.value })} placeholder={block ? 'e.g. Maintenance or personal time' : 'Optional name'} />}
+        {!lesson && !duty && <Input label={block ? 'Block reason' : kind === 'rehearsal' ? 'Band name' : 'Booking name'} value={booking.title} onChange={event => patch({ title: event.target.value })} placeholder={block ? 'e.g. Maintenance or personal time' : kind === 'rehearsal' ? 'e.g. Andrew Hernandez or band name' : 'Optional name'} />}
         {duty && <>
           <Select label="Duty" value={kind} onChange={event => patch({ kind: event.target.value as CalendarBookingKind })}><option value="front-desk">Front desk</option><option value="admin">Admin</option></Select>
           <Select label="Duty location" value={booking.locationId || ''} onChange={event => patch({ locationId: event.target.value, roomId: '' })}><option value="">Choose a location</option>{context.setup.locations.map(location => <option key={location.id} value={location.id}>{location.values.name}</option>)}</Select>
@@ -164,8 +163,8 @@ export default function CalendarBookingModal({ initial, context, onClose, onSave
         {kind === 'rehearsal' && !eligibleTeachers.length && <Notice>No band-qualified staff are available at this time. Choose another time or assign band teaching in staff setup.</Notice>}
         {kind === 'studio' && !eligibleTeachers.length && <Notice>No studio engineer is available at this time. Choose another time or set a studio engineering level in staff setup.</Notice>}
         {kind === 'event' && <Input label="Required event capacity" type="number" min={1} value={booking.requiredCapacity || ''} error={fieldError(/capacity/)} onChange={event => patch({ requiredCapacity: Number(event.target.value) || undefined })} />}
-        {!lesson && !block && !duty && <>
-          <Select error={fieldError(/band|participant/i)} label={kind === 'rehearsal' ? 'Band' : 'Band (optional)'} value={booking.groupId} onChange={event => patch({ groupId: event.target.value })}><option value="">No band</option>{context.groups.map(group => <option key={group.id} value={group.id}>{group.name} · {group.memberIds.length} members</option>)}</Select>
+        {!lesson && !block && !duty && kind !== 'rehearsal' && <>
+          <Select error={fieldError(/band|participant/i)} label="Band (optional)" value={booking.groupId} onChange={event => patch({ groupId: event.target.value })}><option value="">No band</option>{context.groups.map(group => <option key={group.id} value={group.id}>{group.name} · {group.memberIds.length} members</option>)}</Select>
           <details><summary>Participants{participants.length ? ` · ${participants.length} selected` : ''}</summary><div style={{ maxHeight: 180, overflowY: 'auto', marginTop: spacing.md }}>{peopleOptions.map(person => <Checkbox key={person.id} label={person.name} checked={participants.includes(person.id)} onChange={event => patch({ participantIds: event.target.checked ? [...participants, person.id] : participants.filter(id => id !== person.id) })} />)}</div></details>
         </>}
         {(block || duty) && <>

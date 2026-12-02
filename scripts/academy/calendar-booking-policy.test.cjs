@@ -67,12 +67,6 @@ test('band roster snapshot consumes one room and checks capacity/participants', 
  context.setup.locations[0].rooms[0].capacity='0'
  assert.match(booking.bookingReason(context,{...draft,groupId:'g'}),/capacity/)
 })
-test('live band members can be booked without a preview student record', () => {
- const {context,draft}=fixture(); context.data.students=[]
- context.groups=[{id:'band:Young Thursday',memberIds:['person-1','person-2']}]
- assert.equal(booking.bookingReason(context,{...draft,kind:'rehearsal',groupId:'band:Young Thursday'}),null)
- assert.match(booking.bookingReason(context,{...draft,kind:'rehearsal',studentIds:['missing-person']}),/no longer in the academy/)
-})
 test('ten-minute breaks reserve thirty minutes after four teaching hours', () => {
  const rules=policy.readSchedulingPolicy(); assert.equal(rules.restMinutes,30)
  const existing=[{time:'09:00',duration:60},{time:'10:00',duration:60},{time:'11:00',duration:60},{time:'12:00',duration:60}]

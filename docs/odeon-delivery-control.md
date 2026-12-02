@@ -2381,22 +2381,15 @@ Acceptance save — December 2, 2026:
 
 ## Band rehearsal space
 
-**Band rehearsal** is configured as a 60/90/120/180-minute single appointment
-with `bookingKind: rehearsal`. The live calendar exposes **Add booking → Band
-rehearsal** with room selection, optional band, and participant selection.
-Existing rooms are available as rehearsal spaces. No teacher is required.
+**Band rehearsal** is a room rental for an internal or external band, billed
+at **$50/hour**. It is separate from the band program and does not attach a
+La Paz/Anomaly Syndrome program roster. The live calendar exposes **Add
+booking → Band rehearsal** with a **Band name** field, room selection, and the
+existing space-booking rules. A teacher is not required.
 
-The existing band selector is populated from the live bands API, so a rehearsal
-can be attached to an actual band rather than requiring preview students.
-
-Acceptance save — December 2, 2026:
-
-- Created one disposable **La Paz** rehearsal in the Performance Room at 15:00
-  with all 5 band members attached.
-- The workspace saved it (revision 238 → 239) and the calendar rendered the
-  rehearsal block.
-- Removed that exact booking by ID; the workspace returned to **0 calendar
-  bookings** at revision 240.
+No band-program group selector or participant roster is used for rehearsal.
+The four known rehearsal names — Andrew Hernandez, Jennifer Bell, Bertie Gogo,
+and Rob Ridge — belong in the Band name field.
 
 ## Event space
 
