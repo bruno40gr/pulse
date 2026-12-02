@@ -123,7 +123,8 @@ export async function GET(request: Request) {
         messages: context.roleKey === 'owner' || context.permissions.has(PERMISSIONS.communicationsSend),
       },
     }, { headers })
-  } catch {
+  } catch (error) {
+    console.error('[teacher-day][GET]', error instanceof Error ? error.message : error)
     return NextResponse.json({ error: 'The teaching day could not be loaded.' }, { status: 503, headers })
   }
 }
@@ -190,7 +191,8 @@ export async function POST(request: Request) {
       return NextResponse.json({ note: data }, { headers })
     }
     return NextResponse.json({ error: 'Choose an attendance or lesson-note update.' }, { status: 400, headers })
-  } catch {
+  } catch (error) {
+    console.error('[teacher-day][POST]', error instanceof Error ? error.message : error)
     return NextResponse.json({ error: 'The teaching day update could not be saved.' }, { status: 503, headers })
   }
 }
