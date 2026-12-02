@@ -83,6 +83,12 @@ the same recipients and replies, and sending never creates two records.
 - In the list every row reads the same way: icon, bold `PersonName`, muted meta.
   A broadcast row uses the `Users` icon with **Message to N contacts** as its name
   and the message in quotes as its meta, truncated to one line.
+- Selected recipient labels sit above the recipient results table. The verified
+  recipient list is the composer's recipient summary; do not repeat an
+  **N recipients** line above it.
+- Contacts whose only SMS history is a broadcast are represented by that
+  broadcast row instead of a second contact row. A reply, direct message, email
+  or saved draft restores the contact's own row.
 
 ## Build status
 

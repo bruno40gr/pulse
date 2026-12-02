@@ -38,6 +38,27 @@ export function broadcastRecipientState(recipient: { failed: boolean; repliedAt:
   return recipient.repliedAt ? 'Replied' : ''
 }
 
+type BroadcastConversation = {
+  threads: Array<{
+    channel: string
+    messages: Array<{ direction: string; campaignId?: string | null }>
+  }>
+}
+
+/**
+ * A contact whose SMS history is only a campaign send is represented by that
+ * broadcast row. Once they reply or have any direct/email history, their own row
+ * is a real conversation and stays in the list.
+ */
+export function isBroadcastOnlyConversation(person: BroadcastConversation, campaignIds: Set<string>) {
+  if (!campaignIds.size) return false
+  if (person.threads.some(thread => thread.channel !== 'sms')) return false
+  const messages = person.threads.flatMap(thread => thread.messages)
+  if (!messages.length) return false
+  return messages.every(message => message.direction === 'outbound'
+    && Boolean(message.campaignId) && campaignIds.has(message.campaignId!))
+}
+
 export type BroadcastPerson = { id: string; name: string; phone: string; smsContactId?: string | null; profileId?: string | null }
 
 /**

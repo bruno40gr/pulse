@@ -278,6 +278,7 @@ export async function GET(request: Request) {
         to_phone: msg.to_phone,
         from_phone: msg.from_phone,
         media_url: msg.media_url,
+        campaign_id: msg.campaign_id,
       })
 
       if (!thread.last_message_at || msg.created_at > thread.last_message_at) {

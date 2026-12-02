@@ -629,11 +629,11 @@ export default function ComposePanel({
                   </div>
                   {recipientDestination && <span style={{ fontSize: typography.sizeBase, color: colors.textSecondary, overflowWrap: 'anywhere', minWidth: 0 }}>{recipientDestination}</span>}
                 </>
-              ) : (
+              ) : !resolvedAudience ? (
                 <div style={{ fontSize: '16px', fontWeight: typography.weightNormal, color: colors.text, fontFamily: typography.fontSans }}>
                   {effectiveCount} {effectiveCount === 1 ? 'recipient' : 'recipients'}
                 </div>
-              )}
+              ) : null}
               {removedIds.size > 0 && <span style={{ color: colors.textMuted, fontSize: typography.sizeSm }}>({removedIds.size} removed)</span>}
             </div>
             {filterExplanation && !messageLabel && <div style={{ fontSize: typography.sizeSm, color: colors.textMuted, fontFamily: typography.fontSans }}>{filterExplanation}</div>}

@@ -19,7 +19,7 @@ import { BackControl } from '@/components/ui/BackControl'
 import { ControlButton } from '@/components/ui/ControlButton'
 import { RichDataTable } from '@/components/ui/RichDataTable'
 import { ResponsiveDataTable } from '@/components/ui/DataGridTable'
-import { broadcastLabel, broadcastLastActivity, broadcastMetaMeta, broadcastQuote, broadcastRecipientState, broadcastRowId, broadcastThread, broadcastsUnavailable, resolveBroadcastRecipient } from '@/lib/conversation-broadcast-view'
+import { broadcastLabel, broadcastLastActivity, broadcastMetaMeta, broadcastQuote, broadcastRecipientState, broadcastRowId, broadcastThread, broadcastsUnavailable, isBroadcastOnlyConversation, resolveBroadcastRecipient } from '@/lib/conversation-broadcast-view'
 import type { SmsBroadcast } from '@/lib/inbox-broadcasts'
 import { useTablePreferences } from '@/components/ui/TableDisplayControls'
 import { CONVERSATION_TABLE_SCHEMA } from '@/lib/conversation-table-preferences'
@@ -82,7 +82,7 @@ async function requestJson(url: string, options?: RequestInit) {
 type SmsInboxThread = {
   thread_key: string; contact_id: string | null; other_phone: string; display_name: string; student_name: string; client_status: string
   profile_type: 'contact' | 'lead' | null; profile_id: string | null; profile_intake_type: string | null; has_unread: boolean
-  messages: { id: string; body: string; direction: 'inbound' | 'outbound'; status: string; created_at: string }[]
+  messages: { id: string; body: string; direction: 'inbound' | 'outbound'; status: string; created_at: string; campaign_id: string | null }[]
 }
 
 function EmailBody({ message }: { message: PrototypeMessage }) {
@@ -228,7 +228,7 @@ export default function Conversations({ emailPreview: previewEnabled = false, em
         messages: thread.messages.slice().sort((a, b) => a.created_at.localeCompare(b.created_at)).map(message => ({
           id: message.id, channel: 'sms', direction: message.direction, body: message.body || '', timestamp: message.created_at,
           time: `${formatCommunicationTimestamp(message.created_at)}${message.direction === 'outbound' ? ` · ${message.status}` : ''}`,
-          unread: message.direction === 'inbound' && message.status !== 'read',
+          unread: message.direction === 'inbound' && message.status !== 'read', campaignId: message.campaign_id || undefined,
         })) }
     })
     setPeople(nextPeople)
@@ -515,12 +515,6 @@ export default function Conversations({ emailPreview: previewEnabled = false, em
     // Process a link once, never recreate drafts during polling, consent loads or Back.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [requestedTenant, requestedRecipient, requestedChannel, requestedCompose, tenantId, loading, loadError, people])
-  const visibleContacts = filterConversationChannels(contacts, channelFilter).filter(person => {
-    if (channelFilter === 'email' && !person.threads.some(thread => thread.channel === 'email' && thread.messages.length)) return false
-    const matches = `${person.name} ${person.student} ${person.email} ${person.phone} ${person.threads.flatMap(thread => thread.messages.map(message => message.body)).join(' ')}`.toLowerCase().includes(search.trim().toLowerCase())
-    const date = latestMessage(person)?.timestamp?.slice(0, 10) || ''
-    return matches && (!dateFrom || date >= dateFrom) && (!dateTo || date <= dateTo)
-  }).sort((a, b) => compareConversations(a, b, sort, sortDirection))
   // One row per send, in the same list and the same columns as a person.
   const visibleBroadcasts = (channelFilter === 'email' ? [] : broadcasts).filter(broadcast => {
     const activity = broadcastLastActivity(broadcast)
@@ -529,6 +523,18 @@ export default function Conversations({ emailPreview: previewEnabled = false, em
     return `${broadcastLabel(broadcast.sentCount)} ${broadcast.body} ${broadcast.recipients.map(recipient => recipient.name || '').join(' ')}`
       .toLowerCase().includes(search.trim().toLowerCase())
   })
+  const broadcastCampaignIds = new Set(visibleBroadcasts.map(broadcast => broadcast.campaignId))
+  const smsDraftIds = new Set(Object.entries(smsDrafts).filter(([, body]) => body.trim()).map(([id]) => id))
+  const visibleContacts = filterConversationChannels(contacts, channelFilter).filter(person => {
+    if (channelFilter === 'email' && !person.threads.some(thread => thread.channel === 'email' && thread.messages.length)) return false
+    // A recipient whose only SMS history is the broadcast is represented by that
+    // broadcast row; replies, direct messages, email and drafts keep their own row.
+    if (broadcastCampaignIds.size > 0 && !person.threads.some(thread => smsDraftIds.has(thread.id))
+      && isBroadcastOnlyConversation(person, broadcastCampaignIds)) return false
+    const matches = `${person.name} ${person.student} ${person.email} ${person.phone} ${person.threads.flatMap(thread => thread.messages.map(message => message.body)).join(' ')}`.toLowerCase().includes(search.trim().toLowerCase())
+    const date = latestMessage(person)?.timestamp?.slice(0, 10) || ''
+    return matches && (!dateFrom || date >= dateFrom) && (!dateTo || date <= dateTo)
+  }).sort((a, b) => compareConversations(a, b, sort, sortDirection))
   type CommunicationRow = { person?: typeof visibleContacts[number]; broadcast?: SmsBroadcast }
   const communicationRows: CommunicationRow[] = [
     ...visibleContacts.map(person => ({ person })),

@@ -41,6 +41,24 @@ test('a recipient row reports delivery first, then a reply', () => {
   assert.equal(view.broadcastRecipientState({ failed: false, repliedAt: null }), '')
 })
 
+test('a recipient with only a broadcast send is represented by the broadcast row', () => {
+  const ids = new Set(['c1'])
+  const sms = messages => ({ threads: [{ channel: 'sms', messages }] })
+  assert.equal(view.isBroadcastOnlyConversation(sms([
+    { direction: 'outbound', campaignId: 'c1' },
+    { direction: 'outbound', campaignId: 'c2' },
+  ]), new Set(['c1', 'c2'])), true)
+  assert.equal(view.isBroadcastOnlyConversation(sms([{ direction: 'outbound', campaignId: 'c1' }]), ids), true)
+  assert.equal(view.isBroadcastOnlyConversation(sms([{ direction: 'outbound' }]), ids), false)
+  assert.equal(view.isBroadcastOnlyConversation(sms([{ direction: 'outbound', campaignId: 'other' }]), ids), false)
+  assert.equal(view.isBroadcastOnlyConversation(sms([{ direction: 'inbound', campaignId: 'c1' }]), ids), false)
+  assert.equal(view.isBroadcastOnlyConversation({ threads: [
+    { channel: 'sms', messages: [{ direction: 'outbound', campaignId: 'c1' }] },
+    { channel: 'email', messages: [] },
+  ] }, ids), false)
+  assert.equal(view.isBroadcastOnlyConversation(sms([]), ids), false)
+})
+
 test('the pinned message carries its own delivery truth', () => {
   const thread = view.broadcastThread(broadcast({ sentCount: 5, failedCount: 2 }), 'Yesterday · 4:12 PM')
   assert.equal(thread.messages.length, 1)

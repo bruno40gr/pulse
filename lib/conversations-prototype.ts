@@ -20,6 +20,8 @@ export type PrototypeMessage = {
   /** Merged group stream only: delivery summary for a fan-out or single send. */
   delivery?: string
   deliveryWarning?: string
+  /** Present on a campaign send; used to keep its recipient out of the main list. */
+  campaignId?: string | null
 }
 export type PrototypeThread = {
   id: string

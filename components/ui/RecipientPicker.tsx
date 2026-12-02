@@ -13,7 +13,7 @@ import styles from './RecipientPicker.module.css'
 export interface PickerRecipient { id: string; name: string; detail: string; disabled?: boolean; children?: { id: string; name: string }[] }
 
 /** Shared SMS/email layout. The containing modal owns padding. */
-export function RecipientPicker({ label, people, selected, onChange, query, onQueryChange, loading = false, fill = false, controls, detailLabel = 'Email', selectionKey = person => person.id, onTogglePerson, compactColumns = false, inlineControls = false, groupedRows = false }: {
+export function RecipientPicker({ label, people, selected, onChange, query, onQueryChange, loading = false, fill = false, controls, detailLabel = 'Email', selectionKey = person => person.id, onTogglePerson, compactColumns = false, inlineControls = false, groupedRows = false, selectedPlacement = 'below' }: {
   label: string; people: PickerRecipient[]; selected: PickerRecipient[]; onChange: (ids: string[]) => void
   query: string; onQueryChange: (query: string) => void; loading?: boolean; fill?: boolean; controls?: ReactNode; detailLabel?: string
   selectionKey?: (person: PickerRecipient) => string
@@ -21,6 +21,7 @@ export function RecipientPicker({ label, people, selected, onChange, query, onQu
   compactColumns?: boolean
   inlineControls?: boolean
   groupedRows?: boolean
+  selectedPlacement?: 'above' | 'below'
 }) {
   const [expanded, setExpanded] = useState(false)
   const [visibleCount, setVisibleCount] = useState(10)
@@ -52,6 +53,18 @@ export function RecipientPicker({ label, people, selected, onChange, query, onQu
   const selectedIds = selected.map(person => person.id)
   const eligible = people.filter(person => !person.disabled)
   const allSelected = eligible.length > 0 && eligible.every(person => selectedIds.includes(selectionKey(person)))
+  const selectedBlock = selected.length > 0 && <div style={{ position: 'relative', minWidth: 0, flexShrink: 0 }}>
+    <div ref={measurement} aria-hidden="true" inert style={{ position: 'absolute', inset: '0 0 auto', visibility: 'hidden', pointerEvents: 'none', display: 'flex', flexWrap: 'wrap', gap: spacing.xs }}>
+      {selected.slice(0, 10).map(person => <span data-chip-measure key={person.id} style={{ display: 'inline-flex', maxWidth: '100%' }}><RecipientChip name={person.name} removeLabel="Measure recipient" onRemove={() => {}} /></span>)}
+      <span data-summary-measure style={{ display: 'inline-flex', alignItems: 'center', gap: spacing.xs, whiteSpace: 'nowrap' }}><span style={typography.bodySmall}>…and {selected.length} more</span><Button variant="secondary" size="sm">See all</Button></span>
+    </div>
+    <div role="group" aria-label={`${label} selected recipients`} style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: spacing.xs, maxHeight: expanded ? 140 : undefined, overflowY: expanded ? 'auto' : undefined }}>
+      {(expanded ? selected : selected.slice(0, visibleCount)).map(person => <RecipientChip key={person.id} name={person.name} removeLabel={`Remove ${person.name} from ${label}`} onRemove={() => onChange(selectedIds.filter(id => id !== person.id))} />)}
+      {!expanded && selected.length > visibleCount && <span style={{ display: 'inline-flex', alignItems: 'center', gap: spacing.xs, whiteSpace: 'nowrap' }}><span style={{ ...typography.bodySmall, color: colors.text }}>…and {selected.length - visibleCount} more</span><Button variant="secondary" size="sm" aria-expanded={false} onClick={() => setExpanded(true)}>See all</Button></span>}
+      {expanded && <Button variant="secondary" size="sm" aria-expanded={true} onClick={() => setExpanded(false)}>See fewer</Button>}
+    </div>
+  </div>
+
   return <div style={{ display: 'flex', flexDirection: 'column', gap: spacing.sm, minWidth: 0, minHeight: 0, flex: fill ? 1 : undefined }}>
     {inlineControls ? <div className={styles.toolbar} aria-label="Recipient discovery">
       <div className={styles.search}><Input aria-label={`Search ${label}`} placeholder="Search everyone…" value={query} onChange={event => onQueryChange(event.target.value)} /></div>
@@ -60,6 +73,7 @@ export function RecipientPicker({ label, people, selected, onChange, query, onQu
       <div style={{ flexShrink: 0 }}><Input aria-label={`Search ${label}`} placeholder="Search everyone…" value={query} onChange={event => onQueryChange(event.target.value)} /></div>
       {controls}
     </>}
+    {selectedPlacement === 'above' && selectedBlock}
     <div style={{ flex: fill ? 1 : undefined, minHeight: fill ? 0 : undefined, maxHeight: fill ? undefined : 320, overflow: 'auto' }}>
       <ResponsiveDataTable rows={people} getRowKey={person => person.id} ariaLabel={`${label} search results`} minDesktopWidth={compactColumns ? 0 : 480} mobileBreakpoint={0} loading={loading} emptyContent="No matching contacts available."
         groupedRows={groupedRows}
@@ -74,16 +88,6 @@ export function RecipientPicker({ label, people, selected, onChange, query, onQu
           onToggleAll: () => onChange(allSelected ? selectedIds.filter(id => !eligible.some(person => selectionKey(person) === id)) : [...new Set([...selectedIds, ...eligible.map(selectionKey)])]),
         }} />
     </div>
-    {selected.length > 0 && <div style={{ position: 'relative', minWidth: 0, flexShrink: 0 }}>
-      <div ref={measurement} aria-hidden="true" inert style={{ position: 'absolute', inset: '0 0 auto', visibility: 'hidden', pointerEvents: 'none', display: 'flex', flexWrap: 'wrap', gap: spacing.xs }}>
-        {selected.slice(0, 10).map(person => <span data-chip-measure key={person.id} style={{ display: 'inline-flex', maxWidth: '100%' }}><RecipientChip name={person.name} removeLabel="Measure recipient" onRemove={() => {}} /></span>)}
-        <span data-summary-measure style={{ display: 'inline-flex', alignItems: 'center', gap: spacing.xs, whiteSpace: 'nowrap' }}><span style={typography.bodySmall}>…and {selected.length} more</span><Button variant="secondary" size="sm">See all</Button></span>
-      </div>
-      <div role="group" aria-label={`${label} selected recipients`} style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: spacing.xs, maxHeight: expanded ? 140 : undefined, overflowY: expanded ? 'auto' : undefined }}>
-        {(expanded ? selected : selected.slice(0, visibleCount)).map(person => <RecipientChip key={person.id} name={person.name} removeLabel={`Remove ${person.name} from ${label}`} onRemove={() => onChange(selectedIds.filter(id => id !== person.id))} />)}
-        {!expanded && selected.length > visibleCount && <span style={{ display: 'inline-flex', alignItems: 'center', gap: spacing.xs, whiteSpace: 'nowrap' }}><span style={{ ...typography.bodySmall, color: colors.text }}>…and {selected.length - visibleCount} more</span><Button variant="secondary" size="sm" aria-expanded={false} onClick={() => setExpanded(true)}>See all</Button></span>}
-        {expanded && <Button variant="secondary" size="sm" aria-expanded={true} onClick={() => setExpanded(false)}>See fewer</Button>}
-      </div>
-    </div>}
+    {selectedPlacement === 'below' && selectedBlock}
   </div>
 }
