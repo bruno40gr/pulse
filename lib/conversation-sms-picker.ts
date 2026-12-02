@@ -29,3 +29,17 @@ export function uniqueSmsPickerSelection(people: MockRecipient[], ids: string[])
     return member ? [member.id] : []
   })
 }
+
+export type SmsPickerBand = { members?: { person_id: string }[] }
+export type SmsPickerContact = MockRecipient & { profileId?: string | null; smsContactId?: string | null }
+
+/** Resolve band members through stable person IDs, never through display names. */
+export function bandRecipientIds(band: SmsPickerBand, people: SmsPickerContact[]): string[] {
+  const byPerson = new Map<string, string>()
+  for (const person of people) {
+    if (person.profileId) byPerson.set(person.profileId, person.id)
+    if (person.smsContactId) byPerson.set(person.smsContactId, person.id)
+    byPerson.set(person.id, person.id)
+  }
+  return [...new Set((band.members || []).map(member => byPerson.get(member.person_id)).filter((id): id is string => Boolean(id)))]
+}

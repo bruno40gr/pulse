@@ -2,7 +2,7 @@
 const { test } = require('node:test')
 const assert = require('node:assert/strict')
 const { createHarness } = require('./synthetic-harness.cjs')
-const { smsPickerGroups, smsPickerMatches, uniqueSmsPickerSelection } = createHarness().load('lib/conversation-sms-picker.ts')
+const { bandRecipientIds, smsPickerGroups, smsPickerMatches, uniqueSmsPickerSelection } = createHarness().load('lib/conversation-sms-picker.ts')
 const people = ['Emma', 'Alex', 'Casey'].map((student, index) => ({
   id: `child-${index}`, name: 'Morgan Example', phone: index === 1 ? '(202) 555-0102' : '+12025550102',
   email: 'morgan@example.invalid', student: `${student} Example`,
@@ -28,4 +28,16 @@ test('same names with different phones and contacts with missing numbers are not
     { ...people[0], id: 'missing-two', phone: '' },
   ])
   assert.equal(groups.length, 4)
+})
+test('a band resolves its members through stable person IDs and removes duplicates', () => {
+  const contacts = [
+    { ...people[0], id: 'person:student-a', profileId: 'student-a', smsContactId: 'student-a' },
+    { ...people[1], id: 'person:student-b', profileId: 'student-b', smsContactId: 'student-b' },
+    { ...people[2], id: 'person:student-c', profileId: 'student-c', smsContactId: 'student-c' },
+  ]
+  assert.deepEqual(Array.from(bandRecipientIds({ members: [
+    { person_id: 'student-a' }, { person_id: 'student-a' }, { person_id: 'student-b' },
+  ] }, contacts)), ['person:student-a', 'person:student-b'])
+  assert.deepEqual(Array.from(bandRecipientIds({ members: [{ person_id: 'student-c' }] }, contacts)), ['person:student-c'])
+  assert.deepEqual(Array.from(bandRecipientIds({ members: [{ person_id: 'not-in-directory' }] }, contacts)), [])
 })

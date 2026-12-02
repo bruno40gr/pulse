@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react'
 import { RecipientPicker } from '@/components/ui/RecipientPicker'
 import { Select } from '@/components/ui/Select'
 import { TablePersonViewToggle, type TablePersonView } from '@/components/ui/TablePersonViewToggle'
-import { smsPickerGroups, smsPickerMatches, uniqueSmsPickerSelection } from '@/lib/conversation-sms-picker'
+import { bandRecipientIds, smsPickerGroups, smsPickerMatches, uniqueSmsPickerSelection } from '@/lib/conversation-sms-picker'
 import type { MockRecipient } from '@/lib/prototype-messaging'
 import { smsDestination } from '@/lib/communication-recipients'
 import { formatPhoneNumber } from '@/lib/phone'
@@ -34,9 +34,7 @@ export default function ConversationSmsRecipientPicker({ people, selected, onCha
   }, [])
   const groups = smsPickerGroups(people)
   const selectedIds = uniqueSmsPickerSelection(people, selected)
-  const contactForMember = (personId: string) => people.find(person => person.profileId === personId || person.smsContactId === personId || person.id === personId)
-  const bandIds = (band: Band) => [...new Set((band.members || []).map(member => contactForMember(member.person_id)?.id).filter((id): id is string => Boolean(id)))]
-  const availableBands = bands.filter(band => bandIds(band).length > 0)
+  const availableBands = bands.filter(band => bandRecipientIds(band, people).length > 0)
   const familyOption = (group: typeof groups[number]) => ({
     id: group.id, name: group.name, detail: formatPhoneNumber(group.phone) || 'No phone number', disabled: !smsDestination(group.phone),
     children: group.members.filter(person => person.student).map(person => ({ id: person.id, name: person.student })),
@@ -51,7 +49,7 @@ export default function ConversationSmsRecipientPicker({ people, selected, onCha
     controls={<div style={{ display: 'flex', gap: spacing.sm, flexWrap: 'wrap', alignItems: 'center' }}>
       {availableBands.length > 0 && <Select aria-label="Add band" controlSize="compact" fullWidth={false} value={bandPick} onChange={event => {
         const band = availableBands.find(item => item.name === event.target.value)
-        if (band) onChange([...new Set([...selectedIds, ...bandIds(band)])])
+        if (band) onChange([...new Set([...selectedIds, ...bandRecipientIds(band, people)])])
         setBandPick('')
       }}>
         <option value="">Add a band…</option>
