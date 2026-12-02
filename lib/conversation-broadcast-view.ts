@@ -41,22 +41,36 @@ export function broadcastRecipientState(recipient: { failed: boolean; repliedAt:
 type BroadcastConversation = {
   threads: Array<{
     channel: string
-    messages: Array<{ direction: string; campaignId?: string | null }>
+    messages: Array<{ direction: string; campaignId?: string | null; timestamp?: string }>
   }>
 }
 
+const BROADCAST_CONVERSATION_WINDOW_MS = 24 * 60 * 60 * 1000
+
 /**
- * A contact whose SMS history is only a campaign send is represented by that
- * broadcast row. Once they reply or have any direct/email history, their own row
- * is a real conversation and stays in the list.
+ * A contact stays under the broadcast while their conversation has no gap over
+ * 24 hours. Both directions count as activity, so a reply to their reply keeps
+ * the contact grouped. A new broadcast starts a new window; a direct message
+ * after a longer gap, or any email history, restores the contact's own row.
  */
-export function isBroadcastOnlyConversation(person: BroadcastConversation, campaignIds: Set<string>) {
+export function isBroadcastConversationWithinWindow(person: BroadcastConversation, campaignIds: Set<string>, windowMs = BROADCAST_CONVERSATION_WINDOW_MS) {
   if (!campaignIds.size) return false
   if (person.threads.some(thread => thread.channel !== 'sms')) return false
   const messages = person.threads.flatMap(thread => thread.messages)
-  if (!messages.length) return false
-  return messages.every(message => message.direction === 'outbound'
-    && Boolean(message.campaignId) && campaignIds.has(message.campaignId!))
+    .map(message => ({ ...message, at: Date.parse(message.timestamp || '') }))
+    .sort((left, right) => left.at - right.at)
+  if (!messages.length || messages.some(message => !Number.isFinite(message.at))) return false
+  if (!messages.some(message => message.direction === 'outbound' && message.campaignId && campaignIds.has(message.campaignId))) return false
+  // A direct conversation that predates the first broadcast is its own thread.
+  if (messages[0].direction !== 'outbound' || !messages[0].campaignId || !campaignIds.has(messages[0].campaignId)) return false
+
+  for (let index = 0; index < messages.length; index++) {
+    const message = messages[index]
+    if (message.direction === 'outbound' && message.campaignId && campaignIds.has(message.campaignId)) continue
+    const previous = messages[index - 1]
+    if (!previous || message.at - previous.at > windowMs) return false
+  }
+  return true
 }
 
 export type BroadcastPerson = { id: string; name: string; phone: string; smsContactId?: string | null; profileId?: string | null }

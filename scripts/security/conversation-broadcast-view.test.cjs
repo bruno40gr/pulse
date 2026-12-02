@@ -41,22 +41,37 @@ test('a recipient row reports delivery first, then a reply', () => {
   assert.equal(view.broadcastRecipientState({ failed: false, repliedAt: null }), '')
 })
 
-test('a recipient with only a broadcast send is represented by the broadcast row', () => {
+test('a broadcast conversation stays grouped while messages are within 24 hours', () => {
   const ids = new Set(['c1'])
   const sms = messages => ({ threads: [{ channel: 'sms', messages }] })
-  assert.equal(view.isBroadcastOnlyConversation(sms([
-    { direction: 'outbound', campaignId: 'c1' },
-    { direction: 'outbound', campaignId: 'c2' },
-  ]), new Set(['c1', 'c2'])), true)
-  assert.equal(view.isBroadcastOnlyConversation(sms([{ direction: 'outbound', campaignId: 'c1' }]), ids), true)
-  assert.equal(view.isBroadcastOnlyConversation(sms([{ direction: 'outbound' }]), ids), false)
-  assert.equal(view.isBroadcastOnlyConversation(sms([{ direction: 'outbound', campaignId: 'other' }]), ids), false)
-  assert.equal(view.isBroadcastOnlyConversation(sms([{ direction: 'inbound', campaignId: 'c1' }]), ids), false)
-  assert.equal(view.isBroadcastOnlyConversation({ threads: [
-    { channel: 'sms', messages: [{ direction: 'outbound', campaignId: 'c1' }] },
+  const send = (timestamp = '2026-12-01T16:00:00.000Z') => ({ direction: 'outbound', campaignId: 'c1', timestamp })
+  const inbound = (timestamp, campaignId = null) => ({ direction: 'inbound', campaignId, timestamp })
+  const outbound = (timestamp, campaignId = null) => ({ direction: 'outbound', campaignId, timestamp })
+  assert.equal(view.isBroadcastConversationWithinWindow(sms([send()]), ids), true)
+  assert.equal(view.isBroadcastConversationWithinWindow(sms([
+    send(), inbound('2026-12-01T18:00:00.000Z'), outbound('2026-12-02T17:00:00.000Z'), inbound('2026-12-02T18:00:00.000Z'),
+  ]), ids), true)
+  assert.equal(view.isBroadcastConversationWithinWindow(sms([send(), inbound('2026-12-02T16:00:00.000Z')]), ids), true, 'exactly 24 hours still belongs to the broadcast')
+  assert.equal(view.isBroadcastConversationWithinWindow(sms([send(), inbound('2026-12-02T17:00:00.000Z')]), ids), false)
+  assert.equal(view.isBroadcastConversationWithinWindow(sms([
+    send(), inbound('2026-12-01T18:00:00.000Z'), inbound('2026-12-02T19:00:00.000Z'),
+  ]), ids), false)
+  assert.equal(view.isBroadcastConversationWithinWindow(sms([
+    outbound('2026-12-01T10:00:00.000Z'), send(), inbound('2026-12-01T18:00:00.000Z'),
+  ]), ids), false, 'a direct conversation that predates the broadcast keeps its row')
+  assert.equal(view.isBroadcastConversationWithinWindow(sms([
+    send(), inbound('2026-12-01T18:00:00.000Z'), outbound('2026-12-02T20:00:00.000Z', 'other'),
+  ]), ids), false, 'a direct message from another thread is not swallowed')
+  assert.equal(view.isBroadcastConversationWithinWindow(sms([
+    send(), inbound('2026-12-01T18:00:00.000Z'),
+  ]), new Set()), false)
+  assert.equal(view.isBroadcastConversationWithinWindow(sms([send(), inbound('2026-12-01T18:00:00.000Z')]), new Set(['c2'])), false)
+  assert.equal(view.isBroadcastConversationWithinWindow(sms([{ direction: 'outbound', campaignId: 'c1' }]), ids), false, 'missing timestamps are not guessed')
+  assert.equal(view.isBroadcastConversationWithinWindow({ threads: [
+    { channel: 'sms', messages: [send(), inbound('2026-12-01T18:00:00.000Z')] },
     { channel: 'email', messages: [] },
   ] }, ids), false)
-  assert.equal(view.isBroadcastOnlyConversation(sms([]), ids), false)
+  assert.equal(view.isBroadcastConversationWithinWindow(sms([]), ids), false)
 })
 
 test('the pinned message carries its own delivery truth', () => {

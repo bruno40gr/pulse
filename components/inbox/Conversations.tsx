@@ -19,7 +19,7 @@ import { BackControl } from '@/components/ui/BackControl'
 import { ControlButton } from '@/components/ui/ControlButton'
 import { RichDataTable } from '@/components/ui/RichDataTable'
 import { ResponsiveDataTable } from '@/components/ui/DataGridTable'
-import { broadcastLabel, broadcastLastActivity, broadcastMetaMeta, broadcastQuote, broadcastRecipientState, broadcastRowId, broadcastThread, broadcastsUnavailable, isBroadcastOnlyConversation, resolveBroadcastRecipient } from '@/lib/conversation-broadcast-view'
+import { broadcastLabel, broadcastLastActivity, broadcastMetaMeta, broadcastQuote, broadcastRecipientState, broadcastRowId, broadcastThread, broadcastsUnavailable, isBroadcastConversationWithinWindow, resolveBroadcastRecipient } from '@/lib/conversation-broadcast-view'
 import type { SmsBroadcast } from '@/lib/inbox-broadcasts'
 import { useTablePreferences } from '@/components/ui/TableDisplayControls'
 import { CONVERSATION_TABLE_SCHEMA } from '@/lib/conversation-table-preferences'
@@ -527,10 +527,11 @@ export default function Conversations({ emailPreview: previewEnabled = false, em
   const smsDraftIds = new Set(Object.entries(smsDrafts).filter(([, body]) => body.trim()).map(([id]) => id))
   const visibleContacts = filterConversationChannels(contacts, channelFilter).filter(person => {
     if (channelFilter === 'email' && !person.threads.some(thread => thread.channel === 'email' && thread.messages.length)) return false
-    // A recipient whose only SMS history is the broadcast is represented by that
-    // broadcast row; replies, direct messages, email and drafts keep their own row.
+    // A recipient stays under the broadcast while the conversation has no gap
+    // over 24 hours. Email, drafts and direct messages that start a new thread
+    // keep their own row.
     if (broadcastCampaignIds.size > 0 && !person.threads.some(thread => smsDraftIds.has(thread.id))
-      && isBroadcastOnlyConversation(person, broadcastCampaignIds)) return false
+      && isBroadcastConversationWithinWindow(person, broadcastCampaignIds)) return false
     const matches = `${person.name} ${person.student} ${person.email} ${person.phone} ${person.threads.flatMap(thread => thread.messages.map(message => message.body)).join(' ')}`.toLowerCase().includes(search.trim().toLowerCase())
     const date = latestMessage(person)?.timestamp?.slice(0, 10) || ''
     return matches && (!dateFrom || date >= dateFrom) && (!dateTo || date <= dateTo)

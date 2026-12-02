@@ -86,9 +86,10 @@ the same recipients and replies, and sending never creates two records.
 - Selected recipient labels sit above the recipient results table. The verified
   recipient list is the composer's recipient summary; do not repeat an
   **N recipients** line above it.
-- Contacts whose only SMS history is a broadcast are represented by that
-  broadcast row instead of a second contact row. A reply, direct message, email
-  or saved draft restores the contact's own row.
+- Contacts stay represented by the broadcast row while the conversation has no
+  gap over 24 hours. Both their replies and our replies reset the window. A
+  message after a longer gap, any email history or a saved draft restores the
+  contact's own row; silence alone does not create one.
 
 ## Build status
 
