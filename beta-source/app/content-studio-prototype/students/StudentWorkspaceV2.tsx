@@ -45,7 +45,7 @@ import { expandPreviewCalendar, previewCalendarLessons, movePreviewLesson, resch
 
 export type WorkspaceContactsRenderer = (props: { data: ReturnType<typeof createFamilyPreview>; onOpen: (accountId: string, studentId?: string) => void }) => ReactNode
 
-export default function StudentWorkspaceV2({ inlineTasks = false, teacherContext = false, renderContacts, initialData, initialMakeups, onDemoChange, initialLocation, onClose }: { inlineTasks?: boolean; teacherContext?: boolean; renderContacts?: WorkspaceContactsRenderer; initialData?: FamilyPreviewData; initialMakeups?: MakeupPreviewState; onDemoChange?: (data: FamilyPreviewData, makeups: MakeupPreviewState) => void; initialLocation?: WorkspaceLocation; onClose?: () => void }) {
+export default function StudentWorkspaceV2({ inlineTasks = false, teacherContext = false, renderContacts, initialData, initialMakeups, initialNotes, onAddTeacherNote, onDemoChange, initialLocation, onClose }: { inlineTasks?: boolean; teacherContext?: boolean; renderContacts?: WorkspaceContactsRenderer; initialData?: FamilyPreviewData; initialMakeups?: MakeupPreviewState; initialNotes?: Record<string, PreviewNote[]>; onAddTeacherNote?: (studentId: string, kind: 'notes' | 'internal', note: PreviewNote) => void; onDemoChange?: (data: FamilyPreviewData, makeups: MakeupPreviewState) => void; initialLocation?: WorkspaceLocation; onClose?: () => void }) {
   const resolveSlots = useRescheduleAvailability()
   const { confirm, confirmation } = useActionConfirmation()
   const [data, setData] = useState(() => expandPreviewCalendar(initialData || createFamilyPreview(), '2027-02-03'))
@@ -70,7 +70,7 @@ export default function StudentWorkspaceV2({ inlineTasks = false, teacherContext
   const [familyCanvas, setFamilyCanvas] = useState<'manage' | 'add' | 'edit' | null>(null)
   const [intent, setIntent] = useState<ManagementIntent | null>(null)
   const [requests] = useState<LessonRequest[]>([])
-  const [notes, setNotes] = useState<Record<string, PreviewNote[]>>({})
+  const [notes, setNotes] = useState<Record<string, PreviewNote[]>>(initialNotes || {})
   const [drafts, setDrafts] = useState<Record<string, string>>({})
   const communicationReturn = useRef<WorkspaceLocation | null>(null)
   const communicationActive = location.section === 'communication'
@@ -145,7 +145,9 @@ export default function StudentWorkspaceV2({ inlineTasks = false, teacherContext
   const lesson = occurrences.find(item => item.id === lessonId) || null
   function addNote(subject: string, kind: 'notes' | 'internal', text: string, links?: NoteAttachment[], mentions?: string[]) {
     const key = `${subject}:${kind}`
-    setNotes(current => ({ ...current, [key]: [{ id: `preview:${crypto.randomUUID()}`, text, timestamp: new Date().toISOString(), audience: kind === 'notes' ? 'family' : 'internal', actor_id: previewNoteActorId, actor_name: 'Preview staff', completed_at: null, ...(links && links.length ? { links } : {}), ...(mentions && mentions.length ? { mentions } : {}) }, ...(current[key] || [])] }))
+    const nextNote: PreviewNote = { id: `preview:${crypto.randomUUID()}`, text, timestamp: new Date().toISOString(), audience: kind === 'notes' ? 'family' : 'internal', actor_id: previewNoteActorId, actor_name: 'Preview staff', completed_at: null, ...(links && links.length ? { links } : {}), ...(mentions && mentions.length ? { mentions } : {}) }
+    setNotes(current => ({ ...current, [key]: [nextNote, ...(current[key] || [])] }))
+    if (teacherContext) onAddTeacherNote?.(subject, kind, nextNote)
     return true
   }
   function completeNote(subject: string, kind: 'notes' | 'internal', noteId: string) {
