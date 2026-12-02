@@ -18,6 +18,17 @@ const alias = (name: string) => {
 }
 const clock = (minutes: number) => `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`
 const key = (occurrenceId: string, personId: string) => `${occurrenceId}:${personId}`
+const occurrenceChunkSize = 100
+
+async function readOccurrenceRows<T>(table: string, columns: string, tenantId: string, occurrenceIds: string[]): Promise<T[]> {
+  const rows: T[] = []
+  for (let index = 0; index < occurrenceIds.length; index += occurrenceChunkSize) {
+    const { data, error } = await supabaseAdmin.from(table).select(columns).eq('tenant_id', tenantId).in('occurrence_id', occurrenceIds.slice(index, index + occurrenceChunkSize))
+    if (error) throw error
+    rows.push(...((data || []) as T[]))
+  }
+  return rows
+}
 
 type OccurrenceRow = Record<string, unknown> & {
   id?: string
@@ -84,18 +95,18 @@ export async function GET(request: Request) {
     })
     const occurrenceIds = occurrences.map(item => item.id)
     const studentPersonIds = [...new Set(occurrences.flatMap(item => item.studentIds))]
-    const [attendanceResult, notesResult, studentResult] = await Promise.all([
+    const [attendanceRows, noteRows, studentResult] = await Promise.all([
       occurrenceIds.length
-        ? supabaseAdmin.from('operational_lesson_attendance').select('occurrence_id, student_person_id, status, updated_at').eq('tenant_id', access.tenantId).in('occurrence_id', occurrenceIds)
-        : Promise.resolve({ data: [], error: null }),
+        ? readOccurrenceRows<{ occurrence_id: string; student_person_id: string; status: string; updated_at: string }>('operational_lesson_attendance', 'occurrence_id, student_person_id, status, updated_at', access.tenantId, occurrenceIds)
+        : Promise.resolve([]),
       occurrenceIds.length
-        ? supabaseAdmin.from('operational_lesson_notes').select('occurrence_id, student_person_id, body, updated_at').eq('tenant_id', access.tenantId).in('occurrence_id', occurrenceIds)
-        : Promise.resolve({ data: [], error: null }),
+        ? readOccurrenceRows<{ occurrence_id: string; student_person_id: string; body: string; updated_at: string }>('operational_lesson_notes', 'occurrence_id, student_person_id, body, updated_at', access.tenantId, occurrenceIds)
+        : Promise.resolve([]),
       studentPersonIds.length
         ? supabaseAdmin.from('students').select('id, person_id, account_id').eq('tenant_id', access.tenantId).in('person_id', studentPersonIds)
         : Promise.resolve({ data: [], error: null }),
     ])
-    if (attendanceResult.error || notesResult.error || studentResult.error) throw new Error('Teacher day records could not be read.')
+    if (studentResult.error) throw new Error('Teacher day records could not be read.')
     const accountIds = [...new Set((studentResult.data || []).map(row => row.account_id).filter(Boolean))]
     const accountsResult = accountIds.length
       ? await supabaseAdmin.from('accounts').select('id, name, email, phone').eq('tenant_id', access.tenantId).in('id', accountIds)
@@ -108,8 +119,8 @@ export async function GET(request: Request) {
       const account = student?.account_id ? accountsById.get(student.account_id) : null
       return [personId, account ? { id: account.id, name: account.name, email: account.email, phone: account.phone } : null]
     }))
-    const attendance = Object.fromEntries((attendanceResult.data || []).map(row => [key(row.occurrence_id, row.student_person_id), row.status]))
-    const notes = Object.fromEntries((notesResult.data || []).map(row => [key(row.occurrence_id, row.student_person_id), { body: row.body, updated_at: row.updated_at }]))
+    const attendance = Object.fromEntries(attendanceRows.map(row => [key(row.occurrence_id, row.student_person_id), row.status]))
+    const notes = Object.fromEntries(noteRows.map(row => [key(row.occurrence_id, row.student_person_id), { body: row.body, updated_at: row.updated_at }]))
     const canWriteNotes = context.roleKey === 'owner' || context.permissions.has(PERMISSIONS.notesManage)
     return NextResponse.json({
       teacher_person_id: teacherPersonId,
