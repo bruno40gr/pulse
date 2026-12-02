@@ -106,3 +106,30 @@ daily workflow; it displaces reliable rescheduling and live permission work.
   Contacts selection, bulk checkbox and existing reschedule/cancel menus at
   desktop/mobile widths. Setup scheduling persistence regressions also passed;
   those tests now explicitly request configured fixtures.
+## Teacher Day simplification — December 2, 2026
+
+This supersedes the earlier profile, tab, roster and three-outcome teacher
+interactions above:
+
+- **Profile removed.** Teacher name, photo and teaching skills belong in staff
+  settings, not the daily teaching screen.
+- **Tab navigation removed.** Schedule, outstanding attendance/notes, availability
+  and any mentions live in one continuous page.
+- **Separate student roster removed.** Students appear inside the lesson card.
+- **Preview teacher is owner/admin only.** A teacher account remains locked to
+  its own record; the server enforces the same boundary.
+- **Card anatomy:** outside date heading; then time; then **program · room**;
+  then student names.
+- **Private lessons keep attendance:** Present / No-show.
+- **Group lessons:** each student is listed in the card with individual
+  Present / No-show. There is no whole-group attendance action.
+- **Excused absence is not a teacher action.** Only the school office records it.
+- **Availability:** read-only day/time blocks, not the School Setup calendar
+  editor. No editing or drag interaction here.
+- **Loading:** switching the preview teacher clears the current day and shows
+  the shared loading skeleton until the new day resolves.
+- **Cancellation:** cancelled lessons render without attendance actions. Reason and
+  timing (teacher/student, last minute) require cancellation fields that are not
+  present in the current operational data; do not infer them.
+- **No per-student message control.** Message-draft persistence remains
+  unimplemented in this view; do not present a draft as delivered.

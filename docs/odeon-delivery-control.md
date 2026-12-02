@@ -2536,3 +2536,35 @@ Live check — December 2, 2026, signed in as Bruno Wong:
 - No sample-data banner, unlinked-account notice, or load error.
 
   `_backup_calendar_segments_dec1_20261130` (190 series and 190 segments).
+## Teacher Day simplified layout
+
+The live Operations teacher day now uses one continuous view instead of tabs:
+
+- Removed **Profile**, the **To do** tab, the **Schedule/Availability** tab bar,
+  and the separate **Student roster**.
+- Preview teacher remains for owners and admins only; teacher accounts stay
+  locked to their own person record.
+- The lesson card is the shared `LessonCard` with the agreed order:
+  date heading outside, then time, then program · room, then student names.
+- Private lessons keep **Present / No-show** attendance on the card.
+- Group lessons list each student inside the card with individual
+  **Present / No-show** actions. There is no whole-group attendance pack and no
+  teacher-facing **Excused absence** action.
+- Availability is a read-only weekday time-block summary; the School Setup
+  calendar editor is no longer embedded here.
+- Switching the preview teacher clears the previous day and shows the shared
+  **Loading teaching day** skeleton until the new teacher resolves.
+
+Live check as Bruno Wong (owner):
+
+- `/dashboard/teacher` selected Bruno, showed **1 session / 4 students**.
+- Card rendered `6pm–7pm`, `Band · Performance Room`, then the four student
+  names, with Present/No-show and Add note per student.
+- No tabs, Profile, roster, group-level attendance, or Excused absence control.
+- Switching to Noah Campos showed the loading skeleton before his live day.
+- Bruno has no availability blocks configured, so all weekdays correctly show
+  **Unavailable** rather than invented hours.
+
+Cancellation reasons and teacher/student last-minute distinctions remain
+unavailable because the operational occurrence only carries a status today; the
+UI does not infer them. The live check found no cancelled occurrence to render.
