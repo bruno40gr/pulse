@@ -202,15 +202,16 @@ export default function TeacherExperience({ data, groups, events, setup, today, 
     const inProgress = !sample && !cancelled && session.date === today && nowMinutes >= start && nowMinutes < end
     const afterClass = !sample && !cancelled && (session.date < today || (session.date === today && nowMinutes >= end))
     const needsAttendance = (item: TeacherParticipant) => afterClass && !attendanceDone(item)
-    const noteAction = (item: TeacherParticipant) => <Button size="sm" variant="secondary" onClick={() => openAction(session.id, item.id)}>{savedNotes[item.id] ? 'Edit note' : 'Add note'}</Button>
+    const noteControl = owners.length ? <ControlButton kind="link" type="button" onClick={() => openAction(session.id)}>{owners.some(item => savedNotes[item.id]) ? 'Edit notes' : 'Add note'}</ControlButton> : null
     const attendanceControl = (item: TeacherParticipant) => <AttendanceChoices label={`Attendance for ${item.student.firstName} ${item.student.lastName}`} value={attendance[item.id] || item.lesson?.attendance || ''} onChange={outcome => void saveAttendance([item], outcome)} />
     const privateOwner = owners.length === 1 ? owners[0] : null
+    const studentRows = !cancelled && group ? <div className={styles.list}>{owners.map(item => <div key={item.id} className={styles.roster} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: spacing.sm, flexWrap: 'wrap' }}><span>{item.student.firstName} {item.student.lastName}</span><div style={{ display: 'flex', alignItems: 'center', gap: spacing.xs, flexWrap: 'wrap' }}>{needsAttendance(item) && <LessonStatus status="Attendance needed" />}{attendanceControl(item)}</div></div>)}{noteControl && <div style={{ paddingTop: spacing.xs }}>{noteControl}</div>}</div> : !cancelled && noteControl ? <div>{noteControl}</div> : undefined
     return <LessonCard key={`${session.id}:${session.date}`} cancelled={cancelled}
       title={timeRange(session.start, session.end)}
       subtitle={`${session.title} · ${session.room || 'Room unassigned'}`}
       metadata={<><span style={{ ...typography.body, color: colors.text }}>{session.studentNames.join(', ') || 'No students assigned'}</span>{inProgress && <LessonStatus status="In progress" />}{!inProgress && privateOwner && needsAttendance(privateOwner) && <LessonStatus status="Attendance needed" />}{badge !== 'Scheduled' && badge !== 'Booked' && !inProgress && <LessonStatus status={badge} />}</>}
-      actions={!cancelled && privateOwner ? <>{attendanceControl(privateOwner)}{noteAction(privateOwner)}</> : undefined}
-      details={!cancelled && group ? <div className={styles.list}>{owners.map(item => <div key={item.id} className={styles.roster} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: spacing.sm, flexWrap: 'wrap' }}><span>{item.student.firstName} {item.student.lastName}</span><div style={{ display: 'flex', alignItems: 'center', gap: spacing.xs, flexWrap: 'wrap' }}>{needsAttendance(item) && <LessonStatus status="Attendance needed" />}{attendanceControl(item)}{noteAction(item)}</div></div>)}</div> : undefined} />
+      actions={!cancelled && privateOwner ? attendanceControl(privateOwner) : undefined}
+      details={studentRows} />
   }
 
   // A staff account with no teaching record must never see another teacher's day.
