@@ -146,3 +146,15 @@ interactions above:
   no attendance actions.
 - Red remains reserved for errors/blocked states; missing attendance is a calm
   follow-through reminder.
+
+### Student notes and student context — December 2, 2026
+
+- Notes are per student. In a group card, each student row has a separate
+  **Add note / Edit note** text action below the Present/No-show group; the note
+  action is never inside the attendance control group.
+- Private lessons use the same student-level note action below the student name.
+- Opening a student slide panel is a recommended next step, but it must reuse the
+  existing `StudentWorkspaceV3` drawer rather than a lookalike. The current
+  teacher-day endpoint exposes lesson identity, student names/IDs and linked
+  family account labels; it does not yet load the full live student/family
+  context that drawer requires. Add a real context adapter before enabling it.

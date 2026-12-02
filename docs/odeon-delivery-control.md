@@ -2591,3 +2591,12 @@ Browser check against production `600ab174`:
   booking, attendance, note, or cancellation record was changed.
 - Screenshots: `teacher-day-note-placement.png` and
   `teacher-day-cancelled.png` in the local Odeon acceptance folder.
+
+### Teacher Day student-level notes
+
+- Group rows now expose a separate **Add note / Edit note** action below each
+  student's attendance controls; notes are no longer one group-level action.
+- Private lessons expose the same action for their single student.
+- Student slide-panel views are not enabled yet. Reusing `StudentWorkspaceV3`
+  requires a live student/family context adapter; the current teacher-day API
+  returns lesson, student identity and account labels only.
