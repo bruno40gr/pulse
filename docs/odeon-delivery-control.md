@@ -2355,8 +2355,11 @@ Live production preview — December 1, 2026:
   occurrence set**; a preview token was issued.
 - The preview left zero synthetic operations, enrollments, series, or people in
   production.
-- The signed-in enrollment form itself still needs a visual/interaction pass;
-  no group enrollment has been created.
+- The signed-in enrollment form now lists **Band**, **Little Rockers**, and
+  **Tiny Keys**. Selecting Little Rockers for two students showed **Group**,
+  **45 minutes**, Level 1, and group availability slots with Drew Johnson.
+- No group enrollment has been saved; the final save/acceptance write still
+  requires separate approval.
 
 ## Enrollment review discard confirmation
 
