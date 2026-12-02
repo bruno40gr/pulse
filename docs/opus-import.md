@@ -1,0 +1,145 @@
+# Opus1 supervised imports
+
+Status: **v1 implemented locally; no production import has been run.** The admin
+review page is `/dashboard/imports`; it is intentionally not in the sidebar.
+
+## Scope
+
+- Attendance and subscriptions only.
+- Match existing Odeon students by stable Opus `Client Id`; never create contacts,
+  families, accounts or instructors.
+- Stage every batch for admin review. New subscription enrollments require an
+  explicit approval checkbox; conflicts are never applied.
+- No billing changes, family messages, calendar changes, automation or missing-row
+  cancellation in v1.
+- The legacy contacts importer remains separate and must not be fed a
+  subscription export.
+
+## Source keys
+
+| Report | Source key | Target |
+| --- | --- | --- |
+| Attendance | `Id + Client Id` | `enrollments.custom_fields.attendance` |
+| Subscriptions | `Id` | `enrollments.custom_fields.subscription_id` |
+
+`Id` alone is not unique in the attendance export because one class/appointment
+row is repeated per client. The composite key is the record identity.
+
+## Staging
+
+`supabase/migrations/202612020030_opus_import_staging.sql` adds:
+
+- `opus_import_runner_tokens` — SHA-256 token hashes, tenant-bound.
+- `opus_import_batches` — report type, file hash, status, summary and audit times.
+- `opus_import_rows` — source key, action, status, match target, current/proposed
+  value, issues and source values.
+
+Staging reads the existing `people → students → enrollments` tree. It writes only
+these three tables. No contact, enrollment, student, account, message or billing
+row is written until an admin approves.
+
+## API
+
+Runner credentials can upload and read their own batch status:
+
+```http
+POST /api/imports/opus
+Authorization: Bearer <runner token>
+Content-Type: multipart/form-data
+
+report_type=attendance|subscriptions
+file=<csv>
+
+GET /api/imports/opus/{batchId}
+Authorization: Bearer <runner token>
+```
+
+Runner status returns counts and timestamps only; it never returns row details.
+
+Admin sessions (Owner/Admin only) use:
+
+```http
+GET  /api/imports/opus?tenant={tenantId}
+GET  /api/imports/opus/{batchId}/review?tenant={tenantId}
+POST /api/imports/opus/{batchId}/approve?tenant={tenantId}
+```
+
+The approve body is:
+
+```json
+{ "approve_new_enrollments": false }
+```
+
+`true` is the explicit approval for staged new subscription enrollments. The page
+shows the checkbox only when creates are present.
+
+Create a runner token once (the plaintext is shown once):
+
+```bash
+OPUS_IMPORT_TENANT_ID=<tenant uuid> \
+SUPABASE_SERVICE_ROLE_KEY=... \
+NEXT_PUBLIC_SUPABASE_URL=... \
+node scripts/create-opus-import-token.mjs
+```
+
+## Validation and matching
+
+Attendance requires `Id`, `Client Id`, `Start Date`, `Attendance`, `Service Name`
+and `Appt/Class Name`. Duplicate composite keys reject the file. A blank ID, an
+invalid date or an unknown attendance value becomes review, not a write.
+
+Subscriptions require `Id`, `Client Id`, `Primary Staff Id`, `Service Name`,
+`Plan Name`, `Status`, `Start Date` and `End Date`. Duplicate subscription IDs
+reject the file. `Active` maps to active; `Ended` maps to ended with its end date
+and reason. `Pending`, `On hold` and unknown statuses are review-only until the
+mapping is agreed.
+
+Matching is by exact IDs, never names, email or phone:
+
+- `Client Id` must resolve to exactly one person with exactly one student.
+- Attendance resolves to the enrollment that already owns the source key, else a
+  single enrollment, else a unique service/class match. Anything else is review.
+- Subscriptions resolve by `subscription_id`; a subscription under another
+  student is review.
+- A new active subscription is staged as `create_subscription` under the matched
+  student only. No family/account is created.
+- A new ended subscription is review-only rather than creating historical noise.
+
+## Attendance correction rule
+
+Each attendance entry stores its source key. Re-importing the same row updates
+that entry. The planner merges all rows in a batch cumulatively, so several
+sessions for one student do not revalidate against the same original state.
+
+`last_attended` is recomputed from all remaining attended/late entries. If the
+latest attended row is corrected to `No show` or `Canceled`, it moves back to the
+previous attended date. A row missing from a later file never deletes or cancels
+anything.
+
+## Commit recheck
+
+Every row stores the current target snapshot at preview time. On approval the
+commit path re-reads the target and compares the relevant fields:
+
+- Attendance: attendance history and `students.last_attended`.
+- Subscription: status, subscription source fields, ended date and reason.
+- New subscription: checks that the subscription ID did not appear after preview.
+
+If the target changed, the row is marked `review` with `target_changed` and is not
+overwritten. New enrollments are written only with explicit approval, only to an
+existing student, and without lesson day/time, instructor or calendar fields.
+
+## Verification
+
+Synthetic fixtures live in `scripts/security/fixtures/`:
+
+```bash
+node --test scripts/security/opus-import.test.cjs
+node --test scripts/security/opus-import-commit.test.cjs
+node --test scripts/security/opus-import-api.test.cjs
+```
+
+The tests cover correction recomputation, missing-row no-op, repeated-file
+idempotency, ambiguous matches, Pending/On hold review-only, subscription status
+changes, explicit new-enrollment approval, commit target rechecks, runner scope and
+no contact/family/billing/message writes.

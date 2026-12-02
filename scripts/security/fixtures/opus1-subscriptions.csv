@@ -1,0 +1,4 @@
+Id,Payer Id,Client Id,Primary Staff Id,Primary Staff Name,Service Name,Plan Name,Status,Start Date,End Date,Ended Reason
+aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa,payer-1111-4111-8111-111111111111,aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa,staff-1111-4111-8111-111111111111,Teacher One,Guitar - Level 1,Guitar Monthly,Active,09/01/2026,12/31/2026,
+bbbbbbbb-2222-4222-8222-bbbbbbbbbbbb,payer-2222-4222-8222-222222222222,bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb,staff-2222-4222-8222-222222222222,Teacher Two,Drums - Level 1,Drums Monthly,Ended,09/01/2026,11/30/2026,Completed
+cccccccc-3333-4333-8333-cccccccccccc,payer-3333-4333-8333-333333333333,cccccccc-cccc-4ccc-8ccc-cccccccccccc,staff-3333-4333-8333-333333333333,Teacher Three,Voice - Level 1,Voice Monthly,Pending,09/01/2026,12/31/2026,

@@ -1,0 +1,155 @@
+/* eslint-disable @typescript-eslint/no-require-imports -- Offline synthetic commit fixtures. */
+const { test } = require('node:test')
+const assert = require('node:assert/strict')
+const { createHarness } = require('./synthetic-harness.cjs')
+
+const BATCH = 'b1111111-1111-4111-8111-111111111111'
+const ROW = 'r1111111-1111-4111-8111-111111111111'
+const STUDENT = 's1111111-1111-4111-8111-111111111111'
+const ENROLLMENT = 'e1111111-1111-4111-8111-111111111111'
+const CLIENT = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
+
+function attendanceRow(patch = {}) {
+  return {
+    id: ROW, action: 'update_attendance', status: 'pending', issues: [],
+    target_person_id: 'p1111111-1111-4111-8111-111111111111', target_student_id: STUDENT, target_enrollment_id: ENROLLMENT,
+    current_value: {
+      attendance: [
+        { session_date: '2026-12-01', status: 'attended', source_key: `attendance-a|${CLIENT}` },
+        { session_date: '2026-11-24', status: 'attended', source_key: `attendance-b|${CLIENT}` },
+      ],
+      last_attended: '2026-12-01',
+    },
+    proposed_value: {
+      attendance: [
+        { session_date: '2026-12-01', status: 'no_show', source_key: `attendance-a|${CLIENT}` },
+        { session_date: '2026-11-24', status: 'attended', source_key: `attendance-b|${CLIENT}` },
+      ],
+      last_attended: '2026-11-24',
+    },
+    source_values: {}, row_number: 2, source_key: `attendance-a|${CLIENT}`, source_client_id: CLIENT, source_subscription_id: null,
+    ...patch,
+  }
+}
+
+function setup({ row = attendanceRow(), actualAttendance, actualLastAttended = '2026-12-01', actualEnrollment } = {}) {
+  const h = createHarness()
+  const updates = []
+  const inserts = []
+  const batch = { id: BATCH, status: 'awaiting_review', summary: { total: 1 } }
+  h.setScenario({
+    fixtures: { opus_import_batches: [batch], opus_import_rows: [row] },
+    queryResult: ({ table, operation, payload }) => {
+      if (table === 'opus_import_batches' && operation === 'select') return { data: batch, error: null }
+      if (table === 'opus_import_batches' && operation === 'update') { updates.push({ table, operation, payload }); return { data: null, error: null } }
+      if (table === 'opus_import_rows' && operation === 'select') return { data: [row], error: null }
+      if (table === 'opus_import_rows' && operation === 'update') { updates.push({ table, operation, payload }); return { data: null, error: null } }
+      if (table === 'enrollments' && operation === 'select') {
+        if (row.action === 'create_subscription') return { data: null, error: null }
+        return { data: actualEnrollment || { id: ENROLLMENT, student_id: STUDENT, status: 'active', custom_fields: { attendance: actualAttendance } }, error: null }
+      }
+      if (table === 'students' && operation === 'select') return { data: { id: STUDENT, last_attended: actualLastAttended }, error: null }
+      if (table === 'enrollments' && operation === 'update') { updates.push({ table, operation, payload }); return { data: null, error: null } }
+      if (table === 'students' && operation === 'update') { updates.push({ table, operation, payload }); return { data: null, error: null } }
+      if (table === 'enrollments' && operation === 'insert') { inserts.push({ table, payload }); return { data: null, error: null } }
+      return null
+    },
+  })
+  return { h, updates, inserts, commit: h.load('lib/opus-import/commit.ts').commitImportBatch }
+}
+
+const currentAttendance = [
+  { session_date: '2026-12-01', status: 'attended', source_key: `attendance-a|${CLIENT}` },
+  { session_date: '2026-11-24', status: 'attended', source_key: `attendance-b|${CLIENT}` },
+]
+
+test('commit rechecks the attendance target and returns a changed row to review', async () => {
+  const { commit, updates } = setup({
+    actualAttendance: [{ ...currentAttendance[0], status: 'no_show' }, currentAttendance[1]],
+  })
+  const result = await commit({ tenantId: 't1', batchId: BATCH, approveNewEnrollments: false })
+  assert.equal(result.status, 'committed')
+  const rowUpdate = updates.find(update => update.table === 'opus_import_rows' && update.operation === 'update')
+  assert.equal(rowUpdate.payload.status, 'review')
+  assert.equal(rowUpdate.payload.issues[0].code, 'target_changed')
+  assert.equal(updates.some(update => update.table === 'enrollments' && update.operation === 'update'), false)
+})
+
+test('commit applies an unchanged attendance target and recomputes last_attended', async () => {
+  const { commit, updates } = setup({ actualAttendance: currentAttendance })
+  const result = await commit({ tenantId: 't1', batchId: BATCH, approveNewEnrollments: false })
+  assert.equal(result.status, 'committed')
+  const enrollmentUpdate = updates.find(update => update.table === 'enrollments' && update.operation === 'update')
+  assert.equal(enrollmentUpdate.payload.custom_fields.attendance[0].status, 'no_show')
+  const studentUpdate = updates.find(update => update.table === 'students' && update.operation === 'update')
+  assert.equal(studentUpdate.payload.last_attended, '2026-11-24')
+  const rowUpdate = updates.find(update => update.table === 'opus_import_rows' && update.operation === 'update')
+  assert.equal(rowUpdate.payload.status, 'applied')
+  assert.equal(updates.some(update => ['people', 'accounts', 'messages'].includes(update.table)), false)
+})
+
+test('a new enrollment is not written without explicit approval', async () => {
+  const row = attendanceRow({
+    action: 'create_subscription', target_enrollment_id: null, current_value: null,
+    proposed_value: { status: 'active', instrument: 'Guitar', service_type: 'private', plan_name: 'Guitar Monthly', session_name: 'Guitar - Level 1', custom_fields: { subscription_id: 'sub-1' } },
+    source_subscription_id: 'sub-1',
+  })
+  const { commit, inserts, updates } = setup({ row })
+  await commit({ tenantId: 't1', batchId: BATCH, approveNewEnrollments: false })
+  assert.equal(inserts.length, 0)
+  const rowUpdate = updates.find(update => update.table === 'opus_import_rows' && update.operation === 'update')
+  assert.equal(rowUpdate.payload.status, 'review')
+  assert.equal(rowUpdate.payload.issues.at(-1).code, 'new_enrollment_requires_approval')
+})
+
+
+function subscriptionRow(patch = {}) {
+  const fields = { subscription_id: 'sub-1', source_status: 'active', source_client_id: CLIENT, ended_at: null, ended_reason: null }
+  return attendanceRow({
+    action: 'update_subscription',
+    current_value: { status: 'active', ...fields },
+    proposed_value: { status: 'ended', custom_fields_patch: { subscription_id: 'sub-1', source_status: 'ended', source_client_id: CLIENT }, ended_at: '2026-11-30', ended_reason: 'Completed' },
+    source_subscription_id: 'sub-1',
+    ...patch,
+  })
+}
+
+test('commit applies a subscription status change and rechecks the same fields', async () => {
+  const row = subscriptionRow()
+  const actualEnrollment = { id: ENROLLMENT, student_id: STUDENT, status: 'active', custom_fields: { subscription_id: 'sub-1', source_status: 'active', source_client_id: CLIENT, ended_at: null, ended_reason: null } }
+  const { commit, updates } = setup({ row, actualEnrollment })
+  const result = await commit({ tenantId: 't1', batchId: BATCH, approveNewEnrollments: false })
+  assert.equal(result.status, 'committed')
+  const enrollmentUpdate = updates.find(update => update.table === 'enrollments' && update.operation === 'update')
+  assert.equal(enrollmentUpdate.payload.status, 'ended')
+  assert.equal(enrollmentUpdate.payload.custom_fields.ended_reason, 'Completed')
+  const rowUpdate = updates.find(update => update.table === 'opus_import_rows' && update.operation === 'update')
+  assert.equal(rowUpdate.payload.status, 'applied')
+})
+
+test('commit returns a subscription to review if it changed after preview', async () => {
+  const row = subscriptionRow()
+  const actualEnrollment = { id: ENROLLMENT, student_id: STUDENT, status: 'active', custom_fields: { subscription_id: 'sub-1', source_status: 'ended', source_client_id: CLIENT, ended_at: '2026-11-30', ended_reason: 'Completed' } }
+  const { commit, updates } = setup({ row, actualEnrollment })
+  await commit({ tenantId: 't1', batchId: BATCH, approveNewEnrollments: false })
+  const rowUpdate = updates.find(update => update.table === 'opus_import_rows' && update.operation === 'update')
+  assert.equal(rowUpdate.payload.status, 'review')
+  assert.equal(rowUpdate.payload.issues[0].code, 'target_changed')
+})
+
+test('explicit approval writes a new subscription enrollment only', async () => {
+  const row = subscriptionRow({
+    action: 'create_subscription', target_enrollment_id: null, current_value: null,
+    proposed_value: { status: 'active', instrument: 'Guitar', service_type: 'private', plan_name: 'Guitar Monthly', session_name: 'Guitar - Level 1', custom_fields: { subscription_id: 'sub-new' } },
+    source_subscription_id: 'sub-new',
+  })
+  const { commit, inserts } = setup({ row })
+  await commit({ tenantId: 't1', batchId: BATCH, approveNewEnrollments: true })
+  assert.equal(inserts.length, 1)
+  assert.equal(inserts[0].table, 'enrollments')
+  assert.equal(inserts[0].payload.student_id, STUDENT)
+  assert.equal(inserts[0].payload.custom_fields.subscription_id, 'sub-new')
+  assert.equal('lesson_day' in inserts[0].payload, false)
+  assert.equal('instructor_person_id' in inserts[0].payload, false)
+})
+
