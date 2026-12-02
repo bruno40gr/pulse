@@ -2594,12 +2594,44 @@ Browser check against production `600ab174`:
 
 ### Teacher Day student-level notes
 
-- Group rows now expose a separate **Add note / Edit note** action below each
-  student's attendance controls; notes are no longer one group-level action.
-- Private lessons expose the same action for their single student.
-- Student slide-panel views are not enabled yet. Reusing `StudentWorkspaceV3`
-  requires a live student/family context adapter; the current teacher-day API
-  returns lesson, student identity and account labels only.
+Superseded later on December 2 by the student-context drawer below. The separate
+per-student **Add note / Edit note** action and lesson-note dialog no longer
+exist in the lean Teacher Day.
+
+### Teacher Day date heading and student context drawer — December 2, 2026
+
+- The date is no longer inside a card. In Day and Week views it is a page-level
+  section heading above the lesson cards, so it reads as the date label rather
+  than card content.
+- Student names in private and group cards are buttons with the small expand
+  arrow. They open the shared `StudentWorkspaceV3` with `teacherContext`, not a
+  replacement panel.
+- The drawer shows Account and Notes only. It suppresses Billing, Makeups,
+  subscriptions, enrollments, contact editing, contact channels and the
+  underlying Contacts table. Notes use the existing per-person
+  `student-notes` and `internal-notes` APIs.
+- `GET /api/academy/teacher-day/student` is lazy and teacher-scoped. It requires
+  `student_context.read`, verifies the student is on the teacher's day
+  (owners/admins may preview), and returns only basic account/student details
+  plus family and internal note histories. Billing, subscription, scheduling and
+  family-management data are not fetched.
+- The summary is now **Sessions / Students / Attendance to mark**. The old
+  “Lesson notes to add” count and its note actions were removed rather than left
+  as dead controls.
+
+Acceptance — December 2, 2026, Bruno Wong (owner) at `/dashboard/teacher`:
+
+- The page showed **1 session / 4 students / 4 attendance to mark**, with
+  `Today, Wed Dec 2` outside the lesson card and no “Lesson notes to add” card.
+- Zero per-student Add note actions remained.
+- Clicking **Breannah Gonzalez** opened the V3 drawer on Account. Notes showed
+  **Shared with family / Internal only** and the Add note composer; Call, Send
+  SMS, Send email, Billing and Makeups were absent.
+- Family and internal notes each saved through the existing contact-note APIs
+  with `201`, appeared in the drawer, and were removed after the acceptance
+  check.
+- Screenshots: `teacher-day-date-final.png` and
+  `teacher-day-notes-final.png` in the local Odeon acceptance folder.
 
 ## Teacher role and capability foundation
 
@@ -2621,10 +2653,12 @@ Teacher defaults: `staff.read`, `student_context.read`, `notes.read`,
 not receive billing, subscriptions, scheduling administration, family
 management, roles, staff management or tenant settings.
 
-The teacher-day API now returns explicit capability flags for student context,
+The teacher-day API returns explicit capability flags for student context,
 billing, subscriptions, scheduling, families, and owner/admin preview. The lean
-student-context drawer is not enabled yet; the separate per-student note action
-remains until that drawer can save notes against the live student records.
+student-context drawer is now enabled for owners, admins and permitted teacher
+accounts; it is backed by the scoped `/api/academy/teacher-day/student` adapter
+and saves notes through the existing contact-note routes. The separate
+per-student note action has been removed.
 
 Settings role/permission groups now label the new capabilities. Owner/Admin
 continue to receive the new permission keys; UI hiding is not treated as the

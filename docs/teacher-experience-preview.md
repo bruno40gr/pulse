@@ -149,29 +149,52 @@ interactions above:
 
 ### Student notes and student context — December 2, 2026
 
-- Notes are per student. In a group card, each student row has a separate
-  **Add note / Edit note** text action below the Present/No-show group; the note
-  action is never inside the attendance control group.
-- Private lessons use the same student-level note action below the student name.
-- Opening a student slide panel is a recommended next step, but it must reuse the
-  existing `StudentWorkspaceV3` drawer rather than a lookalike. The current
-  teacher-day endpoint exposes lesson identity, student names/IDs and linked
-  family account labels; it does not yet load the full live student/family
-  context that drawer requires. Add a real context adapter before enabling it.
+- Student names in both private and group cards are the entry point to the
+  shared `StudentWorkspaceV3` drawer, marked with the small expand arrow. There
+  is no separate per-student **Add note** or **Edit note** action and no
+  lesson-note dialog.
+- The drawer opens on the student's Account section. It shows basic contact
+  details and Notes only; Billing, Makeups, subscriptions, enrollments and
+  contact editing are not rendered. Call, SMS and email controls are hidden
+  because this view has no live communication adapter.
+- Notes in the drawer use the existing live contact-note APIs. **Shared with
+  family** writes `student_notes_history`; **Internal only** writes
+  `notes_history`. Family and internal notes remain separate, and both are
+  scoped to the selected student's person record.
+- The drawer is backed by a lazy `GET /api/academy/teacher-day/student` request
+  made only after a name is opened. That route requires
+  `student_context.read`, confirms the student belongs to the signed-in
+  teacher's teaching day (owners/admins may preview), and returns only the basic
+  account/student record plus the two note histories. It does not return
+  billing, subscription, scheduling or family-management data.
+- The date heading stays outside the lesson card. Day and Week views render it
+  as a page-level section heading above the cards, not inside a panel.
+- The summary row is limited to Sessions, Students and Attendance to mark; the
+  former “Lesson notes to add” count was removed with the legacy note action.
+
+Acceptance — December 2, 2026, Bruno Wong (owner) at `/dashboard/teacher`:
+
+- The date heading (`Today, Wed Dec 2`) renders above the lesson card with no
+  surrounding panel; the summary shows three cards.
+- Opening **Breannah Gonzalez** loaded the shared V3 drawer, with Account and
+  Notes tabs, no Call/SMS/email buttons, and no Billing or Makeups sections.
+- A family note saved through `POST /api/contacts/[person]/student-notes`; an
+  internal note saved through `POST /api/contacts/[person]/internal-notes`.
+  Both returned `201`, appeared in the drawer, and were removed after the check.
+- The page showed zero per-student Add note actions.
 
 ### Teacher capability gating — December 2, 2026
 
 The Teacher role is seeded but no instructor has been reassigned. Capability
-flags now distinguish student context, billing, subscriptions, scheduling,
-families and preview access. A permission remains a server boundary: a hidden
-section must not arrive in the response. The lean student-context drawer is a
-future adapter over `StudentWorkspaceV3`, not a lookalike panel.
+flags distinguish student context, billing, subscriptions, scheduling, families
+and preview access. A permission remains a server boundary: a hidden section
+must not arrive in the response. The teacher student-context drawer is the real
+`StudentWorkspaceV3` mounted with `teacherContext`, not a lookalike panel.
 
 ### Lean V3 context mode — December 2, 2026
 
-`StudentWorkspaceV2`/`V3` now accepts an opt-in `teacherContext` prop. It limits
-the drawer to Account and Notes, hides billing/subscription/makeup/account
-balance sections and contact editing, and leaves the existing V3 behavior
-unchanged for staff. The mode is not yet mounted from Teacher Day: it needs a
-scoped live student-context adapter before it can replace the separate note
-actions.
+`StudentWorkspaceV2`/`V3` accepts an opt-in `teacherContext` prop. It limits the
+drawer to Account and Notes, hides billing/subscription/makeup/account balance
+sections, contact editing, the Contacts table and contact channels, and leaves
+the existing V3 behavior unchanged for staff. Teacher Day mounts the mode with
+the scoped live adapter described above.

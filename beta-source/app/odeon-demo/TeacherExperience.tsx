@@ -253,6 +253,7 @@ export default function TeacherExperience({ data, groups, events, setup, today, 
       </div>
       {studentPanel && studentContext && <StudentWorkspaceV3
         teacherContext
+        renderContacts={() => null}
         initialData={studentContext.data}
         initialNotes={studentContext.notes}
         initialLocation={{ ...workspaceInitial, view: 'quick', section: 'profile', studentId: studentContext.data.students[0]?.id || '', accountId: studentContext.data.accounts[0]?.id || '' }}
