@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import AcademyCalendar from '@/beta-source/app/odeon-demo/AcademyCalendar'
 import type { FamilyPreviewData } from '@/beta-source/lib/academy-family-preview'
+import type { AcademyGroup } from '@/beta-source/lib/academy-explorer'
 import type { MakeupPreviewState } from '@/beta-source/lib/academy-makeup-preview'
 import type { SetupRecord } from '@/beta-source/app/content-studio-prototype/school-setup/setup-content'
 import type { CalendarOccurrence } from '@/beta-source/lib/beta-academy-calendar'
@@ -16,11 +17,41 @@ import { Notice } from '@/components/ui/Notice'
 
 const emptyMakeups: MakeupPreviewState = { items: [], absences: [] }
 
+type BandResponse = {
+  bands?: {
+    name?: string
+    coach?: string | null
+    members?: { person_id?: string }[]
+  }[]
+}
+
+/** Reuse the live band roster in the existing calendar band selector. */
+function bandGroups(payload: BandResponse | null): AcademyGroup[] {
+  return (payload?.bands || []).flatMap(band => {
+    if (!band.name) return []
+    return [{
+      id: `band:${band.name}`,
+      typeId: 'group-type-0',
+      name: band.name,
+      leader: band.coach || '',
+      capacity: Math.max(band.members?.length || 0, 1),
+      trialMax: 1,
+      memberIds: (band.members || []).map(member => member.person_id).filter((id): id is string => Boolean(id)),
+      schedule: '',
+      resources: [],
+      eventIds: [],
+      message: '',
+      stage: 'In Development' as const,
+    }]
+  })
+}
+
 /** The school's own week. No sample rows; nothing is fabricated when data is absent. */
 export default function SchoolWeekCalendar() {
   const router = useRouter()
   const [data, setData] = useState<FamilyPreviewData | null>(null)
   const [setup, setSetup] = useState<Record<string, SetupRecord[]> | null>(null)
+  const [groups, setGroups] = useState<AcademyGroup[]>([])
   const [externalOccurrences, setExternalOccurrences] = useState<CalendarOccurrence[]>([])
   const [error, setError] = useState('')
   const writer = useRef<ReturnType<typeof createAcademyWorkspaceWriter> | null>(null)
@@ -50,6 +81,10 @@ export default function SchoolWeekCalendar() {
           .then(response => response.ok ? response.json() : { occurrences: [] })
           .catch(() => ({ occurrences: [] }))
         if (!cancelled) setExternalOccurrences(Array.isArray(calendar.occurrences) ? calendar.occurrences : [])
+        const bands = await fetch('/api/bands', { cache: 'no-store' })
+          .then(response => response.ok ? response.json() : null)
+          .catch(() => null)
+        if (!cancelled) setGroups(bandGroups(bands))
         loaded.current = true
       } catch (cause) {
         if (!cancelled) setError(cause instanceof Error ? cause.message : 'School calendar could not be loaded.')
@@ -80,7 +115,7 @@ export default function SchoolWeekCalendar() {
   return <AcademyCalendar
     data={data}
     setup={setup}
-    groups={[]}
+    groups={groups}
     events={[]}
     load={[]}
     makeups={emptyMakeups}

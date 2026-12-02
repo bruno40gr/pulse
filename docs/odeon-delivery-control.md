@@ -2368,7 +2368,26 @@ The first standalone service is configured as **Studio booking** with
 Studio engineering is stored as a staff expertise level. Noah Campos is
 **Level 3**; Drew Johnson was saved as **Level 2** after correcting his missing
 engineering value. Live checks confirmed **Noah at 16:00** and **Drew at
-17:00**. No booking was saved.
+17:00**.
+
+Acceptance save — December 2, 2026:
+
+- Created one disposable **Studio booking** for Drew Johnson in the Control
+  Room at 17:00.
+- The workspace saved it (revision 235 → 236) and the calendar rendered the
+  booking block.
+- Removed that exact booking by ID; the workspace returned to **0 calendar
+  bookings** at revision 237.
+
+## Band rehearsal space
+
+**Band rehearsal** is configured as a 60/90/120/180-minute single appointment
+with `bookingKind: rehearsal`. The live calendar exposes **Add booking → Band
+rehearsal** with room selection, optional band, and participant selection.
+Existing rooms are available as rehearsal spaces. No teacher is required.
+
+The existing band selector is populated from the live bands API, so a rehearsal
+can be attached to an actual band rather than requiring preview students.
 
 Live production preview — December 1, 2026:
 
