@@ -9,7 +9,7 @@ const source = fs.readFileSync(path.join(__dirname, '../../components/inbox/Conv
 const callback = source.slice(source.indexOf('  const loadSms ='), source.indexOf('  useEffect(() => {\n    if (!tenantId) return', source.indexOf('  const loadSms =')))
 function loadHarness(requestJson) {
   const writes = []
-  const context = { requestJson, tenantId: 'synthetic-tenant', campaignId: '', useCallback: fn => fn,
+  const context = { requestJson, tenantId: 'synthetic-tenant', inboxCampaignId: '', useCallback: fn => fn,
     setPeople: value => writes.push(['people', value]), setThreads: value => writes.push(['threads', value]), setLoadError: value => writes.push(['error', value]) }
   const code = ts.transpileModule(`${callback}\nglobalThis.load = loadSms`, { compilerOptions: { target: ts.ScriptTarget.ES2020 } }).outputText
   vm.runInNewContext(code, context)

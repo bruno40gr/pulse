@@ -138,6 +138,9 @@ export default function Conversations({ emailPreview: previewEnabled = false, em
   const searchParams = useSearchParams()
   const campaignId = embedded ? null : searchParams.get('campaign')
   const broadcastId = embedded ? null : searchParams.get('broadcast')
+  // Both deep links filter the inbox to the same send; `broadcast` also opens the
+  // detail when the send has more than one recipient.
+  const inboxCampaignId = campaignId || broadcastId
   const requestedRecipient = embedded?.recipient || searchParams.get('recipient')
   const requestedChannel = embedded?.channel || searchParams.get('channel')
   const requestedTenant = embedded ? null : searchParams.get('tenant')
@@ -207,7 +210,7 @@ export default function Conversations({ emailPreview: previewEnabled = false, em
     if (!tenantId) return
     const [directory, inbox] = await Promise.all([
       requestJson(`/api/conversations?tenant=${tenantId}`, { signal }),
-      requestJson(`/api/inbox?tenant=${tenantId}${campaignId ? `&campaign_id=${encodeURIComponent(campaignId)}` : ''}`, { signal }),
+      requestJson(`/api/inbox?tenant=${tenantId}${inboxCampaignId ? `&campaign_id=${encodeURIComponent(inboxCampaignId)}` : ''}`, { signal }),
     ])
     if (signal.aborted) return
     const nextPeople: ConversationPerson[] = directory.people
@@ -231,7 +234,7 @@ export default function Conversations({ emailPreview: previewEnabled = false, em
     setPeople(nextPeople)
     setThreads(current => [...smsThreads, ...current.filter(thread => thread.channel === 'email')])
     setLoadError('')
-  }, [tenantId, campaignId])
+  }, [tenantId, inboxCampaignId])
   useEffect(() => {
     if (!tenantId) return
     // A profile composer needs identity once, not a background SMS inbox poller.
