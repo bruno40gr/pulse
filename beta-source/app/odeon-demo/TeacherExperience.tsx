@@ -207,8 +207,10 @@ export default function TeacherExperience({ data, groups, events, setup, today, 
   }
   async function saveStudentNote(studentId: string, kind: 'notes' | 'internal', note: { text: string }) {
     if (!live) return
+    // The workspace uses the student record id; contact notes are stored on the person record.
+    const personId = studentContext?.data.students[0]?.id === studentId ? studentPanel : studentId
     const path = kind === 'internal' ? 'internal-notes' : 'student-notes'
-    const response = await fetch(`/api/contacts/${encodeURIComponent(studentId)}/${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: note.text }) })
+    const response = await fetch(`/api/contacts/${encodeURIComponent(personId || studentId)}/${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: note.text }) })
     if (!response.ok) setNotice('The student note could not be saved.')
   }
   const studentControl = (id: string, name: string) => live?.permissions.studentContext
