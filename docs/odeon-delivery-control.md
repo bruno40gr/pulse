@@ -2312,6 +2312,21 @@ A related `beta-reschedule-availability.test.cjs` assertion fails identically
 on the untouched previous `HEAD`, so it is pre-existing and not attributed to
 this change.
 
+## Group service duration correction
+
+Little Rockers and Tiny Keys are 45-minute group classes. Their saved service
+catalog entries were corrected from `30, 60` to `45` in production through
+`202612010004_group_class_durations.sql`. The workspace revision advanced from
+230 to 231; formats, levels, plans, and all other services were unchanged.
+
+Band remains a 60-minute group service. The group services still have no pricing
+plans attached, and the live native enrollment path still accepts only private
+lessons. This correction does not enable group or semi-private enrollment.
+
+Payment choice is enrollment-level and is shared with private lessons
+(`Monthly subscription` / `À-la-carte`, with payment not collected by this
+flow); there is no separate group payment type to configure.
+
 ## Enrollment review discard confirmation
 
 Closing the native enrollment review via X, backdrop or Escape now asks:
