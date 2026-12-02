@@ -20,6 +20,11 @@ export const PERMISSIONS = {
   dataMigrationsRun: 'data_migrations.run',
   fundingRead: 'funding.read',
   fundingManage: 'funding.manage',
+  studentContextRead: 'student_context.read',
+  billingRead: 'billing.read',
+  subscriptionsRead: 'subscriptions.read',
+  schedulingManage: 'scheduling.manage',
+  familiesManage: 'families.manage',
 } as const
 
 export type PermissionKey = typeof PERMISSIONS[keyof typeof PERMISSIONS]

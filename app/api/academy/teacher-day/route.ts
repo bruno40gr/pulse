@@ -126,6 +126,7 @@ export async function GET(request: Request) {
     const notes = Object.fromEntries(noteRows.map(row => [key(row.occurrence_id, row.student_person_id), { body: row.body, updated_at: row.updated_at }]))
     const messages = messageRows.map(row => ({ ...row, status: 'draft' as const }))
     const canWriteNotes = context.roleKey === 'owner' || context.permissions.has(PERMISSIONS.notesManage)
+    const canReadStudentContext = context.roleKey === 'owner' || context.permissions.has(PERMISSIONS.studentContextRead)
     return NextResponse.json({
       teacher_person_id: teacherPersonId,
       occurrences,
@@ -137,6 +138,12 @@ export async function GET(request: Request) {
         attendance: context.roleKey === 'owner' || context.permissions.has(PERMISSIONS.staffRead),
         notes: canWriteNotes,
         messages: context.roleKey === 'owner' || context.permissions.has(PERMISSIONS.communicationsSend),
+        studentContext: canReadStudentContext,
+        billing: context.roleKey === 'owner' || context.permissions.has(PERMISSIONS.billingRead),
+        subscriptions: context.roleKey === 'owner' || context.permissions.has(PERMISSIONS.subscriptionsRead),
+        scheduling: context.roleKey === 'owner' || context.permissions.has(PERMISSIONS.schedulingManage),
+        families: context.roleKey === 'owner' || context.permissions.has(PERMISSIONS.familiesManage),
+        previewTeacher: ['owner', 'admin'].includes(context.roleKey),
       },
     }, { headers })
   } catch (error) {

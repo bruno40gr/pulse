@@ -76,6 +76,11 @@ const permissionGroupLabels: Record<string, string> = {
   tenant_settings: 'Tenant settings',
   audit: 'Audit log',
   data_migrations: 'Data tools',
+  student_context: 'Student context',
+  billing: 'Billing & payments',
+  subscriptions: 'Subscriptions & pricing',
+  scheduling: 'Scheduling',
+  families: 'Family management',
 }
 
 const statusLabels: Record<Membership['status'], string> = {

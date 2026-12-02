@@ -54,7 +54,7 @@ type LiveTeacherDay = {
   notes: Record<string, { body: string; updated_at?: string }>
   messages: { id: string; occurrence_id: string; student_person_id: string; account_id: string; channel: 'sms' | 'email'; body: string; updated_at?: string }[]
   accounts: Record<string, { id: string; name: string; email: string | null; phone: string | null } | null>
-  permissions: { attendance: boolean; notes: boolean; messages: boolean }
+  permissions: { attendance: boolean; notes: boolean; messages: boolean; studentContext: boolean; billing: boolean; subscriptions: boolean; scheduling: boolean; families: boolean; previewTeacher: boolean }
 }
 
 /** Sample teacher workspace. Edits are local until live teacher identity and storage exist. */
