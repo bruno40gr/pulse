@@ -11,6 +11,11 @@ export function broadcastRowId(campaignId: string) {
   return `broadcast:${campaignId}`
 }
 
+/** 404 means the feature is off; 403 means this person cannot see broadcasts. Neither is an outage. */
+export function broadcastsUnavailable(status: number) {
+  return status === 404 || status === 403
+}
+
 /** The message itself, quoted and shortened for a one-line meta. */
 export function broadcastQuote(body: string, limit = 120) {
   const text = body.replace(/\s+/g, ' ').trim()

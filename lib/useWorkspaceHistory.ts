@@ -39,6 +39,10 @@ export function useWorkspaceHistory<T>(initial: T, restore: (state: T) => void, 
       window.history.pushState({ ...window.history.state, odeonWorkspace: { session: session.current, depth: depth.current, value } }, '')
       restoreRef.current(value)
     },
+    back() {
+      if (depth.current > 0) window.history.back()
+      else restoreRef.current(initialRef.current)
+    },
     close() {
       if (depth.current > 0) window.history.go(-depth.current)
       else restoreRef.current(initialRef.current)

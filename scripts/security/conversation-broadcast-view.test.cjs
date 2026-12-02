@@ -15,6 +15,12 @@ test('the row is labelled by its audience, never by a name', () => {
   assert.equal(view.broadcastLabel(1), 'Message to 1 contact')
 })
 
+test('flag off and not permitted are both normal, but a real failure is not', () => {
+  assert.equal(view.broadcastsUnavailable(404), true)
+  assert.equal(view.broadcastsUnavailable(403), true)
+  assert.equal(view.broadcastsUnavailable(503), false)
+})
+
 test('the message is quoted and shortened, not rewritten', () => {
   assert.equal(view.broadcastQuote('  Rehearsal\n is cancelled. '), '“Rehearsal is cancelled.”')
   const long = view.broadcastQuote('x'.repeat(300), 40)

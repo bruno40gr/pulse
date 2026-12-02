@@ -110,7 +110,7 @@ export default function HistoryPage() {
                 { label: 'Delivered', value: campaign.stats.delivered, color: colors.success },
                 { label: 'Failed', value: campaign.stats.failed, color: campaign.stats.failed > 0 ? colors.error : colors.textMuted },
                 { label: 'Replies', value: campaign.stats.replies > 0
-                  ? <ControlButton kind="link" onClick={event => { event.stopPropagation(); router.push(`/dashboard/inbox?campaign=${campaign.id}`) }}>{campaign.stats.replies} →</ControlButton>
+                  ? <ControlButton kind="link" onClick={event => { event.stopPropagation(); router.push(`/dashboard/inbox?broadcast=${campaign.id}`) }}>{campaign.stats.replies} →</ControlButton>
                   : campaign.stats.replies, color: campaign.stats.replies > 0 ? colors.teal : colors.textMuted },
                 { label: 'Delivery rate', value: `${campaign.stats.delivery_rate}%`, color: campaign.stats.delivery_rate > 90 ? colors.success : campaign.stats.delivery_rate > 70 ? colors.yellow : colors.error },
               ]}

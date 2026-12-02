@@ -1,9 +1,10 @@
 # Broadcast messages
 
-Status: **implemented locally behind `ENABLE_SMS_BROADCASTS`, which is off.** The
-owner reviewed the desktop row, detail and a two-contact campaign; four fixes from
-that review are applied and the mobile pin plus table still need rechecking. Not
-reachable in any environment until the flag is set.
+Status: **implemented behind `ENABLE_SMS_BROADCASTS` and reviewed locally.** The
+owner reviewed the desktop row, detail and a two-contact campaign; the mobile pin
+and recipients table were rechecked at 390 and now fit without page overflow.
+Production enablement is the remaining step. Not reachable in an environment
+until the flag is set.
 Mockup: `/dashboard/design/broadcast-message` (linked from Design System).
 
 ## What it is
@@ -85,8 +86,8 @@ the same recipients and replies, and sending never creates two records.
 
 ## Build status
 
-Both phases are landed locally with the flag **off**; nothing is visible or
-reachable in any environment.
+Both phases are implemented behind the flag. The local flag is off; production
+enablement and authenticated acceptance are the remaining steps.
 
 **Access.** Owner/Admin only, enforced server-side in the route with
 `requireAccountAdministrator`, after the `communicationsRead` check and before any
@@ -111,7 +112,15 @@ hidden row.
   `PageHeader` (title = `Message to N contacts`, back to Communications), one
   `SurfacePanel padding="0"` measured to the viewport, the pinned message from
   `PrototypeSmsConversation` with `hideReplyBar`, and the real
-  `ResponsiveDataTable` (flattened) for recipients.
+  `ResponsiveDataTable` (flattened) for recipients. The recipients table uses
+  fluid columns with a fixed Status and Last reply width, so it fits at 390.
+- The detail is a workspace history entry. Selecting a recipient pushes the
+  existing contact view on top of it; the contact's Back control reads **Back to
+  message** and returns to the broadcast, including browser Back. The detail's
+  own Back returns to Communications.
+- A Campaigns reply link uses `/dashboard/inbox?broadcast={campaignId}` and
+  opens the same broadcast record. The one-time link is not re-opened after the
+  reader closes it.
 - Selecting a recipient opens that contact's existing thread, where replying
   already works. Nothing new sends a message.
 - **Legacy campaigns.** Older sends stored no `contact_id` on the message row, so a
@@ -121,28 +130,32 @@ hidden row.
 - The pinned message does not scroll to the end (`scrollToEnd={false}`) and the
   pane sizes to its content up to a maximum, so the first line is never clipped on
   a narrow screen.
-- **A failure is not an empty result.** A non-404 error keeps the last good list
-  and shows an error notice with a retry; only the 404 that means "flag off" is
-  silent.
+- **A failure is not an empty result.** A response other than 404 or 403 keeps
+  the last good list and shows an error notice with a retry; only the 404 that
+  means "flag off" and the 403 that means "not permitted" are silent. The error
+  action is **Try again**.
 - States: the table keeps its existing loading skeleton; an empty result shows the
   existing "No communications match your filters."; a broadcast with no recipients
   shows "No recipients."; a failed read returns 503 with no message text or
-  numbers. The 404 that means "flag off" is treated as no broadcasts, never as an
-  error.
-- Tests: `scripts/security/conversation-broadcast-view.test.cjs` (5),
+  numbers.
+- Tests: `scripts/security/conversation-broadcast-view.test.cjs` (9),
   `scripts/security/inbox-broadcasts-route.test.cjs` (4 — 404 with the flag off
   and no queries, 403 for a member who can read communications, owner payload,
   and a failure body free of message text and phone numbers).
 
-**Not verified, and not claimed:** the visible surface has not been reviewed at
-1440 or 390, and the suite is not green — see ODE-25 for three pre-existing
-`school-setup` failures across three files that this work does not touch.
+**Verified:** the visible surface was reviewed at 1440 and 390 in the local
+harness, including the silent 403, the 503/error retry, the Campaigns deep link,
+recipient → Back to the message, browser Back, and the mobile recipients table.
+Authenticated production review and owner acceptance remain pending. The suite
+is not green — see ODE-25 for three pre-existing `school-setup` failures across
+three files that this work does not touch.
 
 ## Screenshot review
 
 `scripts/security/broadcast-review-browser.cjs` renders the real Communications
-surface through a harness page with every `/api/**` call intercepted, then
-captures the list, the detail and the failure state at 1440 and 390.
+surface through a harness page with every `/api/**` call intercepted. It checks
+the list, detail, silent 403, real 503 error/retry, Campaigns deep link,
+recipient → Back to message, browser Back, and mobile overflow at 1440 and 390.
 
 ```
 PLAYWRIGHT_MODULE=/absolute/path/to/playwright \
@@ -154,19 +167,26 @@ It expects a harness route that renders `<IdentityProvider><Conversations /></Id
 outside the dashboard layout; the route is not committed because it must stay
 unauthenticated to be automatable.
 
-What the first run changed in the code:
+What the reviews changed in the code:
 
 - **First recipient row was hidden on mobile.** `ResponsiveDataTable` offsets its
   sticky header by 56px on narrow screens for the dashboard header, which does not
-  exist inside this pane. The recipients table now passes `stickyHeaderOffset={0}`.
+  exist inside this pane. The recipients table passes `stickyHeaderOffset={0}`.
 - **The pinned pane kept ~90px of dead space.** The shared thread's history had a
   hard `minHeight: 180`; it is now a `historyMinHeight` prop (default unchanged,
   `0` for the pinned message) so the pane sizes to the message.
-- **The quoted message wrapped to four lines on mobile.** It is now a single
-  truncated line, as agreed.
+- **The quoted message wrapped to four lines on mobile.** It is still a single
+  truncated line in the list, as agreed.
+- **The recipients table clipped “Last reply” at 390.** It now uses a fluid
+  contact column plus fixed Status and Last reply columns, and the unmatched
+  destination is formatted as a phone number.
+- **A teacher got an error banner.** 403 is now treated as “not permitted to see
+  broadcasts,” like the 404 that means “flag off.”
+- **Back skipped the message.** The detail is now a workspace history entry, so a
+  recipient's Back returns to the broadcast and browser Back works too.
 
-Screenshots from the final run: `/tmp/pulse-broadcast-{1440,390}-{list,detail}.png`
-and `/tmp/pulse-broadcast-1440-error.png`.
+Screenshots from the final run: `/tmp/pulse-broadcast-{1440,390}-{list,detail,detail-return}.png`,
+`/tmp/pulse-broadcast-1440-{denied,error,deep-link}.png`.
 
 **Constraint for future edits to `Conversations.tsx`.** Existing tests slice the
 file by string: `conversation-sms-polling.test.cjs` reads from `const loadSms =`
