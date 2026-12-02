@@ -2600,3 +2600,32 @@ Browser check against production `600ab174`:
 - Student slide-panel views are not enabled yet. Reusing `StudentWorkspaceV3`
   requires a live student/family context adapter; the current teacher-day API
   returns lesson, student identity and account labels only.
+
+## Teacher role and capability foundation
+
+Added a seeded **Teacher** role under Settings → Roles. Existing Owner/Admin
+roles retain full access; no instructor membership was reassigned automatically.
+The live role count is currently **0 assigned teachers**, so the role is ready for
+configuration rather than silently changing production access.
+
+New permission keys:
+
+- `student_context.read` — basic student/account context only
+- `billing.read` — invoices, balances and payment methods
+- `subscriptions.read` — plans, pricing and renewal details
+- `scheduling.manage` — availability/rescheduling administration
+- `families.manage` — family links, holders and contact details
+
+Teacher defaults: `staff.read`, `student_context.read`, `notes.read`,
+`notes.manage`, `communications.read`, and `communications.send`. Teacher does
+not receive billing, subscriptions, scheduling administration, family
+management, roles, staff management or tenant settings.
+
+The teacher-day API now returns explicit capability flags for student context,
+billing, subscriptions, scheduling, families, and owner/admin preview. The lean
+student-context drawer is not enabled yet; the separate per-student note action
+remains until that drawer can save notes against the live student records.
+
+Settings role/permission groups now label the new capabilities. Owner/Admin
+continue to receive the new permission keys; UI hiding is not treated as the
+security boundary — the API must omit/fetch only permitted data.

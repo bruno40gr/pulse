@@ -158,3 +158,11 @@ interactions above:
   teacher-day endpoint exposes lesson identity, student names/IDs and linked
   family account labels; it does not yet load the full live student/family
   context that drawer requires. Add a real context adapter before enabling it.
+
+### Teacher capability gating — December 2, 2026
+
+The Teacher role is seeded but no instructor has been reassigned. Capability
+flags now distinguish student context, billing, subscriptions, scheduling,
+families and preview access. A permission remains a server boundary: a hidden
+section must not arrive in the response. The lean student-context drawer is a
+future adapter over `StudentWorkspaceV3`, not a lookalike panel.
