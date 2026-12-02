@@ -2389,6 +2389,15 @@ Existing rooms are available as rehearsal spaces. No teacher is required.
 The existing band selector is populated from the live bands API, so a rehearsal
 can be attached to an actual band rather than requiring preview students.
 
+Acceptance save — December 2, 2026:
+
+- Created one disposable **La Paz** rehearsal in the Performance Room at 15:00
+  with all 5 band members attached.
+- The workspace saved it (revision 238 → 239) and the calendar rendered the
+  rehearsal block.
+- Removed that exact booking by ID; the workspace returned to **0 calendar
+  bookings** at revision 240.
+
 Live production preview — December 1, 2026:
 
 - Called `/api/academy/enrollments` with a two-student **Little Rockers** group
