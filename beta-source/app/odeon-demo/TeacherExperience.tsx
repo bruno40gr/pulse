@@ -90,13 +90,17 @@ export default function TeacherExperience({ data, groups, events, setup, today, 
       .catch(cause => { if (!controller.signal.aborted) setLiveError(cause instanceof Error ? cause.message : 'The teaching day could not be loaded.') })
     return () => controller.abort()
   }, [sample, liveTeacherPersonId])
-  // A teacher account signs in as one staff record; only owners may preview someone else.
+  // A teacher account signs in as one staff record; owners can still switch the preview.
   // Records created before person linking fall back to the staff email, which is unique per person.
   const meEmail = (me?.email || '').trim().toLowerCase()
-  const linkedTeacher = canChooseTeacher ? undefined : teachers.find(item =>
+  const ownTeacher = teachers.find(item =>
     (me?.personId && (item.values.personId === me.personId || item.id === me.personId)) || (meEmail && (item.values.email || '').trim().toLowerCase() === meEmail))
-  const unlinkedTeacher = Boolean(me) && !canChooseTeacher && !linkedTeacher
-  useEffect(() => { if (linkedTeacher && linkedTeacher.id !== teacherId) setTeacherId(linkedTeacher.id) }, [linkedTeacher, teacherId])
+  const unlinkedTeacher = Boolean(me) && !canChooseTeacher && !ownTeacher
+  useEffect(() => {
+    // The owner's first view is their own teaching day, not the first teacher in the catalogue.
+    if (!ownTeacher) return
+    setTeacherId(current => (!current || current === teachers[0]?.id ? ownTeacher.id : current))
+  }, [ownTeacher, teachers])
   const [range, setRange] = useState<'Day' | 'Week'>('Day')
   const [date, setDate] = useState(today)
   const [area, setArea] = useState<Area>('schedule')
