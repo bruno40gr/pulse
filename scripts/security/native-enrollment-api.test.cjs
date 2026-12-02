@@ -67,6 +67,10 @@ test('group proposals require one shared service, time and series', () => {
   assert.equal(nativeProposal({ ...group, lessons: [lesson({ format: 'group' }), groupLesson({ lesson_time: '11:00:00' })] }), null)
   assert.equal(nativeProposal({ ...group, lessons: [lesson({ format: 'group' }), groupLesson({ format: 'private' })] }), null)
   assert.equal(nativeProposal({ ...group, lessons: [lesson({ format: 'group' }), groupLesson({ enrollment_id: lesson().enrollment_id })] }), null)
+  const semi = proposal({ students: [person, second], lessons: [lesson({ format: 'semi-private', series_id: id(52) }), groupLesson({ format: 'semi-private' })] })
+  assert.ok(nativeProposal(semi))
+  const third = { ...person, id: `local-${id(42)}` }
+  assert.equal(nativeProposal({ ...semi, students: [person, second, third], lessons: [semi.lessons[0], semi.lessons[1], groupLesson({ enrollment_id: id(54), student_key: third.id, format: 'semi-private' })] }), null)
 })
 
 test('anonymous, demo, foreign, suspended, non-owner and disabled callers fail before storage', async () => {

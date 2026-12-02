@@ -19,7 +19,7 @@ export type NativeSchool = {
 }
 export type NativeEnrollmentProposal = {
   operation_id: string; settings_revision: number; contact: EnrollmentPerson; students: EnrollmentPerson[]
-  lessons: { enrollment_id: string; series_id: string; student_key: string; teacher_person_id: string; service_id: string; level_id: string; format: 'private' | 'group'; location_id: string; room_id: string; starts_on: string; through_date: string; lesson_time: string; duration_minutes: number; frequency: string }[]
+  lessons: { enrollment_id: string; series_id: string; student_key: string; teacher_person_id: string; service_id: string; level_id: string; format: 'private' | 'group' | 'semi-private'; location_id: string; room_id: string; starts_on: string; through_date: string; lesson_time: string; duration_minutes: number; frequency: string }[]
 }
 const object = (v: unknown): v is Record<string, unknown> => Boolean(v) && typeof v === 'object' && !Array.isArray(v)
 const keys = (v: Record<string, unknown>, expected: string) => Object.keys(v).sort().join(',') === expected
@@ -27,10 +27,10 @@ const person = (v: unknown): v is EnrollmentPerson => object(v) && keys(v, 'acti
 export function nativeProposal(v: unknown): NativeEnrollmentProposal | null {
   if (!object(v) || !keys(v, 'contact,lessons,operation_id,settings_revision,students') || !uuid(v.operation_id) || !Number.isSafeInteger(v.settings_revision) || Number(v.settings_revision) < 0 || !person(v.contact) || (!v.contact.email.trim() && !v.contact.phone.trim()) || !Array.isArray(v.students) || !v.students.length || v.students.length > 10 || !v.students.every(person) || new Set(v.students.map(p => p.id)).size !== v.students.length || !Array.isArray(v.lessons) || !v.lessons.length || v.lessons.length > 20) return null
   for (const l of v.lessons) {
-    if (!object(l) || !keys(l, 'duration_minutes,enrollment_id,format,frequency,lesson_time,level_id,location_id,room_id,series_id,service_id,starts_on,student_key,teacher_person_id,through_date') || !['private', 'group'].includes(String(l.format)) || typeof l.level_id !== 'string' || !l.level_id.trim() || l.level_id.length > 200 || !uuid(l.enrollment_id) || !uuid(l.series_id) || !uuid(l.teacher_person_id) || !v.students.some(p => p.id === l.student_key) || !['Monthly subscription', 'À-la-carte'].includes(String(l.frequency)) || !date(l.starts_on) || !date(l.through_date) || l.through_date < l.starts_on || Date.parse(l.through_date) - Date.parse(l.starts_on) > 366 * 86400000 || (l.frequency === 'À-la-carte' && l.starts_on !== l.through_date) || typeof l.lesson_time !== 'string' || !/^([01]\d|2[0-3]):[0-5]\d:00$/.test(l.lesson_time) || !/(00|30):00$/.test(l.lesson_time) || !Number.isInteger(l.duration_minutes) || Number(l.duration_minutes) < 5 || Number(l.duration_minutes) > 480 || Number(l.lesson_time.slice(0, 2)) * 60 + Number(l.lesson_time.slice(3, 5)) + Number(l.duration_minutes) >= 1440 || !['location_id', 'room_id', 'service_id'].every(k => typeof l[k] === 'string' && (l[k] as string).trim().length > 0 && (l[k] as string).length <= 200)) return null
+    if (!object(l) || !keys(l, 'duration_minutes,enrollment_id,format,frequency,lesson_time,level_id,location_id,room_id,series_id,service_id,starts_on,student_key,teacher_person_id,through_date') || !['private', 'group', 'semi-private'].includes(String(l.format)) || typeof l.level_id !== 'string' || !l.level_id.trim() || l.level_id.length > 200 || !uuid(l.enrollment_id) || !uuid(l.series_id) || !uuid(l.teacher_person_id) || !v.students.some(p => p.id === l.student_key) || !['Monthly subscription', 'À-la-carte'].includes(String(l.frequency)) || !date(l.starts_on) || !date(l.through_date) || l.through_date < l.starts_on || Date.parse(l.through_date) - Date.parse(l.starts_on) > 366 * 86400000 || (l.frequency === 'À-la-carte' && l.starts_on !== l.through_date) || typeof l.lesson_time !== 'string' || !/^([01]\d|2[0-3]):[0-5]\d:00$/.test(l.lesson_time) || !/(00|30):00$/.test(l.lesson_time) || !Number.isInteger(l.duration_minutes) || Number(l.duration_minutes) < 5 || Number(l.duration_minutes) > 480 || Number(l.lesson_time.slice(0, 2)) * 60 + Number(l.lesson_time.slice(3, 5)) + Number(l.duration_minutes) >= 1440 || !['location_id', 'room_id', 'service_id'].every(k => typeof l[k] === 'string' && (l[k] as string).trim().length > 0 && (l[k] as string).length <= 200)) return null
   }
-  const groupLessons = (v.lessons as NativeEnrollmentProposal['lessons']).filter(l => l.format === 'group')
-  if (groupLessons.length && (groupLessons.length !== v.lessons.length || new Set(groupLessons.map(l => [l.service_id, l.teacher_person_id, l.location_id, l.room_id, l.starts_on, l.through_date, l.lesson_time, l.duration_minutes, l.level_id, l.frequency, l.series_id].join('|'))).size !== 1)) return null
+  const groupLessons = (v.lessons as NativeEnrollmentProposal['lessons']).filter(l => l.format !== 'private')
+  if (groupLessons.length && (groupLessons.length !== v.lessons.length || groupLessons[0].format === 'semi-private' && groupLessons.length > 2 || new Set(groupLessons.map(l => [l.format, l.service_id, l.teacher_person_id, l.location_id, l.room_id, l.starts_on, l.through_date, l.lesson_time, l.duration_minutes, l.level_id, l.frequency, l.series_id].join('|'))).size !== 1)) return null
   if (!groupLessons.length && new Set(v.lessons.flatMap(l => [l.enrollment_id, l.series_id])).size !== v.lessons.length * 2) return null
   if (groupLessons.length && new Set(v.lessons.map(l => l.enrollment_id)).size !== v.lessons.length) return null
   if (v.students.some(p => !(v.lessons as NativeEnrollmentProposal['lessons']).some(l => l.student_key === p.id))) return null
@@ -75,19 +75,19 @@ export function enrollmentProposal(record: EnrollmentDraftRecord, school: Native
   if (!draft.contact || draft.payment !== 'later' || draft.payer === 'other' || draft.consent.termsAccepted || draft.consent.serviceSms) throw new Error('Use the selected account holder. Payments and account-holder consent are completed separately.')
   const students = [draft.student, ...draft.additionalStudents].filter((p): p is EnrollmentPerson => Boolean(p))
   const usedRooms: { room_id: string; days: readonly string[]; start: number; end: number }[] = []
-  const groupLessons = draft.lessons.filter(lesson => lesson.service === 'Group')
+  const groupLessons = draft.lessons.filter(lesson => lesson.service !== 'Private')
   const sharedSeries = groupLessons.length ? ids[groupLessons[0].id]?.series : undefined
   let groupRoom: NativeSchool['rooms'][number] | null = null
   const proposal = nativeProposal({ operation_id: operation, settings_revision: school.revision, contact: snapshotPerson(draft.contact), students: students.map(snapshotPerson), lessons: draft.lessons.map(l => {
     const teacher = school.teachers.find(t => t.name === l.teacher)
-    const group = l.service === 'Group'
+    const group = l.service !== 'Private'
     const room = group ? (groupRoom || nativeRoomFor(school, l, [])) : nativeRoomFor(school, l, usedRooms)
-    if (!teacher || !ids[l.id] || (l.service !== 'Private' && l.service !== 'Group')) throw new Error('Choose a verified private or group lesson instructor and service.')
+    if (!teacher || !ids[l.id] || (l.service !== 'Private' && l.service !== 'Group' && l.service !== 'Semi-private')) throw new Error('Choose a verified private, semi-private or group lesson instructor and service.')
     if (!room) throw new Error('No compatible room is available for every lesson date. Choose another time.')
     if (!/^\d{2}:(00|30)$/.test(l.time)) throw new Error('Lesson starts are on the hour or half hour.')
-    if (group) { groupRoom = groupRoom || room; if (!sharedSeries || sharedSeries !== ids[l.id].series) throw new Error('Group lessons must share one session and time.') }
+    if (group) { groupRoom = groupRoom || room; if (!sharedSeries || sharedSeries !== ids[l.id].series) throw new Error('Shared lessons must use one session and time.') }
     else usedRooms.push({ room_id: room.room_id, days: lessonDays(school, l), start: clockMinutes(l.time), end: clockMinutes(l.time) + Number(l.duration) })
-    return { enrollment_id: ids[l.id].enrollment, series_id: group ? sharedSeries! : ids[l.id].series, student_key: l.studentId || draft.student?.id || '', teacher_person_id: teacher.id, service_id: l.serviceId || '', level_id: l.levelId || '', format: group ? 'group' : 'private', location_id: room.location_id, room_id: room.room_id, starts_on: l.start, through_date: l.frequency === 'À-la-carte' ? l.start : school.through_date, lesson_time: `${l.time}:00`, duration_minutes: Number(l.duration), frequency: l.frequency }
+    return { enrollment_id: ids[l.id].enrollment, series_id: group ? sharedSeries! : ids[l.id].series, student_key: l.studentId || draft.student?.id || '', teacher_person_id: teacher.id, service_id: l.serviceId || '', level_id: l.levelId || '', format: group ? (l.service === 'Semi-private' ? 'semi-private' : 'group') : 'private', location_id: room.location_id, room_id: room.room_id, starts_on: l.start, through_date: l.frequency === 'À-la-carte' ? l.start : school.through_date, lesson_time: `${l.time}:00`, duration_minutes: Number(l.duration), frequency: l.frequency }
   }) })
   if (!proposal) throw new Error('Check students, saved services, rooms, dates and lesson choices before review.')
   return proposal
@@ -151,7 +151,7 @@ export function nativeAvailability(school: NativeSchool, day: string, time: stri
       const wall = `${day}T${time}:00`, until = `${day}T${endClock(time, duration)}:00`
       if (school.blocks.some(b => b.teacher_person_id === t.id && wall < b.end && b.start < until)) return false
       if (school.occurrences.some(o => (o.teacher_id === t.id || o.person_id === lesson.studentId) && wall < new Date(Date.parse(`${o.wall_start}Z`) + o.duration * 60000).toISOString().slice(0, 19) && o.wall_start < until)) return false
-      const groupPeer = (sibling: LessonChoice) => lesson.service === 'Group' && sibling.service === 'Group' && sibling.serviceId === lesson.serviceId && sibling.teacher === lesson.teacher && sibling.time === lesson.time && sibling.start === lesson.start && sibling.duration === lesson.duration
+      const groupPeer = (sibling: LessonChoice) => lesson.service !== 'Private' && sibling.service !== 'Private' && sibling.serviceId === lesson.serviceId && sibling.teacher === lesson.teacher && sibling.time === lesson.time && sibling.start === lesson.start && sibling.duration === lesson.duration
       if (siblings.some(l => l.id !== lesson.id && !groupPeer(l) && l.start && (l.start === day || l.frequency === 'Monthly subscription' && l.start <= day && new Date(l.start).getUTCDay() === new Date(day).getUTCDay()) && (l.teacher === t.name || l.studentId === lesson.studentId) && start < clockMinutes(l.time) + Number(l.duration) && clockMinutes(l.time) < end)) return false
       // Any compatible room that is free for the whole series keeps this
       // teacher/time available. The proposal assigns the best one before preview.

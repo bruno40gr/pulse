@@ -165,7 +165,7 @@ export default function NativeEnrollmentHost({ tenantId, initialRecord }: { tena
       <ModalBody><Notice>No records have been saved by this preview. Review every student, date, instructor and room before creating the enrollment.</Notice>
         {ambiguous && <><Notice variant="warning">{error || 'This save is not yet confirmed.'}</Notice><Button disabled={busy} onClick={verify}>Verify saved operation</Button></>}
         {approval.result.enrollments.map((e, i) => { const l = approval.proposal.lessons[i], person = approval.proposal.students.find(s => s.id === l.student_key), teacher = loaded.school.teachers.find(t => t.id === l.teacher_person_id); return <DenseSectionPanel key={e.enrollment_id} title={`${person?.firstName} ${person?.lastName}`}>
-          <p>{loaded.school.services.find(s => s.id === l.service_id)?.values.name} · {loaded.school.levels.find(level => level.id === l.level_id)?.name} · {l.format === 'group' ? 'Group' : 'Private'} · {teacher?.name} · {l.duration_minutes} minutes · {l.frequency}</p>
+          <p>{loaded.school.services.find(s => s.id === l.service_id)?.values.name} · {loaded.school.levels.find(level => level.id === l.level_id)?.name} · {l.format === 'group' ? 'Group' : l.format === 'semi-private' ? 'Semi-private' : 'Private'} · {teacher?.name} · {l.duration_minutes} minutes · {l.frequency}</p>
           <p>{loaded.school.rooms.find(r => r.room_id === l.room_id)?.name} · {e.series.timezone}</p>
           {e.series.occurrences.map(o => <p key={o.original_date}>{o.wall_start.replace('T', ' ')} · {o.duration_minutes} min</p>)}
         </DenseSectionPanel> })}
