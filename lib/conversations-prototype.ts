@@ -15,6 +15,11 @@ export type PrototypeMessage = {
   emailTo?: string[]
   emailFrom?: string
   emailCc?: string[]
+  /** Merged group stream only: who sent this inbound text. */
+  sender?: string
+  /** Merged group stream only: delivery summary for a fan-out or single send. */
+  delivery?: string
+  deliveryWarning?: string
 }
 export type PrototypeThread = {
   id: string

@@ -11,9 +11,9 @@ import PrototypeSmsPreview from '@/components/inbox/PrototypeSmsPreview'
 import { useMediaQuery } from '@/lib/useMediaQuery'
 
 /** Mirrors the live SMS inbox's bubble/reply-bar presentation; never calls its handlers. */
-export default function PrototypeSmsConversation({ thread, mobile, draft, onChange, onSend, recipients, disabled = false, live = false, onDraft, compact = false }: {
+export default function PrototypeSmsConversation({ thread, mobile, draft, onChange, onSend, recipients, disabled = false, live = false, onDraft, compact = false, hideReplyBar = false, scrollToEnd = true, historyMinHeight = 180 }: {
   thread: PrototypeThread; mobile: boolean; draft: string; onChange: (value: string) => void; onSend: () => void; recipients?: MockRecipient[]
-  disabled?: boolean; live?: boolean; onDraft?: () => Promise<string>; compact?: boolean
+  disabled?: boolean; live?: boolean; onDraft?: () => Promise<string>; compact?: boolean; hideReplyBar?: boolean; scrollToEnd?: boolean; historyMinHeight?: number
 }) {
   const wide = useMediaQuery('(min-width: 1000px)')
   const desktop = wide && !compact
@@ -35,22 +35,25 @@ export default function PrototypeSmsConversation({ thread, mobile, draft, onChan
   const previewBody = recipients ? fillMockTemplate(draft, previewRecipient) : draft
   const showHistory = !recipients || recipients.length === 1
   const end = useRef<HTMLDivElement>(null)
-  useEffect(() => { end.current?.scrollIntoView({ block: 'nearest' }) }, [thread.id, thread.messages.length])
+  useEffect(() => { if (scrollToEnd) end.current?.scrollIntoView({ block: 'nearest' }) }, [thread.id, thread.messages.length, scrollToEnd])
   return <div aria-label="SMS workspace" style={{ display: 'grid', gridTemplateColumns: desktop ? 'minmax(0, 3fr) minmax(0, 7fr)' : 'minmax(0, 1fr)', flex: 1, minWidth: 0, minHeight: 0, overflow: 'hidden' }}>
     <div style={{ display: 'flex', flexDirection: 'column', minWidth: 0, minHeight: 0, overflow: 'hidden' }}>
     {missingPhone.length > 0 && <Notice variant="warning" title="Excluded from sending" style={{ margin: spacing.md }}>{missingPhone.map(person => `${person.name} — No phone number`).join(', ')}</Notice>}
-    {showHistory && <div role="region" aria-label="SMS history" style={{ flex: 1, minHeight: 180, maxHeight: recipients ? 320 : undefined, overflowY: 'auto', padding: mobile ? `${spacing.lg} ${spacing.md}` : `${spacing['2xl']} ${spacing['3xl']}`, display: 'flex', flexDirection: 'column', gap: spacing.md }}>
+    {showHistory && <div role="region" aria-label="SMS history" style={{ flex: 1, minHeight: historyMinHeight, maxHeight: recipients ? 320 : undefined, overflowY: 'auto', padding: mobile ? `${spacing.lg} ${spacing.md}` : `${spacing['2xl']} ${spacing['3xl']}`, display: 'flex', flexDirection: 'column', gap: spacing.md }}>
       {recipients && <strong style={{ ...typography.bodySmall, color: colors.textSecondary }}>SMS history with {thread.name}</strong>}
       {!thread.messages.length && <p style={{ color: colors.textMuted }}>No text messages yet. Write one below.</p>}
       {thread.messages.map(message => <div key={message.id} style={{ display: 'flex', justifyContent: message.direction === 'outbound' ? 'flex-end' : 'flex-start' }}>
         <div style={{ maxWidth: mobile ? '85%' : undefined }}>
-          <div style={{ maxWidth: mobile ? '100%' : '620px', padding: `${spacing.sm} ${spacing.md}`, borderRadius: message.direction === 'outbound' ? '16px 16px 4px 16px' : '16px 16px 16px 4px', background: message.direction === 'outbound' ? '#007AFF' : colors.surface, color: message.direction === 'outbound' ? 'white' : colors.text, fontSize: typography.sizeBase, fontFamily: typography.fontSans, lineHeight: 1.5, border: message.direction === 'inbound' ? `1px solid ${colors.border}` : 'none', wordBreak: 'break-word', whiteSpace: 'pre-wrap' }}>{message.body}</div>
+          <div style={{ maxWidth: mobile ? '100%' : '620px', padding: `${spacing.sm} ${spacing.md}`, borderRadius: message.direction === 'outbound' ? '16px 16px 4px 16px' : '16px 16px 16px 4px', background: message.direction === 'outbound' ? '#007AFF' : colors.surface, color: message.direction === 'outbound' ? 'white' : colors.text, fontSize: typography.sizeBase, fontFamily: typography.fontSans, lineHeight: 1.5, border: message.direction === 'inbound' ? `1px solid ${colors.border}` : 'none', wordBreak: 'break-word', whiteSpace: 'pre-wrap' }}>
+            {message.sender && <div style={{ fontSize: typography.sizeXs, fontWeight: typography.weightSemibold, color: colors.textSecondary, marginBottom: 2 }}>{message.sender}</div>}
+            {message.body}</div>
           <div style={{ fontSize: typography.sizeXs, color: colors.textMuted, marginTop: 4, textAlign: message.direction === 'outbound' ? 'right' : 'left' }}>{message.time}{message.simulated ? ' · Mock only — not sent' : ''}</div>
+          {message.delivery && <div style={{ fontSize: typography.sizeXs, marginTop: 2, textAlign: message.direction === 'outbound' ? 'right' : 'left', color: colors.textMuted }}>{message.delivery}{message.deliveryWarning ? <> · <span style={{ color: colors.error }}>{message.deliveryWarning}</span></> : null}</div>}
         </div>
       </div>)}
       <div ref={end} />
     </div>}
-    <div style={{ padding: mobile ? spacing.md : spacing['2xl'], borderTop: `1px solid ${colors.border}`, background: colors.surface, display: 'flex', flexDirection: 'column', gap: spacing.sm, flexShrink: 0 }}>
+    {!hideReplyBar && <div style={{ padding: mobile ? spacing.md : spacing['2xl'], borderTop: `1px solid ${colors.border}`, background: colors.surface, display: 'flex', flexDirection: 'column', gap: spacing.sm, flexShrink: 0 }}>
       <Textarea disabled={disabled} aria-label="SMS message" value={draft} onChange={event => onChange(event.target.value)} placeholder={recipients ? 'Write a text message…' : `Reply to ${thread.name}...`} style={{ width: '100%', minHeight: 60, maxHeight: 120, resize: 'none' }} />
       {draftError && <Notice variant="error">{draftError}</Notice>}
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: spacing.md }}>
@@ -60,7 +63,7 @@ export default function PrototypeSmsConversation({ thread, mobile, draft, onChan
         <Button onClick={onSend} disabled={disabled || !draft.trim() || (recipients && (!recipients.some(person => person.phone)))}>Send</Button>
       </div>
       {draft.trim() && <span style={{ fontSize: typography.sizeSm, color: colors.textMuted }}>SMS · {Math.ceil(draft.length / 160)} {live ? 'estimated' : 'sample'} segment{draft.length > 160 ? 's' : ''}</span>}
-    </div>
+    </div>}
     </div>
     {desktop && <aside aria-label="SMS preview pane" style={{ minWidth: 0, minHeight: 0, overflowY: 'auto', borderLeft: `1px solid ${colors.border}`, background: colors.backgroundSecondary, padding: spacing.xl, display: 'flex', flexDirection: 'column', justifyContent: 'safe center' }}><PrototypeSmsPreview name={previewName} body={previewBody} /></aside>}
   </div>

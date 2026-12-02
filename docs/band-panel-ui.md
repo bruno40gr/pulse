@@ -20,6 +20,9 @@ structure; unavailable features say so rather than showing fake data.
   their saved Contacts preference. Multiple linked holders can receive messages.
 - The existing SMS composer sends separate messages, not a group conversation.
   Shared family destinations are deduplicated and opt-outs remain enforced.
+- Agreed direction, not implemented: broadcasts sent to the band would also be
+  reachable from this tab. The channel selector, member checklist and Write text
+  message composer stay as they are. See `docs/broadcast-messages.md`.
 - Default email delivery reuses the existing durable individual-email composer.
 - Explicit CC/BCC email uses the same rich editor and recipient picker. It starts
   all selected eligible destinations in BCC. Use Manage recipients to remove a

@@ -4,7 +4,7 @@ import { Pencil } from 'lucide-react'
 import { Disclosure } from '@/components/ui/Disclosure'
 
 import { formatContactTiming } from '@/lib/contact-timing'
-import { ArrowDownLeft, Mail } from 'lucide-react'
+import { ArrowDownLeft, Mail, Users } from 'lucide-react'
 import { conversationSignatureHtml, type ConversationSignature } from '@/lib/conversation-signature'
 
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react'
@@ -18,6 +18,9 @@ import { useWorkspaceHistory } from '@/lib/useWorkspaceHistory'
 import { BackControl } from '@/components/ui/BackControl'
 import { ControlButton } from '@/components/ui/ControlButton'
 import { RichDataTable } from '@/components/ui/RichDataTable'
+import { ResponsiveDataTable } from '@/components/ui/DataGridTable'
+import { broadcastLabel, broadcastLastActivity, broadcastMetaMeta, broadcastQuote, broadcastRecipientState, broadcastRowId, broadcastThread, resolveBroadcastRecipient } from '@/lib/conversation-broadcast-view'
+import type { SmsBroadcast } from '@/lib/inbox-broadcasts'
 import { useTablePreferences } from '@/components/ui/TableDisplayControls'
 import { CONVERSATION_TABLE_SCHEMA } from '@/lib/conversation-table-preferences'
 import { PersonName } from '@/components/ui/PersonName'
@@ -112,6 +115,11 @@ export default function Conversations({ emailPreview: previewEnabled = false, em
   const [readEmailIds, setReadEmailIds] = useState<Set<string>>(() => new Set())
   const [threads, setThreads] = useState<LiveThread[]>([])
   const [people, setPeople] = useState<ConversationPerson[]>([])
+  const [broadcasts, setBroadcasts] = useState<SmsBroadcast[]>([])
+  const [broadcastsLoading, setBroadcastsLoading] = useState(false)
+  const [broadcastsError, setBroadcastsError] = useState('')
+  const [broadcastRefresh, setBroadcastRefresh] = useState(0)
+  const [openBroadcast, setOpenBroadcast] = useState<SmsBroadcast | null>(null)
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState('')
   const [sendError, setSendError] = useState('')
@@ -251,13 +259,33 @@ export default function Conversations({ emailPreview: previewEnabled = false, em
     return () => window.removeEventListener(CONVERSATIONS_HOME_EVENT, reset)
   }, [refreshSms, embedded])
   useEffect(() => {
+    // Broadcasts load once per tenant, and again on retry. The route answers 404
+    // while the feature is switched off: that is a normal state, not an error. Any
+    // other failure keeps the last good list and says so, so an outage never looks
+    // like "you have no broadcast messages".
+    if (!tenantId || embedded) return
+    let cancelled = false
+    setBroadcastsLoading(true)
+    setBroadcastsError('')
+    void fetch(`/api/inbox/broadcasts?tenant=${encodeURIComponent(tenantId)}`, { cache: 'no-store' })
+      .then(async response => {
+        if (response.status === 404) return { broadcasts: [] as SmsBroadcast[] }
+        if (!response.ok) throw new Error('Broadcasts could not be loaded.')
+        return response.json() as Promise<{ broadcasts?: SmsBroadcast[] }>
+      })
+      .then(data => { if (!cancelled) { setBroadcasts(data?.broadcasts ?? []); setBroadcastsError('') } })
+      .catch(() => { if (!cancelled) setBroadcastsError('Broadcasts could not be loaded. Your messages are unaffected.') })
+      .finally(() => { if (!cancelled) setBroadcastsLoading(false) })
+    return () => { cancelled = true }
+  }, [tenantId, embedded, broadcastRefresh])
+  useEffect(() => {
     const resize = () => {
       if (workspace.current) setWorkspaceHeight(Math.max(360, window.innerHeight - workspace.current.getBoundingClientRect().top - (mobile ? 12 : 28)))
     }
     resize()
     window.addEventListener('resize', resize)
     return () => window.removeEventListener('resize', resize)
-  }, [location.view, loading, mobile, sendError, emailError])
+  }, [location.view, loading, mobile, sendError, emailError, openBroadcast])
   useEffect(() => {
     if (!tenantId) return
     let cancelled = false
@@ -468,6 +496,51 @@ export default function Conversations({ emailPreview: previewEnabled = false, em
     const date = latestMessage(person)?.timestamp?.slice(0, 10) || ''
     return matches && (!dateFrom || date >= dateFrom) && (!dateTo || date <= dateTo)
   }).sort((a, b) => compareConversations(a, b, sort, sortDirection))
+  // One row per send, in the same list and the same columns as a person.
+  const visibleBroadcasts = (channelFilter === 'email' ? [] : broadcasts).filter(broadcast => {
+    const activity = broadcastLastActivity(broadcast)
+    if ((dateFrom && activity.slice(0, 10) < dateFrom) || (dateTo && activity.slice(0, 10) > dateTo)) return false
+    if (!search.trim()) return true
+    return `${broadcastLabel(broadcast.sentCount)} ${broadcast.body} ${broadcast.recipients.map(recipient => recipient.name || '').join(' ')}`
+      .toLowerCase().includes(search.trim().toLowerCase())
+  })
+  type CommunicationRow = { person?: typeof visibleContacts[number]; broadcast?: SmsBroadcast }
+  const communicationRows: CommunicationRow[] = [
+    ...visibleContacts.map(person => ({ person })),
+    ...visibleBroadcasts.map(broadcast => ({ broadcast })),
+  ]
+  const visibleRows = communicationRows.sort((left, right) => {
+    if (left.person && right.person) return compareConversations(left.person, right.person, sort, sortDirection)
+    if (left.broadcast && right.broadcast) {
+      const value = broadcastLastActivity(left.broadcast).localeCompare(broadcastLastActivity(right.broadcast))
+      return sort === 'name' ? broadcastLabel(left.broadcast.sentCount).localeCompare(broadcastLabel(right.broadcast.sentCount)) : (sortDirection === 'asc' ? value : -value)
+    }
+    const leftTime = left.person ? lastContactTimestamp(left.person.threads) : broadcastLastActivity(left.broadcast!)
+    const rightTime = right.person ? lastContactTimestamp(right.person.threads) : broadcastLastActivity(right.broadcast!)
+    return sortDirection === 'asc' ? leftTime.localeCompare(rightTime) : rightTime.localeCompare(leftTime)
+  })
+  /**
+   * Legacy campaigns stored no contact on the message row, so a recipient is
+   * resolved by its normalized phone as well as its id. Anything still unmatched
+   * is shown as a phone number and marked "no thread" instead of being clickable.
+   */
+  const recipientPerson = (recipient: SmsBroadcast['recipients'][number]) => resolveBroadcastRecipient(recipient, people)
+  const recipientColumns = [
+    { id: 'name', header: 'Contact', width: 'minmax(200px, 1.4fr)', render: (recipient: SmsBroadcast['recipients'][number]) => {
+      const person = recipientPerson(recipient)
+      return <div style={{ display: 'flex', alignItems: 'center', gap: spacing.sm, minWidth: 0 }}>
+        {recipient.awaitingReply && <span role="img" aria-label="Awaiting your reply" title="Awaiting your reply" style={{ color: colors.tealDark, display: 'inline-flex', flexShrink: 0 }}><ArrowDownLeft size={16} aria-hidden="true" /></span>}
+        <span style={{ minWidth: 0 }}>
+          <PersonName>{person?.name || recipient.name || recipient.destination}</PersonName>
+          {!person && <span style={{ ...meta, display: 'inline' }}> · no thread</span>}
+        </span>
+      </div>
+    } },
+    { id: 'state', header: '', width: 'minmax(120px, .8fr)', render: (recipient: SmsBroadcast['recipients'][number]) => recipient.failed
+      ? <span style={{ color: colors.error }}>Not delivered</span>
+      : recipient.repliedAt ? <span style={{ color: colors.textSecondary }}>{broadcastRecipientState(recipient)}</span> : <span style={{ color: colors.textMuted }}>—</span> },
+    { id: 'time', header: 'Last reply', width: 'minmax(120px, .6fr)', render: (recipient: SmsBroadcast['recipients'][number]) => recipient.repliedAt ? formatContactTiming(recipient.repliedAt) : '' },
+  ]
   const showEmailList = desktop || (location.screen === 'list' && emails.length > 0)
   const showReader = desktop || location.screen === 'reader' || !emails.length
 
@@ -598,14 +671,32 @@ export default function Conversations({ emailPreview: previewEnabled = false, em
 
   return <PageContainer style={{ padding: embedded ? 0 : mobile ? spacing.md : spacing['3xl'], boxSizing: 'border-box', minWidth: 0, color: colors.text, fontFamily: typography.fontSans, ...(embedded ? { display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0, overflow: 'hidden' } : {}) }}>
     {!embedded && !standalone && <div ref={heading} tabIndex={-1} style={{ outline: 'none' }}>
-      <PageHeader title={location.view === 'sms-compose' ? 'Write a text message' : location.view === 'contacts' ? 'Communications' : standalone ? 'New message' : contact.name}
-        titleAction={location.view !== 'contacts' && location.view !== 'sms-compose' && !standalone ? <ControlButton kind="link" aria-label={`View contact for ${contact.name}`} disabled={!selectedPerson?.profileId || sending} onClick={() => selectedPerson && setProfile(selectedPerson)}>View contact</ControlButton> : undefined}
-        onBack={location.view === 'contacts' ? undefined : goBackToConversations} backLabel="Back to Communications"
-        right={location.view === 'contacts' ? <MessageActions onSms={() => { setNewMessageChannel('sms'); setNewMessageOpen(true) }} onEmail={() => { setNewMessageChannel('email'); setNewMessageOpen(true) }} /> : undefined} />
+      <PageHeader title={openBroadcast ? broadcastLabel(openBroadcast.sentCount) : location.view === 'sms-compose' ? 'Write a text message' : location.view === 'contacts' ? 'Communications' : standalone ? 'New message' : contact.name}
+        titleAction={!openBroadcast && location.view !== 'contacts' && location.view !== 'sms-compose' && !standalone ? <ControlButton kind="link" aria-label={`View contact for ${contact.name}`} disabled={!selectedPerson?.profileId || sending} onClick={() => selectedPerson && setProfile(selectedPerson)}>View contact</ControlButton> : undefined}
+        onBack={openBroadcast ? () => setOpenBroadcast(null) : location.view === 'contacts' ? undefined : goBackToConversations} backLabel="Back to Communications"
+        right={!openBroadcast && location.view === 'contacts' ? <MessageActions onSms={() => { setNewMessageChannel('sms'); setNewMessageOpen(true) }} onEmail={() => { setNewMessageChannel('email'); setNewMessageOpen(true) }} /> : undefined} />
     </div>}
 
     <fieldset disabled={sending} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
-    {location.view === 'contacts' ? <div style={{ width: '100%', minWidth: 0 }}>
+    {openBroadcast ? <section aria-label={broadcastLabel(openBroadcast.sentCount)} style={{ minWidth: 0, width: '100%' }}>
+      <div ref={workspace}>
+        <SurfacePanel padding="0" style={{ height: workspaceHeight ?? 'max(440px, calc(100dvh - 160px))', overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>
+          <div style={{ height: 'auto', maxHeight: mobile ? 240 : 188, flexShrink: 0, display: 'flex', minHeight: 0, padding: `${spacing.md} 0`, borderBottom: `1px solid ${colors.borderLight}` }}>
+            <PrototypeSmsConversation thread={broadcastThread(openBroadcast, formatCommunicationTimestamp(openBroadcast.sentAt))} mobile={mobile} draft="" onChange={() => {}} onSend={() => {}} live compact hideReplyBar scrollToEnd={false} historyMinHeight={0} />
+          </div>
+          <div style={{ flex: 1, minHeight: 0, overflowY: 'auto' }}>
+            <ResponsiveDataTable style={{ border: 'none', borderRadius: 0 }} rows={openBroadcast.recipients} getRowKey={recipient => recipient.destination} ariaLabel="Recipients" minDesktopWidth={380} emptyContent="No recipients." stickyHeaderOffset={0}
+              onRowClick={recipient => {
+                const person = recipientPerson(recipient)
+                if (!person) return
+                setOpenBroadcast(null)
+                selectContact(person.id)
+              }}
+              columns={recipientColumns} />
+          </div>
+        </SurfacePanel>
+      </div>
+    </section> : location.view === 'contacts' ? <div style={{ width: '100%', minWidth: 0 }}>
       <section aria-label="Communication filters" style={{ display: 'grid', gridTemplateColumns: mobile ? 'minmax(0, 1fr)' : 'minmax(0, 2fr) repeat(2, minmax(0, 1fr))', alignItems: 'end', gap: spacing.md, marginBottom: spacing.lg }}>
         <Input type="search" aria-label="Search communications" placeholder="Search communications…" value={search} onChange={event => setSearch(event.target.value)} />
         <Input type="date" aria-label="From date" label="From date" value={dateFrom} max={dateTo || undefined} onChange={event => setDateFrom(event.target.value)} />
@@ -616,19 +707,29 @@ export default function Conversations({ emailPreview: previewEnabled = false, em
       {Object.entries(emailDrafts).map(([id, saved]) => <Notice key={id} title="You have a message in draft" style={{ marginBottom: spacing.md }}><p style={{ ...meta, ...draftPreviewStyle }}>{draftPreview(saved.bodyText || prototypeHtmlText(saved.html) || saved.subject || 'New email')}</p><div style={row}><Button variant="secondary" onClick={() => { setEmailDrafts(current => { const next = { ...current }; delete next[id]; return next }); setThreads(current => current.filter(thread => thread.id !== id || thread.messages.length)) }}>Discard draft</Button><Button onClick={() => { const thread = threads.find(item => item.id === id); if (thread) navigate({ view: 'compose', activeId: id, contactId: thread.contactId, channel: 'email', screen: 'reader' }) }}>Continue draft</Button></div></Notice>)}
 
       <section aria-label="Communications list">
-      <RichDataTable preferenceSchema={CONVERSATION_TABLE_SCHEMA} preferenceState={tablePreferences} rows={visibleContacts}
+      <RichDataTable preferenceSchema={CONVERSATION_TABLE_SCHEMA} preferenceState={tablePreferences} rows={visibleRows}
         displayToolbar={<div role="group" aria-label="Filter conversation channel" style={{ display: 'flex', gap: spacing.sm, flexShrink: 0 }}>
           {(['all', 'sms', 'email'] as const).map(channel => <ControlButton key={channel} kind="toggle" selected={channelFilter === channel} aria-pressed={channelFilter === channel} onClick={() => setChannelFilter(channel)}>{channel === 'all' ? 'All' : channel === 'sms' ? 'SMS' : 'Email'}</ControlButton>)}
-        </div>} getRowKey={person => person.id} ariaLabel="Communications" alignToSelectionInset stickyHeaderOffset={0}
-        loading={summaryLoading && visibleContacts.length === 0} skeletonRows={8}
-        getRowStyle={person => conversationAttention(person.threads).unread ? { background: '#F0F8FA' } : undefined}
+        </div>} getRowKey={row => row.broadcast ? broadcastRowId(row.broadcast.campaignId) : row.person!.id} ariaLabel="Communications" alignToSelectionInset stickyHeaderOffset={0}
+        loading={visibleRows.length === 0 && (summaryLoading || broadcastsLoading)} skeletonRows={8}
+        getRowStyle={row => !row.broadcast && conversationAttention(row.person!.threads).unread ? { background: '#F0F8FA' } : undefined}
         sort={{ key: sort, direction: sortDirection }} onSortChange={next => { setSort(next.key); setSortDirection(next.direction); tablePreferences.updatePreferences({ ...tablePreferences.preferences, sort: next }) }}
-        onRowClick={person => selectContact(person.id)} emptyContent="No communications match your filters."
+        onRowClick={row => row.broadcast ? setOpenBroadcast(row.broadcast) : selectContact(row.person!.id)} emptyContent="No communications match your filters."
         columns={[
-          { id: 'name', header: 'Name', width: 'minmax(220px, 2fr)', sortable: true, sortKey: 'name', render: person => { const attention = conversationAttention(person.threads); return <div><div style={{ display: 'flex', alignItems: 'center', gap: spacing.sm }}>{attention.unattended && <span role="img" aria-label={attention.unread ? 'Unread and unattended message' : 'Unattended message'} title={`Awaiting your reply · ${attention.channels.join(' and ')}${attention.unread ? ' · Unread' : ''}`} style={{ color: colors.tealDark, display: 'inline-flex', flexShrink: 0 }}>{attention.channels.includes('sms') && <ArrowDownLeft size={20} aria-hidden="true" />}{attention.channels.includes('email') && <Mail size={20} aria-hidden="true" />}</span>}<PersonName as="button" aria-label={`Open conversation with ${person.name}`} onClick={() => selectContact(person.id)} style={{ textAlign: 'left' }}>{person.name}</PersonName></div><div style={{ ...meta, marginTop: spacing.xs }}>{attention.unattended && <span style={{ color: colors.tealDark }}>{attention.unread ? 'Unread · Unattended' : 'Unattended'} · </span>}{channelFilter !== 'email' && `${person.newSms} new SMS`}{channelFilter !== 'sms' && (loadedEmailPeople.includes(person.id) || emailSummaries.some(thread => thread.contactId === person.id)) ? `${channelFilter === 'all' ? ' · ' : ''}${person.newEmails} unread emails` : ''}</div></div> } },
-          { id: 'time', header: 'Last contacted', width: 'minmax(180px, 1fr)', sortable: true, sortKey: 'time', defaultSortDirection: 'desc', render: person => channelFilter === 'email' && !person.threads.length && !loadedEmailPeople.includes(person.id) ? 'Open to load email history' : formatContactTiming(lastContactTimestamp(person.threads)) },
+          { id: 'name', header: 'Name', width: 'minmax(220px, 2fr)', sortable: true, sortKey: 'name', render: row => {
+            if (row.broadcast) {
+              const waiting = broadcastMetaMeta(row.broadcast)
+              return <div><div style={{ display: 'flex', alignItems: 'center', gap: spacing.sm }}><span role="img" aria-label="Message to several contacts" title={`Sent to ${row.broadcast.sentCount} contacts`} style={{ color: colors.tealDark, display: 'inline-flex', flexShrink: 0 }}><Users size={20} aria-hidden="true" /></span><PersonName as="button" aria-label={`Open ${broadcastLabel(row.broadcast.sentCount)}`} onClick={() => setOpenBroadcast(row.broadcast!)} style={{ textAlign: 'left' }}>{broadcastLabel(row.broadcast.sentCount)}</PersonName></div><div style={{ ...meta, marginTop: spacing.xs, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{waiting && <span style={{ color: colors.tealDark }}>{waiting} · </span>}{broadcastQuote(row.broadcast.body)}</div></div>
+            }
+            const person = row.person!
+            const attention = conversationAttention(person.threads); return <div><div style={{ display: 'flex', alignItems: 'center', gap: spacing.sm }}>{attention.unattended && <span role="img" aria-label={attention.unread ? 'Unread and unattended message' : 'Unattended message'} title={`Awaiting your reply · ${attention.channels.join(' and ')}${attention.unread ? ' · Unread' : ''}`} style={{ color: colors.tealDark, display: 'inline-flex', flexShrink: 0 }}>{attention.channels.includes('sms') && <ArrowDownLeft size={20} aria-hidden="true" />}{attention.channels.includes('email') && <Mail size={20} aria-hidden="true" />}</span>}<PersonName as="button" aria-label={`Open conversation with ${person.name}`} onClick={() => selectContact(person.id)} style={{ textAlign: 'left' }}>{person.name}</PersonName></div><div style={{ ...meta, marginTop: spacing.xs }}>{attention.unattended && <span style={{ color: colors.tealDark }}>{attention.unread ? 'Unread · Unattended' : 'Unattended'} · </span>}{channelFilter !== 'email' && `${person.newSms} new SMS`}{channelFilter !== 'sms' && (loadedEmailPeople.includes(person.id) || emailSummaries.some(thread => thread.contactId === person.id)) ? `${channelFilter === 'all' ? ' · ' : ''}${person.newEmails} unread emails` : ''}</div></div> } },
+          { id: 'time', header: 'Last contacted', width: 'minmax(180px, 1fr)', sortable: true, sortKey: 'time', defaultSortDirection: 'desc', render: row => row.broadcast ? formatContactTiming(broadcastLastActivity(row.broadcast)) : channelFilter === 'email' && !row.person!.threads.length && !loadedEmailPeople.includes(row.person!.id) ? 'Open to load email history' : formatContactTiming(lastContactTimestamp(row.person!.threads)) },
         ]} />
       </section>
+      {broadcastsError && <div style={{ marginTop: spacing.md }}>
+        <Notice variant="error">{broadcastsError}</Notice>
+        <Button type="button" variant="secondary" size="sm" disabled={broadcastsLoading} onClick={() => setBroadcastRefresh(current => current + 1)}>Retry messages to several contacts</Button>
+      </div>}
       {summaryError && <p role="status" style={meta}>{summaryError}</p>}
       {channelFilter === 'email' && conversationEmailStatus(emailSyncState) && <p role="status" style={meta}>{conversationEmailStatus(emailSyncState)}</p>}
       {emailError && <Notice variant="warning">{emailError}</Notice>}

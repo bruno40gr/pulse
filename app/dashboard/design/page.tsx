@@ -26,6 +26,7 @@ export default function DesignPage() {
       <ModalShowcase />
       <FollowUpShowcase />
       <p style={{ marginBottom: spacing.xl }}><a href="/dashboard/design/contacts-table" style={{ color: colors.link }}>Open interactive Contacts table shell →</a></p>
+      <p style={{ marginBottom: spacing.xl }}><a href="/dashboard/design/broadcast-message" style={{ color: colors.link }}>Open broadcast message →</a></p>
       <LeadToolbarShowcase />
 
       {/* COLORS */}
