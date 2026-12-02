@@ -2363,9 +2363,12 @@ Live UI check — December 1, 2026:
 
 The first standalone service is configured as **Studio booking** with
 30/60/90/120-minute single appointments. The live calendar exposes
-**Add booking → Studio booking** and the room/engineer fields. The default
-selected slot reports no available studio engineer, so the next check is staff
-availability and room eligibility; no booking was saved.
+**Add booking → Studio booking** and the room/engineer fields.
+
+Studio engineering is stored as a staff expertise level. Noah Campos is
+**Level 3**; Drew Johnson was saved as **Level 2** after correcting his missing
+engineering value. Live checks confirmed **Noah at 16:00** and **Drew at
+17:00**. No booking was saved.
 
 Live production preview — December 1, 2026:
 
