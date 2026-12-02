@@ -55,6 +55,20 @@ test('proposal parsing admits only the exact native editor envelope', () => {
   assert.ok(nativeProposal({ ...p, lessons: [lesson({ frequency: 'À-la-carte', through_date: '2026-12-01' })] }))
 })
 
+test('group proposals require one shared service, time and series', () => {
+  const { nativeProposal } = harness().load(moduleFile)
+  const second = { ...person, id: `local-${id(41)}`, firstName: 'Second' }
+  const groupLesson = (overrides = {}) => lesson({ enrollment_id: id(53), format: 'group', series_id: id(52), student_key: second.id, ...overrides })
+  const group = proposal({
+    students: [person, second],
+    lessons: [lesson({ format: 'group', series_id: id(52) }), groupLesson()],
+  })
+  assert.ok(nativeProposal(group))
+  assert.equal(nativeProposal({ ...group, lessons: [lesson({ format: 'group' }), groupLesson({ lesson_time: '11:00:00' })] }), null)
+  assert.equal(nativeProposal({ ...group, lessons: [lesson({ format: 'group' }), groupLesson({ format: 'private' })] }), null)
+  assert.equal(nativeProposal({ ...group, lessons: [lesson({ format: 'group' }), groupLesson({ enrollment_id: lesson().enrollment_id })] }), null)
+})
+
 test('anonymous, demo, foreign, suspended, non-owner and disabled callers fail before storage', async () => {
   const admin = scenario(); admin.fixtures.roles[0].key = 'admin'
   const suspended = scenario(); suspended.fixtures.tenant_memberships[0].status = 'suspended'

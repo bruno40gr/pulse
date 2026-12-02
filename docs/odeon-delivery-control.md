@@ -2327,6 +2327,26 @@ Payment choice is enrollment-level and is shared with private lessons
 (`Monthly subscription` / `À-la-carte`, with payment not collected by this
 flow); there is no separate group payment type to configure.
 
+### Native group enrollment
+
+Group services now use one shared calendar series with a roster rather than one
+series per student. **Band**, **Little Rockers**, and **Tiny Keys** are the
+initial group services. The editor allows multiple students in the same group
+service, time, teacher, room, level, and cadence; the database enforces one
+shared service/time/room and room capacity, and checks teacher, room, and
+student conflicts.
+
+The native proposal now accepts `group` format, selects one shared room and
+series, and the UI shows the group format. The existing private path remains the
+fallback. Payment choices are unchanged: `Monthly subscription` or
+`À-la-carte`, with payment not collected.
+
+Validation status: the group creator was exercised in a rollback-only
+production database transaction with two synthetic students and produced one
+shared series, a two-person roster, and capacity acceptance. No production
+group enrollment or student was created. The focused native-enrollment suite
+and TypeScript pass. A signed-in UI acceptance is still pending.
+
 ## Enrollment review discard confirmation
 
 Closing the native enrollment review via X, backdrop or Escape now asks:
