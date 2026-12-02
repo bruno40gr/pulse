@@ -2347,6 +2347,17 @@ shared series, a two-person roster, and capacity acceptance. No production
 group enrollment or student was created. The focused native-enrollment suite
 and TypeScript pass. A signed-in UI acceptance is still pending.
 
+Live production preview — December 1, 2026:
+
+- Called `/api/academy/enrollments` with a two-student **Little Rockers** group
+  proposal.
+- Returned `200` with **2 enrollments**, **1 shared series**, and **1 shared
+  occurrence set**; a preview token was issued.
+- The preview left zero synthetic operations, enrollments, series, or people in
+  production.
+- The signed-in enrollment form itself still needs a visual/interaction pass;
+  no group enrollment has been created.
+
 ## Enrollment review discard confirmation
 
 Closing the native enrollment review via X, backdrop or Escape now asks:
