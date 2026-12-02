@@ -2499,4 +2499,24 @@ send SMS/email and must not claim a draft was delivered. Real teacher-account
 acceptance is recorded; the first write attempt exposed a missing
 `service_role` occurrence grant, which was fixed before the successful pass.
 
+
+## Teacher day promoted to Operations
+
+The live teaching day now has a real Operations destination at
+`/dashboard/teacher`. It mounts the same `TeacherExperience` component and
+layout used by Beta — same header, Day/Week controls, summary, tabs, cards and
+modals — with the live API behind it.
+
+The existing Beta route remains available as **Teacher day preview** so the
+fictional sample stays separate from the real school. The real sidebar link is
+**Teacher day** under Operations.
+
+Live check — December 2, 2026, signed in as Noah Campos:
+
+- `/dashboard/teacher` loaded the real day with **6 sessions / 7 students**.
+- Sidebar showed **Teacher day** under Operations and **Teacher day preview**
+  under Beta.
+- No sample-data banner, unlinked-account notice, or live-load error appeared.
+- The layout and controls matched the Beta teacher design.
+
   `_backup_calendar_segments_dec1_20261130` (190 series and 190 segments).
