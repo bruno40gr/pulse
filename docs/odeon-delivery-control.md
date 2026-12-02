@@ -2519,4 +2519,20 @@ Live check — December 2, 2026, signed in as Noah Campos:
 - No sample-data banner, unlinked-account notice, or live-load error appeared.
 - The layout and controls matched the Beta teacher design.
 
+
+## Bruno's owner teacher day
+
+The owner is also a teacher. Opening `/dashboard/teacher` now defaults the
+existing **Preview teacher** selector to the signed-in owner's own linked
+teacher record, rather than the first teacher in the catalogue. The owner can
+still switch the selector to preview another teacher.
+
+Live check — December 2, 2026, signed in as Bruno Wong:
+
+- Selected teacher: **Bruno Wong**
+- Today: **1 session, 4 students**
+- 6:00–7:00pm · Band · Performance Room
+- Students: Breannah Gonzalez, Brooks Henderson, Harper Cole, Rhett Walde
+- No sample-data banner, unlinked-account notice, or load error.
+
   `_backup_calendar_segments_dec1_20261130` (190 series and 190 segments).
