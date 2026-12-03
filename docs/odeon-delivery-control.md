@@ -102,6 +102,13 @@ and the rule that now applies. These are engineering corrections, not product de
    exists". Each version was plausible and each was wrong; the schema settled it. Rule: verify a
    capability against the schema or the running system before writing it into a ticket.
 
+14. **A setting existed, was editable, and was read by nothing.** School Setup carries cancellation
+   notice hours, timely/late makeup outcomes and a makeup expiry. Searching for any consumer of
+   `values.notice` returns one hit: a hardcoded `"more than 24 hours notice"` string in demo data.
+   A school could set 20 hours and no behaviour would change anywhere, including the preview.
+   Rule: a setting is not implemented until something reads it and a test proves the value changes
+   the outcome. Wire it or remove it; never ship a control that implies behaviour it does not have.
+
 These were cheap to catch because the work was rehearsed and the preflight failed loudly. The
 rehearsal also surfaced two real defects in my own migration — a preflight still demanding a table
 the corrected code no longer used, and grants that assumed Supabase roles exist — neither of which
