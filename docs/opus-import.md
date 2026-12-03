@@ -125,6 +125,22 @@ batches can be retried; committed, awaiting-review and committing batches are
 treated as duplicates. The manual 20-minute links still work through the same
 endpoint using the form `token`.
 
+The tenant schedule is separate from credentials:
+
+```http
+GET /api/imports/opus/schedule?tenant={tenantId}
+PUT /api/imports/opus/schedule?tenant={tenantId}
+```
+
+Supported frequencies: interval (`interval_hours`), daily, twice daily and custom times. Times are Pacific wall times in `America/Los_Angeles` unless the tenant schedule specifies another valid timezone. The agent reads it with its bearer token:
+
+```http
+GET /api/agent/import/schedule
+Authorization: Bearer <connection token>
+```
+
+The response includes the next run in UTC. The agent is responsible for running at that time; the schedule does not make the agent execute by itself.
+
 ## Agent links
 
 Owners and admins can create a supervised upload link from `/dashboard/imports`.

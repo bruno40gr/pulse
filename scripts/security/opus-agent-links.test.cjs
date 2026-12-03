@@ -145,6 +145,39 @@ test('a repeated durable upload returns the existing batch instead of staging an
   assert.equal(h.getWrites().some(write => write.table === 'opus_import_batches' && write.operation === 'insert'), false)
 })
 
+test('an admin loads and saves the tenant import schedule', async () => {
+  const h = adminHarness()
+  const loaded = await h.load('app/api/imports/opus/schedule/route.ts').GET(new Request(`http://synthetic.invalid/api/imports/opus/schedule?tenant=${HEAD}`))
+  assert.equal(loaded.status, 200)
+  const initial = await loaded.json()
+  assert.equal(initial.schedule.frequency, 'twice_daily')
+  assert.equal(initial.schedule.enabled, false)
+
+  const saved = await h.load('app/api/imports/opus/schedule/route.ts').PUT(new Request(`http://synthetic.invalid/api/imports/opus/schedule?tenant=${HEAD}`, {
+    method: 'PUT', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ enabled: true, frequency: 'interval', interval_hours: 1, times: ['14:05'], timezone: 'America/Los_Angeles' }),
+  }))
+  assert.equal(saved.status, 200)
+  const body = await saved.json()
+  assert.equal(body.schedule.frequency, 'interval')
+  assert.equal(body.schedule.enabled, true)
+  assert.equal(body.schedule.times[0], '14:05')
+})
+
+test('an agent reads the tenant schedule with its connection token', async () => {
+  const h = connectionHarness({
+    fixtures: { opus_import_schedules: [{ tenant_id: HEAD, enabled: true, frequency: 'twice_daily', interval_hours: null, times: ['14:05', '21:05'], timezone: 'America/Los_Angeles' }] },
+  })
+  const response = await h.load('app/api/agent/import/schedule/route.ts').GET(new Request('http://synthetic.invalid/api/agent/import/schedule', {
+    headers: { authorization: `Bearer ${TOKEN}` },
+  }))
+  assert.equal(response.status, 200)
+  const body = await response.json()
+  assert.equal(body.enabled, true)
+  assert.deepEqual(body.times, ['14:05', '21:05'])
+  assert.equal(typeof body.next_run_at, 'string')
+})
+
 test('an admin creates a durable connection', async () => {
   const h = adminHarness()
   const created = await h.load('app/api/imports/opus/connections/route.ts').POST(new Request(`http://synthetic.invalid/api/imports/opus/connections?tenant=${HEAD}`, {

@@ -5,6 +5,7 @@ import { getActiveTenantId } from '@/lib/tenant'
 import { useMediaQuery } from '@/lib/useMediaQuery'
 import { Badge, Button, EmptyState, Input, Notice, PageContainer, PageHeader, ResponsiveDataTable, Select, SurfacePanel, type DataTableColumn } from '@/components/ui'
 import { Disclosure } from '@/components/ui/Disclosure'
+import { Switch } from '@/components/ui/Switch'
 import { Checkbox } from '@/components/ui/Checkbox'
 import { LoadingSkeleton } from '@/components/ui/LoadingSkeleton'
 import {
@@ -59,6 +60,35 @@ type AgentConnection = {
 
 type CreatedAgentConnection = { connection: AgentConnection; token: string }
 
+type ImportSchedule = {
+  enabled: boolean
+  frequency: 'interval' | 'daily' | 'twice_daily' | 'custom'
+  intervalHours: number | null
+  times: string[]
+  timezone: string
+}
+
+const defaultSchedule: ImportSchedule = {
+  enabled: false,
+  frequency: 'twice_daily',
+  intervalHours: null,
+  times: ['14:05', '21:05'],
+  timezone: 'America/Los_Angeles',
+}
+
+function scheduleChoice(schedule: ImportSchedule): string {
+  if (schedule.frequency === 'interval') return schedule.intervalHours === 1 ? 'hourly' : `every_${schedule.intervalHours}_hours`
+  return schedule.frequency
+}
+
+function scheduleLabel(schedule: ImportSchedule): string {
+  if (!schedule.enabled) return 'Off'
+  if (schedule.frequency === 'interval') return `Every ${schedule.intervalHours === 1 ? 'hour' : `${schedule.intervalHours} hours`} · ${schedule.times[0]}`
+  if (schedule.frequency === 'daily') return `Daily · ${schedule.times[0]}`
+  if (schedule.frequency === 'twice_daily') return `Twice daily · ${schedule.times.join(', ')}`
+  return `Custom · ${schedule.times.join(', ')}`
+}
+
 const statusVariant = (status: string) => status === 'applied' || status === 'committed'
   ? 'success'
   : status === 'failed' || status === 'committed_with_errors'
@@ -109,6 +139,12 @@ export default function ImportsClient() {
   const [connectionBusy, setConnectionBusy] = useState(false)
   const [connectionError, setConnectionError] = useState('')
   const [connectionNotice, setConnectionNotice] = useState('')
+  const [schedule, setSchedule] = useState<ImportSchedule>(defaultSchedule)
+  const [scheduleLoading, setScheduleLoading] = useState(true)
+  const [scheduleBusy, setScheduleBusy] = useState(false)
+  const [scheduleError, setScheduleError] = useState('')
+  const [scheduleNotice, setScheduleNotice] = useState('')
+  const [nextRunAt, setNextRunAt] = useState<string | null>(null)
   const reviewSection = useRef<HTMLElement>(null)
 
   const loadBatches = useCallback(async () => {
@@ -161,6 +197,23 @@ export default function ImportsClient() {
       .finally(() => { if (!cancelled) setConnectionsLoading(false) })
     return () => { cancelled = true }
   }, [loadConnections])
+
+  useEffect(() => {
+    let cancelled = false
+    setScheduleLoading(true)
+    fetch(`/api/imports/opus/schedule?tenant=${encodeURIComponent(tenantId)}`, { cache: 'no-store' })
+      .then(async response => {
+        const data = await response.json().catch(() => null)
+        if (!response.ok) throw new Error(data?.error || 'Import schedule could not be loaded.')
+        if (cancelled) return
+        setSchedule(data?.schedule || defaultSchedule)
+        setNextRunAt(typeof data?.next_run_at === 'string' ? data.next_run_at : null)
+        setScheduleError('')
+      })
+      .catch(cause => { if (!cancelled) setScheduleError(cause instanceof Error ? cause.message : 'Import schedule could not be loaded.') })
+      .finally(() => { if (!cancelled) setScheduleLoading(false) })
+    return () => { cancelled = true }
+  }, [tenantId])
 
   useEffect(() => {
     if (review && !reviewLoading) reviewSection.current?.scrollIntoView({ block: 'start', behavior: 'smooth' })
@@ -265,6 +318,55 @@ export default function ImportsClient() {
       setConnectionError(cause instanceof Error ? cause.message : 'Agent connection could not be revoked.')
     } finally {
       setConnectionBusy(false)
+    }
+  }
+
+  function changeScheduleChoice(value: string) {
+    setScheduleNotice('')
+    setSchedule(current => {
+      const first = current.times[0] || '14:05'
+      if (value === 'hourly') return { ...current, frequency: 'interval', intervalHours: 1, times: [first] }
+      if (value === 'every_2_hours') return { ...current, frequency: 'interval', intervalHours: 2, times: [first] }
+      if (value === 'every_4_hours') return { ...current, frequency: 'interval', intervalHours: 4, times: [first] }
+      if (value === 'every_6_hours') return { ...current, frequency: 'interval', intervalHours: 6, times: [first] }
+      if (value === 'daily') return { ...current, frequency: 'daily', intervalHours: null, times: [first] }
+      if (value === 'twice_daily') return { ...current, frequency: 'twice_daily', intervalHours: null, times: [first, current.times[1] || '21:05'] }
+      return { ...current, frequency: 'custom', intervalHours: null, times: current.times.length ? current.times : [first] }
+    })
+  }
+
+  function changeScheduleTime(index: number, value: string) {
+    setScheduleNotice('')
+    setSchedule(current => ({ ...current, times: current.times.map((time, item) => item === index ? value : time) }))
+  }
+
+  function addScheduleTime() {
+    setSchedule(current => current.times.length >= 4 ? current : { ...current, times: [...current.times, '21:05'] })
+  }
+
+  function removeScheduleTime(index: number) {
+    setSchedule(current => current.times.length <= 1 ? current : { ...current, times: current.times.filter((_, item) => item !== index) })
+  }
+
+  async function saveSchedule() {
+    setScheduleBusy(true)
+    setScheduleError('')
+    setScheduleNotice('')
+    try {
+      const response = await fetch(`/api/imports/opus/schedule?tenant=${encodeURIComponent(tenantId)}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ...schedule, interval_hours: schedule.intervalHours }),
+      })
+      const data = await response.json().catch(() => null)
+      if (!response.ok) throw new Error(data?.error || 'Import schedule could not be saved.')
+      setSchedule(data.schedule || schedule)
+      setNextRunAt(typeof data?.next_run_at === 'string' ? data.next_run_at : null)
+      setScheduleNotice('Schedule saved.')
+    } catch (cause) {
+      setScheduleError(cause instanceof Error ? cause.message : 'Import schedule could not be saved.')
+    } finally {
+      setScheduleBusy(false)
     }
   }
 
@@ -389,6 +491,40 @@ export default function ImportsClient() {
             <Button variant="secondary" size="sm" disabled={connectionBusy} onClick={() => void revokeConnection(connection.id)}>Revoke</Button>
           </div>)}
         </div>}
+        <Disclosure summary={scheduleLoading ? 'Schedule' : `Schedule · ${scheduleLabel(schedule)}`}>
+          {scheduleLoading ? <div style={{ paddingTop: spacing.md }}><LoadingSkeleton label="Loading import schedule" variant="cards" rows={1} /></div> : <div style={{ display: 'grid', gap: spacing.md, paddingTop: spacing.md }}>
+            {scheduleError && <Notice variant="error">{scheduleError}</Notice>}
+            {scheduleNotice && <Notice variant="success">{scheduleNotice}</Notice>}
+            <div style={{ display: 'flex', alignItems: 'end', gap: spacing.sm, flexWrap: 'wrap' }}>
+              <Select label="Repeat" value={scheduleChoice(schedule)} disabled={scheduleBusy || scheduleLoading} onChange={event => changeScheduleChoice(event.target.value)} style={{ minWidth: 190 }}>
+                <option value="hourly">Every hour</option>
+                <option value="every_2_hours">Every 2 hours</option>
+                <option value="every_4_hours">Every 4 hours</option>
+                <option value="every_6_hours">Every 6 hours</option>
+                <option value="twice_daily">Twice daily</option>
+                <option value="daily">Once daily</option>
+                <option value="custom">Custom times</option>
+              </Select>
+              {schedule.frequency !== 'custom' && schedule.frequency !== 'twice_daily' && <Input label={schedule.frequency === 'daily' ? 'Time' : 'Start time'} type="time" value={schedule.times[0] || '14:05'} disabled={scheduleBusy} onChange={event => changeScheduleTime(0, event.target.value)} style={{ width: 150 }} />}
+            </div>
+            {schedule.frequency === 'twice_daily' && <div style={{ display: 'flex', alignItems: 'end', gap: spacing.sm, flexWrap: 'wrap' }}>
+              <Input label="First run" type="time" value={schedule.times[0] || '14:05'} disabled={scheduleBusy} onChange={event => changeScheduleTime(0, event.target.value)} style={{ width: 150 }} />
+              <Input label="Second run" type="time" value={schedule.times[1] || '21:05'} disabled={scheduleBusy} onChange={event => changeScheduleTime(1, event.target.value)} style={{ width: 150 }} />
+            </div>}
+            {schedule.frequency === 'custom' && <div style={{ display: 'grid', gap: spacing.sm }}>
+              {schedule.times.map((time, index) => <div key={index} style={{ display: 'flex', alignItems: 'end', gap: spacing.sm, flexWrap: 'wrap' }}>
+                <Input label={`Time ${index + 1}`} type="time" value={time} disabled={scheduleBusy} onChange={event => changeScheduleTime(index, event.target.value)} style={{ width: 150 }} />
+                {schedule.times.length > 1 && <Button variant="secondary" size="sm" disabled={scheduleBusy} onClick={() => removeScheduleTime(index)}>Remove</Button>}
+              </div>)}
+              {schedule.times.length < 4 && <div><Button variant="secondary" size="sm" disabled={scheduleBusy} onClick={addScheduleTime}>Add time</Button></div>}
+            </div>}
+            <Switch label="Enabled" checked={schedule.enabled} disabled={scheduleBusy || scheduleLoading} onChange={event => setSchedule(current => ({ ...current, enabled: event.target.checked }))} />
+            <div style={{ display: 'flex', alignItems: 'center', gap: spacing.md, flexWrap: 'wrap' }}>
+              <Button onClick={() => void saveSchedule()} disabled={scheduleBusy || scheduleLoading}>{scheduleBusy ? 'Saving…' : 'Save schedule'}</Button>
+              {schedule.enabled && nextRunAt && <span style={{ ...typography.bodySmall, color: colors.textSecondary }}>Next run {dateLabel(nextRunAt)}</span>}
+            </div>
+          </div>}
+        </Disclosure>
         <Disclosure summary="One-time link · 20 minutes">
           <div style={{ display: 'grid', gap: spacing.md, paddingTop: spacing.md }}>
             <div style={{ display: 'flex', alignItems: 'end', gap: spacing.sm, flexWrap: 'wrap' }}>
