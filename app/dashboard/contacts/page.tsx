@@ -7,7 +7,7 @@ import { PageContainer } from '@/components/ui/PageContainer'
 import { useContext } from 'react'
 import { ContactSampleContext, ContactPrototypeContext, ContactNameOpenContext } from '@/components/contacts/ContactPrototypeContext'
 import ContactBulkComposer from '@/components/inbox/ContactBulkComposer'
-import CreateBandOpportunity from '@/components/contacts/CreateBandOpportunity'
+import CreateOpportunity from '@/components/contacts/CreateOpportunity'
 import { TableContextActionBar, TableResultCount, TableSearchControl, TableFiltersButton } from '@/components/ui/TableWorkspaceControls'
 import { PROFILE_PANEL_WIDTH } from '@/lib/conversation-display'
 import { tableRowSelection, type SelectionModifiers } from '@/lib/table-row-selection'
@@ -954,7 +954,7 @@ export default function ContactsPage() {
         </form>
       </SlidePanel>
 
-      {opportunityStudents && <CreateBandOpportunity tenantId={tenantId} students={opportunityStudents} onClose={() => setOpportunityStudents(null)} />}
+      {opportunityStudents && <CreateOpportunity tenantId={tenantId} students={opportunityStudents} onClose={() => setOpportunityStudents(null)} />}
       <CSVImporter
         isOpen={isImporterOpen}
         onClose={() => setIsImporterOpen(false)}
