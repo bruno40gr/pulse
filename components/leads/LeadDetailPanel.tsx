@@ -16,7 +16,7 @@ import { LeadActivitySection } from './LeadActivitySection'
 import { getFollowUpTone } from '@/lib/follow-up'
 import { formatLeadSource } from '@/lib/lead-sources'
 import { isLessonLead, lessonProgramService, readLessonRequestFields } from '@/lib/lead-lesson-details'
-import { getLeadOpportunityValue } from '@/lib/lead-value'
+import { getLeadOpportunityValue, normalizeServiceTypeLabels } from '@/lib/lead-value'
 import { normalizeFamilyMembers } from '@/lib/lead-family'
 import { type LeadStudent, readLeadStudents, leadStudentsPatch } from '@/lib/lead-students'
 import { LeadStudentsEditor } from './LeadStudentsEditor'
@@ -98,12 +98,12 @@ function getServiceTypes(lead: LeadDetail) {
   const payloadTypes = Array.isArray(lead.payload.service_types)
     ? lead.payload.service_types.filter((value): value is string => typeof value === 'string').map(normalizeServiceType).filter(Boolean)
     : []
-  if (payloadTypes.length > 0) return [...new Set(payloadTypes)]
+  if (payloadTypes.length > 0) return normalizeServiceTypeLabels(payloadTypes)
 
-  if (lead.service_label) return [...new Set(lead.service_label.split(',').map(normalizeServiceType).filter(Boolean))]
+  if (lead.service_label) return normalizeServiceTypeLabels(lead.service_label.split(',').map(normalizeServiceType).filter(Boolean))
 
   const payloadType = typeof lead.payload.service_type === 'string' ? normalizeServiceType(lead.payload.service_type.replace(/-/g, ' ')) : ''
-  return payloadType ? [payloadType] : []
+  return payloadType ? normalizeServiceTypeLabels([payloadType]) : []
 }
 
 function appendServiceType(current: ServiceEditorState): ServiceEditorState {

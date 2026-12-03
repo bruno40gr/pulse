@@ -85,16 +85,18 @@ day-limited camp, so the lead-to-enrolment draft must not do that.
 
 ## External service categories
 
-Enquiry forms (the school website, Yelp) publish their own categories. Reconcile a
-category to the service type the school sells — `SERVICE_TYPE_ALIASES` in
-`lib/lead-value.ts`, applied before the keyword fallback — so a category that names
-two services attaches to the one the enquiry is about.
+Enquiry forms (the school website, Yelp) publish their own categories. Normalize a
+received category to the service type we sell — `EXTERNAL_SERVICE_CATEGORIES` in
+`lib/lead-value.ts`, checked before the keyword fallback. Add an entry only for a
+category we have actually received. Never broaden our types with foreign
+near-synonyms, and never invent a type for wording we do not sell.
 
-- "Recording and rehearsal studios" reconciles to **Recording studio** (owner
-  decision, December 3, 2026). The enquiry asked to film self-tapes in a studio, so
+- "Recording and rehearsal studios" normalizes to **Recording studio** (owner
+  decision, December 3, 2026): the enquiry asked to film self-tapes in a studio, so
   the `rehearsal` keyword must not win and value it as the practice room.
-- The recorded category remains the lead's source text. The reconciled type drives
-  the service opportunity value; it does not rewrite the captured label.
+- Lead service types are presented as our own categories; unrecognised wording is
+  shown exactly as captured. Editing and saving a lead stores the normalized type.
+- Beta re-exports the canonical module. Do not keep a second copy of these helpers.
 
 ## Consequences
 

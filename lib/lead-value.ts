@@ -23,16 +23,16 @@ export const SERVICE_TYPE_OPTIONS: ServiceTypeOption[] = [
 ]
 
 /**
- * External enquiry forms (the school website, Yelp) publish their own service
- * categories. Reconcile a category to the service type the school actually sells;
- * an explicit category wins over the keyword fallback below, so a category that
- * names two services attaches to the one the enquiry is about.
+ * Enquiry forms (the school website, Yelp) publish their own service categories.
+ * Normalize a category to the service type we sell. Add an entry only for a
+ * category we have actually received, never a list of near-synonyms: the lead ends
+ * up carrying one of our own service types.
  */
-const SERVICE_TYPE_ALIASES: { match: RegExp; value: string }[] = [
-  // "Recording and rehearsal studios": staff read the enquiry as a recording
-  // booking, not the practice-room keyword.
-  { match: /\brecording\b.*\brehearsal\b|\brehearsal\b.*\brecording\b/, value: 'recording-studio' },
-]
+const EXTERNAL_SERVICE_CATEGORIES: Record<string, string> = {
+  // Yelp: "Recording and rehearsal studios" — the enquiry asks for the studio.
+  'recording rehearsal studios': 'recording-studio',
+  'recording rehearsal studio': 'recording-studio',
+}
 
 // Statuses that still represent an open (not yet won/lost) opportunity.
 export const OPEN_LEAD_STATUSES = LEAD_PIPELINE.filter(status => status !== 'won')
@@ -47,6 +47,11 @@ function normalizeServiceLabel(value: string) {
   return value.toLowerCase().replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim()
 }
 
+/** External categories join two words with "and", "&" or "/"; compare one form. */
+function externalCategoryKey(value: string) {
+  return normalizeServiceLabel(value).replace(/\band\b/g, ' ').replace(/\s+/g, ' ').trim()
+}
+
 function getServiceTypeByLabel(label: string): ServiceTypeOption | null {
   const normalized = normalizeServiceLabel(label)
   if (!normalized) return null
@@ -54,8 +59,8 @@ function getServiceTypeByLabel(label: string): ServiceTypeOption | null {
   const exact = SERVICE_TYPE_OPTIONS.find((option) => normalizeServiceLabel(option.label) === normalized)
   if (exact) return exact
 
-  const alias = SERVICE_TYPE_ALIASES.find((entry) => entry.match.test(normalized))
-  if (alias) return SERVICE_TYPE_OPTIONS.find((option) => option.value === alias.value) || null
+  const external = EXTERNAL_SERVICE_CATEGORIES[externalCategoryKey(label)]
+  if (external) return SERVICE_TYPE_OPTIONS.find((option) => option.value === external) || null
 
   return SERVICE_TYPE_OPTIONS.find((option) =>
     option.keywords.some((keyword) => normalized.includes(keyword)),
@@ -65,6 +70,19 @@ function getServiceTypeByLabel(label: string): ServiceTypeOption | null {
 /** The service type an enquiry label belongs to, for values, filters and labels. */
 export function resolveServiceType(label: string | null | undefined): ServiceTypeOption | null {
   return label ? getServiceTypeByLabel(label) : null
+}
+
+/**
+ * The service types we record for these labels. A known external category becomes
+ * our own type; anything we do not recognise is kept exactly as it was entered.
+ */
+export function normalizeServiceTypeLabels(labels: string[]): string[] {
+  const types: string[] = []
+  for (const label of labels) {
+    const type = resolveServiceType(label)?.label || label.trim()
+    if (type && !types.includes(type)) types.push(type)
+  }
+  return types
 }
 
 function getServiceSessionValue(payload: Record<string, unknown> | null | undefined, serviceLabel?: string | null): number {
