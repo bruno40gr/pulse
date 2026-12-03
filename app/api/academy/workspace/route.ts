@@ -3,6 +3,7 @@ import { authorizeTenantRequest } from '@/lib/tenant-request'
 import { PERMISSIONS } from '@/lib/permissions'
 import { supabaseAdmin } from '@/lib/supabase/admin'
 import { validAcademyWorkspace } from '@/beta-source/lib/academy-workspace-storage'
+import { demoEnvironmentActive } from '@/lib/demo-environment'
 import { linkConfiguredTeachers } from './link'
 
 export async function GET(request: Request) {
@@ -24,7 +25,7 @@ export async function PUT(request: Request) {
   try { body = JSON.parse(raw) } catch { return NextResponse.json({ error: 'Invalid school workspace.' }, { status: 400 }) }
   if (!Number.isSafeInteger(body?.revision) || body.revision < 0 || body.revision >= Number.MAX_SAFE_INTEGER || !validAcademyWorkspace(body.state)) return NextResponse.json({ error: 'Invalid school workspace or revision.' }, { status: 400 })
   // The fictional sandbox must never be imported into a real account by autosave.
-  if (body.state.snapshot.data.demoSchool) return NextResponse.json({ error: 'Sample school records cannot be saved into a live school account.' }, { status: 400 })
+  if (body.state.snapshot.data.demoSchool && !demoEnvironmentActive()) return NextResponse.json({ error: 'Sample school records cannot be saved into a live school account.' }, { status: 400 })
   // A configured teacher adopts its staff identity before the save, so hours can attach.
   body.state = await linkConfiguredTeachers(access, body.state)
   // Settings authority and the revision comparison must happen under the same DB lock.
