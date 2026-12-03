@@ -120,6 +120,11 @@ active; `Pending` maps to pending; `Ended` maps to ended with its end date and
 reason. `On hold` and unknown statuses are review-only until their mapping is
 agreed.
 
+The subscription export must also include `Payer Name`, `Payer Email`,
+`Client Name`, `Client Email` and `Client Status` when new family accounts may
+be created. A narrowed export that omits these columns will leave new students
+in review even when Opus shows an account manager.
+
 New students are created only from subscription rows. The account holder is the
 payer or primary account manager, and siblings share the account. A new student
 needs a payer name, payer email and student name; otherwise the row stays in

@@ -182,8 +182,35 @@ async function createFamilySubscription(tenantId: string, row: ImportRowRecord, 
     .from('people').select('id').eq('tenant_id', tenantId).eq('custom_fields->>external_id', row.source_client_id).maybeSingle()
   if (existingPersonError) throw existingPersonError
   if (existingPerson) {
-    await mark(row, 'review', [review('student_appeared', 'This student appeared in Odeon after the preview. Review it again.')])
-    return 'review'
+    const { data: existingStudents, error: existingStudentsError } = await supabaseAdmin
+      .from('students').select('id').eq('tenant_id', tenantId).eq('person_id', existingPerson.id).limit(2)
+    if (existingStudentsError) throw existingStudentsError
+    if ((existingStudents || []).length !== 1) {
+      await mark(row, 'review', [review('student_ambiguous', 'The student appeared in Odeon without one resolvable student record. Review it again.')])
+      return 'review'
+    }
+    const studentId = existingStudents[0].id as string
+    const { data: existingSubscription, error: existingSubscriptionError } = await supabaseAdmin
+      .from('enrollments').select('id').eq('tenant_id', tenantId)
+      .eq('custom_fields->>subscription_id', String(row.source_subscription_id)).maybeSingle()
+    if (existingSubscriptionError) throw existingSubscriptionError
+    if (existingSubscription) {
+      await mark(row, 'review', [review('subscription_appeared', 'This subscription appeared in Odeon after the preview. Review it again.')])
+      return 'review'
+    }
+    const { error: enrollmentError } = await supabaseAdmin.from('enrollments').insert({
+      tenant_id: tenantId,
+      student_id: studentId,
+      status: proposed.status === 'ended' ? 'ended' : proposed.status === 'pending' ? 'pending' : 'active',
+      instrument: typeof proposed.instrument === 'string' ? proposed.instrument : null,
+      service_type: typeof proposed.service_type === 'string' ? proposed.service_type : null,
+      plan_name: typeof proposed.plan_name === 'string' ? proposed.plan_name : null,
+      session_name: typeof proposed.session_name === 'string' ? proposed.session_name : null,
+      custom_fields: object(proposed.custom_fields),
+    })
+    if (enrollmentError) throw enrollmentError
+    await mark(row, 'applied', [], true)
+    return 'applied'
   }
 
   const { data: accounts, error: accountsError } = await supabaseAdmin
