@@ -164,6 +164,48 @@ If the target changed, the row is marked `review` with `target_changed` and is n
 overwritten. New enrollments are written only with explicit approval, only to an
 existing student, and without lesson day/time, instructor or calendar fields.
 
+## Reuse and provider profiles
+
+The Agent Link, staged review, approval and commit-recheck flow is provider-neutral.
+The current parser, status map and family-field assumptions are Opus1-specific.
+
+Do not fork the importer for each academy. Add a provider profile that supplies:
+
+- source name and CSV header requirements
+- student external-ID field
+- account-holder/payer fields
+- attendance source-key fields
+- subscription and attendance status mapping
+- pending/on-hold/ended policy
+- date formats and export window
+- service/class matching fields
+- whether new students may be created from subscriptions
+- whether ended history is skipped or reviewed
+
+The current profile is `opus1`. A generic CSV profile and other provider adapters
+should reuse the same staging, review and commit engine.
+
+Incoming academies should follow one migration pipeline:
+
+1. Export from their current system.
+2. Select or create a provider profile.
+3. Map columns once.
+4. Preview the staged counts and conflicts.
+5. Review genuine exceptions.
+6. Approve the batch.
+7. Re-run with a narrow incremental window.
+
+Until multiple providers are proven, new academies should be onboarded with
+assisted mapping rather than a promised universal self-serve importer.
+
+Current limitations:
+
+- The status labels, CSV headers and family fields are still Opus-shaped.
+- The dashboard is an admin review surface, not a self-serve mapping wizard.
+- The bridge is on-demand; scheduled unattended sync is not implemented.
+- Provider-specific profiles and a generic CSV mapper do not exist yet.
+- The agent can stage imports but cannot approve them.
+
 ## Verification
 
 Synthetic fixtures live in `scripts/security/fixtures/`:
