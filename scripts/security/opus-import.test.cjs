@@ -158,6 +158,12 @@ test('an ended subscription with No end still needs review', () => {
   assert.equal(ended.issues[0].code, 'invalid_subscription_date')
 })
 
+test('Opus client cancellation labels normalize to canceled attendance', () => {
+  const { normalizeAttendanceStatus } = harness.load('lib/csv-parser.ts')
+  assert.equal(normalizeAttendanceStatus('Client canceled'), 'cancelled')
+  assert.equal(normalizeAttendanceStatus('Client late canceled'), 'cancelled')
+})
+
 test('pending and on-hold subscriptions stay review-only', () => {
   const c = person('person-c', CLIENT_C, [])
   const rows = subscriptions.planSubscriptions(subscriptions.parseSubscriptionCsv(subscriptionCsv), directory([c]))

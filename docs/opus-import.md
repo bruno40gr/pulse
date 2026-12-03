@@ -1,7 +1,6 @@
 # Opus1 supervised imports
 
-Status: **v1 implemented locally; no production import has been run.** The admin
-review page is `/dashboard/imports`; it is intentionally not in the sidebar.
+Status: **v1 implemented and production staging has been exercised; no production approval has been applied.** The admin review page is `/dashboard/imports`; it is intentionally not in the sidebar.
 
 ## Scope
 
@@ -86,7 +85,8 @@ node scripts/create-opus-import-token.mjs
 
 Attendance requires `Id`, `Client Id`, `Start Date`, `Attendance`, `Service Name`
 and `Appt/Class Name`. Duplicate composite keys reject the file. A blank ID, an
-invalid date or an unknown attendance value becomes review, not a write.
+invalid date or an unknown attendance value becomes review, not a write. Opus
+customer cancellation labels normalize to canceled.
 
 Subscriptions require `Id`, `Client Id`, `Primary Staff Id`, `Service Name`,
 `Plan Name`, `Status`, `Start Date` and `End Date`. An active subscription may
