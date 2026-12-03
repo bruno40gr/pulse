@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { getActiveTenantId } from '@/lib/tenant'
 import { useMediaQuery } from '@/lib/useMediaQuery'
 import { Badge, Button, EmptyState, Input, Notice, PageContainer, PageHeader, ResponsiveDataTable, Select, SurfacePanel, type DataTableColumn } from '@/components/ui'
@@ -85,6 +85,7 @@ export default function ImportsClient() {
   const [linkBusy, setLinkBusy] = useState(false)
   const [linkError, setLinkError] = useState('')
   const [linkNotice, setLinkNotice] = useState('')
+  const reviewSection = useRef<HTMLElement>(null)
 
   const loadBatches = useCallback(async () => {
     const response = await fetch(`/api/imports/opus?tenant=${encodeURIComponent(tenantId)}`, { cache: 'no-store' })
@@ -119,6 +120,10 @@ export default function ImportsClient() {
       .finally(() => { if (!cancelled) setLinksLoading(false) })
     return () => { cancelled = true }
   }, [loadLinks])
+
+  useEffect(() => {
+    if (review && !reviewLoading) reviewSection.current?.scrollIntoView({ block: 'start', behavior: 'smooth' })
+  }, [review, reviewLoading])
 
   async function createLink() {
     if (linkBusy) return
@@ -303,7 +308,7 @@ export default function ImportsClient() {
     </SurfacePanel>}
 
     {reviewLoading && <div style={{ marginTop: spacing.xl }}><LoadingSkeleton label="Loading import review" /></div>}
-    {review && !reviewLoading && <section style={{ marginTop: spacing['3xl'] }} aria-label="Import review">
+    {review && !reviewLoading && <section ref={reviewSection} style={{ marginTop: spacing['3xl'], scrollMarginTop: spacing['3xl'] }} aria-label="Import review">
       <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: spacing.lg, flexWrap: 'wrap', marginBottom: spacing.lg }}>
         <div>
           <h2 style={{ ...typography.h2, color: colors.text, margin: 0 }}>{review.batch.file_name}</h2>
