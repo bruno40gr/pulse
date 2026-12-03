@@ -144,7 +144,9 @@ Matching is by exact IDs, never names, email or phone:
   live calendar breaks the tie by exact session date and time, then recurring
   weekday and time, then a single scheduled enrollment. Anything else is review.
 - Subscriptions resolve by `subscription_id`; a subscription under another
-  student is review.
+  student is review. An ended subscription is no-change when a later active or
+  pending subscription exists for the same student and service; that is a
+  replacement, not a disenrollment.
 - A missing active or pending subscription creates the family hierarchy only
   under the matched payer/student data. A missing one-off attendance client
   creates the family hierarchy and an ended à-la-carte enrollment; it never

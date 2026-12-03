@@ -185,6 +185,30 @@ function reviewRow(row: SubscriptionSourceRow, issue: ImportIssue): PlannedRow {
   }
 }
 
+function replacementKey(row: SubscriptionSourceRow): string {
+  return `${row.clientId}|${deriveSubscriptionInstrument(row.serviceName).trim().toLowerCase()}`
+}
+
+function supersededRow(row: SubscriptionSourceRow, replacement: SubscriptionSourceRow): PlannedRow {
+  return {
+    rowNumber: row.rowNumber,
+    sourceKey: row.subscriptionId,
+    sourceClientId: row.clientId,
+    sourceSubscriptionId: row.subscriptionId,
+    action: 'no_change',
+    issues: [{
+      code: 'superseded_by_active_subscription',
+      message: `Superseded by ${replacement.status} subscription ${replacement.subscriptionId}.`,
+    }],
+    targetPersonId: null,
+    targetStudentId: null,
+    targetEnrollmentId: null,
+    currentValue: null,
+    proposedValue: null,
+    sourceValues: row.values,
+  }
+}
+
 export function planSubscriptionRow(row: SubscriptionSourceRow, directory: ImportDirectory): PlannedRow {
   const rawEndDate = text(row.values['End Date'])
   const noEnd = !rawEndDate || /^no end$/i.test(rawEndDate)
@@ -281,6 +305,21 @@ export function planSubscriptionRow(row: SubscriptionSourceRow, directory: Impor
 }
 
 export function planSubscriptions(rows: SubscriptionSourceRow[], directory: ImportDirectory): PlannedRow[] {
-  return rows.map(row => planSubscriptionRow(row, directory))
+  const activeByKey = new Map<string, SubscriptionSourceRow[]>()
+  for (const row of rows) {
+    if (row.status !== 'active' && row.status !== 'pending') continue
+    const key = replacementKey(row)
+    activeByKey.set(key, [...(activeByKey.get(key) || []), row])
+  }
+  return rows.map(row => {
+    if (row.status === 'ended' && row.startDate) {
+      const replacement = (activeByKey.get(replacementKey(row)) || []).find(candidate =>
+        candidate.subscriptionId !== row.subscriptionId
+        && Boolean(candidate.startDate)
+        && candidate.startDate! >= row.startDate!)
+      if (replacement) return supersededRow(row, replacement)
+    }
+    return planSubscriptionRow(row, directory)
+  })
 }
 

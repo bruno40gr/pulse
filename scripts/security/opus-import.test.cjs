@@ -243,6 +243,20 @@ test('a missing non-one-off client stays in review', () => {
   assert.equal(row.issues[0].code, 'subscription_not_found')
 })
 
+test('an ended subscription is superseded by a later active subscription for the same service', () => {
+  const csv = [
+    'Id,Client Id,Primary Staff Id,Service Name,Plan Name,Status,Start Date,End Date,Client Name,Payer Name,Payer Email',
+    `old-sub,${CLIENT_A},,Drums - Level 2 (30 min),Monthly - 30 Min Private Drums,Ended,"5/1/2026 12:00:00 AM","11/30/2026 11:59:59 PM",Student A,Payer A,a@example.com`,
+    `new-sub,${CLIENT_A},,Drums - Level 1 (30 min),Monthly - 30 Min Private Drums,Active,"8/8/2026 9:30:00 AM",No end,Student A,Payer A,a@example.com`,
+  ].join('\n')
+  const rows = subscriptions.planSubscriptions(subscriptions.parseSubscriptionCsv(csv), directory([person('person-a', CLIENT_A, [])]))
+  const ended = rows.find(row => row.sourceSubscriptionId === 'old-sub')
+  const active = rows.find(row => row.sourceSubscriptionId === 'new-sub')
+  assert.equal(ended.action, 'no_change')
+  assert.equal(ended.issues[0].code, 'superseded_by_active_subscription')
+  assert.equal(active.action, 'create_subscription')
+})
+
 test('when two active enrollments tie, the one with a live calendar wins', () => {
   const a = person('person-a', CLIENT_A, [
     enrollment(ENROLLMENT_A, { status: 'active', custom_fields: { source_start_date: '2026-05-29' } }),
