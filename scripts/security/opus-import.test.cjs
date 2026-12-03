@@ -36,7 +36,7 @@ function person(id, externalId, enrollments) {
   }
 }
 
-function directory(people) {
+function directory(people, calendarEnrollmentIds = new Set(), calendarEnrollmentSlots = new Map()) {
   const peopleByExternalId = new Map()
   const enrollmentBySubscriptionId = new Map()
   for (const entry of people) {
@@ -49,7 +49,7 @@ function directory(people) {
       }
     }
   }
-  return { peopleByExternalId, enrollmentBySubscriptionId }
+  return { peopleByExternalId, enrollmentBySubscriptionId, calendarEnrollmentIds, calendarEnrollmentSlots }
 }
 
 function attendanceDirectory(entriesA, entriesB = []) {
@@ -181,6 +181,48 @@ test('a missing subscription without payer email stays in review', () => {
   const created = rows.find(row => row.sourceSubscriptionId === SUB_ACTIVE)
   assert.equal(created.action, 'review')
   assert.equal(created.issues[0].code, 'account_holder_email_required')
+})
+
+test('an exact calendar date and time breaks a tie between duplicate active enrollments', () => {
+  const a = person('person-a', CLIENT_A, [
+    enrollment(ENROLLMENT_A, { custom_fields: { source_start_date: '2026-05-29' } }),
+    enrollment(ENROLLMENT_B, { custom_fields: { source_start_date: '2026-09-01' } }),
+  ])
+  const slots = new Map([
+    [ENROLLMENT_A, [{ date: '2026-12-01', wallStart: '2026-12-01T16:00:00' }]],
+    [ENROLLMENT_B, [{ date: '2026-12-08', wallStart: '2026-12-08T16:00:00' }]],
+  ])
+  const rows = attendance.planAttendance(attendance.parseAttendanceCsv(attendanceCsv), directory([a], new Set([ENROLLMENT_A, ENROLLMENT_B]), slots))
+  const current = rows.find(row => row.sourceKey.startsWith(ATTENDANCE_A))
+  assert.equal(current.action, 'update_attendance')
+  assert.equal(current.targetEnrollmentId, ENROLLMENT_A)
+})
+
+test('a recurring weekday and time breaks a tie when the session date is in the past', () => {
+  const a = person('person-a', CLIENT_A, [
+    enrollment(ENROLLMENT_A, { custom_fields: { source_start_date: '2026-10-01' } }),
+    enrollment(ENROLLMENT_B, { custom_fields: { source_start_date: '2026-10-01' } }),
+  ])
+  const csv = attendanceCsv.replace('"12/01/2026 4:00:00 PM",Attended', '"11/30/2026 4:30:00 PM",Attended')
+  const slots = new Map([
+    [ENROLLMENT_A, [{ date: '2026-12-07', wallStart: '2026-12-07T16:30:00' }]],
+    [ENROLLMENT_B, [{ date: '2026-12-03', wallStart: '2026-12-03T14:30:00' }]],
+  ])
+  const rows = attendance.planAttendance(attendance.parseAttendanceCsv(csv), directory([a], new Set([ENROLLMENT_A, ENROLLMENT_B]), slots))
+  const current = rows.find(row => row.sourceKey.startsWith(ATTENDANCE_A))
+  assert.equal(current.action, 'update_attendance')
+  assert.equal(current.targetEnrollmentId, ENROLLMENT_A)
+})
+
+test('when two active enrollments tie, the one with a live calendar wins', () => {
+  const a = person('person-a', CLIENT_A, [
+    enrollment(ENROLLMENT_A, { status: 'active', custom_fields: { source_start_date: '2026-05-29' } }),
+    enrollment(ENROLLMENT_B, { status: 'active', custom_fields: { source_start_date: '2026-09-01' } }),
+  ])
+  const rows = attendance.planAttendance(attendance.parseAttendanceCsv(attendanceCsv), directory([a], new Set([ENROLLMENT_A])))
+  const current = rows.find(row => row.sourceKey.startsWith(ATTENDANCE_A))
+  assert.equal(current.action, 'update_attendance')
+  assert.equal(current.targetEnrollmentId, ENROLLMENT_A)
 })
 
 test('pending subscriptions become pending creates while on-hold stays review-only', () => {

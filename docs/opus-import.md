@@ -136,8 +136,9 @@ Matching is by exact IDs, never names, email or phone:
 - `Client Id` must resolve to exactly one person with exactly one student.
 - Attendance resolves to the enrollment that already owns the source key, else a
   unique service/class match, else the active enrollment when the session date
-  falls on or after its start and the other candidates are ended. Anything else is
-  review.
+  falls on or after its start. When several active enrollments still tie, the
+  live calendar breaks the tie by exact session date and time, then recurring
+  weekday and time, then a single scheduled enrollment. Anything else is review.
 - Subscriptions resolve by `subscription_id`; a subscription under another
   student is review.
 - A missing active or pending subscription creates the family hierarchy only

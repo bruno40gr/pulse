@@ -62,6 +62,8 @@ export type DirectoryPerson = {
 export type ImportDirectory = {
   peopleByExternalId: Map<string, DirectoryPerson[]>
   enrollmentBySubscriptionId: Map<string, { person: DirectoryPerson; student: DirectoryStudent; enrollment: DirectoryEnrollment }[]>
+  calendarEnrollmentIds?: Set<string>
+  calendarEnrollmentSlots?: Map<string, { date: string; wallStart: string }[]>
 }
 
 export type PlannedRow = {

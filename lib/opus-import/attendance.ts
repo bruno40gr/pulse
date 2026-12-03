@@ -121,7 +121,50 @@ function enrollmentMatchScore(row: AttendanceSourceRow, enrollment: DirectoryEnr
   return score
 }
 
-function matchedEnrollment(row: AttendanceSourceRow, student: DirectoryStudent): {
+function sourceStartMinutes(row: AttendanceSourceRow): number | null {
+  const raw = row.values['Start Date']
+  const match = typeof raw === 'string' ? raw.match(/(\d{1,2}):(\d{2})(?::\d{2})?\s*([AP]M)/i) : null
+  if (!match) return null
+  let hours = Number(match[1]) % 12
+  if (match[3].toUpperCase() === 'PM') hours += 12
+  return hours * 60 + Number(match[2])
+}
+
+function wallStartMinutes(wallStart: string): number | null {
+  const match = wallStart.match(/T(\d{2}):(\d{2})/)
+  return match ? Number(match[1]) * 60 + Number(match[2]) : null
+}
+
+function weekday(date: string): number | null {
+  const parsed = new Date(`${date}T12:00:00`)
+  return Number.isNaN(parsed.getTime()) ? null : parsed.getDay()
+}
+
+function scheduledEnrollment(
+  tied: { enrollment: DirectoryEnrollment }[],
+  row: AttendanceSourceRow,
+  slots?: Map<string, { date: string; wallStart: string }[]>,
+): DirectoryEnrollment | undefined {
+  if (!slots || !row.sessionDate) return undefined
+  const minutes = sourceStartMinutes(row)
+  if (minutes == null) return undefined
+  const day = weekday(row.sessionDate)
+  const exact = tied.filter(({ enrollment }) => slots.get(enrollment.id)?.some(
+    slot => slot.date === row.sessionDate && wallStartMinutes(slot.wallStart) === minutes,
+  ))
+  if (exact.length === 1) return exact[0].enrollment
+  const weekly = tied.filter(({ enrollment }) => slots.get(enrollment.id)?.some(
+    slot => weekday(slot.date) === day && wallStartMinutes(slot.wallStart) === minutes,
+  ))
+  return weekly.length === 1 ? weekly[0].enrollment : undefined
+}
+
+function matchedEnrollment(
+  row: AttendanceSourceRow,
+  student: DirectoryStudent,
+  calendarEnrollmentIds?: Set<string>,
+  calendarEnrollmentSlots?: Map<string, { date: string; wallStart: string }[]>,
+): {
   enrollment?: DirectoryEnrollment
   issue?: ImportIssue
 } {
@@ -147,6 +190,10 @@ function matchedEnrollment(row: AttendanceSourceRow, student: DirectoryStudent):
       return Boolean(row.sessionDate) && (!start || row.sessionDate! >= start)
     })
     if (active.length === 1) return { enrollment: active[0].enrollment }
+    const scheduled = tied.filter(({ enrollment }) => calendarEnrollmentIds?.has(enrollment.id))
+    const timed = scheduledEnrollment(tied, row, calendarEnrollmentSlots)
+    if (timed) return { enrollment: timed }
+    if (scheduled.length === 1) return { enrollment: scheduled[0].enrollment }
   }
   return { issue: { code: 'enrollment_ambiguous', message: 'This student has more than one possible enrollment for the attendance row.' } }
 }
@@ -197,7 +244,7 @@ export function planAttendanceRow(row: AttendanceSourceRow, directory: ImportDir
   if (row.rawStatus === '-' || row.rawStatus === '—') {
     const person = directory.peopleByExternalId.get(row.clientId.toLowerCase())?.[0]
     const student = person?.students[0]
-    const enrollment = student ? matchedEnrollment(row, student).enrollment : undefined
+    const enrollment = student ? matchedEnrollment(row, student, directory.calendarEnrollmentIds, directory.calendarEnrollmentSlots).enrollment : undefined
     return {
       rowNumber: row.rowNumber,
       sourceKey: row.sourceKey,
@@ -223,7 +270,7 @@ export function planAttendanceRow(row: AttendanceSourceRow, directory: ImportDir
   const person = people[0]
   if (person.students.length !== 1) return reviewRow(row, { code: 'student_ambiguous', message: 'This person does not have exactly one student record.' })
   const student = person.students[0]
-  const match = matchedEnrollment(row, student)
+  const match = matchedEnrollment(row, student, directory.calendarEnrollmentIds, directory.calendarEnrollmentSlots)
   if (!match.enrollment) return reviewRow(row, match.issue || { code: 'enrollment_ambiguous', message: 'Enrollment could not be matched.' })
 
   const existing = readAttendanceEntries(match.enrollment)

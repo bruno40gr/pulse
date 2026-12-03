@@ -36,6 +36,22 @@ export async function loadImportDirectory(tenantId: string): Promise<ImportDirec
 
   const peopleByExternalId = new Map<string, DirectoryPerson[]>()
   const enrollmentBySubscriptionId = new Map<string, { person: DirectoryPerson; student: DirectoryStudent; enrollment: DirectoryEnrollment }[]>()
+  const calendarEnrollmentIds = new Set<string>()
+  const calendarEnrollmentSlots = new Map<string, { date: string; wallStart: string }[]>()
+  try {
+    const { data: calendar } = await supabaseAdmin.rpc('read_school_calendar_occurrences', { p_tenant: tenantId })
+    for (const occurrence of Array.isArray(calendar) ? calendar : []) {
+      if (typeof occurrence?.enrollment_id !== 'string') continue
+      calendarEnrollmentIds.add(occurrence.enrollment_id)
+      if (typeof occurrence.date === 'string' && typeof occurrence.wall_start === 'string') {
+        const slots = calendarEnrollmentSlots.get(occurrence.enrollment_id) || []
+        slots.push({ date: occurrence.date, wallStart: occurrence.wall_start })
+        calendarEnrollmentSlots.set(occurrence.enrollment_id, slots)
+      }
+    }
+  } catch {
+    // Calendar evidence is an optional tie-breaker; matching still works without it.
+  }
 
   for (const raw of (data || []) as RawPerson[]) {
     const externalId = text(raw.custom_fields?.external_id)?.toLowerCase() || null
@@ -77,5 +93,5 @@ export async function loadImportDirectory(tenantId: string): Promise<ImportDirec
     }
   }
 
-  return { peopleByExternalId, enrollmentBySubscriptionId }
+  return { peopleByExternalId, enrollmentBySubscriptionId, calendarEnrollmentIds, calendarEnrollmentSlots }
 }
