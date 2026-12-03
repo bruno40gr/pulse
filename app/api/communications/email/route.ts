@@ -10,10 +10,12 @@ import { unresolvedEmailPlaceholders } from '@/lib/headliner-email-templates'
 import { writeAccountAuditEvent } from '@/lib/account-audit'
 import { gmailSendDiagnostic } from '@/lib/bulk-email-history'
 import { isShowcaseRecovery, SHOWCASE_RECOVERY_OPERATION, SHOWCASE_SENDER, showcaseRecoveryOpen, showcaseSendSelection } from '@/lib/showcase-email-recovery'
+import { demoEnvironmentActive } from '@/lib/demo-environment'
 
 export const maxDuration = 60
 const headers = { 'Cache-Control': 'private, no-store' }
 export async function POST(request: Request) {
+  if (demoEnvironmentActive()) return NextResponse.json({ error: 'Not available in the demo.' }, { status: 403 })
   const access = await authorizeTenantRequest(request, { permission: PERMISSIONS.communicationsSend })
   if (!access.ok) return NextResponse.json({ error: access.error }, { status: access.status, headers })
   if (!access.context || (access.context.roleKey !== 'owner' && !access.context.permissions.has(PERMISSIONS.contactsRead))) return NextResponse.json({ error: 'Contact access is required.' }, { status: 403, headers })

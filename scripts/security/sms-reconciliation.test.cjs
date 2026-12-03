@@ -74,6 +74,7 @@ test('session check requires origin and permission, and scopes recovery', async 
   const runs = [];
   const deps = {
     'next/server': { NextResponse: { json: (body, options) => ({ body, status: options?.status || 200 }) } },
+    '@/lib/demo-environment': { demoEnvironmentActive: () => false },
     '@/lib/tenant-request': { authorizeTenantRequest: async (_request, options) => {
       assert.equal(options.permission, 'communications.read'); assert.equal(options.allowDemo, undefined); return access;
     } },

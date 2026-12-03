@@ -116,6 +116,7 @@ test('list API exposes real student roles, tenant-scoped holder mappings and saf
       '@/lib/current-subscription-teacher': load('lib/current-subscription-teacher.ts'),
     }),
     '@/lib/permissions': { PERMISSIONS: { contactsRead: 'contacts.read' } },
+    '@/lib/demo-environment': { demoEnvironmentActive: () => false },
     '@/lib/tenant-request': { authorizeTenantRequest: async () => denied ? { ok: false, status: 403, error: 'Denied' } : { ok: true, tenantId: 'tenant' } },
     'next/server': { NextResponse: { json: value => value } },
     '@/lib/supabase/admin': { supabaseAdmin: db }, '@/lib/csv-parser': {}, '@/lib/instructors': {},

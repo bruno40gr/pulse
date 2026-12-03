@@ -41,3 +41,23 @@ test('the environment check needs both the flag and a matching database host', (
   assert.equal(demoEnvironmentActive({ ...base, DEMO_ENVIRONMENT: '1', DEMO_SUPABASE_HOST: 'production.example' }), false)
   assert.equal(demoEnvironmentActive({ DEMO_ENVIRONMENT: '1', DEMO_SUPABASE_HOST: DEMO_HOST }), false)
 })
+
+test('the demo deployment never calls Gmail, Twilio or campaign sending', async () => {
+  const demoEnv = { DEMO_ENVIRONMENT: '1', DEMO_SUPABASE_HOST: DEMO_HOST }
+  const cases = [
+    ['app/api/communications/email/route.ts', 'http://synthetic.invalid/api/communications/email'],
+    ['app/api/communications/email-group/route.ts', 'http://synthetic.invalid/api/communications/email-group'],
+    ['app/api/gmail/connect/route.ts', 'http://synthetic.invalid/api/gmail/connect'],
+    ['app/api/calls/route.ts', 'http://synthetic.invalid/api/calls'],
+    ['app/api/inbox/reply/route.ts', 'http://synthetic.invalid/api/inbox/reply'],
+    ['app/api/twilio-config/route.ts', 'http://synthetic.invalid/api/twilio-config'],
+    ['app/api/campaigns/[id]/send/route.ts', 'http://synthetic.invalid/api/campaigns/c1/send'],
+  ]
+  for (const [file, url] of cases) {
+    const h = setup(demoEnv)
+    const response = await h.load(file).POST(new Request(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' }), { params: Promise.resolve({ id: 'c1' }) })
+    assert.equal(response.status, 403, file)
+    assert.match((await response.json()).error, /demo/i, file)
+    assert.equal(h.getWrites().length, 0, file)
+  }
+})

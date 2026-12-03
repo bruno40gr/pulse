@@ -123,6 +123,7 @@ function sendHarness({ denied = false, contactPermission = true, changed = false
   const senderEmail = recovery ? showcase.SHOWCASE_SENDER : 'office@example.com'
   const api = load('app/api/communications/email/route.ts', {
     'next/server': { NextResponse: { json: (body, options = {}) => ({ body, status: options.status || 200 }) } },
+    '@/lib/demo-environment': { demoEnvironmentActive: () => false },
     '@/lib/tenant-request': { authorizeTenantRequest: async () => denied ? { ok: false, status: 403, error: 'Denied' } : { ok: true, tenantId, context: { membershipId: 'member', roleKey: 'staff', permissions: new Set(contactPermission ? ['contacts.read'] : []) } } },
     '@/lib/permissions': { PERMISSIONS: { communicationsSend: 'send', contactsRead: 'contacts.read' } },
     '@/lib/communication-recipient-directory': { validContactSelection: ids => Array.isArray(ids) && ids.length, communicationRecipients: async () => resolved, recipientVersion: () => changed ? 'changed' : 'version' },
@@ -203,6 +204,7 @@ test('provider rejection is not reported as successful delivery', async () => {
 test('owner-only settings gate rejects staff before touching mailbox configuration', async () => {
   const route = load('app/api/communications/email-settings/route.ts', {
     'next/server': { NextResponse: { json: (body, options = {}) => ({ body, status: options.status || 200 }) } },
+    '@/lib/demo-environment': { demoEnvironmentActive: () => false },
     '@/lib/tenant-request': { authorizeTenantRequest: async () => ({ ok: true, tenantId: 'tenant', context: { roleKey: 'admin', membershipId: 'member', permissions: new Set(['communications.configure']) } }) },
     '@/lib/permissions': { PERMISSIONS: { communicationsConfigure: 'communications.configure' } },
     '@/lib/supabase/admin': {}, '@/lib/supabase/crm-admin': {}, '@/lib/organisation-email': {}, '@/lib/organisation-email-policy': {}, '@/lib/gmail/google': {}, '@/lib/gmail/conversations': {}, '@/lib/account-audit': {},
@@ -242,6 +244,7 @@ function smsHarness({ changed = false, directoryError = false, providerStatus = 
     '@/lib/supabase/admin': { supabaseAdmin: database },
     '@/lib/supabase/crm-admin': { crmSupabaseAdmin: database },
     '@/lib/account-audit': { writeAccountAuditEvent: async () => true },
+    '@/lib/demo-environment': { demoEnvironmentActive: () => false },
     '@/lib/communication-authorization': { authorizeCommunicationSend: async () => ({ ok: true, tenantId: 'school', demo: false, context: { roleKey: 'owner', membershipId: 'owner' } }) },
     '@/lib/communication-recipients': policy,
     '@/lib/phone': { toE164PhoneNumber: value => value },
@@ -333,6 +336,7 @@ function replyHarness({ destination = '+12025550101', excluded = [], directoryEr
   const api = load('app/api/inbox/reply/route.ts', {
     'next/server': { NextResponse: { json: (body, options = {}) => ({ body, status: options.status || 200 }) } },
     '@/lib/account-audit': { writeAccountAuditEvent: async () => true },
+    '@/lib/demo-environment': { demoEnvironmentActive: () => false },
     '@/lib/communication-authorization': { authorizeCommunicationSend: async () => ({ ok: true, tenantId: 'school', demo: false, context: { membershipId: 'owner' } }) },
     '@/lib/supabase/admin': { supabaseAdmin: { from: () => query } },
     '@/lib/communication-recipient-directory': {

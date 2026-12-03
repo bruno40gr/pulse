@@ -1,7 +1,13 @@
 import assert from 'node:assert/strict'
 
 // Validate secrets where Vercel can read them, without logging their values.
-if (process.env.VERCEL_ENV === 'production') {
+const demoHost = (process.env.DEMO_SUPABASE_HOST || '').trim().toLowerCase()
+if (process.env.VERCEL_ENV === 'production' && process.env.DEMO_ENVIRONMENT === '1') {
+  // The public demo deployment must target the demo database, and nothing else.
+  assert.ok(demoHost, 'Demo deployments must declare DEMO_SUPABASE_HOST')
+  assert.equal(process.env.NEXT_PUBLIC_SUPABASE_URL, `https://${demoHost}`, 'Demo deployments must target the demo database')
+  console.log('Demo deployment configuration verified: demo database target.')
+} else if (process.env.VERCEL_ENV === 'production') {
   const env = process.env
   for (const name of ['NEXT_PUBLIC_SUPABASE_URL', 'CRM_SUPABASE_URL']) {
     assert.equal(env[name], 'https://jbrntsxmibfldocsuslt.supabase.co', `${name} must target Odeon production`)

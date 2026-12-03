@@ -28,6 +28,7 @@ function route(options = {}) {
   } }
   return { calls, ...load('app/api/leads/sync/route.ts', {
     'next/server': { NextResponse: Response },
+    '@/lib/demo-environment': { demoEnvironmentActive: () => false },
     '@/lib/tenant-request': { authorizeTenantRequest: async () => {
       calls.push(['authorize'])
       return options.denied ? { ok: false, error: 'Forbidden', status: 403 } : { ok: true, tenantId: 'tenant-a', context: options.noContext ? null : {

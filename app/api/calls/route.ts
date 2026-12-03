@@ -5,6 +5,7 @@ import { supabaseAdmin } from '@/lib/supabase/admin'
 import { crmSupabaseAdmin } from '@/lib/supabase/crm-admin'
 import { crmCallbackCaptureEnabled } from '@/lib/crm-callback-mode'
 import twilio from 'twilio'
+import { demoEnvironmentActive } from '@/lib/demo-environment'
 
 const DEFAULT_TENANT_ID = '00000000-0000-0000-0000-000000000001'
 
@@ -16,6 +17,7 @@ function toE164(phone: string): string {
 }
 
 export async function POST(request: Request) {
+  if (demoEnvironmentActive()) return NextResponse.json({ error: 'Not available in the demo.' }, { status: 403 })
   try {
     const authorization = await authorizeCommunicationSend(request, DEFAULT_TENANT_ID)
     if (!authorization.ok) return NextResponse.json({ error: authorization.error }, { status: authorization.status })

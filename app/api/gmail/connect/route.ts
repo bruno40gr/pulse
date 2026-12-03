@@ -3,8 +3,10 @@ import { NextResponse } from 'next/server'
 import { authorizeTenantRequest } from '@/lib/tenant-request'
 import { PERMISSIONS } from '@/lib/permissions'
 import { encryptToken, gmailConfigured, gmailRedirectUri } from '@/lib/gmail/security'
+import { demoEnvironmentActive } from '@/lib/demo-environment'
 
 export async function POST(request: Request) {
+  if (demoEnvironmentActive()) return NextResponse.json({ error: 'Not available in the demo.' }, { status: 403 })
   const access = await authorizeTenantRequest(request, { permission: PERMISSIONS.communicationsConfigure })
   if (!access.ok) return NextResponse.json({ error: access.error }, { status: access.status })
   if (!gmailConfigured()) return NextResponse.json({ error: 'Google OAuth and token encryption are not configured yet.' }, { status: 503 })

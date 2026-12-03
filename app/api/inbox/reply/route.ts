@@ -6,10 +6,12 @@ import twilio from 'twilio'
 import { toE164PhoneNumber } from '@/lib/phone'
 import { communicationRecipients, validContactSelection } from '@/lib/communication-recipient-directory'
 import { smsDestination } from '@/lib/communication-recipients'
+import { demoEnvironmentActive } from '@/lib/demo-environment'
 
 const DEFAULT_TENANT_ID = '00000000-0000-0000-0000-000000000001'
 
 export async function POST(request: Request) {
+  if (demoEnvironmentActive()) return NextResponse.json({ error: 'Not available in the demo.' }, { status: 403 })
   try {
     const authorization = await authorizeCommunicationSend(request, DEFAULT_TENANT_ID)
     if (!authorization.ok) return NextResponse.json({ error: authorization.error }, { status: authorization.status })

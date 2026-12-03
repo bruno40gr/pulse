@@ -6,6 +6,7 @@ import { writeAccountAuditEvent } from '@/lib/account-audit'
 import { authorizeCommunicationSend } from '@/lib/communication-authorization'
 import twilio from 'twilio'
 import { toE164PhoneNumber } from '@/lib/phone'
+import { demoEnvironmentActive } from '@/lib/demo-environment'
 
 const DEFAULT_TENANT_ID = '00000000-0000-0000-0000-000000000001'
 
@@ -35,6 +36,7 @@ function errorMessageFrom(reason: unknown): string | null {
 }
 
 export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
+  if (demoEnvironmentActive()) return NextResponse.json({ error: 'Not available in the demo.' }, { status: 403 })
   const { id } = await params
   try {
     const authorization = await authorizeCommunicationSend(request, DEFAULT_TENANT_ID)

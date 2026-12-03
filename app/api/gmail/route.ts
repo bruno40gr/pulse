@@ -4,11 +4,13 @@ import { PERMISSIONS } from '@/lib/permissions'
 import { crmSupabaseAdmin } from '@/lib/supabase/crm-admin'
 import { gmailConfigured } from '@/lib/gmail/security'
 import { recordOutreach, syncMailbox } from '@/lib/gmail/sync'
+import { demoEnvironmentActive } from '@/lib/demo-environment'
 
 export const maxDuration = 300
 const headers = { 'Cache-Control': 'private, no-store' }
 
 export async function GET(request: Request) {
+  if (demoEnvironmentActive()) return NextResponse.json({ error: 'Not available in the demo.' }, { status: 403 })
   const access = await authorizeTenantRequest(request, { permission: PERMISSIONS.communicationsConfigure })
   if (!access.ok) return NextResponse.json({ error: access.error }, { status: access.status })
   if (!access.context || (access.context.roleKey !== 'owner' && !access.context.permissions.has(PERMISSIONS.leadsManage))) return NextResponse.json({ error: 'Lead management permission is required.' }, { status: 403, headers })

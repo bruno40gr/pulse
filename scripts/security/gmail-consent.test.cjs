@@ -14,6 +14,7 @@ function setup(scope, { failAt, refresh = 'refresh', busy = false } = {}) {
   const loaded = { exports: {} }
   const dependencies = {
     'next/server': { NextResponse: { redirect: url => ({ url: String(url), cookies: { set() {} } }) } },
+    '@/lib/demo-environment': { demoEnvironmentActive: () => false },
     '@/lib/tenant-request': { authorizeTenantRequest: async () => ({ ok: true, context: { membershipId: 'member', roleKey: 'owner' } }) },
     '@/lib/permissions': { PERMISSIONS: {} },
     '@/lib/gmail/security': { decryptToken: () => JSON.stringify({ state: 'state', tenantId: 'tenant', membershipId: 'member', verifier: 'verifier', expiresAt: Date.now() + 60000 }), encryptToken: () => 'encrypted', gmailRedirectUri: () => 'http://synthetic.invalid/callback', secretMatches: (a, b) => a === b },

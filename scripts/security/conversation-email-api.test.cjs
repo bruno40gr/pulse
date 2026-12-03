@@ -61,6 +61,7 @@ function harness(options = {}) {
   const store = load('lib/gmail/conversation-store.ts', { '@/lib/supabase/crm-admin': { crmSupabaseAdmin: db }, '@/lib/organisation-email': organisation, '@/lib/conversations-live': live, './conversations': conversations })
   const api = load('app/api/conversations/email/route.ts', {
     'next/server': { NextResponse: Response }, '@/lib/organisation-email': organisation,
+    '@/lib/demo-environment': { demoEnvironmentActive: () => false },
     '@/lib/headliner-email-templates': {}, '@/lib/tenant-request': { authorizeTenantRequest: async () => options.denied ? { ok: false, status: 403, error: 'Denied' } : { ok: true, tenantId: 'tenant', context: { membershipId: 'member', roleKey: 'staff', permissions: new Set(options.contacts ? ['leads', 'contacts'] : ['leads']) } } },
     '@/lib/permissions': { PERMISSIONS: { communicationsRead: 'read', leadsRead: 'leads', contactsRead: 'contacts' } },
     '@/lib/supabase/crm-admin': { crmSupabaseAdmin: db }, '@/lib/conversations-directory': { conversationDirectory: async (tenant, contacts, leads) => { assert.equal(tenant, 'tenant'); assert.equal(contacts, Boolean(options.contacts)); return [...(leads ? [person, other] : []), ...(contacts ? [{ ...person, id: 'person:one', profileType: 'contact' }] : [])] } },

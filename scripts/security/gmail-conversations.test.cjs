@@ -103,6 +103,7 @@ function routeHarness({ denied = false, sendScope = true, failSend = false, mail
     '@/lib/organisation-email': { organisationEmailSettings: async () => null, organisationSender: async () => ({ id: 'mailbox-one', email: 'office@example.com', sender: { email: 'office@example.com', name: 'Office' }, token: 'not-a-real-token', scopes: sendScope ? ['https://www.googleapis.com/auth/gmail.send'] : [] }) },
     '@/lib/headliner-email-templates': load('lib/headliner-email-templates.ts'),
     'next/server': { NextResponse: { json: (body, options = {}) => ({ body, status: options.status || 200 }) } },
+    '@/lib/demo-environment': { demoEnvironmentActive: () => false },
     '@/lib/tenant-request': { authorizeTenantRequest: async () => denied ? { ok: false, status: 403, error: 'Denied' } : { ok: true, tenantId: 'tenant-one', context: { membershipId: 'member-one', roleKey: 'owner', permissions: new Set() } } },
     '@/lib/permissions': { PERMISSIONS: { communicationsRead: 'read', communicationsSend: 'send', contactsRead: 'contacts', leadsRead: 'leads' } },
     '@/lib/supabase/crm-admin': { crmSupabaseAdmin: { from(table) {

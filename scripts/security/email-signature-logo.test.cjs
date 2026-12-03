@@ -20,6 +20,7 @@ function setup({ authorized = true, uploadError = false, missing = false } = {})
   const dependencies = {
     'node:crypto': require('node:crypto'),
     'next/server': { NextResponse: { json: (body, options = {}) => ({ body, status: options.status || 200 }) } },
+    '@/lib/demo-environment': { demoEnvironmentActive: () => false },
     '@/lib/tenant-request': { authorizeTenantRequest: async () => authorized ? { ok: true, tenantId: 'tenant', context: { membershipId: 'mine' } } : { ok: false, status: 401, error: 'Sign in' } },
     '@/lib/supabase/admin': { supabaseAdmin: { storage } },
   }

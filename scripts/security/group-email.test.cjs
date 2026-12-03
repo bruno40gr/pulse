@@ -41,6 +41,7 @@ function harness(options = {}) {
   const deliveries = [], audits = []
   const api = load('app/api/communications/email-group/route.ts', {
     'next/server': { NextResponse: { json: (body, init = {}) => ({ body, status: init.status || 200 }) } },
+    '@/lib/demo-environment': { demoEnvironmentActive: () => false },
     '@/lib/tenant-request': { authorizeTenantRequest: async () => options.denied ? { ok: false, status: 403, error: 'Denied' } : {
       ok: true, tenantId: 'tenant', context: options.noContext ? null : { membershipId: 'staff', roleKey: options.role || 'staff', permissions: new Set(options.noContacts ? [] : ['contacts.read']) },
     } },

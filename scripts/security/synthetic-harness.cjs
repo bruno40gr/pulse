@@ -124,6 +124,7 @@ function createHarness() {
       if (id === '@/lib/supabase/admin') return { supabaseAdmin: primary }
       if (id === '@/lib/supabase/crm-admin') return { crmSupabaseAdmin: crm }
       if (id === '@supabase/ssr') return { createServerClient: () => primary }
+      if (id === '@/lib/demo-environment') return load(path.join(root, 'lib/demo-environment.ts'))
       if (id === '@/lib/access') return {
         ...load(path.join(root, 'lib/access.ts')),
         getRequestActor: async () => scenario.actor || null,

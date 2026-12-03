@@ -3,6 +3,7 @@ import { writeAccountAuditEvent } from '@/lib/account-audit'
 import { PERMISSIONS } from '@/lib/permissions'
 import { requirePermission } from '@/lib/request-context'
 import { supabaseAdmin } from '@/lib/supabase/admin'
+import { demoEnvironmentActive } from '@/lib/demo-environment'
 
 const DEFAULT_TENANT_ID = '00000000-0000-0000-0000-000000000001'
 
@@ -17,6 +18,7 @@ function maskSid(sid: string | null | undefined): string {
 }
 
 export async function GET(request: Request) {
+  if (demoEnvironmentActive()) return NextResponse.json({ error: 'Not available in the demo.' }, { status: 403 })
   try {
     const tenantId = getTenantId(request)
     const permission = await requirePermission(request, tenantId, PERMISSIONS.communicationsConfigure)
@@ -42,6 +44,7 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
+  if (demoEnvironmentActive()) return NextResponse.json({ error: 'Not available in the demo.' }, { status: 403 })
   try {
     const tenantId = getTenantId(request)
     const permission = await requirePermission(request, tenantId, PERMISSIONS.communicationsConfigure)
@@ -99,6 +102,7 @@ export async function POST(request: Request) {
 }
 
 export async function DELETE(request: Request) {
+  if (demoEnvironmentActive()) return NextResponse.json({ error: 'Not available in the demo.' }, { status: 403 })
   try {
     const tenantId = getTenantId(request)
     const permission = await requirePermission(request, tenantId, PERMISSIONS.communicationsConfigure)

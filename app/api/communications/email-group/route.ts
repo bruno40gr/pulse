@@ -7,11 +7,13 @@ import { organisationSender } from '@/lib/organisation-email'
 import { gmailMime } from '@/lib/gmail/conversations'
 import { unresolvedEmailPlaceholders } from '@/lib/headliner-email-templates'
 import { writeAccountAuditEvent } from '@/lib/account-audit'
+import { demoEnvironmentActive } from '@/lib/demo-environment'
 
 const headers = { 'Cache-Control': 'private, no-store' }
 
 /** Explicit shared email only. SMS and default bulk email remain independent deliveries. */
 export async function POST(request: Request) {
+  if (demoEnvironmentActive()) return NextResponse.json({ error: 'Not available in the demo.' }, { status: 403 })
   const access = await authorizeTenantRequest(request, { permission: PERMISSIONS.communicationsSend, allowDemo: false })
   if (!access.ok) return NextResponse.json({ error: access.error }, { status: access.status, headers })
   if (!access.context || /^(family|student|parent|customer|guardian)$/.test(access.context.roleKey)
