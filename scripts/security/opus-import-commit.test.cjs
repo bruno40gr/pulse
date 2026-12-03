@@ -32,17 +32,22 @@ function attendanceRow(patch = {}) {
   }
 }
 
-function setup({ row = attendanceRow(), actualAttendance, actualLastAttended = '2026-12-01', actualEnrollment } = {}) {
+function setup({ row = attendanceRow(), rows = [row], actualAttendance, actualLastAttended = '2026-12-01', actualEnrollment } = {}) {
   const h = createHarness()
   const updates = []
   const inserts = []
-  const batch = { id: BATCH, status: 'awaiting_review', summary: { total: 1 } }
+  const batch = { id: BATCH, status: 'awaiting_review', summary: { total: rows.length } }
   h.setScenario({
-    fixtures: { opus_import_batches: [batch], opus_import_rows: [row] },
-    queryResult: ({ table, operation, payload }) => {
+    fixtures: { opus_import_batches: [batch], opus_import_rows: rows },
+    queryResult: ({ table, operation, payload, filters }) => {
       if (table === 'opus_import_batches' && operation === 'select') return { data: batch, error: null }
       if (table === 'opus_import_batches' && operation === 'update') { updates.push({ table, operation, payload }); return { data: null, error: null } }
-      if (table === 'opus_import_rows' && operation === 'select') return { data: [row], error: null }
+      if (table === 'opus_import_rows' && operation === 'select') {
+        const range = filters.find(filter => filter[0] === 'range')
+        const start = range?.[1] ?? 0
+        const end = range?.[2] ?? rows.length - 1
+        return { data: rows.slice(start, end + 1), error: null }
+      }
       if (table === 'opus_import_rows' && operation === 'update') { updates.push({ table, operation, payload }); return { data: null, error: null } }
       if (table === 'enrollments' && operation === 'select') {
         if (row.action === 'create_subscription') return { data: null, error: null }
@@ -86,6 +91,18 @@ test('commit applies an unchanged attendance target and recomputes last_attended
   const rowUpdate = updates.find(update => update.table === 'opus_import_rows' && update.operation === 'update')
   assert.equal(rowUpdate.payload.status, 'applied')
   assert.equal(updates.some(update => ['people', 'accounts', 'messages'].includes(update.table)), false)
+})
+
+test('commit pages through every staged row instead of stopping at the first 1,000', async () => {
+  const rows = Array.from({ length: 1001 }, (_, index) => attendanceRow({
+    id: `r${String(index).padStart(7, '0')}-1111-4111-8111-111111111111`,
+    action: 'no_change',
+    row_number: index + 2,
+  }))
+  const { commit } = setup({ row: rows[0], rows })
+  const result = await commit({ tenantId: 't1', batchId: BATCH, approveNewEnrollments: false })
+  assert.equal(result.status, 'committed')
+  assert.equal(result.summary.skipped, 1001)
 })
 
 test('a new enrollment is not written without explicit approval', async () => {

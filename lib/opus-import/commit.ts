@@ -226,14 +226,19 @@ export async function commitImportBatch(input: {
   if (!batch) throw new Error('Import batch not found.')
   if (batch.status === 'committing') throw new Error('This import is already being committed.')
 
-  const { data, error } = await supabaseAdmin
-    .from('opus_import_rows')
-    .select('*')
-    .eq('tenant_id', input.tenantId)
-    .eq('batch_id', input.batchId)
-    .order('row_number')
-  if (error) throw error
-  const rows = (data || []) as ImportRowRecord[]
+  const rows: ImportRowRecord[] = []
+  for (let offset = 0; ; offset += 1000) {
+    const { data, error } = await supabaseAdmin
+      .from('opus_import_rows')
+      .select('*')
+      .eq('tenant_id', input.tenantId)
+      .eq('batch_id', input.batchId)
+      .order('row_number')
+      .range(offset, offset + 999)
+    if (error) throw error
+    rows.push(...((data || []) as ImportRowRecord[]))
+    if (!data || data.length < 1000) break
+  }
 
   await supabaseAdmin.from('opus_import_batches').update({ status: 'committing' }).eq('id', input.batchId).eq('tenant_id', input.tenantId)
 
