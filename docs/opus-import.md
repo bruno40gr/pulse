@@ -87,6 +87,44 @@ NEXT_PUBLIC_SUPABASE_URL=... \
 node scripts/create-opus-import-token.mjs
 ```
 
+## Durable agent connection
+
+For unattended runs, create a tenant-scoped connection instead of a 20-minute
+link:
+
+```http
+POST /api/imports/opus/connections?tenant={tenantId}
+Content-Type: application/json
+
+{ "report_type": "attendance" }
+```
+
+The response includes the plaintext `token` once. Store it in the agent's secret
+store; only its SHA-256 hash is persisted. Connections have no time expiry and
+remain active until revoked.
+
+```http
+GET    /api/imports/opus/connections?tenant={tenantId}
+DELETE /api/imports/opus/connections/{id}?tenant={tenantId}
+```
+
+Upload with the connection token:
+
+```http
+POST /api/agent/import
+Authorization: Bearer <connection token>
+Content-Type: multipart/form-data
+
+file=<csv>
+```
+
+The connection fixes the tenant and report type. The form does not supply
+`report_type`. A file hash already seen for that tenant/report returns
+`200 { duplicate: true, batch_id }` without creating another batch. Failed
+batches can be retried; committed, awaiting-review and committing batches are
+treated as duplicates. The manual 20-minute links still work through the same
+endpoint using the form `token`.
+
 ## Agent links
 
 Owners and admins can create a supervised upload link from `/dashboard/imports`.
@@ -102,8 +140,8 @@ and can be revoked before use.
 - Approval remains in `/dashboard/imports`; the link cannot approve a batch.
 - Agent links are stored as short-lived, tenant-bound runner credentials. The
   existing manual runner-token upload remains available.
-- This version is on-demand only. It does not provide unattended or scheduled
-  synchronization back to Opus1.
+- Agent links remain on-demand. Use a durable connection above for unattended or
+  scheduled synchronization.
 
 ## Validation and matching
 

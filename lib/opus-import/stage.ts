@@ -20,6 +20,43 @@ export type StageImportResult = {
   summary: ReturnType<typeof summarize>
 }
 
+export type ExistingImportBatch = {
+  batchId: string
+  status: string
+  reportType: ImportReportType
+  summary: Record<string, unknown>
+  createdAt: string
+  committedAt: string | null
+}
+
+/** A repeated file is a no-op, not another batch. Failed batches may be retried. */
+export async function findExistingImportBatch(input: {
+  tenantId: string
+  reportType: ImportReportType
+  fileSha256: string
+}): Promise<ExistingImportBatch | null> {
+  const { data, error } = await supabaseAdmin
+    .from('opus_import_batches')
+    .select('id, status, report_type, summary, created_at, committed_at')
+    .eq('tenant_id', input.tenantId)
+    .eq('report_type', input.reportType)
+    .eq('file_sha256', input.fileSha256)
+    .in('status', ['staging', 'awaiting_review', 'committing', 'committed', 'committed_with_errors'])
+    .order('created_at', { ascending: false })
+    .limit(1)
+    .maybeSingle()
+  if (error) throw error
+  if (!data) return null
+  return {
+    batchId: data.id as string,
+    status: String(data.status),
+    reportType: data.report_type as ImportReportType,
+    summary: (data.summary || {}) as Record<string, unknown>,
+    createdAt: String(data.created_at),
+    committedAt: typeof data.committed_at === 'string' ? data.committed_at : null,
+  }
+}
+
 function rowRecord(row: PlannedRow) {
   return {
     row_number: row.rowNumber,
