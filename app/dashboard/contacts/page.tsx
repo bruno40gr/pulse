@@ -177,8 +177,6 @@ export default function ContactsPage() {
   const [lastSelectedIndex, setLastSelectedIndex] = useState<number>(-1)
   const [syncing, setSyncing] = useState(false)
   const [lastSynced, setLastSynced] = useState<string | null>(null)
-  const [showStaleBanner, setShowStaleBanner] = useState(false)
-  const [bannerDismissed, setBannerDismissed] = useState(false)
   const [placeholderIndex, setPlaceholderIndex] = useState(0)
   const [contactPage, setContactPage] = useState(1)
   const [pageSize, setPageSize] = useState(() => tablePreferences.preferences.pageSize || 50)
@@ -392,12 +390,7 @@ export default function ContactsPage() {
       .then((data: SyncStatusResponse) => {
         if (data.last_synced_at) {
           setLastSynced(data.last_synced_at)
-          const daysSince = Math.floor(
-            (Date.now() - new Date(data.last_synced_at).getTime()) / (1000 * 60 * 60 * 24)
-          )
-          if (daysSince > 14) setShowStaleBanner(true)
         }
-        // Don't show banner for tenants that have never synced
       })
       .catch(() => {})
   }, [tenantId, sampleContacts])
@@ -644,32 +637,8 @@ export default function ContactsPage() {
             <Link aria-disabled={Boolean(sampleContacts) && !onEnroll} onClick={event => { if (sampleContacts) { event.preventDefault(); onEnroll?.([]) } }} href={sampleContacts ? "#" : ENROLLMENT_PATH} style={{ ...buttonVariantStyles.primary, ...buttonSizeStyles.toolbar, borderRadius: radius.sm, fontFamily: typography.fontSans, fontWeight: typography.weightMedium, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', textDecoration: 'none', boxSizing: 'border-box', whiteSpace: 'nowrap' }}>Enroll new student</Link>
           </div>} />
 
-      {/* Roster freshness, not data staleness: contact details come only from the
+      {/* Roster age lives on the sync button: contact details come only from the
           contact import, while subscriptions and attendance arrive twice a day. */}
-      {showStaleBanner && !bannerDismissed && (
-        <div style={{
-          display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-          background: colors.surfaceMuted,
-          borderRadius: radius.md,
-          padding: `${spacing.sm} ${spacing.lg}`,
-          marginBottom: spacing.lg,
-        }}>
-          <span style={{
-            ...typography.bodySmall,
-            color: colors.textSecondary,
-          }}>
-            Contact details last pulled from Opus on {lastSynced
-              ? new Date(lastSynced).toLocaleDateString('en-US', { month: 'long', day: 'numeric' })
-              : 'an unknown date'}. Subscriptions and attendance update automatically.
-          </span>
-          <div style={{ display: 'flex', gap: spacing.sm, alignItems: 'center', flexShrink: 0 }}>
-            <Button variant="secondary" size="sm" disabled={Boolean(sampleContacts)} onClick={() => setIsImporterOpen(true)}>
-              Import contacts
-            </Button>
-            <ControlButton kind="close" aria-label="Close sync reminder" onClick={() => setBannerDismissed(true)} />
-          </div>
-        </div>
-      )}
 
 
 

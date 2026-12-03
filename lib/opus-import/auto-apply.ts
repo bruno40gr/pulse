@@ -8,6 +8,8 @@ import { loadImportSchedule } from './schedule'
 export const AUTO_APPLY_MAX_REVIEW_SHARE = 0.15
 export const AUTO_APPLY_MIN_REVIEW_ROWS = 3
 export const AUTO_APPLY_MAX_NEW_ENROLLMENTS = 20
+/** One-off contacts are rare, so a burst means the export or its labelling changed. */
+export const AUTO_APPLY_MAX_NEW_CONTACTS = 5
 export const AUTO_APPLY_MIN_SIZE_RATIO = 0.5
 export const AUTO_APPLY_SIZE_CHECK_FLOOR = 20
 
@@ -21,12 +23,16 @@ export type AutoApplyOutcome =
 export function autoApplyBlocker(input: {
   total: number
   review: number
-  createSubscriptions: number
+  createEnrollments: number
+  createOneOffContacts: number
   previousAppliedTotal: number | null
 }): string | null {
   if (input.total <= 0) return 'The export contained no rows.'
-  if (input.createSubscriptions > AUTO_APPLY_MAX_NEW_ENROLLMENTS) {
-    return `This export would create ${input.createSubscriptions} new enrollments; the automatic limit is ${AUTO_APPLY_MAX_NEW_ENROLLMENTS}.`
+  if (input.createOneOffContacts > AUTO_APPLY_MAX_NEW_CONTACTS) {
+    return `This export would create ${input.createOneOffContacts} new one-off contacts; the automatic limit is ${AUTO_APPLY_MAX_NEW_CONTACTS}.`
+  }
+  if (input.createEnrollments > AUTO_APPLY_MAX_NEW_ENROLLMENTS) {
+    return `This export would create ${input.createEnrollments} new enrollments; the automatic limit is ${AUTO_APPLY_MAX_NEW_ENROLLMENTS}.`
   }
   if (input.review >= AUTO_APPLY_MIN_REVIEW_ROWS && input.review / input.total > AUTO_APPLY_MAX_REVIEW_SHARE) {
     return `${input.review} of ${input.total} rows need a person to decide.`
@@ -67,10 +73,21 @@ export async function autoApplyImport(input: { tenantId: string; batchId: string
     .maybeSingle()
   if (previousError) throw previousError
 
+  const { count: oneOffCount, error: oneOffError } = await supabaseAdmin
+    .from('opus_import_rows')
+    .select('id', { count: 'exact', head: true })
+    .eq('tenant_id', input.tenantId)
+    .eq('batch_id', input.batchId)
+    .eq('action', 'create_subscription')
+    .eq('proposed_value->>contact_kind', 'one_off')
+  if (oneOffError) throw oneOffError
+  const createOneOffContacts = typeof oneOffCount === 'number' ? oneOffCount : 0
+
   const blocker = autoApplyBlocker({
     total,
     review: count('review'),
-    createSubscriptions: count('create_subscription'),
+    createEnrollments: Math.max(0, count('create_subscription') - createOneOffContacts),
+    createOneOffContacts,
     previousAppliedTotal: typeof previous?.row_count === 'number' ? previous.row_count : null,
   })
   if (blocker) {

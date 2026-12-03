@@ -16,7 +16,7 @@ const schedule = source('lib/opus-import/schedule.ts')
 const migration = source('supabase/migrations/202612030400_opus_import_auto_apply.sql')
 
 function blocker(overrides) {
-  return autoApply.autoApplyBlocker({ total: 400, review: 2, createSubscriptions: 3, previousAppliedTotal: 410, ...overrides })
+  return autoApply.autoApplyBlocker({ total: 400, review: 2, createEnrollments: 3, createOneOffContacts: 0, previousAppliedTotal: 410, ...overrides })
 }
 
 test('an ordinary export applies without a human', () => {
@@ -38,8 +38,15 @@ test('a suspiciously small export looks truncated and is held', () => {
 })
 
 test('a burst of brand-new enrollments waits for a person', () => {
-  assert.match(blocker({ createSubscriptions: 21 }), /21 new enrollments/)
-  assert.equal(blocker({ createSubscriptions: 20 }), null)
+  assert.match(blocker({ createEnrollments: 21 }), /21 new enrollments/)
+  assert.equal(blocker({ createEnrollments: 20 }), null)
+})
+
+test('a burst of one-off contacts is held separately and says so', () => {
+  assert.match(blocker({ createOneOffContacts: 6 }), /6 new one-off contacts/)
+  assert.equal(blocker({ createOneOffContacts: 5 }), null)
+  // Each cap names what it counts, so a held notice is never mislabelled.
+  assert.doesNotMatch(blocker({ createOneOffContacts: 6 }), /enrollment/)
 })
 
 test('an empty export applies nothing', () => {

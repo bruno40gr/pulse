@@ -159,6 +159,13 @@ write has no undo:
 | Export looks truncated | fewer than half the rows of the last applied export (once that export had 20+ rows) |
 | Too many undecided rows | 3 or more review rows and more than 15% of the file |
 | Enrollment burst | more than 20 new enrollments in one export |
+| One-off burst | more than 5 new one-off contacts in one export |
+
+The last two are counted separately so a held notice names what actually tripped:
+a subscriptions export creating enrollments, versus an attendance export creating
+à-la-carte contacts. A new person is only ever created from attendance when the row
+itself is labelled à la carte or single visit and carries a name and email;
+everything else unmatched goes to review.
 
 A held or applied run notifies the Owner and Admin once each. Editing the schedule
 (times, the enable switch) never changes `auto_apply`, because the column is only
