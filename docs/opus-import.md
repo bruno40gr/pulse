@@ -81,6 +81,24 @@ NEXT_PUBLIC_SUPABASE_URL=... \
 node scripts/create-opus-import-token.mjs
 ```
 
+## Agent links
+
+Owners and admins can create a supervised upload link from `/dashboard/imports`.
+A link is scoped to one tenant and one report type, expires after 20 minutes,
+and can be revoked before use.
+
+- The token is carried in the URL fragment (`/agent/import#<token>`), not the
+  path or query string, so it is not sent to server logs.
+- Opening the page validates the link but does not consume it.
+- The public page provides a normal CSV picker. No headers or tokens are shown
+  to the person using it.
+- The link is consumed only after the CSV stages successfully.
+- Approval remains in `/dashboard/imports`; the link cannot approve a batch.
+- Agent links are stored as short-lived, tenant-bound runner credentials. The
+  existing manual runner-token upload remains available.
+- This version is on-demand only. It does not provide unattended or scheduled
+  synchronization back to Opus1.
+
 ## Validation and matching
 
 Attendance requires `Id`, `Client Id`, `Start Date`, `Attendance`, `Service Name`

@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { getActiveTenantId } from '@/lib/tenant'
 import { useMediaQuery } from '@/lib/useMediaQuery'
-import { Badge, Button, EmptyState, Notice, PageContainer, PageHeader, ResponsiveDataTable, SurfacePanel, type DataTableColumn } from '@/components/ui'
+import { Badge, Button, EmptyState, Input, Notice, PageContainer, PageHeader, ResponsiveDataTable, Select, SurfacePanel, type DataTableColumn } from '@/components/ui'
 import { Checkbox } from '@/components/ui/Checkbox'
 import { LoadingSkeleton } from '@/components/ui/LoadingSkeleton'
 import {
@@ -38,6 +38,16 @@ type ReviewRow = ReviewRowView & {
 
 type Review = { batch: Batch; rows: ReviewRow[] }
 
+type AgentLink = {
+  id: string
+  report_type: 'attendance' | 'subscriptions'
+  created_at: string
+  expires_at: string
+  used_at: string | null
+}
+
+type CreatedAgentLink = { url: string; link: AgentLink }
+
 const statusVariant = (status: string) => status === 'applied' || status === 'committed'
   ? 'success'
   : status === 'failed' || status === 'committed_with_errors'
@@ -68,6 +78,13 @@ export default function ImportsClient() {
   const [notice, setNotice] = useState('')
   const [approving, setApproving] = useState(false)
   const [approveNewEnrollments, setApproveNewEnrollments] = useState(false)
+  const [links, setLinks] = useState<AgentLink[]>([])
+  const [linksLoading, setLinksLoading] = useState(true)
+  const [linkReportType, setLinkReportType] = useState<'attendance' | 'subscriptions'>('attendance')
+  const [createdLink, setCreatedLink] = useState<CreatedAgentLink | null>(null)
+  const [linkBusy, setLinkBusy] = useState(false)
+  const [linkError, setLinkError] = useState('')
+  const [linkNotice, setLinkNotice] = useState('')
 
   const loadBatches = useCallback(async () => {
     const response = await fetch(`/api/imports/opus?tenant=${encodeURIComponent(tenantId)}`, { cache: 'no-store' })
@@ -85,6 +102,74 @@ export default function ImportsClient() {
       .finally(() => { if (!cancelled) setLoading(false) })
     return () => { cancelled = true }
   }, [loadBatches])
+
+  const loadLinks = useCallback(async () => {
+    const response = await fetch(`/api/imports/opus/links?tenant=${encodeURIComponent(tenantId)}`, { cache: 'no-store' })
+    const data = await response.json().catch(() => null)
+    if (!response.ok) throw new Error(data?.error || 'Agent links could not be loaded.')
+    return (data?.links || []) as AgentLink[]
+  }, [tenantId])
+
+  useEffect(() => {
+    let cancelled = false
+    setLinksLoading(true)
+    loadLinks()
+      .then(next => { if (!cancelled) { setLinks(next); setLinkError('') } })
+      .catch(cause => { if (!cancelled) setLinkError(cause instanceof Error ? cause.message : 'Agent links could not be loaded.') })
+      .finally(() => { if (!cancelled) setLinksLoading(false) })
+    return () => { cancelled = true }
+  }, [loadLinks])
+
+  async function createLink() {
+    if (linkBusy) return
+    setLinkBusy(true)
+    setLinkError('')
+    setLinkNotice('')
+    try {
+      const response = await fetch(`/api/imports/opus/links?tenant=${encodeURIComponent(tenantId)}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ report_type: linkReportType }),
+      })
+      const data = await response.json().catch(() => null)
+      if (!response.ok) throw new Error(data?.error || 'Agent link could not be created.')
+      const next = data as CreatedAgentLink
+      setCreatedLink(next)
+      setLinks(current => [next.link, ...current])
+      setLinkNotice('Link created. Copy it now; it expires in 20 minutes.')
+    } catch (cause) {
+      setLinkError(cause instanceof Error ? cause.message : 'Agent link could not be created.')
+    } finally {
+      setLinkBusy(false)
+    }
+  }
+
+  async function copyLink() {
+    if (!createdLink) return
+    try {
+      await navigator.clipboard.writeText(createdLink.url)
+      setLinkNotice('Link copied.')
+    } catch {
+      setLinkNotice('Copy the link from the field above.')
+    }
+  }
+
+  async function revokeLink(id: string) {
+    setLinkBusy(true)
+    setLinkError('')
+    try {
+      const response = await fetch(`/api/imports/opus/links/${id}?tenant=${encodeURIComponent(tenantId)}`, { method: 'DELETE' })
+      const data = await response.json().catch(() => null)
+      if (!response.ok) throw new Error(data?.error || 'Agent link could not be revoked.')
+      setLinks(current => current.filter(link => link.id !== id))
+      if (createdLink?.link.id === id) setCreatedLink(null)
+      setLinkNotice('Link revoked.')
+    } catch (cause) {
+      setLinkError(cause instanceof Error ? cause.message : 'Agent link could not be revoked.')
+    } finally {
+      setLinkBusy(false)
+    }
+  }
 
   const openBatch = useCallback(async (id: string) => {
     setSelectedId(id)
@@ -180,6 +265,37 @@ export default function ImportsClient() {
 
   return <PageContainer>
     <PageHeader title="Imports" />
+    <section aria-label="Agent import links" style={{ marginBottom: spacing.lg }}>
+      <SurfacePanel style={{ display: 'grid', gap: spacing.md }}>
+        <div>
+          <h2 style={{ ...typography.h2, color: colors.text, margin: 0 }}>Agent link</h2>
+          <p style={{ ...typography.bodySmall, color: colors.textSecondary, margin: `${spacing.xs} 0 0` }}>One report type · 20 minutes · approval stays in Imports.</p>
+        </div>
+        <div style={{ display: 'flex', alignItems: 'end', gap: spacing.sm, flexWrap: 'wrap' }}>
+          <Select label="Report" value={linkReportType} disabled={linkBusy} onChange={event => setLinkReportType(event.target.value as 'attendance' | 'subscriptions')} style={{ minWidth: 180 }}>
+            <option value="attendance">Attendance</option>
+            <option value="subscriptions">Subscriptions</option>
+          </Select>
+          <Button onClick={() => void createLink()} disabled={linkBusy}>{linkBusy ? 'Creating…' : 'Create link'}</Button>
+        </div>
+        {linkError && <Notice variant="error">{linkError}</Notice>}
+        {linkNotice && <Notice variant="success">{linkNotice}</Notice>}
+        {createdLink && <div style={{ display: 'grid', gap: spacing.sm }}>
+          <Input readOnly label="Agent link" value={createdLink.url} />
+          <div style={{ display: 'flex', alignItems: 'center', gap: spacing.sm, flexWrap: 'wrap' }}>
+            <Button variant="secondary" size="sm" onClick={() => void copyLink()}>Copy link</Button>
+            <span style={{ ...typography.bodySmall, color: colors.textSecondary }}>Expires {dateLabel(createdLink.link.expires_at)}</span>
+          </div>
+        </div>}
+        {linksLoading ? <LoadingSkeleton label="Loading agent links" variant="cards" rows={1} /> : links.length > 0 && <div style={{ display: 'grid', gap: spacing.sm }}>
+          <h3 style={{ fontSize: typography.sizeLg, fontWeight: typography.weightBold, color: colors.text, margin: 0 }}>Active links</h3>
+          {links.map(link => <div key={link.id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: spacing.md, flexWrap: 'wrap', padding: `${spacing.sm} 0`, borderTop: `1px solid ${colors.borderLight}` }}>
+            <span style={{ ...typography.bodySmall, color: colors.text }}>{link.report_type === 'attendance' ? 'Attendance' : 'Subscriptions'} · expires {dateLabel(link.expires_at)}</span>
+            <Button variant="secondary" size="sm" disabled={linkBusy} onClick={() => void revokeLink(link.id)}>Revoke</Button>
+          </div>)}
+        </div>}
+      </SurfacePanel>
+    </section>
     {error && <Notice variant="error" style={{ marginBottom: spacing.lg }}>{error}</Notice>}
     {notice && <Notice variant="success" style={{ marginBottom: spacing.lg }}>{notice}</Notice>}
     {loading ? <LoadingSkeleton label="Loading imports" variant="cards" rows={3} /> : <SurfacePanel padding="0">

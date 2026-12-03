@@ -19,6 +19,9 @@ export async function middleware(request: NextRequest) {
   // Import routes authenticate themselves: runner Bearer tokens for upload/status,
   // and an Owner/Admin membership for review/approval.
   if (pathname === '/api/imports/opus' || pathname.startsWith('/api/imports/opus/')) return NextResponse.next({ request })
+  // Agent import links authenticate themselves with a single-use token in the
+  // request body. The token never appears in the URL path.
+  if (pathname === '/agent/import' || pathname.startsWith('/api/agent/import')) return NextResponse.next({ request })
   const isBetaPath = pathname === '/odeon-demo' || pathname.startsWith('/odeon-demo/') || pathname === '/beta' || pathname.startsWith('/beta/')
   // Read-only website delivery authenticates its own server token; public assets
   // independently verify that the image belongs to currently published content.

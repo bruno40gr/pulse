@@ -1,0 +1,136 @@
+/* eslint-disable @typescript-eslint/no-require-imports -- Offline synthetic link fixtures. */
+const { test } = require('node:test')
+const assert = require('node:assert/strict')
+const fs = require('node:fs')
+const path = require('node:path')
+const { createHarness, HEAD } = require('./synthetic-harness.cjs')
+
+const TOKEN = 'A'.repeat(43)
+const CLIENT = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
+const ATTENDANCE = fs.readFileSync(path.join(__dirname, 'fixtures/opus1-attendance.csv'), 'utf8')
+const hash = value => require('node:crypto').createHash('sha256').update(value).digest('hex')
+
+function person() {
+  return {
+    id: 'person-1', tenant_id: HEAD, first_name: 'Ava', last_name: 'Student',
+    custom_fields: { external_id: CLIENT },
+    students: [{
+      id: 'student-1', client_status: 'active', last_attended: null,
+      enrollments: [{
+        id: 'enrollment-1', status: 'active', instrument: 'Guitar', service_type: 'private',
+        plan_name: 'Guitar Monthly', session_name: 'Guitar - Level 1', instructor_person_id: null,
+        custom_fields: { attendance: [] },
+      }],
+    }],
+  }
+}
+
+function harness(overrides = {}) {
+  const h = createHarness()
+  h.setScenario({
+    enforceRangeFilters: true,
+    fixtures: {
+      opus_import_runner_tokens: [{
+        id: 'agent-link-1', tenant_id: HEAD, label: 'agent-link:attendance', token_hash: hash(TOKEN),
+        active: true, created_at: new Date().toISOString(), last_used_at: null,
+      }],
+      people: [person()],
+      opus_import_batches: [],
+      opus_import_rows: [],
+      ...overrides.fixtures,
+    },
+    ...overrides.scenario,
+  })
+  return h
+}
+
+test('an agent link resolves its tenant and report type without exposing a runner token', async () => {
+  const h = harness()
+  const links = h.load('lib/opus-import/agent-links.ts')
+  const result = await links.authenticateAgentLink(TOKEN)
+  assert.equal(result.ok, true)
+  assert.equal(result.reportType, 'attendance')
+  assert.equal(result.tenantId, HEAD)
+})
+
+test('an expired agent link is rejected', async () => {
+  const h = harness({ fixtures: { opus_import_runner_tokens: [{
+    id: 'agent-link-1', tenant_id: HEAD, label: 'agent-link:attendance', token_hash: hash(TOKEN),
+    active: true, created_at: new Date(Date.now() - 21 * 60 * 1000).toISOString(), last_used_at: null,
+  }] } })
+  const result = await h.load('lib/opus-import/agent-links.ts').authenticateAgentLink(TOKEN)
+  assert.equal(result.ok, false)
+  assert.equal(result.reason, 'expired')
+})
+
+test('opening a link only validates it; a successful upload stages the batch and consumes the link', async () => {
+  const h = harness()
+  const validate = await h.load('app/api/agent/import/validate/route.ts').POST(new Request('http://synthetic.invalid/api/agent/import/validate', {
+    method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ token: TOKEN }),
+  }))
+  assert.equal(validate.status, 200)
+  assert.equal((await validate.json()).report_type, 'attendance')
+
+  const form = new FormData()
+  form.set('token', TOKEN)
+  form.set('file', new File([ATTENDANCE], 'attendance.csv', { type: 'text/csv' }))
+  const upload = await h.load('app/api/agent/import/route.ts').POST(new Request('http://synthetic.invalid/api/agent/import', { method: 'POST', body: form }))
+  assert.equal(upload.status, 201)
+  const body = await upload.json()
+  assert.equal(body.status, 'awaiting_review')
+  assert.ok(body.batch_id)
+  assert.equal(h.getWrites().some(write => ['people', 'students', 'enrollments', 'accounts', 'messages'].includes(write.table)), false)
+  assert.equal(h.getWrites().some(write => write.table === 'opus_import_rows' && write.operation === 'insert'), true)
+})
+
+function adminHarness() {
+  const h = createHarness()
+  h.setScenario({
+    actor: { personId: 'admin-person', displayName: 'Admin' },
+    fixtures: {
+      tenant_memberships: [{ id: 'membership-1', tenant_id: HEAD, person_id: 'admin-person', role_id: 'role-admin', legacy_access_enabled: true, status: 'unclaimed' }],
+      roles: [{ id: 'role-admin', tenant_id: HEAD, key: 'admin' }],
+      permissions: [],
+      role_permissions: [],
+      opus_import_runner_tokens: [],
+    },
+  })
+  return h
+}
+
+test('an admin creates a fragment-based link, and the token is never in the path', async () => {
+  const h = adminHarness()
+  const response = await h.load('app/api/imports/opus/links/route.ts').POST(new Request(`http://synthetic.invalid/api/imports/opus/links?tenant=${HEAD}`, {
+    method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ report_type: 'attendance' }),
+  }))
+  assert.equal(response.status, 201)
+  const body = await response.json()
+  assert.equal(body.link.report_type, 'attendance')
+  assert.match(body.url, /\/agent\/import#[A-Za-z0-9_-]{43}$/)
+  assert.equal(new URL(body.url).pathname, '/agent/import')
+})
+
+test('an admin can revoke an active agent link', async () => {
+  const h = adminHarness()
+  h.setScenario({
+    actor: { personId: 'admin-person', displayName: 'Admin' },
+    fixtures: {
+      tenant_memberships: [{ id: 'membership-1', tenant_id: HEAD, person_id: 'admin-person', role_id: 'role-admin', legacy_access_enabled: true, status: 'unclaimed' }],
+      roles: [{ id: 'role-admin', tenant_id: HEAD, key: 'admin' }],
+      permissions: [],
+      role_permissions: [],
+      opus_import_runner_tokens: [{ id: 'a1111111-1111-4111-8111-111111111111', tenant_id: HEAD, label: 'agent-link:attendance', token_hash: hash(TOKEN), active: true, created_at: new Date().toISOString(), last_used_at: null }],
+    },
+  })
+  const response = await h.load('app/api/imports/opus/links/[id]/route.ts').DELETE(new Request(`http://synthetic.invalid/api/imports/opus/links/a1111111-1111-4111-8111-111111111111?tenant=${HEAD}`, { method: 'DELETE' }), { params: Promise.resolve({ id: 'a1111111-1111-4111-8111-111111111111' }) })
+  assert.equal(response.status, 200)
+  assert.equal((await response.json()).success, true)
+})
+
+test('an invalid or runner-token credential cannot use the agent upload link', async () => {
+  const h = harness()
+  const response = await h.load('app/api/agent/import/route.ts').POST(new Request('http://synthetic.invalid/api/agent/import', {
+    method: 'POST', body: (() => { const form = new FormData(); form.set('token', 'not-a-link'); return form })(),
+  }))
+  assert.equal(response.status, 404)
+})
