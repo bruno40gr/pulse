@@ -209,6 +209,10 @@ async function createFamilySubscription(tenantId: string, row: ImportRowRecord, 
       custom_fields: object(proposed.custom_fields),
     })
     if (enrollmentError) throw enrollmentError
+    if (typeof proposed.last_attended === 'string' && proposed.last_attended) {
+      const { error } = await supabaseAdmin.from('students').update({ last_attended: proposed.last_attended }).eq('tenant_id', tenantId).eq('id', studentId)
+      if (error) throw error
+    }
     await mark(row, 'applied', [], true)
     return 'applied'
   }
@@ -284,6 +288,10 @@ async function createFamilySubscription(tenantId: string, row: ImportRowRecord, 
     client_status: typeof student.client_status === 'string' && student.client_status ? student.client_status : 'member',
   }).select('id').single()
   if (studentRecordError || !studentRecord) throw studentRecordError || new Error('Student record could not be created.')
+  if (typeof proposed.last_attended === 'string' && proposed.last_attended) {
+    const { error } = await supabaseAdmin.from('students').update({ last_attended: proposed.last_attended }).eq('tenant_id', tenantId).eq('id', studentRecord.id)
+    if (error) throw error
+  }
 
   const { error: linkError } = await supabaseAdmin.from('student_accounts').insert({
     student_id: studentRecord.id, account_id: accountId, relationship: 'Dependent', is_primary: true, communication_enabled: true,
@@ -392,7 +400,7 @@ export async function commitImportBatch(input: {
       continue
     }
     if (row.action === 'create_subscription' && !input.approveNewEnrollments) {
-      const issues = [...(row.issues || []), review('new_enrollment_requires_approval', 'New subscriptions need explicit admin approval.')]
+      const issues = [...(row.issues || []), review('new_enrollment_requires_approval', 'New subscriptions and one-off contacts need explicit admin approval.')]
       await mark(row, 'review', issues)
       statuses.set(row.id, 'review')
       continue
@@ -430,7 +438,8 @@ export async function commitImportBatch(input: {
     skipped: count('skipped'),
     review: count('review'),
     failed: count('failed'),
-    created_enrollments: appliedRows.filter(row => row.action === 'create_subscription').length,
+    created_enrollments: appliedRows.filter(row => row.action === 'create_subscription' && object(row.proposed_value).contact_kind !== 'one_off').length,
+    created_contacts: appliedRows.filter(row => object(row.proposed_value).contact_kind === 'one_off').length,
     updated_attendance: appliedRows.filter(row => row.action === 'update_attendance').length,
     updated_subscriptions: appliedRows.filter(row => row.action === 'update_subscription').length,
   }

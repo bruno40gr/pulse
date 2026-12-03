@@ -9,10 +9,10 @@ export type ReviewRowView = {
   source_values: Record<string, unknown> | null
 }
 
-export function importActionLabel(action: ImportAction): string {
+export function importActionLabel(action: ImportAction, proposedValue?: Record<string, unknown> | null): string {
   if (action === 'update_attendance') return 'Update attendance'
   if (action === 'update_subscription') return 'Update subscription'
-  if (action === 'create_subscription') return 'New subscription'
+  if (action === 'create_subscription') return proposedValue?.contact_kind === 'one_off' ? 'New one-off contact' : 'New subscription'
   if (action === 'no_change') return 'No change'
   return 'Needs review'
 }
@@ -76,6 +76,11 @@ export function reviewProposedLine(row: ReviewRowView): string {
     return [`Status: ${status ? String(status) : 'Not recorded'}`, reason ? `Reason: ${reason}` : ''].filter(Boolean).join(' · ')
   }
   if (row.action === 'create_subscription') {
+    if (value(row.proposed_value, 'contact_kind') === 'one_off') {
+      const family = value(row.proposed_value, 'family') as { student?: { first_name?: string; last_name?: string } } | undefined
+      const name = [family?.student?.first_name, family?.student?.last_name].filter(Boolean).join(' ')
+      return `New one-off contact${name ? ` · ${name}` : ''}`
+    }
     const status = value(row.proposed_value, 'status')
     return `New ${status === 'pending' ? 'pending' : 'active'} subscription${source(row, 'Plan Name') ? ` · ${source(row, 'Plan Name')}` : ''}`
   }

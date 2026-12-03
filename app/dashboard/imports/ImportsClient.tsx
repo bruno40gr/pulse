@@ -245,7 +245,7 @@ export default function ImportsClient() {
       id: 'student', header: 'Student', width: 'minmax(160px, 1.1fr)',
       render: row => <div><strong style={{ color: colors.text }}>{row.target_name || `Client ${row.source_client_id}`}</strong><div style={{ ...typography.helper, color: colors.textMuted, marginTop: spacing.xs }}>{reviewSourceLine(row)}</div></div>,
     },
-    { id: 'change', header: 'Change', width: '170px', render: row => <div style={{ display: 'grid', gap: spacing.xs }}><span>{importActionLabel(row.action as ImportAction)}</span>{row.action !== 'review' && <Badge variant={statusVariant(row.status)} size="sm">{importStatusLabel(row.status as ImportRowState)}</Badge>}</div> },
+    { id: 'change', header: 'Change', width: '170px', render: row => <div style={{ display: 'grid', gap: spacing.xs }}><span>{importActionLabel(row.action as ImportAction, row.proposed_value)}</span>{row.action !== 'review' && <Badge variant={statusVariant(row.status)} size="sm">{importStatusLabel(row.status as ImportRowState)}</Badge>}</div> },
     { id: 'current', header: 'Current', width: 'minmax(150px, 1fr)', render: row => <span style={{ color: colors.textSecondary }}>{reviewCurrentLine(row)}</span> },
     { id: 'proposed', header: 'After approval', width: 'minmax(150px, 1fr)', render: row => <span style={{ color: row.action === 'review' ? colors.warning : colors.text }}>{reviewProposedLine(row)}</span> },
     { id: 'issue', header: 'Review note', width: 'minmax(180px, 1.3fr)', render: row => <span style={{ color: row.issues?.length ? colors.error : colors.textMuted }}>{row.issues?.map(issue => issue.message).join(' · ') || '—'}</span> },
@@ -262,7 +262,7 @@ export default function ImportsClient() {
         {!!row.issues?.length && <span style={{ ...typography.helper, color: colors.error }}>{row.issues.map(issue => issue.message).join(' · ')}</span>}
       </div>,
     },
-    { id: 'change', header: 'Change', width: '112px', render: row => <div style={{ display: 'grid', gap: spacing.xs }}><span>{importActionLabel(row.action as ImportAction)}</span>{row.action !== 'review' && <Badge variant={statusVariant(row.status)} size="sm">{importStatusLabel(row.status as ImportRowState)}</Badge>}</div> },
+    { id: 'change', header: 'Change', width: '112px', render: row => <div style={{ display: 'grid', gap: spacing.xs }}><span>{importActionLabel(row.action as ImportAction, row.proposed_value)}</span>{row.action !== 'review' && <Badge variant={statusVariant(row.status)} size="sm">{importStatusLabel(row.status as ImportRowState)}</Badge>}</div> },
   ]
   const reviewColumns = mobile ? mobileReviewColumns : desktopReviewColumns
 
@@ -315,7 +315,7 @@ export default function ImportsClient() {
           <p style={{ ...typography.bodySmall, color: colors.textSecondary, margin: `${spacing.xs} 0 0` }}>{review.batch.report_type === 'attendance' ? 'Attendance' : 'Subscriptions'} · {review.batch.row_count} rows · Uploaded {dateLabel(review.batch.created_at)}</p>
         </div>
         <div style={{ display: 'grid', gap: spacing.sm, justifyItems: 'end' }}>
-          {pendingCreates > 0 && <Checkbox checked={approveNewEnrollments} onChange={event => setApproveNewEnrollments(event.target.checked)} label={`Include ${pendingCreates} new subscription${pendingCreates === 1 ? '' : 's'}`} />}
+          {pendingCreates > 0 && <Checkbox checked={approveNewEnrollments} onChange={event => setApproveNewEnrollments(event.target.checked)} label={`Include ${pendingCreates} new record${pendingCreates === 1 ? '' : 's'}`} />}
           <Button onClick={() => void approve()} disabled={approving || review.batch.status === 'committing'}>{approving ? 'Approving…' : 'Approve changes'}</Button>
         </div>
       </div>

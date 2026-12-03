@@ -214,6 +214,35 @@ test('a recurring weekday and time breaks a tie when the session date is in the 
   assert.equal(current.targetEnrollmentId, ENROLLMENT_A)
 })
 
+test('a missing one-off client becomes a contact create, not a review', () => {
+  const csv = [
+    'Id,Client Id,Start Date,Attendance,Service Name,Appt/Class Name,Plan,Staff Name,Client Name,Client Email,AccountManager 1 name,AccountManager 1 email,AccountManager 1 phone 1,Client Tags 1',
+    `99999999-9999-4999-8999-999999999999,${CLIENT_C},"12/02/2026 8:00:00 PM",Attended,Voice - Level 1 (30 min),Voice - Level 1 (30 min),À la carte - 30 Min Voice,Mae Strider,Lucia Hennessy,-,Sonia Hennessy,starbill@gmail.com,+1 646 265 1710,single_visit`,
+  ].join('\n')
+  const [row] = attendance.planAttendance(attendance.parseAttendanceCsv(csv), directory([]))
+  assert.equal(row.action, 'create_subscription')
+  assert.equal(row.proposedValue.contact_kind, 'one_off')
+  assert.equal(row.proposedValue.family.student.first_name, 'Lucia')
+  assert.equal(row.proposedValue.family.student.last_name, 'Hennessy')
+  assert.equal(row.proposedValue.family.holder.first_name, 'Sonia')
+  assert.equal(row.proposedValue.plan_name, 'À la carte - 30 Min Voice')
+  assert.deepEqual(JSON.parse(JSON.stringify(row.proposedValue.attendance)), [{
+    session_date: '2026-12-02', status: 'attended',
+    source_key: `99999999-9999-4999-8999-999999999999|${CLIENT_C}`,
+    source_id: '99999999-9999-4999-8999-999999999999', source_client_id: CLIENT_C,
+  }])
+})
+
+test('a missing non-one-off client stays in review', () => {
+  const csv = [
+    'Id,Client Id,Start Date,Attendance,Service Name,Appt/Class Name,Plan,Staff Name,Client Name,AccountManager 1 email',
+    `99999999-9999-4999-8999-999999999998,${CLIENT_C},"12/02/2026 8:00:00 PM",Attended,Voice - Level 1 (30 min),Voice - Level 1 (30 min),Monthly - 30 Min Private Voice,Mae Strider,Lucia Hennessy,s@example.com`,
+  ].join('\n')
+  const [row] = attendance.planAttendance(attendance.parseAttendanceCsv(csv), directory([]))
+  assert.equal(row.action, 'review')
+  assert.equal(row.issues[0].code, 'subscription_not_found')
+})
+
 test('when two active enrollments tie, the one with a live calendar wins', () => {
   const a = person('person-a', CLIENT_A, [
     enrollment(ENROLLMENT_A, { status: 'active', custom_fields: { source_start_date: '2026-05-29' } }),

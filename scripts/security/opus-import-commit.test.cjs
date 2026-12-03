@@ -139,6 +139,40 @@ test('a new subscription creates the family hierarchy and a pending enrollment',
   assert.equal(writes.some(write => ['messages', 'accounts'].includes(write.table) && write.operation === 'insert' && write.table === 'messages'), false)
 })
 
+test('a first one-off visit creates a contact hierarchy and an ended a-la-carte enrollment', async () => {
+  const row = attendanceRow({
+    action: 'create_subscription',
+    status: 'pending',
+    target_person_id: null,
+    target_student_id: null,
+    target_enrollment_id: null,
+    source_subscription_id: null,
+    current_value: null,
+    proposed_value: {
+      contact_kind: 'one_off',
+      status: 'ended', instrument: 'Voice', service_type: 'private',
+      plan_name: 'A la carte - 30 Min Voice', session_name: 'Voice - Level 1 (30 min)',
+      last_attended: '2026-12-02',
+      custom_fields: { attendance: [{ session_date: '2026-12-02', status: 'attended' }] },
+      family: {
+        account: { name: 'Sonia Hennessy (account)', email: 'starbill@gmail.com' },
+        holder: { first_name: 'Sonia', last_name: 'Hennessy', email: 'starbill@gmail.com', phone: '+1 646 265 1710' },
+        student: { first_name: 'Lucia', last_name: 'Hennessy', email: null, client_status: 'member' },
+      },
+    },
+  })
+  const { commit, h } = setup({ row })
+  const result = await commit({ tenantId: 't1', batchId: BATCH, approveNewEnrollments: true })
+  assert.equal(result.status, 'committed')
+  const writes = h.getWrites()
+  assert.equal(writes.some(write => write.table === 'people' && write.operation === 'insert'), true)
+  assert.equal(writes.some(write => write.table === 'students' && write.operation === 'insert'), true)
+  assert.equal(writes.some(write => write.table === 'student_accounts' && write.operation === 'insert'), true)
+  assert.equal(writes.some(write => write.table === 'enrollments' && write.operation === 'insert' && write.payload?.status === 'ended'), true)
+  assert.equal(writes.some(write => write.table === 'students' && write.operation === 'update' && write.payload?.last_attended === '2026-12-02'), true)
+  assert.equal(writes.some(write => write.table === 'enrollments' && write.operation === 'insert' && write.payload?.custom_fields?.attendance?.[0]?.session_date === '2026-12-02'), true)
+})
+
 test('a new enrollment is not written without explicit approval', async () => {
   const row = attendanceRow({
     action: 'create_subscription', target_enrollment_id: null, current_value: null,

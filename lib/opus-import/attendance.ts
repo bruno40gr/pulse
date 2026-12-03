@@ -239,6 +239,83 @@ function reviewRow(row: AttendanceSourceRow, issue: ImportIssue): PlannedRow {
   }
 }
 
+function splitName(value: string): { first: string; last: string } {
+  const parts = value.trim().split(/\s+/).filter(Boolean)
+  return { first: parts[0] || '', last: parts.slice(1).join(' ') }
+}
+
+function contactValue(row: AttendanceSourceRow, key: string): string {
+  const value = text(row.values[key])
+  return value === '-' || value === '—' ? '' : value
+}
+
+function oneOffContactPlan(row: AttendanceSourceRow): { row: PlannedRow } | { issue: ImportIssue } {
+  const clientName = contactValue(row, 'Client Name')
+  if (!clientName) return { issue: { code: 'client_name_required', message: 'A new one-off contact needs Client Name.' } }
+
+  const tags = [1, 2, 3, 4, 5].map(index => contactValue(row, `Client Tags ${index}`)).join(' ')
+  const oneOffText = [row.planName, row.serviceName, row.className, tags].join(' ').toLowerCase()
+  if (!/(?:^|[\s_-])[aà][\s_-]?la[\s_-]?carte(?:$|[\s_-])|(?:^|[\s_-])single[\s_-]?visit(?:$|[\s_-])/.test(oneOffText)) {
+    return { issue: { code: 'subscription_not_found', message: 'No Odeon student has this Client Id and this is not a one-off visit.' } }
+  }
+
+  const studentName = splitName(clientName)
+  const managerName = contactValue(row, 'AccountManager 1 name')
+  const manager = managerName ? splitName(managerName) : studentName
+  const managerEmail = contactValue(row, 'AccountManager 1 email').toLowerCase()
+  const clientEmail = contactValue(row, 'Client Email').toLowerCase()
+  const holderEmail = managerEmail || clientEmail
+  if (!holderEmail) return { issue: { code: 'account_holder_email_required', message: 'A new one-off contact needs an account-manager or client email.' } }
+
+  const attendance: AttendanceEntry[] = [{
+    session_date: row.sessionDate!,
+    status: row.status!,
+    source_key: row.sourceKey,
+    source_id: row.sourceId,
+    source_client_id: row.clientId,
+  }]
+  const planName = row.planName || `A la carte - ${row.serviceName || row.className || 'Lesson'}`
+  const instrument = (row.serviceName.split(' - ')[0] || row.serviceName || 'Lesson').trim()
+
+  return {
+    row: {
+      rowNumber: row.rowNumber,
+      sourceKey: row.sourceKey,
+      sourceClientId: row.clientId,
+      sourceSubscriptionId: null,
+      action: 'create_subscription',
+      issues: [],
+      targetPersonId: null,
+      targetStudentId: null,
+      targetEnrollmentId: null,
+      currentValue: null,
+      proposedValue: {
+        family: {
+          account: { name: `${managerName || clientName} (account)`, email: holderEmail },
+          holder: { first_name: manager.first, last_name: manager.last, email: holderEmail, phone: contactValue(row, 'AccountManager 1 phone 1') },
+          student: { first_name: studentName.first, last_name: studentName.last, email: clientEmail || null, client_status: 'member' },
+        },
+        status: 'ended',
+        instrument,
+        service_type: 'private',
+        plan_name: planName,
+        session_name: row.className || row.serviceName || null,
+        last_attended: row.sessionDate,
+        attendance,
+        contact_kind: 'one_off',
+        custom_fields: {
+          attendance,
+          source_external_id: row.clientId,
+          source_plan_name: row.planName,
+          source_service_name: row.serviceName,
+          source_start_date: row.sessionDate,
+        },
+      },
+      sourceValues: row.values,
+    },
+  }
+}
+
 export function planAttendanceRow(row: AttendanceSourceRow, directory: ImportDirectory): PlannedRow {
   if (!row.sessionDate) return reviewRow(row, { code: 'invalid_session_date', message: 'Start Date is not a valid date.' })
   if (row.rawStatus === '-' || row.rawStatus === '—') {
@@ -265,7 +342,11 @@ export function planAttendanceRow(row: AttendanceSourceRow, directory: ImportDir
   }
 
   const people = directory.peopleByExternalId.get(row.clientId.toLowerCase()) || []
-  if (people.length === 0) return reviewRow(row, { code: 'client_not_found', message: 'No Odeon student has this Client Id.' })
+  if (people.length === 0) {
+    const oneOff = oneOffContactPlan(row)
+    if ('issue' in oneOff) return reviewRow(row, oneOff.issue)
+    return oneOff.row
+  }
   if (people.length > 1) return reviewRow(row, { code: 'client_ambiguous', message: 'More than one Odeon person has this Client Id.' })
   const person = people[0]
   if (person.students.length !== 1) return reviewRow(row, { code: 'student_ambiguous', message: 'This person does not have exactly one student record.' })

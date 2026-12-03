@@ -125,11 +125,15 @@ The subscription export must also include `Payer Name`, `Payer Email`,
 be created. A narrowed export that omits these columns will leave new students
 in review even when Opus shows an account manager.
 
-New students are created only from subscription rows. The account holder is the
-payer or primary account manager, and siblings share the account. A new student
-needs a payer name, payer email and student name; otherwise the row stays in
-review. Attendance rows for a student created earlier in the same batch are
-linked through the stable external ID.
+New students are created from subscription rows, or from an attendance row that
+explicitly describes a one-off visit (`A la carte`, `Single Visit`, or
+`single_visit`). A subscription-created student uses the payer/account manager
+and shares the family account. A one-off attendance creates the same
+person/student/account shape, but with an ended à-la-carte enrollment and no
+active subscription. It needs `Client Name`, a one-off plan/tag, and an
+account-manager or client email; otherwise the row stays in review. Attendance
+rows for a student created earlier in the same batch are linked through the
+stable external ID.
 
 Matching is by exact IDs, never names, email or phone:
 
@@ -142,8 +146,9 @@ Matching is by exact IDs, never names, email or phone:
 - Subscriptions resolve by `subscription_id`; a subscription under another
   student is review.
 - A missing active or pending subscription creates the family hierarchy only
-  under the matched payer/student data. No family/account is created from
-  attendance.
+  under the matched payer/student data. A missing one-off attendance client
+  creates the family hierarchy and an ended à-la-carte enrollment; it never
+  creates an active subscription.
 - A new ended subscription is review-only rather than creating historical noise.
 
 ## Attendance correction rule
