@@ -119,6 +119,26 @@ function adminHarness() {
   return h
 }
 
+test('batch list identifies durable connection uploads', async () => {
+  const h = adminHarness()
+  h.setScenario({
+    actor: { personId: 'admin-person', displayName: 'Admin' },
+    fixtures: {
+      tenant_memberships: [{ id: 'membership-1', tenant_id: HEAD, person_id: 'admin-person', role_id: 'role-admin', legacy_access_enabled: true, status: 'unclaimed' }],
+      roles: [{ id: 'role-admin', tenant_id: HEAD, key: 'admin' }],
+      permissions: [],
+      role_permissions: [],
+      opus_import_runner_tokens: [{ id: 'connection-1', tenant_id: HEAD, label: 'agent-connection:attendance', active: true }],
+      opus_import_batches: [{ id: 'batch-1', tenant_id: HEAD, report_type: 'attendance', status: 'committed', file_name: 'a.csv', row_count: 1, summary: {}, uploaded_by_token_id: 'connection-1', created_at: '2026-12-03T00:00:00Z', committed_at: null }],
+      opus_import_rows: [],
+    },
+  })
+  const response = await h.load('app/api/imports/opus/route.ts').GET(new Request(`http://synthetic.invalid/api/imports/opus?tenant=${HEAD}`))
+  assert.equal(response.status, 200)
+  const body = await response.json()
+  assert.equal(body.batches[0].source, 'connection')
+})
+
 test('an Owner/Admin session can list and approve an empty staged batch', async () => {
   const h = adminHarness()
   const list = await h.load('app/api/imports/opus/route.ts').GET(new Request(`http://synthetic.invalid/api/imports/opus?tenant=${HEAD}`))

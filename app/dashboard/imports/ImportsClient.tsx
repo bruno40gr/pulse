@@ -26,6 +26,7 @@ type Batch = {
   summary: Record<string, unknown> | null
   created_at: string
   committed_at: string | null
+  source?: 'connection' | 'link' | 'manual'
 }
 
 type ReviewRow = ReviewRowView & {
@@ -48,6 +49,15 @@ type AgentLink = {
 
 type CreatedAgentLink = { url: string; link: AgentLink }
 
+type AgentConnection = {
+  id: string
+  report_type: 'attendance' | 'subscriptions'
+  created_at: string
+  last_used_at: string | null
+}
+
+type CreatedAgentConnection = { connection: AgentConnection; token: string }
+
 const statusVariant = (status: string) => status === 'applied' || status === 'committed'
   ? 'success'
   : status === 'failed' || status === 'committed_with_errors'
@@ -64,6 +74,12 @@ function dateLabel(value: string | null) {
 function batchStatusLabel(status: string) {
   const label = status.replaceAll('_', ' ')
   return label.charAt(0).toUpperCase() + label.slice(1)
+}
+
+function batchSourceLabel(source: Batch['source']) {
+  if (source === 'connection') return 'Connection'
+  if (source === 'link') return 'Link'
+  return 'Manual'
 }
 
 export default function ImportsClient() {
@@ -85,6 +101,13 @@ export default function ImportsClient() {
   const [linkBusy, setLinkBusy] = useState(false)
   const [linkError, setLinkError] = useState('')
   const [linkNotice, setLinkNotice] = useState('')
+  const [connections, setConnections] = useState<AgentConnection[]>([])
+  const [connectionsLoading, setConnectionsLoading] = useState(true)
+  const [connectionReportType, setConnectionReportType] = useState<'attendance' | 'subscriptions'>('attendance')
+  const [createdConnection, setCreatedConnection] = useState<CreatedAgentConnection | null>(null)
+  const [connectionBusy, setConnectionBusy] = useState(false)
+  const [connectionError, setConnectionError] = useState('')
+  const [connectionNotice, setConnectionNotice] = useState('')
   const reviewSection = useRef<HTMLElement>(null)
 
   const loadBatches = useCallback(async () => {
@@ -120,6 +143,23 @@ export default function ImportsClient() {
       .finally(() => { if (!cancelled) setLinksLoading(false) })
     return () => { cancelled = true }
   }, [loadLinks])
+
+  const loadConnections = useCallback(async () => {
+    const response = await fetch(`/api/imports/opus/connections?tenant=${encodeURIComponent(tenantId)}`, { cache: 'no-store' })
+    const data = await response.json().catch(() => null)
+    if (!response.ok) throw new Error(data?.error || 'Agent connections could not be loaded.')
+    return (data?.connections || []) as AgentConnection[]
+  }, [tenantId])
+
+  useEffect(() => {
+    let cancelled = false
+    setConnectionsLoading(true)
+    loadConnections()
+      .then(next => { if (!cancelled) { setConnections(next); setConnectionError('') } })
+      .catch(cause => { if (!cancelled) setConnectionError(cause instanceof Error ? cause.message : 'Agent connections could not be loaded.') })
+      .finally(() => { if (!cancelled) setConnectionsLoading(false) })
+    return () => { cancelled = true }
+  }, [loadConnections])
 
   useEffect(() => {
     if (review && !reviewLoading) reviewSection.current?.scrollIntoView({ block: 'start', behavior: 'smooth' })
@@ -176,6 +216,57 @@ export default function ImportsClient() {
     }
   }
 
+  async function createConnection() {
+    if (connectionBusy) return
+    setConnectionBusy(true)
+    setConnectionError('')
+    setConnectionNotice('')
+    try {
+      const response = await fetch(`/api/imports/opus/connections?tenant=${encodeURIComponent(tenantId)}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ report_type: connectionReportType }),
+      })
+      const data = await response.json().catch(() => null)
+      if (!response.ok) throw new Error(data?.error || 'Agent connection could not be created.')
+      const next = data as CreatedAgentConnection
+      setCreatedConnection(next)
+      setConnections(current => [next.connection, ...current])
+      setConnectionNotice('Connection created. Copy the token now; it will not be shown again.')
+    } catch (cause) {
+      setConnectionError(cause instanceof Error ? cause.message : 'Agent connection could not be created.')
+    } finally {
+      setConnectionBusy(false)
+    }
+  }
+
+  async function copyConnectionToken() {
+    if (!createdConnection) return
+    try {
+      await navigator.clipboard.writeText(createdConnection.token)
+      setConnectionNotice('Connection token copied.')
+    } catch {
+      setConnectionNotice('Copy the token from the field above.')
+    }
+  }
+
+  async function revokeConnection(id: string) {
+    setConnectionBusy(true)
+    setConnectionError('')
+    try {
+      const response = await fetch(`/api/imports/opus/connections/${id}?tenant=${encodeURIComponent(tenantId)}`, { method: 'DELETE' })
+      const data = await response.json().catch(() => null)
+      if (!response.ok) throw new Error(data?.error || 'Agent connection could not be revoked.')
+      setConnections(current => current.filter(connection => connection.id !== id))
+      if (createdConnection?.connection.id === id) setCreatedConnection(null)
+      setConnectionNotice('Connection revoked.')
+    } catch (cause) {
+      setConnectionError(cause instanceof Error ? cause.message : 'Agent connection could not be revoked.')
+    } finally {
+      setConnectionBusy(false)
+    }
+  }
+
   const openBatch = useCallback(async (id: string) => {
     setSelectedId(id)
     setReviewLoading(true)
@@ -225,6 +316,7 @@ export default function ImportsClient() {
       render: batch => <div><strong style={{ color: colors.text }}>{batch.file_name}</strong><div style={{ ...typography.helper, color: colors.textMuted, marginTop: spacing.xs }}>{batch.report_type === 'attendance' ? 'Attendance' : 'Subscriptions'} · {batch.row_count} rows</div></div>,
     },
     { id: 'status', header: 'Status', width: '120px', render: batch => <Badge variant={statusVariant(batch.status)} size="sm">{batchStatusLabel(batch.status)}</Badge> },
+    { id: 'source', header: 'Source', width: '100px', render: batch => <span style={{ color: colors.textSecondary }}>{batchSourceLabel(batch.source)}</span> },
     { id: 'created', header: 'Uploaded', width: '100px', render: batch => <span style={{ color: colors.textSecondary }}>{new Date(batch.created_at).toLocaleDateString()}</span> },
   ]
 
@@ -235,7 +327,7 @@ export default function ImportsClient() {
         <strong style={{ color: colors.text, minWidth: 0, overflowWrap: 'anywhere' }}>{batch.file_name}</strong>
         <Badge variant={statusVariant(batch.status)} size="sm">{batchStatusLabel(batch.status)}</Badge>
       </div>
-      <span style={{ ...typography.helper, color: colors.textMuted }}>{batch.report_type === 'attendance' ? 'Attendance' : 'Subscriptions'} · {batch.row_count} rows · {new Date(batch.created_at).toLocaleDateString()}</span>
+      <span style={{ ...typography.helper, color: colors.textMuted }}>{batch.report_type === 'attendance' ? 'Attendance' : 'Subscriptions'} · {batch.row_count} rows · {batchSourceLabel(batch.source)} · {new Date(batch.created_at).toLocaleDateString()}</span>
     </div>,
   }]
   const batchColumns = mobile ? mobileBatchColumns : desktopBatchColumns
@@ -270,11 +362,11 @@ export default function ImportsClient() {
 
   return <PageContainer>
     <PageHeader title="Imports" />
-    <section aria-label="Agent import links" style={{ marginBottom: spacing.lg }}>
+    <section aria-label="Agent import access" style={{ marginBottom: spacing.lg }}>
       <SurfacePanel style={{ display: 'grid', gap: spacing.md }}>
         <div>
-          <h2 style={{ ...typography.h2, color: colors.text, margin: 0 }}>Agent link</h2>
-          <p style={{ ...typography.bodySmall, color: colors.textSecondary, margin: `${spacing.xs} 0 0` }}>One report type · 20 minutes · approval stays in Imports.</p>
+          <h2 style={{ ...typography.h2, color: colors.text, margin: 0 }}>Agent access</h2>
+          <p style={{ ...typography.bodySmall, color: colors.textSecondary, margin: `${spacing.xs} 0 0` }}>Supervised links and durable connections. Approval stays in Imports.</p>
         </div>
         <div style={{ display: 'flex', alignItems: 'end', gap: spacing.sm, flexWrap: 'wrap' }}>
           <Select label="Report" value={linkReportType} disabled={linkBusy} onChange={event => setLinkReportType(event.target.value as 'attendance' | 'subscriptions')} style={{ minWidth: 180 }}>
@@ -299,6 +391,35 @@ export default function ImportsClient() {
             <Button variant="secondary" size="sm" disabled={linkBusy} onClick={() => void revokeLink(link.id)}>Revoke</Button>
           </div>)}
         </div>}
+        <div style={{ display: 'grid', gap: spacing.md, borderTop: `1px solid ${colors.borderLight}`, paddingTop: spacing.md }}>
+          <div>
+            <h3 style={{ fontSize: typography.sizeLg, fontWeight: typography.weightBold, color: colors.text, margin: 0 }}>Automation connection</h3>
+            <p style={{ ...typography.bodySmall, color: colors.textSecondary, margin: `${spacing.xs} 0 0` }}>Reusable credential for scheduled uploads. Approval stays in Imports.</p>
+          </div>
+          <div style={{ display: 'flex', alignItems: 'end', gap: spacing.sm, flexWrap: 'wrap' }}>
+            <Select label="Report" value={connectionReportType} disabled={connectionBusy} onChange={event => setConnectionReportType(event.target.value as 'attendance' | 'subscriptions')} style={{ minWidth: 180 }}>
+              <option value="attendance">Attendance</option>
+              <option value="subscriptions">Subscriptions</option>
+            </Select>
+            <Button onClick={() => void createConnection()} disabled={connectionBusy}>{connectionBusy ? 'Creating…' : 'Create connection'}</Button>
+          </div>
+          {connectionError && <Notice variant="error">{connectionError}</Notice>}
+          {connectionNotice && <Notice variant="success">{connectionNotice}</Notice>}
+          {createdConnection && <div style={{ display: 'grid', gap: spacing.sm }}>
+            <Input readOnly label="Connection token" value={createdConnection.token} />
+            <div style={{ display: 'flex', alignItems: 'center', gap: spacing.sm, flexWrap: 'wrap' }}>
+              <Button variant="secondary" size="sm" onClick={() => void copyConnectionToken()}>Copy token</Button>
+              <span style={{ ...typography.bodySmall, color: colors.textSecondary }}>Store this token in the agent now. It cannot be shown again.</span>
+            </div>
+          </div>}
+          {connectionsLoading ? <LoadingSkeleton label="Loading agent connections" variant="cards" rows={1} /> : connections.length > 0 && <div style={{ display: 'grid', gap: spacing.sm }}>
+            <h3 style={{ fontSize: typography.sizeLg, fontWeight: typography.weightBold, color: colors.text, margin: 0 }}>Active connections</h3>
+            {connections.map(connection => <div key={connection.id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: spacing.md, flexWrap: 'wrap', padding: `${spacing.sm} 0`, borderTop: `1px solid ${colors.borderLight}` }}>
+              <span style={{ ...typography.bodySmall, color: colors.text }}>{connection.report_type === 'attendance' ? 'Attendance' : 'Subscriptions'} · {connection.last_used_at ? `last used ${dateLabel(connection.last_used_at)}` : 'never used'}</span>
+              <Button variant="secondary" size="sm" disabled={connectionBusy} onClick={() => void revokeConnection(connection.id)}>Revoke</Button>
+            </div>)}
+          </div>}
+        </div>
       </SurfacePanel>
     </section>
     {error && <Notice variant="error" style={{ marginBottom: spacing.lg }}>{error}</Notice>}

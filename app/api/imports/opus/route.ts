@@ -16,12 +16,42 @@ export async function GET(request: Request) {
   try {
     const { data, error } = await supabaseAdmin
       .from('opus_import_batches')
-      .select('id, report_type, status, file_name, row_count, summary, created_at, committed_at')
+      .select('id, report_type, status, file_name, row_count, summary, uploaded_by_token_id, created_at, committed_at')
       .eq('tenant_id', access.tenantId)
       .order('created_at', { ascending: false })
       .limit(50)
     if (error) throw error
-    return json({ batches: data || [] })
+    const batches = data || []
+    const tokenIds = [...new Set(batches.map(batch => batch.uploaded_by_token_id).filter(Boolean))]
+    const tokenLabels = new Map<string, string>()
+    if (tokenIds.length) {
+      const { data: tokens, error: tokenError } = await supabaseAdmin
+        .from('opus_import_runner_tokens')
+        .select('id, label')
+        .eq('tenant_id', access.tenantId)
+        .in('id', tokenIds)
+      if (tokenError) throw tokenError
+      for (const token of tokens || []) tokenLabels.set(token.id, token.label)
+    }
+    return json({
+      batches: batches.map(batch => {
+        const label = tokenLabels.get(batch.uploaded_by_token_id) || ''
+        const source = label.startsWith('agent-connection:') ? 'connection'
+          : label.startsWith('agent-link:') ? 'link'
+            : 'manual'
+        return {
+          id: batch.id,
+          report_type: batch.report_type,
+          status: batch.status,
+          file_name: batch.file_name,
+          row_count: batch.row_count,
+          summary: batch.summary,
+          created_at: batch.created_at,
+          committed_at: batch.committed_at,
+          source,
+        }
+      }),
+    })
   } catch {
     return json({ error: 'Import batches could not be loaded.' }, 503)
   }
