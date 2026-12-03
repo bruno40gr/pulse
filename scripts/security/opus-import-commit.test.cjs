@@ -39,6 +39,12 @@ function setup({ row = attendanceRow(), rows = [row], actualAttendance, actualLa
   const batch = { id: BATCH, status: 'awaiting_review', summary: { total: rows.length } }
   h.setScenario({
     fixtures: { opus_import_batches: [batch], opus_import_rows: rows },
+    rpcResults: {
+      cancel_stale_enrollment_calendar: {
+        enrollment_id: ENROLLMENT, cancel_from: '2026-12-01T00:00:00', reason: 'test',
+        series_count: 1, occurrences_cancelled: 2,
+      },
+    },
     queryResult: ({ table, operation, payload, filters }) => {
       if (table === 'opus_import_batches' && operation === 'select') return { data: batch, error: null }
       if (table === 'opus_import_batches' && operation === 'update') { updates.push({ table, operation, payload }); return { data: null, error: null } }

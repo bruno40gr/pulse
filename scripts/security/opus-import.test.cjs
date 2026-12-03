@@ -214,6 +214,13 @@ test('a recurring weekday and time breaks a tie when the session date is in the 
   assert.equal(current.targetEnrollmentId, ENROLLMENT_A)
 })
 
+test('calendar cleanup starts the day after the subscription end date', () => {
+  const { calendarCancelFrom } = harness.load('lib/opus-import/calendar-cleanup.ts')
+  assert.equal(calendarCancelFrom('2026-11-30'), '2026-12-01T00:00:00')
+  assert.equal(calendarCancelFrom('2026-02-28'), '2026-03-01T00:00:00')
+  assert.equal(calendarCancelFrom('not-a-date'), null)
+})
+
 test('a missing one-off client becomes a contact create, not a review', () => {
   const csv = [
     'Id,Client Id,Start Date,Attendance,Service Name,Appt/Class Name,Plan,Staff Name,Client Name,Client Email,AccountManager 1 name,AccountManager 1 email,AccountManager 1 phone 1,Client Tags 1',

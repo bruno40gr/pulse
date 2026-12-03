@@ -1,5 +1,6 @@
 import { supabaseAdmin } from '@/lib/supabase/admin'
 import { readAttendanceEntries } from './attendance'
+import { calendarCancelFrom, cancelEnrollmentCalendar } from './calendar-cleanup'
 import { subscriptionState } from './subscriptions'
 import type { AttendanceEntry, ImportIssue } from './model'
 
@@ -148,6 +149,20 @@ async function applySubscription(tenantId: string, row: ImportRowRecord): Promis
     return 'review'
   }
   const patch = object(proposed.custom_fields_patch)
+  if (proposed.status === 'ended') {
+    const cancelFrom = calendarCancelFrom(typeof proposed.ended_at === 'string' ? proposed.ended_at : null)
+    if (!cancelFrom) {
+      await mark(row, 'review', [...(row.issues || []), review('invalid_ended_at', 'The ended subscription has no valid end date for calendar cleanup.')])
+      return 'review'
+    }
+    try {
+      await cancelEnrollmentCalendar(tenantId, enrollment.id, cancelFrom, `Opus subscription ${row.source_subscription_id || row.source_key} ended`)
+    } catch (cause) {
+      const message = cause instanceof Error ? cause.message : 'Calendar cleanup could not be confirmed.'
+      await mark(row, 'review', [...(row.issues || []), review('calendar_cleanup_failed', message)])
+      return 'review'
+    }
+  }
   const { error: updateError } = await supabaseAdmin
     .from('enrollments')
     .update({

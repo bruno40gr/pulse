@@ -152,6 +152,11 @@ Matching is by exact IDs, never names, email or phone:
   creates the family hierarchy and an ended à-la-carte enrollment; it never
   creates an active subscription.
 - A new ended subscription is review-only rather than creating historical noise.
+  When an existing subscription is ended, the importer cancels its remaining
+  operational series from the first day after the subscription end date before
+  writing the ended status. The RPC is service-role only and reports the series
+  and occurrence count it cancelled; if it cannot be confirmed, the row stays in
+  review.
 
 ## Attendance correction rule
 
