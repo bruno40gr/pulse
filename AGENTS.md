@@ -19,6 +19,10 @@ not optional and not superseded by speed.
 
 - **Prove the failure first.** Get the actual error (message, stack, failing request) before
   changing code. Two speculative "fixes" cost a release; one real error message ended it.
+- **No recurring background polling by default.** Live screens load on entry and
+  refresh on focus, visibility or an explicit action. Use realtime/event
+  invalidation for live updates and database counts for badges. A timer is an
+  explicit, reviewed exception with a measured cost; it is never the default.
 - **Validate the committed tree, not the working tree.** Type-check a clean checkout of the exact
   commit (`git worktree add --detach <sha>`, symlinked `node_modules`) before pushing. Local checks
   against uncommitted files have produced failed production builds.

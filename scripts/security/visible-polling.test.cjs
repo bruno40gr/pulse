@@ -35,16 +35,17 @@ function harness() {
   }
 }
 
-test('badges refresh once per minute rather than every five seconds', async () => {
+test('badges load once and refresh on focus or visibility, not on a timer', async () => {
   const h = harness(); let calls = 0
   const p = h.start(async () => { calls++ }); await h.settle()
   assert.equal(calls, 1)
-  await h.advance(59_999); assert.equal(calls, 1)
-  await h.advance(1); assert.equal(calls, 2)
-  await h.advance(60_000); assert.equal(calls, 3)
+  await h.advance(600_000); assert.equal(calls, 1, 'An idle dashboard installs no recurring timer')
+  await h.focus(); assert.equal(calls, 2)
+  await h.visibility('hidden'); await h.advance(600_000); assert.equal(calls, 2)
+  await h.visibility('visible'); assert.equal(calls, 3)
   p.stop(); assert.equal(h.timers.size, 0)
 })
-test('hidden tabs make no requests and resume once when stale; focus is throttled', async () => {
+test('hidden tabs make no requests and resume once when visible; focus is throttled', async () => {
   const h = harness(); let calls = 0
   const p = h.start(async () => { calls++ }); await h.settle()
   await h.focus(); await h.focus(); assert.equal(calls, 1)
@@ -63,11 +64,12 @@ test('actions during a request coalesce into one non-overlapping refresh', async
   p.refresh(); assert.equal(calls, 3)
   p.stop(); finish(); await h.settle(); assert.equal(h.timers.size, 0)
 })
-test('timeouts abort requests; failures retry later without a tight loop', async () => {
+test('timeouts abort requests; recovery waits for focus or an action instead of a tight loop', async () => {
   const h = harness(); let signal, calls = 0
   const p = h.start(s => { signal = s; calls++; return new Promise((resolve, reject) => s.addEventListener('abort', () => reject(new Error('aborted')))) })
   await h.advance(10_000); assert.equal(signal.aborted, true); assert.equal(calls, 1)
-  await h.advance(60_000); assert.equal(calls, 2)
+  await h.advance(60_000); assert.equal(calls, 1, 'A failed request does not retry on a timer')
+  await h.focus(); assert.equal(calls, 2)
   p.stop(); await h.settle(); assert.equal(h.timers.size, 0)
 })
 test('sidebar retains event-driven badges and does not install five-second timers', () => {

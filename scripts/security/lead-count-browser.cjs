@@ -40,13 +40,15 @@ const base = process.env.LEAD_TABLE_REVIEW_URL || 'http://127.0.0.1:3177'
       await refreshed
       await badge.waitFor({ state: 'hidden' })
       count = 3
-      const polled = page.waitForResponse(response => response.url().includes('/api/leads?'))
       await page.clock.runFor(60100)
-      await polled
+      await link.getByLabel('2 new leads', { exact: true }).waitFor()
+      const focused = page.waitForResponse(response => response.url().includes('/api/leads?'))
+      await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+      await focused
       await link.getByLabel('3 new leads', { exact: true }).waitFor()
       assert.deepEqual(errors, [])
       await page.close()
-      console.log(`PASS ${width}px: Leads badge matches Conversations; zero hides; updates on changes and polling`)
+      console.log(`PASS ${width}px: Leads badge matches Conversations; zero hides; updates on changes and focus, not a timer`)
     }
   } finally { await browser.close() }
 })().catch(error => { console.error(error); process.exitCode = 1 })

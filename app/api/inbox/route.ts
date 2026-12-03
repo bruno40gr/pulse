@@ -82,22 +82,17 @@ export async function GET(request: Request) {
     if (countOnly) {
       let countQuery = supabaseAdmin
         .from('messages')
-        .select('from_phone, status')
+        .select('id', { count: 'exact', head: true })
         .eq('tenant_id', tenantId)
         .eq('direction', 'inbound')
+        .neq('status', 'read')
 
       if (campaignId) countQuery = countQuery.eq('campaign_id', campaignId)
 
-      const { data: inboundMessages, error: countError } = await countQuery
+      const { count, error: countError } = await countQuery
       if (countError) throw countError
 
-      let unreadCount = 0
-      for (const message of inboundMessages || []) {
-        if (message.status === 'read') continue
-        const otherPhone = normalizePhoneNumber(message.from_phone)
-        if (otherPhone) unreadCount += 1
-      }
-      return NextResponse.json({ count: unreadCount })
+      return NextResponse.json({ count: count ?? 0 })
     }
 
     // Step 1: Get all messages

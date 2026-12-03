@@ -1,6 +1,13 @@
-export const SIDEBAR_POLL_INTERVAL_MS = 60_000
+export const SIDEBAR_POLL_INTERVAL_MS = 0
 
-/** One request at a time, no hidden-tab polling, and at most one queued action refresh. */
+/**
+ * One request at a time, no hidden-tab polling, and at most one queued action
+ * refresh. The default is event-driven: load on mount, then refresh on focus or
+ * visibility changes, or when the caller asks for a refresh after an action.
+ *
+ * Pass intervalMs only for a screen that genuinely needs a timer. A zero value
+ * installs no recurring timer, so an idle dashboard does not burn function CPU.
+ */
 export function startVisiblePolling(
   load: (signal: AbortSignal) => Promise<void>,
   intervalMs = SIDEBAR_POLL_INTERVAL_MS,
@@ -19,7 +26,7 @@ export function startVisiblePolling(
   }
   const schedule = () => {
     clearTimer()
-    if (!stopped && !running && isVisible()) {
+    if (!stopped && !running && isVisible() && intervalMs > 0) {
       timer = window.setTimeout(() => { void run(false) }, intervalMs)
     }
   }
@@ -34,7 +41,7 @@ export function startVisiblePolling(
       if (force) queued = true
       return
     }
-    if (!force && lastStarted !== null && Date.now() - lastStarted < intervalMs) return
+    if (!force && lastStarted !== null && Date.now() - lastStarted < (intervalMs || 5_000)) return
     clearTimer()
     queued = false
     running = true

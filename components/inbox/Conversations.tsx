@@ -52,7 +52,7 @@ import { startStoredEmailRefresh } from '@/lib/conversation-email-refresh'
 import { conversationEmailStatus } from '@/lib/conversation-email-status'
 import { formatCommunicationTimestamp } from '@/lib/communication-time'
 import { formatPhoneNumber } from '@/lib/phone'
-import { SIDEBAR_POLL_INTERVAL_MS, startVisiblePolling } from '@/lib/visible-polling'
+import { startVisiblePolling } from '@/lib/visible-polling'
 
 const draftPreviewStyle: CSSProperties = { display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden', overflowWrap: 'anywhere', margin: `${spacing.sm} 0` }
 const draftPreview = (text: string) => { const compact = text.replace(/\s+/g, ' ').trim(); return compact.length > 200 ? `${compact.slice(0, 200).trimEnd()}…` : compact }
@@ -380,8 +380,19 @@ export default function Conversations({ emailPreview: previewEnabled = false, em
     }
     refreshEmailSummaries.current = refresh
     void refresh()
-    const interval = window.setInterval(() => { if (stored || Date.now() - lastRefresh >= 300000) void refresh() }, SIDEBAR_POLL_INTERVAL_MS)
-    return () => { cancelled = true; controller.abort(); window.clearInterval(interval); refreshEmailSummaries.current = null }
+    const refreshWhenVisible = () => {
+      if (document.visibilityState === 'hidden') return
+      if (stored || Date.now() - lastRefresh >= 300000) void refresh()
+    }
+    document.addEventListener('visibilitychange', refreshWhenVisible)
+    window.addEventListener('focus', refreshWhenVisible)
+    return () => {
+      cancelled = true
+      controller.abort()
+      document.removeEventListener('visibilitychange', refreshWhenVisible)
+      window.removeEventListener('focus', refreshWhenVisible)
+      refreshEmailSummaries.current = null
+    }
   }, [embedded, tenantId, mailboxId, location.view, dateFrom, dateTo])
   useEffect(() => {
     if (!previewHistory) return
@@ -423,13 +434,22 @@ export default function Conversations({ emailPreview: previewEnabled = false, em
   useEffect(() => {
     // A new message needs sender/recipient data, not a Gmail history request.
     if (!location.contactId || location.view !== 'contact' || location.channel !== 'email') return
-    const stop = startStoredEmailRefresh({
+    const refresh = startStoredEmailRefresh({
       load: quiet => loadEmailsRef.current(location.contactId, quiet),
       visible: () => document.visibilityState !== 'hidden',
-      schedule: (tick, interval) => { const timer = window.setInterval(tick, interval); return () => window.clearInterval(timer) },
     })
+    const refreshWhenVisible = () => {
+      if (document.visibilityState !== 'hidden') refresh.refresh()
+    }
+    document.addEventListener('visibilitychange', refreshWhenVisible)
+    window.addEventListener('focus', refreshWhenVisible)
     const requestRef = emailRequest
-    return () => { stop(); requestRef.current++ }
+    return () => {
+      refresh.stop()
+      document.removeEventListener('visibilitychange', refreshWhenVisible)
+      window.removeEventListener('focus', refreshWhenVisible)
+      requestRef.current++
+    }
   }, [location.channel, location.contactId, location.view, mailboxId, tenantId, dateFrom, dateTo])
   const pageFocusKey = location.view === 'sms-compose' ? 'sms-compose' : location.view === 'contacts' ? 'contacts' : location.view === 'broadcast' ? 'broadcast' : `${location.contactId}-conversation`
   useEffect(() => { heading.current?.focus() }, [pageFocusKey])

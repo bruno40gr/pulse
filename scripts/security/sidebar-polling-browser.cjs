@@ -31,9 +31,9 @@ const base = process.env.SIDEBAR_POLLING_REVIEW_URL || 'http://127.0.0.1:3191/po
     await page.goto(base)
     await page.getByLabel('3 new leads', { exact: true }).waitFor()
     const initial = { ...requests }
-    await page.clock.runFor(59_000)
-    assert.deepEqual(requests, initial, 'No five-second badge polling')
-    await page.clock.runFor(1000)
+    await page.clock.runFor(300_000)
+    assert.deepEqual(requests, initial, 'No recurring badge timer')
+    await page.evaluate(() => window.dispatchEvent(new Event('focus')))
     await new Promise(resolve => setTimeout(resolve, 150))
     assert.equal(requests.leads, initial.leads + 1)
     assert.equal(requests.inbox, initial.inbox + 1)
@@ -67,6 +67,6 @@ const base = process.env.SIDEBAR_POLLING_REVIEW_URL || 'http://127.0.0.1:3191/po
     await page.evaluate(() => window.dispatchEvent(new CustomEvent('pulse:conversation-count-changed', { detail: { threadKey: 'thread', pending: false } })))
     await page.getByLabel('5 unread messages', { exact: true }).waitFor()
     assert.deepEqual(errors, [])
-    console.log('PASS: 60-second badge polling, hidden-tab pause, coalesced focus/actions, no overlaps, failed-fetch badge retention, optimistic message-read count')
+    console.log('PASS: event-driven badge refresh, no recurring timer, hidden-tab pause, coalesced focus/actions, no overlaps, failed-fetch badge retention, optimistic message-read count')
   } finally { await browser.close() }
 })().catch(error => { console.error(error); process.exitCode = 1 })
