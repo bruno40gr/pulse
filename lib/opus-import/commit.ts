@@ -380,9 +380,17 @@ export async function commitImportBatch(input: {
             : 'review'
       statuses.set(row.id, result)
     } catch (cause) {
-      const message = cause instanceof Error ? cause.message : 'The change could not be applied.'
-      await mark(row, 'failed', [...(row.issues || []), review('commit_failed', message)])
-      statuses.set(row.id, 'failed')
+      const message = cause instanceof Error
+        ? cause.message
+        : cause && typeof cause === 'object' && 'message' in cause
+          ? String(cause.message)
+          : 'The change could not be applied.'
+      const calendarBlocked = /Calendar cancellation review required/i.test(message)
+      const issue = calendarBlocked
+        ? review('calendar_cancellation_review_required', 'Ending this subscription would cancel scheduled lessons. Review the calendar first.')
+        : review('commit_failed', message)
+      await mark(row, calendarBlocked ? 'review' : 'failed', [...(row.issues || []), issue])
+      statuses.set(row.id, calendarBlocked ? 'review' : 'failed')
     }
   }
 

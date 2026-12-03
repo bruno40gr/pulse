@@ -32,7 +32,7 @@ function attendanceRow(patch = {}) {
   }
 }
 
-function setup({ row = attendanceRow(), rows = [row], actualAttendance, actualLastAttended = '2026-12-01', actualEnrollment } = {}) {
+function setup({ row = attendanceRow(), rows = [row], actualAttendance, actualLastAttended = '2026-12-01', actualEnrollment, enrollmentUpdateError } = {}) {
   const h = createHarness()
   const updates = []
   const inserts = []
@@ -54,7 +54,7 @@ function setup({ row = attendanceRow(), rows = [row], actualAttendance, actualLa
         return { data: actualEnrollment || { id: ENROLLMENT, student_id: STUDENT, status: 'active', custom_fields: { attendance: actualAttendance } }, error: null }
       }
       if (table === 'students' && operation === 'select') return { data: { id: STUDENT, last_attended: actualLastAttended }, error: null }
-      if (table === 'enrollments' && operation === 'update') { updates.push({ table, operation, payload }); return { data: null, error: null } }
+      if (table === 'enrollments' && operation === 'update') { updates.push({ table, operation, payload }); return { data: null, error: enrollmentUpdateError ? { message: enrollmentUpdateError } : null } }
       if (table === 'students' && operation === 'update') { updates.push({ table, operation, payload }); return { data: null, error: null } }
       if (table === 'enrollments' && operation === 'insert') { inserts.push({ table, payload }); return { data: null, error: null } }
       return null
@@ -176,6 +176,19 @@ test('commit applies a subscription status change and rechecks the same fields',
   assert.equal(enrollmentUpdate.payload.custom_fields.ended_reason, 'Completed')
   const rowUpdate = updates.find(update => update.table === 'opus_import_rows' && update.operation === 'update')
   assert.equal(rowUpdate.payload.status, 'applied')
+})
+
+test('a calendar-blocked subscription ending stays in review instead of failing', async () => {
+  const row = subscriptionRow()
+  const actualEnrollment = { id: ENROLLMENT, student_id: STUDENT, status: 'active', custom_fields: { subscription_id: 'sub-1', source_status: 'active', source_client_id: CLIENT, ended_at: null, ended_reason: null } }
+  const { commit, updates } = setup({ row, actualEnrollment, enrollmentUpdateError: 'Calendar cancellation review required before ending enrollment' })
+  const result = await commit({ tenantId: 't1', batchId: BATCH, approveNewEnrollments: false })
+  assert.equal(result.status, 'committed')
+  assert.equal(result.summary.failed, 0)
+  assert.equal(result.summary.review, 1)
+  const rowUpdate = updates.find(update => update.table === 'opus_import_rows' && update.operation === 'update')
+  assert.equal(rowUpdate.payload.status, 'review')
+  assert.equal(rowUpdate.payload.issues.at(-1).code, 'calendar_cancellation_review_required')
 })
 
 test('commit returns a subscription to review if it changed after preview', async () => {
