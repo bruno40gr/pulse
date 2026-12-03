@@ -381,13 +381,26 @@ export async function commitImportBatch(input: {
 }): Promise<CommitImportResult> {
   const { data: batch, error: batchError } = await supabaseAdmin
     .from('opus_import_batches')
-    .select('id, status, summary')
+    .select('id, status, summary, report_type')
     .eq('tenant_id', input.tenantId)
     .eq('id', input.batchId)
     .maybeSingle()
   if (batchError) throw batchError
   if (!batch) throw new Error('Import batch not found.')
   if (batch.status === 'committing') throw new Error('This import is already being committed.')
+  // Only the newest export may be applied, even if an older review is still open
+  // on someone's screen or in an older link.
+  if (batch.status === 'superseded') throw new Error('This export was replaced by a newer one. Review the latest import.')
+  const { data: newer, error: newerError } = await supabaseAdmin
+    .from('opus_import_batches')
+    .select('id')
+    .eq('tenant_id', input.tenantId)
+    .eq('report_type', batch.report_type)
+    .eq('status', 'awaiting_review')
+    .neq('id', input.batchId)
+    .limit(1)
+  if (newerError) throw newerError
+  if (newer && newer.length) throw new Error('This export was replaced by a newer one. Review the latest import.')
 
   const rows: ImportRowRecord[] = []
   for (let offset = 0; ; offset += 1000) {

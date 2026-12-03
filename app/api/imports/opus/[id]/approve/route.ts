@@ -29,6 +29,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     const message = error instanceof Error ? error.message : ''
     if (message === 'Import batch not found.') return NextResponse.json({ error: message }, { status: 404, headers })
     if (message === 'This import is already being committed.') return NextResponse.json({ error: message }, { status: 409, headers })
+    if (message === 'This export was replaced by a newer one. Review the latest import.') return NextResponse.json({ error: message }, { status: 409, headers })
     return NextResponse.json({ error: 'The import could not be committed. Re-open the review and try again.' }, { status: 503, headers })
   }
 }

@@ -2,10 +2,12 @@ import { createHash } from 'node:crypto'
 import { NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase/admin'
 import { authenticateAgentConnection, authenticateAgentLink, consumeAgentLink, touchAgentConnection } from '@/lib/opus-import/agent-links'
+import { attemptAutoApply } from '@/lib/opus-import/auto-apply'
 import { ImportRequestError, ImportValidationError } from '@/lib/opus-import/errors'
-import { findExistingImportBatch, stageImport } from '@/lib/opus-import/stage'
+import { findExistingImportBatch, stageImport, supersedeImportBatches } from '@/lib/opus-import/stage'
 
 export const runtime = 'nodejs'
+export const maxDuration = 300
 const headers = { 'Cache-Control': 'private, no-store' }
 const json = (body: unknown, status = 200) => NextResponse.json(body, { status, headers })
 
@@ -58,6 +60,15 @@ export async function POST(request: Request) {
       fileSha256,
     })
     if (existing) {
+      // A retried upload still promotes its own batch over older pending exports.
+      if (existing.status === 'awaiting_review') {
+        try {
+          await supersedeImportBatches({ tenantId: credential.tenantId, reportType: credential.reportType, keepBatchId: existing.batchId })
+        } catch { /* The batch is already staged correctly. */ }
+      }
+      const applied = existing.status === 'awaiting_review'
+        ? await attemptAutoApply(credential.tenantId, existing.batchId)
+        : null
       if (credential.mode === 'connection') {
         try { await touchAgentConnection(credential.tokenId) } catch { /* The batch is already safely staged. */ }
       }
@@ -68,6 +79,7 @@ export async function POST(request: Request) {
         summary: existing.summary,
         duplicate: true,
         mode: credential.mode,
+        auto_apply: applied,
       })
     }
 
@@ -80,6 +92,8 @@ export async function POST(request: Request) {
       csv,
     })
 
+    const applied = await attemptAutoApply(credential.tenantId, staged.batchId)
+
     if (credential.mode === 'connection') {
       try { await touchAgentConnection(credential.tokenId) } catch { /* Staging already succeeded. */ }
       return json({
@@ -89,6 +103,7 @@ export async function POST(request: Request) {
         summary: staged.summary,
         duplicate: false,
         mode: credential.mode,
+        auto_apply: applied,
       }, 201)
     }
 
@@ -111,6 +126,7 @@ export async function POST(request: Request) {
       summary: staged.summary,
       duplicate: false,
       mode: credential.mode,
+      auto_apply: applied,
     }, 201)
   } catch (error) {
     if (error instanceof ImportValidationError || error instanceof ImportRequestError) {

@@ -8,6 +8,8 @@ export type ImportSchedule = {
   intervalHours: number | null
   times: string[]
   timezone: string
+  /** Apply safe rows without a human. Rows needing a decision are never applied. */
+  autoApply: boolean
 }
 
 export const DEFAULT_IMPORT_SCHEDULE: ImportSchedule = {
@@ -16,6 +18,7 @@ export const DEFAULT_IMPORT_SCHEDULE: ImportSchedule = {
   intervalHours: null,
   times: ['14:05', '21:05'],
   timezone: 'America/Los_Angeles',
+  autoApply: false,
 }
 
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/
@@ -46,13 +49,14 @@ export function normalizeImportSchedule(input: unknown): ImportSchedule | null {
     intervalHours: frequency === 'interval' ? intervalHours : null,
     times: frequency === 'interval' ? [times[0]] : times,
     timezone,
+    autoApply: value.auto_apply === true || value.autoApply === true,
   }
 }
 
 export async function loadImportSchedule(tenantId: string): Promise<ImportSchedule> {
   const { data, error } = await supabaseAdmin
     .from('opus_import_schedules')
-    .select('enabled, frequency, interval_hours, times, timezone')
+    .select('enabled, frequency, interval_hours, times, timezone, auto_apply')
     .eq('tenant_id', tenantId)
     .maybeSingle()
   if (error) throw error
@@ -62,17 +66,22 @@ export async function loadImportSchedule(tenantId: string): Promise<ImportSchedu
 export async function saveImportSchedule(tenantId: string, input: unknown): Promise<ImportSchedule> {
   const schedule = normalizeImportSchedule(input)
   if (!schedule) throw new Error('Invalid import schedule.')
+  const raw = (input && typeof input === 'object' ? input : {}) as Record<string, unknown>
+  const payload: Record<string, unknown> = {
+    tenant_id: tenantId,
+    enabled: schedule.enabled,
+    frequency: schedule.frequency,
+    interval_hours: schedule.intervalHours,
+    times: schedule.times,
+    timezone: schedule.timezone,
+    updated_at: new Date().toISOString(),
+  }
+  // Omitting the column leaves a configured value alone: editing times or the
+  // enable switch must never silently turn unattended apply off.
+  if (Object.hasOwn(raw, 'auto_apply') || Object.hasOwn(raw, 'autoApply')) payload.auto_apply = schedule.autoApply
   const { error } = await supabaseAdmin
     .from('opus_import_schedules')
-    .upsert({
-      tenant_id: tenantId,
-      enabled: schedule.enabled,
-      frequency: schedule.frequency,
-      interval_hours: schedule.intervalHours,
-      times: schedule.times,
-      timezone: schedule.timezone,
-      updated_at: new Date().toISOString(),
-    }, { onConflict: 'tenant_id' })
+    .upsert(payload, { onConflict: 'tenant_id' })
   if (error) throw error
   return schedule
 }
@@ -110,6 +119,24 @@ function intervalTimes(schedule: ImportSchedule): string[] {
     if (((candidate - hour) % interval + interval) % interval === 0) times.push(`${String(candidate).padStart(2, '0')}:${String(minute).padStart(2, '0')}`)
   }
   return times
+}
+
+/** The most recent local wall-clock run at or before now, converted to UTC.
+ * Silence is judged against this: an enabled schedule with no newer upload is late. */
+export function previousImportRun(schedule: ImportSchedule, now = new Date()): string | null {
+  if (!schedule.enabled) return null
+  const localNow = zonedParts(now, schedule.timezone)
+  const times = schedule.frequency === 'interval' ? intervalTimes(schedule) : schedule.times
+  for (let offset = 0; offset < 8; offset += 1) {
+    const day = new Date(Date.UTC(localNow.year, localNow.month - 1, localNow.day - offset))
+    const date = { year: day.getUTCFullYear(), month: day.getUTCMonth() + 1, day: day.getUTCDate() }
+    const candidates = times
+      .map(time => zonedWallToUtc(date, time, schedule.timezone))
+      .filter(candidate => candidate.getTime() <= now.getTime())
+      .sort((left, right) => right.getTime() - left.getTime())
+    if (candidates[0]) return candidates[0].toISOString()
+  }
+  return null
 }
 
 /** Next local wall-clock run, converted to UTC. */

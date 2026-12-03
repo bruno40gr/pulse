@@ -27,7 +27,7 @@ type Batch = {
   summary: Record<string, unknown> | null
   created_at: string
   committed_at: string | null
-  source?: 'connection' | 'link' | 'manual'
+  source?: 'connection' | 'link' | 'manual' | 'browser'
 }
 
 type ReviewRow = ReviewRowView & {
@@ -94,6 +94,7 @@ function dateLabel(value: string | null) {
 }
 
 function batchStatusLabel(status: string) {
+  if (status === 'superseded') return 'Replaced'
   const label = status.replaceAll('_', ' ')
   return label.charAt(0).toUpperCase() + label.slice(1)
 }
@@ -101,6 +102,7 @@ function batchStatusLabel(status: string) {
 function batchSourceLabel(source: Batch['source']) {
   if (source === 'connection') return 'Connection'
   if (source === 'link') return 'Link'
+  if (source === 'browser') return 'Browser'
   return 'Manual'
 }
 
@@ -134,6 +136,12 @@ export default function ImportsClient() {
   const [scheduleBusy, setScheduleBusy] = useState(false)
   const [scheduleError, setScheduleError] = useState('')
   const [scheduleNotice, setScheduleNotice] = useState('')
+  const [uploadReport, setUploadReport] = useState<'attendance' | 'subscriptions'>('attendance')
+  const [uploadFile, setUploadFile] = useState<File | null>(null)
+  const [uploading, setUploading] = useState(false)
+  const [uploadError, setUploadError] = useState('')
+  const [uploadNotice, setUploadNotice] = useState('')
+  const uploadInput = useRef<HTMLInputElement | null>(null)
   const [nextRunAt, setNextRunAt] = useState<string | null>(null)
   const reviewSection = useRef<HTMLElement>(null)
 
@@ -403,6 +411,34 @@ export default function ImportsClient() {
     }
   }
 
+  async function uploadCsv() {
+    if (!uploadFile || uploading) return
+    setUploading(true)
+    setUploadError('')
+    setUploadNotice('')
+    try {
+      const form = new FormData()
+      form.set('report_type', uploadReport)
+      form.set('file', uploadFile)
+      const response = await fetch(`/api/imports/opus?tenant=${encodeURIComponent(tenantId)}`, { method: 'POST', body: form })
+      const data = await response.json().catch(() => null)
+      if (!response.ok) throw new Error(data?.error || 'The CSV could not be uploaded.')
+      const applied = data?.auto_apply as { applied?: boolean; reason?: string; detail?: string } | null | undefined
+      setUploadNotice(applied?.applied
+        ? 'Uploaded and applied.'
+        : applied?.reason === 'held'
+          ? `Uploaded and held: ${applied.detail || 'it needs a person to decide.'}`
+          : 'Uploaded and waiting for review.')
+      setUploadFile(null)
+      if (uploadInput.current) uploadInput.current.value = ''
+      void loadBatches()
+    } catch (cause) {
+      setUploadError(cause instanceof Error ? cause.message : 'The CSV could not be uploaded.')
+    } finally {
+      setUploading(false)
+    }
+  }
+
   const desktopBatchColumns: DataTableColumn<Batch, never>[] = [
     {
       id: 'file', header: 'Import', width: 'minmax(0, 1fr)',
@@ -536,6 +572,25 @@ export default function ImportsClient() {
       </SurfacePanel>
     </section>
 
+    <section aria-label="Upload a CSV" style={{ marginBottom: spacing.lg }}>
+      <SurfacePanel style={{ display: 'grid', gap: spacing.lg }}>
+        <h2 style={{ ...typography.h2, color: colors.text, margin: 0 }}>Upload a CSV</h2>
+        <div style={{ display: 'flex', alignItems: 'end', gap: spacing.md, flexWrap: 'wrap' }}>
+          <Select label="Report" value={uploadReport} disabled={uploading} onChange={event => setUploadReport(event.target.value === 'subscriptions' ? 'subscriptions' : 'attendance')} wrapperStyle={{ width: 200 }}>
+            <option value="attendance">Attendance</option>
+            <option value="subscriptions">Subscriptions</option>
+          </Select>
+          <label style={{ display: 'grid', gap: spacing.xs, ...typography.label, color: colors.text }}>
+            CSV file
+            <input ref={uploadInput} type="file" accept=".csv,text/csv" disabled={uploading} onChange={event => setUploadFile(event.target.files?.[0] || null)} />
+          </label>
+          <Button onClick={() => void uploadCsv()} disabled={!uploadFile || uploading}>{uploading ? 'Uploading…' : 'Upload CSV'}</Button>
+        </div>
+        {uploadError && <Notice variant="error">{uploadError}</Notice>}
+        {uploadNotice && <Notice variant="success">{uploadNotice}</Notice>}
+      </SurfacePanel>
+    </section>
+
     {error && <Notice variant="error" style={{ marginBottom: spacing.lg }}>{error}</Notice>}
     {notice && <Notice variant="success" style={{ marginBottom: spacing.lg }}>{notice}</Notice>}
     {loading ? <LoadingSkeleton label="Loading imports" variant="cards" rows={3} /> : <SurfacePanel padding="0">
@@ -548,10 +603,11 @@ export default function ImportsClient() {
         <div>
           <h2 style={{ ...typography.h2, color: colors.text, margin: 0 }}>{review.batch.file_name}</h2>
           <p style={{ ...typography.bodySmall, color: colors.textSecondary, margin: `${spacing.xs} 0 0` }}>{review.batch.report_type === 'attendance' ? 'Attendance' : 'Subscriptions'} · {review.batch.row_count} rows · Uploaded {dateLabel(review.batch.created_at)}</p>
+          {review.batch.status === 'superseded' && <p style={{ ...typography.bodySmall, color: colors.textSecondary, margin: `${spacing.xs} 0 0` }}>A newer export replaced this one. Review the latest import instead.</p>}
         </div>
         <div style={{ display: 'grid', gap: spacing.sm, justifyItems: 'end' }}>
           {pendingCreates > 0 && <Checkbox checked={approveNewEnrollments} onChange={event => setApproveNewEnrollments(event.target.checked)} label={`Include ${pendingCreates} new record${pendingCreates === 1 ? '' : 's'}`} />}
-          <Button onClick={() => void approve()} disabled={approving || review.batch.status === 'committing'}>{approving ? 'Approving…' : 'Approve changes'}</Button>
+          <Button onClick={() => void approve()} disabled={approving || review.batch.status === 'committing' || review.batch.status === 'superseded'}>{approving ? 'Approving…' : 'Approve changes'}</Button>
         </div>
       </div>
       <SurfacePanel padding="0">

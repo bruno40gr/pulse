@@ -16,6 +16,7 @@ export type ImportBatchState =
   | 'committed'
   | 'committed_with_errors'
   | 'failed'
+  | 'superseded'
 
 export type ImportIssue = {
   code: string

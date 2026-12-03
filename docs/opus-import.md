@@ -125,6 +125,64 @@ batches can be retried; committed, awaiting-review and committing batches are
 treated as duplicates. The manual 20-minute links still work through the same
 endpoint using the form `token`.
 
+### Browser upload (no token)
+
+An Owner or Admin signed in to Imports can upload from the page itself: choose the
+report, choose the CSV, press **Upload CSV**. The request goes to the same
+`POST /api/imports/opus` with `report_type` and `file`, and is authenticated by the
+session instead of a runner token, so nothing needs to be stored anywhere. It is
+same-origin only (`Origin` and `Sec-Fetch-Site` are checked, as for other settings
+writes) and the batch is recorded with no token, which the list shows as **Browser**.
+
+It is the same pipeline as a token upload: duplicate short-circuit, supersede,
+stage, then the `auto_apply` guards. A browser upload can never approve anything.
+
+## Unattended apply
+
+`opus_import_schedules.auto_apply` (default off) lets an upload finish without a
+human. When it is on, the agent upload stages the export and then applies it in
+the same request; the response carries `auto_apply: { applied, reason }`.
+
+What is applied, and what is not:
+
+- Rows the planner marked `review` are never applied. They stay in review with
+  their reason, and the run report says how many.
+- Safe rows apply: attendance, subscription status changes and new enrollments.
+- Nothing messages a family, and no invoice is created. Commit writes people,
+  accounts, students, enrollments and attendance only.
+
+Three guards hold the whole export instead of applying it, because an unattended
+write has no undo:
+
+| Guard | Threshold |
+| --- | --- |
+| Export looks truncated | fewer than half the rows of the last applied export (once that export had 20+ rows) |
+| Too many undecided rows | 3 or more review rows and more than 15% of the file |
+| Enrollment burst | more than 20 new enrollments in one export |
+
+A held or applied run notifies the Owner and Admin once each. Editing the schedule
+(times, the enable switch) never changes `auto_apply`, because the column is only
+written when the request supplies it.
+
+### Review cadence (manual approval still available)
+
+Only the newest export of each report is reviewable. When a newer attendance or
+subscriptions export is staged, older pending batches of that report become
+`superseded`, show as **Replaced**, and can never be approved: an approval for one
+returns `409`, and the review button is disabled with the reason shown.
+Superseding happens only after the new rows are stored, so a failed upload never
+displaces the export the owner could still approve.
+
+A gap of days needs no catch-up. Attendance rows are keyed and already-imported
+occurrences plan as `no_change`; a subscriptions export is compared against the
+current school and an older export is never applied over a newer one. Review the
+two latest files, not the history.
+
+`GET /api/internal/opus-import-watch` notifies the tenant Owner and Admin when an
+enabled schedule has had no upload since its last due run plus a 45-minute grace
+period, at most once per day. Scheduling and its secret are in
+`docs/opus-import-runner.md`.
+
 The tenant schedule is separate from credentials:
 
 ```http

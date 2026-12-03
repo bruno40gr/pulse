@@ -2,11 +2,13 @@ import { createHash } from 'node:crypto'
 import { NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase/admin'
 import { requireImportAdministrator } from '@/lib/opus-import/admin-access'
+import { attemptAutoApply } from '@/lib/opus-import/auto-apply'
 import { ImportRequestError, ImportValidationError } from '@/lib/opus-import/errors'
 import { authenticateImportRunner } from '@/lib/opus-import/runner-auth'
-import { stageImport } from '@/lib/opus-import/stage'
+import { findExistingImportBatch, stageImport, supersedeImportBatches } from '@/lib/opus-import/stage'
 
 export const runtime = 'nodejs'
+export const maxDuration = 300
 const headers = { 'Cache-Control': 'private, no-store' }
 const json = (body: unknown, status = 200) => NextResponse.json(body, { status, headers })
 
@@ -36,9 +38,10 @@ export async function GET(request: Request) {
     return json({
       batches: batches.map(batch => {
         const label = tokenLabels.get(batch.uploaded_by_token_id) || ''
-        const source = label.startsWith('agent-connection:') ? 'connection'
-          : label.startsWith('agent-link:') ? 'link'
-            : 'manual'
+        const source = !batch.uploaded_by_token_id ? 'browser'
+          : label.startsWith('agent-connection:') ? 'connection'
+            : label.startsWith('agent-link:') ? 'link'
+              : 'manual'
         return {
           id: batch.id,
           report_type: batch.report_type,
@@ -58,10 +61,24 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
-  const runner = await authenticateImportRunner(request)
-  if (!runner) return json({ error: 'A valid import runner token is required.' }, 401)
   if (request.headers.get('content-type')?.split(';')[0].trim().toLowerCase() !== 'multipart/form-data') {
     return json({ error: 'Upload a CSV as multipart form data.' }, 415)
+  }
+
+  // A runner token keeps working exactly as before. Otherwise this is a signed-in
+  // Owner/Admin upload from the Imports page, which carries no token at all.
+  const runner = await authenticateImportRunner(request)
+  let uploader: { tenantId: string; tokenId: string | null }
+  if (runner) {
+    uploader = { tenantId: runner.tenantId, tokenId: runner.tokenId }
+  } else {
+    const access = await requireImportAdministrator(request)
+    if (!access.ok) return json({ error: 'A valid import runner token, or an Owner or Admin session, is required.' }, 401)
+    const origin = request.headers.get('origin')
+    if ((origin && origin !== new URL(request.url).origin) || request.headers.get('sec-fetch-site') === 'cross-site') {
+      return json({ error: 'Cross-origin uploads are not allowed.' }, 403)
+    }
+    uploader = { tenantId: access.tenantId, tokenId: null }
   }
 
   try {
@@ -80,15 +97,29 @@ export async function POST(request: Request) {
     const csv = await upload.text()
     if (!csv.trim()) throw new ImportRequestError('The CSV is empty.', 422)
     const fileSha256 = createHash('sha256').update(csv).digest('hex')
+
+    // The same file, from either uploader, is one batch and one decision.
+    const existing = await findExistingImportBatch({ tenantId: uploader.tenantId, reportType, fileSha256 })
+    if (existing) {
+      if (existing.status === 'awaiting_review') {
+        try {
+          await supersedeImportBatches({ tenantId: uploader.tenantId, reportType, keepBatchId: existing.batchId })
+        } catch { /* The batch is already staged correctly. */ }
+      }
+      const applied = existing.status === 'awaiting_review' ? await attemptAutoApply(uploader.tenantId, existing.batchId) : null
+      return json({ batch_id: existing.batchId, status: existing.status, report_type: existing.reportType, summary: existing.summary, duplicate: true, auto_apply: applied })
+    }
+
     const staged = await stageImport({
-      tenantId: runner.tenantId,
-      tokenId: runner.tokenId,
+      tenantId: uploader.tenantId,
+      tokenId: uploader.tokenId,
       reportType,
       fileName: upload.name.replace(/[\\/]/g, '_').slice(0, 255),
       fileSha256,
       csv,
     })
-    return json({ batch_id: staged.batchId, status: staged.status, report_type: staged.reportType, summary: staged.summary }, 201)
+    const applied = await attemptAutoApply(uploader.tenantId, staged.batchId)
+    return json({ batch_id: staged.batchId, status: staged.status, report_type: staged.reportType, summary: staged.summary, duplicate: false, auto_apply: applied }, 201)
   } catch (error) {
     if (error instanceof ImportValidationError || error instanceof ImportRequestError) {
       return json({ error: error.message, code: error.code }, error.status)

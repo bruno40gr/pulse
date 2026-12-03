@@ -6,7 +6,8 @@ import { summarize, type ImportReportType, type PlannedRow } from './model'
 
 export type StageImportInput = {
   tenantId: string
-  tokenId: string
+  /** Null for a signed-in browser upload, which carries no runner credential. */
+  tokenId: string | null
   reportType: ImportReportType
   fileName: string
   fileSha256: string
@@ -41,7 +42,7 @@ export async function findExistingImportBatch(input: {
     .eq('tenant_id', input.tenantId)
     .eq('report_type', input.reportType)
     .eq('file_sha256', input.fileSha256)
-    .in('status', ['staging', 'awaiting_review', 'committing', 'committed', 'committed_with_errors'])
+    .in('status', ['staging', 'awaiting_review', 'committing', 'committed', 'committed_with_errors', 'superseded'])
     .order('created_at', { ascending: false })
     .limit(1)
     .maybeSingle()
@@ -73,6 +74,35 @@ function rowRecord(row: PlannedRow) {
     proposed_value: row.proposedValue,
     source_values: row.sourceValues,
   }
+}
+
+/** A newer export replaces older pending exports of the same report.
+ *  Only the latest file is reviewable, so a ten-day gap never leaves a queue to
+ *  pick through and a stale export can never be approved over a newer one. */
+export async function supersedeImportBatches(input: {
+  tenantId: string
+  reportType: ImportReportType
+  keepBatchId: string
+}): Promise<number> {
+  const { data, error } = await supabaseAdmin
+    .from('opus_import_batches')
+    .select('id')
+    .eq('tenant_id', input.tenantId)
+    .eq('report_type', input.reportType)
+    .eq('status', 'awaiting_review')
+    .neq('id', input.keepBatchId)
+  if (error) throw error
+  const ids = (data || []).map(row => row.id as string)
+  if (!ids.length) return 0
+  const { error: updateError } = await supabaseAdmin
+    .from('opus_import_batches')
+    .update({ status: 'superseded' })
+    .eq('tenant_id', input.tenantId)
+    .eq('report_type', input.reportType)
+    .eq('status', 'awaiting_review')
+    .in('id', ids)
+  if (updateError) throw updateError
+  return ids.length
 }
 
 /** Stage only. No contact, enrollment, student, account or message is written here. */
@@ -111,6 +141,10 @@ export async function stageImport(input: StageImportInput): Promise<StageImportR
       throw error
     }
   }
+
+  // Only after the rows are safely stored: a failed stage must never displace
+  // the export the owner can still approve.
+  await supersedeImportBatches({ tenantId: input.tenantId, reportType: input.reportType, keepBatchId: batch.id })
 
   return { batchId: batch.id, status: 'awaiting_review', reportType: input.reportType, summary }
 }
