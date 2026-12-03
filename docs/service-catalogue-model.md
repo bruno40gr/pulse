@@ -43,6 +43,46 @@ Open questions before implementation:
 - How do existing enrolled students map onto the new axes, and what is the
   compatibility window for the old service types?
 
+## Camps
+
+Owner direction (December 3, 2026): a camper signs up for the camp itself — the
+camp is the thing being sold, not a stand-in for some other programme. A camp is
+also day-limited, so it sits closer to an event than to a group programme.
+
+Evidence for the event model:
+
+- School onboarding files Camp under **Event types** (Performance, Camp,
+  Workshop, Birthday party), described as a themed programme with a start and end
+  date. **Group types** (Band, Ensemble, Practice team) are defined by a recurring
+  schedule, and **Services & programs** own the lesson format and plans.
+- Group enrolment schedules a recurring series: weekday, time, start date, and
+  `lessonOccursOn` repeats it weekly or every other week. The event model instead
+  carries a date range, activities/sessions per day, whole-event/day/session
+  signup, capacity, waitlist, approval, price and deposit.
+- The sample catalogue's camp is exactly that shape: a week of activities ending
+  in a showcase, with registrations.
+
+So a camp place is a **camp registration and fee**, not a block of weekly lessons.
+Adding a camp to the group programme list would book recurring lessons against a
+day-limited camp, so the lead-to-enrolment draft must not do that.
+
+- Lead intake records camp interest in the lead Program picker under **Headliner
+  camps**, beside **Headliner group lessons** (Tiny Keys, Little Rockers, Band).
+- After the camp ends, the camper is recorded as an **Event attendee**, not a
+  Service client (owner decision, December 3, 2026). The contacts projection
+  already derives that client type from non-cancelled event registrations.
+  Enrolled / Disenrolled / À la carte / Service client keep their existing
+  meanings — lesson subscriptions, one-off lessons, and room/rehearsal/studio
+  bookings. A former camper who also takes lessons carries both, which is correct.
+- Delivery: camp registration arrives with the planned Beta promotion (events,
+  activities, sessions, whole-event/day/session signup, fee and deposit). Until it
+  ships, production events are RSVP guest lists only (name, email, party size, no
+  fee, no CRM link), so a camp lead stays a lead with the camp recorded as its
+  interest.
+- Known gap for that promotion: Beta's staff **New opportunity** form offers
+  services and bands only, so a camp inquiry cannot be created there. Camp capture
+  therefore lives in the Leads form until an event option is approved.
+
 ## Consequences
 
 - **Filters** become Service → Program → Duration/Level, with Program options

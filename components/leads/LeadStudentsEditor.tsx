@@ -3,7 +3,7 @@
 import { useState } from 'react'
 
 import { Button, DenseSectionPanel, Input, Modal, ModalBody, ModalFooter, ModalHeader, SectionTitle, Select } from '@/components/ui'
-import { LESSON_PROGRAM_GROUPS } from '@/lib/lead-lesson-details'
+import { lessonProgramChoices, lessonProgramService } from '@/lib/lead-lesson-details'
 import { canUseContactAsStudent, emptyStudentPreferences, studentFromContact, syncStudentAvailability, type InquiryStudentContact, type LeadStudent } from '@/lib/lead-students'
 import { birthdayAge, validBirthday } from '@/lib/lead-birthday'
 import { colors, radius, spacing, typography } from '@/lib/tokens'
@@ -14,17 +14,19 @@ const WEEKDAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Satur
 
 function StudentProgram({ value, index, onChange }: { value: string; index: number; onChange: (value: string) => void }) {
   const selected = value.split(',').map(item => item.trim()).filter(Boolean)
-  const category = (item: string) => item.startsWith('Private · ') ? 'Private' : item.startsWith('Semi-private · ') ? 'Semi-private' : LESSON_PROGRAM_GROUPS[2].options.includes(item) ? 'Group' : ''
+  const category = (item: string) => lessonProgramService(item)
   const categories = [...new Set(selected.map(category))]
   const recorded = categories.length === 1 ? categories[0] : ''
   const [draftService, setDraftService] = useState('')
   const service = draftService || recorded
-  const group = LESSON_PROGRAM_GROUPS[service === 'Private' ? 0 : service === 'Semi-private' ? 1 : 2]
+  // Group service owns both branded group lessons and seasonal camps, so each
+  // family keeps its own heading instead of becoming a separate Service value.
+  const programs = service ? lessonProgramChoices(service) : selected.map(option => ({ value: option, label: option }))
   return <>
     <Select label="Service" aria-label={`Student ${index + 1} service`} value={service} onChange={event => setDraftService(event.target.value)}>
       <option value="">Select…</option><option value="Private">Private</option><option value="Semi-private">Semi-private</option><option value="Group">Group</option>
     </Select>
-    <StudentMultiSelect label="Program" ariaLabel={`Student ${index + 1} program`} value={value} options={service ? group.options.map(option => ({ value: option, label: option.replace(/^(Private|Semi-private) · /, '') })) : selected.map(option => ({ value: option, label: option }))} onChange={onChange} />
+    <StudentMultiSelect label="Program" ariaLabel={`Student ${index + 1} program`} value={value} options={programs} onChange={onChange} />
   </>
 }
 

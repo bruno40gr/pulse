@@ -7,7 +7,7 @@ export function StudentMultiSelect(props: {
   label: string
   ariaLabel: string
   value: string
-  options: { value: string; label: string; disabled?: boolean }[]
+  options: { value: string; label: string; disabled?: boolean; group?: string }[]
   onChange: (value: string) => void
   selectionSummary?: string
   minSelected?: number

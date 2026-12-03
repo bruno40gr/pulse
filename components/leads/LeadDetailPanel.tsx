@@ -15,7 +15,7 @@ import { formatPhoneNumber } from '@/lib/phone'
 import { LeadActivitySection } from './LeadActivitySection'
 import { getFollowUpTone } from '@/lib/follow-up'
 import { formatLeadSource } from '@/lib/lead-sources'
-import { isLessonLead, readLessonRequestFields } from '@/lib/lead-lesson-details'
+import { isLessonLead, lessonProgramService, readLessonRequestFields } from '@/lib/lead-lesson-details'
 import { getLeadOpportunityValue } from '@/lib/lead-value'
 import { normalizeFamilyMembers } from '@/lib/lead-family'
 import { type LeadStudent, readLeadStudents, leadStudentsPatch } from '@/lib/lead-students'
@@ -324,7 +324,7 @@ export function LeadDetailPanel({ renderEditor, lead, saving, onPatch, onCall, o
           <Field label="Relationship" value={label(student.relationship_to_contact)} />
         </div>
         <div style={twoColumnStyle}>
-          {typeof lead.payload.band_name === 'string' && <Field label="Band" value={lead.payload.band_name} />}<Field label="Service" value={[...new Set(student.instrument_interest.split(',').map(item => item.trim().startsWith('Semi-private · ') ? 'Semi-private' : item.trim().startsWith('Private · ') ? 'Private' : ['Tiny Keys', 'Little Rockers', 'Band'].includes(item.trim()) ? 'Group' : '').filter(Boolean))].join(', ')} />
+          {typeof lead.payload.band_name === 'string' && <Field label="Band" value={lead.payload.band_name} />}<Field label="Service" value={[...new Set(student.instrument_interest.split(',').map(item => lessonProgramService(item)).filter(Boolean))].join(', ')} />
           <Field label="Program" value={student.instrument_interest} />
           <Field label="Experience" value={student.preferences?.experience || ''} />
           <Field label="Available days" value={student.preferences?.preferredDays || ''} />

@@ -1,12 +1,39 @@
 // Shared payload vocabulary for website submissions, manual entry and editing.
 export const LESSON_LEAD_TYPES = ['lesson_inquiry', 'tour_request']
 export const LESSON_INSTRUMENT_OPTIONS = ['Piano', 'Voice', 'Guitar', 'Violin', 'Drums', 'Ukulele', 'Bass', 'Cello', 'Saxophone', 'Flute', 'Clarinet', 'Trumpet', 'Other']
+// Group offerings are branded, and seasonal camps are their own family. Keep the
+// two families distinct so the program picker can label them in one control.
+export const GROUP_PROGRAM_GROUPS = [
+  { label: 'Headliner group lessons', options: ['Tiny Keys', 'Little Rockers', 'Band'] },
+  { label: 'Headliner camps', options: ['Christmas Carols Camp'] },
+]
+export const GROUP_PROGRAM_OPTIONS = GROUP_PROGRAM_GROUPS.flatMap(group => group.options)
 export const LESSON_PROGRAM_GROUPS = [
   { label: 'Private lessons', options: LESSON_INSTRUMENT_OPTIONS.map(instrument => `Private · ${instrument}`) },
   { label: 'Semi-private lessons', options: LESSON_INSTRUMENT_OPTIONS.map(instrument => `Semi-private · ${instrument}`) },
-  { label: 'Group programs', options: ['Tiny Keys', 'Little Rockers', 'Band'] },
+  { label: 'Group programs', options: GROUP_PROGRAM_OPTIONS },
 ]
 export const LESSON_PROGRAM_OPTIONS = LESSON_PROGRAM_GROUPS.flatMap(group => group.options)
+
+export type LessonProgramService = 'Private' | 'Semi-private' | 'Group' | ''
+/** The service a saved program value belongs to; camps are group offerings. */
+export function lessonProgramService(value: string): LessonProgramService {
+  const item = value.trim()
+  if (item.startsWith('Private · ')) return 'Private'
+  if (item.startsWith('Semi-private · ')) return 'Semi-private'
+  return GROUP_PROGRAM_OPTIONS.includes(item) ? 'Group' : ''
+}
+
+/** Choosable programs for a service, labelled by family where a family has one. */
+export function lessonProgramChoices(service: string): { value: string; label: string; group?: string }[] {
+  if (service === 'Group') {
+    return GROUP_PROGRAM_GROUPS.flatMap(group => group.options.map(option => ({ value: option, label: option, group: group.label })))
+  }
+  if (service === 'Private' || service === 'Semi-private') {
+    return LESSON_PROGRAM_GROUPS[service === 'Private' ? 0 : 1].options.map(option => ({ value: option, label: option.replace(/^(Private|Semi-private) · /, '') }))
+  }
+  return []
+}
 
 export function isLessonLead(intakeType: string | undefined) {
   return !!intakeType && LESSON_LEAD_TYPES.includes(intakeType)

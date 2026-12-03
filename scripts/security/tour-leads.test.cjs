@@ -22,10 +22,11 @@ test('detail auto-dismiss uses shared tab membership rather than exact intake ty
   assert.ok(!source.includes('selectedLead.intake_type !== activeTab'))
 })
 
-test('program choices include both early-childhood programs', () => {
+test('program choices include both early-childhood programs and seasonal camps', () => {
   const details = createHarness().load('lib/lead-lesson-details.ts')
   assert.ok(details.LESSON_PROGRAM_OPTIONS.includes('Little Rockers'))
   assert.ok(details.LESSON_PROGRAM_OPTIONS.includes('Tiny Keys'))
+  assert.ok(details.LESSON_PROGRAM_OPTIONS.includes('Christmas Carols Camp'))
 })
 
 test('website tour and lesson fields round-trip through manual editing', () => {
