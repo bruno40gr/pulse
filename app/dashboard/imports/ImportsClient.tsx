@@ -83,10 +83,10 @@ function scheduleChoice(schedule: ImportSchedule): string {
 
 function scheduleLabel(schedule: ImportSchedule): string {
   if (!schedule.enabled) return 'Off'
-  if (schedule.frequency === 'interval') return `Every ${schedule.intervalHours === 1 ? 'hour' : `${schedule.intervalHours} hours`} · ${schedule.times[0]}`
-  if (schedule.frequency === 'daily') return `Daily · ${schedule.times[0]}`
-  if (schedule.frequency === 'twice_daily') return `Twice daily · ${schedule.times.join(', ')}`
-  return `Custom · ${schedule.times.join(', ')}`
+  if (schedule.frequency === 'interval') return `Every ${schedule.intervalHours === 1 ? 'hour' : `${schedule.intervalHours} hours`} · ${schedule.times[0]} PT`
+  if (schedule.frequency === 'daily') return `Daily · ${schedule.times[0]} PT`
+  if (schedule.frequency === 'twice_daily') return `Twice daily · ${schedule.times.join(', ')} PT`
+  return `Custom · ${schedule.times.join(', ')} PT`
 }
 
 const statusVariant = (status: string) => status === 'applied' || status === 'committed'
@@ -505,15 +505,15 @@ export default function ImportsClient() {
                 <option value="daily">Once daily</option>
                 <option value="custom">Custom times</option>
               </Select>
-              {schedule.frequency !== 'custom' && schedule.frequency !== 'twice_daily' && <Input label={schedule.frequency === 'daily' ? 'Time' : 'Start time'} type="time" value={schedule.times[0] || '14:05'} disabled={scheduleBusy} onChange={event => changeScheduleTime(0, event.target.value)} style={{ width: 150 }} />}
+              {schedule.frequency !== 'custom' && schedule.frequency !== 'twice_daily' && <Input label={schedule.frequency === 'daily' ? 'Time (PT)' : 'Start time (PT)'} type="time" value={schedule.times[0] || '14:05'} disabled={scheduleBusy} onChange={event => changeScheduleTime(0, event.target.value)} style={{ width: 150 }} />}
             </div>
             {schedule.frequency === 'twice_daily' && <div style={{ display: 'flex', alignItems: 'end', gap: spacing.sm, flexWrap: 'wrap' }}>
-              <Input label="First run" type="time" value={schedule.times[0] || '14:05'} disabled={scheduleBusy} onChange={event => changeScheduleTime(0, event.target.value)} style={{ width: 150 }} />
-              <Input label="Second run" type="time" value={schedule.times[1] || '21:05'} disabled={scheduleBusy} onChange={event => changeScheduleTime(1, event.target.value)} style={{ width: 150 }} />
+              <Input label="First run (PT)" type="time" value={schedule.times[0] || '14:05'} disabled={scheduleBusy} onChange={event => changeScheduleTime(0, event.target.value)} style={{ width: 150 }} />
+              <Input label="Second run (PT)" type="time" value={schedule.times[1] || '21:05'} disabled={scheduleBusy} onChange={event => changeScheduleTime(1, event.target.value)} style={{ width: 150 }} />
             </div>}
             {schedule.frequency === 'custom' && <div style={{ display: 'grid', gap: spacing.sm }}>
               {schedule.times.map((time, index) => <div key={index} style={{ display: 'flex', alignItems: 'end', gap: spacing.sm, flexWrap: 'wrap' }}>
-                <Input label={`Time ${index + 1}`} type="time" value={time} disabled={scheduleBusy} onChange={event => changeScheduleTime(index, event.target.value)} style={{ width: 150 }} />
+                <Input label={`Time ${index + 1} (PT)`} type="time" value={time} disabled={scheduleBusy} onChange={event => changeScheduleTime(index, event.target.value)} style={{ width: 150 }} />
                 {schedule.times.length > 1 && <Button variant="secondary" size="sm" disabled={scheduleBusy} onClick={() => removeScheduleTime(index)}>Remove</Button>}
               </div>)}
               {schedule.times.length < 4 && <div><Button variant="secondary" size="sm" disabled={scheduleBusy} onClick={addScheduleTime}>Add time</Button></div>}
