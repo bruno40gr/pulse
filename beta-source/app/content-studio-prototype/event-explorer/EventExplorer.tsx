@@ -244,6 +244,10 @@ export default function EventExplorer({ embedded = false, initialScreen = 'event
   const openEvent = (id: string) => { navigate('events'); setEventId(id); setTab('details') }
   const canManagePerformance = (item: ExplorerEvent) => samplePerformance && /^performance$/i.test(academy.eventTypes.find(type => type.id === item.typeId)?.name || '')
   const openPerformance = (id: string) => { openEvent(id); setManagingPerformance(true) }
+  // Camps are dated events, so an opportunity offers the school's camp events
+  // instead of inventing a camp service in the programme list.
+  const campEventTypeIds = new Set(academy.eventTypes.filter(type => type.enabled && /^camp$/i.test(type.name.trim())).map(type => type.id))
+  const campChoices = state.events.filter(item => Boolean(item.typeId && campEventTypeIds.has(item.typeId))).map(item => ({ id: item.id, name: item.name || 'Untitled camp' }))
   const startDraft = (kind: WorkflowDraft['kind'], origin: WorkflowDraft['origin'] = 'hub', members?: string[], lesson?: Pick<LessonChoice, 'service' | 'instrument'> & Partial<Pick<LessonChoice, 'frequency'>>, calendarLesson?: Partial<LessonChoice>) => {
     const record = newWorkflowDraft(kind, academy, origin)
     if (record.kind === 'event') record.data.location = locations[0]?.values.name || ''
@@ -539,10 +543,11 @@ export default function EventExplorer({ embedded = false, initialScreen = 'event
         const next = sendBandEnrollmentRequests(enrollmentRequests, band, requestTargets.ids, state.people, bandEnrollments, price, [{ id: 'band-agreement', values: { name: 'Participation agreement', waiver: (academy.eventDefaults || newExplorerEvent('defaults')).waiver } }], undefined, pricing)
         setEnrollmentRequests(next); setRequestTargets(null); setNotice('Enrollment request sent.')
       }} />}
-      {creationKey && <ContactOpportunityForm students={state.people.filter(person => opportunityIds?.includes(person.id)).map(person => person.name)} onCreateBand={() => { const ids = opportunityIds || []; setCreationKey(''); setOpportunityIds(null); startDraft('group', 'people', ids) }} services={configuredServices.map(service => ({ id: service.id, name: service.values.name }))} bands={academy.groups.map(band => ({ id: band.id, name: band.name }))} onClose={() => { setCreationKey(''); setOpportunityIds(null) }} onSave={({ type, serviceId, bandId }) => {
+      {creationKey && <ContactOpportunityForm students={state.people.filter(person => opportunityIds?.includes(person.id)).map(person => person.name)} onCreateBand={() => { const ids = opportunityIds || []; setCreationKey(''); setOpportunityIds(null); startDraft('group', 'people', ids) }} services={configuredServices.map(service => ({ id: service.id, name: service.values.name }))} bands={academy.groups.map(band => ({ id: band.id, name: band.name }))} camps={campChoices} onClose={() => { setCreationKey(''); setOpportunityIds(null) }} onSave={({ type, serviceId, bandId, campId }) => {
         const service = configuredServices.find(service => service.id === serviceId)
         const band = type === 'band' ? academy.groups.find(band => band.id === bandId) : undefined
-        const result = createOpportunities(inquiries, state.people, { personIds: opportunityIds || [], interest: type === 'band' ? band?.name || 'Band program' : service?.values.name || '', category: type === 'band' ? 'Program inquiries' : type === 'lesson' ? 'Lesson requests' : 'Service inquiries', origin: 'staff_initiated', programId: type === 'band' ? undefined : serviceId, bandId: band?.id, serviceType: type === 'band' ? 'band' : undefined, followUp: '', note: '' })
+        const camp = type === 'camp' ? state.events.find(item => item.id === campId) : undefined
+        const result = createOpportunities(inquiries, state.people, { personIds: opportunityIds || [], interest: type === 'camp' ? camp?.name || 'Camp' : type === 'band' ? band?.name || 'Band program' : service?.values.name || '', category: type === 'band' ? 'Program inquiries' : type === 'lesson' || type === 'camp' ? 'Lesson requests' : 'Service inquiries', origin: 'staff_initiated', programId: type === 'band' || type === 'camp' ? undefined : serviceId, bandId: band?.id, serviceType: type === 'band' ? 'band' : undefined, camp: type === 'camp', followUp: '', note: '' })
         setInquiries(result.inquiries); setCreationKey(''); setOpportunityIds(null); setNotice('Opportunities saved.')
       }} />}
       {selectedStudent && <ContactPrototypeContext.Provider value><LiveContactPanel key={selectedStudent.id} simulated
