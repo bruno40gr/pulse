@@ -66,7 +66,7 @@ const minutesOf = (time: string) => Number(time.slice(0, 2)) * 60 + Number(time.
 const clock = (value: number) => `${String(Math.floor(value / 60)).padStart(2, '0')}:${String(value % 60).padStart(2, '0')}`
 const dayName = (date: string) => new Date(`${date}T12:00:00Z`).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' })
 
-export default function AcademyCalendar({ data, groups, events, setup, today, onApply, makeups, onDemoChange, onSetup, onEnroll, initialReschedule, siblingRequest, rescheduleAccount, initialScope, canCreateBookings = true, canCreateLessons = true, onStartLesson, externalOccurrences }: {
+export default function AcademyCalendar({ data, groups, events, setup, today, onApply, makeups, onDemoChange, onSetup, onEnroll, initialReschedule, siblingRequest, rescheduleAccount, initialScope, canCreateBookings = true, canCreateLessons = true, onStartLesson, externalOccurrences, onLessonCorrection }: {
   onEnroll: (booking: CalendarBooking, action: 'staff' | 'send') => void
   /** Off until enrolment can create real lessons; the week stays readable meanwhile. */
   canCreateBookings?: boolean
@@ -89,6 +89,17 @@ export default function AcademyCalendar({ data, groups, events, setup, today, on
   setup: Record<string, SetupRecord[]>
   /** Lessons from the school's operational calendar, already shaped for the grid. */
   externalOccurrences?: CalendarOccurrence[]
+  /** Correct a lesson that lives in the database. Absent in the preview, which has its own data. */
+  onLessonCorrection?: (input: {
+    occurrenceId: string
+    status: 'confirmed' | 'cancelled'
+    date?: string
+    time?: string
+    teacher?: string
+    reason?: string
+    credit?: boolean
+    charge?: boolean
+  }) => Promise<string | null>
   today: string
   onExit: () => void
   onApply: (change: (current: FamilyPreviewData) => FamilyPreviewData) => void
@@ -121,6 +132,8 @@ export default function AcademyCalendar({ data, groups, events, setup, today, on
   const [studentPanel, setStudentPanel] = useState<string | null>(null)
   const [notice, setNotice] = useState('')
   const [reschedule, setReschedule] = useState<CalendarOccurrence | null>(null)
+  // Occurrences that came from the database are corrected there, not in the preview document.
+  const externalIds = useMemo(() => new Set((externalOccurrences || []).map(item => item.id)), [externalOccurrences])
   // The reschedule is the calendar in a mode: candidate cells on the same grid, not another grid.
   const [scope, setScope] = useState<{ kind: 'student' | 'family'; id: string } | null>(initialScope || null)
   const [pick, setPick] = useState<{ date: string; time: string; teacher: string; program: string } | null>(null)
@@ -403,9 +416,16 @@ export default function AcademyCalendar({ data, groups, events, setup, today, on
   }) : []
   const inspectedCancellation = expanded.lessons.find(item => item.id === selected?.participantLessonIds?.[0])?.cancellation
 
-  function cancelOccurrence() {
+  async function cancelOccurrence() {
     const target = cancelTarget || selected
     if (!target) return
+    if (externalIds.has(target.id) && onLessonCorrection) {
+      const error = await onLessonCorrection({ occurrenceId: target.id, status: 'cancelled', reason: cancelReason, credit: cancelCredit, charge: cancelCharge })
+      if (error) { setNotice(error); return }
+      setNotice(`Cancelled ${target.title} on ${dayName(target.date)} · ${cancelReason}`)
+      setCancelTarget(null); setSelected(null)
+      return
+    }
     onApply(current => changeSessionOccurrence(expandPreviewCalendar(current, target.date), target.id, {
       status: 'Cancelled',
       cancellation: { reason: cancelReason, credited: cancelCredit, charged: cancelCharge, at: new Date().toISOString() },
@@ -414,9 +434,16 @@ export default function AcademyCalendar({ data, groups, events, setup, today, on
     setCancelTarget(null); setSelected(null)
   }
 
-  function applyReschedule(booking: NonNullable<PreviewMakeup['booking']>) {
+  async function applyReschedule(booking: NonNullable<PreviewMakeup['booking']>) {
     if (!reschedule || !replacementSlots(booking.date).some(slot => slot.time === booking.time && slot.teacher === booking.teacher)) return 'Choose an available lesson time.'
     const original = reschedule
+    if (externalIds.has(original.id) && onLessonCorrection) {
+      const error = await onLessonCorrection({ occurrenceId: original.id, status: 'confirmed', date: booking.date, time: booking.time, teacher: booking.teacher })
+      if (error) return error
+      setNotice(`Moved ${original.title} to ${dayName(booking.date)} at ${booking.time}.`)
+      finishReschedule()
+      return null
+    }
     onApply(current => {
       const snapshot = expandPreviewCalendar(current, original.date > booking.date ? original.date : booking.date)
       return changeSessionOccurrence(snapshot, original.id, { date: booking.date, time: booking.time, teacher: booking.teacher })
@@ -495,9 +522,9 @@ return (
             <Button variant="secondary" onClick={leaveReschedule}>Cancel</Button>
           </div> : reschedule && taskItem
           ? <div style={{ display: 'flex', gap: spacing.sm, alignItems: 'center' }}>
-            <ConfirmActionButton disabled={!pick} loadingLabel="Rescheduling lesson" onClick={() => {
+            <ConfirmActionButton disabled={!pick} loadingLabel="Rescheduling lesson" onClick={async () => {
               if (!pick || !taskItem) return
-              const message = applyReschedule(pick)
+              const message = await applyReschedule(pick)
               if (message) { setNotice(message); return }
               setDone([{ title: lessonTitle(taskItem), when: `${dayShort(pick.date)} · ${timeShort(pick.time)}`, teacher: pick.teacher }])
             }}>Confirm changes</ConfirmActionButton>
