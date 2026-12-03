@@ -59,6 +59,9 @@ export async function GET(request: Request) {
         studentIds,
         studentNames,
         enrollmentId: row.enrollment_id ? String(row.enrollment_id) : undefined,
+        seriesId: row.series_id ? String(row.series_id) : undefined,
+        seriesRevision: Number.isSafeInteger(Number(row.revision)) ? Number(row.revision) : undefined,
+        location: row.location ? String(row.location) : undefined,
         status: String(row.status) === 'confirmed' ? 'Scheduled' : String(row.status || 'Scheduled'),
         originalDate: String(row.date || wall.slice(0, 10)),
       }

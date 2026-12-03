@@ -21,6 +21,11 @@ export type CalendarOccurrence = {
   roomId?: string
   teacherId?: string
   teacherName: string
+  /** The series this lesson belongs to, and the revision a correction must quote. */
+  seriesId?: string
+  seriesRevision?: number
+  /** The location name as the database holds it; a correction must quote it exactly. */
+  location?: string
   studentIds: string[]
   studentNames: string[]
   enrollmentId?: string

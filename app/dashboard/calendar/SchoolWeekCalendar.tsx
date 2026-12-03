@@ -67,6 +67,70 @@ export default function SchoolWeekCalendar() {
   const apply = useCallback((change: (current: FamilyPreviewData) => FamilyPreviewData) => {
     setData(current => (current ? change(current) : current))
   }, [])
+  const reloadOccurrences = useCallback(async () => {
+    const calendar = await fetch('/api/academy/operational-calendar', { cache: 'no-store' })
+      .then(response => response.ok ? response.json() : { occurrences: [] })
+      .catch(() => ({ occurrences: [] }))
+    setExternalOccurrences(Array.isArray(calendar.occurrences) ? calendar.occurrences : [])
+  }, [])
+
+  /** A lesson that lives in the database is moved or cancelled there, never in the
+   *  workspace document. The grid reports whatever this returns, so a refusal is
+   *  never dressed up as a success. */
+  const correctLesson = useCallback(async (input: {
+    occurrenceId: string
+    status: 'confirmed' | 'cancelled'
+    date?: string
+    time?: string
+    teacher?: string
+    reason?: string
+  }): Promise<string | null> => {
+    const occurrence = externalOccurrences.find(item => item.id === input.occurrenceId)
+    if (!occurrence) return 'That lesson is no longer on the calendar. Reload the page.'
+    if (!occurrence.seriesId || occurrence.seriesRevision === undefined) return 'This lesson cannot be changed here yet.'
+    const teacherId = input.teacher
+      ? externalOccurrences.find(item => item.teacherName === input.teacher)?.teacherId
+      : occurrence.teacherId
+    if (!teacherId) return `There is no teacher on this calendar called ${input.teacher}.`
+
+    const wallStart = input.date && input.time
+      ? `${input.date}T${input.time}:00`
+      : `${occurrence.date}T${occurrence.start}:00`
+    const body = {
+      series_id: occurrence.seriesId,
+      revision: occurrence.seriesRevision,
+      reason: input.reason?.trim() || (input.status === 'cancelled' ? 'Cancelled in the calendar' : 'Moved in the calendar'),
+      scope: 'occurrence',
+      patch: {
+        occurrence_id: occurrence.id,
+        wall_start: wallStart,
+        duration_minutes: Number(occurrence.end.slice(0, 2)) * 60 + Number(occurrence.end.slice(3)) - (Number(occurrence.start.slice(0, 2)) * 60 + Number(occurrence.start.slice(3))),
+        teacher_person_id: teacherId,
+        location: occurrence.location || '',
+        room: occurrence.room || '',
+        status: input.status,
+      },
+    }
+    const post = async (action: string, fingerprint?: string) => {
+      const response = await fetch('/api/academy/operational-calendar/corrections', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(fingerprint ? { action, ...body, preview_fingerprint: fingerprint } : { action, ...body }),
+      })
+      const data = await response.json().catch(() => null)
+      return { ok: response.ok, data }
+    }
+    try {
+      const preview = await post('preview')
+      if (!preview.ok) return preview.data?.error || 'The change could not be reviewed.'
+      const applied = await post(input.status === 'cancelled' ? 'cancel' : 'apply', preview.data?.fingerprint)
+      if (!applied.ok) return applied.data?.error || 'The change could not be saved.'
+      await reloadOccurrences()
+      return null
+    } catch {
+      return 'The change could not be saved. Reload and check the lesson.'
+    }
+  }, [externalOccurrences, reloadOccurrences])
   const updateSetup = useCallback((next: Record<string, SetupRecord[]>) => setSetup(next), [])
   const exit = useCallback(() => router.push('/dashboard'), [router])
 
@@ -89,6 +153,7 @@ export default function SchoolWeekCalendar() {
     canCreateLessons
     onStartLesson={() => router.push('/dashboard/enrollment')}
     externalOccurrences={externalOccurrences}
+    onLessonCorrection={correctLesson}
     onApply={apply}
     onSetup={updateSetup}
     onEnroll={() => router.push('/dashboard/enrollment')}
