@@ -49,3 +49,11 @@ test('the normalized type drives the service opportunity value', () => {
   assert.equal(getLeadOpportunityValue({ intakeType: 'service_inquiry', payload: { session_value: 300 }, serviceLabel: 'Recording and rehearsal studios' }), 300)
   assert.equal(getLeadOpportunityValue(lead('')), 0)
 })
+
+test('a student program list requires its service first', () => {
+  const { lessonProgramChoices } = load('lead-lesson-details')
+  assert.deepEqual([...lessonProgramChoices('')], [])
+  const source = fs.readFileSync(path.join(root, 'components/leads/LeadStudentsEditor.tsx'), 'utf8')
+  assert.ok(source.includes('lessonProgramChoices(service)'))
+  assert.ok(source.includes('disabled={!service}'))
+})

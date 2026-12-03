@@ -26,7 +26,7 @@ function StudentProgram({ value, index, onChange }: { value: string; index: numb
     <Select label="Service" aria-label={`Student ${index + 1} service`} value={service} onChange={event => setDraftService(event.target.value)}>
       <option value="">Select…</option><option value="Private">Private</option><option value="Semi-private">Semi-private</option><option value="Group">Group</option>
     </Select>
-    <StudentMultiSelect label="Program" ariaLabel={`Student ${index + 1} program`} value={value} options={programs} onChange={onChange} />
+    <StudentMultiSelect label="Program" ariaLabel={`Student ${index + 1} program`} value={value} options={programs} onChange={onChange} disabled={!service} />
   </>
 }
 
