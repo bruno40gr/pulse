@@ -77,7 +77,7 @@ export default function ImportsClient() {
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [approving, setApproving] = useState(false)
-  const [approveNewEnrollments, setApproveNewEnrollments] = useState(false)
+  const [approveNewEnrollments, setApproveNewEnrollments] = useState(true)
   const [links, setLinks] = useState<AgentLink[]>([])
   const [linksLoading, setLinksLoading] = useState(true)
   const [linkReportType, setLinkReportType] = useState<'attendance' | 'subscriptions'>('attendance')
@@ -176,7 +176,7 @@ export default function ImportsClient() {
     setReviewLoading(true)
     setError('')
     setNotice('')
-    setApproveNewEnrollments(false)
+    setApproveNewEnrollments(true)
     try {
       const response = await fetch(`/api/imports/opus/${id}/review?tenant=${encodeURIComponent(tenantId)}`, { cache: 'no-store' })
       const data = await response.json().catch(() => null)

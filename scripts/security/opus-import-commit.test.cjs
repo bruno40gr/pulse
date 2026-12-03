@@ -105,6 +105,40 @@ test('commit pages through every staged row instead of stopping at the first 1,0
   assert.equal(result.summary.skipped, 1001)
 })
 
+test('a new subscription creates the family hierarchy and a pending enrollment', async () => {
+  const row = attendanceRow({
+    action: 'create_subscription',
+    status: 'pending',
+    target_person_id: null,
+    target_student_id: null,
+    target_enrollment_id: null,
+    source_subscription_id: 'sub-family',
+    proposed_value: {
+      status: 'pending',
+      instrument: 'Tiny Keys',
+      service_type: 'group',
+      plan_name: 'Monthly - Tiny Keys Group Class',
+      session_name: 'Tiny Keys - Level 1',
+      custom_fields: { subscription_id: 'sub-family' },
+      family: {
+        account: { name: 'Alex Mainsah', email: 'alexmainsah@outlook.com' },
+        holder: { first_name: 'Alex', last_name: 'Mainsah', email: 'alexmainsah@outlook.com' },
+        student: { first_name: 'Sirvi', last_name: 'Mainsah', email: '', external_id: CLIENT, client_status: 'member' },
+      },
+    },
+  })
+  const { commit, h } = setup({ row })
+  const result = await commit({ tenantId: 't1', batchId: BATCH, approveNewEnrollments: true })
+  assert.equal(result.status, 'committed')
+  const writes = h.getWrites()
+  assert.equal(writes.some(write => write.table === 'accounts' && write.operation === 'insert'), true)
+  assert.equal(writes.some(write => write.table === 'people' && write.operation === 'insert'), true)
+  assert.equal(writes.some(write => write.table === 'students' && write.operation === 'insert'), true)
+  assert.equal(writes.some(write => write.table === 'student_accounts' && write.operation === 'insert'), true)
+  assert.equal(writes.some(write => write.table === 'enrollments' && write.operation === 'insert' && write.payload?.status === 'pending'), true)
+  assert.equal(writes.some(write => ['messages', 'accounts'].includes(write.table) && write.operation === 'insert' && write.table === 'messages'), false)
+})
+
 test('a new enrollment is not written without explicit approval', async () => {
   const row = attendanceRow({
     action: 'create_subscription', target_enrollment_id: null, current_value: null,

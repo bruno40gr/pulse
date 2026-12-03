@@ -136,6 +136,18 @@ function matchedEnrollment(row: AttendanceSourceRow, student: DirectoryStudent):
     .filter(item => item.score > 0)
     .sort((left, right) => right.score - left.score)
   if (scored.length === 1 || (scored.length > 1 && scored[0].score > scored[1].score)) return { enrollment: scored[0].enrollment }
+  if (scored.length > 1) {
+    const top = scored[0].score
+    const tied = scored.filter(item => item.score === top)
+    const active = tied.filter(({ enrollment }) => {
+      if (enrollment.status !== 'active') return false
+      const start = typeof enrollment.custom_fields?.source_start_date === 'string'
+        ? enrollment.custom_fields.source_start_date
+        : null
+      return Boolean(row.sessionDate) && (!start || row.sessionDate! >= start)
+    })
+    if (active.length === 1) return { enrollment: active[0].enrollment }
+  }
   return { issue: { code: 'enrollment_ambiguous', message: 'This student has more than one possible enrollment for the attendance row.' } }
 }
 

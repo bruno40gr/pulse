@@ -151,7 +151,7 @@ async function applySubscription(tenantId: string, row: ImportRowRecord): Promis
   const { error: updateError } = await supabaseAdmin
     .from('enrollments')
     .update({
-      status: proposed.status === 'ended' ? 'ended' : 'active',
+      status: proposed.status === 'ended' ? 'ended' : proposed.status === 'pending' ? 'pending' : 'active',
       custom_fields: {
         ...object(enrollment.custom_fields),
         ...patch,
@@ -167,7 +167,121 @@ async function applySubscription(tenantId: string, row: ImportRowRecord): Promis
 }
 
 
+async function createFamilySubscription(tenantId: string, row: ImportRowRecord, proposed: Record<string, unknown>): Promise<'applied' | 'review'> {
+  const family = object(proposed.family)
+  const account = object(family.account)
+  const holder = object(family.holder)
+  const student = object(family.student)
+  const holderEmail = typeof holder.email === 'string' ? holder.email.trim().toLowerCase() : ''
+  if (!holderEmail || typeof holder.first_name !== 'string' || !holder.first_name.trim() || typeof student.first_name !== 'string' || !student.first_name.trim()) {
+    await mark(row, 'review', [review('account_holder_email_required', 'A new student needs a payer name and email to create the family account.')])
+    return 'review'
+  }
+
+  const { data: existingPerson, error: existingPersonError } = await supabaseAdmin
+    .from('people').select('id').eq('tenant_id', tenantId).eq('custom_fields->>external_id', row.source_client_id).maybeSingle()
+  if (existingPersonError) throw existingPersonError
+  if (existingPerson) {
+    await mark(row, 'review', [review('student_appeared', 'This student appeared in Odeon after the preview. Review it again.')])
+    return 'review'
+  }
+
+  const { data: accounts, error: accountsError } = await supabaseAdmin
+    .from('accounts').select('id').eq('tenant_id', tenantId).ilike('email', holderEmail).limit(2)
+  if (accountsError) throw accountsError
+  if ((accounts || []).length > 1) {
+    await mark(row, 'review', [review('account_ambiguous', 'More than one family account has this payer email.')])
+    return 'review'
+  }
+  let accountId = accounts?.[0]?.id as string | undefined
+  if (!accountId) {
+    const { data: createdAccount, error } = await supabaseAdmin.from('accounts').insert({
+      tenant_id: tenantId,
+      name: typeof account.name === 'string' && account.name.trim() ? account.name.trim() : holderEmail,
+      email: holderEmail,
+      phone: null,
+    }).select('id').single()
+    if (error || !createdAccount) throw error || new Error('Family account could not be created.')
+    accountId = createdAccount.id
+  }
+
+  const { data: holders, error: holdersError } = await supabaseAdmin
+    .from('people').select('id').eq('tenant_id', tenantId).ilike('email', holderEmail).limit(2)
+  if (holdersError) throw holdersError
+  if ((holders || []).length > 1) {
+    await mark(row, 'review', [review('account_holder_ambiguous', 'More than one person has this payer email.')])
+    return 'review'
+  }
+  let holderId = holders?.[0]?.id as string | undefined
+  if (!holderId) {
+    const { data: createdHolder, error } = await supabaseAdmin.from('people').insert({
+      tenant_id: tenantId,
+      first_name: holder.first_name,
+      last_name: typeof holder.last_name === 'string' ? holder.last_name : '',
+      email: holderEmail,
+      phone: null,
+      custom_fields: {},
+    }).select('id').single()
+    if (error || !createdHolder) throw error || new Error('Account holder could not be created.')
+    holderId = createdHolder.id
+  }
+
+  const { data: existingHolderLink, error: holderLinkError } = await supabaseAdmin
+    .from('account_holders').select('id').eq('tenant_id', tenantId).eq('account_id', accountId).eq('person_id', holderId).maybeSingle()
+  if (holderLinkError) throw holderLinkError
+  if (!existingHolderLink) {
+    const { data: existingAccountHolders, error: existingAccountHoldersError } = await supabaseAdmin
+      .from('account_holders').select('id').eq('tenant_id', tenantId).eq('account_id', accountId).limit(1)
+    if (existingAccountHoldersError) throw existingAccountHoldersError
+    const { error } = await supabaseAdmin.from('account_holders').insert({
+      tenant_id: tenantId, account_id: accountId, person_id: holderId, relationship: 'Parent / guardian',
+      is_primary: !(existingAccountHolders || []).length,
+    })
+    if (error) throw error
+  }
+
+  const { data: createdStudent, error: studentError } = await supabaseAdmin.from('people').insert({
+    tenant_id: tenantId,
+    first_name: student.first_name,
+    last_name: typeof student.last_name === 'string' ? student.last_name : '',
+    email: typeof student.email === 'string' && student.email ? student.email : null,
+    phone: null,
+    custom_fields: { external_id: row.source_client_id },
+  }).select('id').single()
+  if (studentError || !createdStudent) throw studentError || new Error('Student could not be created.')
+
+  const { data: studentRecord, error: studentRecordError } = await supabaseAdmin.from('students').insert({
+    tenant_id: tenantId,
+    person_id: createdStudent.id,
+    account_id: accountId,
+    client_status: typeof student.client_status === 'string' && student.client_status ? student.client_status : 'member',
+  }).select('id').single()
+  if (studentRecordError || !studentRecord) throw studentRecordError || new Error('Student record could not be created.')
+
+  const { error: linkError } = await supabaseAdmin.from('student_accounts').insert({
+    student_id: studentRecord.id, account_id: accountId, relationship: 'Dependent', is_primary: true, communication_enabled: true,
+  })
+  if (linkError) throw linkError
+
+  const { error: enrollmentError } = await supabaseAdmin.from('enrollments').insert({
+    tenant_id: tenantId,
+    student_id: studentRecord.id,
+    status: proposed.status === 'ended' ? 'ended' : proposed.status === 'pending' ? 'pending' : 'active',
+    instrument: typeof proposed.instrument === 'string' ? proposed.instrument : null,
+    service_type: typeof proposed.service_type === 'string' ? proposed.service_type : null,
+    plan_name: typeof proposed.plan_name === 'string' ? proposed.plan_name : null,
+    session_name: typeof proposed.session_name === 'string' ? proposed.session_name : null,
+    custom_fields: object(proposed.custom_fields),
+  })
+  if (enrollmentError) throw enrollmentError
+  await mark(row, 'applied', [], true)
+  return 'applied'
+}
+
+
 async function createSubscription(tenantId: string, row: ImportRowRecord): Promise<'applied' | 'review'> {
+  const proposed = object(row.proposed_value)
+  if (proposed.family) return createFamilySubscription(tenantId, row, proposed)
   if (!row.target_student_id || !row.source_subscription_id) {
     await mark(row, 'review', [review('target_missing', 'The preview has no target student or subscription Id.')])
     return 'review'
@@ -194,11 +308,10 @@ async function createSubscription(tenantId: string, row: ImportRowRecord): Promi
     await mark(row, 'review', [review('target_missing', 'The target student no longer exists.')])
     return 'review'
   }
-  const proposed = object(row.proposed_value)
   const { error } = await supabaseAdmin.from('enrollments').insert({
     tenant_id: tenantId,
     student_id: student.id,
-    status: proposed.status === 'ended' ? 'ended' : 'active',
+    status: proposed.status === 'ended' ? 'ended' : proposed.status === 'pending' ? 'pending' : 'active',
     instrument: typeof proposed.instrument === 'string' ? proposed.instrument : null,
     service_type: typeof proposed.service_type === 'string' ? proposed.service_type : null,
     plan_name: typeof proposed.plan_name === 'string' ? proposed.plan_name : null,

@@ -5,10 +5,16 @@ Status: **v1 implemented. Attendance and subscription staging imports have been 
 ## Scope
 
 - Attendance and subscriptions only.
-- Match existing Odeon students by stable Opus `Client Id`; never create contacts,
-  families, accounts or instructors.
-- Stage every batch for admin review. New subscription enrollments require an
-  explicit approval checkbox; conflicts are never applied.
+- Match existing Odeon students by stable Opus `Client Id`; attendance never creates a
+  student.
+- Active and pending subscription rows for a missing `Client Id` create the existing
+  family hierarchy from the payer and student fields: account, account holder, student,
+  student-account link and enrollment. Existing account/holder/student records are reused
+  by email and external ID; ambiguous matches remain in review.
+- Stage every batch for admin review. New subscriptions are included when the admin
+  approves the batch; conflicts are never applied.
+- Pending subscriptions are stored as `pending` and do not enter the active calendar or
+  attendance flow until their start date.
 - No billing changes, family messages, calendar changes, automation or missing-row
   cancellation in v1.
 - The legacy contacts importer remains separate and must not be fed a
@@ -104,24 +110,34 @@ and can be revoked before use.
 Attendance requires `Id`, `Client Id`, `Start Date`, `Attendance`, `Service Name`
 and `Appt/Class Name`. Duplicate composite keys reject the file. A blank ID, an
 invalid date or an unknown attendance value becomes review, not a write. Opus
-customer cancellation labels normalize to canceled.
+customer and staff cancellation labels normalize to canceled.
 
 Subscriptions require `Id`, `Client Id`, `Primary Staff Id`, `Service Name`,
 `Plan Name`, `Status`, `Start Date` and `End Date`. An active subscription may
 use `No end` for an open-ended end date; an ended subscription still requires a
 valid end date. Duplicate subscription IDs reject the file. `Active` maps to
-active; `Ended` maps to ended with its end date and reason. `Pending`, `On hold`
-and unknown statuses are review-only until the mapping is agreed.
+active; `Pending` maps to pending; `Ended` maps to ended with its end date and
+reason. `On hold` and unknown statuses are review-only until their mapping is
+agreed.
+
+New students are created only from subscription rows. The account holder is the
+payer or primary account manager, and siblings share the account. A new student
+needs a payer name, payer email and student name; otherwise the row stays in
+review. Attendance rows for a student created earlier in the same batch are
+linked through the stable external ID.
 
 Matching is by exact IDs, never names, email or phone:
 
 - `Client Id` must resolve to exactly one person with exactly one student.
 - Attendance resolves to the enrollment that already owns the source key, else a
-  single enrollment, else a unique service/class match. Anything else is review.
+  unique service/class match, else the active enrollment when the session date
+  falls on or after its start and the other candidates are ended. Anything else is
+  review.
 - Subscriptions resolve by `subscription_id`; a subscription under another
   student is review.
-- A new active subscription is staged as `create_subscription` under the matched
-  student only. No family/account is created.
+- A missing active or pending subscription creates the family hierarchy only
+  under the matched payer/student data. No family/account is created from
+  attendance.
 - A new ended subscription is review-only rather than creating historical noise.
 
 ## Attendance correction rule

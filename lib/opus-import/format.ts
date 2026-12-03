@@ -76,7 +76,8 @@ export function reviewProposedLine(row: ReviewRowView): string {
     return [`Status: ${status ? String(status) : 'Not recorded'}`, reason ? `Reason: ${reason}` : ''].filter(Boolean).join(' · ')
   }
   if (row.action === 'create_subscription') {
-    return `New active subscription${source(row, 'Plan Name') ? ` · ${source(row, 'Plan Name')}` : ''}`
+    const status = value(row.proposed_value, 'status')
+    return `New ${status === 'pending' ? 'pending' : 'active'} subscription${source(row, 'Plan Name') ? ` · ${source(row, 'Plan Name')}` : ''}`
   }
   return '—'
 }

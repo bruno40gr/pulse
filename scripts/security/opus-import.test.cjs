@@ -162,20 +162,50 @@ test('Opus client cancellation labels normalize to canceled attendance', () => {
   const { normalizeAttendanceStatus } = harness.load('lib/csv-parser.ts')
   assert.equal(normalizeAttendanceStatus('Client canceled'), 'cancelled')
   assert.equal(normalizeAttendanceStatus('Client late canceled'), 'cancelled')
+  assert.equal(normalizeAttendanceStatus('Staff canceled'), 'cancelled')
+  assert.equal(normalizeAttendanceStatus('Staff late canceled'), 'cancelled')
 })
 
-test('pending and on-hold subscriptions stay review-only', () => {
+test('a missing active subscription stages a family create instead of a dead-end review', () => {
+  const rows = subscriptions.planSubscriptions(subscriptions.parseSubscriptionCsv(subscriptionCsv), directory([]))
+  const created = rows.find(row => row.sourceSubscriptionId === SUB_ACTIVE)
+  assert.equal(created.action, 'create_subscription')
+  assert.equal(created.targetPersonId, null)
+  assert.equal(created.proposedValue.status, 'active')
+  assert.equal(created.proposedValue.family.account.email, 'payer-1111-4111-8111-111111111111@example.invalid')
+})
+
+test('a missing subscription without payer email stays in review', () => {
+  const csv = subscriptionCsv.replace('payer-1111-4111-8111-111111111111@example.invalid', '')
+  const rows = subscriptions.planSubscriptions(subscriptions.parseSubscriptionCsv(csv), directory([]))
+  const created = rows.find(row => row.sourceSubscriptionId === SUB_ACTIVE)
+  assert.equal(created.action, 'review')
+  assert.equal(created.issues[0].code, 'account_holder_email_required')
+})
+
+test('pending subscriptions become pending creates while on-hold stays review-only', () => {
   const c = person('person-c', CLIENT_C, [])
   const rows = subscriptions.planSubscriptions(subscriptions.parseSubscriptionCsv(subscriptionCsv), directory([c]))
   const pending = rows.find(row => row.sourceSubscriptionId === SUB_PENDING)
-  assert.equal(pending.action, 'review')
-  assert.equal(pending.issues[0].code, 'status_requires_policy')
+  assert.equal(pending.action, 'create_subscription')
+  assert.equal(pending.proposedValue.status, 'pending')
 
   const holdCsv = subscriptionCsv.replace('Voice Monthly,Pending', 'Voice Monthly,On hold')
   const holdRows = subscriptions.planSubscriptions(subscriptions.parseSubscriptionCsv(holdCsv), directory([c]))
   const hold = holdRows.find(row => row.sourceSubscriptionId === SUB_PENDING)
   assert.equal(hold.action, 'review')
   assert.equal(hold.issues[0].code, 'status_requires_policy')
+})
+
+test('a current attendance row prefers the active enrollment over an ended legacy match', () => {
+  const a = person('person-a', CLIENT_A, [
+    enrollment(ENROLLMENT_A, { status: 'active', custom_fields: { source_start_date: '2026-09-01' } }),
+    enrollment(ENROLLMENT_B, { status: 'ended', custom_fields: {} }),
+  ])
+  const rows = attendance.planAttendance(attendance.parseAttendanceCsv(attendanceCsv), directory([a]))
+  const current = rows.find(row => row.sourceKey.startsWith(ATTENDANCE_A))
+  assert.equal(current.action, 'update_attendance')
+  assert.equal(current.targetEnrollmentId, ENROLLMENT_A)
 })
 
 test('a new active subscription is staged as an explicit create', () => {

@@ -43,7 +43,7 @@ const ATTENDED_STATUSES = new Set(['attended', 'present', 'attend', 'arrived', '
 const LATE_STATUSES = new Set(['late', 'late arrival'])
 const ABSENT_STATUSES = new Set(['absent', 'absence', 'missed', 'unexcused', 'excused'])
 const NO_SHOW_STATUSES = new Set(['no show', 'no-show', 'noshow'])
-const CANCELLED_STATUSES = new Set(['cancelled', 'canceled', 'cancelled late', 'canceled late', 'late cancelled', 'late canceled', 'client cancelled', 'client canceled', 'client cancelled late', 'client canceled late', 'client late cancelled', 'client late canceled'])
+const CANCELLED_STATUSES = new Set(['cancelled', 'canceled', 'cancelled late', 'canceled late', 'late cancelled', 'late canceled', 'client cancelled', 'client canceled', 'client cancelled late', 'client canceled late', 'client late cancelled', 'client late canceled', 'staff cancelled', 'staff canceled', 'staff cancelled late', 'staff canceled late', 'staff late cancelled', 'staff late canceled'])
 
 /** Normalize an attendance status string to a canonical value, or null. */
 export function normalizeAttendanceStatus(value: string | null | undefined): string | null {

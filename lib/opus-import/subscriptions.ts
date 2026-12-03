@@ -130,6 +130,44 @@ export function subscriptionState(enrollment: DirectoryEnrollment) {
   }
 }
 
+function nameParts(value: string): { first_name: string; last_name: string } {
+  const parts = value.trim().split(/\s+/).filter(Boolean)
+  return { first_name: parts[0] || '', last_name: parts.slice(1).join(' ') }
+}
+
+function familyProposal(row: SubscriptionSourceRow) {
+  const student = nameParts(text(row.values['Client Name']))
+  const payer = nameParts(text(row.values['Payer Name']))
+  const payerEmail = text(row.values['Payer Email'])
+  return {
+    account: { name: text(row.values['Payer Name']) || text(row.values['Client Name']), email: payerEmail },
+    holder: { ...(payer.first_name ? payer : student), email: payerEmail },
+    student: {
+      ...student,
+      email: text(row.values['Client Email']).replace(/^-$/, ''),
+      external_id: row.clientId,
+      client_status: text(row.values['Client Status']).toLowerCase() || 'member',
+    },
+  }
+}
+
+function desiredStatus(row: SubscriptionSourceRow): 'active' | 'pending' | 'ended' {
+  return row.status === 'ended' ? 'ended' : row.status === 'pending' ? 'pending' : 'active'
+}
+
+function subscriptionPlan(row: SubscriptionSourceRow, family?: ReturnType<typeof familyProposal>): Record<string, unknown> {
+  return {
+    status: desiredStatus(row),
+    instrument: deriveSubscriptionInstrument(row.serviceName),
+    service_type: deriveSubscriptionServiceType(row.serviceName, row.planName),
+    plan_name: row.planName,
+    session_name: row.serviceName,
+    custom_fields: subscriptionSourceFields(row),
+    ...(family ? { family } : {}),
+  }
+}
+
+
 function reviewRow(row: SubscriptionSourceRow, issue: ImportIssue): PlannedRow {
   return {
     rowNumber: row.rowNumber,
@@ -154,7 +192,7 @@ export function planSubscriptionRow(row: SubscriptionSourceRow, directory: Impor
   if (!row.startDate || invalidEndDate || (row.status === 'ended' && !row.endDate)) {
     return reviewRow(row, { code: 'invalid_subscription_date', message: 'Start Date or End Date is not a valid date.' })
   }
-  if (row.status === 'pending' || row.status === 'on_hold' || row.status === 'unknown') {
+  if (row.status === 'on_hold' || row.status === 'unknown') {
     return reviewRow(row, {
       code: row.status === 'unknown' ? 'unknown_subscription_status' : 'status_requires_policy',
       message: row.status === 'unknown'
@@ -164,8 +202,30 @@ export function planSubscriptionRow(row: SubscriptionSourceRow, directory: Impor
   }
 
   const people = directory.peopleByExternalId.get(row.clientId) || []
-  if (people.length === 0) return reviewRow(row, { code: 'client_not_found', message: 'No Odeon student has this Client Id.' })
   if (people.length > 1) return reviewRow(row, { code: 'client_ambiguous', message: 'More than one Odeon person has this Client Id.' })
+
+  if (people.length === 0) {
+    if (row.status === 'ended') return reviewRow(row, { code: 'ended_subscription_not_in_odeon', message: 'This ended subscription has no Odeon enrollment; decide whether to create historical enrollment.' })
+    const family = familyProposal(row)
+    if (!family.holder.first_name || !family.student.first_name || !family.holder.email) {
+      return reviewRow(row, { code: 'account_holder_email_required', message: 'A new student needs a payer name and email to create the family account.' })
+    }
+    return {
+      rowNumber: row.rowNumber,
+      sourceKey: row.subscriptionId,
+      sourceClientId: row.clientId,
+      sourceSubscriptionId: row.subscriptionId,
+      action: 'create_subscription',
+      issues: [],
+      targetPersonId: null,
+      targetStudentId: null,
+      targetEnrollmentId: null,
+      currentValue: null,
+      proposedValue: subscriptionPlan(row, family),
+      sourceValues: row.values,
+    }
+  }
+
   const person = people[0]
   if (person.students.length !== 1) return reviewRow(row, { code: 'student_ambiguous', message: 'This person does not have exactly one student record.' })
   const student = person.students[0]
@@ -177,13 +237,13 @@ export function planSubscriptionRow(row: SubscriptionSourceRow, directory: Impor
     if (target.person.id !== person.id || target.student.id !== student.id) {
       return reviewRow(row, { code: 'subscription_owned_by_other_student', message: 'This subscription is recorded under another student.' })
     }
-    const desiredStatus = row.status === 'ended' ? 'ended' : 'active'
+    const nextStatus = desiredStatus(row)
     const patch = subscriptionSourceFields(row)
     const desiredEndedAt = row.status === 'ended' ? row.endDate : null
     const desiredEndedReason = row.status === 'ended' ? row.endedReason : null
     const currentFields = target.enrollment.custom_fields || {}
     const current = subscriptionState(target.enrollment)
-    const changed = target.enrollment.status !== desiredStatus
+    const changed = target.enrollment.status !== nextStatus
       || Object.entries(patch).some(([key, value]) => currentFields[key] !== value)
       || (typeof currentFields.ended_at === 'string' ? currentFields.ended_at : null) !== desiredEndedAt
       || (typeof currentFields.ended_reason === 'string' ? currentFields.ended_reason : null) !== desiredEndedReason
@@ -198,7 +258,7 @@ export function planSubscriptionRow(row: SubscriptionSourceRow, directory: Impor
       targetStudentId: student.id,
       targetEnrollmentId: target.enrollment.id,
       currentValue: current,
-      proposedValue: changed ? { status: desiredStatus, custom_fields_patch: patch, ended_at: desiredEndedAt, ended_reason: desiredEndedReason } : null,
+      proposedValue: changed ? { status: nextStatus, custom_fields_patch: patch, ended_at: desiredEndedAt, ended_reason: desiredEndedReason } : null,
       sourceValues: row.values,
     }
   }
@@ -215,14 +275,7 @@ export function planSubscriptionRow(row: SubscriptionSourceRow, directory: Impor
     targetStudentId: student.id,
     targetEnrollmentId: null,
     currentValue: null,
-    proposedValue: {
-      status: 'active',
-      instrument: deriveSubscriptionInstrument(row.serviceName),
-      service_type: deriveSubscriptionServiceType(row.serviceName, row.planName),
-      plan_name: row.planName,
-      session_name: row.serviceName,
-      custom_fields: subscriptionSourceFields(row),
-    },
+    proposedValue: subscriptionPlan(row),
     sourceValues: row.values,
   }
 }
