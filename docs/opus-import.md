@@ -89,10 +89,11 @@ and `Appt/Class Name`. Duplicate composite keys reject the file. A blank ID, an
 invalid date or an unknown attendance value becomes review, not a write.
 
 Subscriptions require `Id`, `Client Id`, `Primary Staff Id`, `Service Name`,
-`Plan Name`, `Status`, `Start Date` and `End Date`. Duplicate subscription IDs
-reject the file. `Active` maps to active; `Ended` maps to ended with its end date
-and reason. `Pending`, `On hold` and unknown statuses are review-only until the
-mapping is agreed.
+`Plan Name`, `Status`, `Start Date` and `End Date`. An active subscription may
+use `No end` for an open-ended end date; an ended subscription still requires a
+valid end date. Duplicate subscription IDs reject the file. `Active` maps to
+active; `Ended` maps to ended with its end date and reason. `Pending`, `On hold`
+and unknown statuses are review-only until the mapping is agreed.
 
 Matching is by exact IDs, never names, email or phone:
 

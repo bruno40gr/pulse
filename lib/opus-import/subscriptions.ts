@@ -148,7 +148,12 @@ function reviewRow(row: SubscriptionSourceRow, issue: ImportIssue): PlannedRow {
 }
 
 export function planSubscriptionRow(row: SubscriptionSourceRow, directory: ImportDirectory): PlannedRow {
-  if (!row.startDate || !row.endDate) return reviewRow(row, { code: 'invalid_subscription_date', message: 'Start Date or End Date is not a valid date.' })
+  const rawEndDate = text(row.values['End Date'])
+  const noEnd = !rawEndDate || /^no end$/i.test(rawEndDate)
+  const invalidEndDate = Boolean(rawEndDate) && !noEnd && !row.endDate
+  if (!row.startDate || invalidEndDate || (row.status === 'ended' && !row.endDate)) {
+    return reviewRow(row, { code: 'invalid_subscription_date', message: 'Start Date or End Date is not a valid date.' })
+  }
   if (row.status === 'pending' || row.status === 'on_hold' || row.status === 'unknown') {
     return reviewRow(row, {
       code: row.status === 'unknown' ? 'unknown_subscription_status' : 'status_requires_policy',

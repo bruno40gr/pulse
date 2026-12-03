@@ -135,6 +135,29 @@ test('an ended subscription changes its matching enrollment to ended', () => {
   assert.equal(ended.proposedValue.ended_reason, 'Completed')
 })
 
+test('an active subscription with No end is open-ended, not an invalid date', () => {
+  const csv = subscriptionCsv.replace('12/31/2026,', 'No end,')
+  const parsed = subscriptions.parseSubscriptionCsv(csv)
+  const active = parsed.find(row => row.subscriptionId === SUB_ACTIVE)
+  assert.equal(active.endDate, null)
+  const a = person('person-a', CLIENT_A, [enrollment(ENROLLMENT_A, { custom_fields: { subscription_id: SUB_ACTIVE, source_status: 'active' } })])
+  const rows = subscriptions.planSubscriptions(parsed, directory([a]))
+  const planned = rows.find(row => row.sourceSubscriptionId === SUB_ACTIVE)
+  assert.equal(planned.action, 'update_subscription')
+  assert.equal(planned.proposedValue.status, 'active')
+  assert.equal(planned.proposedValue.ended_at, null)
+  assert.equal(planned.issues.length, 0)
+})
+
+test('an ended subscription with No end still needs review', () => {
+  const csv = subscriptionCsv.replace('11/30/2026,Completed', 'No end,Completed')
+  const b = person('person-b', CLIENT_B, [enrollment(ENROLLMENT_B, { custom_fields: { subscription_id: SUB_ENDED, source_status: 'active' } })])
+  const rows = subscriptions.planSubscriptions(subscriptions.parseSubscriptionCsv(csv), directory([b]))
+  const ended = rows.find(row => row.sourceSubscriptionId === SUB_ENDED)
+  assert.equal(ended.action, 'review')
+  assert.equal(ended.issues[0].code, 'invalid_subscription_date')
+})
+
 test('pending and on-hold subscriptions stay review-only', () => {
   const c = person('person-c', CLIENT_C, [])
   const rows = subscriptions.planSubscriptions(subscriptions.parseSubscriptionCsv(subscriptionCsv), directory([c]))
