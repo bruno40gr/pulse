@@ -4,7 +4,6 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { getActiveTenantId } from '@/lib/tenant'
 import { useMediaQuery } from '@/lib/useMediaQuery'
 import { Badge, Button, EmptyState, Input, Notice, PageContainer, PageHeader, ResponsiveDataTable, Select, SurfacePanel, type DataTableColumn } from '@/components/ui'
-import { Disclosure } from '@/components/ui/Disclosure'
 import { Switch } from '@/components/ui/Switch'
 import { Checkbox } from '@/components/ui/Checkbox'
 import { LoadingSkeleton } from '@/components/ui/LoadingSkeleton'
@@ -81,14 +80,6 @@ function scheduleChoice(schedule: ImportSchedule): string {
   return schedule.frequency
 }
 
-function scheduleLabel(schedule: ImportSchedule): string {
-  if (!schedule.enabled) return 'Off'
-  if (schedule.frequency === 'interval') return `Every ${schedule.intervalHours === 1 ? 'hour' : `${schedule.intervalHours} hours`} · ${schedule.times[0]} PT`
-  if (schedule.frequency === 'daily') return `Daily · ${schedule.times[0]} PT`
-  if (schedule.frequency === 'twice_daily') return `Twice daily · ${schedule.times.join(', ')} PT`
-  return `Custom · ${schedule.times.join(', ')} PT`
-}
-
 const statusVariant = (status: string) => status === 'applied' || status === 'committed'
   ? 'success'
   : status === 'failed' || status === 'committed_with_errors'
@@ -127,14 +118,13 @@ export default function ImportsClient() {
   const [approveNewEnrollments, setApproveNewEnrollments] = useState(true)
   const [links, setLinks] = useState<AgentLink[]>([])
   const [linksLoading, setLinksLoading] = useState(true)
-  const [linkReportType, setLinkReportType] = useState<'attendance' | 'subscriptions'>('attendance')
+  const [accessReportType, setAccessReportType] = useState<'attendance' | 'subscriptions'>('attendance')
   const [createdLink, setCreatedLink] = useState<CreatedAgentLink | null>(null)
   const [linkBusy, setLinkBusy] = useState(false)
   const [linkError, setLinkError] = useState('')
   const [linkNotice, setLinkNotice] = useState('')
   const [connections, setConnections] = useState<AgentConnection[]>([])
   const [connectionsLoading, setConnectionsLoading] = useState(true)
-  const [connectionReportType, setConnectionReportType] = useState<'attendance' | 'subscriptions'>('attendance')
   const [createdConnection, setCreatedConnection] = useState<CreatedAgentConnection | null>(null)
   const [connectionBusy, setConnectionBusy] = useState(false)
   const [connectionError, setConnectionError] = useState('')
@@ -228,7 +218,7 @@ export default function ImportsClient() {
       const response = await fetch(`/api/imports/opus/links?tenant=${encodeURIComponent(tenantId)}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ report_type: linkReportType }),
+        body: JSON.stringify({ report_type: accessReportType }),
       })
       const data = await response.json().catch(() => null)
       if (!response.ok) throw new Error(data?.error || 'Agent link could not be created.')
@@ -279,7 +269,7 @@ export default function ImportsClient() {
       const response = await fetch(`/api/imports/opus/connections?tenant=${encodeURIComponent(tenantId)}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ report_type: connectionReportType }),
+        body: JSON.stringify({ report_type: accessReportType }),
       })
       const data = await response.json().catch(() => null)
       if (!response.ok) throw new Error(data?.error || 'Agent connection could not be created.')
@@ -468,91 +458,84 @@ export default function ImportsClient() {
     <section aria-label="Agent import access" style={{ marginBottom: spacing.lg }}>
       <SurfacePanel style={{ display: 'grid', gap: spacing.md }}>
         <h2 style={{ ...typography.h2, color: colors.text, margin: 0 }}>Agent access</h2>
-        <h3 style={{ fontSize: typography.sizeLg, fontWeight: typography.weightBold, color: colors.text, margin: 0 }}>Automation connection</h3>
-        <div style={{ display: 'flex', alignItems: 'end', gap: spacing.sm, flexWrap: 'wrap' }}>
-          <Select label="Report" value={connectionReportType} disabled={connectionBusy} onChange={event => setConnectionReportType(event.target.value as 'attendance' | 'subscriptions')} style={{ minWidth: 180 }}>
-            <option value="attendance">Attendance</option>
-            <option value="subscriptions">Subscriptions</option>
-          </Select>
-          <Button onClick={() => void createConnection()} disabled={connectionBusy}>{connectionBusy ? 'Creating…' : 'Create connection'}</Button>
+        <Select label="Report" value={accessReportType} disabled={connectionBusy || linkBusy} onChange={event => setAccessReportType(event.target.value as 'attendance' | 'subscriptions')} wrapperStyle={{ width: 240 }}>
+          <option value="attendance">Attendance</option>
+          <option value="subscriptions">Subscriptions</option>
+        </Select>
+        <div style={{ display: 'flex', alignItems: 'center', gap: spacing.sm, flexWrap: 'wrap' }}>
+          <Button onClick={() => void createConnection()} disabled={connectionBusy || linkBusy}>{connectionBusy ? 'Creating…' : 'Create connection'}</Button>
+          <Button variant="secondary" onClick={() => void createLink()} disabled={connectionBusy || linkBusy}>{linkBusy ? 'Creating…' : 'Create 20-minute link'}</Button>
         </div>
         {connectionError && <Notice variant="error">{connectionError}</Notice>}
         {connectionNotice && <Notice variant="success">{connectionNotice}</Notice>}
         {createdConnection && <div style={{ display: 'grid', gap: spacing.sm }}>
-          <Input readOnly label="Connection token" value={createdConnection.token} />
+          <Input readOnly label={`${createdConnection.connection.report_type === 'attendance' ? 'Attendance' : 'Subscriptions'} connection token`} value={createdConnection.token} />
           <div style={{ display: 'flex', alignItems: 'center', gap: spacing.sm, flexWrap: 'wrap' }}>
             <Button variant="secondary" size="sm" onClick={() => void copyConnectionToken()}>Copy token</Button>
             <span style={{ ...typography.bodySmall, color: colors.textSecondary }}>Store this token now. It cannot be shown again.</span>
           </div>
         </div>}
         {connectionsLoading ? <LoadingSkeleton label="Loading agent connections" variant="cards" rows={1} /> : connections.length > 0 && <div style={{ display: 'grid', gap: spacing.sm }}>
+          <h3 style={{ ...typography.label, color: colors.textSecondary, margin: 0 }}>Connections</h3>
           {connections.map(connection => <div key={connection.id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: spacing.md, flexWrap: 'wrap', padding: `${spacing.sm} 0`, borderTop: `1px solid ${colors.borderLight}` }}>
             <span style={{ ...typography.bodySmall, color: colors.text }}>{connection.report_type === 'attendance' ? 'Attendance' : 'Subscriptions'} · {connection.last_used_at ? `last used ${dateLabel(connection.last_used_at)}` : 'never used'}</span>
-            <Button variant="secondary" size="sm" disabled={connectionBusy} onClick={() => void revokeConnection(connection.id)}>Revoke</Button>
+            <Button variant="secondary" size="sm" disabled={connectionBusy || linkBusy} onClick={() => void revokeConnection(connection.id)}>Revoke</Button>
           </div>)}
         </div>}
-        <Disclosure summary={scheduleLoading ? 'Schedule' : `Schedule · ${scheduleLabel(schedule)}`}>
-          {scheduleLoading ? <div style={{ paddingTop: spacing.md }}><LoadingSkeleton label="Loading import schedule" variant="cards" rows={1} /></div> : <div style={{ display: 'grid', gap: spacing.md, paddingTop: spacing.md }}>
-            {scheduleError && <Notice variant="error">{scheduleError}</Notice>}
-            {scheduleNotice && <Notice variant="success">{scheduleNotice}</Notice>}
-            <div style={{ display: 'flex', alignItems: 'end', gap: spacing.sm, flexWrap: 'wrap' }}>
-              <Select label="Repeat" value={scheduleChoice(schedule)} disabled={scheduleBusy || scheduleLoading} onChange={event => changeScheduleChoice(event.target.value)} style={{ minWidth: 190 }}>
-                <option value="hourly">Every hour</option>
-                <option value="every_2_hours">Every 2 hours</option>
-                <option value="every_4_hours">Every 4 hours</option>
-                <option value="every_6_hours">Every 6 hours</option>
-                <option value="twice_daily">Twice daily</option>
-                <option value="daily">Once daily</option>
-                <option value="custom">Custom times</option>
-              </Select>
-              {schedule.frequency !== 'custom' && schedule.frequency !== 'twice_daily' && <Input label={schedule.frequency === 'daily' ? 'Time (PT)' : 'Start time (PT)'} type="time" value={schedule.times[0] || '14:05'} disabled={scheduleBusy} onChange={event => changeScheduleTime(0, event.target.value)} style={{ width: 150 }} />}
-            </div>
-            {schedule.frequency === 'twice_daily' && <div style={{ display: 'flex', alignItems: 'end', gap: spacing.sm, flexWrap: 'wrap' }}>
-              <Input label="First run (PT)" type="time" value={schedule.times[0] || '14:05'} disabled={scheduleBusy} onChange={event => changeScheduleTime(0, event.target.value)} style={{ width: 150 }} />
-              <Input label="Second run (PT)" type="time" value={schedule.times[1] || '21:05'} disabled={scheduleBusy} onChange={event => changeScheduleTime(1, event.target.value)} style={{ width: 150 }} />
-            </div>}
-            {schedule.frequency === 'custom' && <div style={{ display: 'grid', gap: spacing.sm }}>
-              {schedule.times.map((time, index) => <div key={index} style={{ display: 'flex', alignItems: 'end', gap: spacing.sm, flexWrap: 'wrap' }}>
-                <Input label={`Time ${index + 1} (PT)`} type="time" value={time} disabled={scheduleBusy} onChange={event => changeScheduleTime(index, event.target.value)} style={{ width: 150 }} />
-                {schedule.times.length > 1 && <Button variant="secondary" size="sm" disabled={scheduleBusy} onClick={() => removeScheduleTime(index)}>Remove</Button>}
-              </div>)}
-              {schedule.times.length < 4 && <div><Button variant="secondary" size="sm" disabled={scheduleBusy} onClick={addScheduleTime}>Add time</Button></div>}
-            </div>}
-            <Switch label="Enabled" checked={schedule.enabled} disabled={scheduleBusy || scheduleLoading} onChange={event => setSchedule(current => ({ ...current, enabled: event.target.checked }))} />
-            <div style={{ display: 'flex', alignItems: 'center', gap: spacing.md, flexWrap: 'wrap' }}>
-              <Button onClick={() => void saveSchedule()} disabled={scheduleBusy || scheduleLoading}>{scheduleBusy ? 'Saving…' : 'Save schedule'}</Button>
-              {schedule.enabled && nextRunAt && <span style={{ ...typography.bodySmall, color: colors.textSecondary }}>Next run {dateLabel(nextRunAt)}</span>}
-            </div>
-          </div>}
-        </Disclosure>
-        <Disclosure summary="One-time link · 20 minutes">
-          <div style={{ display: 'grid', gap: spacing.md, paddingTop: spacing.md }}>
-            <div style={{ display: 'flex', alignItems: 'end', gap: spacing.sm, flexWrap: 'wrap' }}>
-              <Select label="Report" value={linkReportType} disabled={linkBusy} onChange={event => setLinkReportType(event.target.value as 'attendance' | 'subscriptions')} style={{ minWidth: 180 }}>
-                <option value="attendance">Attendance</option>
-                <option value="subscriptions">Subscriptions</option>
-              </Select>
-              <Button onClick={() => void createLink()} disabled={linkBusy}>{linkBusy ? 'Creating…' : 'Create link'}</Button>
-            </div>
-            {linkError && <Notice variant="error">{linkError}</Notice>}
-            {linkNotice && <Notice variant="success">{linkNotice}</Notice>}
-            {createdLink && <div style={{ display: 'grid', gap: spacing.sm }}>
-              <Input readOnly label="Agent link" value={createdLink.url} />
-              <div style={{ display: 'flex', alignItems: 'center', gap: spacing.sm, flexWrap: 'wrap' }}>
-                <Button variant="secondary" size="sm" onClick={() => void copyLink()}>Copy link</Button>
-                <span style={{ ...typography.bodySmall, color: colors.textSecondary }}>Expires {dateLabel(createdLink.link.expires_at)}</span>
-              </div>
-            </div>}
-            {linksLoading ? <LoadingSkeleton label="Loading agent links" variant="cards" rows={1} /> : links.length > 0 && <div style={{ display: 'grid', gap: spacing.sm }}>
-              {links.map(link => <div key={link.id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: spacing.md, flexWrap: 'wrap', padding: `${spacing.sm} 0`, borderTop: `1px solid ${colors.borderLight}` }}>
-                <span style={{ ...typography.bodySmall, color: colors.text }}>{link.report_type === 'attendance' ? 'Attendance' : 'Subscriptions'} · expires {dateLabel(link.expires_at)}</span>
-                <Button variant="secondary" size="sm" disabled={linkBusy} onClick={() => void revokeLink(link.id)}>Revoke</Button>
-              </div>)}
-            </div>}
+        {linkError && <Notice variant="error">{linkError}</Notice>}
+        {linkNotice && <Notice variant="success">{linkNotice}</Notice>}
+        {createdLink && <div style={{ display: 'grid', gap: spacing.sm }}>
+          <Input readOnly label={`${createdLink.link.report_type === 'attendance' ? 'Attendance' : 'Subscriptions'} 20-minute link`} value={createdLink.url} />
+          <div style={{ display: 'flex', alignItems: 'center', gap: spacing.sm, flexWrap: 'wrap' }}>
+            <Button variant="secondary" size="sm" onClick={() => void copyLink()}>Copy link</Button>
+            <span style={{ ...typography.bodySmall, color: colors.textSecondary }}>Expires {dateLabel(createdLink.link.expires_at)}</span>
           </div>
-        </Disclosure>
+        </div>}
+        {linksLoading ? <LoadingSkeleton label="Loading agent links" variant="cards" rows={1} /> : links.length > 0 && <div style={{ display: 'grid', gap: spacing.sm }}>
+          <h3 style={{ ...typography.label, color: colors.textSecondary, margin: 0 }}>One-time links</h3>
+          {links.map(link => <div key={link.id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: spacing.md, flexWrap: 'wrap', padding: `${spacing.sm} 0`, borderTop: `1px solid ${colors.borderLight}` }}>
+            <span style={{ ...typography.bodySmall, color: colors.text }}>{link.report_type === 'attendance' ? 'Attendance' : 'Subscriptions'} · expires {dateLabel(link.expires_at)}</span>
+            <Button variant="secondary" size="sm" disabled={connectionBusy || linkBusy} onClick={() => void revokeLink(link.id)}>Revoke</Button>
+          </div>)}
+        </div>}
       </SurfacePanel>
     </section>
+    <section aria-label="Import schedule" style={{ marginBottom: spacing.lg }}>
+      <SurfacePanel style={{ display: 'grid', gap: spacing.lg }}>
+        {scheduleLoading ? <LoadingSkeleton label="Loading import schedule" variant="cards" rows={1} /> : <>
+          <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: spacing.md, flexWrap: 'wrap' }}>
+            <div>
+              <h2 style={{ ...typography.h2, color: colors.text, margin: 0 }}>Schedule</h2>
+              {schedule.enabled && nextRunAt && <p style={{ ...typography.bodySmall, color: colors.textSecondary, margin: `${spacing.xs} 0 0` }}>Next run {dateLabel(nextRunAt)}</p>}
+            </div>
+            <Switch label="Enabled" checked={schedule.enabled} disabled={scheduleBusy} onChange={event => setSchedule(current => ({ ...current, enabled: event.target.checked }))} />
+          </div>
+          {scheduleError && <Notice variant="error">{scheduleError}</Notice>}
+          {scheduleNotice && <Notice variant="success">{scheduleNotice}</Notice>}
+          <Select label="Repeat" value={scheduleChoice(schedule)} disabled={scheduleBusy} onChange={event => changeScheduleChoice(event.target.value)} wrapperStyle={{ width: 220 }}>
+            <option value="hourly">Every hour</option>
+            <option value="every_2_hours">Every 2 hours</option>
+            <option value="every_4_hours">Every 4 hours</option>
+            <option value="every_6_hours">Every 6 hours</option>
+            <option value="twice_daily">Twice daily</option>
+            <option value="daily">Once daily</option>
+            <option value="custom">Custom times</option>
+          </Select>
+          {schedule.frequency === 'custom' ? <div style={{ display: 'flex', alignItems: 'end', gap: spacing.sm, flexWrap: 'wrap' }}>
+            {schedule.times.map((time, index) => <div key={index} style={{ display: 'flex', alignItems: 'end', gap: spacing.xs }}>
+              <div style={{ width: 150 }}><Input label={`Time ${index + 1} (PT)`} type="time" value={time} disabled={scheduleBusy} onChange={event => changeScheduleTime(index, event.target.value)} /></div>
+              {schedule.times.length > 1 && <Button variant="secondary" size="sm" disabled={scheduleBusy} onClick={() => removeScheduleTime(index)}>Remove</Button>}
+            </div>)}
+            {schedule.times.length < 4 && <Button variant="secondary" size="sm" disabled={scheduleBusy} onClick={addScheduleTime}>Add time</Button>}
+          </div> : <div style={{ display: 'flex', alignItems: 'end', gap: spacing.sm, flexWrap: 'wrap' }}>
+            <div style={{ width: 150 }}><Input label={schedule.frequency === 'daily' ? 'Time (PT)' : schedule.frequency === 'twice_daily' ? 'First run (PT)' : 'Start time (PT)'} type="time" value={schedule.times[0] || '14:05'} disabled={scheduleBusy} onChange={event => changeScheduleTime(0, event.target.value)} /></div>
+            {schedule.frequency === 'twice_daily' && <div style={{ width: 150 }}><Input label="Second run (PT)" type="time" value={schedule.times[1] || '21:05'} disabled={scheduleBusy} onChange={event => changeScheduleTime(1, event.target.value)} /></div>}
+          </div>}
+          <div><Button onClick={() => void saveSchedule()} disabled={scheduleBusy}>{scheduleBusy ? 'Saving…' : 'Save schedule'}</Button></div>
+        </>}
+      </SurfacePanel>
+    </section>
+
     {error && <Notice variant="error" style={{ marginBottom: spacing.lg }}>{error}</Notice>}
     {notice && <Notice variant="success" style={{ marginBottom: spacing.lg }}>{notice}</Notice>}
     {loading ? <LoadingSkeleton label="Loading imports" variant="cards" rows={3} /> : <SurfacePanel padding="0">
