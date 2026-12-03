@@ -75,6 +75,39 @@ and the rule that now applies. These are engineering corrections, not product de
    `min-width: 0` on the child and a slider input sized `calc(100% + 20px)`. Fixed with containment
    only: zero minimums, input inside the track, no new components or literals.
 
+10. **Declared a capability missing because I searched for the wrong word.** Production has a
+   complete correction path — `operational_calendar_gateway`, preview fingerprint, reservation
+   validation — but the code calls it *correction*, not *reschedule*. Two separate searches for
+   "reschedule" returned nothing and I reported "production has no way to move an occurrence".
+   Rule: absence of a keyword is not absence of a feature. Search the domain vocabulary the
+   codebase uses, and list the schema's functions before concluding anything is missing.
+
+11. **Designed, rehearsed and nearly shipped a duplicate of working production code.** With the
+   correction path already installed, I wrote an eight-argument
+   `apply_operational_calendar_correction`. The real one takes nine and requires a preview
+   fingerprint; Postgres would have accepted both by argument count, letting an eight-argument
+   caller skip the review gate entirely. The migration's own preflight refused to install it —
+   `read_operational_calendar_series` takes three arguments, not four — which is the only reason
+   production was not weakened. Rule: extend the gateway, never overload it; and make every
+   migration assert the dependencies it assumes, so a wrong assumption fails closed.
+
+12. **Proposed a retired environment as the safety gate.** I asked for the migration to be run on
+   staging, which `docs/staging-and-release-workflow.md` retired on November 23 in favour of
+   disposable local rehearsals plus enforced read-only production checks. The policy was
+   referenced by `AGENTS.md` but absent from this checkout, so the file has been restored.
+   Rule: read the release policy before proposing an environment.
+
+13. **An issue's context section is a claim, not evidence.** ODE-30 was rewritten three times in
+   one session — "no write path", then "here is the write path", then "that write path already
+   exists". Each version was plausible and each was wrong; the schema settled it. Rule: verify a
+   capability against the schema or the running system before writing it into a ticket.
+
+These were cheap to catch because the work was rehearsed and the preflight failed loudly. The
+rehearsal also surfaced two real defects in my own migration — a preflight still demanding a table
+the corrected code no longer used, and grants that assumed Supabase roles exist — neither of which
+a type check or a code review would have found. Rule: rehearse database changes against the real
+constraints, and prefer a loud preflight failure to a silent success.
+
 Standing rules that follow: prove the failure before fixing it; validate the committed tree; keep
 hooks above returns; never let preview flags change branding; never nest a shell that owns its
 sidebar; prefer gating over copying a component; and keep layout fixes to tokens and shared

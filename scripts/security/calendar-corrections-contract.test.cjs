@@ -1,0 +1,44 @@
+/* eslint-disable @typescript-eslint/no-require-imports -- Source contract for the calendar correction route. */
+const { test } = require('node:test')
+const assert = require('node:assert/strict')
+const fs = require('node:fs')
+const path = require('node:path')
+
+const route = fs.readFileSync(path.join(__dirname, '../../app/api/academy/operational-calendar/corrections/route.ts'), 'utf8')
+
+test('calendar changes go through the owner-authorized gateway', () => {
+  assert.match(route, /supabaseAdmin\.rpc\('operational_calendar_gateway'/)
+  // Calling the implementation or the apply wrapper directly would skip the
+  // membership check the gateway performs as SECURITY DEFINER.
+  assert.doesNotMatch(route, /rpc\('correct_operational_calendar'/)
+  assert.doesNotMatch(route, /rpc\('apply_operational_calendar_correction'/)
+})
+
+test('only the school owner may change the calendar, behind the existing flag', () => {
+  assert.match(route, /access\.context\?\.roleKey !== 'owner'/)
+  assert.match(route, /ENABLE_OPERATIONAL_CALENDAR_CORRECTIONS !== 'true'/)
+  assert.match(route, /allowDemo: false/)
+})
+
+test('a change is reviewed before it is applied', () => {
+  assert.match(route, /const actions = \['preview', 'apply'\] as const/)
+  assert.match(route, /action === 'apply' \? \[\.\.\.base, 'preview_fingerprint'\] : base/)
+  assert.match(route, /\^\[a-f0-9\]\{64\}\$/)
+  assert.match(route, /Review the change again before applying it\./)
+  assert.match(route, /p_preview_fingerprint: action === 'apply' \? body\.preview_fingerprint : null/)
+})
+
+test('same-origin JSON only, with a bounded body', () => {
+  assert.match(route, /Cross-origin calendar changes are not allowed\./)
+  assert.match(route, /content-type'\)\?\.split\(';'\)\[0\]\.trim\(\)\.toLowerCase\(\) !== 'application\/json'/)
+  assert.match(route, /raw\.length > 60000/)
+})
+
+test('a refusal the caller can act on is returned as 409, never a silent success', () => {
+  assert.match(route, /if \(message === 'Calendar resource overlap'\)/)
+  assert.match(route, /if \(message === 'Stale calendar revision'\)/)
+  assert.match(route, /Calendar preview changed; review again/)
+  assert.match(route, /message \? reply\(\{ error: message \}, 409\)/)
+  // An unrecognised database error must not read as success.
+  assert.match(route, /if \(!data\) return reply\(\{ error:/)
+})
