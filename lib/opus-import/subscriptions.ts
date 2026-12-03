@@ -209,6 +209,16 @@ function supersededRow(row: SubscriptionSourceRow, replacement: SubscriptionSour
   }
 }
 
+function supersededSubscriptionIds(student: { enrollments: DirectoryEnrollment[] }): Set<string> {
+  const ids = new Set<string>()
+  for (const enrollment of student.enrollments) {
+    const value = enrollment.custom_fields?.superseded_subscription_ids
+    if (!Array.isArray(value)) continue
+    for (const id of value) if (typeof id === 'string' && id) ids.add(id.toLowerCase())
+  }
+  return ids
+}
+
 export function planSubscriptionRow(row: SubscriptionSourceRow, directory: ImportDirectory): PlannedRow {
   const rawEndDate = text(row.values['End Date'])
   const noEnd = !rawEndDate || /^no end$/i.test(rawEndDate)
@@ -253,6 +263,23 @@ export function planSubscriptionRow(row: SubscriptionSourceRow, directory: Impor
   const person = people[0]
   if (person.students.length !== 1) return reviewRow(row, { code: 'student_ambiguous', message: 'This person does not have exactly one student record.' })
   const student = person.students[0]
+  const superseded = supersededSubscriptionIds(student)
+  if (superseded.has(row.subscriptionId)) {
+    return {
+      rowNumber: row.rowNumber,
+      sourceKey: row.subscriptionId,
+      sourceClientId: row.clientId,
+      sourceSubscriptionId: row.subscriptionId,
+      action: 'no_change',
+      issues: [{ code: 'retired_subscription', message: 'This subscription was merged into the current enrollment.' }],
+      targetPersonId: person.id,
+      targetStudentId: student.id,
+      targetEnrollmentId: null,
+      currentValue: null,
+      proposedValue: null,
+      sourceValues: row.values,
+    }
+  }
 
   const existing = directory.enrollmentBySubscriptionId.get(row.subscriptionId) || []
   if (existing.length > 1) return reviewRow(row, { code: 'subscription_ambiguous', message: 'More than one enrollment carries this subscription Id.' })

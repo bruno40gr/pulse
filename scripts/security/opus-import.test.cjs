@@ -250,6 +250,17 @@ test('a missing non-one-off client stays in review', () => {
   assert.equal(row.issues[0].code, 'subscription_not_found')
 })
 
+test('a subscription retired into another enrollment is no-change, even if still active in the export', () => {
+  const csv = [
+    'Id,Client Id,Primary Staff Id,Service Name,Plan Name,Status,Start Date,End Date,Client Name,Payer Name,Payer Email',
+    `retired-sub,${CLIENT_A},,Drums - Level 1 (30 min),Monthly - 30 Min Private Drums,Active,"8/8/2026 9:30:00 AM",No end,Student A,Payer A,a@example.com`,
+  ].join('\n')
+  const current = enrollment(ENROLLMENT_A, { custom_fields: { subscription_id: 'current-sub', superseded_subscription_ids: ['retired-sub'] } })
+  const rows = subscriptions.planSubscriptions(subscriptions.parseSubscriptionCsv(csv), directory([person('person-a', CLIENT_A, [current])]))
+  assert.equal(rows[0].action, 'no_change')
+  assert.equal(rows[0].issues[0].code, 'retired_subscription')
+})
+
 test('an ended subscription is superseded by a later active subscription for the same service', () => {
   const csv = [
     'Id,Client Id,Primary Staff Id,Service Name,Plan Name,Status,Start Date,End Date,Client Name,Payer Name,Payer Email',
