@@ -1,6 +1,6 @@
 # Opus1 supervised imports
 
-Status: **v1 implemented and production staging has been exercised; no production approval has been applied.** The admin review page is `/dashboard/imports`; it is intentionally not in the sidebar.
+Status: **v1 implemented. Attendance and subscription staging imports have been reviewed; safe updates were applied, while every review row and the new enrollment remain unapplied.** The admin review page is `/dashboard/imports`; it is intentionally not in the sidebar.
 
 ## Scope
 
