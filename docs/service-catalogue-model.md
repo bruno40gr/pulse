@@ -66,22 +66,29 @@ So a camp place is a **camp registration and fee**, not a block of weekly lesson
 Adding a camp to the group programme list would book recurring lessons against a
 day-limited camp, so the lead-to-enrolment draft must not do that.
 
-- Lead intake records camp interest in the lead Program picker under **Headliner
+Until real event registration exists, camp interest is captured as a lead. No camp
+event, camp type or placeholder record is created for it, and Beta's **Create
+opportunities** form does not offer a camp.
+
+- Public capture: the camp page posts to `POST /api/intake` with
+  `intake_type: "lesson_inquiry"`, `program_label: "Christmas Carols Camp"` and
+  `service_label: "Group"`. The lead reads as a Group-service camp inquiry.
+- Staff capture: Leads → Lesson requests → new lead, then Service **Group** and
+  Program **Christmas Carols Camp**. Program lists only after Service, because the
+  service owns its programmes.
+- Lead intake records camp interest in the Program picker under **Headliner
   camps**, beside **Headliner group lessons** (Tiny Keys, Little Rockers, Band).
+- Deposits are taken by existing invoicing this cycle. There is no online deposit.
+- Not built: places/capacity, waitlist, per-child activities and online deposit.
+  The real slice, when it is built: migration → atomic
+  `capture_event_registration` RPC → `POST /api/events/public/register` →
+  `/events/[slug]` page → staff roster.
 - After the camp ends, the camper is recorded as an **Event attendee**, not a
   Service client (owner decision, December 3, 2026). The contacts projection
   already derives that client type from non-cancelled event registrations.
   Enrolled / Disenrolled / À la carte / Service client keep their existing
   meanings — lesson subscriptions, one-off lessons, and room/rehearsal/studio
   bookings. A former camper who also takes lessons carries both, which is correct.
-- Delivery: camp registration arrives with the planned Beta promotion (events,
-  activities, sessions, whole-event/day/session signup, fee and deposit). Until it
-  ships, production events are RSVP guest lists only (name, email, party size, no
-  fee, no CRM link), so a camp lead stays a lead with the camp recorded as its
-  interest.
-- Known gap for that promotion: Beta's staff **New opportunity** form offers
-  services and bands only, so a camp inquiry cannot be created there. Camp capture
-  therefore lives in the Leads form until an event option is approved.
 
 ## External service categories
 

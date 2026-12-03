@@ -77,3 +77,16 @@ test('legacy mode retains immediate CRM inquiry response', async () => {
   assert.ok(h.getWrites().some(q => q.table === 'lead_intakes' && q.database === 'crm'))
   assert.ok(h.getQueries().every(q => q.database === 'crm'))
 })
+test('camp interest is captured as a Group-service lesson inquiry without an event', async () => {
+  const { h, POST } = setup()
+  const body = { ...sample, program_label: 'Christmas Carols Camp', service_label: 'Group', payload: { message: 'Christmas camp please' } }
+  const response = await POST(request(body, 'camp-submission-1'))
+  assert.equal(response.status, 202)
+  const capture = h.getWrites()[0]
+  assert.equal(capture.payload.p_payload.intake_type, 'lesson_inquiry')
+  assert.equal(capture.payload.p_payload.program_label, 'Christmas Carols Camp')
+  assert.equal(capture.payload.p_payload.service_label, 'Group')
+  assert.equal(h.getWrites().length, 1)
+  const { lessonProgramService } = h.load('lib/lead-lesson-details.ts')
+  assert.equal(lessonProgramService('Christmas Carols Camp'), 'Group')
+})
