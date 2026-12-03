@@ -41,7 +41,7 @@ import WinbackImportPanel from './WinbackImportPanel'
 import { removeCurrentSearchParam } from '@/lib/browser-url'
 import { useMobilePanelHistory } from '@/lib/useMobilePanelHistory'
 import { formatLeadSource, LEAD_SOURCE_OPTIONS, normalizeLeadSourceValue, type LeadSource } from '@/lib/lead-sources'
-import { DEFAULT_LESSON_BASE_VALUE, SERVICE_TYPE_OPTIONS, getLeadOpportunityValue } from '@/lib/lead-value'
+import { DEFAULT_LESSON_BASE_VALUE, SERVICE_TYPE_OPTIONS, getLeadOpportunityValue, resolveServiceType } from '@/lib/lead-value'
 import { normalizeFamilyMembers } from '@/lib/lead-family'
 import { LEAD_STATUSES, formatLeadStatus } from '@/lib/lead-status'
 import { compareLeadStatus, getStatusSortOrder } from '@/lib/lead-status-sort'
@@ -539,22 +539,6 @@ function formatCurrency(value: number) {
   }).format(value)
 }
 
-function normalizeServiceLabel(value: string) {
-  return value.toLowerCase().replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim()
-}
-
-function getServiceTypeByLabel(label: string) {
-  const normalized = normalizeServiceLabel(label)
-  if (!normalized) return null
-
-  const exact = SERVICE_TYPE_OPTIONS.find((option) => normalizeServiceLabel(option.label) === normalized)
-  if (exact) return exact
-
-  return SERVICE_TYPE_OPTIONS.find((option) =>
-    option.keywords.some((keyword) => normalized.includes(keyword)),
-  ) || null
-}
-
 function getServiceSessionValue(lead: LeadDetail | null): number | null {
   if (!lead) return null
 
@@ -567,7 +551,7 @@ function getServiceSessionValue(lead: LeadDetail | null): number | null {
     if (Number.isFinite(parsed)) return parsed
   }
 
-  const match = lead.service_label ? getServiceTypeByLabel(lead.service_label) : null
+  const match = resolveServiceType(lead.service_label)
   return match && match.fee != null ? match.fee : null
 }
 
@@ -1123,7 +1107,7 @@ function LeadWorkspace({ adapter, correctionPrototype, matching }: { adapter?: L
         Object.assign(payload, leadStudentsPatch(manualLeadForm.students).payload)
       }
       if (manualLeadForm.intakeType === 'service_inquiry') {
-        const serviceType = getServiceTypeByLabel(manualLeadForm.serviceLabel)
+        const serviceType = resolveServiceType(manualLeadForm.serviceLabel)
         if (serviceType) {
           payload.service_type = serviceType.value
           if (serviceType.fee != null) {
@@ -1703,7 +1687,7 @@ function LeadWorkspace({ adapter, correctionPrototype, matching }: { adapter?: L
   const serviceSessionValue = selectedLead?.intake_type === 'service_inquiry'
     ? getServiceSessionValue(selectedLead)
     : null
-  const manualServiceType = getServiceTypeByLabel(manualLeadForm.serviceLabel)
+  const manualServiceType = resolveServiceType(manualLeadForm.serviceLabel)
   const detailPanelTabItems = useMemo(() => LEAD_DETAIL_PANEL_TABS, [])
 
   const leadDetailPrimaryContent = selectedLead ? (

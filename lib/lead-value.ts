@@ -22,6 +22,18 @@ export const SERVICE_TYPE_OPTIONS: ServiceTypeOption[] = [
   { value: 'other', label: 'Other', fee: null, keywords: [] },
 ]
 
+/**
+ * External enquiry forms (the school website, Yelp) publish their own service
+ * categories. Reconcile a category to the service type the school actually sells;
+ * an explicit category wins over the keyword fallback below, so a category that
+ * names two services attaches to the one the enquiry is about.
+ */
+const SERVICE_TYPE_ALIASES: { match: RegExp; value: string }[] = [
+  // "Recording and rehearsal studios": staff read the enquiry as a recording
+  // booking, not the practice-room keyword.
+  { match: /\brecording\b.*\brehearsal\b|\brehearsal\b.*\brecording\b/, value: 'recording-studio' },
+]
+
 // Statuses that still represent an open (not yet won/lost) opportunity.
 export const OPEN_LEAD_STATUSES = LEAD_PIPELINE.filter(status => status !== 'won')
 export const WON_STATUS = 'won'
@@ -42,9 +54,17 @@ function getServiceTypeByLabel(label: string): ServiceTypeOption | null {
   const exact = SERVICE_TYPE_OPTIONS.find((option) => normalizeServiceLabel(option.label) === normalized)
   if (exact) return exact
 
+  const alias = SERVICE_TYPE_ALIASES.find((entry) => entry.match.test(normalized))
+  if (alias) return SERVICE_TYPE_OPTIONS.find((option) => option.value === alias.value) || null
+
   return SERVICE_TYPE_OPTIONS.find((option) =>
     option.keywords.some((keyword) => normalized.includes(keyword)),
   ) || null
+}
+
+/** The service type an enquiry label belongs to, for values, filters and labels. */
+export function resolveServiceType(label: string | null | undefined): ServiceTypeOption | null {
+  return label ? getServiceTypeByLabel(label) : null
 }
 
 function getServiceSessionValue(payload: Record<string, unknown> | null | undefined, serviceLabel?: string | null): number {

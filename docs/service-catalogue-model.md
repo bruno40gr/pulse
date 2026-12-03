@@ -83,6 +83,19 @@ day-limited camp, so the lead-to-enrolment draft must not do that.
   services and bands only, so a camp inquiry cannot be created there. Camp capture
   therefore lives in the Leads form until an event option is approved.
 
+## External service categories
+
+Enquiry forms (the school website, Yelp) publish their own categories. Reconcile a
+category to the service type the school sells — `SERVICE_TYPE_ALIASES` in
+`lib/lead-value.ts`, applied before the keyword fallback — so a category that names
+two services attaches to the one the enquiry is about.
+
+- "Recording and rehearsal studios" reconciles to **Recording studio** (owner
+  decision, December 3, 2026). The enquiry asked to film self-tapes in a studio, so
+  the `rehearsal` keyword must not win and value it as the practice room.
+- The recorded category remains the lead's source text. The reconciled type drives
+  the service opportunity value; it does not rewrite the captured label.
+
 ## Consequences
 
 - **Filters** become Service → Program → Duration/Level, with Program options
