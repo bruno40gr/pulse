@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { getActiveTenantId } from '@/lib/tenant'
 import { useMediaQuery } from '@/lib/useMediaQuery'
 import { Badge, Button, EmptyState, Input, Notice, PageContainer, PageHeader, ResponsiveDataTable, Select, SurfacePanel, type DataTableColumn } from '@/components/ui'
+import { Disclosure } from '@/components/ui/Disclosure'
 import { Checkbox } from '@/components/ui/Checkbox'
 import { LoadingSkeleton } from '@/components/ui/LoadingSkeleton'
 import {
@@ -364,62 +365,56 @@ export default function ImportsClient() {
     <PageHeader title="Imports" />
     <section aria-label="Agent import access" style={{ marginBottom: spacing.lg }}>
       <SurfacePanel style={{ display: 'grid', gap: spacing.md }}>
-        <div>
-          <h2 style={{ ...typography.h2, color: colors.text, margin: 0 }}>Agent access</h2>
-          <p style={{ ...typography.bodySmall, color: colors.textSecondary, margin: `${spacing.xs} 0 0` }}>Supervised links and durable connections. Approval stays in Imports.</p>
-        </div>
+        <h2 style={{ ...typography.h2, color: colors.text, margin: 0 }}>Agent access</h2>
+        <h3 style={{ fontSize: typography.sizeLg, fontWeight: typography.weightBold, color: colors.text, margin: 0 }}>Automation connection</h3>
         <div style={{ display: 'flex', alignItems: 'end', gap: spacing.sm, flexWrap: 'wrap' }}>
-          <Select label="Report" value={linkReportType} disabled={linkBusy} onChange={event => setLinkReportType(event.target.value as 'attendance' | 'subscriptions')} style={{ minWidth: 180 }}>
+          <Select label="Report" value={connectionReportType} disabled={connectionBusy} onChange={event => setConnectionReportType(event.target.value as 'attendance' | 'subscriptions')} style={{ minWidth: 180 }}>
             <option value="attendance">Attendance</option>
             <option value="subscriptions">Subscriptions</option>
           </Select>
-          <Button onClick={() => void createLink()} disabled={linkBusy}>{linkBusy ? 'Creating…' : 'Create link'}</Button>
+          <Button onClick={() => void createConnection()} disabled={connectionBusy}>{connectionBusy ? 'Creating…' : 'Create connection'}</Button>
         </div>
-        {linkError && <Notice variant="error">{linkError}</Notice>}
-        {linkNotice && <Notice variant="success">{linkNotice}</Notice>}
-        {createdLink && <div style={{ display: 'grid', gap: spacing.sm }}>
-          <Input readOnly label="Agent link" value={createdLink.url} />
+        {connectionError && <Notice variant="error">{connectionError}</Notice>}
+        {connectionNotice && <Notice variant="success">{connectionNotice}</Notice>}
+        {createdConnection && <div style={{ display: 'grid', gap: spacing.sm }}>
+          <Input readOnly label="Connection token" value={createdConnection.token} />
           <div style={{ display: 'flex', alignItems: 'center', gap: spacing.sm, flexWrap: 'wrap' }}>
-            <Button variant="secondary" size="sm" onClick={() => void copyLink()}>Copy link</Button>
-            <span style={{ ...typography.bodySmall, color: colors.textSecondary }}>Expires {dateLabel(createdLink.link.expires_at)}</span>
+            <Button variant="secondary" size="sm" onClick={() => void copyConnectionToken()}>Copy token</Button>
+            <span style={{ ...typography.bodySmall, color: colors.textSecondary }}>Store this token now. It cannot be shown again.</span>
           </div>
         </div>}
-        {linksLoading ? <LoadingSkeleton label="Loading agent links" variant="cards" rows={1} /> : links.length > 0 && <div style={{ display: 'grid', gap: spacing.sm }}>
-          <h3 style={{ fontSize: typography.sizeLg, fontWeight: typography.weightBold, color: colors.text, margin: 0 }}>Active links</h3>
-          {links.map(link => <div key={link.id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: spacing.md, flexWrap: 'wrap', padding: `${spacing.sm} 0`, borderTop: `1px solid ${colors.borderLight}` }}>
-            <span style={{ ...typography.bodySmall, color: colors.text }}>{link.report_type === 'attendance' ? 'Attendance' : 'Subscriptions'} · expires {dateLabel(link.expires_at)}</span>
-            <Button variant="secondary" size="sm" disabled={linkBusy} onClick={() => void revokeLink(link.id)}>Revoke</Button>
+        {connectionsLoading ? <LoadingSkeleton label="Loading agent connections" variant="cards" rows={1} /> : connections.length > 0 && <div style={{ display: 'grid', gap: spacing.sm }}>
+          {connections.map(connection => <div key={connection.id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: spacing.md, flexWrap: 'wrap', padding: `${spacing.sm} 0`, borderTop: `1px solid ${colors.borderLight}` }}>
+            <span style={{ ...typography.bodySmall, color: colors.text }}>{connection.report_type === 'attendance' ? 'Attendance' : 'Subscriptions'} · {connection.last_used_at ? `last used ${dateLabel(connection.last_used_at)}` : 'never used'}</span>
+            <Button variant="secondary" size="sm" disabled={connectionBusy} onClick={() => void revokeConnection(connection.id)}>Revoke</Button>
           </div>)}
         </div>}
-        <div style={{ display: 'grid', gap: spacing.md, borderTop: `1px solid ${colors.borderLight}`, paddingTop: spacing.md }}>
-          <div>
-            <h3 style={{ fontSize: typography.sizeLg, fontWeight: typography.weightBold, color: colors.text, margin: 0 }}>Automation connection</h3>
-            <p style={{ ...typography.bodySmall, color: colors.textSecondary, margin: `${spacing.xs} 0 0` }}>Reusable credential for scheduled uploads. Approval stays in Imports.</p>
-          </div>
-          <div style={{ display: 'flex', alignItems: 'end', gap: spacing.sm, flexWrap: 'wrap' }}>
-            <Select label="Report" value={connectionReportType} disabled={connectionBusy} onChange={event => setConnectionReportType(event.target.value as 'attendance' | 'subscriptions')} style={{ minWidth: 180 }}>
-              <option value="attendance">Attendance</option>
-              <option value="subscriptions">Subscriptions</option>
-            </Select>
-            <Button onClick={() => void createConnection()} disabled={connectionBusy}>{connectionBusy ? 'Creating…' : 'Create connection'}</Button>
-          </div>
-          {connectionError && <Notice variant="error">{connectionError}</Notice>}
-          {connectionNotice && <Notice variant="success">{connectionNotice}</Notice>}
-          {createdConnection && <div style={{ display: 'grid', gap: spacing.sm }}>
-            <Input readOnly label="Connection token" value={createdConnection.token} />
-            <div style={{ display: 'flex', alignItems: 'center', gap: spacing.sm, flexWrap: 'wrap' }}>
-              <Button variant="secondary" size="sm" onClick={() => void copyConnectionToken()}>Copy token</Button>
-              <span style={{ ...typography.bodySmall, color: colors.textSecondary }}>Store this token in the agent now. It cannot be shown again.</span>
+        <Disclosure summary="One-time link · 20 minutes">
+          <div style={{ display: 'grid', gap: spacing.md, paddingTop: spacing.md }}>
+            <div style={{ display: 'flex', alignItems: 'end', gap: spacing.sm, flexWrap: 'wrap' }}>
+              <Select label="Report" value={linkReportType} disabled={linkBusy} onChange={event => setLinkReportType(event.target.value as 'attendance' | 'subscriptions')} style={{ minWidth: 180 }}>
+                <option value="attendance">Attendance</option>
+                <option value="subscriptions">Subscriptions</option>
+              </Select>
+              <Button onClick={() => void createLink()} disabled={linkBusy}>{linkBusy ? 'Creating…' : 'Create link'}</Button>
             </div>
-          </div>}
-          {connectionsLoading ? <LoadingSkeleton label="Loading agent connections" variant="cards" rows={1} /> : connections.length > 0 && <div style={{ display: 'grid', gap: spacing.sm }}>
-            <h3 style={{ fontSize: typography.sizeLg, fontWeight: typography.weightBold, color: colors.text, margin: 0 }}>Active connections</h3>
-            {connections.map(connection => <div key={connection.id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: spacing.md, flexWrap: 'wrap', padding: `${spacing.sm} 0`, borderTop: `1px solid ${colors.borderLight}` }}>
-              <span style={{ ...typography.bodySmall, color: colors.text }}>{connection.report_type === 'attendance' ? 'Attendance' : 'Subscriptions'} · {connection.last_used_at ? `last used ${dateLabel(connection.last_used_at)}` : 'never used'}</span>
-              <Button variant="secondary" size="sm" disabled={connectionBusy} onClick={() => void revokeConnection(connection.id)}>Revoke</Button>
-            </div>)}
-          </div>}
-        </div>
+            {linkError && <Notice variant="error">{linkError}</Notice>}
+            {linkNotice && <Notice variant="success">{linkNotice}</Notice>}
+            {createdLink && <div style={{ display: 'grid', gap: spacing.sm }}>
+              <Input readOnly label="Agent link" value={createdLink.url} />
+              <div style={{ display: 'flex', alignItems: 'center', gap: spacing.sm, flexWrap: 'wrap' }}>
+                <Button variant="secondary" size="sm" onClick={() => void copyLink()}>Copy link</Button>
+                <span style={{ ...typography.bodySmall, color: colors.textSecondary }}>Expires {dateLabel(createdLink.link.expires_at)}</span>
+              </div>
+            </div>}
+            {linksLoading ? <LoadingSkeleton label="Loading agent links" variant="cards" rows={1} /> : links.length > 0 && <div style={{ display: 'grid', gap: spacing.sm }}>
+              {links.map(link => <div key={link.id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: spacing.md, flexWrap: 'wrap', padding: `${spacing.sm} 0`, borderTop: `1px solid ${colors.borderLight}` }}>
+                <span style={{ ...typography.bodySmall, color: colors.text }}>{link.report_type === 'attendance' ? 'Attendance' : 'Subscriptions'} · expires {dateLabel(link.expires_at)}</span>
+                <Button variant="secondary" size="sm" disabled={linkBusy} onClick={() => void revokeLink(link.id)}>Revoke</Button>
+              </div>)}
+            </div>}
+          </div>
+        </Disclosure>
       </SurfacePanel>
     </section>
     {error && <Notice variant="error" style={{ marginBottom: spacing.lg }}>{error}</Notice>}
