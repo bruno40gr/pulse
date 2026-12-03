@@ -21,11 +21,21 @@ test('only the school owner may change the calendar, behind the existing flag', 
 })
 
 test('a change is reviewed before it is applied', () => {
-  assert.match(route, /const actions = \['preview', 'apply'\] as const/)
-  assert.match(route, /action === 'apply' \? \[\.\.\.base, 'preview_fingerprint'\] : base/)
+  assert.match(route, /const actions = \['preview', 'apply', 'cancel'\] as const/)
+  assert.match(route, /action === 'preview' \? base : \[\.\.\.base, 'preview_fingerprint'\]/)
   assert.match(route, /\^\[a-f0-9\]\{64\}\$/)
   assert.match(route, /Review the change again before applying it\./)
-  assert.match(route, /p_preview_fingerprint: action === 'apply' \? body\.preview_fingerprint : null/)
+  assert.match(route, /p_preview_fingerprint: action === 'preview' \? null : body\.preview_fingerprint/)
+})
+
+test('a cancellation goes through the credit-aware wrapper, never around it', () => {
+  assert.match(route, /action === 'cancel'\s*\n\s*\? await supabaseAdmin\.rpc\('cancel_lesson_with_credit'/)
+  // The wrapper applies through the gateway first, so authorization and the
+  // fingerprint stay the ones production already enforces.
+  assert.match(route, /: await supabaseAdmin\.rpc\('operational_calendar_gateway'/)
+  // A move must never travel down the path that can mint a credit.
+  assert.match(route, /body\.patch as Record<string, unknown>\)\.status !== 'cancelled'/)
+  assert.match(route, /A cancellation must cancel the lesson\./)
 })
 
 test('same-origin JSON only, with a bounded body', () => {

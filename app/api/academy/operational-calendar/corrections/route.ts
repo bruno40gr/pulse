@@ -5,7 +5,7 @@ import { supabaseAdmin } from '@/lib/supabase/admin'
 const headers = { 'Cache-Control': 'private, no-store', Vary: 'Cookie, Authorization' }
 const reply = (body: unknown, status = 200) => NextResponse.json(body, { status, headers })
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
-const actions = ['preview', 'apply'] as const
+const actions = ['preview', 'apply', 'cancel'] as const
 
 /** A refusal the caller can act on, rather than a generic failure. */
 function rejection(message: string) {
@@ -46,23 +46,33 @@ export async function POST(request: Request) {
     if (!actions.includes(action as typeof actions[number])) return reply({ error: 'Choose preview or apply.' }, 400)
 
     const base = ['action', 'series_id', 'revision', 'reason', 'scope', 'patch']
-    const expected = action === 'apply' ? [...base, 'preview_fingerprint'] : base
+    const expected = action === 'preview' ? base : [...base, 'preview_fingerprint']
     if (Object.keys(body).sort().join(',') !== [...expected].sort().join(',')) return reply({ error: 'Invalid calendar change.' }, 400)
     if (!uuid.test(String(body.series_id || '')) || !Number.isSafeInteger(body.revision) || Number(body.revision) < 0) return reply({ error: 'Invalid calendar change.' }, 400)
     if (typeof body.reason !== 'string' || !body.reason.trim() || body.reason.length > 2000) return reply({ error: 'A reason is required.' }, 400)
     if (typeof body.scope !== 'string' || !body.patch || typeof body.patch !== 'object' || Array.isArray(body.patch)) return reply({ error: 'Invalid calendar change.' }, 400)
-    if (action === 'apply' && (typeof body.preview_fingerprint !== 'string' || !/^[a-f0-9]{64}$/.test(body.preview_fingerprint))) return reply({ error: 'Review the change again before applying it.' }, 400)
+    if (action !== 'preview' && (typeof body.preview_fingerprint !== 'string' || !/^[a-f0-9]{64}$/.test(body.preview_fingerprint))) return reply({ error: 'Review the change again before applying it.' }, 400)
+    // A cancellation is the only path that can owe the family a makeup.
+    if (action === 'cancel' && (body.patch as Record<string, unknown>).status !== 'cancelled') return reply({ error: 'A cancellation must cancel the lesson.' }, 400)
 
-    const { data, error } = await supabaseAdmin.rpc('operational_calendar_gateway', {
+    const params = {
       ...access.rpc,
-      p_action: action,
       p_series: body.series_id,
       p_revision: body.revision,
       p_reason: body.reason,
       p_scope: body.scope,
       p_patch: body.patch,
-      p_preview_fingerprint: action === 'apply' ? body.preview_fingerprint : null,
-    })
+      p_preview_fingerprint: action === 'preview' ? null : body.preview_fingerprint,
+    }
+    // Cancelling goes through the credit-aware wrapper, which applies through the
+    // same gateway first, so authorization and the fingerprint are unchanged.
+    const { data, error } = action === 'cancel'
+      ? await supabaseAdmin.rpc('cancel_lesson_with_credit', {
+        p_tenant: params.p_tenant, p_actor: params.p_actor, p_auth_source: params.p_auth_source,
+        p_series: params.p_series, p_revision: params.p_revision, p_reason: params.p_reason,
+        p_patch: params.p_patch, p_preview_fingerprint: params.p_preview_fingerprint,
+      })
+      : await supabaseAdmin.rpc('operational_calendar_gateway', { ...params, p_action: action })
     if (error) {
       const message = rejection(error.message || '')
       return message ? reply({ error: message }, 409) : reply({ error: 'The calendar change could not be confirmed. Reload and check the lesson before retrying.' }, 503)
