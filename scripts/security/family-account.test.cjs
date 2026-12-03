@@ -111,7 +111,9 @@ test('adult holder/student appears once; own role is not a dependent; badges rem
   const { familyDependents } = h.load('lib/family-account.ts'), { contactRelationshipBadges } = h.load('lib/contact-relationship.ts')
   for (const [client_status, badge] of [['active', 'Enrolled'], ['disenrolled', 'Disenrolled']]) {
     const adult = { id: 'adult', tenant_id: HEAD, account_id: account, account_holder_person_id: 'adult', account_holder_name: 'Adult',
-      is_student: true, student_id: 'adult-role', client_status, account_holders: [{ person_id: 'adult', name: 'Adult' }] }
+      is_student: true, student_id: 'adult-role', client_status,
+      enrollments: [{ status: client_status === 'active' ? 'active' : 'ended', plan_name: 'Monthly - Piano' }],
+      account_holders: [{ person_id: 'adult', name: 'Adult' }] }
     const group = contactViewGroups([adult], [adult], 'family')[0]
     assert.equal(group.parent.id, 'adult')
     assert.equal(group.members.filter(row => row.id !== group.parent.id).length, 0)
@@ -139,8 +141,8 @@ test('multiple explicit holders retain their own badges and unrelated same-name 
   const holders = [{ person_id: 'rob', name: 'Rob Example' }, { person_id: 'alex', name: 'Alex Example' }]
   const rows = [
     { id: 'child', tenant_id: HEAD, account_id: account, account_holder_name: 'Family', is_student: true, account_holders: holders },
-    { id: 'rob', tenant_id: HEAD, first_name: 'Rob', last_name: 'Example', is_student: true, client_status: 'a_la_carte' },
-    { id: 'alex', tenant_id: HEAD, first_name: 'Alex', last_name: 'Example', is_student: false, custom_fields: { contact_kind: 'booking' } },
+    { id: 'rob', tenant_id: HEAD, first_name: 'Rob', last_name: 'Example', is_student: true, client_status: 'a_la_carte', enrollments: [{ status: 'ended', plan_name: 'A la carte - 30 Min Voice' }] },
+    { id: 'alex', tenant_id: HEAD, first_name: 'Alex', last_name: 'Example', is_student: false, enrollments: [{ status: 'ended', service_type: 'studio booking' }] },
     { id: 'unrelated', tenant_id: HEAD, first_name: 'Rob', last_name: 'Example', is_student: false },
   ]
   const groups = contactViewGroups(rows, rows, 'family'), family = groups.find(group => group.holder)

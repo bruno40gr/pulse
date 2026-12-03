@@ -338,17 +338,8 @@ export async function GET(request: Request) {
         family_account_id: student.account_id ? familyAccountId(student.account_id, familyAccounts.links) : null,
         reminder_account_id: student.account_id ? familyAccountId(student.account_id, reminderAccounts.links) : null,
         family_linked_account_ids: (linkedAccounts.get(student.id) || []).map(link => familyAccountId(link.account_id, familyAccounts.links)),
-        relationship_badges: mergeRelationshipBadges((person.students ?? []).flatMap((record: any) => {
-          const enrollments = record.enrollments ?? []
-          const hasLessons = enrollments.some((entry: any) => !isNonStudentBooking(entry))
-          const hasServices = enrollments.some((entry: any) => isNonStudentBooking(entry))
-          return [contactRelationshipBadges({
-            is_student: hasLessons || enrollments.length === 0,
-            client_status: record.client_status,
-            status_class: classifyStatus(record.client_status, importProfile),
-            custom_fields: { contact_kind: hasServices ? 'booking' : 'student' },
-          })]
-        })),
+        relationship_badges: mergeRelationshipBadges((person.students ?? []).map((record: any) =>
+          contactRelationshipBadges({ enrollments: record.enrollments ?? [] }))),
         student_id: nonStudentBooking ? null : (student.id ?? null),
         profile_enrollments: contactSubscriptions(student.enrollments, personById),
         is_student: !nonStudentBooking && Boolean(student.id),

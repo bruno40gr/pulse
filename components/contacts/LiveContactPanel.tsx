@@ -324,7 +324,7 @@ export default function LiveContactPanel({ subject, tenantId, capabilities, init
                     if (canLeave()) onOpenPerson(student.person_id)
                   }}>{student.name}<ExternalLink size={14} aria-hidden="true" /></a></FieldValue>
                   <FieldLabel>{[student.instrument, student.service_type, student.lesson_day, student.lesson_time].filter(Boolean).join(' · ')}</FieldLabel>
-                  <ContactRelationshipBadges contact={{ is_student: true, client_status: student.client_status }} />
+                  <ContactRelationshipBadges contact={{ relationship_badges: ['Enrolled'] }} />
                 </div>)}
               </DenseSectionPanel>}
               {familyMembers.length > 0 && <DenseSectionPanel title="Family members" actions={!simulated && showsAccount && capabilities.edit && !addingStudent ? <Button size="sm" variant="secondary" disabled={!familyId} onClick={() => setAddingStudent(true)}>Add student</Button> : undefined}>

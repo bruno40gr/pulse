@@ -89,7 +89,7 @@ test('Contacts reuses Leads grouped primitive without tree indentation or avatar
 test('list API exposes real student roles, tenant-scoped holder mappings and safe legacy fallback', async () => {
   const queries = []
   let holderFailure = false, denied = false
-  const people = [{ id: 'adult', tenant_id: 'tenant', first_name: 'Sam', last_name: 'Kim', custom_fields: {}, students: [{ id: 'student-role', account_id: 'family', client_status: 'active', accounts: { name: 'Sam Kim' }, enrollments: [] }] }, { id: 'not-student', tenant_id: 'tenant', custom_fields: {}, students: [] }]
+  const people = [{ id: 'adult', tenant_id: 'tenant', first_name: 'Sam', last_name: 'Kim', custom_fields: {}, students: [{ id: 'student-role', account_id: 'family', client_status: 'active', accounts: { name: 'Sam Kim' }, enrollments: [{ status: 'active', plan_name: 'Monthly - Piano' }] }] }, { id: 'not-student', tenant_id: 'tenant', custom_fields: {}, students: [] }]
   const db = { from(table) {
     const query = { table, filters: [] }; queries.push(query)
     const result = () => ({ data: table === 'people' ? people : table === 'account_holders' ? [{ tenant_id: 'tenant', account_id: 'family', person_id: 'adult' }, { tenant_id: 'foreign', account_id: 'family', person_id: 'intruder' }] : [], error: table === 'account_holders' && holderFailure ? { code: 'PGRST200' } : null })
@@ -98,7 +98,7 @@ test('list API exposes real student roles, tenant-scoped holder mappings and saf
   } }
   const route = load('app/api/contacts/route.ts', {
     '@/lib/shared-follow-up': { sharedFollowUpsEnabled: () => false },
-    '@/lib/contact-relationship': load('lib/contact-relationship.ts'),
+    '@/lib/contact-relationship': load('lib/contact-relationship.ts', { './contact-kind': load('lib/contact-kind.ts') }),
     '@/lib/current-enrollment': load('lib/current-enrollment.ts'),
     '@/lib/current-subscription-teacher': load('lib/current-subscription-teacher.ts'),
     '@/lib/subscription-source': load('lib/subscription-source.ts', { papaparse: require('papaparse') }),
@@ -142,8 +142,8 @@ test('list API exposes real student roles, tenant-scoped holder mappings and saf
   assert.equal(legacy[0].account_holder_person_id, null, 'Unavailable optional relation does not guess holder identity')
   assert.equal(legacy[0].student_id, 'student-role')
   people.push({ id: 'mixed', tenant_id: 'tenant', custom_fields: {}, students: [
-    { id: 'old', client_status: 'lost', enrollments: [{ service_type: 'private' }] },
-    { id: 'current', client_status: 'active', enrollments: [{ service_type: 'private' }, { service_type: 'studio booking' }] },
+    { id: 'old', client_status: 'lost', enrollments: [{ status: 'ended', service_type: 'private', plan_name: 'Monthly - Piano' }] },
+    { id: 'current', client_status: 'active', enrollments: [{ status: 'active', service_type: 'private', plan_name: 'Monthly - Piano' }, { status: 'ended', service_type: 'studio booking' }] },
   ] })
   const mixed = await route.GET({})
   assert.deepEqual(Array.from(mixed.find(person => person.id === 'mixed').relationship_badges), ['Enrolled', 'Service client'], 'Badge summary includes all roles, not only the first enrollment')

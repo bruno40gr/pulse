@@ -169,8 +169,9 @@ Leads and Contacts remain separate. Preserve Leads lifecycle tabs, including Dis
 - Contacts list/profile display recorded **Enrolled**, **Disenrolled**, **À la carte**, and **Service client** badges through one presentation helper.
 - List API summarizes all student/enrollment roles already fetched, without additional queries or schema changes. Returning enrolled students do not also receive Disenrolled; at most one lesson badge plus Service client.
 - Holder-only contacts do not inherit children's badges. Family headers retain existing presentation rather than implying that a parent personally enrolled.
-- À la carte is recognized only when explicitly recorded in client status. No dedicated à la carte field was found during this inspection; trial attendance or missing enrollment never establishes this badge.
-- Service client reuses existing non-student booking classification. No future/past booking dates or new lifecycle calculations.
+- À la carte is derived from an ended or open à-la-carte/single-visit enrollment, not from an imported Opus client status. Trial attendance or missing enrollment never establishes this badge without that enrollment.
+- Service client reuses the non-student booking classifier, including Admin Staff band/room relationships. No future/past booking dates or new lifecycle calculations.
+- 2026-12-03 correction: **Enrolled** now requires an active non-service enrollment, so it means an active subscription rather than any `active`/`member` client status. Existing `prospect…` and `member lost` Opus statuses do not create a relationship badge.
 - Shared Notes editor offers **@ Mention** alongside existing Cancel/Save actions. Typed `@` and button-triggered mentions share directory lookup, insertion, recipient IDs and removal behavior.
 - Existing filtering/sorting remains based on existing stored status; this release does not introduce relationship filters.
 
