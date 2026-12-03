@@ -21,7 +21,7 @@ test('creates one programme opportunity per verified student without a band or e
   const h = setup(), response = await h.load(route).POST(request())
   assert.equal(response.status, 200)
   const call = h.getQueries().find(q => q.operation === 'rpc')
-  assert.equal(call.database, 'crm'); assert.equal(call.payload.p_tenant, HEAD)
+  assert.equal(call.database, 'primary'); assert.equal(call.payload.p_tenant, HEAD)
   assert.deepEqual(JSON.parse(JSON.stringify(rpcItems(h))), [{ person_id: person, name: 'Synthetic Student', intake_type: 'lesson_inquiry', program_label: 'Private · Piano', service_label: 'Private' }])
   assert.equal(h.getQueries().filter(q => q.operation === 'rpc').length, 1)
 })

@@ -1,7 +1,6 @@
 import { authorizeTenantRequest } from '@/lib/tenant-request'
 import { PERMISSIONS } from '@/lib/permissions'
 import { supabaseAdmin } from '@/lib/supabase/admin'
-import { crmSupabaseAdmin } from '@/lib/supabase/crm-admin'
 import { opportunityLabels } from '@/lib/contact-opportunities'
 
 const headers = { 'Cache-Control': 'private, no-store' }
@@ -37,7 +36,7 @@ export async function POST(request: Request) {
     })
     if (verified.some(item => !item)) return Response.json({ error: 'Every selection must be an existing student in this account.' }, { status: 400, headers })
     const items = verified.map(item => ({ ...item!, intake_type: labels.intakeType, program_label: labels.programLabel, service_label: labels.serviceLabel }))
-    const result = await crmSupabaseAdmin.rpc('create_contact_opportunities', { p_tenant: access.tenantId, p_items: items })
+    const result = await supabaseAdmin.rpc('create_contact_opportunities', { p_tenant: access.tenantId, p_items: items })
     if (result.error || !Array.isArray(result.data) || result.data.length !== ids.length ||
       new Set(result.data.map(row => row?.person_id)).size !== ids.length ||
       result.data.some(row => !row || !ids.includes(row.person_id) || !['created', 'existing'].includes(row.result) || !Array.isArray(row.lead_ids) || !row.lead_ids.length || row.lead_ids.some((id: unknown) => typeof id !== 'string' || !uuid.test(id)))) throw new Error('Unable to verify opportunity results')

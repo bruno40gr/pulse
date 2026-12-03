@@ -3,7 +3,26 @@ BEGIN;
 -- Staff-initiated opportunity for selected contacts, beyond Band only. The link
 -- table predates general use: it maps one person to one lead opportunity and is
 -- shared with the Band path, so dedupe stays consistent across both.
--- Apply to the CRM database. Person IDs are verified by the authorized API.
+-- Apply to the ODEON database (the only live database). Person IDs are verified
+-- by the authorized API.
+-- The link table arrives with the Band migrations; create it here only if this
+-- database never received them, so the function cannot fail on a missing relation.
+DO $$ BEGIN
+  IF to_regclass('public.contact_band_opportunity_links') IS NULL THEN
+    CREATE TABLE public.contact_band_opportunity_links (
+      tenant_id uuid NOT NULL,
+      person_id uuid NOT NULL,
+      lead_id uuid NOT NULL REFERENCES public.lead_intakes(id) ON DELETE CASCADE,
+      created_at timestamptz NOT NULL DEFAULT now(),
+      PRIMARY KEY (tenant_id, person_id, lead_id),
+      UNIQUE (tenant_id, lead_id)
+    );
+    ALTER TABLE public.contact_band_opportunity_links ENABLE ROW LEVEL SECURITY;
+    REVOKE ALL ON public.contact_band_opportunity_links FROM PUBLIC, anon, authenticated;
+    GRANT ALL ON public.contact_band_opportunity_links TO service_role;
+  END IF;
+END $$;
+
 CREATE FUNCTION public.create_contact_opportunities(p_tenant uuid, p_items jsonb)
 RETURNS jsonb LANGUAGE plpgsql SET search_path = public AS $$
 DECLARE item jsonb; person uuid; student_name text; intake text; program text; service text;
