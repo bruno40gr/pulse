@@ -43,6 +43,11 @@ export function useWorkspaceHistory<T>(initial: T, restore: (state: T) => void, 
       if (depth.current > 0) window.history.back()
       else restoreRef.current(initialRef.current)
     },
+    backTo(targetDepth: number) {
+      const target = Math.max(0, Math.floor(targetDepth))
+      const delta = target - depth.current
+      if (delta < 0) window.history.go(delta)
+    },
     close() {
       if (depth.current > 0) window.history.go(-depth.current)
       else restoreRef.current(initialRef.current)

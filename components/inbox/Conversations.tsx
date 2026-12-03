@@ -18,8 +18,7 @@ import { useWorkspaceHistory } from '@/lib/useWorkspaceHistory'
 import { BackControl } from '@/components/ui/BackControl'
 import { ControlButton } from '@/components/ui/ControlButton'
 import { RichDataTable } from '@/components/ui/RichDataTable'
-import { ResponsiveDataTable } from '@/components/ui/DataGridTable'
-import { broadcastLabel, broadcastLastActivity, broadcastMetaMeta, broadcastQuote, broadcastRecipientState, broadcastRowId, broadcastThread, broadcastsUnavailable, isBroadcastConversationWithinWindow, resolveBroadcastRecipient } from '@/lib/conversation-broadcast-view'
+import { broadcastLabel, broadcastLastActivity, broadcastMetaMeta, broadcastQuote, broadcastRowId, broadcastsUnavailable, isBroadcastConversationWithinWindow } from '@/lib/conversation-broadcast-view'
 import type { SmsBroadcast } from '@/lib/inbox-broadcasts'
 import { useTablePreferences } from '@/components/ui/TableDisplayControls'
 import { CONVERSATION_TABLE_SCHEMA } from '@/lib/conversation-table-preferences'
@@ -37,6 +36,7 @@ import ConversationProfilePanel from '@/components/inbox/ConversationProfilePane
 import ComposePanel from '@/components/campaigns/ComposePanel'
 import SmsRecipientPicker from '@/components/inbox/ConversationSmsRecipientPicker'
 import PrototypeNewMessage from '@/components/inbox/PrototypeNewMessage'
+import BroadcastSmsWorkspace from '@/components/inbox/BroadcastSmsWorkspace'
 import { initialMockTemplates, type MockEmailRecipients, type MockTemplate } from '@/lib/prototype-messaging'
 import { prototypeHtmlText, prototypePreviewDocument } from '@/lib/conversations-prototype-html'
 import { resolveConversationRecipient } from '@/lib/conversation-links'
@@ -51,7 +51,6 @@ import { mergeEmailPages } from '@/lib/conversation-email-merge'
 import { startStoredEmailRefresh } from '@/lib/conversation-email-refresh'
 import { conversationEmailStatus } from '@/lib/conversation-email-status'
 import { formatCommunicationTimestamp } from '@/lib/communication-time'
-import { formatPhoneNumber } from '@/lib/phone'
 import { startVisiblePolling } from '@/lib/visible-polling'
 
 const draftPreviewStyle: CSSProperties = { display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden', overflowWrap: 'anywhere', margin: `${spacing.sm} 0` }
@@ -69,6 +68,8 @@ type ConversationLocation = {
   screen: 'list' | 'reader'
   /** Set when a recipient was opened from a broadcast, so Back can name its destination. */
   fromBroadcastId?: string
+  /** The recipient thread open inside a bulk send. */
+  recipientId?: string
 }
 const initialLocation: ConversationLocation = { view: 'contacts', contactId: '', channel: 'sms', activeId: '', screen: 'list' }
 
@@ -483,6 +484,12 @@ export default function Conversations({ emailPreview: previewEnabled = false, em
   const contacts = groupPrototypeContacts(mergeConversationThreads(people, contactHistories)).sort((a, b) => compareConversations(a, b, sort, sortDirection))
   const contact = contacts.find(item => item.id === location.contactId) || contacts[0] || { ...personThread({ id: '', name: 'Contact', email: '', phone: '', student: '', stage: '', profileType: null, profileId: null, smsContactId: null }), threads: [], newSms: 0, newEmails: 0 }
   const selectedPerson = people.find(person => person.id === contact.id)
+  const selectedBulkContact = openBroadcast && location.recipientId ? contacts.find(item => item.id === location.recipientId) || null : null
+  const selectedBulkThread = selectedBulkContact
+    ? selectedBulkContact.threads.find(thread => thread.channel === 'sms' && thread.messages.some(message => message.campaignId === openBroadcast?.campaignId))
+      || selectedBulkContact.threads.find(thread => thread.channel === 'sms')
+    : undefined
+  const bulkDraft = selectedBulkThread ? smsDrafts[selectedBulkThread.id] || '' : ''
 
   const emails = threads.filter(thread => thread.contactId === contact.id && thread.channel === 'email').map(scopeEmail).filter(thread => thread.messages.length || emailDrafts[thread.id]).map(markEmailLocallyRead).sort((a, b) => lastContactTimestamp([b]).localeCompare(lastContactTimestamp([a])))
   const active = emails.find(thread => thread.id === location.activeId) || newestEmail(emails)
@@ -571,28 +578,6 @@ export default function Conversations({ emailPreview: previewEnabled = false, em
     const rightTime = right.person ? lastContactTimestamp(right.person.threads) : broadcastLastActivity(right.broadcast!)
     return sortDirection === 'asc' ? leftTime.localeCompare(rightTime) : rightTime.localeCompare(leftTime)
   })
-  /**
-   * Legacy campaigns stored no contact on the message row, so a recipient is
-   * resolved by its normalized phone as well as its id. Anything still unmatched
-   * is shown as a phone number and marked "no thread" instead of being clickable.
-   */
-  const recipientPerson = (recipient: SmsBroadcast['recipients'][number]) => resolveBroadcastRecipient(recipient, people)
-  const recipientColumns = [
-    { id: 'name', header: 'Contact', width: 'minmax(0, 1fr)', render: (recipient: SmsBroadcast['recipients'][number]) => {
-      const person = recipientPerson(recipient)
-      return <div style={{ display: 'flex', alignItems: 'center', gap: spacing.sm, minWidth: 0 }}>
-        {recipient.awaitingReply && <span role="img" aria-label="Awaiting your reply" title="Awaiting your reply" style={{ color: colors.tealDark, display: 'inline-flex', flexShrink: 0 }}><ArrowDownLeft size={16} aria-hidden="true" /></span>}
-        <span style={{ minWidth: 0 }}>
-          <PersonName>{person?.name || recipient.name || formatPhoneNumber(recipient.destination) || recipient.destination}</PersonName>
-          {!person && <span style={{ ...meta, display: 'inline' }}> · no thread</span>}
-        </span>
-      </div>
-    } },
-    { id: 'state', header: 'Status', width: '88px', render: (recipient: SmsBroadcast['recipients'][number]) => recipient.failed
-      ? <span style={{ color: colors.error }}>Not delivered</span>
-      : recipient.repliedAt ? <span style={{ color: colors.textSecondary }}>{broadcastRecipientState(recipient)}</span> : <span style={{ color: colors.textMuted }}>—</span> },
-    { id: 'time', header: 'Last reply', width: '88px', render: (recipient: SmsBroadcast['recipients'][number]) => recipient.repliedAt ? formatContactTiming(recipient.repliedAt) : '' },
-  ]
   const showEmailList = desktop || (location.screen === 'list' && emails.length > 0)
   const showReader = desktop || location.screen === 'reader' || !emails.length
 
@@ -601,7 +586,12 @@ export default function Conversations({ emailPreview: previewEnabled = false, em
     setNotice('')
   }
   function openBroadcastDetail(broadcast: SmsBroadcast) {
-    history.navigate({ view: 'broadcast', contactId: '', channel: 'sms', activeId: broadcast.campaignId, screen: 'reader' })
+    history.navigate({ view: 'broadcast', contactId: '', channel: 'sms', activeId: broadcast.campaignId, recipientId: '', screen: 'reader' })
+    setNotice('')
+  }
+  function selectBulkRecipient(contactId: string) {
+    if (!openBroadcast) return
+    history.navigate({ view: 'broadcast', contactId: '', channel: 'sms', activeId: openBroadcast.campaignId, recipientId: contactId, screen: 'reader' })
     setNotice('')
   }
   function leaveSms() {
@@ -667,16 +657,19 @@ export default function Conversations({ emailPreview: previewEnabled = false, em
     setEmailDrafts(current => ({ ...current, [active.id]: { ...next, bodyText: prototypeHtmlText(next.html) } }))
     if (!active.messages.length) setThreads(current => current.map(thread => thread.id === active.id ? { ...thread, subject: next.subject } : thread))
   }
-  async function sendSms(body = smsDrafts[sms.id] || '', mediaUrl = '') {
-    if (!body.trim() || !contact.phone || sendLock.current) return
+  async function sendSmsTo(target: { name: string; phone: string }, thread: LiveThread, body: string, mediaUrl = '', contactId: string | null = null) {
+    if (!body.trim() || !target.phone || sendLock.current) return
     sendLock.current = true; setSending(true); setSendError('')
     try {
-      await requestJson(`/api/inbox/reply?tenant=${tenantId}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ contact_id: selectedPerson?.smsContactId || null, body, to_phone: contact.phone, media_url: mediaUrl || undefined }) })
-      setSmsDrafts(current => ({ ...current, [sms.id]: '' }))
+      await requestJson(`/api/inbox/reply?tenant=${tenantId}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ contact_id: contactId, body, to_phone: target.phone, media_url: mediaUrl || undefined }) })
+      setSmsDrafts(current => ({ ...current, [thread.id]: '' }))
       setNotice('Text message submitted.')
       refreshSms()
     } catch (error) { setSendError(error instanceof Error ? error.message : 'Text could not be sent.'); throw error }
     finally { sendLock.current = false; setSending(false) }
+  }
+  async function sendSms(body = smsDrafts[sms.id] || '', mediaUrl = '') {
+    await sendSmsTo(contact, sms, body, mediaUrl, selectedPerson?.smsContactId || null)
   }
   async function sendEmail(body: string, html: string) {
     if (emailPreview) {
@@ -730,29 +723,24 @@ export default function Conversations({ emailPreview: previewEnabled = false, em
     {!embedded && !standalone && <div ref={heading} tabIndex={-1} style={{ outline: 'none' }}>
       <PageHeader title={openBroadcast ? broadcastLabel(openBroadcast.sentCount) : location.view === 'sms-compose' ? 'Write a text message' : location.view === 'contacts' ? 'Communications' : location.view === 'broadcast' ? 'Message unavailable' : standalone ? 'New message' : contact.name}
         titleAction={!openBroadcast && location.view !== 'contacts' && location.view !== 'sms-compose' && location.view !== 'broadcast' && !standalone ? <ControlButton kind="link" aria-label={`View contact for ${contact.name}`} disabled={!selectedPerson?.profileId || sending} onClick={() => selectedPerson && setProfile(selectedPerson)}>View contact</ControlButton> : undefined}
-        onBack={openBroadcast ? () => history.back() : location.view === 'contacts' ? undefined : goBackToConversations} backLabel={location.view === 'contact' && location.fromBroadcastId ? 'Back to message' : 'Back to Communications'}
+        onBack={openBroadcast ? () => location.recipientId ? history.backTo(1) : history.back() : location.view === 'contacts' ? undefined : goBackToConversations} backLabel={openBroadcast && location.recipientId ? 'Back to message' : location.view === 'contact' && location.fromBroadcastId ? 'Back to message' : 'Back to Communications'}
         right={!openBroadcast && location.view === 'contacts' ? <MessageActions onSms={() => { setNewMessageChannel('sms'); setNewMessageOpen(true) }} onEmail={() => { setNewMessageChannel('email'); setNewMessageOpen(true) }} /> : undefined} />
     </div>}
 
     <fieldset disabled={sending} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
-    {openBroadcast ? <section aria-label={broadcastLabel(openBroadcast.sentCount)} style={{ minWidth: 0, width: '100%' }}>
-      <div ref={workspace}>
-        <SurfacePanel padding="0" style={{ height: workspaceHeight ?? 'max(440px, calc(100dvh - 160px))', overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>
-          <div style={{ height: 'auto', maxHeight: mobile ? 240 : 188, flexShrink: 0, display: 'flex', minHeight: 0, padding: `${spacing.md} 0`, borderBottom: `1px solid ${colors.borderLight}` }}>
-            <PrototypeSmsConversation thread={broadcastThread(openBroadcast, formatCommunicationTimestamp(openBroadcast.sentAt))} mobile={mobile} draft="" onChange={() => {}} onSend={() => {}} live compact hideReplyBar scrollToEnd={false} historyMinHeight={0} />
-          </div>
-          <div style={{ flex: 1, minHeight: 0, overflowY: 'auto' }}>
-            <ResponsiveDataTable style={{ border: 'none', borderRadius: 0 }} rows={openBroadcast.recipients} getRowKey={recipient => recipient.destination} ariaLabel="Recipients" minDesktopWidth={0} emptyContent="No recipients." stickyHeaderOffset={0}
-              onRowClick={recipient => {
-                const person = recipientPerson(recipient)
-                if (!person) return
-                selectContact(person.id, openBroadcast?.campaignId)
-              }}
-              columns={recipientColumns} />
-          </div>
-        </SurfacePanel>
-      </div>
-    </section> : location.view === 'broadcast' ? <section aria-label="Message unavailable" style={{ minWidth: 0, width: '100%' }}>
+    {openBroadcast ? <BroadcastSmsWorkspace broadcast={openBroadcast} contacts={contacts} selectedContact={selectedBulkContact} thread={selectedBulkThread}
+      draft={bulkDraft}
+      onDraftChange={value => selectedBulkThread && setSmsDrafts(current => ({ ...current, [selectedBulkThread.id]: value }))}
+      onSend={() => { if (selectedBulkContact && selectedBulkThread) void sendSmsTo(selectedBulkContact, selectedBulkThread, bulkDraft, '', people.find(person => person.id === selectedBulkContact.id)?.profileId || null).catch(() => {}) }}
+      onDraft={async () => {
+        if (!selectedBulkContact || !selectedBulkThread) throw new Error('Select a recipient first.')
+        const data = await requestJson('/api/draft-message', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({
+          description: bulkDraft.trim() || 'Write a warm friendly reply',
+          recipient_context: `Writing to ${selectedBulkContact.name}. Recent conversation: ${selectedBulkThread.messages.slice(-5).map(message => `${message.direction}: ${message.body}`).join('\n')}`,
+        }) })
+        return data.draft
+      }}
+      onSelect={selectBulkRecipient} mobile={mobile} desktop={desktop} sending={sending} sendError={sendError} /> : location.view === 'broadcast' ? <section aria-label="Message unavailable" style={{ minWidth: 0, width: '100%' }}>
       <Notice variant="error">This message is no longer available.</Notice>
       <Button type="button" variant="secondary" onClick={() => history.back()}>Back to Communications</Button>
     </section> : location.view === 'contacts' ? <div style={{ width: '100%', minWidth: 0 }}>

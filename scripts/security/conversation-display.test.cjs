@@ -15,7 +15,8 @@ test('SMS composer leaves Enter as a newline and sends through its button', () =
   const source = fs.readFileSync(path.join(root, 'components/inbox/PrototypeSmsConversation.tsx'), 'utf8')
   assert.match(source, /<Textarea[^>]*aria-label="SMS message"/)
   assert.doesNotMatch(source, /onKeyDown|onKeyUp|onKeyPress|onSubmit/)
-  assert.match(source, /<Button onClick=\{onSend\}.*>Send<\/Button>/)
+  assert.match(source, /<Button onClick=\{onSend\}.*>\{sendLabel\}<\/Button>/)
+  assert.match(source, /sendLabel = 'Send'/)
 })
 test('channel filtering scopes history, attention, counts, search and sorting without mutation', () => {
   const people = [
@@ -160,11 +161,12 @@ test('profile drawers share width; only unresolved profiles need a skeleton', ()
   }
   assert.match(fs.readFileSync(path.join(root, 'components/layout/WorkAreaNavigation.tsx'), 'utf8'), /dispatchEvent\(new CustomEvent\(CONVERSATIONS_HOME_EVENT\)\)/)
 })
-test('history workspaces retain 30/70 while SMS composing gives the writing area equal space', () => {
+test('history workspaces retain 30/70 while SMS puts the preview beside the writing area', () => {
   const sms = fs.readFileSync(path.join(root, 'components/inbox/PrototypeSmsConversation.tsx'), 'utf8')
   const composer = fs.readFileSync(path.join(root, 'components/campaigns/ComposePanel.tsx'), 'utf8')
   const email = fs.readFileSync(path.join(root, 'components/inbox/Conversations.tsx'), 'utf8')
-  for (const source of [sms, email]) assert.match(source, /minmax\(0, 3fr\) minmax\(0, 7fr\)/)
+  assert.match(sms, /minmax\(0, 7fr\) minmax\(280px, 3fr\)/)
+  assert.match(email, /minmax\(0, 3fr\) minmax\(0, 7fr\)/)
   assert.match(composer, /minmax\(0, 1fr\) minmax\(280px, 1fr\)/)
 })
 

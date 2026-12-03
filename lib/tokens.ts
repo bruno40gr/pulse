@@ -174,6 +174,10 @@ export const spacing = {
   '4xl': '40px',
 }
 
+export const motion = {
+  quick: '240ms cubic-bezier(0.2, 0, 0, 1)',
+}
+
 export const shadows = {
   sm: '0 1px 3px rgba(0,0,0,0.08)',
   md: '0 4px 12px rgba(0,0,0,0.10)',
