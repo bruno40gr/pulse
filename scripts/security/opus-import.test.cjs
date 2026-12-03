@@ -250,6 +250,19 @@ test('a missing non-one-off client stays in review', () => {
   assert.equal(row.issues[0].code, 'subscription_not_found')
 })
 
+test('a new active subscription reuses the matching active enrollment instead of duplicating it', () => {
+  const current = enrollment(ENROLLMENT_A, { instructor_person_id: 'staff-1', custom_fields: { subscription_id: 'old-sub' } })
+  const csv = [
+    'Id,Client Id,Primary Staff Id,Service Name,Plan Name,Status,Start Date,End Date,Client Name,Payer Name,Payer Email',
+    `new-sub,${CLIENT_A},staff-1,Guitar - Level 1 (30 min),Guitar Monthly,Active,"12/1/2026 12:00:00 AM",No end,Student A,Payer A,a@example.com`,
+  ].join('\n')
+  const rows = subscriptions.planSubscriptions(subscriptions.parseSubscriptionCsv(csv), directory([person('person-a', CLIENT_A, [current])]))
+  assert.equal(rows[0].action, 'update_subscription')
+  assert.equal(rows[0].targetEnrollmentId, ENROLLMENT_A)
+  assert.equal(rows[0].proposedValue.custom_fields_patch.subscription_id, 'new-sub')
+  assert.equal(rows[0].proposedValue.custom_fields_patch.superseded_subscription_ids.includes('old-sub'), true)
+})
+
 test('a subscription retired into another enrollment is no-change, even if still active in the export', () => {
   const csv = [
     'Id,Client Id,Primary Staff Id,Service Name,Plan Name,Status,Start Date,End Date,Client Name,Payer Name,Payer Email',

@@ -283,6 +283,43 @@ export function planSubscriptionRow(row: SubscriptionSourceRow, directory: Impor
 
   const existing = directory.enrollmentBySubscriptionId.get(row.subscriptionId) || []
   if (existing.length > 1) return reviewRow(row, { code: 'subscription_ambiguous', message: 'More than one enrollment carries this subscription Id.' })
+  if (existing.length === 0 && row.status === 'active' && row.staffId) {
+    const instrument = deriveSubscriptionInstrument(row.serviceName).trim().toLowerCase()
+    const sameService = student.enrollments.filter(enrollment =>
+      enrollment.status === 'active'
+      && String(enrollment.instrument || '').trim().toLowerCase() === instrument
+      && enrollment.instructor_person_id === row.staffId)
+    if (sameService.length > 1) return reviewRow(row, { code: 'active_service_ambiguous', message: 'More than one active enrollment matches this service and teacher.' })
+    if (sameService.length === 1) {
+      const target = sameService[0]
+      const current = subscriptionState(target)
+      const prior = [...(Array.isArray(target.custom_fields?.superseded_subscription_ids) ? target.custom_fields.superseded_subscription_ids : [])]
+      if (current.subscription_id && current.subscription_id !== row.subscriptionId) prior.push(current.subscription_id)
+      return {
+        rowNumber: row.rowNumber,
+        sourceKey: row.subscriptionId,
+        sourceClientId: row.clientId,
+        sourceSubscriptionId: row.subscriptionId,
+        action: 'update_subscription',
+        issues: [],
+        targetPersonId: person.id,
+        targetStudentId: student.id,
+        targetEnrollmentId: target.id,
+        currentValue: current,
+        proposedValue: {
+          status: 'active',
+          custom_fields_patch: {
+            ...subscriptionSourceFields(row),
+            ...(prior.length ? { superseded_subscription_ids: [...new Set(prior)] } : {}),
+          },
+          ended_at: null,
+          ended_reason: null,
+        },
+        sourceValues: row.values,
+      }
+    }
+  }
+
   if (existing.length === 1) {
     const target = existing[0]
     if (target.person.id !== person.id || target.student.id !== student.id) {

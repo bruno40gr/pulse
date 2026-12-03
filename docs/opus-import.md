@@ -146,7 +146,9 @@ Matching is by exact IDs, never names, email or phone:
 - Subscriptions resolve by `subscription_id`; a subscription under another
   student is review. An ended subscription is no-change when a later active or
   pending subscription exists for the same student and service; that is a
-  replacement, not a disenrollment.
+  replacement, not a disenrollment. A new active subscription for the same
+  student, service and teacher updates the existing active enrollment instead
+  of creating a duplicate.
 - A missing active or pending subscription creates the family hierarchy only
   under the matched payer/student data. A missing one-off attendance client
   creates the family hierarchy and an ended à-la-carte enrollment; it never
