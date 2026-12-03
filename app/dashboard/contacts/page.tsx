@@ -644,7 +644,8 @@ export default function ContactsPage() {
             <Link aria-disabled={Boolean(sampleContacts) && !onEnroll} onClick={event => { if (sampleContacts) { event.preventDefault(); onEnroll?.([]) } }} href={sampleContacts ? "#" : ENROLLMENT_PATH} style={{ ...buttonVariantStyles.primary, ...buttonSizeStyles.toolbar, borderRadius: radius.sm, fontFamily: typography.fontSans, fontWeight: typography.weightMedium, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', textDecoration: 'none', boxSizing: 'border-box', whiteSpace: 'nowrap' }}>Enroll new student</Link>
           </div>} />
 
-      {/* Stale data banner */}
+      {/* Roster freshness, not data staleness: contact details come only from the
+          contact import, while subscriptions and attendance arrive twice a day. */}
       {showStaleBanner && !bannerDismissed && (
         <div style={{
           display: 'flex', alignItems: 'center', justifyContent: 'space-between',
@@ -655,15 +656,15 @@ export default function ContactsPage() {
         }}>
           <span style={{
             ...typography.bodySmall,
-            color: colors.warning,
+            color: colors.textSecondary,
           }}>
-            Your contact data is from {lastSynced
+            Contact details last pulled from Opus on {lastSynced
               ? new Date(lastSynced).toLocaleDateString('en-US', { month: 'long', day: 'numeric' })
-              : 'a while ago'}. Attendance and enrollment info may have changed.
+              : 'an unknown date'}. Subscriptions and attendance update automatically.
           </span>
           <div style={{ display: 'flex', gap: spacing.sm, alignItems: 'center', flexShrink: 0 }}>
             <Button variant="secondary" size="sm" disabled={Boolean(sampleContacts)} onClick={() => setIsImporterOpen(true)}>
-              Sync now
+              Import contacts
             </Button>
             <ControlButton kind="close" aria-label="Close sync reminder" onClick={() => setBannerDismissed(true)} />
           </div>
