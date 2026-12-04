@@ -17,6 +17,31 @@ Owner classification, 4 Dec: what remains is **safe — it does not interfere wi
 to `lib/`, the content studio moved to `components/content-studio`, and staff avatars were
 reduced from two copies to one, which is why they are absent below.
 
+## Two different things, and only three of them are screens
+
+The list below mixes two classes, which makes small plumbing look like a big rewrite. Split:
+
+**Whole screens still living in the prototype tree — 3.**
+
+| Screen | Where production calls it from |
+| --- | --- |
+| `AcademyCalendar` (998) | `SchoolWeekCalendar.tsx` line 151 **returns** it: the calendar view is this component |
+| `TeacherExperience` (291) | `TeacherDay.tsx` line 65 **returns** it: the teacher day is this component |
+| `DemoWorkspace` (374) | `/odeon-demo`, `/odeon-demo/school-setup` and **real onboarding at `/school-setup`** |
+
+These are core experiences, not demo scraps. Nothing about them is fictional; they simply live
+in a folder named `beta-source`. The folder name is the whole problem — and moving them buys
+nothing user-visible, which is why the calendar stays put by your call.
+
+**Pieces inside screens that already live in `components/` — 23.**
+
+The contact panel's eight files, `WorkflowEditor` inside the band wizard, `TeacherSchedule` and
+`TeacherEditor` inside the staff profile, `PrototypeSmsConversation` inside the SMS composer, plus
+the data/state modules those pieces import (`academy-family-preview` 571, `beta-academy-calendar`
+204, `academy-makeup-preview` 200, the four workspace modules 193, `academy-workflow-drafts` 108,
+`academy-explorer` 103). Every one of these is a move inside your own codebase: same markup, same
+behaviour, no user-visible change.
+
 ## 1. Screens that run prototype code
 
 ### Calendar and teacher day — the demo workspace
