@@ -1,0 +1,99 @@
+/* eslint-disable @typescript-eslint/no-require-imports -- Offline synthetic route fixtures. */
+const { test } = require('node:test')
+const assert = require('node:assert/strict')
+const fs = require('node:fs')
+const path = require('node:path')
+const vm = require('node:vm')
+const ts = require('typescript')
+const { createHarness, HEAD } = require('./synthetic-harness.cjs')
+const root = path.resolve(__dirname, '../..')
+
+function load(file) {
+  const exports = {}
+  const source = fs.readFileSync(path.join(root, file), 'utf8')
+  const localRequire = id => id.startsWith('.') ? load(path.posix.join(path.posix.dirname(file), `${id}.ts`)) : {}
+  vm.runInNewContext(ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText, { exports, module: { exports }, require: localRequire })
+  return exports
+}
+const { buildFamilyPage } = load('lib/contact-family-page.ts')
+const person = (id, first, last, extra = {}) => ({ id, tenant_id: HEAD, first_name: first, last_name: last, email: null, phone: null, custom_fields: {}, ...extra })
+
+test('a family page groups one person once, keeps pagination and filters by name', () => {
+  const rows = [
+    person('collin', 'Collin', 'Franks', { is_student: true, student_id: 's1', account_id: 'shell', account_holder_person_id: 'collin', account_holders: [{ person_id: 'collin', account_id: 'shell', name: 'Collin Franks' }] }),
+    person('aiden', 'Aiden', 'Franks', { is_student: true, student_id: 's2', account_id: 'franks', account_holder_person_id: 'collin', account_holders: [{ person_id: 'collin', account_id: 'franks', name: 'Collin Franks' }] }),
+    person('zoe', 'Zoe', 'Morgan', { is_student: true, student_id: 's3', account_id: 'morgan', account_holder_name: 'Morgan family' }),
+  ]
+  const page = buildFamilyPage(rows, 1, 25)
+  assert.equal(page.total, 2)
+  const franks = page.groups.find(group => group.memberIds.includes('aiden'))
+  assert.deepEqual([...franks.memberIds].sort(), ['aiden', 'collin'])
+  assert.equal(page.groups.filter(group => group.memberIds.includes('collin')).length, 1)
+  assert.deepEqual([...buildFamilyPage(rows, 2, 1).groups.flatMap(group => group.memberIds)].sort(), ['zoe'])
+  assert.equal(buildFamilyPage(rows, 1, 25, 'morgan').total, 1)
+  assert.equal(buildFamilyPage(rows, 1, 25, 'nobody').total, 0)
+  assert.equal(buildFamilyPage(rows, 1, 25, 'collin franks').groups.length, 1)
+})
+
+function setup(options = {}) {
+  const h = createHarness()
+  const grants = options.grants ?? ['contacts.read']
+  h.setScenario({
+    actor: options.anonymous ? null : { personId: 'staff', displayName: 'Staff' },
+    fixtures: {
+      tenant_memberships: [{ id: 'm', tenant_id: HEAD, person_id: 'staff', role_id: 'r', legacy_access_enabled: true, status: 'unclaimed' }],
+      roles: [{ id: 'r', tenant_id: HEAD, key: 'staff' }],
+      permissions: grants.map(key => ({ id: key, key })),
+      role_permissions: grants.map(key => ({ role_id: 'r', permission_id: key })),
+      people: [
+        { id: 'collin', tenant_id: HEAD, first_name: 'Collin', last_name: 'Franks', email: 'collin@example.test', phone: null, custom_fields: {}, notes_history: [{ text: 'private' }] },
+        { id: 'aiden', tenant_id: HEAD, first_name: 'Aiden', last_name: 'Franks', email: null, phone: null, custom_fields: {} },
+        { id: 'zoe', tenant_id: HEAD, first_name: 'Zoe', last_name: 'Morgan', email: null, phone: null, custom_fields: {} },
+      ],
+      students: [
+        { id: 's1', tenant_id: HEAD, person_id: 'collin', account_id: 'shell' },
+        { id: 's2', tenant_id: HEAD, person_id: 'aiden', account_id: 'franks' },
+        { id: 's3', tenant_id: HEAD, person_id: 'zoe', account_id: 'morgan' },
+      ],
+      accounts: [{ id: 'shell', tenant_id: HEAD, name: 'Collin Franks' }, { id: 'franks', tenant_id: HEAD, name: 'Franks family' }, { id: 'morgan', tenant_id: HEAD, name: 'Morgan family' }],
+      account_holders: [{ account_id: 'franks', tenant_id: HEAD, person_id: 'collin', is_primary: true, relationship: 'Parent' }],
+      family_account_links: [],
+      enrollments: [{ id: 'e1', tenant_id: HEAD, student_id: 's2', instrument: 'Piano', service_type: 'private', plan_name: null, session_name: null, instructor_person_id: null }],
+    },
+    errors: options.failure ? { people: { message: 'private synthetic failure' } } : {},
+  })
+  return h
+}
+const call = (h, search = '') => h.load('app/api/contacts/families/route.ts').GET(new Request(`https://synthetic.invalid/api/contacts/families?tenant=${HEAD}${search}`))
+
+test('the endpoint returns grouped families, thin people, and page-only enrollments', async () => {
+  const h = setup()
+  const response = await call(h, '&page_size=1')
+  assert.equal(response.status, 200)
+  const body = await response.json()
+  assert.equal(body.total, 2)
+  assert.equal(body.groups.length, 1)
+  assert.equal(body.page, 1)
+  assert.equal(body.page_size, 1)
+  const contact = body.contacts.find(row => row.id === 'aiden')
+  assert.equal('notes_history' in contact, false)
+  assert.deepEqual(contact.profile_enrollments.map(enrollment => enrollment.instrument), ['Piano'])
+  const enrollmentQuery = h.getQueries().find(entry => entry.table === 'enrollments')
+  const pageStudents = enrollmentQuery.filters.find(([method, key]) => method === 'in' && key === 'student_id')[2]
+  assert.deepEqual([...pageStudents].sort(), ['s1', 's2'])
+})
+
+test('unauthorized or unpermitted callers never read contacts', async () => {
+  for (const [options, expected] of [[{ anonymous: true }, 401], [{ grants: [] }, 403]]) {
+    const h = setup(options)
+    assert.equal((await call(h)).status, expected)
+    assert.equal(h.getQueries().some(entry => entry.table === 'people'), false)
+  }
+})
+
+test('a database failure returns a generic error', async () => {
+  const h = setup({ failure: true })
+  const response = await call(h)
+  assert.equal(response.status, 503)
+  assert.doesNotMatch(JSON.stringify(await response.json()), /private synthetic failure/)
+})
