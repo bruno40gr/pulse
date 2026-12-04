@@ -66,7 +66,7 @@ const minutesOf = (time: string) => Number(time.slice(0, 2)) * 60 + Number(time.
 const clock = (value: number) => `${String(Math.floor(value / 60)).padStart(2, '0')}:${String(value % 60).padStart(2, '0')}`
 const dayName = (date: string) => new Date(`${date}T12:00:00Z`).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' })
 
-export default function AcademyCalendar({ data, groups, events, setup, today, onApply, makeups, onDemoChange, onSetup, onEnroll, initialReschedule, siblingRequest, rescheduleAccount, initialScope, canCreateBookings = true, canCreateLessons = true, onStartLesson, externalOccurrences, onLessonCorrection }: {
+export default function AcademyCalendar({ data, groups, events, setup, today, onApply, makeups, onDemoChange, onSetup, onEnroll, initialReschedule, siblingRequest, rescheduleAccount, initialScope, canCreateBookings = true, canCreateLessons = true, onStartLesson, externalOccurrences, onLessonCorrection, onExit }: {
   onEnroll: (booking: CalendarBooking, action: 'staff' | 'send') => void
   /** Off until enrolment can create real lessons; the week stays readable meanwhile. */
   canCreateBookings?: boolean
@@ -386,6 +386,8 @@ export default function AcademyCalendar({ data, groups, events, setup, today, on
   function leaveReschedule() {
     const query = new URLSearchParams(window.location.search)
     if (familyPlanning && !done && draftCount && !window.confirm('Discard the proposed lesson changes?')) return
+    // The real calendar returns to itself; only the preview needs to navigate by URL.
+    if (onExit) { onExit(); return }
     if (query.get('backTo') === 'record') {
       const next = new URLSearchParams({ view: 'quick', section: 'enrollments' })
       if (query.get('account')) next.set('account', query.get('account')!)
@@ -545,7 +547,7 @@ return (
         onBack={rescheduling ? leaveReschedule : undefined}
         backLabel={backLabel}
         title={familyPlanning ? 'Reschedule together' : reschedule && taskItem ? `Rescheduling ${taskItem.student.firstName}'s lesson` : 'Academy calendar'}
-        subtitle={rescheduling ? undefined : `${dayMode ? dayName(focusDate) : `${dayName(dates[0])} – ${dayName(dates[dates.length - 1])}`} · ${visible.length} scheduled`}
+        subtitle={rescheduling ? `${dates.reduce((total, date) => total + replacementSlots(date).length, 0)} available times this week` : `${dayMode ? dayName(focusDate) : `${dayName(dates[0])} – ${dayName(dates[dates.length - 1])}`} · ${visible.length} scheduled`}
         right={familyPlanning ? <div style={{ display: 'flex', gap: spacing.sm, flexWrap: 'wrap' }}>
             <ConfirmActionButton disabled={!draftCount || Boolean(done)} loadingLabel="Rescheduling lessons" onClick={saveFamilyMoves}>Confirm {draftCount} of {familyLessons.length} changes</ConfirmActionButton>
             <Button variant="secondary" onClick={leaveReschedule}>Cancel</Button>

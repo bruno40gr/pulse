@@ -132,7 +132,7 @@ export default function SchoolWeekCalendar() {
     }
   }, [externalOccurrences, reloadOccurrences])
   const updateSetup = useCallback((next: Record<string, SetupRecord[]>) => setSetup(next), [])
-  const exit = useCallback(() => router.push('/dashboard'), [router])
+  const exit = useCallback(() => router.push('/dashboard/calendar'), [router])
 
   if (error) return <Notice variant="error">{error}</Notice>
   if (!data || !setup) return <LoadingSkeleton label="Loading school calendar" />
