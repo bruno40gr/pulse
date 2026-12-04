@@ -277,11 +277,14 @@ export default function StaffEnrollment({ initialRecord, onSaveAndClose, onDraft
             <fieldset disabled={saving} className={styles.editorFields}>
             {step === 0 && <>
               <SectionTitle as="h2">Add a contact</SectionTitle>
-              <PersonPicker contactSelection showErrors={!!error} requireContact studentLookup startWithLookup title="" value={draft.contact} people={people} onAdd={addPerson} onChange={contact => setDraft(current => selectEnrollmentContact(current, contact, people))} footer={contactReady ? <Switch inline label="Classes are for this person" checked={draft.contactIsStudent} onChange={event => {
+              <PersonPicker contactSelection showErrors={!!error} requireContact studentLookup startWithLookup title="" value={draft.contact} people={people} onAdd={addPerson} onChange={contact => setDraft(current => selectEnrollmentContact(current, contact, people))} />
+              {/* Outside the picker, so it is available while the contact is still being entered.
+                  Inside the picker's footer it only existed once the fields had been collapsed. */}
+              {contactReady && <div className={styles.selfToggle}><Switch inline label="Classes are for this person" checked={draft.contactIsStudent} onChange={event => {
                 const self = event.target.checked
                 if (self) separateStudents.current = { student: draft.student, additionalStudents: draft.additionalStudents, lessons: draft.lessons, studentRelationships: draft.studentRelationships }
                 patch({ contactIsStudent: self, student: self ? draft.contact : separateStudents.current?.student || null, additionalStudents: self ? [] : separateStudents.current?.additionalStudents || [], manager: self ? null : draft.contact, payer: self ? 'student' : 'manager', studentRelationships: self && draft.contact ? { ...draft.studentRelationships, [draft.contact.id]: 'Self' } : separateStudents.current?.studentRelationships || draft.studentRelationships, lessons: self ? draft.lessons.filter(lesson => lesson.studentId === draft.contact?.id) : separateStudents.current?.lessons || [] })
-              }} /> : undefined} />
+              }} /></div>}
               {contactReady && !draft.contactIsStudent && <div className={styles.students}>
                 <DenseSectionPanel title="Student 1" actions={<Button type="button" variant="secondary" size="sm" onClick={() => patch({ additionalStudents: [...draft.additionalStudents, null] })}><Plus size={15} aria-hidden="true" />Add another student</Button>}>
 
