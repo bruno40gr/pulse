@@ -61,7 +61,7 @@ function setup(options = {}) {
       account_holders: [{ account_id: 'franks', tenant_id: HEAD, person_id: 'collin', is_primary: true, relationship: 'Parent' }],
       family_account_links: [],
       instructors: [{ id: 'teacher-collin', tenant_id: HEAD, person_id: 'collin' }],
-      enrollments: [{ id: 'e1', tenant_id: HEAD, student_id: 's2', instrument: 'Piano', service_type: 'private', plan_name: null, session_name: null, instructor_person_id: null }],
+      enrollments: options.enrollments ?? [{ id: 'e1', tenant_id: HEAD, student_id: 's2', instrument: 'Piano', service_type: 'private', plan_name: null, session_name: null, instructor_person_id: null }],
     },
     errors: options.failure ? { people: { message: 'private synthetic failure' } } : {},
   })
@@ -86,6 +86,20 @@ test('the endpoint returns grouped families, thin people, and page-only enrollme
   // page's people travel back in the response.
   assert.ok(h.getQueries().some(entry => entry.table === 'enrollments'))
   assert.equal(body.contacts.some(row => row.id === 'zoe'), false)
+})
+
+test('a contact carries the same relationship badges as the flat endpoint', async () => {
+  // Regression: this route fed the table on default browse and search, but sent
+  // enrollments without a status and no badges, so every badge disappeared.
+  const h = setup({ enrollments: [
+    { id: 'e1', tenant_id: HEAD, student_id: 's2', status: 'active', instrument: 'Piano', service_type: 'private', plan_name: 'Monthly - Piano', session_name: null, instructor_person_id: null },
+    { id: 'e2', tenant_id: HEAD, student_id: 's3', status: 'ended', instrument: 'Drums', service_type: 'private', plan_name: null, session_name: null, instructor_person_id: null },
+    { id: 'e3', tenant_id: HEAD, student_id: 's3', status: 'ended', instrument: null, service_type: 'studio booking', plan_name: null, session_name: null, instructor_person_id: null },
+  ] })
+  const body = await (await call(h)).json()
+  assert.deepEqual(Array.from(body.contacts.find(row => row.id === 'aiden').relationship_badges), ['Enrolled'])
+  assert.deepEqual(Array.from(body.contacts.find(row => row.id === 'zoe').relationship_badges), ['Disenrolled', 'Service client'])
+  assert.deepEqual(Array.from(body.contacts.find(row => row.id === 'collin').relationship_badges), [])
 })
 
 test('unauthorized or unpermitted callers never read contacts', async () => {

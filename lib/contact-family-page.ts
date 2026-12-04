@@ -2,6 +2,7 @@ import { groupContactFamilies } from './family-list'
 import { contactViewGroups } from './contact-list-views'
 import { matchesContactFilters } from './contact-filters'
 import { matchesSearchTerm, searchTokens } from './fuzzy-match'
+import type { RelationshipBadge } from './contact-relationship'
 
 export type ThinPerson = {
   id: string
@@ -22,6 +23,8 @@ export type ThinPerson = {
   date_of_birth?: string | null
   last_attended?: string | null
   funded?: boolean
+  /** Enrolled / Disenrolled / À la carte / Service client, from recorded enrollments. */
+  relationship_badges?: RelationshipBadge[]
   profile_enrollments?: { id?: string; service_type?: string | null; instrument?: string | null; session_name?: string | null; plan_name?: string | null; appointment_class_name?: string | null; instructor_person_id?: string | null; instructor?: string | null }[]
 }
 

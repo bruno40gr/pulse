@@ -3,6 +3,7 @@ import { authorizeTenantRequest } from '@/lib/tenant-request'
 import { PERMISSIONS } from '@/lib/permissions'
 import { supabaseAdmin } from '@/lib/supabase/admin'
 import { buildFamilyPage, type ThinPerson } from '@/lib/contact-family-page'
+import { contactRelationshipBadges } from '@/lib/contact-relationship'
 
 const headers = { 'Cache-Control': 'private, no-store' }
 
@@ -56,7 +57,7 @@ export async function GET(request: Request) {
     const instructors = await readAll('instructors', 'id,person_id', tenantId, ['id'])
     const instructorByPerson = new Map(instructors.map(instructor => [String(instructor.person_id), String(instructor.id)]))
     const enrollments = await readAll('enrollments',
-      'id,student_id,instrument,service_type,plan_name,session_name,instructor_person_id', tenantId, ['id'])
+      'id,student_id,status,instrument,service_type,plan_name,session_name,instructor_person_id', tenantId, ['id'])
     const studentPerson = new Map(students.map(student => [String(student.id), String(student.person_id)]))
     const enrollmentsByPerson = new Map<string, Row[]>()
     for (const enrollment of enrollments) {
@@ -75,6 +76,7 @@ export async function GET(request: Request) {
       const accountHolders = accountId ? (holdersByAccount.get(accountId) || []) : []
       const primary = accountHolders.find(holder => holder.is_primary === true)
       const accountName = accountId ? String(accounts.find(account => String(account.id) === accountId)?.name || '') : ''
+      const personEnrollments = enrollmentsByPerson.get(String(person.id)) || []
       return {
         id: String(person.id), tenant_id: String(person.tenant_id),
         first_name: String(person.first_name || ''), last_name: String(person.last_name || ''),
@@ -85,6 +87,15 @@ export async function GET(request: Request) {
         is_student: student ? true : undefined,
         staff_id: instructorByPerson.get(String(person.id)) ?? null,
         student_id: student ? String(student.id) : null,
+        // Enrolled / Disenrolled / À la carte / Service client come from the same
+        // recorded enrollments the flat endpoint reads, so both views agree.
+        relationship_badges: contactRelationshipBadges({ enrollments: personEnrollments.map(enrollment => ({
+          status: enrollment.status ? String(enrollment.status) : null,
+          plan_name: enrollment.plan_name ? String(enrollment.plan_name) : null,
+          session_name: enrollment.session_name ? String(enrollment.session_name) : null,
+          service_type: enrollment.service_type ? String(enrollment.service_type) : null,
+          instrument: enrollment.instrument ? String(enrollment.instrument) : null,
+        })) }),
         account_holder_person_id: primary?.person_id ? String(primary.person_id) : null,
         account_holder_name: accountName || null,
         client_status: student?.client_status ? String(student.client_status) : null,
