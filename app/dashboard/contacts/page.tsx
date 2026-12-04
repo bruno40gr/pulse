@@ -352,7 +352,7 @@ export default function ContactsPage() {
 
   useEffect(() => {
     if (sampleContacts) { setContacts(sampleContacts); setLoading(false); return }
-    if (searchActive) return
+    if (searchActive) { setLoading(false); return }
     let cancelled = false
     const controller = new AbortController()
     setLoading(true)
@@ -491,6 +491,7 @@ export default function ContactsPage() {
       setSearchError(e instanceof Error ? e.message : 'Search could not be completed.')
     } finally {
       setAiLoading(false)
+      setLoading(false)
     }
   }
 
