@@ -18,6 +18,8 @@ export async function GET(request: Request) {
   const access = await authorizeTenantRequest(request, { permission: PERMISSIONS.contactsRead, allowDemo: true })
   if (!access.ok) return NextResponse.json({ error: access.error }, { status: access.status, headers })
   const tenantId = access.tenantId
+  const hasPermission = (permission: string) => access.context?.roleKey === 'owner' || Boolean(access.context?.permissions.has(permission))
+  const canReadNotes = !access.context || hasPermission(PERMISSIONS.notesRead) || hasPermission(PERMISSIONS.notesManage)
   const params = new URL(request.url).searchParams
   const page = Math.max(Number(params.get('page')) || 1, 1)
   const pageSize = Math.min(Math.max(Number(params.get('page_size')) || 25, 1), 250)
@@ -116,7 +118,14 @@ export async function GET(request: Request) {
       }
     })
     const result = buildFamilyPage(rows, page, pageSize, { query, sort, status, filters })
-    return NextResponse.json({ ...result, contacts: pageRows(result.groups, rows) }, { headers })
+    return NextResponse.json({ ...result, contacts: pageRows(result.groups, rows) }, { headers: {
+      ...headers,
+      // The table gates every edit affordance on these, so this route must answer them
+      // exactly as the flat endpoint does or the panel opens read-only.
+      'X-Contacts-Can-Edit': String(hasPermission(PERMISSIONS.contactsManage)),
+      'X-Contacts-Can-Read-Notes': String(canReadNotes),
+      'X-Contacts-Can-Edit-Notes': String(hasPermission(PERMISSIONS.notesManage)),
+    } })
   } catch (error) {
     console.error('[contacts.families]', error)
     return NextResponse.json({ error: 'Contacts could not be loaded.' }, { status: 503, headers })

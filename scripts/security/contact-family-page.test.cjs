@@ -88,6 +88,17 @@ test('the endpoint returns grouped families, thin people, and page-only enrollme
   assert.equal(body.contacts.some(row => row.id === 'zoe'), false)
 })
 
+test('the family page answers the edit capabilities the table gates on', async () => {
+  // Regression: the table reads these headers to enable Edit Contact, notes and the
+  // family editor. This route answered none of them, so every contact opened read-only.
+  const withoutManage = await call(setup())
+  assert.equal(withoutManage.headers.get('x-contacts-can-edit'), 'false')
+  const withManage = await call(setup({ grants: ['contacts.read', 'contacts.manage', 'notes.read'] }))
+  assert.equal(withManage.headers.get('x-contacts-can-edit'), 'true')
+  assert.equal(withManage.headers.get('x-contacts-can-read-notes'), 'true')
+  assert.equal(withManage.headers.get('x-contacts-can-edit-notes'), 'false')
+})
+
 test('a contact carries the same relationship badges as the flat endpoint', async () => {
   // Regression: this route fed the table on default browse and search, but sent
   // enrollments without a status and no badges, so every badge disappeared.
