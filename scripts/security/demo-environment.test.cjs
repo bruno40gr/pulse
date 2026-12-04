@@ -37,7 +37,7 @@ test('a demo session stays blocked when the deployment is not the demo environme
 test('the demo deployment signs the visitor in as the fictional school staff', () => {
   const fs = require('node:fs')
   const source = fs.readFileSync('app/api/access/demo/route.ts', 'utf8')
-  assert.match(source, /demoEnvironmentActive\(\) \? \{\} : \{ access: \{ kind: 'demo' as const, tenantId: tenant.id \} \}/)
+  assert.match(source, /demoEnvironmentActive\(\) \? \{ demoTenantId: tenant.id \} : \{ access: \{ kind: 'demo' as const, tenantId: tenant.id \} \}/)
 })
 
 test('the environment check needs both the flag and a matching database host', () => {
