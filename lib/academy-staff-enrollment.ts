@@ -63,10 +63,10 @@ export function enrollmentStepError(draft: StaffEnrollment, step: number): strin
     if (draft.additionalStudents.some(person => !person || personDetailsError(person))) return 'Enter each student’s first and last name and check their email.'
     const students = enrollmentStudents(draft)
     if (new Set(students.map(person => person.id)).size !== students.length) return 'Choose each student once.'
-    if (draft.manager && (!draft.manager.firstName.trim() || !draft.manager.lastName.trim())) return 'Enter the parent or guardian’s first and last name.'
+    if (draft.manager && (!draft.manager.firstName.trim() || !draft.manager.lastName.trim())) return 'Enter the account holder’s first and last name.'
     if (draft.manager && personDetailsError(draft.manager)) return personDetailsError(draft.manager)
-    if (students.some(person => person.id === draft.manager?.id)) return 'Choose another person as the parent or guardian.'
-    if (draft.payer === 'manager' && !draft.manager) return 'Choose a parent or guardian to pay.'
+    if (students.some(person => person.id === draft.manager?.id)) return 'Choose another person as the account holder.'
+    if (draft.payer === 'manager' && !draft.manager) return 'Choose an account holder to pay.'
   }
   if (step === 1 || step === 2) {
     if (!draft.lessons.length) return 'Add a lesson.'

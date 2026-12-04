@@ -73,13 +73,13 @@ export function BandStudentPicker({ options, selectedIds, onSelectionChange, onC
       onSelectionChange={ids => {
         if (contactIsStudent) { onSelectionChange(ids); return }
         const chosenId = ids[ids.length - 1]
-        setContact(chosenId ? options.find(option => option.id === chosenId) || { id: chosenId, name: 'Selected contact', relationship: 'Guardian' } : null)
+        setContact(chosenId ? options.find(option => option.id === chosenId) || { id: chosenId, name: 'Selected contact', relationship: 'Account holder' } : null)
       }}
       multiple
       mode={mode} onModeChange={next => { setMode(next); setCreateError('') }} draft={draft} onDraftChange={setDraft}
       onCreate={() => void create()} creating={creating} disabled={disabled} state={state} error={createError || error} label="Band candidates" />
     {/* The same switch the enrollment form uses: off means the contact entered above is the
-        guardian, and the students chosen below are who join the band. */}
+        account holder, and the students chosen below are who join the band. */}
     <div style={{ marginTop: 12 }}>
       <Switch inline label="Classes are for this person" checked={contactIsStudent} disabled={busy} onChange={event => {
         const self = event.target.checked

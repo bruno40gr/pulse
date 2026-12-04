@@ -180,7 +180,7 @@ test('parent and payer can be added without replacing the student', () => {
   const draft = { ...ready(), manager: domain.enrollmentPeople[1], payer: 'manager' }
   assert.equal(domain.enrollmentStepError(draft, 0), null)
   assert.equal(domain.saveLocalEnrollment(draft).student.id, domain.enrollmentPeople[0].id)
-  assert.match(domain.enrollmentStepError({ ...draft, manager: null }, 0), /parent or guardian/)
+  assert.match(domain.enrollmentStepError({ ...draft, manager: null }, 0), /account holder/)
   assert.match(domain.enrollmentStepError({ ...draft, manager: draft.student }, 0), /another person/)
 })
 test('lesson details can continue without a time, but scheduling and saving require one', () => {
@@ -220,9 +220,9 @@ test('initial screen renders a clean staff enrollment form', () => {
   const { renderToStaticMarkup } = require('react-dom/server')
   const Component = load(path.join(root, 'app/content-studio-prototype/enrollment/StaffEnrollment.tsx')).default
   const html = renderToStaticMarkup(React.createElement(Component))
-  for (const text of ['Enroll a student', 'Family details', 'Add parent or guardian', 'Add another student', 'First name', 'Last name', 'Enroll an existing student or lead', 'Continue']) assert.ok(html.includes(text), text)
+  for (const text of ['Enroll a student', 'Family details', 'Add account holder', 'Add another student', 'First name', 'Last name', 'Enroll an existing student or lead', 'Continue']) assert.ok(html.includes(text), text)
   assert.ok(!html.includes('type="search"'))
-  assert.ok(html.indexOf('Add parent or guardian') < html.indexOf('Student 1'))
+  assert.ok(html.indexOf('Add account holder') < html.indexOf('Student 1'))
   for (const text of ['Approve', 'pending_payment', 'USD fixture amounts', 'No people found.', 'role="alert"']) assert.ok(!html.includes(text), text)
 })
 test('every student gets a visible lesson without adding one manually', () => {

@@ -118,7 +118,7 @@ export function enrollmentStepError(draft: StaffEnrollment, step: number, native
     if (draft.additionalStudents.some(person => !person || personDetailsError(person))) return 'Enter each student’s first and last name and check their email.'
     const students = enrollmentStudents(draft)
     if (new Set(students.map(person => person.id)).size !== students.length) return 'Choose each student once.'
-    if (draft.manager && (!draft.manager.firstName.trim() || !draft.manager.lastName.trim())) return 'Enter the parent or guardian’s first and last name.'
+    if (draft.manager && (!draft.manager.firstName.trim() || !draft.manager.lastName.trim())) return 'Enter the account holder’s first and last name.'
     if (draft.manager && personDetailsError(draft.manager)) return personDetailsError(draft.manager)
     if ([draft.student, ...draft.additionalStudents].some(person => person && person.id === draft.manager?.id)) return 'Choose another person as the contact, or select classes for this person.'
   }
@@ -137,7 +137,7 @@ export function enrollmentStepError(draft: StaffEnrollment, step: number, native
     // Connected academies supply their own teachers; availability is checked by the caller.
     if (step === 2 && draft.lessons.some(lesson => !lesson.teacher.trim() || !lesson.time || !lesson.start)) return 'Choose a teacher, start date and time for each lesson.'
   }
-  if (step === 3 && draft.payer === 'manager' && !draft.manager) return 'Choose a parent or guardian to pay.'
+  if (step === 3 && draft.payer === 'manager' && !draft.manager) return 'Choose an account holder to pay.'
   if (step === 3 && draft.payer === 'other') {
     if (!draft.otherPayer?.name.trim()) return 'Enter the payer’s name.'
     if (draft.otherPayer.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(draft.otherPayer.email.trim())) return 'Enter a valid payer email address.'

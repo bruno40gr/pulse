@@ -120,8 +120,8 @@ export default function StaffEnrollment() {
           <form onSubmit={submit} noValidate className={styles.card}>
             {step === 0 && <>
               <h2>Family details</h2>
-              {showManager ? <><div className={styles.sectionHeading}><h3>Parent or guardian</h3><Button type="button" variant="ghost" aria-label="Remove parent or guardian" onClick={() => { setShowManager(false); patch({ manager: null, payer: 'student' }) }}><X size={16} /></Button></div><PersonPicker title="" value={draft.manager} people={people.filter(person => person.id !== draft.student?.id)} onChange={manager => patch({ manager, payer: manager ? 'manager' : 'student' })} onAdd={addPerson} /></>
-                : <Button type="button" variant="secondary" onClick={() => setShowManager(true)}><Plus size={15} aria-hidden="true" />Add parent or guardian</Button>}
+              {showManager ? <><div className={styles.sectionHeading}><h3>Account holder</h3><Button type="button" variant="ghost" aria-label="Remove account holder" onClick={() => { setShowManager(false); patch({ manager: null, payer: 'student' }) }}><X size={16} /></Button></div><PersonPicker title="" value={draft.manager} people={people.filter(person => person.id !== draft.student?.id)} onChange={manager => patch({ manager, payer: manager ? 'manager' : 'student' })} onAdd={addPerson} /></>
+                : <Button type="button" variant="secondary" onClick={() => setShowManager(true)}><Plus size={15} aria-hidden="true" />Add account holder</Button>}
               <div className={styles.students}>
                 <PersonPicker studentLookup title="Student 1" value={draft.student} people={people.filter(person => person.id !== draft.manager?.id)} onChange={student => patch({ student, lessons: draft.lessons.map(lesson => !lesson.studentId || lesson.studentId === draft.student?.id ? { ...lesson, studentId: student?.id, teacher: '', start: '', time: '' } : lesson) })} onAdd={addPerson} />
                 {draft.additionalStudents.map((person, index) => <section key={index}>
@@ -152,7 +152,7 @@ export default function StaffEnrollment() {
             {error && <p role="alert" className={styles.error}>{error}</p>}
             <div className={styles.formFooter}>{step > 0 ? <Button type="button" variant="ghost" onClick={() => move(step - 1)}><ArrowLeft size={15} aria-hidden="true" />Back</Button> : <span />}<Button type="submit">{step === 4 ? 'Save draft' : 'Continue'}{step < 4 && <ArrowRight size={15} aria-hidden="true" />}</Button></div>
           </form>
-          <aside className={styles.summary} aria-label="Enrollment summary"><h2>Enrollment</h2>{draft.manager && <p>{fullName(draft.manager)} · Parent / guardian</p>}{students.map(person => <p key={person.id}><strong>{fullName(person)}</strong></p>)}{draft.lessons.map(lesson => <div key={lesson.id}><strong>{fullName(lessonStudent(draft, lesson))} · {lesson.instrument} · {lesson.duration} min</strong>{lesson.teacher && <p>{lesson.teacher}</p>}{lesson.start && <p>{lesson.start}</p>}{lesson.time && <p>{lesson.day} · {lesson.time}</p>}<p>{lesson.frequency}</p>{step >= 3 && <p>{money(lessonPrice(lesson, lessonStudent(draft, lesson)).total)} per lesson</p>}</div>)}</aside>
+          <aside className={styles.summary} aria-label="Enrollment summary"><h2>Enrollment</h2>{draft.manager && <p>{fullName(draft.manager)} · Account holder</p>}{students.map(person => <p key={person.id}><strong>{fullName(person)}</strong></p>)}{draft.lessons.map(lesson => <div key={lesson.id}><strong>{fullName(lessonStudent(draft, lesson))} · {lesson.instrument} · {lesson.duration} min</strong>{lesson.teacher && <p>{lesson.teacher}</p>}{lesson.start && <p>{lesson.start}</p>}{lesson.time && <p>{lesson.day} · {lesson.time}</p>}<p>{lesson.frequency}</p>{step >= 3 && <p>{money(lessonPrice(lesson, lessonStudent(draft, lesson)).total)} per lesson</p>}</div>)}</aside>
         </div>
       </>}
     </div>
