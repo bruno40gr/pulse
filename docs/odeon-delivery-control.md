@@ -60,6 +60,10 @@ owner checked the live function definition on December 4 and it carries the rena
 `v_email`. Both imports can pass an address, so the adult is matched by email rather
 than falling through to the `account holder not linked` warning.
 
+The `account_holder_must_be_adult` trigger is also installed on `account_holders`
+(confirmed the same day), so a minor cannot hold an account through any path —
+imports, pickers, the family panel or hand-written SQL.
+
 ### Prototype decoupling, Tier 1 — December 4, 2026
 
 Inventory of what remains, with the owner's two calls recorded (leave the Beta calendar,
