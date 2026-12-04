@@ -1,18 +1,18 @@
-// Audits the account-manager links the Opus import left behind, and repairs them.
+// Audits the account-manager links the Opus import left behind. Read-only.
 //
 // The Opus export carries up to two account managers per client ("AccountManager 1/2"),
-// but the importer only ever wrote a single *payer* holder row. Most family accounts
-// therefore have no holder, so families cannot be grouped or addressed.
+// but the importer only ever wrote a single *payer* holder row. Families without a holder
+// cannot be grouped or addressed, so this reports them.
 //
-//   node scripts/diagnostics/family-holder-backfill.mjs            # dry run (default)
-//   node scripts/diagnostics/family-holder-backfill.mjs --apply    # writes links
+//   node scripts/diagnostics/family-holder-backfill.mjs
 //
-// Only links managers who already exist as people (matched by email, else by a
-// unique full name). Ambiguous names are reported, never guessed.
+// It writes nothing. Family structure is curated by hand in Odeon: the owner has corrected
+// accounts (the Franks co-holder is recorded in supabase/data-fixes/), and an automatic
+// relink could undo that work. Links are applied deliberately, as reviewed SQL.
 import { createClient } from '@supabase/supabase-js'
 import { readFileSync } from 'node:fs'
 
-const APPLY = process.argv.includes('--apply')
+const APPLY = false
 
 let envFile = ''
 try { envFile = readFileSync('.env.local', 'utf8') } catch {
