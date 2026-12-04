@@ -883,6 +883,8 @@ export default function ContactsPage() {
               {followUpsEnabled && <Select controlSize="compact" label="Follow-up" value={filterDraft.follow_up || ''} onChange={event => updateFilterDraft('follow_up', event.target.value)}>
                 <option value="">Any follow-up</option><option value="overdue">Overdue</option><option value="today">Due today</option><option value="upcoming">Upcoming</option><option value="scheduled">Scheduled</option><option value="none">No follow-up</option>
               </Select>}
+              <Input label="Age from" type="number" min="0" max="120" inputMode="numeric" value={filterDraft.age_min || ''} onChange={event => updateFilterDraft('age_min', event.target.value)} />
+              <Input label="Age to" type="number" min="0" max="120" inputMode="numeric" value={filterDraft.age_max || ''} onChange={event => updateFilterDraft('age_max', event.target.value)} />
             </FieldGrid>
             <label style={{ display: 'flex', alignItems: 'center', gap: spacing.sm, marginTop: spacing.xl, ...typography.bodySmall, color: colors.text, cursor: 'pointer' }}>
               <input type="checkbox" checked={filterDraft.active_only === 'true'} onChange={event => updateFilterDraft('active_only', event.target.checked ? 'true' : '')} />
