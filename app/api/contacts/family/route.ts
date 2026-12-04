@@ -26,7 +26,7 @@ export async function GET(request: Request) {
   for (let offset = 0; ; offset += 500) {
     const result = await supabaseAdmin.from('account_holders').select('id,account_id,person_id,relationship,is_primary')
       .eq('tenant_id', access.tenantId).order('id').range(offset, offset + 499)
-    if (result.error) return Response.json({ error: 'Account managers could not be loaded.' }, { status: 503, headers })
+    if (result.error) return Response.json({ error: 'Account holders could not be loaded.' }, { status: 503, headers })
     managers.push(...(result.data || []))
     if ((result.data || []).length < 500) break
   }
@@ -104,7 +104,7 @@ export async function POST(request: Request) {
     }
     const result = await supabaseAdmin.rpc('change_account_manager', { p_tenant: access.tenantId, p_actor: access.context.membershipId,
       p_operation: body.operationId, p_change: { kind: body.kind, account_id: body.accountId, person_id: body.kind === 'manager-create' ? null : body.personId, fields } })
-    if (result.error) return Response.json({ error: 'Account manager was not saved. Refresh and try again. The primary holder cannot be removed here.' }, { status: 409, headers })
+    if (result.error) return Response.json({ error: 'Account holder was not saved. Refresh and try again. The primary holder cannot be removed here.' }, { status: 409, headers })
     return Response.json(result.data, { headers })
   }
   if (!body || !UUID_PATTERN.test(body.operationId || '') || !UUID_PATTERN.test(body.accountId || '')

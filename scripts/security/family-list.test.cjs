@@ -140,7 +140,9 @@ test('family selection is unchanged by minor/routing flags, including adult non-
   const family = contactViewGroups(rows.filter(row => row.id === 'mock-ethan'), rows, 'family')[0]
   assert.deepEqual(plain(family.selectionRows.map(row => row.id)), ['mock-sam', 'mock-jamie'])
   const table = fs.readFileSync(path.join(root, 'components/contacts/FamilyListTable.tsx'), 'utf8')
-  assert.match(table, /selection: source && member.row && member.isAccountHolder === true/)
+  // One selector per family. A holder row inside the family is not its own selection.
+  assert.doesNotMatch(table, /selection: source && member\.row/)
+  assert.match(table, /showCheckbox: group => realRows\(group\)\.length > 0/)
   assert.doesNotMatch(table, /isMessageTarget|routesToAccountHolder/)
 })
 

@@ -10,7 +10,7 @@ function load(file, dependencies = {}) {
   const loaded = { exports: {} }
   const source = fs.readFileSync(path.join(root, file), 'utf8')
   const code = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText
-  new vm.Script(code).runInNewContext({ module: loaded, exports: loaded.exports, console: { info() {}, warn() {}, error() {} }, require: name => {
+  new vm.Script(code).runInNewContext({ module: loaded, exports: loaded.exports, console: { info() {}, warn() {}, error() {} }, URL, require: name => {
     if (!(name in dependencies)) throw new Error(`Unexpected import: ${name}`)
     return dependencies[name]
   } })
@@ -125,8 +125,9 @@ test('list API exposes real student roles, tenant-scoped holder mappings and saf
       classifyStatus: status => ['active', 'member'].includes(status.toLowerCase()) ? 'active' : 'inactive',
     },
     '@/lib/contact-kind': load('lib/contact-kind.ts'),
+    '@/lib/band-creation-draft': load('lib/band-creation-draft.ts'),
   })
-  const result = await route.GET({})
+  const result = await route.GET({ url: 'https://pulse.test/api/contacts' })
   assert.equal(result[0].student_id, 'student-role')
   assert.equal(result[0].is_student, true)
   assert.equal(result[0].status_class, 'active')
@@ -139,17 +140,17 @@ test('list API exposes real student roles, tenant-scoped holder mappings and saf
   assert.ok(holderQuery.filters.some(([key, value]) => key === 'tenant_id' && value === 'tenant'))
   assert.equal(queries.filter(query => query.table === 'account_holders').length, 1, 'Batched, not a per-row request')
   holderFailure = true
-  const legacy = await route.GET({})
+  const legacy = await route.GET({ url: 'https://pulse.test/api/contacts' })
   assert.equal(legacy[0].account_holder_person_id, null, 'Unavailable optional relation does not guess holder identity')
   assert.equal(legacy[0].student_id, 'student-role')
   people.push({ id: 'mixed', tenant_id: 'tenant', custom_fields: {}, students: [
     { id: 'old', client_status: 'lost', enrollments: [{ status: 'ended', service_type: 'private', plan_name: 'Monthly - Piano' }] },
     { id: 'current', client_status: 'active', enrollments: [{ status: 'active', service_type: 'private', plan_name: 'Monthly - Piano' }, { status: 'ended', service_type: 'studio booking' }] },
   ] })
-  const mixed = await route.GET({})
+  const mixed = await route.GET({ url: 'https://pulse.test/api/contacts' })
   assert.deepEqual(Array.from(mixed.find(person => person.id === 'mixed').relationship_badges), ['Enrolled', 'Service client'], 'Badge summary includes all roles, not only the first enrollment')
   const before = queries.length
   denied = true
-  assert.equal((await route.GET({})).error, 'Denied')
+  assert.equal((await route.GET({ url: 'https://pulse.test/api/contacts' })).error, 'Denied')
   assert.equal(queries.length, before, 'Denied users cannot trigger any domain lookups')
 })

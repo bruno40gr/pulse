@@ -31,7 +31,6 @@ export default function FamilyListTable<Row, SortKey extends string>({ groups, n
     ...(group.parent ? [group.parent] : []),
     ...group.members.flatMap(member => member.row ? [member.row] : []),
   ]
-  const canSelect = (group: FamilyListGroup<Row>, row: Row) => realRows(group).some(candidate => table.getRowKey(candidate) === table.getRowKey(row))
   // Selection presentation follows row roles, never message routing.
   const selected = new Set(groups.filter(group => {
     if (group.parent) return source?.selectedKeys.has(table.getRowKey(group.parent))
@@ -59,12 +58,9 @@ export default function FamilyListTable<Row, SortKey extends string>({ groups, n
     getDetailRows={(group, index) => group.members.map(member => ({
       key: member.id,
       style: { background: member.row && source?.selectedKeys.has(table.getRowKey(member.row)) ? colors.surfaceSelected : index % 2 === 0 ? colors.surface : colors.background },
-      selection: source && member.row && member.isAccountHolder === true ? {
-        checked: source.selectedKeys.has(table.getRowKey(member.row)),
-        disabled: !canSelect(group, member.row),
-        label: `Select ${member.name}`,
-        onChange: event => source.onToggle(member.row!, index, event),
-      } : undefined,
+      // One selector per family. A member row is never its own selection: the
+      // family checkbox already carries every recipient in the group.
+      selection: undefined,
       cells: table.columns.map(column => {
         if (column.id === nameColumn) return <div key={column.id} style={{ display: 'flex', alignItems: 'center', gap: spacing.sm, minWidth: 0, flexWrap: 'wrap' }}>
           <TablePersonName detail={!member.isAccountHolder} onOpen={member.row && onOpenMember ? () => onOpenMember(member.row!) : undefined}>{member.name}</TablePersonName>

@@ -132,10 +132,12 @@ test('both surfaces consume the rich table and shared parent/detail name rules',
   assert.match(shared, /visibleIndexes.map\(position => detail.cells\[position\]\)/)
   assert.doesNotMatch(contacts, /type="checkbox"/)
   assert.doesNotMatch(contacts, /Select family|<IndeterminateCheckbox/)
-  assert.match(contacts, /selection: source && member.row/)
+  // One selector per family: member rows carry no checkbox of their own.
+  assert.doesNotMatch(contacts, /selection: source && member\.row/)
+  assert.match(contacts, /selection: undefined/)
   // Family-wide double-click selection is retired with message-target selection.
   assert.match(contacts, /onDoubleClick: undefined/)
-  assert.match(contacts, /member.isAccountHolder === true/)
+  assert.match(contacts, /TablePersonName detail=\{!member\.isAccountHolder\}/)
   assert.match(contacts, /style: \{ background: member.row && source\?\.selectedKeys.has/)
   assert.match(contacts, /colors.surfaceSelected/)
   assert.match(source('components/ui/DataGridTable.tsx'), /aria-selected=\{detail.selection\?\.checked\}/)
