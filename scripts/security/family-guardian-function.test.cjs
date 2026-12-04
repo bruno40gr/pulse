@@ -19,6 +19,21 @@ test('ensure_family_guardian never declares a variable that shadows people.email
   assert.doesNotMatch(sql, /Account manager/)
 })
 
+test('adding an account holder reuses a person already on file', () => {
+  const route = fs.readFileSync(path.join(root, 'app/api/contacts/family/route.ts'), 'utf8')
+  // manager-create manufactured a second person for an existing adult.
+  assert.match(route, /manager-create/)
+  assert.match(route, /const kind = existingPersonId \? 'manager-link' : body\.kind/)
+  assert.match(route, /ilike\('email', email\)/)
+  assert.match(route, /ilike\('first_name', firstName\)\.ilike\('last_name', lastName\)/)
+})
+
+test('the family panel writes the account-holder term', () => {
+  const sql = fs.readFileSync(path.join(root, 'supabase/migrations/202612041100_account_holder_term_in_family_changes.sql'), 'utf8')
+  assert.match(sql, /'Account holder',false/)
+  assert.doesNotMatch(sql, /'Account manager',false/)
+})
+
 test('a new import links every named account manager, not only the payer', () => {
   const commit = fs.readFileSync(path.join(root, 'lib/opus-import/commit.ts'), 'utf8')
   assert.match(commit, /sourceName\('AccountManager 1 name'\)/)

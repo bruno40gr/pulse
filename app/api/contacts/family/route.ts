@@ -102,8 +102,24 @@ export async function POST(request: Request) {
       if (!parsed.ok) return Response.json({ error: parsed.error }, { status: 400, headers })
       fields = parsed.fields
     }
+    // "Add account holder" must not manufacture a second person for someone already on
+    // file. Exact email first, then exact case-insensitive name; two matches is a human
+    // decision, so it stays a create and surfaces as a duplicate for review.
+    let existingPersonId: string | null = null
+    if (body.kind === 'manager-create') {
+      const email = typeof (fields as { email?: string | null }).email === 'string' ? (fields as { email?: string }).email!.trim() : ''
+      const firstName = String(body.firstName || '').trim()
+      const lastName = String(body.lastName || '').trim()
+      const lookup = email
+        ? await supabaseAdmin.from('people').select('id').eq('tenant_id', access.tenantId).ilike('email', email).limit(2)
+        : await supabaseAdmin.from('people').select('id').eq('tenant_id', access.tenantId)
+          .ilike('first_name', firstName).ilike('last_name', lastName).limit(2)
+      if (lookup.error) return Response.json({ error: 'Account holder was not saved. Refresh and try again.' }, { status: 503, headers })
+      if ((lookup.data || []).length === 1) existingPersonId = String(lookup.data![0].id)
+    }
+    const kind = existingPersonId ? 'manager-link' : body.kind
     const result = await supabaseAdmin.rpc('change_account_manager', { p_tenant: access.tenantId, p_actor: access.context.membershipId,
-      p_operation: body.operationId, p_change: { kind: body.kind, account_id: body.accountId, person_id: body.kind === 'manager-create' ? null : body.personId, fields } })
+      p_operation: body.operationId, p_change: { kind, account_id: body.accountId, person_id: existingPersonId ?? (body.kind === 'manager-create' ? null : body.personId), fields } })
     if (result.error) return Response.json({ error: 'Account holder was not saved. Refresh and try again. The primary holder cannot be removed here.' }, { status: 409, headers })
     return Response.json(result.data, { headers })
   }
