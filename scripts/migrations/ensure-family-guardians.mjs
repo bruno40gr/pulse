@@ -69,11 +69,16 @@ for (const row of importRows) {
   const accountId = accountByStudent.get(text(row.target_student_id)) || accountByPerson.get(text(row.target_person_id))
   if (!accountId) continue
   const entries = byAccount.get(accountId) || new Map()
-  for (const slot of ['1', '2']) {
-    const name = text(values[`AccountManager ${slot} name`])
-    const email = text(values[`AccountManager ${slot} email`])
+  // Subscription rows name the payer; attendance rows name up to two managers.
+  // The payer is the adult the family is billed to, so it counts as slot 0.
+  const slots = [
+    { slot: 0, name: text(values['Payer Name']), email: text(values['Payer Email']) },
+    { slot: 1, name: text(values['AccountManager 1 name']), email: text(values['AccountManager 1 email']) },
+    { slot: 2, name: text(values['AccountManager 2 name']), email: text(values['AccountManager 2 email']) },
+  ]
+  for (const { slot, name, email } of slots) {
     if (!name && !email) continue
-    entries.set(`${slot}:${emailKey(email) || nameKey(name)}`, { name, email, slot: Number(slot) })
+    entries.set(`${emailKey(email) || nameKey(name)}`, { name, email, slot })
   }
   byAccount.set(accountId, entries)
 }
