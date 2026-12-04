@@ -257,6 +257,39 @@ cannot see. That is the one thing to prove first — not a UI problem.
 settings" when that mismatch exists, and `identity-map` is the only code in the repo that can name
 the mismatched teacher. With no screen calling it, that blocker is currently unactionable.
 
+## 5. The administrative-time screens exist, on an unmerged branch
+
+Owner: "I'm pretty sure we built an admin duty creator inside school onboarding." Correct. It is
+not lost and not deleted — it has **never been on `main`**. `wip/working-tree-20261130` is `main`
+plus one commit, `67eb03ab` "wip: preserve working tree left behind by interrupted sessions", and
+that commit carries the whole feature: six files, ~452 lines.
+
+| File | Lines | Role |
+| --- | --- | --- |
+| `beta-source/…/school-setup/AdministrativeTimeSettings.tsx` | 68 | **The duty catalogue creator.** Table of duties, Add, Delete, modal, dirty guard, discard confirm, saves via `saveAdministrativeDuties` |
+| `components/staff/StaffAdministrativeTime.tsx` | 61 | Page shell: loads the catalogue from `/api/staff/admin-duties`, renders the editor, renders the assignment calendar |
+| `components/calendar/OperationalAdminCalendar.tsx` | 163 | The other half: scheduling people onto those duties |
+| `app/api/academy/admin-assignments/route.ts` | 57 | Assignment API |
+| `lib/operational-admin.ts` | 56 | Assignment logic |
+| `lib/use-school-navigation-guard.ts` | 47 | Unsaved-changes guard for the page |
+
+**Where it was mounted.** Not in onboarding. `app/dashboard/staff/page.tsx` gained a page-header
+button labelled **"Administrative time"**, shown when `canManageAdmin`, which swapped the staff list
+for `StaffAdministrativeTime`. So it is a staff-section screen that lives in the `school-setup/`
+folder — which is why it reads as onboarding.
+
+**What is on `main` instead.** The selection half only: `/api/staff/work-settings`, the
+`adminResponsibilityIds` column on staff settings, and the staff-profile checkboxes. The catalogue
+API `/api/staff/admin-duties` **is** on main — orphaned, because its screen stayed on the branch.
+That is exactly the "half a feature" above, now explained rather than mysterious.
+
+**To restore it:** bring the six files across, re-mount the "Administrative time" entry point on
+the staff page (that is the only visible change), and set `ENABLE_OPERATIONAL_ADMIN_ASSIGNMENTS=true`
+alongside `ENABLE_OPERATIONAL_CALENDAR_CORRECTIONS` — the route 404s without both.
+The store question in section 3 still has to be answered first: `admin-duties` writes
+`academy_workspaces`, `work-settings` reads through `operational_onboarding_gateway`.
+
+
 ## 4. Suggested order, and what is already done
 
 1. **Content studio — done.** It was a product screen importing itself from a prototype folder;

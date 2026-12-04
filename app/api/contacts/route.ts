@@ -524,6 +524,12 @@ export async function POST(request: Request) {
     let createdCount = 0
     let updatedCount = 0
     const instructorCache = new Map<string, ResolvedInstructor | null>()
+    // A family the roster names must arrive with its adult. The account is created from
+    // the account-holder columns below, but the adult was never attached, so an imported
+    // family had nobody on it until the Opus backfill repaired it by hand. Collected here
+    // and linked after every row exists, so the holder is matched against people this
+    // same file created instead of racing ahead of them.
+    const namedFamilyHolders: { accountId: string; name: string; email: string }[] = []
 
     for (const rows of groups.values()) {
       const contact = mergeContactRows(rows)
@@ -597,6 +603,9 @@ export async function POST(request: Request) {
         if (newAccount) {
           accountId = newAccount.id
           registerAccount(newAccount as DedupAccount)
+          // Only when the file names an adult. Without those columns the account is the
+          // student themselves, and their person row does not exist yet.
+          if (hasAccountHolder) namedFamilyHolders.push({ accountId: newAccount.id, name: accountHolderName || '', email: accountHolderEmail || '' })
         }
       }
 
@@ -784,6 +793,20 @@ export async function POST(request: Request) {
           console.warn('roster_snapshots: table may not exist yet —', (e as Error).message)
         }
       }
+    }
+
+    // One way to attach an adult to a family, shared with the Opus import and the
+    // backfill: exact email first, else the exact normalised name, never a near match.
+    // It only creates what is missing and links; it never updates or repoints anyone.
+    // A holder the database refuses is reported, never silently dropped, and never
+    // fails the import — the students in this file are already saved.
+    for (const holder of namedFamilyHolders) {
+      const { error: holderError } = await supabaseAdmin.rpc('ensure_family_guardian', {
+        p_tenant: tenantId, p_account: holder.accountId,
+        p_name: holder.name || holder.email, p_relationship: 'Account holder',
+        p_slot: 0, p_email: holder.email || null, p_source: 'roster-import',
+      })
+      if (holderError) console.warn('roster account holder not linked', holder.accountId, holder.email || holder.name, holderError.message)
     }
 
     await supabaseAdmin
