@@ -1,6 +1,6 @@
-import { validateTeacherExceptions } from '@/beta-source/app/content-studio-prototype/school-setup/setup-content'
-import { readCatalogueSettings } from '@/beta-source/lib/academy-catalogue-settings'
-import type { SetupRecord } from '@/beta-source/app/content-studio-prototype/school-setup/setup-content'
+import { validateTeacherExceptions } from '@/lib/school-setup-content'
+import { readCatalogueSettings } from '@/lib/catalogue-settings'
+import type { SetupRecord } from '@/lib/school-setup-content'
 
 const record = (value: unknown): value is Record<string, unknown> => Boolean(value) && typeof value === 'object' && !Array.isArray(value)
 const text = (value: unknown): value is string => typeof value === 'string' && Boolean(value.trim())

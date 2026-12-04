@@ -1,5 +1,5 @@
-import { levelIds, validateTeacherExceptions, type SetupRecord } from '@/beta-source/app/content-studio-prototype/school-setup/setup-content'
-import { administrativeDutiesError } from '@/beta-source/lib/administrative-time-duties'
+import { levelIds, validateTeacherExceptions, type SetupRecord } from '@/lib/school-setup-content'
+import { administrativeDutiesError } from '@/lib/administrative-time-duties'
 
 export const staffWorkFields = ['assignments', 'serviceIds', 'service', 'levelIds', 'location', 'locationIds', 'availability', 'availabilityWeeks', 'availabilityOverrides', 'timeOff', 'canPerformAdmin', 'adminResponsibilityIds'] as const
 export function staffWorkSettingsError(values: Record<string, string>, setup: Record<string, SetupRecord[]>, previous: Record<string, string> = {}): string | null {

@@ -1,4 +1,4 @@
-import type { SetupRecord } from '@/beta-source/app/content-studio-prototype/school-setup/setup-content'
+import type { SetupRecord } from '@/lib/school-setup-content'
 
 export type NativeInstructor = { id: string; name: string }
 

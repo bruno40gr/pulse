@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server'
 import { authorizeTenantRequest } from '@/lib/tenant-request'
 import { PERMISSIONS } from '@/lib/permissions'
 import { supabaseAdmin } from '@/lib/supabase/admin'
-import type { SetupRecord } from '@/beta-source/app/content-studio-prototype/school-setup/setup-content'
+import type { SetupRecord } from '@/lib/school-setup-content'
 import type { CalendarOccurrence } from '@/beta-source/lib/beta-academy-calendar'
 
 const headers = { 'Cache-Control': 'private, no-store', Vary: 'Cookie, Authorization' }

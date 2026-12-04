@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server'
 import { authorizeTenantRequest } from '@/lib/tenant-request'
 import { supabaseAdmin } from '@/lib/supabase/admin'
 import { readNativeInstructors } from '@/lib/school-native-instructors'
-import type { SetupRecord } from '@/beta-source/app/content-studio-prototype/school-setup/setup-content'
+import type { SetupRecord } from '@/lib/school-setup-content'
 
 const headers = { 'Cache-Control': 'private, no-store', Vary: 'Cookie, Authorization' }
 const reply = (body: unknown, status = 200) => NextResponse.json(body, { status, headers })

@@ -26,10 +26,21 @@ and the family group is a real table rather than the `ParentFamilyGroup` prototy
   the project is `prj_OO09YuAkOCsoKP5iVmcrbYyoBf2q` (team
   `team_yN0JZtYeEhxuTqYCBl30BWV8`).
 
-Open: the section header carries the shipped `Add student` and `Manage account
-holders` entry points. Collapsing them into the single "Add" the handoff describes
-needs a student-or-holder choice inside the dialog, which is new UI awaiting owner
-approval.
+Open: the section header keeps the shipped `Add student` and `Manage account
+holders` entry points — the owner reviewed the table and chose to leave them as
+they are, so no student-or-holder chooser was added.
+
+### Prototype decoupling, Tier 1 — December 4, 2026
+
+The server layer no longer reaches into the prototype tree. `setup-content`,
+`academy-scheduling-policy`, `academy-catalogue-settings` and
+`administrative-time-duties` moved to `lib/` (`school-setup-content`,
+`scheduling-policy`, `catalogue-settings`, `administrative-time-duties`); the Beta
+paths remain as re-exports so every prototype importer is untouched. `lib/`,
+`app/api/**` and the ten routes that consume them now import from `lib/`. One
+type-only import remains (`lib/band-creation-draft.ts` → `WorkflowDraft`), which
+carries no runtime dependency; `staff-avatars` in `identity-map` is a separate
+surface and is not part of this tier.
 
 ### Delivery priority — school settings only (November 29, 2026)
 

@@ -1,8 +1,8 @@
 import { NextResponse } from 'next/server'
 import { authorizeTenantRequest } from '@/lib/tenant-request'
 import { supabaseAdmin } from '@/lib/supabase/admin'
-import { administrativeDutiesError, saveAdministrativeDuties } from '@/beta-source/lib/administrative-time-duties'
-import type { SetupRecord } from '@/beta-source/app/content-studio-prototype/school-setup/setup-content'
+import { administrativeDutiesError, saveAdministrativeDuties } from '@/lib/administrative-time-duties'
+import type { SetupRecord } from '@/lib/school-setup-content'
 
 const reply = (body: unknown, status = 200) => NextResponse.json(body, { status, headers: { 'Cache-Control': 'private, no-store', Vary: 'Cookie, Authorization' } })
 async function load(request: Request) {
