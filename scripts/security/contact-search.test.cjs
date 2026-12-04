@@ -1,0 +1,79 @@
+/* eslint-disable @typescript-eslint/no-require-imports -- Offline synthetic route fixtures. */
+const { test } = require('node:test')
+const assert = require('node:assert/strict')
+const { createHarness, HEAD, DEMO } = require('./synthetic-harness.cjs')
+
+const route = 'app/api/contacts/search/route.ts'
+const people = [
+  { id: '10000000-0000-4000-8000-000000000001', tenant_id: HEAD, first_name: 'Collin', last_name: 'Franks', email: 'collin@example.test', phone: '(925) 532-7712', notes_history: [{ text: 'private' }], custom_fields: { secret: true } },
+  { id: '10000000-0000-4000-8000-000000000002', tenant_id: HEAD, first_name: 'Jamie', last_name: 'Franks', email: 'jamie@example.test', phone: null },
+  { id: '10000000-0000-4000-8000-000000000003', tenant_id: HEAD, first_name: 'Aiden', last_name: 'Franks', email: null, phone: null },
+]
+
+function setup(options = {}) {
+  const h = createHarness()
+  const grants = options.grants ?? ['contacts.read']
+  h.setScenario({
+    actor: options.anonymous ? null : { personId: 'staff', displayName: 'Staff' },
+    fixtures: {
+      tenant_memberships: [{ id: 'm', tenant_id: HEAD, person_id: 'staff', role_id: 'r', legacy_access_enabled: true, status: 'unclaimed' }],
+      roles: [{ id: 'r', tenant_id: HEAD, key: 'staff' }],
+      permissions: grants.map(key => ({ id: key, key })),
+      role_permissions: grants.map(key => ({ role_id: 'r', permission_id: key })),
+      people: options.foreign ? people.map(person => ({ ...person, tenant_id: DEMO })) : people,
+    },
+    errors: options.failure ? { people: { message: 'private synthetic failure' } } : {},
+  })
+  return h
+}
+const call = (h, query = 'franks collin', extra = '') => h.load(route).GET(new Request(`https://synthetic.invalid/api/contacts/search?tenant=${HEAD}&q=${encodeURIComponent(query)}${extra}`))
+
+test('search returns thin rows only, one filter per term, and reports truncation', async () => {
+  const h = setup()
+  const response = await call(h, 'franks collin', '&limit=2')
+  assert.equal(response.status, 200)
+  const body = await response.json()
+  assert.equal(body.truncated, true)
+  assert.equal(body.contacts.length, 2)
+  for (const row of body.contacts) assert.deepEqual(Object.keys(row).sort(), ['email', 'first_name', 'id', 'last_name', 'phone'])
+  const query = h.getQueries().find(entry => entry.table === 'people')
+  const orFilters = query.filters.filter(([method]) => method === 'or')
+  assert.equal(orFilters.length, 2)
+  assert.ok(orFilters.every(([, expression]) => /first_name\.ilike/.test(expression) && /phone\.ilike/.test(expression)))
+  assert.ok(query.filters.some(([method, key, value]) => method === 'eq' && key === 'tenant_id' && value === HEAD))
+})
+
+test('an empty query never reads the database', async () => {
+  const h = setup()
+  const response = await call(h, '   ')
+  assert.equal(response.status, 200)
+  assert.deepEqual(await response.json(), { contacts: [], truncated: false })
+  assert.equal(h.getQueries().some(entry => entry.table === 'people'), false)
+})
+
+test('search terms cannot inject PostgREST operators', async () => {
+  const h = setup()
+  await call(h, 'franks,*()"')
+  const query = h.getQueries().find(entry => entry.table === 'people')
+  const expression = query.filters.find(([method]) => method === 'or')[1]
+  assert.equal(/[*()"]/.test(expression), false)
+})
+
+test('missing permission and cross-tenant searches never read contacts', async () => {
+  for (const [options, expected] of [[{ grants: [] }, 403], [{ anonymous: true }, 401]]) {
+    const h = setup(options)
+    assert.equal((await call(h)).status, expected)
+    assert.equal(h.getQueries().some(entry => entry.table === 'people'), false)
+  }
+  const foreign = setup({ foreign: true })
+  const response = await call(foreign)
+  assert.equal(response.status, 200)
+  assert.deepEqual((await response.json()).contacts, [])
+})
+
+test('a database failure returns a generic error', async () => {
+  const h = setup({ failure: true })
+  const response = await call(h)
+  assert.equal(response.status, 503)
+  assert.doesNotMatch(JSON.stringify(await response.json()), /private synthetic failure/)
+})

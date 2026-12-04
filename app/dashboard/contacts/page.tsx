@@ -430,6 +430,15 @@ export default function ContactsPage() {
     setFilterExplanation('')
     setSearchError('')
     if (localMatches.length || words.length < 2) return
+    // Indexed server search before the assistant: still a keyword match, no model.
+    try {
+      const response = await fetch(`/api/contacts/search?tenant=${encodeURIComponent(tenantId)}&q=${encodeURIComponent(term)}`)
+      const body = await response.json()
+      if (response.ok && Array.isArray(body.contacts) && body.contacts.length) {
+        setDisplayIds(body.contacts.map((contact: { id: string }) => contact.id))
+        return
+      }
+    } catch { /* Fall through to the assistant. */ }
     setAiLoading(true)
     setSearchError('')
     try {
