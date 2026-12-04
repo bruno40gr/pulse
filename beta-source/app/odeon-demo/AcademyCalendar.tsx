@@ -397,17 +397,22 @@ export default function AcademyCalendar({ data, groups, events, setup, today, on
       ? { ...snapshot, students: [...snapshot.students, { id: knownStudent, firstName: (reschedule.studentNames[0] || '').split(' ')[0] || '', lastName: '', enrollments: [] } as unknown as (typeof snapshot.students)[number]] }
       : snapshot
     const busyLoad: BetaTeachingLoad[] = conflicts.map(item => ({ teacherId: item.teacherId, teacher: item.teacherName, date: item.date, time: item.start, duration: minutesOf(item.end) - minutesOf(item.start), studentId: item.studentIds[0] || '', room: item.room }))
+    const reasons: string[] = []
+    let teacherTimes = 0
     for (const time of times.filter(value => minutesOf(value) % 30 === 0)) {
       if (minutesOf(time) + rescheduleTarget.duration > endMinutes) continue
       const teachers = betaAvailableTeachers(academyTeachers, { instrument: rescheduleTarget.program, duration: rescheduleTarget.duration }, date, time, busyLoad, rescheduleTarget.studentId)
-      if (!teachers.length) return `${date} ${time}: no teacher teaches ${rescheduleTarget.program} at that time.`
-      for (const teacher of teachers) {
+      if (!teachers.length) continue
+      teacherTimes += 1
+      for (const teacher of teachers.slice(0, 3)) {
         const reason = bookingReason({ data: validationData, setup, groups, occurrences: conflicts }, { id: reschedule.id, kind: 'lesson', title: reschedule.title, date, time, duration: rescheduleTarget.duration, teacherId: teacher.id, roomId: roomRecords(setup).find(room => room.name === reschedule.room)?.id || '', serviceId: reschedule.serviceId || '', studentIds: reschedule.studentIds, groupId: '', repeat: 'once', until: date, publicOnly: false, status: 'Scheduled' }, false)
-        if (!reason) return 'No reason found - a slot should exist.'
-        if (!reason.includes('not assigned to this location')) return `${date} ${time}: ${reason}`
+        if (!reason) return `${time}: a slot should exist (${teacher.name}) - length ${rescheduleTarget.duration}, service ${reschedule.serviceId || 'none'}.`
+        if (reasons.length < 2) reasons.push(`${time} ${reason}`)
       }
+      if (reasons.length >= 2) break
     }
-    return 'Every candidate time was refused by the availability rules.'
+    const facts = `length ${rescheduleTarget.duration} · ${rescheduleTarget.program} · service ${reschedule.serviceId || 'none'} · room ${reschedule.room || 'none'}`
+    return reasons.length ? `${facts} · ${reasons.join(' | ')}` : `${facts} · no teacher has hours on ${date} (${teacherTimes} times had a teacher)`
   }
 
   function leaveReschedule() {
