@@ -13,8 +13,8 @@ import { Notice } from '@/components/ui/Notice'
 import { LoadingSkeleton } from '@/components/ui/LoadingSkeleton'
 import TeacherSchedule from '@/beta-source/app/content-studio-prototype/school-setup/TeacherSchedule'
 import TeacherEditor from '@/beta-source/app/content-studio-prototype/school-setup/TeacherEditor'
-import { defaultLevelNames, levelIds } from '@/beta-source/app/content-studio-prototype/school-setup/setup-content'
-import type { SetupRecord } from '@/beta-source/app/content-studio-prototype/school-setup/setup-content'
+import { defaultLevelNames, levelIds } from '@/lib/school-setup-content'
+import type { SetupRecord } from '@/lib/school-setup-content'
 import { spacing } from '@/lib/tokens'
 
 type Loaded = { revision: number; record: SetupRecord; setup: Record<string, SetupRecord[]> }

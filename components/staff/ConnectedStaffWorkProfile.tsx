@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react'
 import StaffWorkProfile from '@/beta-source/app/dashboard/staff/StaffWorkProfile'
-import type { SetupRecord } from '@/beta-source/app/content-studio-prototype/school-setup/setup-content'
+import type { SetupRecord } from '@/lib/school-setup-content'
 import { LoadingSkeleton } from '@/components/ui/LoadingSkeleton'
 import { Button } from '@/components/ui/Button'
 import { Notice } from '@/components/ui/Notice'
