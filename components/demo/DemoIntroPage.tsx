@@ -167,6 +167,9 @@ export default function DemoIntroPage({ overlay = false, tenantId }: { overlay?:
             </div>
 
             <div style={{ marginTop: spacing['2xl'], display: 'flex', flexDirection: 'column', gap: spacing.md }}>
+              <p style={{ ...typography.bodySmall, color: colors.textSecondary, margin: 0, lineHeight: 1.6 }}>
+                Even though this initially was a presentation for an SMS messaging tool, I have outgrown those features and feel free to click around. You’d be surprised how much more this product now entails.
+              </p>
               <p style={{ ...typography.bodySmall, color: colors.textMuted, margin: 0 }}>
                 Feel free to play around, send messages, and have fun. Everything in the demo is fictional.
               </p>
