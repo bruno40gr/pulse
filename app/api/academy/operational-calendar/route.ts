@@ -66,7 +66,7 @@ export async function GET(request: Request) {
         originalDate: String(row.date || wall.slice(0, 10)),
       }
     })
-    return NextResponse.json({ revision: null, occurrences }, { headers })
+    return NextResponse.json({ revision: null, tenant: access.tenantId, occurrences }, { headers })
   } catch {
     return NextResponse.json({ error: 'The school calendar could not be read.' }, { status: 503, headers })
   }

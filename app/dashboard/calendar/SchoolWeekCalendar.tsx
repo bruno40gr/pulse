@@ -25,6 +25,9 @@ export default function SchoolWeekCalendar() {
   const [error, setError] = useState('')
   const writer = useRef<ReturnType<typeof createAcademyWorkspaceWriter> | null>(null)
   const loaded = useRef(false)
+  // The corrections endpoint addresses one school explicitly, so the grid carries the id the
+  // calendar read was scoped to rather than assuming the server will infer it.
+  const tenant = useRef('')
 
   useEffect(() => {
     let cancelled = false
@@ -49,7 +52,10 @@ export default function SchoolWeekCalendar() {
         const calendar = await fetch('/api/academy/operational-calendar', { cache: 'no-store' })
           .then(response => response.ok ? response.json() : { occurrences: [] })
           .catch(() => ({ occurrences: [] }))
-        if (!cancelled) setExternalOccurrences(Array.isArray(calendar.occurrences) ? calendar.occurrences : [])
+        if (!cancelled) {
+          tenant.current = typeof calendar.tenant === 'string' ? calendar.tenant : ''
+          setExternalOccurrences(Array.isArray(calendar.occurrences) ? calendar.occurrences : [])
+        }
         loaded.current = true
       } catch (cause) {
         if (!cancelled) setError(cause instanceof Error ? cause.message : 'School calendar could not be loaded.')
@@ -71,6 +77,7 @@ export default function SchoolWeekCalendar() {
     const calendar = await fetch('/api/academy/operational-calendar', { cache: 'no-store' })
       .then(response => response.ok ? response.json() : { occurrences: [] })
       .catch(() => ({ occurrences: [] }))
+    tenant.current = typeof calendar.tenant === 'string' ? calendar.tenant : ''
     setExternalOccurrences(Array.isArray(calendar.occurrences) ? calendar.occurrences : [])
   }, [])
 
@@ -112,7 +119,7 @@ export default function SchoolWeekCalendar() {
       },
     }
     const post = async (action: string, fingerprint?: string) => {
-      const response = await fetch('/api/academy/operational-calendar/corrections', {
+      const response = await fetch(`/api/academy/operational-calendar/corrections?tenant=${encodeURIComponent(tenant.current)}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(fingerprint ? { action, ...body, preview_fingerprint: fingerprint } : { action, ...body }),
