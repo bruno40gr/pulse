@@ -69,4 +69,12 @@ DELETE FROM public.account_holders
         AND h.person_id <> 'be3b5ab5-990a-4fa1-850d-eb7121cae9ef'
    );
 
+-- 5. Step 3 inserted the adult while the child still held the account, so it landed as a
+--    secondary holder. Once the child is gone, the sole remaining holder must be primary.
+UPDATE public.account_holders
+   SET is_primary = true
+ WHERE account_id = '04c23e6a-963e-4443-a794-b34e1076bcb6'
+   AND person_id = (SELECT id FROM public.people WHERE tenant_id = '00000000-0000-0000-0000-000000000001' AND lower(btrim(first_name || ' ' || coalesce(last_name, ''))) = 'noel delgado')
+   AND NOT EXISTS (SELECT 1 FROM public.account_holders h2 WHERE h2.account_id = '04c23e6a-963e-4443-a794-b34e1076bcb6' AND h2.is_primary);
+
 COMMIT;
