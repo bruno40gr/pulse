@@ -9,7 +9,7 @@ import type { AcademyGroup } from '@/beta-source/lib/academy-explorer'
 import type { ExplorerEvent } from '@/beta-source/lib/event-explorer'
 import type { SetupRecord } from '@/beta-source/app/content-studio-prototype/school-setup/setup-content'
 import { betaCalendarOccurrences, betaShiftDate, betaWeekDates, betaWeekdayName, betaWeekStart, type CalendarOccurrence } from '@/beta-source/lib/beta-academy-calendar'
-import { betaAcademyTeachers, betaAvailableTeachers, type BetaTeachingLoad } from '@/beta-source/lib/beta-academy-schedule'
+import { betaAcademyTeachers, betaAvailableTeachers, type BetaAcademyTeacher, type BetaTeachingLoad } from '@/beta-source/lib/beta-academy-schedule'
 import { expandPreviewCalendar } from '@/beta-source/lib/academy-makeup-preview'
 import ContactBulkComposer from '@/components/inbox/ContactBulkComposer'
 import StudentWorkspaceV3 from '../content-studio-prototype/students/StudentWorkspaceV3'
@@ -202,6 +202,53 @@ export default function AcademyCalendar({ data, groups, events, setup, today, on
     (!filters.room.length || filters.room.includes(item.room || 'Unassigned')) &&
     (!filters.service.length || filters.service.includes(calendarServiceName(item, setup)))), [occurrences, filters, setup, showUnavailable])
   const academyTeachers = useMemo(() => betaAcademyTeachers(setup), [setup])
+  // An imported lesson is taught by its own instructor, and those people are often not on the
+  // School Setup staff list. Offering only configured staff meant a move either had no valid
+  // teacher or reassigned the lesson to someone who teaches nothing on this calendar.
+  const operationalTeachers = useMemo(() => {
+    const seen = new Map<string, { name: string; programs: Set<string>; serviceIds: Set<string>; days: Set<number>; from: number; to: number }>()
+    for (const item of externalOccurrences || []) {
+      if (!item.teacherId || item.kind === 'block') continue
+      const entry = seen.get(item.teacherId) || { name: '', programs: new Set<string>(), serviceIds: new Set<string>(), days: new Set<number>(), from: endMinutes, to: startMinutes }
+      entry.name = entry.name || item.teacherName || ''
+      if (item.title) entry.programs.add(item.title)
+      if (item.serviceId) entry.serviceIds.add(item.serviceId)
+      entry.days.add(new Date(`${item.date}T12:00:00Z`).getUTCDay())
+      entry.from = Math.min(entry.from, minutesOf(item.start))
+      entry.to = Math.max(entry.to, minutesOf(item.end))
+      seen.set(item.teacherId, entry)
+    }
+    return [...seen.entries()].map(([id, entry]) => {
+      const days = [...entry.days].sort()
+      const from = entry.from < entry.to ? entry.from : startMinutes
+      const to = entry.from < entry.to ? entry.to : endMinutes
+      const teacher: BetaAcademyTeacher = {
+        id, name: entry.name, values: {}, location: '', instruments: [...entry.programs],
+        blocks: days.map(day => ({ day, from, to })),
+      }
+      const record = {
+        id,
+        values: {
+          name: entry.name,
+          // School Setup counts Monday as 0; the grid's own fallback blocks use the JS day.
+          availability: JSON.stringify(days.map((day, index) => ({ id: `operational-${index}`, day: (day + 6) % 7, from, to }))),
+          assignments: JSON.stringify([...entry.serviceIds].map(serviceId => ({ serviceId }))),
+        },
+      } as unknown as SetupRecord
+      return { teacher, record }
+    })
+  }, [externalOccurrences])
+  const teachingPool = useMemo(() => [...academyTeachers, ...operationalTeachers.map(item => item.teacher)], [academyTeachers, operationalTeachers])
+  // A lesson that lives in the operational calendar can only be given to someone who teaches
+  // there: a configured staff member with no calendar presence cannot be resolved by the write.
+  const reschedulePool = useMemo(() => {
+    if (!reschedule || !externalIds.has(reschedule.id)) return teachingPool
+    const known = new Set(operationalTeachers.map(item => item.teacher.id))
+    return teachingPool.filter(teacher => known.has(teacher.id) || (externalOccurrences || []).some(item => item.teacherName === teacher.name))
+  }, [reschedule, externalIds, teachingPool, operationalTeachers, externalOccurrences])
+  // The validator reads hours and assignments from setup records, so the same instructors
+  // are described there too; otherwise a teacher the grid offers is "not in the academy".
+  const validationSetup = useMemo(() => ({ ...setup, teachers: [...(setup.teachers || []), ...operationalTeachers.map(item => item.record)] }), [setup, operationalTeachers])
 
   const resources = useMemo(() => calendarResources(perspective, setup, occurrences), [perspective, setup, occurrences])
   const resourceFilter = perspective === 'teacher' ? filters.staff : perspective === 'room' ? filters.room : filters.service
@@ -396,9 +443,9 @@ export default function AcademyCalendar({ data, groups, events, setup, today, on
       if (minutesOf(time) + duration > endMinutes) return []
       const overlap = (item: CalendarOccurrence) => minutesOf(time) < minutesOf(item.end) && minutesOf(item.start) < minutesOf(time) + duration
       if (conflicts.some(item => overlap(item) && (item.studentIds.some(id => reschedule.studentIds.includes(id)) || (reschedule.room && (item.rooms || [item.room]).includes(reschedule.room))))) return []
-      return betaAvailableTeachers(academyTeachers, { instrument: rescheduleTarget.program, duration }, date, time, busyLoad, rescheduleTarget.studentId)
+      return betaAvailableTeachers(reschedulePool, { instrument: rescheduleTarget.program, duration }, date, time, busyLoad, rescheduleTarget.studentId)
         .filter(teacher => !conflicts.some(item => overlap(item) && ((item.teacherIds || []).includes(teacher.id) || (item.teacherNames || [item.teacherName]).includes(teacher.name))))
-        .filter(teacher => !bookingReason({ data: validationData, setup, groups, occurrences: conflicts }, { id: reschedule.id, kind: 'lesson', title: reschedule.title, date, time, duration, teacherId: teacher.id, roomId: roomRecords(setup).find(room => room.name === reschedule.room)?.id || '', serviceId: reschedule.serviceId || '', studentIds: reschedule.studentIds, groupId: '', repeat: 'once', until: date, publicOnly: false, status: 'Scheduled' }, false))
+        .filter(teacher => !bookingReason({ data: validationData, setup: validationSetup, groups, occurrences: conflicts }, { id: reschedule.id, kind: 'lesson', title: reschedule.title, date, time, duration, teacherId: teacher.id, roomId: roomRecords(setup).find(room => room.name === reschedule.room)?.id || '', serviceId: reschedule.serviceId || '', studentIds: reschedule.studentIds, groupId: '', repeat: 'once', until: date, publicOnly: false, status: 'Scheduled' }, false))
         .map(teacher => ({ date, time, teacher: teacher.name, program: rescheduleTarget.program }))
     })
   }
@@ -421,11 +468,11 @@ export default function AcademyCalendar({ data, groups, events, setup, today, on
     let teacherTimes = 0
     for (const time of times.filter(value => minutesOf(value) % 30 === 0)) {
       if (minutesOf(time) + rescheduleTarget.duration > endMinutes) continue
-      const teachers = betaAvailableTeachers(academyTeachers, { instrument: rescheduleTarget.program, duration: rescheduleTarget.duration }, date, time, busyLoad, rescheduleTarget.studentId)
+      const teachers = betaAvailableTeachers(reschedulePool, { instrument: rescheduleTarget.program, duration: rescheduleTarget.duration }, date, time, busyLoad, rescheduleTarget.studentId)
       if (!teachers.length) continue
       teacherTimes += 1
       for (const teacher of teachers.slice(0, 3)) {
-        const reason = bookingReason({ data: validationData, setup, groups, occurrences: conflicts }, { id: reschedule.id, kind: 'lesson', title: reschedule.title, date, time, duration: rescheduleTarget.duration, teacherId: teacher.id, roomId: roomRecords(setup).find(room => room.name === reschedule.room)?.id || '', serviceId: reschedule.serviceId || '', studentIds: reschedule.studentIds, groupId: '', repeat: 'once', until: date, publicOnly: false, status: 'Scheduled' }, false)
+        const reason = bookingReason({ data: validationData, setup: validationSetup, groups, occurrences: conflicts }, { id: reschedule.id, kind: 'lesson', title: reschedule.title, date, time, duration: rescheduleTarget.duration, teacherId: teacher.id, roomId: roomRecords(setup).find(room => room.name === reschedule.room)?.id || '', serviceId: reschedule.serviceId || '', studentIds: reschedule.studentIds, groupId: '', repeat: 'once', until: date, publicOnly: false, status: 'Scheduled' }, false)
         if (!reason) return `${time}: a slot should exist (${teacher.name}) - length ${rescheduleTarget.duration}, service ${reschedule.serviceId || 'none'}.`
         if (reasons.length < 2) reasons.push(`${time} ${reason}`)
       }
