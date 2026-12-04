@@ -112,7 +112,6 @@ export default function AcademyCalendar({ data, groups, events, setup, today, on
   const [week, setWeek] = useState(() => betaWeekStart(today))
   const [dayMode, setDayMode] = useState(true)
   const [perspective, setPerspective] = useState<CalendarPerspective>('teacher')
-  const [weekResource, setWeekResource] = useState('')
   const [anchor, setAnchor] = useState({ top: 100, left: 100 })
   const inspectorRef = useRef<HTMLDivElement>(null)
   const blockRef = useRef<HTMLElement | null>(null)
@@ -209,6 +208,15 @@ export default function AcademyCalendar({ data, groups, events, setup, today, on
     (!filters.room.length || filters.room.includes(item.room || 'Unassigned')) &&
     (!filters.service.length || filters.service.includes(calendarServiceName(item, setup)))), [occurrences, filters, setup, showUnavailable])
   const academyTeachers = useMemo(() => betaAcademyTeachers(setup), [setup])
+  // Most lessons here start in the afternoon, so a morning of empty rows is scrolling for nothing.
+  // Open at noon when the day's first lesson is at least two and a half hours in, otherwise just
+  // above that first lesson - a Saturday with 9am classes still starts at the top.
+  const initialScroll = useMemo(() => {
+    const inRange = visible.filter(item => dates.includes(item.date) && item.kind !== 'block')
+    if (!inRange.length) return undefined
+    const first = Math.min(...inRange.map(item => minutesOf(item.start)))
+    return first - startMinutes >= 150 ? '12:00' : clock(Math.max(startMinutes, first - 30))
+  }, [visible, dates])
   // An imported lesson is taught by its own instructor, and those people are often not on the
   // School Setup staff list. Offering only configured staff meant a move either had no valid
   // teacher or reassigned the lesson to someone who teaches nothing on this calendar.
@@ -258,8 +266,6 @@ export default function AcademyCalendar({ data, groups, events, setup, today, on
   const validationSetup = useMemo(() => ({ ...setup, teachers: [...(setup.teachers || []), ...operationalTeachers.map(item => item.record)] }), [setup, operationalTeachers])
 
   const resources = useMemo(() => calendarResources(perspective, setup, occurrences), [perspective, setup, occurrences])
-  const resourceFilter = perspective === 'teacher' ? filters.staff : perspective === 'room' ? filters.room : filters.service
-  const shownResources = resources.filter(resource => !resourceFilter.length || resourceFilter.includes(resource.id))
   // Which resources have any opening at all in the visible range. A column with nothing to show
   // is noise - Saturdays with half the staff, Sundays with one teacher - so it can be hidden.
   // Never let the filter empty the grid: a guess about availability must not hide the calendar.
@@ -271,19 +277,18 @@ export default function AcademyCalendar({ data, groups, events, setup, today, on
     return new Set((setup.services || []).filter(service => teachers.some(record => String(record.values.assignments || '').includes(service.id) && hasHours(record.id))).map(service => service.id))
   }, [dates, setup, perspective])
   const columnResources = useMemo(() => {
-    if (!hideUnavailableColumns || rescheduling) return shownResources
-    const kept = shownResources.filter(resource => openResources.has(resource.id))
-    return kept.length ? kept : shownResources
-  }, [hideUnavailableColumns, rescheduling, shownResources, openResources])
+    if (!hideUnavailableColumns || rescheduling) return resources
+    const kept = resources.filter(resource => openResources.has(resource.id))
+    return kept.length ? kept : resources
+  }, [hideUnavailableColumns, rescheduling, resources, openResources])
   const columnFilterLabel = perspective === 'teacher' ? 'Show only staff with availability' : perspective === 'room' ? 'Show only rooms with availability' : 'Show only services with availability'
   // Being able to tell at a glance whether the view is on today is what the date row is for.
   const onToday = dayMode && !rescheduling ? focusDate === today : week === betaWeekStart(today)
-  const activeResource = weekResource ? shownResources.find(resource => resource.id === weekResource) : undefined
-  const filterCount = filters.staff.length + filters.room.length + filters.service.length + Number(!showUnavailable) + Number(hideUnavailableColumns) + Number(Boolean(weekResource))
-  const allWeek = !dayMode && !activeResource
+  const filterCount = filters.staff.length + filters.room.length + filters.service.length + Number(!showUnavailable) + Number(hideUnavailableColumns)
+  const allWeek = !dayMode
   const columns = dayMode
     ? columnResources.map(resource => ({ id: resource.id, date: focusDate, resource }))
-    : dates.map(date => ({ id: date, date, resource: activeResource || { id: '', name: 'All' } }))
+    : dates.map(date => ({ id: date, date, resource: { id: '', name: 'All' } }))
   const times = Array.from({ length: rows }, (_, index) => clock(startMinutes + index * 15))
   const taskItem = reschedule ? previewCalendarLessons(expanded, [], workspaceInitial).find(item => item.id === (reschedule.participantLessonIds?.[0] || reschedule.id)) : undefined
   // A lesson from the database has no entry in the preview document, so rescheduling it
@@ -715,8 +720,7 @@ return (
         {/* The label carries the grouping, so the range toggle can sit alongside it rather than
             being pushed to the far edge of the row. */}
         <span style={{ ...typography.label, color: colors.textSecondary, whiteSpace: 'nowrap' }}>View by</span>
-        <Tabs<CalendarPerspective> variant="prominent" controlSize="toolbar" ariaLabel="View by" activeKey={perspective} onChange={view => { setPerspective(view); setWeekResource(''); setSelected(null) }} items={[{ key: 'teacher', label: 'Teacher' }, { key: 'room', label: 'Room' }, { key: 'service', label: 'Service' }]} />
-        {!dayMode && !mobile && <div style={{ width: 230 }}><Select controlSize="toolbar" aria-label={perspective === 'teacher' ? 'Week teacher' : perspective === 'service' ? 'Week service' : 'Week room'} value={activeResource?.id || ''} onChange={event => { setWeekResource(event.target.value); setSelected(null) }}><option value="">All {perspective === 'teacher' ? 'teachers' : perspective === 'room' ? 'rooms' : 'services'}</option>{shownResources.map(resource => <option key={resource.id} value={resource.id}>{resource.name}</option>)}</Select></div>}
+        <Tabs<CalendarPerspective> variant="prominent" controlSize="toolbar" ariaLabel="View by" activeKey={perspective} onChange={view => { setPerspective(view); setSelected(null) }} items={[{ key: 'teacher', label: 'Teacher' }, { key: 'room', label: 'Room' }, { key: 'service', label: 'Service' }]} />
         {/* Day and Week are view types, so they sit with the other view control rather than in the date row. */}
         {!rescheduling && <div style={{ marginLeft: spacing.lg }}>
           <Tabs<'Day' | 'Week'> variant="prominent" controlSize="toolbar" ariaLabel="Calendar range" activeKey={dayMode ? 'Day' : 'Week'} onChange={range => { setDayMode(range === 'Day'); setSelected(null) }} items={[{ key: 'Day', label: 'Day' }, { key: 'Week', label: 'Week' }]} />
@@ -752,7 +756,6 @@ return (
       {mobile && <SlidePanel isOpen={filtersOpen} onClose={() => setFiltersOpen(false)} width="min(100vw, 420px)" ariaLabel="Calendar filters">
         <SlidePanelHeader title="Calendar filters" onClose={() => setFiltersOpen(false)} />
         <div style={{ padding: spacing.lg, display: 'flex', flexDirection: 'column', gap: spacing.lg, overflowY: 'auto' }}>
-          {!dayMode && <Select label={perspective === 'teacher' ? 'Week teacher' : perspective === 'service' ? 'Week service' : 'Week room'} value={activeResource?.id || ''} onChange={event => { setWeekResource(event.target.value); setSelected(null) }}><option value="">All {perspective === 'teacher' ? 'teachers' : perspective === 'room' ? 'rooms' : 'services'}</option>{shownResources.map(resource => <option key={resource.id} value={resource.id}>{resource.name}</option>)}</Select>}
           {(['staff', 'room', 'service'] as const).map(field => <fieldset key={field} style={{ border: 0, padding: 0, margin: 0 }}><legend style={{ fontWeight: typography.weightSemibold }}>{field === 'staff' ? 'Staff' : field === 'room' ? 'Room' : 'Service'}</legend>
             <Checkbox compact label={`All ${field}`} checked={!filters[field].length} onChange={() => setFilters(current => ({ ...current, [field]: [] }))} />
             {calendarResources(field === 'staff' ? 'teacher' : field, setup, occurrences).map(option => <Checkbox compact key={option.id} label={option.name} checked={filters[field].includes(option.id)} onChange={() => setFilters(current => ({ ...current, [field]: current[field].includes(option.id) ? current[field].filter(id => id !== option.id) : [...current[field], option.id] }))} />)}
@@ -762,7 +765,6 @@ return (
           <Button onClick={() => setFiltersOpen(false)}>Done</Button>
         </div>
       </SlidePanel>}
-      {!rescheduling && allWeek && <p style={{ margin: '0 0 10px', color: colors.textSecondary, fontSize: typography.sizeSm }}>All-week overview · Filter by staff, room or service for detail. Select a time to choose resources; blank space does not confirm availability.</p>}
       {scopeSummary && !rescheduling && <div role="status" style={{ display: 'flex', alignItems: 'center', gap: spacing.lg, flexWrap: 'wrap', padding: '0 0 10px', ...typography.bodySmall, color: colors.textSecondary }}>
         <span>Viewing: <strong style={{ color: colors.text }}>{scopeSummary.name}</strong></span>
         {scopeSummary.lessons.length > 0 && <span>Lessons: <span style={{ color: colors.text }}>{scopeSummary.lessons.join(', ')}</span></span>}
@@ -790,7 +792,7 @@ return (
           <span style={{ fontSize: typography.sizeSm }}>w/ {pick.teacher}</span>
         </div>}
       </aside>}
-        <div style={{ flex: 1, minWidth: 0, width: mobile && rescheduling ? '100%' : undefined }}><CalendarTimeGrid dates={gridColumns.map(column => column.id)} times={times} label="Academy schedule" minimumColumnWidth={familyPlanning && draftCount ? 220 : rescheduling ? 150 : allWeek ? 240 : 180} slotHeight={30} maxHeight="72vh" initialScrollTime={occurrences.length ? clock(Math.max(startMinutes, Math.min(...occurrences.map(item => minutesOf(item.start))) - 30)) : undefined}
+        <div style={{ flex: 1, minWidth: 0, width: mobile && rescheduling ? '100%' : undefined }}><CalendarTimeGrid dates={gridColumns.map(column => column.id)} times={times} label="Academy schedule" minimumColumnWidth={familyPlanning && draftCount ? 220 : rescheduling ? 150 : allWeek ? 240 : 180} slotHeight={30} maxHeight="72vh" initialScrollTime={initialScroll}
         renderDayHeading={id => { const column = gridColumns.find(item => item.id === id)!; const teacher = perspective === 'teacher' ? setup.teachers.find(item => item.id === column.resource.id) : undefined; const [firstName, ...lastName] = column.resource.name.split(' '); return <><span>{!dayMode && !rescheduling ? betaWeekdayName(column.date) : rescheduling ? '' : dayName(column.date)}</span><strong style={{ fontSize: typography.sizeSm, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6 }}>{teacher && <Avatar firstName={firstName} lastName={lastName.join(' ')} size={26} src={teacher.values.photo || teacher.values.avatar_url || teacher.values.image || undefined} />}{dayMode && !rescheduling ? column.resource.name : dayName(column.date)}</strong></> }}
         renderDay={id => {
           const column = gridColumns.find(item => item.id === id)!
