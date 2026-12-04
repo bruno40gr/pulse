@@ -22,7 +22,7 @@ import { CalendarFilter } from './CalendarFilters'
 import CalendarBookingModal, { type BookingPrefill } from './CalendarBookingModal'
 import { useCalendarEnrollment } from './CalendarEnrollmentContext'
 import { BookableSlot } from './BookableSlot'
-import { bookingReason, saveCalendarBooking, roomRecords, configuredBlocks, isStaffDuty, staffDutyLabel, type CalendarBooking } from '@/beta-source/lib/academy-calendar-booking'
+import { bookingReason, saveCalendarBooking, roomRecords, configuredBlocks, isStaffDuty, staffDutyLabel, teacherHours, type CalendarBooking } from '@/beta-source/lib/academy-calendar-booking'
 import { Checkbox } from '@/components/ui/Checkbox'
 import { Input } from '@/components/ui/Input'
 import { Modal, ModalBody, ModalFooter, ModalHeader } from '@/components/ui/Modal'
@@ -120,6 +120,8 @@ export default function AcademyCalendar({ data, groups, events, setup, today, on
   const [selected, setSelected] = useState<CalendarOccurrence | null>(null)
   const [booking, setBooking] = useState<BookingPrefill | null>(null)
   const [showUnavailable, setShowUnavailable] = useState(true)
+  // Columns, not slots: a teacher who works no hours in the visible range has nothing to show.
+  const [hideUnavailableColumns, setHideUnavailableColumns] = useState(false)
   const drawing = useRef<{ date: string; time: string; resource: string; column: string } | null>(null)
   const [drawEnd, setDrawEnd] = useState<string | null>(null)
   useEffect(() => {
@@ -256,12 +258,30 @@ export default function AcademyCalendar({ data, groups, events, setup, today, on
   const resources = useMemo(() => calendarResources(perspective, setup, occurrences), [perspective, setup, occurrences])
   const resourceFilter = perspective === 'teacher' ? filters.staff : perspective === 'room' ? filters.room : filters.service
   const shownResources = resources.filter(resource => !resourceFilter.length || resourceFilter.includes(resource.id))
+  // Which resources have any opening at all in the visible range. A column with nothing to show
+  // is noise - Saturdays with half the staff, Sundays with one teacher - so it can be hidden.
+  // Never let the filter empty the grid: a guess about availability must not hide the calendar.
+  const openResources = useMemo(() => {
+    const hasHours = (id: string) => dates.some(date => teacherHours(setup, id, date).length > 0)
+    const teachers = setup.teachers || []
+    if (perspective === 'teacher') return new Set(teachers.filter(record => hasHours(record.id)).map(record => record.id))
+    if (perspective === 'room') return new Set(roomRecords(setup).filter(room => Number(room.capacity) > 0).map(room => room.id))
+    return new Set((setup.services || []).filter(service => teachers.some(record => String(record.values.assignments || '').includes(service.id) && hasHours(record.id))).map(service => service.id))
+  }, [dates, setup, perspective])
+  const columnResources = useMemo(() => {
+    if (!hideUnavailableColumns || rescheduling) return shownResources
+    const kept = shownResources.filter(resource => openResources.has(resource.id))
+    return kept.length ? kept : shownResources
+  }, [hideUnavailableColumns, rescheduling, shownResources, openResources])
+  const columnFilterLabel = perspective === 'teacher' ? 'Hide staff with no availability' : perspective === 'room' ? 'Hide rooms with no availability' : 'Hide services with no availability'
+  // Being able to tell at a glance whether the view is on today is what the date row is for.
+  const onToday = dayMode && !rescheduling ? focusDate === today : week === betaWeekStart(today)
   const activeResource = weekResource ? shownResources.find(resource => resource.id === weekResource) : undefined
-  const filterCount = filters.staff.length + filters.room.length + filters.service.length + Number(!showUnavailable) + Number(Boolean(weekResource))
-  const resetFilters = () => { setFilters(blankFilters); setWeekResource(''); setShowUnavailable(true); setSelected(null) }
+  const filterCount = filters.staff.length + filters.room.length + filters.service.length + Number(!showUnavailable) + Number(hideUnavailableColumns) + Number(Boolean(weekResource))
+  const resetFilters = () => { setFilters(blankFilters); setWeekResource(''); setShowUnavailable(true); setHideUnavailableColumns(false); setSelected(null) }
   const allWeek = !dayMode && !activeResource
   const columns = dayMode
-    ? shownResources.map(resource => ({ id: resource.id, date: focusDate, resource }))
+    ? columnResources.map(resource => ({ id: resource.id, date: focusDate, resource }))
     : dates.map(date => ({ id: date, date, resource: activeResource || { id: '', name: 'All' } }))
   const times = Array.from({ length: rows }, (_, index) => clock(startMinutes + index * 15))
   const taskItem = reschedule ? previewCalendarLessons(expanded, [], workspaceInitial).find(item => item.id === (reschedule.participantLessonIds?.[0] || reschedule.id)) : undefined
@@ -690,6 +710,7 @@ return (
                   <CalendarFilter label="Room" options={calendarResources('room', setup, occurrences)} value={filters.room} onChange={room => setFilters(current => ({ ...current, room }))} />
                   <CalendarFilter label="Service" options={calendarResources('service', setup, occurrences)} value={filters.service} onChange={service => setFilters(current => ({ ...current, service }))} />
                   <Checkbox label="Show unavailable time" checked={showUnavailable} onChange={event => setShowUnavailable(event.target.checked)} />
+                  <Checkbox label={columnFilterLabel} checked={hideUnavailableColumns} onChange={event => setHideUnavailableColumns(event.target.checked)} />
                   {filterCount > 0 && <Button size="toolbar" variant="secondary" onClick={resetFilters}>Reset filters</Button>}
         </>}
                 </>)}
@@ -704,9 +725,10 @@ return (
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: spacing.xs, flexWrap: 'wrap', marginLeft: 'auto' }}>
           <ControlButton kind="icon" aria-label={`Previous ${dayMode && !rescheduling ? 'day' : 'week'}`} onClick={() => { const next = betaShiftDate(focusDate, dayMode && !rescheduling ? -1 : -7); setFocusDate(next); setWeek(betaWeekStart(next)); setSelected(null) }}><ChevronLeft size={18} /></ControlButton>
-          <Button variant="secondary" onClick={() => { setWeek(betaWeekStart(today)); setFocusDate(today) }}>Today</Button>
           <ControlButton kind="icon" aria-label={`Next ${dayMode && !rescheduling ? 'day' : 'week'}`} onClick={() => { const next = betaShiftDate(focusDate, dayMode && !rescheduling ? 1 : 7); setFocusDate(next); setWeek(betaWeekStart(next)); setSelected(null) }}><ChevronRight size={18} /></ControlButton>
           <div style={{ width: 158 }}><Input type="date" aria-label="Calendar date" value={focusDate} onChange={event => { if (event.target.value) { setFocusDate(event.target.value); setWeek(betaWeekStart(event.target.value)); setSelected(null) } }} /></div>
+          {/* Today is a jump back, not a third step: apart from the arrows, and inert when here. */}
+          <Button variant="secondary" disabled={onToday} onClick={() => { setWeek(betaWeekStart(today)); setFocusDate(today) }}>Today</Button>
           {!rescheduling && <Tabs<'Day' | 'Week'> variant="prominent" controlSize="toolbar" ariaLabel="Calendar range" activeKey={dayMode ? 'Day' : 'Week'} onChange={range => { setDayMode(range === 'Day'); setSelected(null) }} items={[{ key: 'Day', label: 'Day' }, { key: 'Week', label: 'Week' }]} />}
         </div>
       </div>
@@ -719,6 +741,7 @@ return (
             {calendarResources(field === 'staff' ? 'teacher' : field, setup, occurrences).map(option => <Checkbox key={option.id} label={option.name} checked={filters[field].includes(option.id)} onChange={() => setFilters(current => ({ ...current, [field]: current[field].includes(option.id) ? current[field].filter(id => id !== option.id) : [...current[field], option.id] }))} />)}
           </fieldset>)}
           <Checkbox label="Show unavailable time" checked={showUnavailable} onChange={event => setShowUnavailable(event.target.checked)} />
+          <Checkbox label={columnFilterLabel} checked={hideUnavailableColumns} onChange={event => setHideUnavailableColumns(event.target.checked)} />
           <Button variant="secondary" onClick={resetFilters}>Reset filters</Button>
           <Button onClick={() => setFiltersOpen(false)}>Done</Button>
         </div>
