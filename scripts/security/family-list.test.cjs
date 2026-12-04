@@ -199,3 +199,30 @@ test('a person who holds two accounts is listed once, inside the family with dep
   const solo = [{ id: 'solo', tenant_id: 't', first_name: 'Solo', last_name: 'Person', student_id: 'student-solo', is_student: true, account_id: 'solo', family_account_id: 'solo', account_holder_name: 'Solo Person', account_holders: [{ person_id: 'solo', account_id: 'solo', name: 'Solo Person' }] }]
   assert.equal(contactViewGroups(solo, solo, 'family').length, 1)
 })
+
+test('a holder who also holds a shell account is listed once even when the shell lists them as holder', () => {
+  const shellHolder = { person_id: 'collin', account_id: 'shell', name: 'Collin Franks' }
+  const contacts = [
+    { id: 'collin', tenant_id: 't', first_name: 'Collin', last_name: 'Franks', staff_id: 'staff-1', student_id: 'student-collin', is_student: true,
+      account_id: 'shell', family_account_id: 'shell', account_holder_name: 'Collin Franks', account_holders: [shellHolder] },
+    { id: 'aiden', tenant_id: 't', first_name: 'Aiden', last_name: 'Franks', student_id: 'student-aiden', is_student: true,
+      account_id: 'franks', family_account_id: 'franks', account_holder_person_id: 'collin', account_holder_name: 'Collin Franks',
+      account_holders: [{ person_id: 'collin', account_id: 'franks', name: 'Collin Franks' }] },
+  ]
+  const groups = contactViewGroups(contacts, contacts, 'family')
+  const where = groups.filter(group => group.parent?.id === 'collin' || group.members.some(member => member.id === 'collin'))
+  assert.equal(where.length, 1)
+  assert.deepEqual(plain(where[0].members.map(member => member.id)).sort(), ['aiden', 'collin'])
+})
+
+test('an adult learner who is their own account holder keeps one row in that family', () => {
+  const contacts = [
+    { id: 'adult', tenant_id: 't', first_name: 'Adult', last_name: 'Learner', student_id: 'student-adult', is_student: true,
+      account_id: 'adult', family_account_id: 'adult', account_holder_name: 'Adult Learner', account_holders: [{ person_id: 'adult', account_id: 'adult', name: 'Adult Learner' }] },
+    { id: 'child', tenant_id: 't', first_name: 'Child', last_name: 'Learner', student_id: 'student-child', is_student: true,
+      account_id: 'adult', family_account_id: 'adult', account_holder_person_id: 'adult', account_holder_name: 'Adult Learner' },
+  ]
+  const groups = contactViewGroups(contacts, contacts, 'family')
+  assert.equal(groups.length, 1)
+  assert.deepEqual(plain(groups[0].members.map(member => member.id)).sort(), ['adult', 'child'])
+})

@@ -410,12 +410,26 @@ export default function ContactsPage() {
       setFilterExplanation(term ? query.trim() : '')
       return
     }
-    if (!query.trim()) {
+    const term = query.trim()
+    if (!term) {
       setDisplayIds(null)
       setFilterExplanation('')
       setSearchError('')
       return
     }
+    // Match the loaded roster immediately. Only a phrase that matches nothing asks
+    // the assistant, so a name, number or email never waits on a network round trip.
+    const words = term.toLowerCase().split(/\s+/).filter(Boolean)
+    const searchText = (contact: Contact) => [contact.first_name, contact.last_name, contact.email, contact.phone,
+      contact.account_holder_name, contact.instructor?.name,
+      ...(contact.profile_enrollments || []).flatMap(enrollment => [enrollment.instrument, enrollment.service_type, enrollment.plan_name, enrollment.session_name])]
+      .filter(Boolean).join(' ').toLowerCase()
+    const localMatches = contacts.filter(contact => words.every(word => searchText(contact).includes(word)))
+    setSelectedIds(new Set())
+    setDisplayIds(localMatches.map(contact => contact.id))
+    setFilterExplanation('')
+    setSearchError('')
+    if (localMatches.length || words.length < 2) return
     setAiLoading(true)
     setSearchError('')
     try {
@@ -835,6 +849,7 @@ export default function ContactsPage() {
           setSelectedContact(current => current ? rows.find((row: Contact) => row.id === current.id) || current : current)
           setSelectedAccount(current => current ? { ...current, members: rows.filter((row: Contact & { linked_account_ids?: string[] }) => row.family_account_id === current.id || row.account_id === current.id || row.linked_account_ids?.includes(current.id)) } : current)
         }).catch(() => { /* Family panel reports persisted changes; next refresh reloads the roster. */ }) }}
+        onContactDeleted={id => { setContacts(rows => rows.filter(row => row.id !== id)); setSelectedContact(null); setSelectedAccount(null) }}
         onOpenStudent={person => void openProfilePerson(person.id)}
         accountHolderLink={studentAccount ? studentHolder ? {
           name: `${studentHolder.first_name ?? ''} ${studentHolder.last_name ?? ''}`.trim() || 'Account holder',

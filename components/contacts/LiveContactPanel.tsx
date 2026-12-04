@@ -74,7 +74,7 @@ function under18(dateOfBirth?: string | null) {
   return birthday > cutoff && birthday <= now
 }
 
-export default function LiveContactPanel({ subject, tenantId, capabilities, initialNotesTab, startOnNotes, onClose, onUpdated, onAccountUpdated, onNotesUpdated, onOpenStudent, onOpenPerson, onOpenAccount, familyPeople, onFamilyChanged, accountHolders, onCompose, navigationError, openingContact, initialSection, fundingCase, onFundingCaseUpdated, onInvoiceStatusChange, fundingOnly = false, simulated = false }: {
+export default function LiveContactPanel({ subject, tenantId, capabilities, initialNotesTab, startOnNotes, onClose, onUpdated, onAccountUpdated, onNotesUpdated, onOpenStudent, onOpenPerson, onOpenAccount, familyPeople, onFamilyChanged, accountHolders, onCompose, navigationError, openingContact, initialSection, fundingCase, onFundingCaseUpdated, onInvoiceStatusChange, onContactDeleted, fundingOnly = false, simulated = false }: {
   initialSection?: 'account' | 'funding' | 'schedule' | 'billing' | 'enrollments'
   /** Fictional Contacts can update local state, never operational services. */
   simulated?: boolean
@@ -92,7 +92,7 @@ export default function LiveContactPanel({ subject, tenantId, capabilities, init
   accountHolders?: (DisplayAccountHolder & { id: string })[]
   onFamilyChanged?: () => void
   subject: Subject; tenantId: string; capabilities: ContactCapabilities
-  initialNotesTab: NoteKind; startOnNotes?: boolean; onClose: () => void
+  initialNotesTab: NoteKind; startOnNotes?: boolean; onClose: () => void; onContactDeleted?: (id: string) => void
   onUpdated: (person: Contact) => void; onNotesUpdated: (id: string, field: 'notes_history' | 'student_notes_history', notes: LiveContactNote[]) => void
   onAccountUpdated: (account: AccountContact) => void; onOpenStudent: (student: Contact) => void
   accountHolderLink?: { name: string; href: string; open: () => void }
@@ -434,7 +434,7 @@ export default function LiveContactPanel({ subject, tenantId, capabilities, init
             const response = await fetch(`/api/contacts/people/${person.id}?tenant=${encodeURIComponent(tenantId)}`, { method: 'DELETE' })
             const body = await response.json().catch(() => ({}))
             if (!response.ok) throw new Error(body.error || 'Could not delete that contact.')
-            setDeleteOpen(false); onFamilyChanged?.(); onClose()
+            setDeleteOpen(false); onContactDeleted?.(person.id); onClose()
           } catch (cause) { setDeleteError(message(cause, 'Could not delete that contact.')) }
           finally { setDeleting(false) }
         }}>{deleting ? 'Deleting…' : 'Delete contact'}</Button></ModalFooter>
