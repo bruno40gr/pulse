@@ -7,7 +7,7 @@ export const DEFAULT_CONTACT_FILTERS: Record<string, string> = { active_only: 't
 
 type FilterContact = ContactPresentation & {
   follow_up_at?: string | null
-  first_name: string; last_name: string; client_status: string; last_attended: string | null
+  first_name: string; last_name: string; client_status: string | null; last_attended: string | null
   funded?: boolean; instructor?: { person_id: string | null; name: string | null } | null
   status_class?: 'active' | 'inactive' | 'unknown'
   profile_enrollments?: { service_type?: string | null; instrument?: string | null; session_name?: string | null; appointment_class_name?: string | null; instructor_person_id?: string | null }[]
@@ -37,7 +37,8 @@ export function matchesContactFilters(contact: FilterContact, filters: Record<st
         if (contact.client_status !== value) return false
         break
       case 'active_only':
-        if (value === 'true' && ((contact.status_class ?? (['active', 'member'].includes(contact.client_status.trim().toLowerCase()) ? 'active' : 'inactive')) !== 'active'
+        // A person with no recorded status is not "active": the column can be empty.
+        if (value === 'true' && ((contact.status_class ?? (['active', 'member'].includes((contact.client_status || '').trim().toLowerCase()) ? 'active' : 'inactive')) !== 'active'
           || !(contact.is_student === true || (contact.is_student !== false && contact.student_id)))) return false
         break
       case 'email':

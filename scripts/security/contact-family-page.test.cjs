@@ -165,3 +165,13 @@ test('a student match returns the family that names the row', () => {
   assert.deepEqual([...lone.memberIds], ['zoe'])
   assert.equal(lone.parentId, null)
 })
+
+test('an active filter never breaks a page holding a person with no status', () => {
+  const rows = [
+    person('pat', 'Pat', 'One', { client_status: 'active', is_student: true, student_id: 's1', account_id: 'one' }),
+    person('sam', 'Sam', 'Two', { client_status: null, is_student: true, student_id: 's2', account_id: 'two' }),
+  ]
+  // The drawer applies active_only by default; a null status must narrow, not throw.
+  assert.equal(buildFamilyPage(rows, 1, 10, { filters: { active_only: 'true' } }).total, 1)
+  assert.equal(buildFamilyPage(rows, 1, 10, { filters: {} }).total, 2)
+})

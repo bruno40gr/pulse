@@ -147,3 +147,15 @@ test('age range filters use the recorded birthday and exclude records without on
   assert.equal(matchesContactFilters(person(null), { age_min: '0' }, now), false)
   assert.equal(matchesContactFilters(person('not-a-date'), { age_max: '99' }, now), false)
 })
+
+test('a person with no recorded status does not break the active filter', () => {
+  const person = (id, status) => ({ id, tenant_id: 't', first_name: 'A', last_name: 'B',
+    client_status: status, last_attended: null, is_student: true, student_id: `s-${id}`,
+    custom_fields: {}, phone: null, email: null })
+  const rows = [person('1', 'active'), person('2', 'inactive'), person('3', null), person('4', '')]
+  // Production crashed here: the column is nullable, so trim() ran on null.
+  const active = rows.filter(row => matchesContactFilters(row, { ...DEFAULT_CONTACT_FILTERS }))
+  assert.deepEqual(active.map(row => row.id), ['1'])
+  // Without the filter every row survives, null status included.
+  assert.equal(rows.filter(row => matchesContactFilters(row, {})).length, 4)
+})
