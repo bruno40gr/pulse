@@ -712,12 +712,13 @@ return (
       {rescheduling && notice && <Notice variant="error" onDismiss={() => setNotice('')}>{notice}</Notice>}
       <div>
       <div style={{ display: rescheduling ? 'none' : 'flex', alignItems: 'center', gap: spacing.md, padding: '0 0 10px', flexWrap: 'wrap' }}>
-        {/* Two groups, one row: the resource tabs keep to the left and the range toggle to the
-            right, so position groups them without a label or a rule between them. */}
+        {/* The label carries the grouping, so the range toggle can sit alongside it rather than
+            being pushed to the far edge of the row. */}
+        <span style={{ ...typography.label, color: colors.textSecondary, whiteSpace: 'nowrap' }}>View by</span>
         <Tabs<CalendarPerspective> variant="prominent" controlSize="toolbar" ariaLabel="View by" activeKey={perspective} onChange={view => { setPerspective(view); setWeekResource(''); setSelected(null) }} items={[{ key: 'teacher', label: 'Teacher' }, { key: 'room', label: 'Room' }, { key: 'service', label: 'Service' }]} />
         {!dayMode && !mobile && <div style={{ width: 230 }}><Select controlSize="toolbar" aria-label={perspective === 'teacher' ? 'Week teacher' : perspective === 'service' ? 'Week service' : 'Week room'} value={activeResource?.id || ''} onChange={event => { setWeekResource(event.target.value); setSelected(null) }}><option value="">All {perspective === 'teacher' ? 'teachers' : perspective === 'room' ? 'rooms' : 'services'}</option>{shownResources.map(resource => <option key={resource.id} value={resource.id}>{resource.name}</option>)}</Select></div>}
         {/* Day and Week are view types, so they sit with the other view control rather than in the date row. */}
-        {!rescheduling && <div style={{ marginLeft: 'auto' }}>
+        {!rescheduling && <div style={{ marginLeft: spacing.lg }}>
           <Tabs<'Day' | 'Week'> variant="prominent" controlSize="toolbar" ariaLabel="Calendar range" activeKey={dayMode ? 'Day' : 'Week'} onChange={range => { setDayMode(range === 'Day'); setSelected(null) }} items={[{ key: 'Day', label: 'Day' }, { key: 'Week', label: 'Week' }]} />
         </div>}
       </div>
