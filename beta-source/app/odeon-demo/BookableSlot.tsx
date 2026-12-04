@@ -32,7 +32,7 @@ export function BookableSlot({ title, when, teachers, selectedTeacher, picked, c
     role={actionable ? 'button' : undefined} tabIndex={actionable ? 0 : undefined} aria-label={actionable ? description : undefined}
     onKeyDown={actionable ? event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); onPick() } } : undefined}
     style={{
-      display: 'grid', gap: 1, alignContent: 'center', textAlign: 'left', padding: '4px 6px', borderRadius: 6, cursor: 'pointer',
+      display: 'grid', gap: 1, alignContent: 'center', textAlign: 'left', padding: '4px 6px', borderRadius: 6, cursor: 'pointer', position: 'relative',
       ...(picked
         ? { border: '2.5px solid var(--calendar-student-border)', background: 'var(--calendar-student-surface)', color: 'var(--calendar-student-text)' }
         : { border: '1.5px dashed rgba(139,90,181,0.55)', background: colors.surface, color: colors.text }),
@@ -44,13 +44,18 @@ export function BookableSlot({ title, when, teachers, selectedTeacher, picked, c
     <strong title={constrainText ? title : undefined} style={{ ...truncate, fontSize: 11, color: 'inherit' }}>{title}</strong>
     <span style={{ ...truncate, fontSize: 10, opacity: 0.8 }}>{when}</span>
     {multiple
-      ? <select aria-label={teacherLabel} value={selectedTeacher || ''}
-        onClick={event => event.stopPropagation()} onPointerDown={event => event.stopPropagation()}
-        onChange={event => onChooseTeacher(event.target.value)}
-        style={{ ...truncate, font: 'inherit', fontSize: 10, padding: 0, border: 0, background: 'transparent', color: 'inherit', cursor: 'pointer' }}>
-        <option value="">Select teacher</option>
-        {teachers.map(name => <option key={name} value={name}>w/ {name}</option>)}
-      </select>
+      ? <>
+        {/* The whole block opens the teacher list: a 10px select inside a small card is a
+            needle to thread, and a missed aim loses the choice rather than the click. */}
+        <span style={{ ...truncate, fontSize: 10, opacity: 0.8 }}>w/ {selectedTeacher || 'Select a teacher'}</span>
+        <select aria-label={teacherLabel} value={selectedTeacher || ''}
+          onClick={event => event.stopPropagation()} onPointerDown={event => event.stopPropagation()}
+          onChange={event => onChooseTeacher(event.target.value)}
+          style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', margin: 0, padding: 0, border: 0, opacity: 0, font: 'inherit', cursor: 'pointer', appearance: 'none' }}>
+          <option value="">Select a teacher</option>
+          {teachers.map(name => <option key={name} value={name}>w/ {name}</option>)}
+        </select>
+      </>
       : <span style={{ ...truncate, fontSize: 10, opacity: 0.8 }}>w/ {teachers[0] || 'Unassigned'}</span>}
     </>}
   </div>

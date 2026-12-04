@@ -242,6 +242,8 @@ export default function AcademyCalendar({ data, groups, events, setup, today, on
     },
     enrollment: { service: rescheduleTarget.program },
   } as unknown as NonNullable<typeof taskItem>), [taskItem, reschedule, rescheduleTarget])
+  // The lesson being moved, whether it comes from the workspace document or the database.
+  const rescheduleLesson = taskItem || databaseFocus
   const familyStudentIds = familyLessons.map(item => item.student.id)
   const familyColor = (item: NonNullable<typeof familyFocus>) => calendarStudentStyle(item.student.id, familyStudentIds)
   const singleColor = taskItem ? calendarServiceStyle({ kind: 'lesson', serviceType: taskItem.enrollment.service, program: taskItem.program }) : {}
@@ -598,18 +600,18 @@ return (
       <PageHeader density="compact" singleLine
         onBack={rescheduling ? leaveReschedule : undefined}
         backLabel={backLabel}
-        title={familyPlanning ? 'Reschedule together' : reschedule && taskItem ? `Rescheduling ${taskItem.student.firstName}'s lesson` : 'Academy calendar'}
+        title={familyPlanning ? 'Reschedule together' : rescheduleLesson ? `Rescheduling ${rescheduleLesson.student.firstName}'s lesson` : 'Academy calendar'}
         subtitle={rescheduling ? `${dates.reduce((total, date) => total + replacementSlots(date).length, 0)} available times this week` : `${dayMode ? dayName(focusDate) : `${dayName(dates[0])} – ${dayName(dates[dates.length - 1])}`} · ${visible.length} scheduled`}
         right={familyPlanning ? <div style={{ display: 'flex', gap: spacing.sm, flexWrap: 'wrap' }}>
             <ConfirmActionButton disabled={!draftCount || Boolean(done)} loadingLabel="Rescheduling lessons" onClick={saveFamilyMoves}>Confirm {draftCount} of {familyLessons.length} changes</ConfirmActionButton>
             <Button variant="secondary" onClick={leaveReschedule}>Cancel</Button>
-          </div> : reschedule && taskItem
+          </div> : reschedule && rescheduleLesson
           ? <div style={{ display: 'flex', gap: spacing.sm, alignItems: 'center' }}>
             <ConfirmActionButton disabled={!pick} loadingLabel="Rescheduling lesson" onClick={async () => {
-              if (!pick || !taskItem) return
+              if (!pick) return
               const message = await applyReschedule(pick)
               if (message) { setNotice(message); return }
-              setDone([{ title: lessonTitle(taskItem), when: `${dayShort(pick.date)} · ${timeShort(pick.time)}`, teacher: pick.teacher }])
+              setDone([{ title: lessonTitle(rescheduleLesson), when: `${dayShort(pick.date)} · ${timeShort(pick.time)}`, teacher: pick.teacher }])
             }}>Confirm changes</ConfirmActionButton>
             <Button variant="secondary" onClick={leaveReschedule}>Cancel</Button>
           </div>
@@ -677,15 +679,15 @@ return (
             setFamilyError('')
           }} />
         </aside>}
-              {reschedule && taskItem && <aside aria-label="Rescheduling" style={{ position: 'sticky', top: 0, alignSelf: 'flex-start', width: 232, flexShrink: 0, display: 'grid', gap: spacing.md }}>
+              {reschedule && rescheduleLesson && <aside aria-label="Rescheduling" style={{ position: 'sticky', top: 0, alignSelf: 'flex-start', width: 232, flexShrink: 0, display: 'grid', gap: spacing.md }}>
         <div style={{ display: 'grid', gap: 2, padding: spacing.md, background: colors.surface, border: `1px solid ${colors.border}`, borderRadius: radius.lg }}>
-          <strong style={{ fontSize: typography.sizeSm }}>{lessonTitle(taskItem)}</strong>
+          <strong style={{ fontSize: typography.sizeSm }}>{lessonTitle(rescheduleLesson)}</strong>
           <span style={{ fontSize: typography.sizeSm, color: colors.textSecondary }}>{dayShort(reschedule.date)} · {timeShort(reschedule.start)}</span>
-          <span style={{ fontSize: typography.sizeSm, color: colors.textSecondary }}>w/ {reschedule.teacherName || taskItem.teacher}</span>
+          <span style={{ fontSize: typography.sizeSm, color: colors.textSecondary }}>w/ {reschedule.teacherName || rescheduleLesson.teacher}</span>
         </div>
         {pick && <div style={{ display: 'grid', gap: 2, padding: spacing.md, background: colors.surface, border: `1px solid ${colors.border}`, borderRadius: radius.lg }}>
           <span style={{ fontSize: typography.sizeSm, opacity: 0.75 }}>Reschedule to:</span>
-          <strong style={{ fontSize: typography.sizeSm }}>{lessonTitle(taskItem)}</strong>
+          <strong style={{ fontSize: typography.sizeSm }}>{lessonTitle(rescheduleLesson)}</strong>
           <span style={{ fontSize: typography.sizeSm }}>{dayShort(pick.date)} · {timeShort(pick.time)}</span>
           <span style={{ fontSize: typography.sizeSm }}>w/ {pick.teacher}</span>
         </div>}
