@@ -44,8 +44,10 @@ test('draft status clears only when the draft changes and survives a confirmed s
 })
 
 test('the account-holder decision stays inside the selected contact card', () => {
-  assert.match(staff, /footer=\{contactReady \? <Switch inline label="Classes are for this person"/)
-  assert.ok(staff.indexOf('footer={contactReady') < staff.indexOf('Classes are for this person'))
+  // The switch sits beside the person picker, visible while the contact is chosen.
+  assert.match(staff, /\{contactReady && <div className=\{styles\.selfToggle\}><Switch inline label="Classes are for this person"/)
+  assert.ok(staff.indexOf('{contactReady &&') < staff.indexOf('Classes are for this person'))
+  assert.doesNotMatch(staff, /footer=\{contactReady/)
 })
 
 test('native enrollment uses the dashboard width', () => {

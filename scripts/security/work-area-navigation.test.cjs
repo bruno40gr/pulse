@@ -63,7 +63,7 @@ test('school onboarding is a parallel workspace with a standalone destination', 
   assert.equal(workAreaForPath('/school-setup'), 'onboarding')
   const onboarding = workAreasForAccess({}).find(area => area.id === 'onboarding')
   assert.equal(onboarding.label, 'School onboarding')
-  assert.equal(rememberedAreaHref(onboarding, null), '/odeon-demo/school-setup')
+  assert.equal(rememberedAreaHref(onboarding, null), '/school-setup')
 })
 
 test('website and settings links retain existing access gates', () => {

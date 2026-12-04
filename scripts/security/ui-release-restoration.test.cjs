@@ -24,8 +24,8 @@ test('restored workspace loading and tenant staff redirect cannot expose sample 
   const source = read('beta-source/app/odeon-demo/DemoWorkspace.tsx')
   assert.match(source, /const liveStaff = Boolean\(tenant && params.get\('screen'\) === 'staff'\)/)
   assert.match(source, /router.replace\(`\/dashboard\/staff/)
-  assert.match(source, /if \(!ready \|\| liveStaff\) return <LoadingSkeleton/)
-  assert.match(source, /if \(!ready \|\| liveStaff \|\| blockedSave.current\) return/)
+  assert.match(source, /if \(!ready \|\| liveStaff \|\| loadedAccount\.current !== tenant\) return <LoadingSkeleton/)
+  assert.match(source, /if \(!ready \|\| liveStaff \|\| blockedSave\.current \|\| loadedAccount\.current !== tenant\) return/)
   assert.doesNotMatch(source, /href="\/odeon-demo\?screen=calendar"/)
   assert.doesNotMatch(read('app/odeon-demo/page.tsx'), /fallback=\{null\}/)
 })
@@ -37,9 +37,14 @@ test('restoration retains shared contact follow-ups and scoped admin relationshi
   assert.match(read('components/notes/MentionTextarea.tsx'), /mention/i)
 })
 
-test('restoration retains the explicitly approved no-focus-ring styling', () => {
-  assert.match(read('app/globals.css'), /\*:focus, \*:focus-visible \{\s*outline: none !important;\s*box-shadow: none !important;/)
-  assert.doesNotMatch(read('app/globals.css'), /outline: 2px solid var\(--interaction-focus\)/)
+test('restoration keeps the approved focus styling: no ring after a click, ring on keyboard', () => {
+  const css = read('app/globals.css')
+  // A mouse click leaves no ring behind; keyboard focus always gets one.
+  assert.match(css, /:focus:not\(:focus-visible\) \{\s*outline: none;\s*\}/)
+  assert.match(css, /:focus-visible \{\s*outline: 2px solid var\(--interaction-focus/)
+  // The earlier global !important reset deleted the ring on every control.
+  assert.doesNotMatch(css, /outline: none !important/)
+  assert.doesNotMatch(css, /\*:focus, \*:focus-visible/)
 })
 
 test('restoration includes inherited family editing and band draft functionality', () => {

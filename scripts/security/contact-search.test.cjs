@@ -91,7 +91,7 @@ test('searching a person returns their whole family', () => {
   assert.match(page, /setPagedGroups\(data\.groups\)/)
   // The browse effect yields while a search owns the table, so a page reload
   // cannot overwrite the results.
-  assert.match(page, /if \(searchActive\) return/)
+  assert.match(page, /if \(searchActive\) \{ setLoading\(false\); return \}/)
   assert.match(page, /refreshToken, searchActive, JSON\.stringify\(appliedFilters\)\]/)
   // A failed search says so instead of quietly showing the whole roster.
   const handler = page.slice(page.indexOf('const handleSearch'), page.indexOf('const clearSearch'))

@@ -74,7 +74,8 @@ test('group proposals require one shared service, time and series', () => {
 })
 
 test('anonymous, demo, foreign, suspended, non-owner and disabled callers fail before storage', async () => {
-  const admin = scenario(); admin.fixtures.roles[0].key = 'admin'
+  // Admins may enroll and book (6f7fe1cc); a teacher-level role still may not.
+  const admin = scenario(); admin.fixtures.roles[0].key = 'instructor'
   const suspended = scenario(); suspended.fixtures.tenant_memberships[0].status = 'suspended'
   const disabled = scenario(); disabled.env.ENABLE_NATIVE_ENROLLMENT = 'false'
   const calendarOff = scenario(); calendarOff.env.ENABLE_OPERATIONAL_CALENDAR_CORRECTIONS = 'false'
