@@ -47,6 +47,8 @@ export async function GET(request: Request) {
       readAll('account_holders', 'account_id,person_id,is_primary,relationship', tenantId, ['account_id', 'person_id']),
     ])
     const nameById = new Map(people.map(person => [String(person.id), `${person.first_name || ''} ${person.last_name || ''}`.trim()]))
+    // A co-holder who is a real person still needs a row with somewhere to reach them.
+    const personById = new Map(people.map(person => [String(person.id), person]))
     const studentByPerson = new Map(students.map(student => [String(student.person_id), student]))
     const holdersByAccount = new Map<string, Row[]>()
     for (const holder of holders) {
@@ -114,7 +116,11 @@ export async function GET(request: Request) {
         // never created showed only its student. Omitting the key lets the table fall
         // back to the saved account summary, exactly as the flat endpoint does.
         ...(accountHolders.length ? { account_holders: accountHolders.flatMap(holder => holder.person_id
-          ? [{ person_id: String(holder.person_id), account_id: String(holder.account_id), name: nameById.get(String(holder.person_id)) || null }]
+          ? [{ person_id: String(holder.person_id), account_id: String(holder.account_id),
+            name: nameById.get(String(holder.person_id)) || null,
+            email: personById.get(String(holder.person_id))?.email || null,
+            phone: personById.get(String(holder.person_id))?.phone || null,
+            is_primary: holder.is_primary === true }]
           : []) } : {}),
         client_status: student?.client_status ? String(student.client_status) : null,
         date_of_birth: typeof person.date_of_birth === 'string' ? person.date_of_birth : null,

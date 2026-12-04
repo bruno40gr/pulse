@@ -278,6 +278,18 @@ test('a request without a page size gets the table default, not a quarter page',
   assert.equal(body.page_size, 100)
 })
 
+test('a co-holder who is a real person gets a row in the family', () => {
+  const source = fs.readFileSync(path.join(root, 'app/dashboard/contacts/page.tsx'), 'utf8')
+  // A second adult saved against the account was invisible: only display-only summaries
+  // became rows, so a co-holder with a person record never appeared at all.
+  assert.match(source, /const coHolderRows = holders\.filter\(holder => holder\.person_id && holder\.person_id !== holderPerson\?\.id/)
+  assert.match(source, /\.\.\.coHolderRows\.map\(holder => \(\{/)
+  // The endpoint has to carry somewhere to reach them.
+  const route = fs.readFileSync(path.join(root, 'app/api/contacts/families/route.ts'), 'utf8')
+  assert.match(route, /email: personById\.get\(String\(holder\.person_id\)\)\?\.email/)
+  assert.match(route, /phone: personById\.get\(String\(holder\.person_id\)\)\?\.phone/)
+})
+
 test('the count under the table reports the filtered total', () => {
   const source = fs.readFileSync(path.join(root, 'app/dashboard/contacts/page.tsx'), 'utf8')
   assert.match(source, /pagedPeopleTotal/)

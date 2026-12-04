@@ -805,6 +805,12 @@ export default function ContactsPage() {
             const holders = displayAccountHolders(group.members)
             const headerHolder = holderPerson ? holders.find(holder => holder.person_id === holderPerson.id || holder.display_person_id === holderPerson.id) : familyHeaderHolder(group.id, holders)
             const summaryHolders = holders.filter(holder => !holder.person_id && !holder.display_person_id && holder.id !== headerHolder?.id)
+            // A co-holder who exists as a person is a member of this family too: without
+            // this they were only visible when the account carried a name and no person,
+            // so a second adult saved against the account never appeared at all.
+            const memberIds = new Set(group.members.map(member => member.id))
+            const coHolderRows = holders.filter(holder => holder.person_id && holder.person_id !== holderPerson?.id
+              && holder.id !== headerHolder?.id && !memberIds.has(holder.person_id))
             const followUpContact = [...group.members].sort((a, b) => compareContactFollowUps(a.follow_up_at, b.follow_up_at))[0]
             return {
               id: group.id,
@@ -819,7 +825,10 @@ export default function ContactsPage() {
                 phone: <span style={{ color: colors.tableSecondary }}>{formatPhoneNumber(holderPerson?.phone || headerHolder?.phone) || 'No phone'}</span>,
                 email: <span style={{ color: colors.tableSecondary }}>{holderPerson?.email || headerHolder?.email || ''}</span>,
               },
-              members: contactView === 'family' && (group.holder || group.members.some(member => member.id !== holderPerson?.id)) ? [...summaryHolders.map(holder => ({
+              members: contactView === 'family' && (group.holder || group.members.some(member => member.id !== holderPerson?.id)) ? [...coHolderRows.map(holder => ({
+                id: `holder:${holder.id}`, name: holder.name || 'Account holder', isAccountHolder: true,
+                summaryCells: { phone: formatPhoneNumber(holder.phone) || '', email: holder.email || '' },
+              })), ...summaryHolders.map(holder => ({
                 id: holder.id, name: holder.name || 'Account holder', isAccountHolder: true,
                 summaryCells: { phone: formatPhoneNumber(holder.phone) || '', email: holder.email || '' },
               })), ...group.members.filter(contact => contact.id !== holderPerson?.id).map(contact => ({
