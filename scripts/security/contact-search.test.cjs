@@ -99,9 +99,12 @@ test('searching a person returns their whole family', () => {
   const page = readFileSync(resolve(__dirname, '../../app/dashboard/contacts/page.tsx'), 'utf8')
   // Families, not bare people: a student's row needs the account that names it.
   assert.match(page, /page_size: '100', query: term/)
-  // The implicit active-only default must not hide the person being searched for.
-  assert.match(page, /delete searchFilters\.active_only/)
+  // The filter on screen applies to the search: with "Show only active students &
+  // families" on, an inactive family must not come back.
+  assert.doesNotMatch(page, /delete searchFilters\.active_only/)
   assert.match(page, /filters: JSON\.stringify\(searchFilters\)/)
+  // The assistant may not overrule that filter either.
+  assert.match(page, /\.filter\(row => matchesContactFilters\(row, searchFilters\)\)/)
   assert.match(page, /\/api\/contacts\/families\?\$\{params\}/)
   assert.match(page, /setPagedGroups\(data\.groups\)/)
   // The browse effect yields while a search owns the table, so a page reload

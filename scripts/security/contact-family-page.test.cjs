@@ -253,6 +253,19 @@ test('the page reports the people in every matching family, not only the page', 
   assert.equal(buildFamilyPage(rows, 1, 10, { query: 'nobody' }).people_total, 0)
 })
 
+test('a family whose holder was never created still names its adult', async () => {
+  const body = await (await call(setup())).json()
+  const zoe = body.contacts.find(row => row.id === 'zoe')
+  // An explicit empty account_holders list is authoritative ("there are no holders"),
+  // so sending one hid the adult the account still names: the family rendered with only
+  // its student. Omitting the key lets the table show the saved account summary.
+  assert.equal('account_holders' in zoe, false)
+  assert.equal(zoe.account_holder_name, 'Morgan family')
+  // A family with a real holder row still sends it, so no holder is ever invented.
+  const aiden = body.contacts.find(row => row.id === 'aiden')
+  assert.deepEqual(aiden.account_holders.map(holder => holder.person_id), ['collin'])
+})
+
 test('the endpoint sends the filtered people total with the page', async () => {
   const body = await (await call(setup(), '&page_size=1')).json()
   assert.equal(body.total, 2)

@@ -458,13 +458,10 @@ export default function ContactsPage() {
     setSearchActive(true)
     setAiLoading(true)
     try {
-      // Matches choose families, so a student's row arrives with the account that
-      // names it. Searching one person without their family would render nothing.
-      // A name search answers "where is this person", so the implicit active-only
-      // default must not hide an inactive student or a contact with no student
-      // record. Filters the person chose still narrow the result.
+      // The filter on screen applies to a search too. With "Show only active students
+      // & families" on, an inactive family must not come back from a name search;
+      // turning the filter off is what finds one.
       const searchFilters: Record<string, string> = { ...appliedFilters }
-      delete searchFilters.active_only
       const params = new URLSearchParams({ tenant: tenantId, page: '1', page_size: '100', query: term,
         sort: contactSort.key === 'name' && contactSort.direction === 'desc' ? 'name_desc' : 'name',
         filters: JSON.stringify(searchFilters) })
@@ -499,10 +496,15 @@ export default function ContactsPage() {
         return
       }
       const rowsResponse = await fetch(`/api/contacts?tenant=${encodeURIComponent(tenantId)}&ids=${ids.map(encodeURIComponent).join(',')}`)
-      const rows = rowsResponse.ok ? await rowsResponse.json() : null
-      setContacts(Array.isArray(rows) ? rows as Contact[] : [])
+      const loaded = rowsResponse.ok ? await rowsResponse.json() : null
+      // The assistant answers a question; it does not overrule a filter. Keep only the
+      // rows the table itself would show, or an inactive family comes back after the
+      // wait the person was told nothing about.
+      const rows = (Array.isArray(loaded) ? loaded as Contact[] : [])
+        .filter(row => matchesContactFilters(row, searchFilters))
+      setContacts(rows)
       setPagedGroups(null)
-      setPagedTotal(Array.isArray(rows) ? rows.length : 0)
+      setPagedTotal(rows.length)
       setPagedPeopleTotal(Array.isArray(rows) ? rows.length : 0)
     } catch (e) {
       console.error(e)

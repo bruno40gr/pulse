@@ -108,6 +108,14 @@ export async function GET(request: Request) {
         account_holder_name: accountName || null,
         account_holder_email: accountEmail,
         account_holder_phone: accountPhone,
+        // Sent only when the account really has holder rows. An explicit empty list
+        // means "these are the holders, there are none" (lib/family-account.ts), which
+        // hides the adult a legacy account still names — so a family whose holder was
+        // never created showed only its student. Omitting the key lets the table fall
+        // back to the saved account summary, exactly as the flat endpoint does.
+        ...(accountHolders.length ? { account_holders: accountHolders.flatMap(holder => holder.person_id
+          ? [{ person_id: String(holder.person_id), account_id: String(holder.account_id), name: nameById.get(String(holder.person_id)) || null }]
+          : []) } : {}),
         client_status: student?.client_status ? String(student.client_status) : null,
         date_of_birth: typeof person.date_of_birth === 'string' ? person.date_of_birth : null,
         funded: fundedIds.has(String(person.id)),
@@ -120,9 +128,6 @@ export async function GET(request: Request) {
           plan_name: enrollment.plan_name ? String(enrollment.plan_name) : null,
           instructor_person_id: enrollment.instructor_person_id ? String(enrollment.instructor_person_id) : null,
         })),
-        account_holders: accountHolders.flatMap(holder => holder.person_id
-          ? [{ person_id: String(holder.person_id), account_id: String(holder.account_id), name: nameById.get(String(holder.person_id)) || null }]
-          : []),
       }
     })
     const result = buildFamilyPage(rows, page, pageSize, { query, sort, status, filters })
