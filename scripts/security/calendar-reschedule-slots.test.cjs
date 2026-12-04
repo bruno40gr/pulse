@@ -42,3 +42,20 @@ test('the teacher a slot offers is one the rules can resolve', () => {
 test('a teacher outside their hours is still refused', () => {
   assert.equal(booking.bookingReason(context(withStudent), { ...proposal, time: '08:00' }, false), 'The teacher is unavailable during this time.')
 })
+
+test('a semi-private service with no capacity set can still be roomed', () => {
+  // Production Piano declares semi-private and leaves capacity empty. Reading "unset" as
+  // infinite made the required size Infinity, so no room ever qualified and every Piano
+  // move was refused with "The required participant capacity exceeds room capacity."
+  const semi = {
+    ...setup,
+    services: [{ id: 'svc-piano', values: { name: 'Piano', durations: '30, 60', formats: JSON.stringify(['private', 'semi']), capacity: '' } }],
+    teachers: [{ id: 'teacher-1', values: { name: 'Noah Campos', availability, assignments: JSON.stringify([{ serviceId: 'svc-piano', maxLevel: 1 }]), location: 'loc-1' } }],
+    locations: [{ id: 'loc-1', values: { name: 'Main' }, rooms: [{ id: 'room-1', name: 'Franz Liszt', locationId: 'loc-1', capacity: '3', allServices: true, serviceIds: JSON.stringify([]) }] }],
+  }
+  const piano = { ...proposal, title: 'Piano', serviceId: 'svc-piano', roomId: 'room-1' }
+  assert.equal(booking.bookingReason({ data: withStudent, setup: semi, groups: [], occurrences: [] }, piano, false), null)
+  // A room that genuinely cannot hold the planned size is still refused.
+  const tiny = { ...semi, locations: [{ id: 'loc-1', values: { name: 'Main' }, rooms: [{ id: 'room-1', name: 'Franz Liszt', locationId: 'loc-1', capacity: '0', allServices: true, serviceIds: JSON.stringify([]) }] }] }
+  assert.equal(booking.bookingReason({ data: withStudent, setup: tiny, groups: [], occurrences: [] }, piano, false), 'The required participant capacity exceeds room capacity.')
+})

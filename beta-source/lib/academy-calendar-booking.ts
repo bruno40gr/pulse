@@ -53,7 +53,11 @@ export function bookingCapacity(context: BookingContext, booking: CalendarBookin
   const service = context.setup.services?.find(item => item.id === booking.serviceId)
   const groupFormat = parseSchedule<string[]>(service?.values.formats, []).some(format => ['group', 'semi'].includes(format))
   const configured = Number(service?.values.capacity)
-  return Math.max(bookingParticipants(booking, context.groups).length, booking.requiredCapacity || 0, groupFormat ? (configured > 0 ? configured : Infinity) : 1)
+  const participants = bookingParticipants(booking, context.groups).length
+  // An unset capacity means "not specified", not "unlimited". Treating it as infinite made
+  // every semi-private service impossible to room, so no slot could ever be offered for it.
+  const planned = Number.isFinite(configured) && configured > 0 ? configured : groupFormat ? participants : 1
+  return Math.max(participants, booking.requiredCapacity || 0, planned, 1)
 }
 
 export function roomSupportsBooking(context: BookingContext, booking: CalendarBooking, room: ReturnType<typeof roomRecords>[number]) {
