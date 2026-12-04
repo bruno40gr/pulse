@@ -477,6 +477,23 @@ export default function ContactsPage() {
         setPagedPeopleTotal(Number(data.people_total) || 0)
         return
       }
+      // Zero results, and the assistant is what answers that. But first find out why it
+      // is zero: if the same name matches people once the filter is dropped, the filter
+      // is what hid them, and "none" is the true answer — asking the assistant would
+      // spend its wait to hand back a family the person just filtered out.
+      if (Object.keys(searchFilters).length) {
+        const withoutFilters = new URLSearchParams({ tenant: tenantId, page: '1', page_size: '1', query: term,
+          sort: 'name', filters: '{}' })
+        const unfiltered = await fetch(`/api/contacts/families?${withoutFilters}`, { cache: 'no-store' })
+        const unfilteredBody = unfiltered.ok ? await unfiltered.json() : null
+        if (Number(unfilteredBody?.total) > 0) {
+          setContacts([])
+          setPagedGroups([])
+          setPagedTotal(0)
+          setPagedPeopleTotal(0)
+          return
+        }
+      }
       // A phrase the index reads as a single person: ask the assistant, then load
       // the families of the people it names.
       const res = await fetch('/api/ai-filter', {

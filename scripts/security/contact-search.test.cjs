@@ -117,6 +117,21 @@ test('searching a person returns their whole family', () => {
   assert.doesNotMatch(handler, /loadFullRoster/)
 })
 
+test('the assistant answers a zero result, not a filter doing its job', () => {
+  const { readFileSync } = require('node:fs')
+  const { resolve } = require('node:path')
+  const page = readFileSync(resolve(__dirname, '../../app/dashboard/contacts/page.tsx'), 'utf8')
+  const handler = page.slice(page.indexOf('const handleSearch'), page.indexOf('const clearSearch'))
+  // Zero results asks the same question once with the filter dropped: if people match
+  // there, the filter hid them and the assistant is never consulted.
+  assert.match(handler, /const unfiltered = await fetch\(`\/api\/contacts\/families\?\$\{withoutFilters\}`/)
+  assert.match(handler, /if \(Number\(unfilteredBody\?\.total\) > 0\)/)
+  assert.ok(handler.indexOf('unfilteredBody') < handler.indexOf("fetch('/api/ai-filter'"),
+    'the filter is ruled out before the assistant is asked')
+  // With no filter on, a zero result still reaches the assistant.
+  assert.match(handler, /if \(Object\.keys\(searchFilters\)\.length\)/)
+})
+
 test('typos and accents still find the same family', () => {
   const { createHarness: harvester } = require('./synthetic-harness.cjs')
   const { matchesSearchQuery } = harvester().load('lib/fuzzy-match.ts')
