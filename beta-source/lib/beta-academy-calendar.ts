@@ -26,6 +26,9 @@ export type CalendarOccurrence = {
   seriesRevision?: number
   /** True when this occurrence was moved away from the day its series scheduled. */
   rescheduled?: boolean
+  /** The plan the family is on; "A la Carte" is how the school records a single booking. */
+  planName?: string
+  recurring?: boolean
   /** The location name as the database holds it; a correction must quote it exactly. */
   location?: string
   studentIds: string[]

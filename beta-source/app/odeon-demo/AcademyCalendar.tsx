@@ -3,7 +3,7 @@
 import { PageHeader } from '@/components/ui/PageHeader'
 import { PageContainer } from '@/components/ui/PageContainer'
 
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import type { FamilyPreviewData } from '@/beta-source/lib/academy-family-preview'
 import type { AcademyGroup } from '@/beta-source/lib/academy-explorer'
 import type { ExplorerEvent } from '@/beta-source/lib/event-explorer'
@@ -57,6 +57,8 @@ const rows = Math.round((endMinutes - startMinutes) / 15)
 const inspectorWidth = 440
 const inspectorLabel = { display: 'block', color: colors.textSecondary, fontSize: typography.sizeSm, marginBottom: spacing.xs }
 const inspectorValue = { margin: 0, fontWeight: typography.weightSemibold, overflowWrap: 'anywhere' as const }
+/** A quiet label for what kind of booking this is; it must never shout over the lesson name. */
+const inspectorChip: CSSProperties = { padding: '1px 7px', borderRadius: radius.sm, border: `1px solid ${colors.border}`, background: colors.surfaceMuted, color: colors.textSecondary, fontSize: typography.sizeXs, lineHeight: '16px' }
 function inspectorTimeRange(start: string, end: string) {
   const from = formatScheduleTime(start).toUpperCase()
   const to = formatScheduleTime(end).toUpperCase()
@@ -428,6 +430,17 @@ export default function AcademyCalendar({ data, groups, events, setup, today, on
     return `${item.program}${enrollment?.level ? `, Level ${enrollment.level}` : ''}`
   }
   function dayShort(date: string) { return dayName(date) }
+  /** "private" is a database value, not a thing a person says. */
+  function serviceTypeLabel(value: string) {
+    const label = value.replace(/-/g, ' ').trim()
+    return label ? label.charAt(0).toUpperCase() + label.slice(1) : ''
+  }
+  /** Only kinds the data actually supports: the plan name or its absence, and a move. */
+  function enrollmentKindLabel(item: { planName?: string; recurring?: boolean }) {
+    if (/a\s*la\s*carte/i.test(item.planName || '')) return 'À la carte'
+    if (item.recurring || /monthly/i.test(item.planName || '')) return 'Recurring'
+    return ''
+  }
   const timeShort = formatScheduleTime
 
   useEffect(() => {
@@ -914,7 +927,11 @@ return (
             {inspectorActions.length > 0 && <OverflowMenu key={selected.id} label="Booking actions" items={inspectorActions} />}
             <ControlButton kind="icon" aria-label="Close booking details" onClick={() => { setSelected(null); blockRef.current?.focus({ preventScroll: true }) }}><X size={18} aria-hidden="true" /></ControlButton>
           </div>
-          <p style={{ margin: `0 0 ${spacing.lg}`, color: colors.textSecondary, fontSize: typography.sizeBase }}>{dayName(selected.date)} · {inspectorTimeRange(selected.start, selected.end)} · {selected.serviceType}</p>
+          <p style={{ margin: `0 0 ${spacing.md}`, color: colors.textSecondary, fontSize: typography.sizeBase }}>{dayName(selected.date)} · {inspectorTimeRange(selected.start, selected.end)}{selected.serviceType ? ` · ${serviceTypeLabel(selected.serviceType)}` : ''}</p>
+          {(enrollmentKindLabel(selected) || selected.rescheduled) && <div style={{ display: 'flex', gap: spacing.xs, flexWrap: 'wrap', margin: `0 0 ${spacing.lg}` }}>
+            {enrollmentKindLabel(selected) && <span style={inspectorChip}>{enrollmentKindLabel(selected)}</span>}
+            {selected.rescheduled && <span style={inspectorChip}>Moved</span>}
+          </div>}
           {isStaffDuty(selected.kind) && <p>{setup.locations.find(location => location.id === selected.locationId)?.values.name}{selected.notes ? ` · ${selected.notes}` : ''}</p>}
           <dl style={{ margin: 0, display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: spacing.lg }}>
             {!isStaffDuty(selected.kind) && <div>
