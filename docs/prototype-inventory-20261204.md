@@ -207,21 +207,30 @@ renders the same component, so that route is now only an alias — deleting it i
 decision, not part of this move. Moving it changed no markup, no class names and no draft
 storage key, so saved website drafts keep loading.
 
-## 3. Already dead — safe to delete, nothing imports them
+## 3. Dead files — three deleted, one was not dead
 
-These are the "some of those should already be gone" you suspected. I checked every importer
-across `app`, `components`, `lib` and `beta-source`:
+Checked every importer across `app`, `components`, `lib`, `beta-source` **and `scripts`**. That
+last one matters: my first pass skipped it and wrongly called a test fixture dead.
 
-| File | Lines | Why it's dead |
+| File | Lines | Verdict |
 | --- | --- | --- |
-| [`components/staff/ConnectedStaffWorkProfile.tsx`](../components/staff/ConnectedStaffWorkProfile.tsx) | 42 | nothing imports it |
-| [`beta-source/app/dashboard/staff/StaffWorkProfile.tsx`](../beta-source/app/dashboard/staff/StaffWorkProfile.tsx) | 51 | only used by the file above |
-| [`beta-source/app/content-studio-prototype/school-setup/ResourceBlocks.tsx`](../beta-source/app/content-studio-prototype/school-setup/ResourceBlocks.tsx) | 30 | no reference anywhere |
-| [`beta-source/lib/academy-enrollment-hub-fixtures.ts`](../beta-source/lib/academy-enrollment-hub-fixtures.ts) | 60 | no reference anywhere |
+| `components/staff/ConnectedStaffWorkProfile.tsx` | 42 | **Deleted.** Superseded by `StaffProfile.tsx` in `f6e75b94`, "staff profile as a page with tabs". |
+| `beta-source/app/dashboard/staff/StaffWorkProfile.tsx` | 51 | **Deleted.** Only reachable through the file above. |
+| `beta-source/app/content-studio-prototype/school-setup/ResourceBlocks.tsx` | 30 | **Deleted.** Nothing referenced it; its `CalendarFilter`/`CalendarBookingModal` imports stay in use elsewhere. |
+| `beta-source/lib/academy-enrollment-hub-fixtures.ts` | 60 | **Kept.** `scripts/academy/beta-enrollment-drafts.test.cjs` loads it. Not dead. |
 
-Deleting these four removes one of the 26 production modules and 183 lines, with no visible
-change. Worth confirming first that the staff work profile really was superseded — if
-something was meant to open it and doesn't, that is a bug, not dead code.
+The staff work profile was checked properly rather than assumed. `StaffProfile.tsx` fetches the
+same `/api/staff/work-settings` URL, saves hours, and assigns duties through
+`adminResponsibilityIds`, so nothing was lost when the wrapper went: the feature moved into the
+staff profile page. The delivery control note that says "leave to `ConnectedStaffWorkProfile`" is
+a record of a November drill, not a live path.
+
+### Two orphaned API routes — flagged, not deleted
+
+`app/api/staff/admin-duties` and `app/api/staff/identity-map` have **no caller** anywhere in
+`app`, `components`, `lib` or `scripts`. Duties are saved through `/api/staff/work-settings`
+instead. These are server routes, so deleting them is a different call from deleting a component
+— say the word if you want them gone.
 
 ## 4. Suggested order, and what is already done
 
@@ -229,7 +238,7 @@ something was meant to open it and doesn't, that is a bug, not dead code.
    it now lives in `components/content-studio` with its model in `lib/content-studio`.
 2. ~~**Move `staff-avatars` into `lib/`**~~ — **done.** It was already there; the real problem
    was a drifted second copy, now removed.
-3. **Delete the four dead files** — no user impact, one import gone.
+3. ~~**Delete the dead files**~~ — **done.** Three deleted; the fourth was a live test fixture.
 4. **Move the contact panel group** — seven small files plus `AccountEditor` and
    `StudentCommunication`. Proven pattern, busiest screen, highest payoff.
 5. **Leave the calendar and teacher day in Beta** — your call, recorded above. If the group is
