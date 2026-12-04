@@ -24,6 +24,8 @@ export type CalendarOccurrence = {
   /** The series this lesson belongs to, and the revision a correction must quote. */
   seriesId?: string
   seriesRevision?: number
+  /** True when this occurrence was moved away from the day its series scheduled. */
+  rescheduled?: boolean
   /** The location name as the database holds it; a correction must quote it exactly. */
   location?: string
   studentIds: string[]
