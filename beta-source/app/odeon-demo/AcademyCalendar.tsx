@@ -215,6 +215,17 @@ export default function AcademyCalendar({ data, groups, events, setup, today, on
     : dates.map(date => ({ id: date, date, resource: activeResource || { id: '', name: 'All' } }))
   const times = Array.from({ length: rows }, (_, index) => clock(startMinutes + index * 15))
   const taskItem = reschedule ? previewCalendarLessons(expanded, [], workspaceInitial).find(item => item.id === (reschedule.participantLessonIds?.[0] || reschedule.id)) : undefined
+  // A lesson from the database has no entry in the preview document, so rescheduling it
+  // must plan from its own details rather than from a lookup that cannot succeed.
+  const rescheduleTarget = useMemo(() => {
+    if (taskItem) return { duration: taskItem.duration, program: taskItem.program, studentId: taskItem.student.id }
+    if (!reschedule) return null
+    return {
+      duration: minutesOf(reschedule.end) - minutesOf(reschedule.start),
+      program: reschedule.program || reschedule.title,
+      studentId: reschedule.studentIds[0] || '',
+    }
+  }, [taskItem, reschedule])
   const familyStudentIds = familyLessons.map(item => item.student.id)
   const familyColor = (item: NonNullable<typeof familyFocus>) => calendarStudentStyle(item.student.id, familyStudentIds)
   const singleColor = taskItem ? calendarServiceStyle({ kind: 'lesson', serviceType: taskItem.enrollment.service, program: taskItem.program }) : {}
@@ -338,19 +349,19 @@ export default function AcademyCalendar({ data, groups, events, setup, today, on
   }, [reschedule?.id, taskItem?.teacher])
 
   function replacementSlots(date: string): NonNullable<PreviewMakeup['booking']>[] {
-    if (!reschedule || !taskItem || date < today) return []
+    if (!reschedule || !rescheduleTarget || date < today) return []
     const snapshot = expandPreviewCalendar(data, date)
     const conflicts = betaCalendarOccurrences(snapshot, groups, events, [date]).filter(item => item.id !== reschedule.id && item.status !== 'Cancelled' && item.kind !== 'block')
     const busyLoad: BetaTeachingLoad[] = conflicts.map(item => ({ teacherId: item.teacherId, teacher: item.teacherName, date: item.date, time: item.start, duration: minutesOf(item.end) - minutesOf(item.start), studentId: item.studentIds[0] || '', room: item.room }))
     return times.filter(time => minutesOf(time) % 30 === 0).flatMap(time => {
-      const duration = taskItem.duration
+      const duration = rescheduleTarget.duration
       if (minutesOf(time) + duration > endMinutes) return []
       const overlap = (item: CalendarOccurrence) => minutesOf(time) < minutesOf(item.end) && minutesOf(item.start) < minutesOf(time) + duration
       if (conflicts.some(item => overlap(item) && (item.studentIds.some(id => reschedule.studentIds.includes(id)) || (reschedule.room && (item.rooms || [item.room]).includes(reschedule.room))))) return []
-      return betaAvailableTeachers(academyTeachers, { instrument: taskItem.program, duration }, date, time, busyLoad, taskItem.student.id)
+      return betaAvailableTeachers(academyTeachers, { instrument: rescheduleTarget.program, duration }, date, time, busyLoad, rescheduleTarget.studentId)
         .filter(teacher => !conflicts.some(item => overlap(item) && ((item.teacherIds || []).includes(teacher.id) || (item.teacherNames || [item.teacherName]).includes(teacher.name))))
         .filter(teacher => !bookingReason({ data: snapshot, setup, groups, occurrences: conflicts }, { id: reschedule.id, kind: 'lesson', title: reschedule.title, date, time, duration, teacherId: teacher.id, roomId: roomRecords(setup).find(room => room.name === reschedule.room)?.id || '', serviceId: reschedule.serviceId || '', studentIds: reschedule.studentIds, groupId: '', repeat: 'once', until: date, publicOnly: false, status: 'Scheduled' }, false))
-        .map(teacher => ({ date, time, teacher: teacher.name, program: taskItem.program }))
+        .map(teacher => ({ date, time, teacher: teacher.name, program: rescheduleTarget.program }))
     })
   }
 
@@ -674,7 +685,10 @@ return (
             {layout.blocks.map(({ item, row, duration, lane }) => {
               if (rescheduling) {
                 if (reschedule?.id === item.id || (item.participantLessonIds?.length && item.participantLessonIds.every(id => familyLessons.some(lesson => lesson.id === id)))) return null
-                return <div key={item.id} aria-hidden title="Not available" style={{ gridRow: `${row + 1} / span ${duration / 15}`, gridColumn: '1 / -1', background: colors.border, borderRadius: 5, cursor: 'not-allowed', zIndex: 1 }} />
+                return <div key={item.id} aria-hidden title="Not available" style={{ gridRow: `${row + 1} / span ${duration / 15}`, gridColumn: '1 / -1', background: colors.border, borderRadius: 5, cursor: 'not-allowed', zIndex: 1, overflow: 'hidden', display: 'flex', flexDirection: 'column', justifyContent: 'center', alignItems: 'flex-start', gap: 1, padding: '2px 6px', fontSize: 11, lineHeight: '14px', color: colors.textMuted, opacity: 0.8 }}>
+                  <strong style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{item.title}</strong>
+                  <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{item.studentNames.join(', ') || item.teacherName}</span>
+                </div>
               }
               const inScope = Boolean(scopeStudents && item.studentIds.some(id => scopeStudents.has(id)))
               // Scoped: the family's lessons take the column and everything else becomes a bar without text,
