@@ -302,6 +302,27 @@ async function createFamilySubscription(tenantId: string, row: ImportRowRecord, 
     if (error) throw error
   }
 
+  // The export names up to two account managers per family, and the payer alone is not
+  // the whole family. Every named adult belongs on the account, matched by exact email
+  // and then exact name — the same rule the backfill used. A manager who cannot be
+  // placed is reported, never silently dropped, and never aborts the enrollment.
+  const sourceName = (key: string) => typeof row.source_values?.[key] === 'string' ? (row.source_values[key] as string).trim() : ''
+  const holderName = `${typeof holder.first_name === 'string' ? holder.first_name : ''} ${typeof holder.last_name === 'string' ? holder.last_name : ''}`.trim().toLowerCase()
+  for (const manager of [
+    { slot: 1, name: sourceName('AccountManager 1 name'), email: sourceName('AccountManager 1 email') },
+    { slot: 2, name: sourceName('AccountManager 2 name'), email: sourceName('AccountManager 2 email') },
+  ]) {
+    if (!manager.name && !manager.email) continue
+    if (manager.email && manager.email.toLowerCase() === holderEmail) continue
+    if (!manager.email && manager.name.toLowerCase() === holderName) continue
+    const { error: managerError } = await supabaseAdmin.rpc('ensure_family_guardian', {
+      p_tenant: tenantId, p_account: accountId,
+      p_name: manager.name || manager.email, p_relationship: 'Account holder',
+      p_slot: manager.slot, p_email: manager.email || null, p_source: 'opus-import',
+    })
+    if (managerError) console.warn('[opus-import] account manager not linked', row.row_number, manager.email || manager.name, managerError.message)
+  }
+
   const { data: createdStudent, error: studentError } = await supabaseAdmin.from('people').insert({
     tenant_id: tenantId,
     first_name: student.first_name,

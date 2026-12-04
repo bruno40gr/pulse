@@ -19,6 +19,16 @@ test('ensure_family_guardian never declares a variable that shadows people.email
   assert.doesNotMatch(sql, /Account manager/)
 })
 
+test('a new import links every named account manager, not only the payer', () => {
+  const commit = fs.readFileSync(path.join(root, 'lib/opus-import/commit.ts'), 'utf8')
+  assert.match(commit, /sourceName\('AccountManager 1 name'\)/)
+  assert.match(commit, /sourceName\('AccountManager 2 name'\)/)
+  assert.match(commit, /rpc\('ensure_family_guardian'/)
+  assert.match(commit, /p_source: 'opus-import'/)
+  // A manager the database refuses is reported on the row, not swallowed.
+  assert.match(commit, /account manager not linked/)
+})
+
 test('the guardian backfill refuses to install a learner as another family’s holder', () => {
   const script = fs.readFileSync(path.join(root, 'scripts/migrations/ensure-family-guardians.mjs'), 'utf8')
   assert.match(script, /learnerAccount\.has\(matches\[0\]\.id\)/)
