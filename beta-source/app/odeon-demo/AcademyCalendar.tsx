@@ -651,14 +651,14 @@ return (
         onBack={rescheduling ? leaveReschedule : undefined}
         backLabel={backLabel}
         title={familyPlanning ? 'Reschedule together' : rescheduleLesson ? `Rescheduling ${rescheduleLesson.student.firstName}'s lesson` : 'Academy calendar'}
-        subtitle={rescheduling ? `${dates.reduce((total, date) => total + replacementSlots(date).length, 0)} available times this week` : `${dayMode ? dayName(focusDate) : `${dayName(dates[0])} – ${dayName(dates[dates.length - 1])}`} · ${visible.length} scheduled`}
+        subtitle={rescheduling ? `${dates.reduce((total, date) => total + replacementSlots(date).length, 0)} available times this week` : `${dayMode ? dayName(focusDate) : `${dayName(dates[0])} – ${dayName(dates[dates.length - 1])}`} · ${visible.filter(item => dates.includes(item.date)).length} scheduled`}
         right={familyPlanning ? <div style={{ display: 'flex', gap: spacing.sm, flexWrap: 'wrap' }}>
             <ConfirmActionButton disabled={!draftCount || Boolean(done)} loadingLabel="Rescheduling lessons" onClick={saveFamilyMoves}>Confirm {draftCount} of {familyLessons.length} changes</ConfirmActionButton>
             <Button variant="secondary" onClick={leaveReschedule}>Cancel</Button>
           </div> : reschedule && rescheduleLesson
           ? <div style={{ display: 'flex', gap: spacing.sm, alignItems: 'center' }}>
-            <ConfirmActionButton disabled={!pick} loadingLabel="Rescheduling lesson" onClick={async () => {
-              if (!pick) return
+            <Button disabled={!pick || Boolean(working)} onClick={async () => {
+              if (!pick || working) return
               setWorking('Rescheduling lesson…')
               try {
                 const message = await applyReschedule(pick)
@@ -667,7 +667,7 @@ return (
               } finally {
                 setWorking('')
               }
-            }}>Confirm changes</ConfirmActionButton>
+            }}>{working ? 'Rescheduling lesson…' : 'Confirm changes'}</Button>
             <Button variant="secondary" onClick={leaveReschedule}>Cancel</Button>
           </div>
           : canCreateBookings && <div style={{ display: 'flex', alignItems: 'flex-end', gap: spacing.md, flexWrap: 'wrap' }}><Button style={{ whiteSpace: 'nowrap' }} onClick={() => bookSlot(focusDate, '15:00')}><Plus size={16} />Add booking</Button></div>} />

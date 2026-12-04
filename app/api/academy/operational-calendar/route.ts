@@ -44,7 +44,9 @@ export async function GET(request: Request) {
       return {
         id: String(row.id),
         kind: 'lesson',
-        date: String(row.date || wall.slice(0, 10)),
+        // The calendar shows the day the lesson actually happens. original_date is where the
+        // series put it, so quoting that drew a moved lesson on its old day with a new time.
+        date: wall.slice(0, 10) || String(row.date || ''),
         start,
         end: clock(Number(start.slice(0, 2)) * 60 + Number(start.slice(3)) + duration),
         title: String(row.instrument || 'Lesson'),
