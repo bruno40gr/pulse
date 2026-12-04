@@ -30,6 +30,41 @@ Open: the section header keeps the shipped `Add student` and `Manage account
 holders` entry points — the owner reviewed the table and chose to leave them as
 they are, so no student-or-holder chooser was added.
 
+### The Rudha family is one account — December 4, 2026
+
+Two accounts were both named "Lorena Rudha", so the family was in two pieces: one held
+Lorena (primary) and Bruno Wong (co-holder) with Lorena's own enrolment, the other held
+Lorena alone with Noah (a minor). `family_account_links` was empty, so nothing tied them
+together and the table showed Noah's account, where Bruno was never written.
+
+Merged by the owner from `supabase/data-fixes/20261204_merge_duplicate_lorena_account.sql`
+— one guarded transaction: Noah's student row and its `student_accounts` link move to the
+account that already has both adults, his relationship is written as `Dependent`, the
+duplicate's holder row and account are removed, and the family's phone moves across
+because the surviving account had none. Verified after: one Rudha account, holders
+{Lorena (primary), Bruno (co)}, students {Noah (Dependent, minor), Lorena (Dependent)}.
+
+Two rendering faults had hidden this even before the merge:
+
+- `families` sent `account_holders: []` for an account with no holder rows, which the
+  table reads as "there are no adults" — so a family whose adult was never created drew
+  only its student.
+- Only display-only holder summaries became rows, so a co-holder who exists as a person
+  was never listed at all. A person-backed co-holder now gets a row.
+
+What the table renders from the merged rows, using the page's own member logic:
+
+```
+family row: Lorena Rudha
+   [account holder] Bruno Wong  <bruwong@gmail.com>
+   [student]        Noah Wong
+```
+
+Open: Lorena's own `student_accounts.relationship` still reads `Dependent` while she is
+the account's primary holder. It does not affect the list — she is the family row — but
+it is wrong wherever that field is shown. `Self` is what the enrolment path writes for a
+contact who is their own payer; not changed here because the owner only ruled on Noah.
+
 ### The headless families get their adults — December 4, 2026
 
 Run by the owner from reviewed SQL: `supabase/data-fixes/20261204_headless_family_holders.sql`
