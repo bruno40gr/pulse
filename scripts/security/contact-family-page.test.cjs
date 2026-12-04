@@ -60,6 +60,7 @@ function setup(options = {}) {
       accounts: [{ id: 'shell', tenant_id: HEAD, name: 'Collin Franks' }, { id: 'franks', tenant_id: HEAD, name: 'Franks family' }, { id: 'morgan', tenant_id: HEAD, name: 'Morgan family' }],
       account_holders: [{ account_id: 'franks', tenant_id: HEAD, person_id: 'collin', is_primary: true, relationship: 'Parent' }],
       family_account_links: [],
+      instructors: [{ id: 'teacher-collin', tenant_id: HEAD, person_id: 'collin' }],
       enrollments: [{ id: 'e1', tenant_id: HEAD, student_id: 's2', instrument: 'Piano', service_type: 'private', plan_name: null, session_name: null, instructor_person_id: null }],
     },
     errors: options.failure ? { people: { message: 'private synthetic failure' } } : {},
@@ -186,4 +187,13 @@ test('a name search finds a contact who has no student record', () => {
   // ...while the implicit active-only default would hide them entirely, which is
   // why the table drops that default for a search.
   assert.equal(buildFamilyPage(rows, 1, 10, { query: 'collin', filters: { active_only: 'true' } }).total, 0)
+})
+
+test('a teacher is returned with their instructor id so the badge can render', async () => {
+  const h = setup()
+  const body = await (await call(h)).json()
+  const collin = body.contacts.find(row => row.id === 'collin')
+  const aiden = body.contacts.find(row => row.id === 'aiden')
+  assert.equal(collin.staff_id, 'teacher-collin')
+  assert.equal(aiden.staff_id, null)
 })

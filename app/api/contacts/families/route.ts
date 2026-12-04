@@ -51,6 +51,10 @@ export async function GET(request: Request) {
     }
     // Thin enrollments power the programme/instructor filters. They are already
     // tenant-scoped, so no id list travels in the request URL.
+    // Teachers are contacts too: without their instructor id the row cannot show
+    // the Instructor badge, which is how staff are told apart from families.
+    const instructors = await readAll('instructors', 'id,person_id', tenantId, ['id'])
+    const instructorByPerson = new Map(instructors.map(instructor => [String(instructor.person_id), String(instructor.id)]))
     const enrollments = await readAll('enrollments',
       'id,student_id,instrument,service_type,plan_name,session_name,instructor_person_id', tenantId, ['id'])
     const studentPerson = new Map(students.map(student => [String(student.id), String(student.person_id)]))
@@ -79,6 +83,7 @@ export async function GET(request: Request) {
         custom_fields: (person.custom_fields && typeof person.custom_fields === 'object') ? person.custom_fields as Record<string, unknown> : {},
         account_id: accountId,
         is_student: student ? true : undefined,
+        staff_id: instructorByPerson.get(String(person.id)) ?? null,
         student_id: student ? String(student.id) : null,
         account_holder_person_id: primary?.person_id ? String(primary.person_id) : null,
         account_holder_name: accountName || null,
