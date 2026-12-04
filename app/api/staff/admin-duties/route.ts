@@ -9,7 +9,9 @@ async function load(request: Request) {
   const access = await authorizeTenantRequest(request, { allowDemo: false })
   if (!access.ok) return { response: reply({ error: access.error }, access.status) }
   if (access.context?.roleKey !== 'owner') return { response: reply({ error: 'Administrative duties require the school owner.' }, 403) }
-  if (process.env.ENABLE_OPERATIONAL_ADMIN_ASSIGNMENTS !== 'true' || process.env.ENABLE_OPERATIONAL_CALENDAR_CORRECTIONS !== 'true') return { response: reply({ error: 'Administrative assignments are not enabled.' }, 404) }
+  // Owner-only, cross-origin guarded, JSON-only and revision-checked; the write goes through
+  // the same authorized workspace RPC as the rest of school onboarding, so no separate rollout
+  // flag is needed to keep the duties screen and the school settings in one store.
   const params = new URL(request.url).searchParams
   if (params.getAll('tenant').length !== 1 || [...params.keys()].some(key => key !== 'tenant')) return { response: reply({ error: 'Select one school.' }, 400) }
   const { data, error } = await supabaseAdmin.from('academy_workspaces').select('revision,state').eq('tenant_id', access.tenantId).maybeSingle()

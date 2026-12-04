@@ -18,6 +18,7 @@ import { ContactPrototypeContext, ContactSampleContext } from '@/components/cont
 import StaffView from '@/beta-source/app/dashboard/staff/StaffView'
 import StudentWorkspaceV3 from '@/beta-source/app/content-studio-prototype/students/StudentWorkspaceV3'
 import EmailTemplateSettings from '@/components/settings/EmailTemplateSettings'
+import AdministrativeTimeSettings from '@/components/school-settings/AdministrativeTimeSettings'
 import { getActiveTenantId } from '@/lib/tenant'
 import SchoolSetup from '@/beta-source/app/content-studio-prototype/school-setup/SchoolSetup'
 import type { SetupRecord } from '@/beta-source/app/content-studio-prototype/school-setup/setup-content'
@@ -278,7 +279,7 @@ export default function DemoWorkspace({ onboarding = false, bandReview, account 
   // Failed initial loads must not mount a sample school. Once loaded, a failed
   // account save must not unmount the editor and destroy its unsaved draft.
   if (accountWorkspace && storageError && !accountWriter.current) return <Notice variant="error"><p>{storageError}</p><p>No changes have been written to the school account. Your saved browser workspace has not been cleared.</p><a href="/dashboard/staff">Return to school staff</a></Notice>
-  if (onboarding || screen === 'setup') return <>{storageError && <Notice variant="error">{storageError}</Notice>}<SchoolSetup key={tenant || 'sample'} persistenceStatus={accountWorkspace ? saveStatus : undefined} emailTemplates={onboarding ? <EmailTemplateSettings tenantId={tenant || getActiveTenantId()} /> : undefined} bookingContext={bookingContext} demo sampleNotice={accountWorkspace ? false : undefined} configuredData={setup} onConfiguredChange={onSetup} onSaveConfigured={saveSetup} /></>
+  if (onboarding || screen === 'setup') return <>{storageError && <Notice variant="error">{storageError}</Notice>}<SchoolSetup key={tenant || 'sample'} persistenceStatus={accountWorkspace ? saveStatus : undefined} emailTemplates={onboarding ? <EmailTemplateSettings tenantId={tenant || getActiveTenantId()} /> : undefined} administrativeTime={onboarding ? <AdministrativeTimeSettings tenantId={tenant || getActiveTenantId()} /> : undefined} bookingContext={bookingContext} demo sampleNotice={accountWorkspace ? false : undefined} configuredData={setup} onConfiguredChange={onSetup} onSaveConfigured={saveSetup} /></>
   return <CalendarEnrollmentContext.Provider value={enrollmentAdapter}><DashboardShell sample sampleScreen={screen} hideNavigation={parent || (workflow && enrollmentFocused)}>
     {!parent && screen !== 'teacher' && <div style={{ padding: '6px 24px', background: colors.surfaceMuted, color: colors.textSecondary, fontSize: 12 }}>{bandReview
       ? 'Private local band review · Read only · No bookings or imports'
