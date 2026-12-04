@@ -78,17 +78,20 @@ test('a database failure returns a generic error', async () => {
   assert.doesNotMatch(JSON.stringify(await response.json()), /private synthetic failure/)
 })
 
-test('the table searches the index and fetches only the matches', () => {
+test('searching a person returns their whole family', () => {
   const { readFileSync } = require('node:fs')
   const { resolve } = require('node:path')
   const page = readFileSync(resolve(__dirname, '../../app/dashboard/contacts/page.tsx'), 'utf8')
-  // Search hits the indexed endpoint with a bounded limit...
-  assert.match(page, /\/api\/contacts\/search\?tenant=\$\{encodeURIComponent\(tenantId\)\}&limit=100&q=/)
-  // ...then loads exactly those people, so results never depend on the current page.
-  assert.match(page, /\/api\/contacts\?tenant=\$\{encodeURIComponent\(tenantId\)\}&ids=/)
-  // The paged request carries no search term, so there is one source of truth.
-  const pagedRequest = page.slice(page.indexOf("page: String(contactPage)"), page.indexOf("const loadFullRoster"))
-  assert.doesNotMatch(pagedRequest, /query:/)
-  // A search renders its own result set instead of a server page.
-  assert.match(page, /setPagedGroups\(null\)\n      setPagedTotal\(Array\.isArray\(rows\) \? rows\.length : 0\)/)
+  // Families, not bare people: a student's row needs the account that names it.
+  assert.match(page, /page_size: '100', query: term/)
+  assert.match(page, /\/api\/contacts\/families\?\$\{params\}/)
+  assert.match(page, /setPagedGroups\(data\.groups\)/)
+  // The browse effect yields while a search owns the table, so a page reload
+  // cannot overwrite the results.
+  assert.match(page, /if \(searchActive\) return/)
+  assert.match(page, /refreshToken, searchActive, JSON\.stringify\(appliedFilters\)\]/)
+  // A failed search says so instead of quietly showing the whole roster.
+  const handler = page.slice(page.indexOf('const handleSearch'), page.indexOf('const clearSearch'))
+  assert.match(handler, /setSearchError\(e instanceof Error \? e\.message/)
+  assert.doesNotMatch(handler, /loadFullRoster/)
 })

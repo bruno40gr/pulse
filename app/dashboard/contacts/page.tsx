@@ -172,6 +172,7 @@ export default function ContactsPage() {
   const [pagedGroups, setPagedGroups] = useState<{ id: string; name: string; parentId: string | null; memberIds: string[] }[] | null>(null)
   const [pagedTotal, setPagedTotal] = useState(0)
   const [refreshToken, setRefreshToken] = useState(0)
+  const [searchActive, setSearchActive] = useState(false)
   const tenantId = getActiveTenantId()
   const profileTenantId = simulated ? selectedContact?.tenant_id || sampleContacts?.[0]?.tenant_id || tenantId : tenantId
   const selectedPerson = selectedContact && (contacts.find(row => row.id === selectedContact.id) ?? selectedContact)
@@ -350,6 +351,7 @@ export default function ContactsPage() {
 
   useEffect(() => {
     if (sampleContacts) { setContacts(sampleContacts); setLoading(false); return }
+    if (searchActive) return
     let cancelled = false
     const controller = new AbortController()
     setLoading(true)
@@ -399,7 +401,7 @@ export default function ContactsPage() {
       }
     })()
     return () => { cancelled = true; controller.abort() }
-  }, [tenantId, sampleContacts, contactPage, pageSize, contactSort.key, contactSort.direction, refreshToken, JSON.stringify(appliedFilters)]) // eslint-disable-line react-hooks/exhaustive-deps -- applied filters are compared by value
+  }, [tenantId, sampleContacts, contactPage, pageSize, contactSort.key, contactSort.direction, refreshToken, searchActive, JSON.stringify(appliedFilters)]) // eslint-disable-line react-hooks/exhaustive-deps -- applied filters are compared by value
 
   useEffect(() => {
     setContactPage(1)
@@ -436,33 +438,44 @@ export default function ContactsPage() {
     setDisplayIds(null)
     setSearchError('')
     setContactPage(1)
-    if (!term) { setRefreshToken(token => token + 1); return }
-    // Search reads the index and then fetches only the matches, so a name never
-    // depends on the page currently on screen and never downloads the roster.
+    if (!term) { setSearchActive(false); setRefreshToken(token => token + 1); return }
+    setSearchActive(true)
     setAiLoading(true)
     try {
-      const response = await fetch(`/api/contacts/search?tenant=${encodeURIComponent(tenantId)}&limit=100&q=${encodeURIComponent(term)}`)
-      const body = await response.json()
-      let ids: string[] = response.ok && Array.isArray(body.contacts)
-        ? body.contacts.map((contact: { id: string }) => contact.id) : []
-      if (!ids.length && term.split(/\s+/).filter(Boolean).length > 1) {
-        const res = await fetch('/api/ai-filter', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ query, tenant: tenantId }),
-        })
-        const data = await res.json()
-        if (!res.ok) throw new Error(data.error || 'Search could not be completed.')
-        if (!Array.isArray(data.contact_ids)) throw new Error('Search returned an invalid response.')
-        ids = data.contact_ids
+      // Matches choose families, so a student's row arrives with the account that
+      // names it. Searching one person without their family would render nothing.
+      const params = new URLSearchParams({ tenant: tenantId, page: '1', page_size: '100', query: term,
+        sort: contactSort.key === 'name' && contactSort.direction === 'desc' ? 'name_desc' : 'name',
+        filters: JSON.stringify(appliedFilters) })
+      const response = await fetch(`/api/contacts/families?${params}`, { cache: 'no-store' })
+      const data = await response.json()
+      if (!response.ok || !Array.isArray(data.groups) || !Array.isArray(data.contacts)) {
+        throw new Error(data.error || 'Search could not be completed.')
       }
+      if (Number(data.total) > 0 || term.split(/\s+/).filter(Boolean).length < 2) {
+        setContacts(data.contacts as Contact[])
+        setPagedGroups(data.groups)
+        setPagedTotal(Number(data.total) || 0)
+        return
+      }
+      // A phrase the index reads as a single person: ask the assistant, then load
+      // the families of the people it names.
+      const res = await fetch('/api/ai-filter', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ query, tenant: tenantId }),
+      })
+      const body = await res.json()
+      if (!res.ok) throw new Error(body.error || 'Search could not be completed.')
+      if (!Array.isArray(body.contact_ids)) throw new Error('Search returned an invalid response.')
+      const ids: string[] = [...new Set(body.contact_ids as string[])].slice(0, 200)
       if (!ids.length) {
         setContacts([])
         setPagedGroups([])
         setPagedTotal(0)
         return
       }
-      const rowsResponse = await fetch(`/api/contacts?tenant=${encodeURIComponent(tenantId)}&ids=${ids.slice(0, 200).map(encodeURIComponent).join(',')}`)
+      const rowsResponse = await fetch(`/api/contacts?tenant=${encodeURIComponent(tenantId)}&ids=${ids.map(encodeURIComponent).join(',')}`)
       const rows = rowsResponse.ok ? await rowsResponse.json() : null
       setContacts(Array.isArray(rows) ? rows as Contact[] : [])
       setPagedGroups(null)
@@ -482,6 +495,7 @@ export default function ContactsPage() {
     setSelectedIds(new Set())
     setAppliedFilters({})
     setContactPage(1)
+    setSearchActive(false)
     setRefreshToken(token => token + 1)
   }
 

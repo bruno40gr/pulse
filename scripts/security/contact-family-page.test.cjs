@@ -147,3 +147,21 @@ test('a page size above the selector maximum is capped, not rejected', async () 
   assert.equal((await huge.json()).page_size, 250)
   assert.equal((await h.load('app/api/contacts/families/route.ts').GET(new Request(`https://synthetic.invalid/api/contacts/families?tenant=${HEAD}&page_size=0`))).status, 200)
 })
+
+test('a student match returns the family that names the row', () => {
+  const rows = [
+    person('jamie', 'Jamie', 'Franks', { account_id: 'franks', account_holder_person_id: 'jamie', account_holders: [{ person_id: 'jamie', account_id: 'franks', name: 'Jamie Franks' }] }),
+    person('collin', 'Collin', 'Franks', { is_student: true, student_id: 's1', account_id: 'franks', account_holder_person_id: 'jamie', account_holders: [{ person_id: 'jamie', account_id: 'franks', name: 'Jamie Franks' }] }),
+    person('aiden', 'Aiden', 'Franks', { is_student: true, student_id: 's2', account_id: 'franks', account_holder_person_id: 'jamie', account_holders: [{ person_id: 'jamie', account_id: 'franks', name: 'Jamie Franks' }] }),
+    person('zoe', 'Zoe', 'Morgan', { is_student: true, student_id: 's3', account_id: 'morgan' }),
+  ]
+  // Searching a dependent's first name alone must still produce a named family row.
+  const byStudent = buildFamilyPage(rows, 1, 100, { query: 'Collin' })
+  assert.equal(byStudent.total, 1)
+  assert.deepEqual([...byStudent.groups[0].memberIds].sort(), ['aiden', 'collin', 'jamie'])
+  assert.equal(byStudent.groups[0].parentId, 'jamie')
+  // A holder-less person still returns their own row; the table falls back to them.
+  const lone = buildFamilyPage(rows, 1, 100, { query: 'Zoe' }).groups[0]
+  assert.deepEqual([...lone.memberIds], ['zoe'])
+  assert.equal(lone.parentId, null)
+})
