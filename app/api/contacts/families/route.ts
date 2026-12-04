@@ -34,18 +34,14 @@ export async function GET(request: Request) {
     }
   } catch { filters = {} }
   try {
-    const [peopleResult, studentsResult, accountsResult, holdersResult, linksResult] = await Promise.all([
-      supabaseAdmin.from('people').select('id,tenant_id,first_name,last_name,email,phone,custom_fields,date_of_birth').eq('tenant_id', tenantId),
-      supabaseAdmin.from('students').select('id,person_id,account_id,client_status').eq('tenant_id', tenantId),
-      supabaseAdmin.from('accounts').select('id,name').eq('tenant_id', tenantId),
-      supabaseAdmin.from('account_holders').select('account_id,person_id,is_primary,relationship').eq('tenant_id', tenantId),
-      supabaseAdmin.from('family_account_links').select('family_account_id,member_account_id').eq('tenant_id', tenantId),
+    // Bulk reads page through every row: PostgREST stops at 1000, and a missing
+    // page would silently drop families from the list.
+    const [people, students, accounts, holders] = await Promise.all([
+      readAll('people', 'id,tenant_id,first_name,last_name,email,phone,custom_fields,date_of_birth', tenantId, ['last_name', 'first_name', 'id']),
+      readAll('students', 'id,person_id,account_id,client_status', tenantId, ['id']),
+      readAll('accounts', 'id,name', tenantId, ['id']),
+      readAll('account_holders', 'account_id,person_id,is_primary,relationship', tenantId, ['account_id', 'person_id']),
     ])
-    for (const result of [peopleResult, studentsResult, accountsResult, holdersResult, linksResult]) if (result.error) throw result.error
-    const people = (peopleResult.data || []) as Row[]
-    const students = (studentsResult.data || []) as Row[]
-    const accounts = (accountsResult.data || []) as Row[]
-    const holders = (holdersResult.data || []) as Row[]
     const nameById = new Map(people.map(person => [String(person.id), `${person.first_name || ''} ${person.last_name || ''}`.trim()]))
     const studentByPerson = new Map(students.map(student => [String(student.person_id), student]))
     const holdersByAccount = new Map<string, Row[]>()
@@ -53,27 +49,20 @@ export async function GET(request: Request) {
       const accountId = String(holder.account_id)
       holdersByAccount.set(accountId, [...(holdersByAccount.get(accountId) || []), holder])
     }
-    // Thin enrollments power the programme/instructor filters; funding marks the
-    // students whose case is open. Neither adds anything to the response payload.
-    const studentIds = students.map(student => String(student.id))
-    const enrollmentsResult = studentIds.length
-      ? await supabaseAdmin.from('enrollments')
-        .select('id,student_id,instrument,service_type,plan_name,session_name,instructor_person_id')
-        .eq('tenant_id', tenantId).in('student_id', studentIds)
-      : { data: [], error: null }
-    if (enrollmentsResult.error) throw enrollmentsResult.error
-    const enrollments = (enrollmentsResult.data || []) as Row[]
+    // Thin enrollments power the programme/instructor filters. They are already
+    // tenant-scoped, so no id list travels in the request URL.
+    const enrollments = await readAll('enrollments',
+      'id,student_id,instrument,service_type,plan_name,session_name,instructor_person_id', tenantId, ['id'])
     const studentPerson = new Map(students.map(student => [String(student.id), String(student.person_id)]))
     const enrollmentsByPerson = new Map<string, Row[]>()
     for (const enrollment of enrollments) {
       const personId = studentPerson.get(String(enrollment.student_id))
       if (personId) enrollmentsByPerson.set(personId, [...(enrollmentsByPerson.get(personId) || []), enrollment])
     }
-    const fundingResult = await supabaseAdmin.from('funding_cases')
-      .select('student:students(person_id)').eq('tenant_id', tenantId).is('archived_at', null)
+    const funding = await readAll('funding_cases', 'student:students(person_id)', tenantId, ['id'])
     const fundedIds = new Set<string>()
-    for (const funding of (fundingResult.data || []) as Array<{ student: unknown }>) {
-      const list = Array.isArray(funding.student) ? funding.student : funding.student ? [funding.student] : []
+    for (const case_ of funding) {
+      const list = Array.isArray(case_.student) ? case_.student : case_.student ? [case_.student] : []
       for (const student of list as Array<{ person_id?: string | null }>) if (student?.person_id) fundedIds.add(student.person_id)
     }
     const rows: ThinPerson[] = people.map(person => {
@@ -112,8 +101,23 @@ export async function GET(request: Request) {
     })
     const result = buildFamilyPage(rows, page, pageSize, { query, sort, status, filters })
     return NextResponse.json({ ...result, contacts: pageRows(result.groups, rows) }, { headers })
-  } catch {
+  } catch (error) {
+    console.error('[contacts.families]', error)
     return NextResponse.json({ error: 'Contacts could not be loaded.' }, { status: 503, headers })
+  }
+}
+
+/** Every row for the tenant, read in 1000-row pages in a stable order. */
+async function readAll(table: string, columns: string, tenantId: string, order: string[]) {
+  const rows: Row[] = []
+  for (let offset = 0; ; offset += 1000) {
+    let query = supabaseAdmin.from(table).select(columns).eq('tenant_id', tenantId)
+    for (const column of order) query = query.order(column, { ascending: true })
+    const { data, error } = await query.range(offset, offset + 999)
+    if (error) throw error
+    const page = (data || []) as unknown as Row[]
+    rows.push(...page)
+    if (page.length < 1000) return rows
   }
 }
 
