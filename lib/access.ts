@@ -12,6 +12,8 @@ export type PulseActor = {
   fullName: string
   displayName: string
   access?: AccessScope
+  /** The fictional school a demo visitor entered, on the demo deployment only. */
+  demoTenantId?: string
 }
 
 type AccessSession = {

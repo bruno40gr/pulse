@@ -42,7 +42,7 @@ export async function POST(request: Request) {
       personId: demoFunding.personId,
       fullName: 'Demo',
       displayName: 'Demo',
-      ...(demoEnvironmentActive() ? {} : { access: { kind: 'demo' as const, tenantId: tenant.id } }),
+      ...(demoEnvironmentActive() ? { demoTenantId: tenant.id } : { access: { kind: 'demo' as const, tenantId: tenant.id } }),
     }
 
     const response = NextResponse.json({ ok: true, tenantId: tenant.id })
