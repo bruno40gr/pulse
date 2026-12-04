@@ -11,6 +11,7 @@ type FilterContact = ContactPresentation & {
   funded?: boolean; instructor?: { person_id: string | null; name: string | null } | null
   status_class?: 'active' | 'inactive' | 'unknown'
   profile_enrollments?: { service_type?: string | null; instrument?: string | null; session_name?: string | null; appointment_class_name?: string | null; instructor_person_id?: string | null }[]
+  date_of_birth?: string | null
 }
 
 /** Applied filters only; editing a drawer draft never invokes a query. */
@@ -73,6 +74,20 @@ export function matchesContactFilters(contact: FilterContact, filters: Record<st
       case 'service_class':
         if (!lessonServicesForContact(contact).some(service => matchesLesson(service, value))) return false
         break
+      case 'age_min':
+      case 'age_max': {
+        // Age comes from a birthday; a record with only a reported age cannot match.
+        const birthday = contact.date_of_birth
+        const born = birthday ? new Date(`${birthday.slice(0, 10)}T12:00:00Z`) : null
+        if (!born || Number.isNaN(born.getTime())) return false
+        const today = new Date(now)
+        let age = today.getUTCFullYear() - born.getUTCFullYear()
+        const monthDelta = today.getUTCMonth() - born.getUTCMonth()
+        if (monthDelta < 0 || (monthDelta === 0 && today.getUTCDate() < born.getUTCDate())) age -= 1
+        if (key === 'age_min' && age < Number(value)) return false
+        if (key === 'age_max' && age > Number(value)) return false
+        break
+      }
       case 'funded':
         if (Boolean(contact.funded) !== (value === 'yes')) return false
         break

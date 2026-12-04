@@ -18,7 +18,7 @@ import { PersonName } from '@/components/ui/PersonName'
 import Link from 'next/link'
 import { useState, useEffect, useRef } from 'react'
 import { getActiveTenantId } from '@/lib/tenant'
-import { RefreshCw, Sparkles } from 'lucide-react'
+import { RefreshCw } from 'lucide-react'
 import { SlidePanelHeader } from '@/components/ui'
 import { useTablePreferences } from '@/components/ui/TableDisplayControls'
 import { CONTACT_TABLE_SCHEMA } from '@/lib/contact-table-preferences'
@@ -127,22 +127,6 @@ const PLACEHOLDER_MESSAGES = [
   'Show band students without a band name...',
 ]
 
-function formatFilterSummary(explanation: string, resultCount: number | null) {
-  const compactCount = resultCount !== null
-    ? `${resultCount} ${resultCount === 1 ? 'contact' : 'contacts'}`
-    : null
-
-  const normalized = explanation
-    .replace(/^filtered for\s*/i, '')
-    .replace(/\.?\s*found\s+\d+\s+contacts?:.*$/i, '')
-    .replace(/\bwho have\b/gi, 'with')
-    .replace(/\bin band classes\b/gi, 'Band')
-    .replace(/\s+/g, ' ')
-    .trim()
-
-  if (!normalized) return compactCount || 'Filtered'
-  return compactCount ? `${compactCount} · ${normalized}` : normalized
-}
 
 export default function ContactsPage() {
   const { contacts: sampleContacts, onOpen: onOpenSample, onEnroll, onCreateOpportunity, onCreateBand } = useContext(ContactSampleContext)
@@ -156,7 +140,6 @@ export default function ContactsPage() {
   const [loading, setLoading] = useState(!sampleContacts)
   const [query, setQuery] = useState('')
   const [aiLoading, setAiLoading] = useState(false)
-  const [filterExplanation, setFilterExplanation] = useState('')
   const [searchError, setSearchError] = useState('')
   const [displayIds, setDisplayIds] = useState<string[] | null>(null)
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set())
@@ -297,9 +280,6 @@ export default function ContactsPage() {
     const holder = contactView === 'family' ? familyHolderPerson(group.members) : undefined
     return holder ? [holder.id] : []
   }))
-  const filterSummary = filterExplanation
-    ? formatFilterSummary(filterExplanation, displayIds ? displayIds.length : null)
-    : ''
 
   useEffect(() => {
     localStorage.getItem(`pulse_last_sync_${tenantId}`)
@@ -407,13 +387,11 @@ export default function ContactsPage() {
     if (sampleContacts) {
       const term = query.trim().toLowerCase()
       setDisplayIds(term ? sampleContacts.filter(contact => JSON.stringify(contact).toLowerCase().includes(term)).map(contact => contact.id) : null)
-      setFilterExplanation(term ? query.trim() : '')
       return
     }
     const term = query.trim()
     if (!term) {
       setDisplayIds(null)
-      setFilterExplanation('')
       setSearchError('')
       return
     }
@@ -427,7 +405,6 @@ export default function ContactsPage() {
     const localMatches = contacts.filter(contact => words.every(word => searchText(contact).includes(word)))
     setSelectedIds(new Set())
     setDisplayIds(localMatches.map(contact => contact.id))
-    setFilterExplanation('')
     setSearchError('')
     if (localMatches.length || words.length < 2) return
     // Indexed server search before the assistant: still a keyword match, no model.
@@ -451,7 +428,6 @@ export default function ContactsPage() {
       if (!res.ok) throw new Error(data.error || 'Search could not be completed.')
       if (!Array.isArray(data.contact_ids)) throw new Error('Search returned an invalid response.')
       setDisplayIds(data.contact_ids)
-      setFilterExplanation(data.explanation || query.trim())
       setSelectedIds(new Set())
     } catch (e) {
       console.error(e)
@@ -464,7 +440,6 @@ export default function ContactsPage() {
   const clearSearch = () => {
     setQuery('')
     setDisplayIds(null)
-    setFilterExplanation('')
     setSearchError('')
     setSelectedIds(new Set())
     setAppliedFilters({})
@@ -698,50 +673,6 @@ export default function ContactsPage() {
         </div>
       )}
 
-      {/* Active filter summary */}
-      {filterExplanation && (
-        <div style={{
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          gap: spacing.md,
-          padding: `${spacing.sm} ${spacing.md}`,
-          background: colors.surfaceMuted,
-          border: `1px solid ${colors.border}`,
-          borderRadius: '10px',
-          marginBottom: spacing.md,
-        }}>
-          <div style={{ minWidth: 0, display: 'flex', alignItems: 'center', gap: spacing.sm }}>
-            <div style={{
-              width: '24px',
-              height: '24px',
-              borderRadius: '50%',
-              background: colors.surface,
-              border: `1px solid ${colors.border}`,
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              flexShrink: 0,
-              color: colors.textSecondary,
-            }}>
-              <Sparkles size={12} />
-            </div>
-            <div style={{ fontSize: typography.sizeSm, color: colors.text, lineHeight: 1.4, fontFamily: typography.fontSans, minWidth: 0 }}>
-              {filterSummary}
-            </div>
-          </div>
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={clearSearch}
-            style={{ flexShrink: 0 }}
-          >
-            Clear
-          </Button>
-        </div>
-      )}
-
-
       {/* Contact table */}
       {(
         <FamilyListTable
@@ -768,7 +699,7 @@ export default function ContactsPage() {
           setLastSelectedIndex(-1)
         }} />}
           search={<TableSearchControl label="Search contacts" placeholder={PLACEHOLDER_MESSAGES[placeholderIndex]} value={query} onChange={setQuery} onSearch={handleSearch} onClear={clearSearch} busy={aiLoading} />}
-          filters={<TableFiltersButton count={appliedFilterCount} onClick={() => { setFilterDraft({ ...appliedFilters }); setShowFilters(true) }} onClear={() => { setFilterDraft({}); setAppliedFilters({}); setDisplayIds(null); setFilterExplanation('') }} />}
+          filters={<TableFiltersButton count={appliedFilterCount} onClick={() => { setFilterDraft({ ...appliedFilters }); setShowFilters(true) }} onClear={() => { setFilterDraft({}); setAppliedFilters({}); setDisplayIds(null) }} />}
           groups={visibleFamilies.map(group => {
             const holderPerson = group.parent
             const holders = displayAccountHolders(group.members)
@@ -928,7 +859,7 @@ export default function ContactsPage() {
 
       <SlidePanel isOpen={showFilters} onClose={() => setShowFilters(false)} fullScreen={isMobile} width="min(100vw, 380px)">
         <SlidePanelHeader title="Filters" onClose={() => setShowFilters(false)} />
-        <form onSubmit={event => { event.preventDefault(); setAppliedFilters(filterDraft); setDisplayIds(null); setFilterExplanation(''); setShowFilters(false) }} style={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0 }}>
+        <form onSubmit={event => { event.preventDefault(); setAppliedFilters(filterDraft); setDisplayIds(null); setShowFilters(false) }} style={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0 }}>
           <div style={{ flex: 1, overflowY: 'auto', padding: `${spacing.lg} ${spacing['2xl']}` }}>
             <FieldGrid columns={1}>
               <Input label="Name" placeholder="Student or account-holder name" value={filterDraft.name || ''} onChange={event => updateFilterDraft('name', event.target.value)} />
@@ -952,6 +883,8 @@ export default function ContactsPage() {
               {followUpsEnabled && <Select controlSize="compact" label="Follow-up" value={filterDraft.follow_up || ''} onChange={event => updateFilterDraft('follow_up', event.target.value)}>
                 <option value="">Any follow-up</option><option value="overdue">Overdue</option><option value="today">Due today</option><option value="upcoming">Upcoming</option><option value="scheduled">Scheduled</option><option value="none">No follow-up</option>
               </Select>}
+              <Input label="Age from" type="number" min="0" max="120" inputMode="numeric" value={filterDraft.age_min || ''} onChange={event => updateFilterDraft('age_min', event.target.value)} />
+              <Input label="Age to" type="number" min="0" max="120" inputMode="numeric" value={filterDraft.age_max || ''} onChange={event => updateFilterDraft('age_max', event.target.value)} />
             </FieldGrid>
             <label style={{ display: 'flex', alignItems: 'center', gap: spacing.sm, marginTop: spacing.xl, ...typography.bodySmall, color: colors.text, cursor: 'pointer' }}>
               <input type="checkbox" checked={filterDraft.active_only === 'true'} onChange={event => updateFilterDraft('active_only', event.target.checked ? 'true' : '')} />
@@ -959,7 +892,7 @@ export default function ContactsPage() {
             </label>
           </div>
           <div style={{ display: 'flex', gap: spacing.sm, flexWrap: 'wrap', padding: spacing.lg, borderTop: `1px solid ${colors.borderLight}`, background: colors.surface }}>
-            <Button type="button" variant="secondary" onClick={() => { setFilterDraft({}); setAppliedFilters({}); setDisplayIds(null); setFilterExplanation('') }}>Clear filters</Button>
+            <Button type="button" variant="secondary" onClick={() => { setFilterDraft({}); setAppliedFilters({}); setDisplayIds(null) }}>Clear filters</Button>
             <Button type="submit" style={{ marginLeft: 'auto' }}>Apply Filters</Button>
           </div>
         </form>

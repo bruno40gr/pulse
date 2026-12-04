@@ -162,3 +162,7 @@ a:hover {
   0% { background-position: 0 0; }
   100% { background-position: 28px 0; }
 }
+
+/* Table search draws its own clear control; hide the browser duplicate. */
+input[type="search"]::-webkit-search-cancel-button,
+input[type="search"]::-webkit-search-decoration { -webkit-appearance: none; appearance: none; display: none; }
