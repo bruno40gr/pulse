@@ -32,6 +32,9 @@ they are, so no student-or-holder chooser was added.
 
 ### Prototype decoupling, Tier 1 — December 4, 2026
 
+Inventory of what remains, with the owner's two calls recorded (leave the Beta calendar,
+bring staff avatars into production): `docs/prototype-inventory-20261204.md`.
+
 The server layer no longer reaches into the prototype tree. `setup-content`,
 `academy-scheduling-policy`, `academy-catalogue-settings` and
 `administrative-time-duties` moved to `lib/` (`school-setup-content`,
