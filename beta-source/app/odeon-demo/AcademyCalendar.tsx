@@ -275,7 +275,7 @@ export default function AcademyCalendar({ data, groups, events, setup, today, on
     const kept = shownResources.filter(resource => openResources.has(resource.id))
     return kept.length ? kept : shownResources
   }, [hideUnavailableColumns, rescheduling, shownResources, openResources])
-  const columnFilterLabel = perspective === 'teacher' ? 'Hide staff with no availability' : perspective === 'room' ? 'Hide rooms with no availability' : 'Hide services with no availability'
+  const columnFilterLabel = perspective === 'teacher' ? 'Show only staff with availability' : perspective === 'room' ? 'Show only rooms with availability' : 'Show only services with availability'
   // Being able to tell at a glance whether the view is on today is what the date row is for.
   const onToday = dayMode && !rescheduling ? focusDate === today : week === betaWeekStart(today)
   const activeResource = weekResource ? shownResources.find(resource => resource.id === weekResource) : undefined
@@ -723,8 +723,8 @@ return (
                   <CalendarFilter label="Staff" options={calendarResources('teacher', setup, occurrences)} value={filters.staff} onChange={staff => setFilters(current => ({ ...current, staff }))} />
                   <CalendarFilter label="Room" options={calendarResources('room', setup, occurrences)} value={filters.room} onChange={room => setFilters(current => ({ ...current, room }))} />
                   <CalendarFilter label="Service" options={calendarResources('service', setup, occurrences)} value={filters.service} onChange={service => setFilters(current => ({ ...current, service }))} />
-                  <Checkbox label="Show unavailable time" checked={showUnavailable} onChange={event => setShowUnavailable(event.target.checked)} />
-                  <Checkbox label={columnFilterLabel} checked={hideUnavailableColumns} onChange={event => setHideUnavailableColumns(event.target.checked)} />
+                  <Checkbox compact label="Show unavailable time" checked={showUnavailable} onChange={event => setShowUnavailable(event.target.checked)} />
+                  <Checkbox compact label={columnFilterLabel} checked={hideUnavailableColumns} onChange={event => setHideUnavailableColumns(event.target.checked)} />
         </>}
                 </>)}
         <div style={{ display: 'flex', alignItems: 'center', gap: spacing.sm, flexWrap: 'wrap', marginRight: 'auto' }}>
@@ -749,11 +749,11 @@ return (
         <div style={{ padding: spacing.lg, display: 'flex', flexDirection: 'column', gap: spacing.lg, overflowY: 'auto' }}>
           {!dayMode && <Select label={perspective === 'teacher' ? 'Week teacher' : perspective === 'service' ? 'Week service' : 'Week room'} value={activeResource?.id || ''} onChange={event => { setWeekResource(event.target.value); setSelected(null) }}><option value="">All {perspective === 'teacher' ? 'teachers' : perspective === 'room' ? 'rooms' : 'services'}</option>{shownResources.map(resource => <option key={resource.id} value={resource.id}>{resource.name}</option>)}</Select>}
           {(['staff', 'room', 'service'] as const).map(field => <fieldset key={field} style={{ border: 0, padding: 0, margin: 0 }}><legend style={{ fontWeight: typography.weightSemibold }}>{field === 'staff' ? 'Staff' : field === 'room' ? 'Room' : 'Service'}</legend>
-            <Checkbox label={`All ${field}`} checked={!filters[field].length} onChange={() => setFilters(current => ({ ...current, [field]: [] }))} />
-            {calendarResources(field === 'staff' ? 'teacher' : field, setup, occurrences).map(option => <Checkbox key={option.id} label={option.name} checked={filters[field].includes(option.id)} onChange={() => setFilters(current => ({ ...current, [field]: current[field].includes(option.id) ? current[field].filter(id => id !== option.id) : [...current[field], option.id] }))} />)}
+            <Checkbox compact label={`All ${field}`} checked={!filters[field].length} onChange={() => setFilters(current => ({ ...current, [field]: [] }))} />
+            {calendarResources(field === 'staff' ? 'teacher' : field, setup, occurrences).map(option => <Checkbox compact key={option.id} label={option.name} checked={filters[field].includes(option.id)} onChange={() => setFilters(current => ({ ...current, [field]: current[field].includes(option.id) ? current[field].filter(id => id !== option.id) : [...current[field], option.id] }))} />)}
           </fieldset>)}
-          <Checkbox label="Show unavailable time" checked={showUnavailable} onChange={event => setShowUnavailable(event.target.checked)} />
-          <Checkbox label={columnFilterLabel} checked={hideUnavailableColumns} onChange={event => setHideUnavailableColumns(event.target.checked)} />
+          <Checkbox compact label="Show unavailable time" checked={showUnavailable} onChange={event => setShowUnavailable(event.target.checked)} />
+          <Checkbox compact label={columnFilterLabel} checked={hideUnavailableColumns} onChange={event => setHideUnavailableColumns(event.target.checked)} />
           <Button onClick={() => setFiltersOpen(false)}>Done</Button>
         </div>
       </SlidePanel>}
