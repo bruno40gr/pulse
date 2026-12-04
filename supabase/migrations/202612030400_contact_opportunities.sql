@@ -23,7 +23,7 @@ DO $$ BEGIN
   END IF;
 END $$;
 
-CREATE FUNCTION public.create_contact_opportunities(p_tenant uuid, p_items jsonb)
+CREATE OR REPLACE FUNCTION public.create_contact_opportunities(p_tenant uuid, p_items jsonb)
 RETURNS jsonb LANGUAGE plpgsql SET search_path = public AS $$
 DECLARE item jsonb; person uuid; student_name text; intake text; program text; service text;
   contact uuid; lead uuid; output jsonb := '[]'::jsonb; existing_ids uuid[];
