@@ -7,7 +7,7 @@ import { ContactBandEnrollmentContext } from './ContactPrototypeContext'
 import PrototypeContactSms from './PrototypeContactSms'
 import { CalendarDays, CreditCard, ExternalLink, Landmark, Mail, MessageSquare, Pencil, Phone, RotateCcw, UserRound } from 'lucide-react'
 import type { Contact } from '@/app/dashboard/contacts/page'
-import { Avatar, Badge, Button, DenseSectionPanel, DetailField, EmptyState, NotesSection, SlidePanel, SlidePanelHeader, Tabs, StatusBadge } from '@/components/ui'
+import { Avatar, Badge, Button, DenseSectionPanel, DetailField, EmptyState, Notice, NotesSection, SlidePanel, SlidePanelHeader, Tabs, StatusBadge } from '@/components/ui'
 import { ContactRelationshipBadges } from './ContactRelationshipBadges'
 import { ControlButton } from '@/components/ui/ControlButton'
 import { AccountProfileLayout } from '@/beta-source/app/content-studio-prototype/students/AccountProfileLayout'
@@ -273,6 +273,9 @@ export default function LiveContactPanel({ subject, tenantId, capabilities, init
   }
 
   const close = () => { if (compose) setCompose(null); else leaveEditor('panel') }
+  const [deleteOpen, setDeleteOpen] = useState(false)
+  const [deleteError, setDeleteError] = useState('')
+  const [deleting, setDeleting] = useState(false)
   const stack = { display: 'grid', gap: spacing.lg, minWidth: 0 }
   const comingSoon = section === 'schedule' ? { icon: <CalendarDays />, title: 'Schedule & lessons' }
     : section === 'billing' ? { icon: <CreditCard />, title: 'Billing' } : { icon: <RotateCcw />, title: 'Makeups' }
@@ -292,6 +295,7 @@ export default function LiveContactPanel({ subject, tenantId, capabilities, init
         </>} actions={<>
           <Button variant="ghost" disabled={!capabilities.edit || saving} onClick={() => { setSection('account'); setEditing(true); setStatus('') }}><Pencil size={14} />Edit Contact</Button>
           <Button variant="ghost" aria-label="Impersonate" title="Impersonate — Coming soon" onClick={() => setComingSoonFeature('Impersonate')}><UserRound size={16} aria-hidden="true" />Impersonate</Button>
+          {person && <Button variant="ghost" disabled={!capabilities.edit || saving} onClick={() => { setDeleteError(''); setDeleteOpen(true) }}>Delete contact</Button>}
         </>} /></ProfileEntryActions>}
       <div style={{ overflowX: 'auto', flexShrink: 0, paddingInline: mobile ? spacing.lg : spacing.xl }}>
         <Tabs<Section> ariaLabel="Contact sections" compact={mobile} style={{ width: 'max-content', minWidth: '100%', minHeight: compose && !mobile ? 'var(--profile-toolbar-height, 64px)' : undefined, boxSizing: 'border-box', alignItems: 'stretch' }} activeKey={section} onChange={next => {
@@ -415,6 +419,25 @@ export default function LiveContactPanel({ subject, tenantId, capabilities, init
         setEditing(false)
         if (target === 'panel') onClose()
       }}>Discard changes</Button></ModalFooter>
+    </Modal>
+    <Modal isOpen={deleteOpen} onClose={() => { if (!deleting) setDeleteOpen(false) }} size="sm" layout="content" ariaLabel="Delete contact">
+      <ModalHeader title="Delete contact" onClose={() => { if (!deleting) setDeleteOpen(false) }} />
+      <ModalBody>
+        <p>Delete {person ? personName(person) : name}? This cannot be undone. A contact with enrollments, messages, lesson records, a lead or an account role cannot be deleted.</p>
+        {deleteError && <Notice variant="error">{deleteError}</Notice>}
+      </ModalBody>
+      <ModalFooter><Button variant="secondary" disabled={deleting} onClick={() => setDeleteOpen(false)}>Cancel</Button>
+        <Button variant="destructive" disabled={deleting || !person} onClick={async () => {
+          if (!person || deleting) return
+          setDeleting(true); setDeleteError('')
+          try {
+            const response = await fetch(`/api/contacts/people/${person.id}?tenant=${encodeURIComponent(tenantId)}`, { method: 'DELETE' })
+            const body = await response.json().catch(() => ({}))
+            if (!response.ok) throw new Error(body.error || 'Could not delete that contact.')
+            setDeleteOpen(false); onFamilyChanged?.(); onClose()
+          } catch (cause) { setDeleteError(message(cause, 'Could not delete that contact.')) }
+          finally { setDeleting(false) }
+        }}>{deleting ? 'Deleting…' : 'Delete contact'}</Button></ModalFooter>
     </Modal>
     {comingSoonFeature && <SlidePanel isOpen onClose={() => setComingSoonFeature(null)} width="min(100vw, 420px)" fullScreen={mobile}>
       <SlidePanelHeader title={comingSoonFeature} onClose={() => setComingSoonFeature(null)} />
