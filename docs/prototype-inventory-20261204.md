@@ -65,17 +65,26 @@ Cheap pieces hiding in this group, if you ever want to shrink it:
 Sunsetting them would remove staff availability editing, which the school settings screen
 depends on.
 
-### Staff avatars — you said yes
+### Staff avatars — you said yes, and it turned out to be a bug
 
 | Object | Size | Imported by |
 | --- | --- | --- |
-| [`beta-source/lib/staff-avatars.ts`](/Users/brunowong/pulse/beta-source/lib/staff-avatars.ts) | 51 | `staff/identity-map` and `academy/workspace/link` API routes |
+| [`lib/staff-avatars.ts`](/Users/brunowong/pulse/lib/staff-avatars.ts) | 51 | 7 production files (`getStaffAvatarUrl`) |
+| [`beta-source/lib/staff-avatars.ts`](/Users/brunowong/pulse/beta-source/lib/staff-avatars.ts) | 51 | 2 API routes (`staffAliasGroups`) |
 
-**Migrate.** This is the cheapest item on the list: a photo table plus one pure lookup
-function, no JSX, no state, two API callers. It is the same shape as this morning's Tier 1
-move — copy into `lib/`, leave a re-export at the Beta path, done. The only thing to decide
-first: the file also gates on a hardcoded staging host to serve fixture portraits, so the
-fictional-avatar branch should be deleted rather than carried into production.
+**Done.** Production already had its own copy in `lib/` — so the problem was not "bring it
+into production", it was that **two copies existed** and had drifted: the `lib/` version was
+missing `staffAliasGroups()`, which is why `staff/identity-map` and `academy/workspace/link`
+still reached into Beta. Add a photo to one copy and the other silently disagrees.
+
+Fixed by moving the missing export into `lib/staff-avatars.ts`, pointing both routes at it, and
+leaving `beta-source/lib/staff-avatars.ts` as a re-export so the prototype screens keep
+working. One photo table, one matcher.
+
+Still open, and a decision rather than a move: the file serves fabricated portraits when
+`NEXT_PUBLIC_SUPABASE_URL` is the old staging host. That branch is fixture scaffolding by its
+own comment ("illustrative only, not the fictional users' identities"). Deleting it is a
+behaviour change on staging, so it needs your word.
 
 ### The contact panel — busiest screen, most prototype parts
 
@@ -185,8 +194,8 @@ something was meant to open it and doesn't, that is a bug, not dead code.
 ## 4. Suggested order, with your two calls recorded
 
 1. **Delete the four dead files** — no user impact, one import gone.
-2. **Move `staff-avatars` into `lib/`** — your request, 51 lines, two API callers, same
-   pattern as this morning's Tier 1. Decide the staging fixture branch at the same time.
+2. ~~**Move `staff-avatars` into `lib/`**~~ — **done.** It was already there; the real problem
+   was a drifted second copy, now removed.
 3. **Move the contact panel group** — seven small files plus `AccountEditor` and
    `StudentCommunication`. Proven pattern, busiest screen, highest payoff.
 4. **Leave the calendar and teacher day in Beta** — your call, recorded above. If the group is

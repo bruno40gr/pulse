@@ -7,7 +7,7 @@ import type { SetupRecord } from '@/lib/school-setup-content'
 const headers = { 'Cache-Control': 'private, no-store', Vary: 'Cookie, Authorization' }
 const reply = (body: unknown, status = 200) => NextResponse.json(body, { status, headers })
 
-import { staffAliasGroups } from '@/beta-source/lib/staff-avatars'
+import { staffAliasGroups } from '@/lib/staff-avatars'
 
 const GROUPS = staffAliasGroups()
 const tidy = (value: string) => value.toLowerCase().replace(/-/g, ' ').replace(/[^a-z\s]/g, ' ').split(/\s+/).filter(Boolean)

@@ -24,6 +24,9 @@ function nameKey(name: string) {
 }
 
 /** Use only for staff identities and note authors, never arbitrary student names. */
+/** The owner-confirmed name groups, reused so matching cannot drift from the roster. */
+export function staffAliasGroups(): readonly (readonly string[])[] { return PHOTOS.map(item => item.names) }
+
 export function getStaffAvatarUrl(tenantId: string, name: string | null | undefined): string | undefined {
   if (tenantId !== DEFAULT_TENANT || !name?.trim()) return undefined
   const key = nameKey(name)
