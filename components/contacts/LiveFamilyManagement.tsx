@@ -126,7 +126,11 @@ export function LiveFamilyManagement({ tenantId, accountId, personId, onChanged,
   const previewAccount: PreviewAccount = { id: currentAccountId, name: account?.name || 'Family', holderId: '',
     holderName: account?.name || 'Family', email: account?.email || '', studentIds: members.map(person => person.id),
     dependentRelationships: Object.fromEntries(members.map(person => [person.id, person.family_links?.find(link => link.account_id === currentAccountId)?.relationship || 'Child'])) }
-  const students: PreviewStudent[] = members.map(person => ({ id: person.id, firstName: person.first_name, lastName: person.last_name,
+  // Account holders are not dependents. Handing the holder to the table as a student gave
+  // her a relationship dropdown ("Child") and listed her twice: once as a child, once as
+  // the primary holder underneath.
+  const holders = new Set(managers.filter(manager => manager.account_id === currentAccountId).map(link => link.person_id))
+  const students: PreviewStudent[] = members.filter(person => !holders.has(person.id)).map(person => ({ id: person.id, firstName: person.first_name, lastName: person.last_name,
     email: person.email || '', phone: person.phone || '', birthday: person.date_of_birth || '', family: [],
     communicationContactId: '', enrollments: [], notes: [], messages: [] }))
   function apply(action: FamilyAction) {
