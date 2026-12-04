@@ -5,6 +5,32 @@ Repository authority: `/Users/brunowong/pulse/docs/repository-map.md`.
 
 ## Current owner outcome and boundaries
 
+### Family panel delivery — December 4, 2026
+
+Shipped to `main`: the family group opens from one family read instead of two roster
+downloads, a saved account holder appears on the profile card without reopening it,
+and the family group is a real table rather than the `ParentFamilyGroup` prototype.
+
+- `/api/contacts/family?account=…` returns the family's own members with the
+  relationship each was saved with (`student_accounts`), so the panel no longer falls
+  back to `/api/contacts`. `/api/contacts/search` gained `students=1` and returns
+  `student_id`/`family_revision`, so `ParticipantPicker` searches server-side and the
+  roster never leaves the database.
+- The profile card takes the row from the save response (`personId`) and drops it on
+  removal; no refetch.
+- `LiveFamilyManagement` renders `ResponsiveDataTable` (name, relationship for
+  dependents, three-dot actions) and no longer imports from `beta-source`.
+- Verified locally: `npx tsc --noEmit`, `npx next build`, and 1,662 tests on the
+  committed tree in a detached worktree. **Not verified: any deployment.** There is no
+  Vercel CLI or token in this environment, so the built deployment has not been seen;
+  the project is `prj_OO09YuAkOCsoKP5iVmcrbYyoBf2q` (team
+  `team_yN0JZtYeEhxuTqYCBl30BWV8`).
+
+Open: the section header carries the shipped `Add student` and `Manage account
+holders` entry points. Collapsing them into the single "Add" the handoff describes
+needs a student-or-holder choice inside the dialog, which is new UI awaiting owner
+approval.
+
 ### Delivery priority — school settings only (November 29, 2026)
 
 Owner correction: the agent expanded ODE-18, not the owner. Linear's current
