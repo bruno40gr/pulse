@@ -619,6 +619,9 @@ return (
 
       {familyPlanning && (!familyFocus || familyError) && <Notice variant="error">{familyError || 'These lessons are unavailable. Return to the record and select two to four scheduled lessons.'}</Notice>}
       {rescheduling && reschedule && dates.reduce((total, date) => total + replacementSlots(date).length, 0) === 0 && <Notice variant="error">{rescheduleRejection(dates.find(date => date >= today) || dates[0])}</Notice>}
+      {/* A failed confirm used to report at the foot of the page, below the grid and past the
+          fold, which read as nothing happening. While rescheduling it belongs under the button. */}
+      {rescheduling && notice && <Notice variant="error" onDismiss={() => setNotice('')}>{notice}</Notice>}
       <div>
       <div style={{ display: rescheduling ? 'none' : 'flex', alignItems: 'center', gap: spacing.md, padding: '0 0 10px', flexWrap: 'wrap' }}>
         <Tabs<CalendarPerspective> variant="prominent" controlSize="toolbar" ariaLabel="View by" activeKey={perspective} onChange={view => { setPerspective(view); setWeekResource(''); setSelected(null) }} items={[{ key: 'teacher', label: 'Teacher' }, { key: 'room', label: 'Room' }, { key: 'service', label: 'Service' }]} />
@@ -865,7 +868,7 @@ return (
       )}
 
 
-      {notice && <div style={{ padding: '0 0 10px' }}><Notice variant="info" onDismiss={() => setNotice('')}>{notice}</Notice></div>}
+      {notice && !rescheduling && <div style={{ padding: '0 0 10px' }}><Notice variant="info" onDismiss={() => setNotice('')}>{notice}</Notice></div>}
 
       {message && (
         <div style={{ position: 'fixed', inset: 0, zIndex: 70, background: 'rgba(0,0,0,0.35)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: spacing.md }} onClick={() => setMessage(null)}>
