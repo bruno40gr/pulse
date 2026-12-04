@@ -13,5 +13,7 @@ export const CONTACT_TABLE_SCHEMA = {
   sortKeys: CONTACT_SORT_KEYS,
   defaultSort: { key: 'name', direction: 'asc' },
   pageSizes: [25, 50, 100, 250],
-  defaultPageSize: 50,
+  defaultPageSize: 100,
+  defaultPageSizeVersion: 2,
+  retiredPageSizes: [50],
 } as const

@@ -33,3 +33,25 @@ test('the notes hide-done view is remembered per account', () => {
   assert.doesNotMatch(notes, /setFilter\(parsed\.filter\)/, 'Retired task filters must not be restored from old preferences')
   assert.match(notes, /setShowDone\(next\); saveView\(\{ showDone: next \}\)/)
 })
+
+test('contacts default to a larger page, and only a fresh choice overrides it', () => {
+  const contacts = source('app/dashboard/contacts/page.tsx')
+  assert.match(contacts, /preferences\.pageSize \|\| 100/)
+  assert.equal(CONTACT_TABLE_SCHEMA.defaultPageSize, 100)
+  // Nothing stored yet: the new default applies.
+  assert.equal(normalizeTablePreferences(null, CONTACT_TABLE_SCHEMA).pageSize, 100)
+  // A size saved before this change is the old default, so it yields once.
+  assert.equal(normalizeTablePreferences({ pageSize: 50 }, CONTACT_TABLE_SCHEMA).pageSize, 100)
+  // Once a size is chosen, it is recorded as a choice and survives reloads.
+  const chosen = normalizeTablePreferences({ ...normalizeTablePreferences(null, CONTACT_TABLE_SCHEMA), pageSize: 50 }, CONTACT_TABLE_SCHEMA)
+  assert.equal(chosen.pageSize, 50)
+  assert.equal(normalizeTablePreferences(JSON.parse(JSON.stringify(chosen)), CONTACT_TABLE_SCHEMA).pageSize, 50)
+  assert.equal(normalizeTablePreferences({ pageSize: 250 }, CONTACT_TABLE_SCHEMA).pageSize, 250)
+  assert.equal(normalizeTablePreferences({ pageSize: 999 }, CONTACT_TABLE_SCHEMA).pageSize, 100)
+})
+
+test('other tables keep their own page size', () => {
+  const { LEAD_TABLE_SCHEMA } = createHarness().load('lib/lead-table-preferences.ts')
+  assert.equal(LEAD_TABLE_SCHEMA.defaultPageSize, 50)
+  assert.equal(normalizeTablePreferences({ pageSize: 25 }, LEAD_TABLE_SCHEMA).pageSize, 25)
+})

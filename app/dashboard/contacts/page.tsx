@@ -162,7 +162,7 @@ export default function ContactsPage() {
   const [lastSynced, setLastSynced] = useState<string | null>(null)
   const [placeholderIndex, setPlaceholderIndex] = useState(0)
   const [contactPage, setContactPage] = useState(1)
-  const [pageSize, setPageSize] = useState(() => tablePreferences.preferences.pageSize || 50)
+  const [pageSize, setPageSize] = useState(() => tablePreferences.preferences.pageSize || 100)
   const [contactSort, setContactSort] = useState<DataTableSort<ContactSortKey>>(() => (tablePreferences.preferences.sort as DataTableSort<ContactSortKey>) || { key: 'name', direction: 'asc' })
   const storedSort = tablePreferences.preferences.sort
   useEffect(() => {

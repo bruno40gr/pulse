@@ -19,7 +19,7 @@ export async function GET(request: Request) {
   const tenantId = access.tenantId
   const params = new URL(request.url).searchParams
   const page = Math.max(Number(params.get('page')) || 1, 1)
-  const pageSize = Math.min(Math.max(Number(params.get('page_size')) || 25, 1), 100)
+  const pageSize = Math.min(Math.max(Number(params.get('page_size')) || 25, 1), 250)
   const query = (params.get('query') || '').trim().slice(0, 120)
   const sort = params.get('sort') === 'name_desc' ? 'name_desc' as const : 'name' as const
   const status = (params.get('status') || '').trim().slice(0, 40)

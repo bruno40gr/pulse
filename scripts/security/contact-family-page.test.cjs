@@ -136,3 +136,14 @@ test('server filters use the table matcher, so totals agree with the drawer', as
   assert.equal(bad.status, 200)
   assert.equal(bad.body.total, 2)
 })
+
+test('a page size above the selector maximum is capped, not rejected', async () => {
+  const h = setup()
+  const response = await h.load('app/api/contacts/families/route.ts').GET(new Request(`https://synthetic.invalid/api/contacts/families?tenant=${HEAD}&page_size=250`))
+  const body = await response.json()
+  assert.equal(response.status, 200)
+  assert.equal(body.page_size, 250)
+  const huge = await h.load('app/api/contacts/families/route.ts').GET(new Request(`https://synthetic.invalid/api/contacts/families?tenant=${HEAD}&page_size=100000`))
+  assert.equal((await huge.json()).page_size, 250)
+  assert.equal((await h.load('app/api/contacts/families/route.ts').GET(new Request(`https://synthetic.invalid/api/contacts/families?tenant=${HEAD}&page_size=0`))).status, 200)
+})
