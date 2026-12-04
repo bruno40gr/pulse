@@ -14,7 +14,7 @@ export type FamilyListGroup<Row> = {
   subtitle: string
   contact?: ReactNode
   summaryCells?: Record<string, ReactNode>
-  members: { id: string; row?: Row; name: string; detail?: string; isAccountHolder?: boolean; summaryCells?: Record<string, ReactNode> }[]
+  members: { id: string; row?: Row; name: string; detail?: string; isAccountHolder?: boolean; badge?: ReactNode; summaryCells?: Record<string, ReactNode> }[]
 }
 
 /** Contacts interactions on the same grouped-row primitive used by released Leads. */
@@ -64,6 +64,7 @@ export default function FamilyListTable<Row, SortKey extends string>({ groups, n
       cells: table.columns.map(column => {
         if (column.id === nameColumn) return <div key={column.id} style={{ display: 'flex', alignItems: 'center', gap: spacing.sm, minWidth: 0, flexWrap: 'wrap' }}>
           <TablePersonName detail={!member.isAccountHolder} onOpen={member.row && onOpenMember ? () => onOpenMember(member.row!) : undefined}>{member.name}</TablePersonName>
+          {member.badge}
           {member.row && renderPersonRole?.(member.row)}
         </div>
         if (member.row) return column.render(member.row, index)

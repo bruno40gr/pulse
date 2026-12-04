@@ -63,7 +63,11 @@ export function buildFamilyPage(people: ThinPerson[], page: number, pageSize: nu
     person.account_holder_name, person.account_holder_email, person.account_holder_phone,
     ...(person.account_holders || []).map(holder => holder.name)]
     .filter(Boolean).join(' ')
-  const groups = contactViewGroups(filtered, filtered, 'family')
+  // Filters and the search decide which families match — never which people exist. An
+  // account holder has no student row, so filtering the rows before grouping deleted the
+  // adults from their own family: no parent could be found, the family was headed by a
+  // child, and the co-holder disappeared from the list entirely.
+  const groups = contactViewGroups(filtered, rows, 'family')
     .map(group => ({ group, matches: terms.length === 0 || terms.every(term => [group.parent, ...group.members].some(member => member && matchesSearchTerm(searchText(member), term))) }))
     .filter(entry => entry.matches)
     .map(({ group }) => group)

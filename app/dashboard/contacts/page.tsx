@@ -244,7 +244,14 @@ export default function ContactsPage() {
       const person = await response.json()
       if (!response.ok || person?.id !== id || person.tenant_id !== tenantId) throw new Error(person?.error || 'Could not load contact.')
       if (requestId !== navigationRequest.current) return
-      setContacts(rows => rows.map(row => row.id === id ? { ...row, ...person } : row))
+      // The single-contact endpoint carries no holder link, so merging it wholesale wiped
+      // the row's family wiring and the holders dropped out of the list behind the panel.
+      // Keep what the list already knows unless the payload actually supplies it.
+      setContacts(rows => rows.map(row => row.id === id ? { ...row, ...person,
+        account_holder_person_id: person.account_holder_person_id ?? row.account_holder_person_id ?? null,
+        account_holders: Array.isArray(person.account_holders) && person.account_holders.length
+          ? person.account_holders : row.account_holders,
+      } : row))
       openFamilyPerson(person)
     } catch (error) {
       if (requestId === navigationRequest.current) setNavigationError(error instanceof Error ? error.message : 'Could not load contact.')
@@ -804,6 +811,8 @@ export default function ContactsPage() {
           filters={<TableFiltersButton count={appliedFilterCount} onClick={() => { setFilterDraft({ ...appliedFilters }); setShowFilters(true) }} onClear={() => { setFilterDraft({}); setAppliedFilters({}); setDisplayIds(null) }} />}
           groups={visibleFamilies.map(group => {
             const holderPerson = group.parent
+            // The account holder is the one role a family row must not leave to inference.
+            const holderBadge = <Badge size="sm" variant="neutral">Account holder</Badge>
             const holders = displayAccountHolders(group.members)
             const headerHolder = holderPerson ? holders.find(holder => holder.person_id === holderPerson.id || holder.display_person_id === holderPerson.id) : familyHeaderHolder(group.id, holders)
             const summaryHolders = holders.filter(holder => !holder.person_id && !holder.display_person_id && holder.id !== headerHolder?.id)
@@ -828,16 +837,20 @@ export default function ContactsPage() {
                 email: <span style={{ color: colors.tableSecondary }}>{holderPerson?.email || headerHolder?.email || ''}</span>,
               },
               members: contactView === 'family' && (group.holder || group.members.some(member => member.id !== holderPerson?.id)) ? [...coHolderRows.map(holder => ({
-                id: `holder:${holder.id}`, name: holder.name || 'Account holder', isAccountHolder: true,
+                id: `holder:${holder.id}`, name: holder.name || 'Account holder', isAccountHolder: true, badge: holderBadge,
                 summaryCells: { phone: formatPhoneNumber(holder.phone) || '', email: holder.email || '' },
               })), ...summaryHolders.map(holder => ({
-                id: holder.id, name: holder.name || 'Account holder', isAccountHolder: true,
+                id: holder.id, name: holder.name || 'Account holder', isAccountHolder: true, badge: holderBadge,
                 summaryCells: { phone: formatPhoneNumber(holder.phone) || '', email: holder.email || '' },
-              })), ...group.members.filter(contact => contact.id !== holderPerson?.id).map(contact => ({
+              })), ...group.members.filter(contact => contact.id !== holderPerson?.id).map(contact => {
+                // Said out loud, because the panel said it and the list did not.
+                const isAccountHolder = group.members.some(member => member.tenant_id === contact.tenant_id
+                  && (member.account_holder_person_id === contact.id || member.account_holders?.some(holder => holder.person_id === contact.id || holder.display_person_id === contact.id)))
+                return {
                 id: contact.id, row: contact, name: `${contact.first_name} ${contact.last_name}`.trim(),
-                isAccountHolder: group.members.some(member => member.tenant_id === contact.tenant_id
-                  && (member.account_holder_person_id === contact.id || member.account_holders?.some(holder => holder.person_id === contact.id || holder.display_person_id === contact.id))),
-              }))].sort((left, right) => Number(right.isAccountHolder) - Number(left.isAccountHolder)) : [],
+                isAccountHolder, badge: isAccountHolder ? holderBadge : undefined,
+                }
+              })].sort((left, right) => Number(right.isAccountHolder) - Number(left.isAccountHolder)) : [],
             }
           })}
           nameColumn="name"

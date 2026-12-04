@@ -151,9 +151,10 @@ test('server filters use the table matcher, so totals agree with the drawer', as
   const piano = await filtered({ program: 'Piano' })
   assert.equal(piano.status, 200)
   assert.equal(piano.body.total, 1)
-  // Filtering happens before grouping, exactly as the table does it: a holder who
-  // does not match the filter is not re-attached to the family.
-  assert.deepEqual([...piano.body.groups.flatMap(group => group.memberIds)].sort(), ['aiden'])
+  // The filter decides which families match. The family's own adults travel with it, so
+  // the row can be headed by its account holder instead of falling back to the child —
+  // they are not matched by the filter, they are part of the family it matched.
+  assert.deepEqual([...piano.body.groups.flatMap(group => group.memberIds)].sort(), ['aiden', 'collin'])
   assert.equal((await filtered({ program: 'Violin' })).body.total, 0)
   assert.equal((await filtered({ funded: 'yes' })).body.total, 0)
   assert.equal((await filtered({ age_min: '99' })).body.total, 0)
@@ -288,6 +289,48 @@ test('a co-holder who is a real person gets a row in the family', () => {
   const route = fs.readFileSync(path.join(root, 'app/api/contacts/families/route.ts'), 'utf8')
   assert.match(route, /email: personById\.get\(String\(holder\.person_id\)\)\?\.email/)
   assert.match(route, /phone: personById\.get\(String\(holder\.person_id\)\)\?\.phone/)
+})
+
+test('a filter chooses which families match, it does not delete their adults', () => {
+  // An account holder has no student row, so the active filter removed both adults from
+  // the very family they hold: no parent could be found, the family was headed by the
+  // child, and the co-holder vanished from the list.
+  const rows = [
+    person('athena', 'Athena', 'Fiorentino', { is_student: true, student_id: 's1', account_id: 'fam', client_status: 'member',
+      account_holder_person_id: 'kat',
+      account_holders: [{ person_id: 'kat', account_id: 'fam', name: 'Kat Fiorentino' }, { person_id: 'aisha', account_id: 'fam', name: 'Aisha Fiorentino' }] }),
+    person('kat', 'Kat', 'Fiorentino', { account_id: null }),
+    person('aisha', 'Aisha', 'Fiorentino', { account_id: null }),
+  ]
+  const page = buildFamilyPage(rows, 1, 10, { filters: { active_only: 'true' } })
+  assert.equal(page.total, 1)
+  assert.equal(page.groups[0].parentId, 'kat', 'the primary holder heads her family')
+  assert.deepEqual([...page.groups[0].memberIds].sort(), ['aisha', 'athena', 'kat'])
+
+  // The filter still decides which families are shown: an inactive family stays hidden.
+  const inactive = [
+    person('ava', 'Ava', 'Gutierrez', { is_student: true, student_id: 's2', account_id: 'g', client_status: 'prospect',
+      account_holder_person_id: 'cec', account_holders: [{ person_id: 'cec', account_id: 'g', name: 'Cecilia Gutierrez' }] }),
+    person('cec', 'Cecilia', 'Gutierrez', {}),
+  ]
+  assert.equal(buildFamilyPage(inactive, 1, 10, { query: 'cecilia', filters: { active_only: 'true' } }).total, 0)
+  assert.equal(buildFamilyPage(inactive, 1, 10, { query: 'cecilia' }).total, 1)
+})
+
+test('opening a contact never strips the holder wiring off its list row', () => {
+  const source = fs.readFileSync(path.join(root, 'app/dashboard/contacts/page.tsx'), 'utf8')
+  // The single-contact payload has no holder link; merging it wholesale made the adults
+  // disappear from the list behind the panel.
+  assert.match(source, /account_holder_person_id: person\.account_holder_person_id \?\? row\.account_holder_person_id/)
+  assert.match(source, /Array\.isArray\(person\.account_holders\) && person\.account_holders\.length/)
+})
+
+test('an account holder is labelled in the list, not only in the panel', () => {
+  const source = fs.readFileSync(path.join(root, 'app/dashboard/contacts/page.tsx'), 'utf8')
+  assert.match(source, /const holderBadge = <Badge size="sm" variant="neutral">Account holder<\/Badge>/)
+  assert.match(source, /badge: isAccountHolder \? holderBadge : undefined/)
+  const table = fs.readFileSync(path.join(root, 'components/contacts/FamilyListTable.tsx'), 'utf8')
+  assert.match(table, /\{member\.badge\}/)
 })
 
 test('the count under the table reports the filtered total', () => {
