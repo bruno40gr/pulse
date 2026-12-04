@@ -311,7 +311,9 @@ export default function LiveContactPanel({ subject, tenantId, capabilities, init
       </div></>}
       <div className={layoutStyles.panelContent} style={{ background: colors.surfaceMuted }}>
         {navigationError && <p role="alert" style={{ color: colors.error }}>{navigationError}</p>}
-        {openingContact && <LoadingSkeleton label="Loading linked contact" />}
+        {/* No skeleton above the panel: the content below either renders or shows its own
+            empty state, and a full-width loading strip that flickers on every open reads
+            as a defect rather than as progress. */}
         {editing && section === 'account' ? <InlineWorkspaceContext.Provider value={true}>
           <AccountEditorCanvas embedded formId={editorFormId} contacts={editorContacts} holderId={showsAccount ? editorContacts[0]?.id : undefined} accountName={name} studentOnly={!showsAccount} onSave={save} onDirtyChange={setEditorDirty} onBack={() => { setEditorDirty(false); setEditing(false) }}
             family={!simulated && capabilities.edit && <LiveFamilyManagement tenantId={tenantId} accountId={familyId}
