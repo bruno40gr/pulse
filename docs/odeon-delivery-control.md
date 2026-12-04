@@ -30,6 +30,34 @@ Open: the section header keeps the shipped `Add student` and `Manage account
 holders` entry points — the owner reviewed the table and chose to leave them as
 they are, so no student-or-holder chooser was added.
 
+### A roster import arrives with its adult — December 4, 2026
+
+The CSV roster import created the family `accounts` row from its account-holder
+columns and never wrote `account_holders`, so every family it created arrived with
+nobody on it — the same shape the Opus backfill had to repair by hand.
+`app/api/contacts/route.ts` now collects the families its file names and, after every
+row exists, links each adult through `ensure_family_guardian`: exact email first, else
+the exact normalised name, never a near match; it only creates what is missing and
+links, never repoints or updates.
+
+- A file with no account-holder columns is unchanged. That account is the student
+  themselves, and no adult is invented for them.
+- Collected and linked after the row loop, so an adult who also appears in the same
+  file is matched to the person the file created rather than duplicated.
+- A holder the database refuses (a minor can never hold an account) is logged and the
+  import still completes; the students in the file are already saved.
+
+Verified locally: `npx tsc --noEmit`, `npx eslint` on the route and the test, the six
+guardian tests including the new roster one, the 113 tests that read this route, and
+`node --test scripts/security/*.test.cjs` at 1,447 passing with `npx next build` clean.
+
+Open: families created by past roster imports are still headless. This stops new ones
+and is not a backfill — repairing the existing ones needs the same dry-run-then-review
+treatment the Opus accounts got. Also unconfirmed from this machine: whether
+`202612041000_fix_ensure_family_guardian_email.sql` is installed on production. Both
+imports pass `p_email`, so on an unfixed function the adult is not linked and the
+`account holder not linked` warning is all that shows.
+
 ### Prototype decoupling, Tier 1 — December 4, 2026
 
 Inventory of what remains, with the owner's two calls recorded (leave the Beta calendar,
