@@ -16,6 +16,7 @@ export type ThinPerson = {
   account_holder_name?: string | null
   account_holders?: { person_id?: string; account_id?: string; name: string | null }[]
   staff_id?: string | null
+  client_status?: string | null
 }
 
 export type FamilyPageGroup = {
@@ -31,8 +32,12 @@ export type FamilyPageGroup = {
  * thin rows only. Callers enrich the page's members afterwards; grouping never
  * needs the whole contact record.
  */
-export function buildFamilyPage(people: ThinPerson[], page: number, pageSize: number, query = '') {
-  const rows = people.filter(person => person.custom_fields?.verification_fixture !== 'account-claim')
+export type FamilyPageOptions = { query?: string; sort?: 'name' | 'name_desc'; status?: string }
+
+export function buildFamilyPage(people: ThinPerson[], page: number, pageSize: number, options: FamilyPageOptions | string = {}) {
+  const { query = '', sort = 'name', status = '' } = typeof options === 'string' ? { query: options } : options
+  const rows = people.filter(person => person.custom_fields?.verification_fixture !== 'account-claim'
+    && (!status || (person.client_status || '').trim() === status.trim()))
   const terms = query.trim().toLowerCase().split(/\s+/).filter(Boolean)
   const searchText = (person: ThinPerson) => [person.first_name, person.last_name, person.email, person.phone,
     person.account_holder_name, ...(person.account_holders || []).map(holder => holder.name)]
@@ -41,6 +46,12 @@ export function buildFamilyPage(people: ThinPerson[], page: number, pageSize: nu
     .map(group => ({ group, matches: terms.length === 0 || terms.every(term => [group.parent, ...group.members].some(member => member && searchText(member).includes(term))) }))
     .filter(entry => entry.matches)
     .map(({ group }) => group)
+    .sort((left, right) => {
+      const nameOf = (group: typeof left) => (`${group.parent?.last_name || ''} ${group.parent?.first_name || ''}`.trim()
+        || group.holder || '').toLowerCase()
+      const comparison = nameOf(left).localeCompare(nameOf(right))
+      return sort === 'name_desc' ? -comparison : comparison
+    })
   const total = groups.length
   const start = Math.max(page - 1, 0) * pageSize
   const pageGroups: FamilyPageGroup[] = groups.slice(start, start + pageSize).map(group => {

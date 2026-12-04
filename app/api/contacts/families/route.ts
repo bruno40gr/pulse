@@ -21,10 +21,12 @@ export async function GET(request: Request) {
   const page = Math.max(Number(params.get('page')) || 1, 1)
   const pageSize = Math.min(Math.max(Number(params.get('page_size')) || 25, 1), 100)
   const query = (params.get('query') || '').trim().slice(0, 120)
+  const sort = params.get('sort') === 'name_desc' ? 'name_desc' as const : 'name' as const
+  const status = (params.get('status') || '').trim().slice(0, 40)
   try {
     const [peopleResult, studentsResult, accountsResult, holdersResult, linksResult] = await Promise.all([
       supabaseAdmin.from('people').select('id,tenant_id,first_name,last_name,email,phone,custom_fields').eq('tenant_id', tenantId),
-      supabaseAdmin.from('students').select('id,person_id,account_id').eq('tenant_id', tenantId),
+      supabaseAdmin.from('students').select('id,person_id,account_id,client_status').eq('tenant_id', tenantId),
       supabaseAdmin.from('accounts').select('id,name').eq('tenant_id', tenantId),
       supabaseAdmin.from('account_holders').select('account_id,person_id,is_primary,relationship').eq('tenant_id', tenantId),
       supabaseAdmin.from('family_account_links').select('family_account_id,member_account_id').eq('tenant_id', tenantId),
@@ -58,12 +60,13 @@ export async function GET(request: Request) {
         student_id: student ? String(student.id) : null,
         account_holder_person_id: primary?.person_id ? String(primary.person_id) : null,
         account_holder_name: accountName || null,
+        client_status: student?.client_status ? String(student.client_status) : null,
         account_holders: accountHolders.flatMap(holder => holder.person_id
           ? [{ person_id: String(holder.person_id), account_id: String(holder.account_id), name: nameById.get(String(holder.person_id)) || null }]
           : []),
       }
     })
-    const result = buildFamilyPage(rows, page, pageSize, query)
+    const result = buildFamilyPage(rows, page, pageSize, { query, sort, status })
     return NextResponse.json({ ...result, contacts: await pageContacts(result.groups, rows, students, nameById, tenantId) }, { headers })
   } catch {
     return NextResponse.json({ error: 'Contacts could not be loaded.' }, { status: 503, headers })

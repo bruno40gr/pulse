@@ -97,3 +97,16 @@ test('a database failure returns a generic error', async () => {
   assert.equal(response.status, 503)
   assert.doesNotMatch(JSON.stringify(await response.json()), /private synthetic failure/)
 })
+
+test('a family page can be sorted by name and filtered by client status', () => {
+  const rows = [
+    person('aiden', 'Aiden', 'Franks', { is_student: true, student_id: 's2', account_id: 'franks', client_status: 'active', account_holder_name: 'Franks family' }),
+    person('zoe', 'Zoe', 'Morgan', { is_student: true, student_id: 's3', account_id: 'morgan', client_status: 'inactive', account_holder_name: 'Morgan family' }),
+  ]
+  assert.deepEqual([...buildFamilyPage(rows, 1, 25, { sort: 'name' }).groups.map(group => group.name)], ['Franks family', 'Morgan family'])
+  assert.deepEqual([...buildFamilyPage(rows, 1, 25, { sort: 'name_desc' }).groups.map(group => group.name)], ['Morgan family', 'Franks family'])
+  assert.equal(buildFamilyPage(rows, 1, 25, { status: 'active' }).total, 1)
+  assert.deepEqual([...buildFamilyPage(rows, 1, 25, { status: 'active' }).groups.map(group => group.name)], ['Franks family'])
+  assert.equal(buildFamilyPage(rows, 1, 25, { status: 'member' }).total, 0)
+  assert.equal(buildFamilyPage(rows, 1, 25, { query: 'morgan', status: 'active' }).total, 0)
+})
