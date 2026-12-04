@@ -150,14 +150,26 @@ test('production new-contact adapter retains errors inline and selects canonical
   })
   let created
   const props = { ...base, state: 'ready', onCreated: person => { created = person } }
-  let tree = render(props)
+  // The adapter now composes the picker with the "Classes are for this person" switch, so the
+  // picker is found in the tree rather than assumed to be the root element.
+  const picker = (node = render(props)) => {
+    if (!node || typeof node !== 'object') return null
+    const nodeProps = node.props || {}
+    if (typeof nodeProps.onModeChange === 'function' && typeof nodeProps.onCreate === 'function') return node
+    for (const child of (Array.isArray(nodeProps.children) ? nodeProps.children : [nodeProps.children])) {
+      const found = picker(child)
+      if (found) return found
+    }
+    return null
+  }
+  let tree = picker()
   tree.props.onModeChange('new')
   tree.props.onDraftChange({ firstName: 'New', lastName: 'Student', email: 'new@example.test', phone: '5551234567', birthday: '2012-03-04' })
-  tree = render(props)
+  tree = picker()
   await tree.props.onCreate()
   // onCreate is a click callback: flush the async request chain.
   await new Promise(resolve => setImmediate(resolve))
-  tree = render(props)
+  tree = picker()
   assert.equal(tree.props.error, 'Contact already exists')
   assert.equal(tree.props.mode, 'new')
   assert.equal(created, undefined)
@@ -165,11 +177,44 @@ test('production new-contact adapter retains errors inline and selects canonical
   tree.props.onCreate()
   await new Promise(resolve => setImmediate(resolve))
   assert.equal(created.id, 'canonical-person')
-  assert.equal(render(props).props.mode, 'existing')
+  assert.equal(picker().props.mode, 'existing')
   assert.equal(calls[1].body.tenant_id, 'test-tenant')
   assert.equal(calls[1].body.last_name, 'Student')
   assert.equal(calls[1].body.phone, '5551234567')
   assert.equal(calls[1].body.date_of_birth, '2012-03-04')
+})
+
+test('a contact added for a child enrols the student, never the contact', async () => {
+  const calls = []
+  const render = component('components/bands/BandStudentPicker.tsx', async (url, request) => {
+    calls.push({ url, body: JSON.parse(request.body) })
+    return { ok: true, json: async () => ({ person: { id: `person-${calls.length}`, name: `Person ${calls.length}` } }) }
+  })
+  const created = []
+  const props = { ...base, state: 'ready', onCreated: person => created.push(person) }
+  const pickers = tree => nodes(tree).filter(node => typeof node.props?.onCreate === 'function' && typeof node.props?.onModeChange === 'function')
+  let tree = render(props)
+  find(tree, 'Switch').props.onChange({ target: { checked: false } })
+  tree = render(props)
+  pickers(tree)[0].props.onModeChange('new')
+  pickers(tree)[0].props.onDraftChange({ firstName: 'Lorena', lastName: 'Rudha', email: 'l@example.test', phone: '5550001111', birthday: '' })
+  tree = render(props)
+  await pickers(tree)[0].props.onCreate()
+  await new Promise(resolve => setImmediate(resolve))
+  // The guardian is recorded as a contact only: the band must not gain a parent as a member.
+  assert.equal(created.length, 0)
+  assert.equal(calls[0].body.last_name, 'Rudha')
+  tree = render(props)
+  const student = pickers(tree)[1]
+  assert.ok(student, 'a student picker appears once the contact is a guardian')
+  student.props.onModeChange('new')
+  student.props.onDraftChange({ firstName: 'Mia', lastName: 'Rudha', email: '', phone: '', birthday: '2015-05-06' })
+  tree = render(props)
+  await pickers(tree)[1].props.onCreate()
+  await new Promise(resolve => setImmediate(resolve))
+  assert.equal(created.length, 1)
+  assert.equal(created[0].id, 'person-2')
+  assert.equal(calls[1].body.first_name, 'Mia')
 })
 
 test('shared contact details preserve the reference field order, types and changes', () => {
