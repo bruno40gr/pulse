@@ -175,3 +175,15 @@ test('an active filter never breaks a page holding a person with no status', () 
   assert.equal(buildFamilyPage(rows, 1, 10, { filters: { active_only: 'true' } }).total, 1)
   assert.equal(buildFamilyPage(rows, 1, 10, { filters: {} }).total, 2)
 })
+
+test('a name search finds a contact who has no student record', () => {
+  const rows = [
+    person('collin', 'Collin', 'Franks'),
+    person('aiden', 'Aiden', 'Franks', { is_student: true, student_id: 's1', client_status: 'active' }),
+  ]
+  // Searching a name answers "where is this person", so it finds them...
+  assert.equal(buildFamilyPage(rows, 1, 10, { query: 'collin' }).total, 1)
+  // ...while the implicit active-only default would hide them entirely, which is
+  // why the table drops that default for a search.
+  assert.equal(buildFamilyPage(rows, 1, 10, { query: 'collin', filters: { active_only: 'true' } }).total, 0)
+})

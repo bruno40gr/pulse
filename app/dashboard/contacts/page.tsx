@@ -445,9 +445,14 @@ export default function ContactsPage() {
     try {
       // Matches choose families, so a student's row arrives with the account that
       // names it. Searching one person without their family would render nothing.
+      // A name search answers "where is this person", so the implicit active-only
+      // default must not hide an inactive student or a contact with no student
+      // record. Filters the person chose still narrow the result.
+      const searchFilters: Record<string, string> = { ...appliedFilters }
+      delete searchFilters.active_only
       const params = new URLSearchParams({ tenant: tenantId, page: '1', page_size: '100', query: term,
         sort: contactSort.key === 'name' && contactSort.direction === 'desc' ? 'name_desc' : 'name',
-        filters: JSON.stringify(appliedFilters) })
+        filters: JSON.stringify(searchFilters) })
       const response = await fetch(`/api/contacts/families?${params}`, { cache: 'no-store' })
       const data = await response.json()
       if (!response.ok || !Array.isArray(data.groups) || !Array.isArray(data.contacts)) {
