@@ -1,7 +1,7 @@
 import { timingSafeEqual } from 'node:crypto'
 import { supabaseAdmin } from '@/lib/supabase/admin'
 import { academyInstant, contentAssetId, uuidPattern } from './website-content'
-import type { StudioDraft } from './content-studio-prototype'
+import type { StudioDraft } from './content-studio'
 
 export function websiteReaderAuthorized(request: Request) {
   const token = process.env.WEBSITE_CONTENT_READ_TOKEN || ''

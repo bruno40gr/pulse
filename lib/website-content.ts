@@ -1,4 +1,4 @@
-import { newStudioDraft, publishErrors, type StudioDraft } from './content-studio-prototype'
+import { newStudioDraft, publishErrors, type StudioDraft } from './content-studio'
 
 export const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 export const assetPath = (tenant: string, id: string) => `/api/website-content/assets?tenant=${tenant}&id=${id}`

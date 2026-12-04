@@ -3,7 +3,7 @@ const { test } = require('node:test')
 const assert = require('node:assert/strict')
 const { readFileSync } = require('node:fs')
 const { createHarness } = require('./synthetic-harness.cjs')
-const studio = () => createHarness().load('lib/content-studio-prototype.ts')
+const studio = () => createHarness().load('lib/content-studio.ts')
 
 test('website status follows published snapshot rather than draft status or removal action', () => {
   const { websiteStatus } = studio()
@@ -65,7 +65,7 @@ test('event theme suggestions use details and allow explicit staff overrides', (
   assert.equal(eventTreatment(base('event')).id, 'showcase')
 })
 test('event wizard has one shared footer and no Pulse exit or Continue controls', () => {
-  const source = readFileSync('app/content-studio-prototype/ContentStudio.tsx', 'utf8')
+  const source = readFileSync('components/content-studio/ContentStudio.tsx', 'utf8')
   assert.doesNotMatch(source, /Back to Pulse|>Continue</)
   assert.match(source, /studioSteps\(draft.kind\)/)
   assert.equal((source.match(/<footer className=\{styles.wizardFooter\}/g) || []).length, 1)
@@ -103,7 +103,7 @@ test('one design choice sets the palette and layout; dark posters have white log
   assert.equal(eventTreatment({ ...base('event'), title: 'Band Camp', designId: 'open-mic' }).layout, 'portrait')
   assert.equal(posterLogoFilter('#FFFFFF'), 'brightness(0) invert(1)')
   assert.equal(posterLogoFilter('#111111'), 'brightness(0)')
-  const source = readFileSync('app/content-studio-prototype/ContentStudio.tsx', 'utf8')
+  const source = readFileSync('components/content-studio/ContentStudio.tsx', 'utf8')
   assert.doesNotMatch(source, /id="event-theme"|id="poster-layout"|styles.themeSwatches|This prototype uses keywords|Without a photo/)
   assert.match(source, /id="studio-references"/)
 })

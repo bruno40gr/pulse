@@ -1,4 +1,4 @@
-import ContentStudio from './ContentStudio'
+import ContentStudio from '@/components/content-studio/ContentStudio'
 import { Oswald } from 'next/font/google'
 
 const posterFont = Oswald({ subsets: ['latin'], weight: ['700'], variable: '--font-poster' })

@@ -1,6 +1,6 @@
 import { contentJson } from '@/lib/website-content-server'
 import { publicTenant, publishedContent, publicContentRecord, websiteReaderAuthorized } from '@/lib/website-content-public'
-import type { StudioDraft } from '@/lib/content-studio-prototype'
+import type { StudioDraft } from '@/lib/content-studio'
 
 export const dynamic = 'force-dynamic'
 
