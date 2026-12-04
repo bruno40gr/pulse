@@ -42,3 +42,6 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# One-off data imports can contain real customer details; keep them out of git.
+/supabase/data/
