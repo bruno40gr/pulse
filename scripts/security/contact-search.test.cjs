@@ -77,3 +77,18 @@ test('a database failure returns a generic error', async () => {
   assert.equal(response.status, 503)
   assert.doesNotMatch(JSON.stringify(await response.json()), /private synthetic failure/)
 })
+
+test('the table searches the index and fetches only the matches', () => {
+  const { readFileSync } = require('node:fs')
+  const { resolve } = require('node:path')
+  const page = readFileSync(resolve(__dirname, '../../app/dashboard/contacts/page.tsx'), 'utf8')
+  // Search hits the indexed endpoint with a bounded limit...
+  assert.match(page, /\/api\/contacts\/search\?tenant=\$\{encodeURIComponent\(tenantId\)\}&limit=100&q=/)
+  // ...then loads exactly those people, so results never depend on the current page.
+  assert.match(page, /\/api\/contacts\?tenant=\$\{encodeURIComponent\(tenantId\)\}&ids=/)
+  // The paged request carries no search term, so there is one source of truth.
+  const pagedRequest = page.slice(page.indexOf("page: String(contactPage)"), page.indexOf("const loadFullRoster"))
+  assert.doesNotMatch(pagedRequest, /query:/)
+  // A search renders its own result set instead of a server page.
+  assert.match(page, /setPagedGroups\(null\)\n      setPagedTotal\(Array\.isArray\(rows\) \? rows\.length : 0\)/)
+})

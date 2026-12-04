@@ -171,7 +171,6 @@ export default function ContactsPage() {
   const [contactView, setContactView] = useState<ContactListView>('family')
   const [pagedGroups, setPagedGroups] = useState<{ id: string; name: string; parentId: string | null; memberIds: string[] }[] | null>(null)
   const [pagedTotal, setPagedTotal] = useState(0)
-  const [serverQuery, setServerQuery] = useState('')
   const [refreshToken, setRefreshToken] = useState(0)
   const tenantId = getActiveTenantId()
   const profileTenantId = simulated ? selectedContact?.tenant_id || sampleContacts?.[0]?.tenant_id || tenantId : tenantId
@@ -360,7 +359,7 @@ export default function ContactsPage() {
     setSearchError('')
     const filterKey = JSON.stringify(appliedFilters)
     const params = new URLSearchParams({
-      tenant: tenantId, page: String(contactPage), page_size: String(pageSize), query: serverQuery,
+      tenant: tenantId, page: String(contactPage), page_size: String(pageSize),
       sort: contactSort.key === 'name' && contactSort.direction === 'desc' ? 'name_desc' : 'name',
       filters: filterKey,
     })
@@ -388,6 +387,7 @@ export default function ContactsPage() {
         setPagedTotal(Number(data.total) || 0)
       } catch (error) {
         if (cancelled || (error instanceof Error && error.name === 'AbortError')) return
+        console.error('[contacts] page load failed, using the full roster', error)
         // Fall back to the full roster rather than leaving an unusable table.
         try {
           await loadFullRoster()
@@ -399,7 +399,7 @@ export default function ContactsPage() {
       }
     })()
     return () => { cancelled = true; controller.abort() }
-  }, [tenantId, sampleContacts, contactPage, pageSize, serverQuery, contactSort.key, contactSort.direction, refreshToken, JSON.stringify(appliedFilters)]) // eslint-disable-line react-hooks/exhaustive-deps -- applied filters are compared by value
+  }, [tenantId, sampleContacts, contactPage, pageSize, contactSort.key, contactSort.direction, refreshToken, JSON.stringify(appliedFilters)]) // eslint-disable-line react-hooks/exhaustive-deps -- applied filters are compared by value
 
   useEffect(() => {
     setContactPage(1)
@@ -436,33 +436,37 @@ export default function ContactsPage() {
     setDisplayIds(null)
     setSearchError('')
     setContactPage(1)
-    setServerQuery(term)
-    if (!term || term.split(/\s+/).length < 2) return
-    // The paged request already searches names, numbers and emails. Only a phrase
-    // that finds nothing asks the assistant, and its ids are fetched directly.
-    try {
-      const response = await fetch(`/api/contacts/search?tenant=${encodeURIComponent(tenantId)}&q=${encodeURIComponent(term)}`)
-      const body = await response.json()
-      if (response.ok && Array.isArray(body.contacts) && body.contacts.length) return
-    } catch { /* Fall through to the assistant. */ }
+    if (!term) { setRefreshToken(token => token + 1); return }
+    // Search reads the index and then fetches only the matches, so a name never
+    // depends on the page currently on screen and never downloads the roster.
     setAiLoading(true)
     try {
-      const res = await fetch('/api/ai-filter', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ query, tenant: tenantId }),
-      })
-      const data = await res.json()
-      if (!res.ok) throw new Error(data.error || 'Search could not be completed.')
-      if (!Array.isArray(data.contact_ids)) throw new Error('Search returned an invalid response.')
-      if (!data.contact_ids.length) return
-      const rowsResponse = await fetch(`/api/contacts?tenant=${encodeURIComponent(tenantId)}&ids=${data.contact_ids.slice(0, 200).map(encodeURIComponent).join(',')}`)
-      const rows = rowsResponse.ok ? await rowsResponse.json() : null
-      if (Array.isArray(rows) && rows.length) {
-        setContacts(rows as Contact[])
-        setPagedGroups(null)
-        setPagedTotal(rows.length)
+      const response = await fetch(`/api/contacts/search?tenant=${encodeURIComponent(tenantId)}&limit=100&q=${encodeURIComponent(term)}`)
+      const body = await response.json()
+      let ids: string[] = response.ok && Array.isArray(body.contacts)
+        ? body.contacts.map((contact: { id: string }) => contact.id) : []
+      if (!ids.length && term.split(/\s+/).filter(Boolean).length > 1) {
+        const res = await fetch('/api/ai-filter', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ query, tenant: tenantId }),
+        })
+        const data = await res.json()
+        if (!res.ok) throw new Error(data.error || 'Search could not be completed.')
+        if (!Array.isArray(data.contact_ids)) throw new Error('Search returned an invalid response.')
+        ids = data.contact_ids
       }
+      if (!ids.length) {
+        setContacts([])
+        setPagedGroups([])
+        setPagedTotal(0)
+        return
+      }
+      const rowsResponse = await fetch(`/api/contacts?tenant=${encodeURIComponent(tenantId)}&ids=${ids.slice(0, 200).map(encodeURIComponent).join(',')}`)
+      const rows = rowsResponse.ok ? await rowsResponse.json() : null
+      setContacts(Array.isArray(rows) ? rows as Contact[] : [])
+      setPagedGroups(null)
+      setPagedTotal(Array.isArray(rows) ? rows.length : 0)
     } catch (e) {
       console.error(e)
       setSearchError(e instanceof Error ? e.message : 'Search could not be completed.')
@@ -477,8 +481,8 @@ export default function ContactsPage() {
     setSearchError('')
     setSelectedIds(new Set())
     setAppliedFilters({})
-    setServerQuery('')
     setContactPage(1)
+    setRefreshToken(token => token + 1)
   }
 
   // A family edit changes a handful of people, never the whole roster.
