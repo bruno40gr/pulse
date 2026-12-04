@@ -278,7 +278,6 @@ export default function AcademyCalendar({ data, groups, events, setup, today, on
   const onToday = dayMode && !rescheduling ? focusDate === today : week === betaWeekStart(today)
   const activeResource = weekResource ? shownResources.find(resource => resource.id === weekResource) : undefined
   const filterCount = filters.staff.length + filters.room.length + filters.service.length + Number(!showUnavailable) + Number(hideUnavailableColumns) + Number(Boolean(weekResource))
-  const resetFilters = () => { setFilters(blankFilters); setWeekResource(''); setShowUnavailable(true); setHideUnavailableColumns(false); setSelected(null) }
   const allWeek = !dayMode && !activeResource
   const columns = dayMode
     ? columnResources.map(resource => ({ id: resource.id, date: focusDate, resource }))
@@ -702,6 +701,8 @@ return (
       <div style={{ display: rescheduling ? 'none' : 'flex', alignItems: 'center', gap: spacing.md, padding: '0 0 10px', flexWrap: 'wrap' }}>
         <Tabs<CalendarPerspective> variant="prominent" controlSize="toolbar" ariaLabel="View by" activeKey={perspective} onChange={view => { setPerspective(view); setWeekResource(''); setSelected(null) }} items={[{ key: 'teacher', label: 'Teacher' }, { key: 'room', label: 'Room' }, { key: 'service', label: 'Service' }]} />
         {!dayMode && !mobile && <div style={{ width: 230 }}><Select controlSize="toolbar" aria-label={perspective === 'teacher' ? 'Week teacher' : perspective === 'service' ? 'Week service' : 'Week room'} value={activeResource?.id || ''} onChange={event => { setWeekResource(event.target.value); setSelected(null) }}><option value="">All {perspective === 'teacher' ? 'teachers' : perspective === 'room' ? 'rooms' : 'services'}</option>{shownResources.map(resource => <option key={resource.id} value={resource.id}>{resource.name}</option>)}</Select></div>}
+        {/* Day and Week are view types, so they sit with the other view control rather than in the date row. */}
+        {!rescheduling && <div style={{ marginLeft: 'auto' }}><Tabs<'Day' | 'Week'> variant="prominent" controlSize="toolbar" ariaLabel="Calendar range" activeKey={dayMode ? 'Day' : 'Week'} onChange={range => { setDayMode(range === 'Day'); setSelected(null) }} items={[{ key: 'Day', label: 'Day' }, { key: 'Week', label: 'Week' }]} /></div>}
       </div>
       <div style={{ display: 'flex', alignItems: 'center', gap: spacing.md, padding: '0 0 10px', flexWrap: 'wrap' }}>
         {!rescheduling && (mobile ? <Button size="toolbar" variant="secondary" aria-haspopup="dialog" aria-expanded={filtersOpen} onClick={() => setFiltersOpen(true)}>Filters{filterCount > 0 ? ` (${filterCount})` : ''}</Button> : <>
@@ -711,7 +712,6 @@ return (
                   <CalendarFilter label="Service" options={calendarResources('service', setup, occurrences)} value={filters.service} onChange={service => setFilters(current => ({ ...current, service }))} />
                   <Checkbox label="Show unavailable time" checked={showUnavailable} onChange={event => setShowUnavailable(event.target.checked)} />
                   <Checkbox label={columnFilterLabel} checked={hideUnavailableColumns} onChange={event => setHideUnavailableColumns(event.target.checked)} />
-                  {filterCount > 0 && <Button size="toolbar" variant="secondary" onClick={resetFilters}>Reset filters</Button>}
         </>}
                 </>)}
         <div style={{ display: 'flex', alignItems: 'center', gap: spacing.sm, flexWrap: 'wrap', marginRight: 'auto' }}>
@@ -726,10 +726,9 @@ return (
         <div style={{ display: 'flex', alignItems: 'center', gap: spacing.xs, flexWrap: 'wrap', marginLeft: 'auto' }}>
           <ControlButton kind="icon" aria-label={`Previous ${dayMode && !rescheduling ? 'day' : 'week'}`} onClick={() => { const next = betaShiftDate(focusDate, dayMode && !rescheduling ? -1 : -7); setFocusDate(next); setWeek(betaWeekStart(next)); setSelected(null) }}><ChevronLeft size={18} /></ControlButton>
           <ControlButton kind="icon" aria-label={`Next ${dayMode && !rescheduling ? 'day' : 'week'}`} onClick={() => { const next = betaShiftDate(focusDate, dayMode && !rescheduling ? 1 : 7); setFocusDate(next); setWeek(betaWeekStart(next)); setSelected(null) }}><ChevronRight size={18} /></ControlButton>
-          <div style={{ width: 158 }}><Input type="date" aria-label="Calendar date" value={focusDate} onChange={event => { if (event.target.value) { setFocusDate(event.target.value); setWeek(betaWeekStart(event.target.value)); setSelected(null) } }} /></div>
+          <div style={{ width: 132 }}><Input type="date" aria-label="Calendar date" value={focusDate} style={{ minHeight: 32, padding: `${spacing.xs} ${spacing.sm}`, fontSize: typography.sizeSm }} onChange={event => { if (event.target.value) { setFocusDate(event.target.value); setWeek(betaWeekStart(event.target.value)); setSelected(null) } }} /></div>
           {/* Today is a jump back, not a third step: apart from the arrows, and inert when here. */}
-          <Button variant="secondary" disabled={onToday} onClick={() => { setWeek(betaWeekStart(today)); setFocusDate(today) }}>Today</Button>
-          {!rescheduling && <Tabs<'Day' | 'Week'> variant="prominent" controlSize="toolbar" ariaLabel="Calendar range" activeKey={dayMode ? 'Day' : 'Week'} onChange={range => { setDayMode(range === 'Day'); setSelected(null) }} items={[{ key: 'Day', label: 'Day' }, { key: 'Week', label: 'Week' }]} />}
+          <Button size="sm" variant="secondary" disabled={onToday} onClick={() => { setWeek(betaWeekStart(today)); setFocusDate(today) }}>Today</Button>
         </div>
       </div>
       {mobile && <SlidePanel isOpen={filtersOpen} onClose={() => setFiltersOpen(false)} width="min(100vw, 420px)" ariaLabel="Calendar filters">
@@ -742,7 +741,6 @@ return (
           </fieldset>)}
           <Checkbox label="Show unavailable time" checked={showUnavailable} onChange={event => setShowUnavailable(event.target.checked)} />
           <Checkbox label={columnFilterLabel} checked={hideUnavailableColumns} onChange={event => setHideUnavailableColumns(event.target.checked)} />
-          <Button variant="secondary" onClick={resetFilters}>Reset filters</Button>
           <Button onClick={() => setFiltersOpen(false)}>Done</Button>
         </div>
       </SlidePanel>}
