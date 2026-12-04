@@ -576,7 +576,7 @@ return (
         onBack={rescheduling ? leaveReschedule : undefined}
         backLabel={backLabel}
         title={familyPlanning ? 'Reschedule together' : reschedule && taskItem ? `Rescheduling ${taskItem.student.firstName}'s lesson` : 'Academy calendar'}
-        subtitle={rescheduling ? `${dates.reduce((total, date) => total + replacementSlots(date).length, 0)} available times this week${dates.reduce((total, date) => total + replacementSlots(date).length, 0) === 0 && reschedule ? ` · ${rescheduleRejection(dates.find(date => date >= today) || dates[0])}` : ''}` : `${dayMode ? dayName(focusDate) : `${dayName(dates[0])} – ${dayName(dates[dates.length - 1])}`} · ${visible.length} scheduled`}
+        subtitle={rescheduling ? `${dates.reduce((total, date) => total + replacementSlots(date).length, 0)} available times this week` : `${dayMode ? dayName(focusDate) : `${dayName(dates[0])} – ${dayName(dates[dates.length - 1])}`} · ${visible.length} scheduled`}
         right={familyPlanning ? <div style={{ display: 'flex', gap: spacing.sm, flexWrap: 'wrap' }}>
             <ConfirmActionButton disabled={!draftCount || Boolean(done)} loadingLabel="Rescheduling lessons" onClick={saveFamilyMoves}>Confirm {draftCount} of {familyLessons.length} changes</ConfirmActionButton>
             <Button variant="secondary" onClick={leaveReschedule}>Cancel</Button>
@@ -593,6 +593,7 @@ return (
           : canCreateBookings && <div style={{ display: 'flex', alignItems: 'flex-end', gap: spacing.md, flexWrap: 'wrap' }}><Button style={{ whiteSpace: 'nowrap' }} onClick={() => bookSlot(focusDate, '15:00')}><Plus size={16} />Add booking</Button></div>} />
 
       {familyPlanning && (!familyFocus || familyError) && <Notice variant="error">{familyError || 'These lessons are unavailable. Return to the record and select two to four scheduled lessons.'}</Notice>}
+      {rescheduling && reschedule && dates.reduce((total, date) => total + replacementSlots(date).length, 0) === 0 && <Notice variant="error">{rescheduleRejection(dates.find(date => date >= today) || dates[0])}</Notice>}
       <div>
       <div style={{ display: rescheduling ? 'none' : 'flex', alignItems: 'center', gap: spacing.md, padding: '0 0 10px', flexWrap: 'wrap' }}>
         <Tabs<CalendarPerspective> variant="prominent" controlSize="toolbar" ariaLabel="View by" activeKey={perspective} onChange={view => { setPerspective(view); setWeekResource(''); setSelected(null) }} items={[{ key: 'teacher', label: 'Teacher' }, { key: 'room', label: 'Room' }, { key: 'service', label: 'Service' }]} />
