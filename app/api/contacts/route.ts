@@ -19,6 +19,7 @@ import { isLegacyStudentBillingAccount } from '@/lib/legacy-billing-account'
 import { holderDisplayPersonId } from '@/lib/holder-display-identity'
 import { readFamilyAccountLinks, readDisplayFamilyAccountLinks, readFamilyAccountNames } from '@/lib/family-account-server'
 import { contactRelationshipBadges, mergeRelationshipBadges } from '@/lib/contact-relationship'
+import { UUID_PATTERN } from '@/lib/band-creation-draft'
 
 type DedupPerson = {
   id: string
@@ -150,14 +151,17 @@ export async function GET(request: Request) {
     const instructorsPromise = Promise.resolve(supabaseAdmin.from('instructors')
       .select('id, person_id').eq('tenant_id', tenantId))
     // Actual schema: people → students → enrollments (instructor_person_id → people)
+    // Note history is per contact: the list never ships it. A targeted refresh may
+    // ask for the people that actually changed.
+    const requestedIds = (new URL(request.url).searchParams.get('ids') || '').split(',')
+      .map(value => value.trim()).filter(value => UUID_PATTERN.test(value)).slice(0, 200)
     const data: any[] = []
     for (let offset = 0; ; offset += 1000) {
-      const { data: rows, error } = await supabaseAdmin
+      let query = supabaseAdmin
         .from('people')
         .select(`
           id, tenant_id, first_name, last_name, phone, email,
-          date_of_birth, opted_out, notes_history, student_notes_history,
-          custom_fields, created_at, updated_at,
+          date_of_birth, opted_out, custom_fields, created_at, updated_at,
           students (
             id, client_status, last_attended, message_routing, is_minor, account_id,
             accounts ( id, name, phone, email, created_at ),
@@ -168,7 +172,8 @@ export async function GET(request: Request) {
           )
         `)
         .eq('tenant_id', tenantId)
-        .order('last_name', { ascending: true })
+      if (requestedIds.length) query = query.in('id', requestedIds)
+      const { data: rows, error } = await query.order('last_name', { ascending: true })
         .order('id').range(offset, offset + 999)
 
       if (error) throw error

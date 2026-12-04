@@ -461,6 +461,30 @@ export default function ContactsPage() {
     setAppliedFilters({})
   }
 
+  // A family edit changes a handful of people, never the whole roster.
+  const refreshFamily = async () => {
+    if (simulated) return
+    const account = selectedAccount?.id || studentAccount?.id
+    let ids: string[] = [...new Set(profileFamilies.flatMap(family => [...family.students, ...family.holders]).map(person => person.id))]
+    if (account) {
+      const directory = await fetch(`/api/contacts/family?tenant=${encodeURIComponent(tenantId)}&account=${encodeURIComponent(account)}`, { cache: 'no-store' })
+        .then(response => response.ok ? response.json() : null).catch(() => null)
+      const members: string[] = Array.isArray(directory?.members) ? directory.members.map((member: { id: string }) => member.id) : []
+      const holders: string[] = Array.isArray(directory?.managers) ? directory.managers.map((manager: { person_id?: string }) => manager.person_id || '').filter(Boolean) : []
+      ids = [...new Set([...ids, ...members, ...holders])]
+    }
+    if (!ids.length) return
+    const refreshed = await fetch(`/api/contacts?tenant=${encodeURIComponent(tenantId)}&ids=${ids.map(encodeURIComponent).join(',')}`, { cache: 'no-store' })
+      .then(response => response.ok ? response.json() : null).catch(() => null)
+    if (!Array.isArray(refreshed)) return
+    const rows = refreshed as Contact[]
+    setContacts(current => [...current.map(row => rows.find(updated => updated.id === row.id) || row),
+      ...rows.filter(updated => !current.some(row => row.id === updated.id))])
+    setSelectedContact(current => current ? rows.find(updated => updated.id === current.id) || current : current)
+    setSelectedAccount(current => current ? { ...current, members: rows.filter(updated => updated.family_account_id === current.id
+      || updated.account_id === current.id || updated.linked_account_ids?.includes(current.id)) } : current)
+  }
+
   const handleRowClick = (contact: Contact, index: number, event: SelectionModifiers) => {
     setSelectedIds(current => tableRowSelection(current, sortedDisplayed.map(row => row.id), contact.id, lastSelectedIndex, event))
     if (!event.shiftKey) setLastSelectedIndex(index)
@@ -470,7 +494,7 @@ export default function ContactsPage() {
     e.stopPropagation()
     if (onOpenContact?.(contact.id)) return
     openFamilyPerson(contact)
-    if (!simulated && contact.staff_id) void openProfilePerson(contact.id)
+    if (!simulated) void openProfilePerson(contact.id)
   }
 
   const toggleSelectAll = () => {
@@ -766,12 +790,12 @@ export default function ContactsPage() {
             }
           })}
           nameColumn="name"
-          onOpenMember={member => { if (onOpenContact?.(member.id)) return; openFamilyPerson(member); if (!simulated && member.staff_id) void openProfilePerson(member.id) }}
+          onOpenMember={member => { if (onOpenContact?.(member.id)) return; openFamilyPerson(member); if (!simulated) void openProfilePerson(member.id) }}
           onOpenGroup={group => {
             if (group.parent && onOpenContact?.(group.parent.id)) return
             if (group.parent) {
               openFamilyPerson(group.parent)
-              if (!simulated && group.parent.staff_id) void openProfilePerson(group.parent.id)
+              if (!simulated) void openProfilePerson(group.parent.id)
               return
             }
             const members = [...(group.parent ? [group.parent] : []), ...group.members.flatMap(member => member.row ? [member.row] : [])]
@@ -841,14 +865,7 @@ export default function ContactsPage() {
         }}
         tenantId={profileTenantId} capabilities={profileCapabilities} simulated={simulated}
         navigationError={navigationError} openingContact={openingContact} onOpenPerson={id => void openProfilePerson(id)}
-        onFamilyChanged={() => { if (simulated) return; void fetch(`/api/contacts?tenant=${encodeURIComponent(tenantId)}`, { cache: 'no-store' }).then(async response => {
-          if (!response.ok) return
-          const rows = await response.json()
-          if (!Array.isArray(rows)) return
-          setContacts(rows)
-          setSelectedContact(current => current ? rows.find((row: Contact) => row.id === current.id) || current : current)
-          setSelectedAccount(current => current ? { ...current, members: rows.filter((row: Contact & { linked_account_ids?: string[] }) => row.family_account_id === current.id || row.account_id === current.id || row.linked_account_ids?.includes(current.id)) } : current)
-        }).catch(() => { /* Family panel reports persisted changes; next refresh reloads the roster. */ }) }}
+        onFamilyChanged={() => void refreshFamily()}
         onContactDeleted={id => { setContacts(rows => rows.filter(row => row.id !== id)); setSelectedContact(null); setSelectedAccount(null) }}
         onOpenStudent={person => void openProfilePerson(person.id)}
         accountHolderLink={studentAccount ? studentHolder ? {
