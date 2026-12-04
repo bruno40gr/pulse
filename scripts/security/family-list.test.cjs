@@ -180,3 +180,22 @@ test('standalone contacts and accounts without recorded students retain visible 
   assert.equal(contactViewSelectionCount(rows, selected, 'family'), 2)
   assert.equal(mapContactViewSelection(rows, new Set(), 'none', 'family').size, 0)
 })
+
+test('a person who holds two accounts is listed once, inside the family with dependents', () => {
+  const contacts = [
+    { id: 'collin', tenant_id: 't', first_name: 'Collin', last_name: 'Franks', staff_id: 'staff-1', student_id: 'student-collin', is_student: true,
+      account_id: 'shell', family_account_id: 'shell', account_holder_name: 'Collin Franks',
+      account_holders: [{ person_id: 'collin', account_id: 'shell', name: 'Collin Franks' }] },
+    { id: 'aiden', tenant_id: 't', first_name: 'Aiden', last_name: 'Franks', student_id: 'student-aiden', is_student: true,
+      account_id: 'franks', family_account_id: 'franks', account_holder_person_id: 'collin', account_holder_name: 'Collin Franks',
+      account_holders: [{ person_id: 'collin', account_id: 'franks', name: 'Collin Franks' }] },
+  ]
+  const groups = contactViewGroups(contacts, contacts, 'family')
+  const withCollin = groups.filter(group => group.parent?.id === 'collin' || group.members.some(member => member.id === 'collin'))
+  assert.equal(withCollin.length, 1)
+  assert.deepEqual(plain(withCollin[0].members.map(member => member.id)).sort(), ['aiden', 'collin'])
+  assert.equal(withCollin[0].parent.id, 'collin')
+  // A solo family with no dependents elsewhere is still shown.
+  const solo = [{ id: 'solo', tenant_id: 't', first_name: 'Solo', last_name: 'Person', student_id: 'student-solo', is_student: true, account_id: 'solo', family_account_id: 'solo', account_holder_name: 'Solo Person', account_holders: [{ person_id: 'solo', account_id: 'solo', name: 'Solo Person' }] }]
+  assert.equal(contactViewGroups(solo, solo, 'family').length, 1)
+})

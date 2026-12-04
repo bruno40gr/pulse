@@ -25,7 +25,21 @@ export function contactViewGroups<T extends ViewContact>(matches: T[], contacts:
     [...holderIds(group.members)].map(id => `${group.members[0].tenant_id || ''}:${id}`)))
   const matchRanks = new Map(matches.map((contact, index) => [`${contact.tenant_id || ''}:${contact.id}`, index]))
   const key = (contact: ViewContact) => `${contact.tenant_id || ''}:${contact.id}`
+  const tenantKey = (tenantId: string | undefined, id: string) => `${tenantId || ''}:${id}`
+  const dependentsOf = (members: T[]) => {
+    const holders = holderIds(members)
+    return members.filter(member => !holders.has(member.id)
+      && (member.is_student === true || (member.is_student !== false && Boolean(member.student_id))))
+  }
+  // One person, one row: a holder-only shell account never earns its own row when
+  // the same person already appears in a family that has dependents.
+  const accountsWithDependents = new Set(groups.filter(group => dependentsOf(group.members).length > 0).flatMap(group =>
+    group.members.flatMap(member => [tenantKey(member.tenant_id, member.id),
+      ...[...holderIds([member])].map(id => tenantKey(member.tenant_id, id))])))
+  const belongsToFamilyRow = (group: { members: T[] }) => dependentsOf(group.members).length === 0
+    && group.members.some(member => accountsWithDependents.has(tenantKey(member.tenant_id, member.id)))
   const built = groups.flatMap(group => {
+    if (belongsToFamilyRow(group)) return []
     if (!group.holder) {
       const row = group.members[0]
       if (linkedHolderKeys.has(key(row)) || !matchIds.has(key(row))) return []
