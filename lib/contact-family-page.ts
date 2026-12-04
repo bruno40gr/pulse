@@ -1,5 +1,6 @@
 import { groupContactFamilies } from './family-list'
 import { contactViewGroups } from './contact-list-views'
+import { matchesContactFilters } from './contact-filters'
 
 export type ThinPerson = {
   id: string
@@ -17,6 +18,10 @@ export type ThinPerson = {
   account_holders?: { person_id?: string; account_id?: string; name: string | null }[]
   staff_id?: string | null
   client_status?: string | null
+  date_of_birth?: string | null
+  last_attended?: string | null
+  funded?: boolean
+  profile_enrollments?: { id?: string; service_type?: string | null; instrument?: string | null; session_name?: string | null; plan_name?: string | null; appointment_class_name?: string | null; instructor_person_id?: string | null; instructor?: string | null }[]
 }
 
 export type FamilyPageGroup = {
@@ -32,17 +37,23 @@ export type FamilyPageGroup = {
  * thin rows only. Callers enrich the page's members afterwards; grouping never
  * needs the whole contact record.
  */
-export type FamilyPageOptions = { query?: string; sort?: 'name' | 'name_desc'; status?: string }
+export type FamilyPageOptions = { query?: string; sort?: 'name' | 'name_desc'; status?: string; filters?: Record<string, string>; now?: number }
 
 export function buildFamilyPage(people: ThinPerson[], page: number, pageSize: number, options: FamilyPageOptions | string = {}) {
-  const { query = '', sort = 'name', status = '' } = typeof options === 'string' ? { query: options } : options
+  const { query = '', sort = 'name', status = '', filters = {}, now = Date.now() } = typeof options === 'string' ? { query: options } : options
   const rows = people.filter(person => person.custom_fields?.verification_fixture !== 'account-claim'
     && (!status || (person.client_status || '').trim() === status.trim()))
+  // The table's own matcher runs here too, so a server page and the on-screen
+  // filter can never disagree about which people belong.
+  const activeFilters = Object.fromEntries(Object.entries(filters).filter(([, value]) => value))
+  const filtered = Object.keys(activeFilters).length
+    ? rows.filter(person => matchesContactFilters(person as never, activeFilters, now))
+    : rows
   const terms = query.trim().toLowerCase().split(/\s+/).filter(Boolean)
   const searchText = (person: ThinPerson) => [person.first_name, person.last_name, person.email, person.phone,
     person.account_holder_name, ...(person.account_holders || []).map(holder => holder.name)]
     .filter(Boolean).join(' ').toLowerCase()
-  const groups = contactViewGroups(rows, rows, 'family')
+  const groups = contactViewGroups(filtered, filtered, 'family')
     .map(group => ({ group, matches: terms.length === 0 || terms.every(term => [group.parent, ...group.members].some(member => member && searchText(member).includes(term))) }))
     .filter(entry => entry.matches)
     .map(({ group }) => group)

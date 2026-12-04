@@ -23,9 +23,19 @@ export async function GET(request: Request) {
   const query = (params.get('query') || '').trim().slice(0, 120)
   const sort = params.get('sort') === 'name_desc' ? 'name_desc' as const : 'name' as const
   const status = (params.get('status') || '').trim().slice(0, 40)
+  // Filter values come from the table's own drawer; anything else is ignored.
+  let filters: Record<string, string> = {}
+  try {
+    const parsed = JSON.parse(params.get('filters') || '{}') as unknown
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+      filters = Object.fromEntries(Object.entries(parsed as Record<string, unknown>)
+        .filter(([key, value]) => typeof value === 'string' && value.trim() && key.length <= 60 && value.length <= 200)
+        .slice(0, 20) as [string, string][])
+    }
+  } catch { filters = {} }
   try {
     const [peopleResult, studentsResult, accountsResult, holdersResult, linksResult] = await Promise.all([
-      supabaseAdmin.from('people').select('id,tenant_id,first_name,last_name,email,phone,custom_fields').eq('tenant_id', tenantId),
+      supabaseAdmin.from('people').select('id,tenant_id,first_name,last_name,email,phone,custom_fields,date_of_birth').eq('tenant_id', tenantId),
       supabaseAdmin.from('students').select('id,person_id,account_id,client_status').eq('tenant_id', tenantId),
       supabaseAdmin.from('accounts').select('id,name').eq('tenant_id', tenantId),
       supabaseAdmin.from('account_holders').select('account_id,person_id,is_primary,relationship').eq('tenant_id', tenantId),
@@ -42,6 +52,29 @@ export async function GET(request: Request) {
     for (const holder of holders) {
       const accountId = String(holder.account_id)
       holdersByAccount.set(accountId, [...(holdersByAccount.get(accountId) || []), holder])
+    }
+    // Thin enrollments power the programme/instructor filters; funding marks the
+    // students whose case is open. Neither adds anything to the response payload.
+    const studentIds = students.map(student => String(student.id))
+    const enrollmentsResult = studentIds.length
+      ? await supabaseAdmin.from('enrollments')
+        .select('id,student_id,instrument,service_type,plan_name,session_name,instructor_person_id')
+        .eq('tenant_id', tenantId).in('student_id', studentIds)
+      : { data: [], error: null }
+    if (enrollmentsResult.error) throw enrollmentsResult.error
+    const enrollments = (enrollmentsResult.data || []) as Row[]
+    const studentPerson = new Map(students.map(student => [String(student.id), String(student.person_id)]))
+    const enrollmentsByPerson = new Map<string, Row[]>()
+    for (const enrollment of enrollments) {
+      const personId = studentPerson.get(String(enrollment.student_id))
+      if (personId) enrollmentsByPerson.set(personId, [...(enrollmentsByPerson.get(personId) || []), enrollment])
+    }
+    const fundingResult = await supabaseAdmin.from('funding_cases')
+      .select('student:students(person_id)').eq('tenant_id', tenantId).is('archived_at', null)
+    const fundedIds = new Set<string>()
+    for (const funding of (fundingResult.data || []) as Array<{ student: unknown }>) {
+      const list = Array.isArray(funding.student) ? funding.student : funding.student ? [funding.student] : []
+      for (const student of list as Array<{ person_id?: string | null }>) if (student?.person_id) fundedIds.add(student.person_id)
     }
     const rows: ThinPerson[] = people.map(person => {
       const student = studentByPerson.get(String(person.id))
@@ -61,42 +94,32 @@ export async function GET(request: Request) {
         account_holder_person_id: primary?.person_id ? String(primary.person_id) : null,
         account_holder_name: accountName || null,
         client_status: student?.client_status ? String(student.client_status) : null,
+        date_of_birth: typeof person.date_of_birth === 'string' ? person.date_of_birth : null,
+        funded: fundedIds.has(String(person.id)),
+        profile_enrollments: (enrollmentsByPerson.get(String(person.id)) || []).map(enrollment => ({
+          id: String(enrollment.id),
+          instructor: enrollment.instructor_person_id ? nameById.get(String(enrollment.instructor_person_id)) || null : null,
+          service_type: enrollment.service_type ? String(enrollment.service_type) : null,
+          instrument: enrollment.instrument ? String(enrollment.instrument) : null,
+          session_name: enrollment.session_name ? String(enrollment.session_name) : null,
+          plan_name: enrollment.plan_name ? String(enrollment.plan_name) : null,
+          instructor_person_id: enrollment.instructor_person_id ? String(enrollment.instructor_person_id) : null,
+        })),
         account_holders: accountHolders.flatMap(holder => holder.person_id
           ? [{ person_id: String(holder.person_id), account_id: String(holder.account_id), name: nameById.get(String(holder.person_id)) || null }]
           : []),
       }
     })
-    const result = buildFamilyPage(rows, page, pageSize, { query, sort, status })
-    return NextResponse.json({ ...result, contacts: await pageContacts(result.groups, rows, students, nameById, tenantId) }, { headers })
+    const result = buildFamilyPage(rows, page, pageSize, { query, sort, status, filters })
+    return NextResponse.json({ ...result, contacts: pageRows(result.groups, rows) }, { headers })
   } catch {
     return NextResponse.json({ error: 'Contacts could not be loaded.' }, { status: 503, headers })
   }
 }
 
-/** Enrollments for the page's people only; they never travel with the full roster. */
-async function pageContacts(groups: { memberIds: string[] }[], rows: ThinPerson[], students: Row[],
-  nameById: Map<string, string>, tenantId: string) {
-  const pageIds = [...new Set(groups.flatMap(group => group.memberIds))]
-  const contacts = rows.filter(row => pageIds.includes(row.id))
-  const studentIds = students.filter(student => pageIds.includes(String(student.person_id))).map(student => String(student.id))
-  const enrollments: Row[] = []
-  if (studentIds.length) {
-    const { data, error } = await supabaseAdmin.from('enrollments')
-      .select('id,student_id,instrument,service_type,plan_name,session_name,instructor_person_id')
-      .eq('tenant_id', tenantId).in('student_id', studentIds)
-    if (error) throw error
-    enrollments.push(...((data || []) as Row[]))
-  }
-  const studentPerson = new Map(students.map(student => [String(student.id), String(student.person_id)]))
-  return contacts.map(contact => ({
-    ...contact,
-    profile_enrollments: enrollments.filter(enrollment => studentPerson.get(String(enrollment.student_id)) === contact.id)
-      .map(enrollment => ({
-        id: String(enrollment.id), instrument: enrollment.instrument ?? null, service_type: enrollment.service_type ?? null,
-        plan_name: enrollment.plan_name ?? null, session_name: enrollment.session_name ?? null,
-        instructor_person_id: enrollment.instructor_person_id ?? null,
-        instructor: enrollment.instructor_person_id ? nameById.get(String(enrollment.instructor_person_id)) ?? null : null,
-      })),
-  }))
+/** The page's people, already carrying their thin enrollments. */
+function pageRows(groups: { memberIds: string[] }[], rows: ThinPerson[]) {
+  const pageIds = new Set(groups.flatMap(group => group.memberIds))
+  return rows.filter(row => pageIds.has(row.id))
 }
 

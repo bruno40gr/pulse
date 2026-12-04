@@ -11,7 +11,9 @@ const root = path.resolve(__dirname, '../..')
 function load(file) {
   const exports = {}
   const source = fs.readFileSync(path.join(root, file), 'utf8')
-  const localRequire = id => id.startsWith('.') ? load(path.posix.join(path.posix.dirname(file), `${id}.ts`)) : {}
+  const localRequire = id => id.startsWith('.')
+    ? load(path.posix.join(path.posix.dirname(file), `${id}.ts`))
+    : id.startsWith('@/lib/') ? load(`lib/${id.slice('@/lib/'.length)}.ts`) : {}
   vm.runInNewContext(ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText, { exports, module: { exports }, require: localRequire })
   return exports
 }
@@ -78,9 +80,11 @@ test('the endpoint returns grouped families, thin people, and page-only enrollme
   const contact = body.contacts.find(row => row.id === 'aiden')
   assert.equal('notes_history' in contact, false)
   assert.deepEqual(contact.profile_enrollments.map(enrollment => enrollment.instrument), ['Piano'])
-  const enrollmentQuery = h.getQueries().find(entry => entry.table === 'enrollments')
-  const pageStudents = enrollmentQuery.filters.find(([method, key]) => method === 'in' && key === 'student_id')[2]
-  assert.deepEqual([...pageStudents].sort(), ['s1', 's2'])
+  assert.deepEqual([...body.contacts.map(row => row.id)].sort(), ['aiden', 'collin'])
+  // Enrollments are read once for the tenant (the filters need them); only the
+  // page's people travel back in the response.
+  assert.ok(h.getQueries().some(entry => entry.table === 'enrollments'))
+  assert.equal(body.contacts.some(row => row.id === 'zoe'), false)
 })
 
 test('unauthorized or unpermitted callers never read contacts', async () => {
@@ -109,4 +113,26 @@ test('a family page can be sorted by name and filtered by client status', () => 
   assert.deepEqual([...buildFamilyPage(rows, 1, 25, { status: 'active' }).groups.map(group => group.name)], ['Franks family'])
   assert.equal(buildFamilyPage(rows, 1, 25, { status: 'member' }).total, 0)
   assert.equal(buildFamilyPage(rows, 1, 25, { query: 'morgan', status: 'active' }).total, 0)
+})
+
+test('server filters use the table matcher, so totals agree with the drawer', async () => {
+  const filtered = async filters => {
+    const h = setup()
+    const response = await h.load('app/api/contacts/families/route.ts').GET(new Request(
+      `https://synthetic.invalid/api/contacts/families?tenant=${HEAD}&filters=${encodeURIComponent(JSON.stringify(filters))}`))
+    return { status: response.status, body: await response.json() }
+  }
+  const piano = await filtered({ program: 'Piano' })
+  assert.equal(piano.status, 200)
+  assert.equal(piano.body.total, 1)
+  // Filtering happens before grouping, exactly as the table does it: a holder who
+  // does not match the filter is not re-attached to the family.
+  assert.deepEqual([...piano.body.groups.flatMap(group => group.memberIds)].sort(), ['aiden'])
+  assert.equal((await filtered({ program: 'Violin' })).body.total, 0)
+  assert.equal((await filtered({ funded: 'yes' })).body.total, 0)
+  assert.equal((await filtered({ age_min: '99' })).body.total, 0)
+  // Malformed or oversized filter input is ignored rather than fatal.
+  const bad = await filtered({ program: 'x'.repeat(500) })
+  assert.equal(bad.status, 200)
+  assert.equal(bad.body.total, 2)
 })
