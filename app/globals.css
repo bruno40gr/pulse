@@ -64,17 +64,13 @@ a:hover {
  * Safety net for mobile browsers using a desktop-sized layout viewport.
  * React uses the same physical-screen signal in useIsMobile; this prevents a
  * drawer-width flash while that client-side state synchronizes after mount.
+ * The panel reads its width from this variable, so overriding it here wins without
+ * !important - the component's inline style references the variable rather than
+ * hard-coding a width.
  */
 @media (max-device-width: 960px) {
   .slide-panel--drawer {
-    inset: 0 !important;
-    width: 100dvw !important;
-    max-width: 100dvw !important;
-    min-width: 0 !important;
-    height: 100dvh !important;
-    max-height: 100dvh !important;
-    box-shadow: none !important;
-    animation: none !important;
+    --slide-panel-width: 100dvw;
   }
 }
 

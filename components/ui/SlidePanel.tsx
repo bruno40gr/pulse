@@ -33,7 +33,7 @@ export function SlidePanel({ isOpen, onClose, width = 'min(75vw, 900px)', childr
       }} style={{ position: 'absolute', inset: 0, pointerEvents: 'auto', background: fullScreen ? colors.background : `rgba(0,0,0,${overlayOpacity})` }} />
       <div ref={dialogRef} role="dialog" aria-modal="true" aria-label={ariaLabel} aria-labelledby={ariaLabel ? undefined : titleId} tabIndex={-1}
         className={`slide-panel slide-panel--${fullScreen ? 'fullscreen' : 'drawer'}`}
-        style={{ position: 'absolute', top: 0, right: 0, width: fullScreen ? '100dvw' : workspaceWidth || width, maxWidth: '100dvw', minWidth: 0, height: '100dvh', maxHeight: '100dvh', boxSizing: 'border-box', pointerEvents: 'auto', background: fullScreen ? colors.background : colors.surface, boxShadow: fullScreen ? undefined : shadows.panel, display: 'flex', flexDirection: 'column', overflow: 'hidden', overscrollBehavior: 'contain', outline: 'none' }}>
+        style={{ position: 'absolute', top: 0, right: 0, width: fullScreen ? '100dvw' : `var(--slide-panel-width, ${workspaceWidth || width})`, maxWidth: '100dvw', minWidth: 0, height: '100dvh', maxHeight: '100dvh', boxSizing: 'border-box', pointerEvents: 'auto', background: fullScreen ? colors.background : colors.surface, boxShadow: fullScreen ? undefined : shadows.panel, display: 'flex', flexDirection: 'column', overflow: 'hidden', overscrollBehavior: 'contain', outline: 'none' }}>
         <SlidePanelWidthContext.Provider value={setWorkspaceWidth}><DialogTitleContext.Provider value={titleId}>{children}</DialogTitleContext.Provider></SlidePanelWidthContext.Provider>
       </div>
     </div>, document.body,
