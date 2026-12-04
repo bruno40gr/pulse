@@ -657,7 +657,9 @@ export default function ContactsPage() {
     {
       id: 'name',
       header: 'Name',
-      width: 'minmax(180px, 1.2fr)',
+      // The name is what this table is for: give it half again the width it had
+      // (204px rendered) rather than letting the smaller columns crowd it.
+      width: 'minmax(300px, 1.8fr)',
       sortable: true,
       sortKey: 'name',
       render: (contact) => (
