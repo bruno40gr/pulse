@@ -226,6 +226,22 @@ export default function AcademyCalendar({ data, groups, events, setup, today, on
       studentId: reschedule.studentIds[0] || '',
     }
   }, [taskItem, reschedule])
+  // A database lesson has no workspace task, so the grid's cards are built from the lesson
+  // itself. Without this the slot count was right while the board drew nothing at all.
+  const databaseFocus = useMemo(() => (taskItem || !reschedule || !rescheduleTarget ? undefined : {
+    id: reschedule.id,
+    duration: rescheduleTarget.duration,
+    program: rescheduleTarget.program,
+    teacher: reschedule.teacherName,
+    service: rescheduleTarget.program,
+    student: {
+      id: rescheduleTarget.studentId,
+      firstName: (reschedule.studentNames[0] || '').split(' ')[0] || '',
+      lastName: (reschedule.studentNames[0] || '').split(' ').slice(1).join(' '),
+      enrollments: [],
+    },
+    enrollment: { service: rescheduleTarget.program },
+  } as unknown as NonNullable<typeof taskItem>), [taskItem, reschedule, rescheduleTarget])
   const familyStudentIds = familyLessons.map(item => item.student.id)
   const familyColor = (item: NonNullable<typeof familyFocus>) => calendarStudentStyle(item.student.id, familyStudentIds)
   const singleColor = taskItem ? calendarServiceStyle({ kind: 'lesson', serviceType: taskItem.enrollment.service, program: taskItem.program }) : {}
@@ -239,7 +255,9 @@ export default function AcademyCalendar({ data, groups, events, setup, today, on
   const gridColumns = rescheduling ? rescheduleDates.map(date => ({ id: date, date, resource: { id: '', name: '' } })) : columns
   // Dotted candidate blocks, one per open time, naming who could teach it.
   const candidateBlocks = useMemo(() => {
-    if (!reschedule || !taskItem) return []
+    // A lesson from the database has no workspace task to match, so gating on taskItem drew
+    // nothing while the slot count reported 108 available times.
+    if (!reschedule || !rescheduleTarget) return []
     const staff = new Set(filters.staff)
     const blocks: { date: string; time: string; teachers: string[] }[] = []
     for (const date of rescheduleDates) {
@@ -678,9 +696,10 @@ return (
           const column = gridColumns.find(item => item.id === id)!
           const items = (rescheduling ? occurrences : visible).filter(item => item.date === column.date && (!column.resource.id || calendarResourceIds(item, perspective, setup).includes(column.resource.id)))
           const layout = placeCalendarBlocks(items.map(item => ({ item, time: item.start, duration: minutesOf(item.end) - minutesOf(item.start), booked: true })), startMinutes)
-          const focus = familyFocus || taskItem
+          const focus = familyFocus || taskItem || databaseFocus
           const options = (familyPlanning ? [...familyBlocks.values()] : candidateBlocks).filter(block => block.date === column.date)
-          const originals = familyPlanning ? familyLessons : taskItem && reschedule ? [{ ...taskItem, date: reschedule.date, time: reschedule.start }] : []
+          const origin = taskItem || databaseFocus
+          const originals = familyPlanning ? familyLessons : origin && reschedule ? [{ ...origin, date: reschedule.date, time: reschedule.start }] : []
           const foreground = originals.flatMap(lesson => {
             const color = familyPlanning ? familyColor(lesson) : singleColor
             const title = familyPlanning ? `${lesson.student.firstName} · ${lessonTitle(lesson)}` : lessonTitle(lesson)
