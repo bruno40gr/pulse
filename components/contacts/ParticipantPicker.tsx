@@ -16,7 +16,7 @@ export type ParticipantOption = { id: string; name: string; relationship?: strin
 export type NewParticipant = ContactDetails
 
 /** Shared event/band contact selection. Persistence belongs to the caller. */
-export function ParticipantPicker({ options, selectedIds, onSelectionChange, multiple = false, mode, onModeChange, draft, onDraftChange, onCreate, creating = false, disabled = false, state = 'ready', error, label = 'Participants', existingOnly = false }: {
+export function ParticipantPicker({ options, selectedIds, onSelectionChange, multiple = false, mode, onModeChange, draft, onDraftChange, onCreate, creating = false, disabled = false, state = 'ready', error, label = 'Participants', existingOnly = false, serverSearch = false, onQueryChange }: {
   options: ParticipantOption[]
   selectedIds: string[]
   onSelectionChange: (ids: string[]) => void
@@ -33,10 +33,16 @@ export function ParticipantPicker({ options, selectedIds, onSelectionChange, mul
   label?: string
   /** For choosing an existing relationship target, where creation is not applicable. */
   existingOnly?: boolean
+  /** The caller searched on the server: `options` already match the typed query. */
+  serverSearch?: boolean
+  onQueryChange?: (query: string) => void
 }) {
   const [query, setQuery] = useState('')
   const name = useId()
-  const matches = options.filter(person => `${person.name} ${person.relationship || ''} ${person.searchText || ''} ${person.detail || ''} ${person.group || ''}`.toLowerCase().includes(query.trim().toLowerCase()))
+  // A server-searched list is never re-filtered here: the database matched the terms and
+  // a second pass over the visible label would drop legitimate multi-word matches.
+  const matches = serverSearch ? options : options.filter(person => `${person.name} ${person.relationship || ''} ${person.searchText || ''} ${person.detail || ''} ${person.group || ''}`.toLowerCase().includes(query.trim().toLowerCase()))
+  const changeQuery = (next: string) => { setQuery(next); onQueryChange?.(next) }
   const toggle = (person: ParticipantOption) => {
     if (disabled || person.disabled) return
     onSelectionChange(multiple
@@ -46,19 +52,19 @@ export function ParticipantPicker({ options, selectedIds, onSelectionChange, mul
   return <div style={{ display: 'grid', gap: spacing.md, minWidth: 0 }}>
     {!existingOnly && <RadioOptionGroup label="Contact type" hideLabel value={mode}
       options={[{ id: 'existing', label: 'Existing contact' }, { id: 'new', label: 'New contact' }]}
-      onChange={next => { if (!creating && !disabled) { setQuery(''); onModeChange(next as 'existing' | 'new') } }} />}
+      onChange={next => { if (!creating && !disabled) { changeQuery(''); onModeChange(next as 'existing' | 'new') } }} />}
     {!existingOnly && mode === 'new' ? <div style={{ paddingTop: spacing.lg, minHeight: 240, display: 'grid', alignContent: 'start', gap: spacing.md }}>
       <SectionTitle as="h2">Contact details</SectionTitle>
       <ContactDetailsFields value={draft} disabled={creating || disabled} onChange={(field, value) => onDraftChange({ ...draft, [field]: value })} />
       {onCreate && <div><Button variant="secondary" disabled={creating || disabled || !`${draft.firstName} ${draft.lastName}`.trim()} onClick={onCreate}>{creating ? 'Adding…' : 'Add and select'}</Button></div>}
     </div> : <>
-      <Input label="Search contacts" type="search" placeholder="Name, email or phone" value={query} disabled={disabled} onChange={event => setQuery(event.target.value)} />
+      <Input label="Search contacts" type="search" placeholder="Name, email or phone" value={query} disabled={disabled} onChange={event => changeQuery(event.target.value)} />
       <div role="region" aria-label={label} aria-busy={state === 'loading'} tabIndex={0}
         style={{ maxHeight: 'clamp(160px, 28dvh, 280px)', overflow: 'auto', overscrollBehavior: 'contain', minWidth: 0 }}>
         {state === 'loading' ? <LoadingSkeleton label="Loading contacts" />
           : state === 'error' ? <Notice variant="error">{error || 'Could not load contacts. Please try again.'}</Notice>
           : <ResponsiveDataTable rows={matches} getRowKey={person => person.id} ariaLabel={label} minDesktopWidth={320} stickyHeaderOffset={0}
-            emptyContent={query.trim() ? 'No contacts match your search.' : 'No contacts available to add.'}
+            emptyContent={query.trim() ? 'No contacts match your search.' : serverSearch ? 'Search for a contact.' : 'No contacts available to add.'}
             selection={multiple ? { selectedKeys: new Set(selectedIds), allSelected: matches.some(person => !person.disabled) && matches.filter(person => !person.disabled).every(person => selectedIds.includes(person.id)),
               onToggle: toggle,
               onToggleAll: () => {

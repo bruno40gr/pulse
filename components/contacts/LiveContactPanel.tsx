@@ -27,7 +27,7 @@ import { formatPhoneNumber } from '@/lib/phone'
 import { usesAccountHolder } from '@/lib/contact-presentation'
 import { colors, spacing, typography } from '@/lib/tokens'
 import { useIsMobile } from '@/lib/useMediaQuery'
-import { LiveFamilyManagement } from './LiveFamilyManagement'
+import { LiveFamilyManagement, type SavedFamilyMember } from './LiveFamilyManagement'
 import { Modal, ModalBody, ModalFooter, ModalHeader } from '@/components/ui/Modal'
 import { LessonSummary } from '@/components/ui/LessonSummary'
 import { displayAccountHolders, type DisplayAccountHolder } from '@/lib/family-account'
@@ -105,6 +105,19 @@ export default function LiveContactPanel({ subject, tenantId, capabilities, init
   const students = subject.kind === 'student' ? [] : subject.students
   const visibleHolders = accountHolders ?? displayAccountHolders(subject.kind === 'student' ? [subject.person] : students)
   const familyMembers = profileFamilyMembers(familyPeople ?? [...students, ...(person ? [person] : [])], visibleHolders, tenantId, person?.id, account?.id)
+  // A person added from this panel joins the card immediately, and a removal drops it. The
+  // family read that follows replaces these rows with the saved ones.
+  const [savedFamilyMembers, setSavedFamilyMembers] = useState<SavedFamilyMember[]>([])
+  const applyMemberChange = (member: SavedFamilyMember, present: boolean) => setSavedFamilyMembers(current => present
+    ? [...current.filter(row => row.id !== member.id), member]
+    : current.filter(row => row.id !== member.id))
+  const familyRows = [
+    ...familyMembers.map(member => ({ key: member.id, name: member.name, personId: member.person?.id, accountId: member.accountId,
+      label: [member.holder ? 'Account holder' : '', member.student ? 'Student' : ''].filter(Boolean).join(' · ') })),
+    ...savedFamilyMembers.filter(saved => !familyMembers.some(member => member.person?.id === saved.id)).map(saved => ({
+      key: `saved:${saved.id}`, name: saved.name, personId: saved.id, accountId: undefined,
+      label: saved.holder ? 'Account holder' : 'Student' })),
+  ]
   const familyId = account?.id || students[0]?.family_account_id || students[0]?.account_id || person?.family_account_id || person?.account_id
   const memberSince = subject.kind === 'student' ? subject.person.account_member_since ?? null : subject.kind === 'holder' ? subject.memberSince : subject.account.memberSince
   const showsAccount = subject.kind !== 'student'
@@ -317,7 +330,8 @@ export default function LiveContactPanel({ subject, tenantId, capabilities, init
         {editing && section === 'account' ? <InlineWorkspaceContext.Provider value={true}>
           <AccountEditorCanvas embedded formId={editorFormId} contacts={editorContacts} holderId={showsAccount ? editorContacts[0]?.id : undefined} accountName={name} studentOnly={!showsAccount} onSave={save} onDirtyChange={setEditorDirty} onBack={() => { setEditorDirty(false); setEditing(false) }}
             family={!simulated && capabilities.edit && <LiveFamilyManagement tenantId={tenantId} accountId={familyId}
-              personId={subject.kind === 'student' ? person?.id : undefined} onChanged={onFamilyChanged} />} />
+              personId={subject.kind === 'student' ? person?.id : undefined} onChanged={onFamilyChanged}
+              onMemberChange={applyMemberChange} />} />
         </InlineWorkspaceContext.Provider> : section === 'account' ? <AccountProfileLayout details={<>
               {isInstructor && <DenseSectionPanel title="Instructor" actions={capabilities.edit ? <Button size="sm" variant="secondary" disabled={saving} onClick={() => void changeStaffStatus()}>{saving ? 'Saving…' : person?.is_active === false ? 'Reactivate instructor' : 'Sunset / offboard'}</Button> : undefined}>
                 <DetailField label="Status" value={person?.is_active === false ? 'Sunset' : 'Active'} />
@@ -333,19 +347,19 @@ export default function LiveContactPanel({ subject, tenantId, capabilities, init
                   <ContactRelationshipBadges contact={{ relationship_badges: ['Enrolled'] }} />
                 </div>)}
               </DenseSectionPanel>}
-              {familyMembers.length > 0 && <DenseSectionPanel title="Family members" actions={!simulated && showsAccount && capabilities.edit && !addingStudent ? <Button size="sm" variant="secondary" disabled={!familyId} onClick={() => setAddingStudent(true)}>Add student</Button> : undefined}>
-                <div style={stack}>{familyMembers.map(member => <div key={member.id}>
-                  <FieldValue><a href={`/dashboard/contacts?${member.person ? `contact=${encodeURIComponent(member.person.id)}` : `account=${encodeURIComponent(member.accountId!)}`}`} style={{ color: 'inherit', display: 'inline-flex', alignItems: 'center', gap: spacing.xs, maxWidth: '100%', textDecoration: 'none' }} onClick={event => {
+              {familyRows.length > 0 && <DenseSectionPanel title="Family members" actions={!simulated && showsAccount && capabilities.edit && !addingStudent ? <Button size="sm" variant="secondary" disabled={!familyId} onClick={() => setAddingStudent(true)}>Add student</Button> : undefined}>
+                <div style={stack}>{familyRows.map(member => <div key={member.key}>
+                  <FieldValue><a href={`/dashboard/contacts?${member.personId ? `contact=${encodeURIComponent(member.personId)}` : `account=${encodeURIComponent(member.accountId!)}`}`} style={{ color: 'inherit', display: 'inline-flex', alignItems: 'center', gap: spacing.xs, maxWidth: '100%', textDecoration: 'none' }} onClick={event => {
                     if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
-                    if (member.person || onOpenAccount) {
+                    if (member.personId || member.accountId) {
                       event.preventDefault()
-                      if (canLeave()) { if (member.person) { if (onOpenPerson) onOpenPerson(member.person.id); else onOpenStudent(member.person) } else onOpenAccount?.(member.accountId!) }
+                      if (canLeave()) { if (member.personId) onOpenPerson?.(member.personId); else if (member.accountId) onOpenAccount?.(member.accountId) }
                     }
                   }}><span style={{ minWidth: 0, overflowWrap: 'anywhere' }}>{member.name}</span><ExternalLink size={14} style={{ flexShrink: 0 }} aria-hidden="true" /></a></FieldValue>
-                  <FieldLabel>{[member.holder ? 'Account holder' : '', member.student ? 'Student' : ''].filter(Boolean).join(' · ')}</FieldLabel>
+                  <FieldLabel>{member.label}</FieldLabel>
                 </div>)}</div>
               </DenseSectionPanel>}
-              <DenseSectionPanel title="Contact details" actions={!simulated && showsAccount && familyMembers.length === 0 && capabilities.edit && !addingStudent ? <Button size="sm" variant="secondary" disabled={!familyId} onClick={() => setAddingStudent(true)}>Add student</Button> : undefined}>
+              <DenseSectionPanel title="Contact details" actions={!simulated && showsAccount && familyRows.length === 0 && capabilities.edit && !addingStudent ? <Button size="sm" variant="secondary" disabled={!familyId} onClick={() => setAddingStudent(true)}>Add student</Button> : undefined}>
                 <MetadataRow label="Contact details metadata">
                   <DetailField label="Member since" value={formatMemberSince(memberSince) || 'Not added'} />
                   <DetailField label="Birthday" value={formatMemberSince(person?.date_of_birth ?? null) || 'Not added'} />
@@ -353,6 +367,7 @@ export default function LiveContactPanel({ subject, tenantId, capabilities, init
               </DenseSectionPanel>
               {!simulated && showsAccount && capabilities.edit && addingStudent && <LiveFamilyManagement tenantId={tenantId}
                 accountId={familyId} addStudentOnly
+                onMemberChange={applyMemberChange}
                 onCancel={() => setAddingStudent(false)} onChanged={() => { setAddingStudent(false); onFamilyChanged?.() }} />}
               {(showsAccount ? students : person && (!isInstructor || person.is_student) ? [person] : []).map(student => <DenseSectionPanel key={student.id}
                 title={showsAccount ? <SectionTitle as="h2"><ControlButton kind="name" style={{ fontSize: 'inherit', fontWeight: 'inherit' }} onClick={() => { if (canLeave()) onOpenStudent(student) }}>{personName(student) || 'Student'}</ControlButton></SectionTitle> : 'Subscriptions'}

@@ -4,6 +4,7 @@ import { supabaseAdmin } from '@/lib/supabase/admin'
 import { UUID_PATTERN } from '@/lib/band-creation-draft'
 import { validateContactProfile } from '@/lib/contact-profile'
 import { readDisplayFamilyAccountLinks } from '@/lib/family-account-server'
+import { familyMemberLinks } from '@/lib/family-member-links'
 
 const headers = { 'Cache-Control': 'private, no-store' }
 const roles = /^(family|student|parent|customer|guardian)$/
@@ -54,6 +55,12 @@ export async function GET(request: Request) {
         .select('id,first_name,last_name,email,phone,date_of_birth,custom_fields,students!inner(id,account_id,family_revision)')
         .eq('tenant_id', access.tenantId).in('students.account_id', [...group])
       if (result.error) return Response.json({ error: 'Family members could not be loaded.' }, { status: 503, headers })
+      // The saved relationship is what the row shows. A missing link table must not hide
+      // the members, so this only fills in the relationship and never gates the response.
+      const linkRows = await supabaseAdmin.from('student_accounts')
+        .select('account_id,relationship,is_primary,students!inner(person_id)')
+        .in('account_id', [...group])
+      const linksByPerson = familyMemberLinks(linkRows.error ? [] : (linkRows.data || []) as Parameters<typeof familyMemberLinks>[0])
       const rows = (result.data || []) as Array<Record<string, unknown> & { custom_fields?: Record<string, unknown> | null; students?: unknown }>
       members = rows
         .filter(person => person.custom_fields?.verification_fixture !== 'account-claim')
@@ -63,7 +70,7 @@ export async function GET(request: Request) {
           return { id: person.id, first_name: person.first_name, last_name: person.last_name, email: person.email,
             phone: person.phone, date_of_birth: person.date_of_birth, custom_fields: person.custom_fields || {},
             is_student: true, account_id: student?.account_id || null, family_revision: student?.family_revision ?? 0,
-            family_links: [], linked_account_ids: [] }
+            family_links: linksByPerson.get(String(person.id)) || [], linked_account_ids: [] }
         })
     }
     return Response.json({ accounts, managers: namedManagers, ...(members ? { members } : {}), family_account_links: family.links, account_linking_supported: family.supported }, { headers })

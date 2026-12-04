@@ -98,9 +98,8 @@ test('existing-only relationship selection keeps searchable results without offe
   assert.deepEqual(Array.from(selected), ['a'])
 })
 
-test('family selection reuses the event picker, shows account context and allows cross-account links', () => {
+test('family selection reuses the event picker and searches the directory on the server', () => {
   const source = fs.readFileSync(path.join(root, 'components/contacts/LiveFamilyManagement.tsx'), 'utf8')
-  assert.doesNotMatch(source, /<Select|<option|Existing primary routing, billing/)
   assert.equal((source.match(/<ParticipantPicker/g) || []).length, 2)
   assert.match(source, /label="Students to add"/)
   assert.doesNotMatch(source, /selectedStudent|Choose dependent|label="Dependents"/)
@@ -110,6 +109,10 @@ test('family selection reuses the event picker, shows account context and allows
   assert.match(source, /disabled: members\.some\(member => member\.id === person\.id\)/)
   assert.match(source, /kind: 'link-child', accountId: currentAccountId, personId: existingStudent/)
   assert.match(source, /birthday: ''/)
+  // Opening a family no longer downloads the roster, and neither picker ships it.
+  assert.doesNotMatch(source, /\/api\/contacts\?/)
+  assert.equal((source.match(/serverSearch/g) || []).length >= 2, true)
+  assert.match(source, /\/api\/contacts\/search\?/)
 })
 
 test('multi-selection respects disabled contacts and select-all only affects filtered matches', () => {

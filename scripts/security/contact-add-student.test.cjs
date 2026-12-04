@@ -16,12 +16,13 @@ test('family members exposes add student outside the contact editor without a de
 
 test('family students use shared row names and removal menus, not section headings', () => {
   assert.match(source('components/contacts/LiveContactPanel.tsx'), /title=\{showsAccount \? <SectionTitle as="h2"><ControlButton kind="name" style=\{\{ fontSize: 'inherit', fontWeight: 'inherit' \}\}/)
-  const family = source('beta-source/app/content-studio-prototype/students/ParentFamilyGroup.tsx')
-  assert.match(family, /<PersonName>\{previewStudentName\(student\)\}/)
-  assert.doesNotMatch(family, /<SectionTitle as="h2">\{previewStudentName\(student\)\}/)
-  assert.match(family, /<OverflowMenu label=\{`Actions for/)
-  assert.match(family, /label: 'Remove from family group'/)
-  assert.match(family, /disabled=\{canRemove \? !canRemove\(student.id\) : false\}/)
+  const family = source('components/contacts/LiveFamilyManagement.tsx')
+  assert.match(family, /<PersonName>\{row\.name\}<\/PersonName>/)
+  assert.match(family, /<OverflowMenu label=\{`Actions for \$\{row\.name\}`\}/)
+  assert.match(family, /'Remove from family group'/)
+  assert.match(family, /'Remove account holder'/)
+  // A dependent whose own primary account is this one needs reassignment, not unlinking.
+  assert.match(family, /person\.account_id !== currentAccountId \? \{ remove:/)
 })
 
 test('family additions use the same modal frame as existing-band additions', () => {
@@ -30,10 +31,24 @@ test('family additions use the same modal frame as existing-band additions', () 
   assert.match(live, /<ModalHeader title=\{title\}/)
   assert.match(live, /<ModalBody>/)
   assert.match(live, /<ModalFooter>/)
-  assert.match(live, /addStudentAction=\{<Button/)
+  assert.match(live, /onClick=\{\(\) => openTask\('student'\)\}>Add student/)
   assert.doesNotMatch(live, /family-inline-task/)
-  assert.match(live, /<DenseSectionPanel>[\s\S]*?<ParentFamilyGroup[\s\S]*?<\/DenseSectionPanel>/)
+  assert.match(live, /<DenseSectionPanel title=\{personId[\s\S]*?\{familyTable\}[\s\S]*?<\/DenseSectionPanel>/)
   assert.doesNotMatch(live, /· Account contact/)
+})
+
+test('the family group is a table, and holders are never offered a dependent relationship', () => {
+  const family = source('components/contacts/LiveFamilyManagement.tsx')
+  assert.match(family, /<ResponsiveDataTable style=\{\{ border: 'none', borderRadius: 0 \}\}/)
+  assert.deepEqual([...family.matchAll(/id: '(name|relationship|menu)'/g)].map(match => match[1]), ['name', 'relationship', 'menu'])
+  // Only a dependent row owns the relationship control; a holder shows the term instead.
+  assert.match(family, /row\.editable && row\.personId[\s\S]{0,120}<Select aria-label=\{`\$\{row\.name\} relationship`\}/)
+  assert.match(family, /: <span style=\{\{ color: colors\.textSecondary \}\}>\{row\.relationship\}<\/span>/)
+  assert.doesNotMatch(family, /ParentFamilyGroup|PreviewAccount|PreviewStudent|FamilyAction/)
+  assert.match(family, /relationship: link\.is_primary \? 'Primary account holder' : 'Account holder'/)
+  // One section header owns the additions; the prototype's second header and add action are gone.
+  assert.doesNotMatch(family, /Add Dependent|Manage Family Group<\/Button>/)
+  assert.match(family, /<DenseSectionPanel title=\{personId \? 'Manage Family Group' : 'Family members'\}/)
 })
 
 test('editing replaces the profile chrome with header-owned save and cancel', () => {

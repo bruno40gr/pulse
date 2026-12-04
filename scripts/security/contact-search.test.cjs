@@ -35,12 +35,27 @@ test('search returns thin rows only, one filter per term, and reports truncation
   const body = await response.json()
   assert.equal(body.truncated, true)
   assert.equal(body.contacts.length, 2)
-  for (const row of body.contacts) assert.deepEqual(Object.keys(row).sort(), ['email', 'first_name', 'id', 'last_name', 'phone'])
+  // The family pickers link a student against the revision they were shown, so the row
+  // carries its id and revision — and nothing else the roster would have added.
+  for (const row of body.contacts) assert.deepEqual(Object.keys(row).sort(), ['email', 'family_revision', 'first_name', 'id', 'last_name', 'phone', 'student_id'])
+  assert.equal(body.contacts.some(row => 'notes_history' in row || 'custom_fields' in row), false)
   const query = h.getQueries().find(entry => entry.table === 'people')
+  assert.match(query.filters.find(([method]) => method === 'select')[1], /students\(/)
+  assert.doesNotMatch(query.filters.find(([method]) => method === 'select')[1], /students!inner/)
   const orFilters = query.filters.filter(([method]) => method === 'or')
   assert.equal(orFilters.length, 2)
   assert.ok(orFilters.every(([, expression]) => /first_name\.ilike/.test(expression) && /phone\.ilike/.test(expression)))
   assert.ok(query.filters.some(([method, key, value]) => method === 'eq' && key === 'tenant_id' && value === HEAD))
+})
+
+test('a students-only search keeps people who have a student record and their revision', async () => {
+  const h = setup()
+  const response = await call(h, 'franks', '&students=1')
+  assert.equal(response.status, 200)
+  const query = h.getQueries().find(entry => entry.table === 'people')
+  assert.match(query.filters.find(([method]) => method === 'select')[1], /students!inner\(id,family_revision\)/)
+  const body = await response.json()
+  assert.equal(body.contacts[0].family_revision, 0)
 })
 
 test('an empty query never reads the database', async () => {
