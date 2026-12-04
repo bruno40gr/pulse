@@ -383,6 +383,33 @@ export default function AcademyCalendar({ data, groups, events, setup, today, on
     })
   }
 
+  /** Temporary: when no slot is offered, say which rule refused the first candidate.
+   *  Removed once the reschedule works on real data. */
+  function rescheduleRejection(date: string): string {
+    if (!reschedule || !rescheduleTarget) return 'No lesson selected.'
+    const snapshot = expandPreviewCalendar(data, date)
+    const conflicts = [
+      ...betaCalendarOccurrences(snapshot, groups, events, [date]),
+      ...(externalOccurrences || []).filter(item => item.date === date && item.status !== 'Cancelled'),
+    ].filter(item => item.id !== reschedule.id && item.status !== 'Cancelled' && item.kind !== 'block')
+    const knownStudent = reschedule.studentIds[0]
+    const validationData = knownStudent && !snapshot.students.some(student => student.id === knownStudent)
+      ? { ...snapshot, students: [...snapshot.students, { id: knownStudent, firstName: (reschedule.studentNames[0] || '').split(' ')[0] || '', lastName: '', enrollments: [] } as unknown as (typeof snapshot.students)[number]] }
+      : snapshot
+    const busyLoad: BetaTeachingLoad[] = conflicts.map(item => ({ teacherId: item.teacherId, teacher: item.teacherName, date: item.date, time: item.start, duration: minutesOf(item.end) - minutesOf(item.start), studentId: item.studentIds[0] || '', room: item.room }))
+    for (const time of times.filter(value => minutesOf(value) % 30 === 0)) {
+      if (minutesOf(time) + rescheduleTarget.duration > endMinutes) continue
+      const teachers = betaAvailableTeachers(academyTeachers, { instrument: rescheduleTarget.program, duration: rescheduleTarget.duration }, date, time, busyLoad, rescheduleTarget.studentId)
+      if (!teachers.length) return `${date} ${time}: no teacher teaches ${rescheduleTarget.program} at that time.`
+      for (const teacher of teachers) {
+        const reason = bookingReason({ data: validationData, setup, groups, occurrences: conflicts }, { id: reschedule.id, kind: 'lesson', title: reschedule.title, date, time, duration: rescheduleTarget.duration, teacherId: teacher.id, roomId: roomRecords(setup).find(room => room.name === reschedule.room)?.id || '', serviceId: reschedule.serviceId || '', studentIds: reschedule.studentIds, groupId: '', repeat: 'once', until: date, publicOnly: false, status: 'Scheduled' }, false)
+        if (!reason) return 'No reason found - a slot should exist.'
+        if (!reason.includes('not assigned to this location')) return `${date} ${time}: ${reason}`
+      }
+    }
+    return 'Every candidate time was refused by the availability rules.'
+  }
+
   function leaveReschedule() {
     const query = new URLSearchParams(window.location.search)
     if (familyPlanning && !done && draftCount && !window.confirm('Discard the proposed lesson changes?')) return
@@ -549,7 +576,7 @@ return (
         onBack={rescheduling ? leaveReschedule : undefined}
         backLabel={backLabel}
         title={familyPlanning ? 'Reschedule together' : reschedule && taskItem ? `Rescheduling ${taskItem.student.firstName}'s lesson` : 'Academy calendar'}
-        subtitle={rescheduling ? `${dates.reduce((total, date) => total + replacementSlots(date).length, 0)} available times this week` : `${dayMode ? dayName(focusDate) : `${dayName(dates[0])} – ${dayName(dates[dates.length - 1])}`} · ${visible.length} scheduled`}
+        subtitle={rescheduling ? `${dates.reduce((total, date) => total + replacementSlots(date).length, 0)} available times this week${dates.reduce((total, date) => total + replacementSlots(date).length, 0) === 0 && reschedule ? ` · ${rescheduleRejection(dates.find(date => date >= today) || dates[0])}` : ''}` : `${dayMode ? dayName(focusDate) : `${dayName(dates[0])} – ${dayName(dates[dates.length - 1])}`} · ${visible.length} scheduled`}
         right={familyPlanning ? <div style={{ display: 'flex', gap: spacing.sm, flexWrap: 'wrap' }}>
             <ConfirmActionButton disabled={!draftCount || Boolean(done)} loadingLabel="Rescheduling lessons" onClick={saveFamilyMoves}>Confirm {draftCount} of {familyLessons.length} changes</ConfirmActionButton>
             <Button variant="secondary" onClick={leaveReschedule}>Cancel</Button>
