@@ -111,11 +111,18 @@ export async function POST(request: Request) {
       const firstName = String(body.firstName || '').trim()
       const lastName = String(body.lastName || '').trim()
       const lookup = email
-        ? await supabaseAdmin.from('people').select('id').eq('tenant_id', access.tenantId).ilike('email', email).limit(2)
-        : await supabaseAdmin.from('people').select('id').eq('tenant_id', access.tenantId)
+        ? await supabaseAdmin.from('people').select('id,first_name,last_name,email').eq('tenant_id', access.tenantId).ilike('email', email).limit(2)
+        : await supabaseAdmin.from('people').select('id,first_name,last_name,email').eq('tenant_id', access.tenantId)
           .ilike('first_name', firstName).ilike('last_name', lastName).limit(2)
       if (lookup.error) return Response.json({ error: 'Account holder was not saved. Refresh and try again.' }, { status: 503, headers })
-      if ((lookup.data || []).length === 1) existingPersonId = String(lookup.data![0].id)
+      // Trust the row, not the filter: a wildcard or a loose driver must not attach
+      // someone who does not actually match.
+      const candidates = ((lookup.data || []) as Array<{ id: string; first_name?: string | null; last_name?: string | null; email?: string | null }>)
+        .filter(row => email
+          ? String(row.email || '').trim().toLowerCase() === email.toLowerCase()
+          : String(row.first_name || '').trim().toLowerCase() === firstName.toLowerCase()
+            && String(row.last_name || '').trim().toLowerCase() === lastName.toLowerCase())
+      if (candidates.length === 1) existingPersonId = String(candidates[0].id)
     }
     const kind = existingPersonId ? 'manager-link' : body.kind
     const result = await supabaseAdmin.rpc('change_account_manager', { p_tenant: access.tenantId, p_actor: access.context.membershipId,
