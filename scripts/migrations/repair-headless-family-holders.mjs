@@ -133,6 +133,12 @@ for (const entry of plan.filter(item => item.outcome === 'link').slice(0, 6)) {
 for (const entry of plan.filter(item => item.outcome === 'review').slice(0, 8)) {
   console.log(`  review  ${entry.name || entry.email || entry.accountId}  ${entry.reason}`)
 }
+const byReason = new Map()
+for (const entry of plan.filter(item => item.outcome === 'review')) byReason.set(entry.reason, (byReason.get(entry.reason) || 0) + 1)
+console.log('\nheld for a human, by reason:')
+for (const [reason, count] of [...byReason].sort((left, right) => right[1] - left[1])) {
+  console.log(`  ${String(count).padStart(3)}  ${reason}`)
+}
 const sameName = plan.filter(entry => entry.outcome === 'create' && entry.sameNameAs)
 console.log(`\ncreates naming a person already on file under a different email: ${sameName.length}`)
 for (const entry of sameName.slice(0, 6)) console.log(`  = ${entry.name} (existing person: ${entry.sameNameAs})`)
