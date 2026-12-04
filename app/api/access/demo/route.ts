@@ -6,6 +6,7 @@ import {
   createAccessSession,
   type PulseActor,
 } from '@/lib/access'
+import { demoEnvironmentActive } from '@/lib/demo-environment'
 import { ensureDemoFixtures, ensureDemoFundingMembership } from '@/lib/demo-fixtures'
 
 export async function POST(request: Request) {
@@ -34,12 +35,14 @@ export async function POST(request: Request) {
     await ensureDemoFixtures(tenant.id)
     const demoFunding = await ensureDemoFundingMembership(tenant.id)
 
+    // The demo deployment serves fictional schools from their own database, so the
+    // visitor enters as that school's staff. Everywhere else demo stays read-only.
     const actor: PulseActor = {
       instructorId: `demo-${tenant.id}`,
       personId: demoFunding.personId,
       fullName: 'Demo',
       displayName: 'Demo',
-      access: { kind: 'demo', tenantId: tenant.id },
+      ...(demoEnvironmentActive() ? {} : { access: { kind: 'demo' as const, tenantId: tenant.id } }),
     }
 
     const response = NextResponse.json({ ok: true, tenantId: tenant.id })

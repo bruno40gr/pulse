@@ -1,4 +1,3 @@
-import { demoEnvironmentActive } from '@/lib/demo-environment'
 import { getAccessScope, getRequestActor } from '@/lib/access'
 import type { PermissionKey } from '@/lib/permissions'
 import { resolveMembershipRequestContext, type MembershipRequestContext } from '@/lib/request-context'
@@ -41,7 +40,7 @@ async function resolveTenantRequest(
   const actor = await getRequestActor(request)
   const scope = actor ? getAccessScope(actor) : null
   if (scope?.kind === 'demo') {
-    if ((!options.allowDemo && !demoEnvironmentActive()) || (selectedTenant && selectedTenant !== scope.tenantId)) {
+    if (!options.allowDemo || (selectedTenant && selectedTenant !== scope.tenantId)) {
       return { ok: false, status: 403, error: 'You do not have access to this account.' }
     }
     return { ok: true, tenantId: scope.tenantId, context: null }

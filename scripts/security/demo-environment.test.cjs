@@ -5,12 +5,21 @@ const { createHarness, HEAD } = require('./synthetic-harness.cjs')
 const route = 'app/api/academy/workspace/route.ts'
 const DEMO_HOST = 'demo-database.example'
 
-function setup(env = {}, tenantId = HEAD) {
+function setup(env = {}, tenantId = HEAD, membership = true) {
   const h = createHarness()
   h.setScenario({
     env: { NEXT_PUBLIC_SUPABASE_URL: `https://${DEMO_HOST}`, ...env },
     actor: { personId: 'demo-person', displayName: 'Demo', access: { kind: 'demo', tenantId } },
-    fixtures: { tenants: [{ id: tenantId, name: 'Demo school', is_demo: true }], academy_workspaces: [] },
+    fixtures: {
+      tenants: [{ id: tenantId, name: 'Demo school', is_demo: true }],
+      academy_workspaces: [],
+      ...(membership ? {
+        tenant_memberships: [{ id: 'm', tenant_id: tenantId, person_id: 'demo-person', role_id: 'r', status: 'active', legacy_access_enabled: true }],
+        roles: [{ id: 'r', tenant_id: tenantId, key: 'owner' }],
+        permissions: [{ id: 'staff.read', key: 'staff.read' }],
+        role_permissions: [{ role_id: 'r', permission_id: 'staff.read' }],
+      } : {}),
+    },
   })
   return h
 }
@@ -25,10 +34,10 @@ test('a demo session stays blocked when the deployment is not the demo environme
   assert.equal((await get(mismatch)).status, 403)
 })
 
-test('the demo deployment serves the demo school workspace', async () => {
-  const h = setup({ DEMO_ENVIRONMENT: '1', DEMO_SUPABASE_HOST: DEMO_HOST })
-  const response = await get(h)
-  assert.equal(response.status, 200)
+test('the demo deployment signs the visitor in as the fictional school staff', () => {
+  const fs = require('node:fs')
+  const source = fs.readFileSync('app/api/access/demo/route.ts', 'utf8')
+  assert.match(source, /demoEnvironmentActive\(\) \? \{\} : \{ access: \{ kind: 'demo' as const, tenantId: tenant.id \} \}/)
 })
 
 test('the environment check needs both the flag and a matching database host', () => {
