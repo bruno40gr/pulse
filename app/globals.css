@@ -16,10 +16,17 @@ input[type='checkbox'], input[type='radio'], input[type='range'], progress {
   accent-color: var(--interaction-selected);
 }
 
-/* Product convention: no focus rings; preserve native keyboard interaction. */
-*:focus, *:focus-visible {
-  outline: none !important;
-  box-shadow: none !important;
+/* Keyboard focus gets a visible ring; a mouse click does not. Component CSS modules already
+   declare their own :focus-visible ring, so this covers bare controls and clears the ring the
+   browser otherwise leaves behind after pointer interaction. No !important: specificity and
+   order decide, so a component can still style its own focus state. */
+:focus:not(:focus-visible) {
+  outline: none;
+}
+
+:focus-visible {
+  outline: 2px solid var(--interaction-focus, #00677A);
+  outline-offset: 2px;
 }
 
 @theme inline {

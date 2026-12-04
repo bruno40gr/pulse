@@ -43,7 +43,6 @@ export function Button({ variant = 'primary', size = 'md', style, disabled, chil
         alignItems: 'center',
         justifyContent: 'center',
         gap: spacing.xs,
-        outline: 'none',
         transition: 'opacity 0.15s',
         ...style,
       }}

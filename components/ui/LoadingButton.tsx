@@ -65,7 +65,6 @@ export function LoadingButton({
         alignItems: 'center',
         justifyContent: 'center',
         gap: spacing.xs,
-        outline: 'none',
         transition: 'opacity 0.15s',
         ...style,
       }}
