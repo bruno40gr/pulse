@@ -53,10 +53,12 @@ guardian tests including the new roster one, the 113 tests that read this route,
 
 Open: families created by past roster imports are still headless. This stops new ones
 and is not a backfill — repairing the existing ones needs the same dry-run-then-review
-treatment the Opus accounts got. Also unconfirmed from this machine: whether
-`202612041000_fix_ensure_family_guardian_email.sql` is installed on production. Both
-imports pass `p_email`, so on an unfixed function the adult is not linked and the
-`account holder not linked` warning is all that shows.
+treatment the Opus accounts got.
+
+`202612041000_fix_ensure_family_guardian_email.sql` is installed on production — the
+owner checked the live function definition on December 4 and it carries the renamed
+`v_email`. Both imports can pass an address, so the adult is matched by email rather
+than falling through to the `account holder not linked` warning.
 
 ### Prototype decoupling, Tier 1 — December 4, 2026
 
