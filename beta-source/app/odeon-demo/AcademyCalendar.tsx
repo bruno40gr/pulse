@@ -351,7 +351,25 @@ export default function AcademyCalendar({ data, groups, events, setup, today, on
   function replacementSlots(date: string): NonNullable<PreviewMakeup['booking']>[] {
     if (!reschedule || !rescheduleTarget || date < today) return []
     const snapshot = expandPreviewCalendar(data, date)
-    const conflicts = betaCalendarOccurrences(snapshot, groups, events, [date]).filter(item => item.id !== reschedule.id && item.status !== 'Cancelled' && item.kind !== 'block')
+    // Lessons from the database are the real occupancy; the document holds none of them.
+    const conflicts = [
+      ...betaCalendarOccurrences(snapshot, groups, events, [date]),
+      ...(externalOccurrences || []).filter(item => item.date === date && item.status !== 'Cancelled'),
+    ].filter(item => item.id !== reschedule.id && item.status !== 'Cancelled' && item.kind !== 'block')
+    // The school's students live in the database, so the booking rules must be able to
+    // see the lesson's own student or every slot is refused as "no longer in the academy".
+    const knownStudent = reschedule.studentIds[0]
+    const validationData = knownStudent && !snapshot.students.some(student => student.id === knownStudent)
+      ? {
+        ...snapshot,
+        students: [...snapshot.students, {
+          id: knownStudent,
+          firstName: (reschedule.studentNames[0] || '').split(' ')[0] || '',
+          lastName: (reschedule.studentNames[0] || '').split(' ').slice(1).join(' '),
+          enrollments: [],
+        } as unknown as (typeof snapshot.students)[number]],
+      }
+      : snapshot
     const busyLoad: BetaTeachingLoad[] = conflicts.map(item => ({ teacherId: item.teacherId, teacher: item.teacherName, date: item.date, time: item.start, duration: minutesOf(item.end) - minutesOf(item.start), studentId: item.studentIds[0] || '', room: item.room }))
     return times.filter(time => minutesOf(time) % 30 === 0).flatMap(time => {
       const duration = rescheduleTarget.duration
@@ -360,7 +378,7 @@ export default function AcademyCalendar({ data, groups, events, setup, today, on
       if (conflicts.some(item => overlap(item) && (item.studentIds.some(id => reschedule.studentIds.includes(id)) || (reschedule.room && (item.rooms || [item.room]).includes(reschedule.room))))) return []
       return betaAvailableTeachers(academyTeachers, { instrument: rescheduleTarget.program, duration }, date, time, busyLoad, rescheduleTarget.studentId)
         .filter(teacher => !conflicts.some(item => overlap(item) && ((item.teacherIds || []).includes(teacher.id) || (item.teacherNames || [item.teacherName]).includes(teacher.name))))
-        .filter(teacher => !bookingReason({ data: snapshot, setup, groups, occurrences: conflicts }, { id: reschedule.id, kind: 'lesson', title: reschedule.title, date, time, duration, teacherId: teacher.id, roomId: roomRecords(setup).find(room => room.name === reschedule.room)?.id || '', serviceId: reschedule.serviceId || '', studentIds: reschedule.studentIds, groupId: '', repeat: 'once', until: date, publicOnly: false, status: 'Scheduled' }, false))
+        .filter(teacher => !bookingReason({ data: validationData, setup, groups, occurrences: conflicts }, { id: reschedule.id, kind: 'lesson', title: reschedule.title, date, time, duration, teacherId: teacher.id, roomId: roomRecords(setup).find(room => room.name === reschedule.room)?.id || '', serviceId: reschedule.serviceId || '', studentIds: reschedule.studentIds, groupId: '', repeat: 'once', until: date, publicOnly: false, status: 'Scheduled' }, false))
         .map(teacher => ({ date, time, teacher: teacher.name, program: rescheduleTarget.program }))
     })
   }
