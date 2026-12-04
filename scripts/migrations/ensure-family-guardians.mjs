@@ -42,7 +42,7 @@ async function readAll(table, columns, order = ['id']) {
 
 const [people, students, accounts, holders, importRows] = await Promise.all([
   readAll('people', 'id,first_name,last_name,email'),
-  readAll('students', 'id,person_id,account_id'),
+  readAll('students', 'id,person_id,account_id,is_minor'),
   readAll('accounts', 'id,name'),
   readAll('account_holders', 'account_id,person_id,is_primary'),
   readAll('opus_import_rows', 'source_client_id,target_student_id,target_person_id,source_values', ['created_at']),
@@ -61,6 +61,15 @@ const accountByStudent = new Map(students.map(student => [student.id, student.ac
 const accountByPerson = new Map(students.filter(s => s.account_id).map(s => [s.person_id, s.account_id]))
 const linked = new Set(holders.map(holder => `${holder.account_id}:${holder.person_id}`))
 const accountHasHolder = new Set(holders.map(holder => holder.account_id))
+// A learner may hold only their own account, and only as an adult. Payer emails in
+// the export can carry a student's address, or a relative's, which would otherwise
+// install a child as another family's account holder.
+const learnerAccount = new Map(students
+  .filter(student => student.account_id)
+  .map(student => [student.person_id, { accountId: student.account_id, isMinor: student.is_minor === true }]))
+// Repaired by hand on 2026-12-04: Noel Delgado is the primary holder and Catalina
+// was removed as a minor. The export must never re-add her.
+const HELD_ACCOUNTS = new Set(['04c23e6a-963e-4443-a794-b34e1076bcb6'])
 
 // account -> managers named by the export, per slot.
 const byAccount = new Map()
@@ -92,9 +101,16 @@ for (const [accountId, entries] of byAccount) {
       ? peopleByEmail.get(email) || []
       : peopleByName.get(nameKey(entry.name)) || []
     const matchedBy = email && email !== '-' ? 'email' : 'name'
-    if (matches.length > 1) {
+    if (HELD_ACCOUNTS.has(accountId)) {
+      counts.review += 1
+      plan.push({ accountId, outcome: 'review', reason: 'account repaired by hand', ...entry })
+    } else if (matches.length > 1) {
       counts.review += 1
       plan.push({ accountId, outcome: 'review', reason: `${matches.length} people match`, ...entry })
+    } else if (matches.length === 1 && learnerAccount.has(matches[0].id)
+      && (learnerAccount.get(matches[0].id).accountId !== accountId || learnerAccount.get(matches[0].id).isMinor)) {
+      counts.review += 1
+      plan.push({ accountId, outcome: 'review', reason: 'matched person is a learner who cannot hold this account', ...entry })
     } else if (matches.length === 1) {
       const alreadyLinked = linked.has(`${accountId}:${matches[0].id}`)
       counts[alreadyLinked ? 'skip' : 'link'] += 1
@@ -161,7 +177,7 @@ const sqlQuote = value => `'${String(value).replace(/'/g, "''")}'`
 const calls = plan.filter(entry => entry.outcome !== 'review').map(entry => {
   const name = entry.name || entry.personName || ''
   const email = entry.email && entry.email !== '-' ? sqlQuote(entry.email) : 'null'
-  return `select public.ensure_family_guardian(${sqlQuote(TENANT_ID)}, ${sqlQuote(entry.accountId)}, ${sqlQuote(name)}, 'Account manager', ${entry.slot}, ${email});`
+  return `select public.ensure_family_guardian(${sqlQuote(TENANT_ID)}, ${sqlQuote(entry.accountId)}, ${sqlQuote(name)}, 'Account holder', ${entry.slot}, ${email});`
 })
 
 if (WRITE_SQL) {
@@ -171,6 +187,9 @@ if (WRITE_SQL) {
     `-- ${counts.link} links, ${counts.create} creates, ${counts.skip} skips, ${counts.review} held for review.`,
     '-- Every call is idempotent: ensure_family_guardian only creates what is missing',
     '-- and links, it never updates, repoints or deletes. Names are matched exactly.',
+    '-- Do not run this file with an email argument until',
+    '-- 202612041000_fix_ensure_family_guardian_email.sql is applied: the function has a',
+    '-- local variable named "email" that collides with people.email.',
     '',
   ].join('\n')
   writeFileSync('supabase/data-fixes/20261204_ensure_family_guardians.sql', `${header}${calls.join('\n')}\n`)
@@ -182,17 +201,43 @@ if (!APPLY) {
   process.exit(0)
 }
 
-let createdCount = 0, linkedCount = 0, failed = 0
+// ensure_family_guardian cannot accept an email: its plpgsql variable named `email`
+// collides with people.email, so every call that passes one fails with
+// "column reference email is ambiguous". Creation works without it, so the address
+// is written afterwards and only into a blank field.
+const accountHasHolderNow = new Set(accountHasHolder)
+let createdCount = 0, linkedCount = 0, patchedCount = 0, failed = 0
+const fillEmail = async (entry, personId) => {
+  const email = entry.email && entry.email !== '-' ? entry.email.trim() : null
+  if (!email || !personId || entry.matchedBy === 'email') return
+  const { data, error } = await supabase.from('people')
+    .update({ email }).eq('id', personId).is('email', null).select('id')
+  if (error) { failed += 1; console.error(`email failed ${entry.name}: ${error.message}`); return }
+  if (data?.length) patchedCount += 1
+}
 for (const entry of plan) {
   if (entry.outcome === 'review') continue
+  if (entry.outcome === 'skip') { await fillEmail(entry, entry.personId); continue }
+  if (entry.outcome === 'link') {
+    // The person already exists; only the account membership is missing.
+    const { error } = await supabase.from('account_holders').insert({
+      tenant_id: TENANT_ID, account_id: entry.accountId, person_id: entry.personId,
+      relationship: 'Account holder', is_primary: !accountHasHolderNow.has(entry.accountId),
+    })
+    if (error) { failed += 1; console.error(`failed ${entry.name}: ${error.message}`); continue }
+    accountHasHolderNow.add(entry.accountId)
+    linkedCount += 1
+    continue
+  }
   const { data, error } = await supabase.rpc('ensure_family_guardian', {
     p_tenant: TENANT_ID, p_account: entry.accountId,
-    p_name: entry.name || entry.personName || '', p_relationship: 'Account manager',
-    p_slot: entry.slot, p_email: entry.email && entry.email !== '-' ? entry.email : null,
-    p_source: 'opus-manager',
+    p_name: entry.name || entry.personName || '', p_relationship: 'Account holder',
+    p_slot: entry.slot, p_email: null, p_source: 'opus-manager',
   })
   if (error) { failed += 1; console.error(`failed ${entry.name || entry.email}: ${error.message}`); continue }
   if (data?.created) createdCount += 1
   if (data?.linked) linkedCount += 1
+  if (data?.person_id) accountHasHolderNow.add(entry.accountId)
+  await fillEmail(entry, data?.person_id)
 }
-console.log(`\ncreated ${createdCount}, linked ${linkedCount}, failed ${failed}`)
+console.log(`\ncreated ${createdCount}, linked ${linkedCount}, emails ${patchedCount}, failed ${failed}`)
