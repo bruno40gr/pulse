@@ -14,8 +14,8 @@ test('calendar changes go through the owner-authorized gateway', () => {
   assert.doesNotMatch(route, /rpc\('apply_operational_calendar_correction'/)
 })
 
-test('only the school owner may change the calendar, behind the existing flag', () => {
-  assert.match(route, /access\.context\?\.roleKey !== 'owner'/)
+test('only the school owner or an admin may change the calendar, behind the existing flag', () => {
+  assert.match(route, /role !== 'owner' && role !== 'admin'/)
   assert.match(route, /ENABLE_OPERATIONAL_CALENDAR_CORRECTIONS !== 'true'/)
   assert.match(route, /allowDemo: false/)
 })

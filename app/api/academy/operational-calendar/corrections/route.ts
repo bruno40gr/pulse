@@ -20,14 +20,16 @@ function rejection(message: string) {
 async function accessFor(request: Request) {
   const access = await authorizeTenantRequest(request, { allowDemo: false })
   if (!access.ok) return { response: reply({ error: access.error }, access.status) }
-  if (access.context?.roleKey !== 'owner') return { response: reply({ error: 'Calendar corrections require the school owner.' }, 403) }
+  const role = access.context?.roleKey
+  const context = access.context
+  if (!context || (role !== 'owner' && role !== 'admin')) return { response: reply({ error: 'Calendar corrections require the school owner or an admin.' }, 403) }
   // The same gate that guards the calendar read and native enrollment.
   if (process.env.ENABLE_OPERATIONAL_CALENDAR_CORRECTIONS !== 'true') return { response: reply({ error: 'Calendar corrections are not enabled.' }, 404) }
   const q = new URL(request.url).searchParams
   if (q.getAll('tenant').length !== 1 || [...q.keys()].some(key => key !== 'tenant')) return { response: reply({ error: 'Choose one school.' }, 400) }
   return {
-    identity: { tenantId: access.tenantId, membershipId: access.context.membershipId, authSource: access.context.authSource },
-    rpc: { p_tenant: access.tenantId, p_actor: access.context.membershipId, p_auth_source: access.context.authSource },
+    identity: { tenantId: access.tenantId, membershipId: context.membershipId, authSource: context.authSource },
+    rpc: { p_tenant: access.tenantId, p_actor: context.membershipId, p_auth_source: context.authSource },
   }
 }
 
