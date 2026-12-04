@@ -232,6 +232,22 @@ async function createFamilySubscription(tenantId: string, row: ImportRowRecord, 
     return 'applied'
   }
 
+  const { data: existingPayer, error: existingPayerError } = await supabaseAdmin
+    .from('people').select('id').eq('tenant_id', tenantId).ilike('email', holderEmail).limit(2)
+  if (existingPayerError) throw existingPayerError
+  if ((existingPayer || []).length === 1) {
+    // The export's payer column can name the student themselves. A minor must never hold the
+    // family account, and no account should be created in their name, so the row is held for a
+    // person to decide instead of writing a family that belongs to another household.
+    const { data: payerStudent, error: payerStudentError } = await supabaseAdmin
+      .from('students').select('is_minor').eq('tenant_id', tenantId).eq('person_id', existingPayer![0].id).maybeSingle()
+    if (payerStudentError) throw payerStudentError
+    if (payerStudent?.is_minor === true) {
+      await mark(row, 'review', [review('payer_is_minor', 'The payer named in the export is a minor student, so they cannot name or hold the family account.')])
+      return 'review'
+    }
+  }
+
   const { data: accounts, error: accountsError } = await supabaseAdmin
     .from('accounts').select('id').eq('tenant_id', tenantId).ilike('email', holderEmail).limit(2)
   if (accountsError) throw accountsError
