@@ -95,3 +95,32 @@ test('searching a person returns their whole family', () => {
   assert.match(handler, /setSearchError\(e instanceof Error \? e\.message/)
   assert.doesNotMatch(handler, /loadFullRoster/)
 })
+
+test('typos and accents still find the same family', () => {
+  const { createHarness: harvester } = require('./synthetic-harness.cjs')
+  const { matchesSearchQuery } = harvester().load('lib/fuzzy-match.ts')
+  const person = 'Collin Franks collin.m.franks@gmail.com (925) 532-7712'
+  // One wrong or missing letter is forgiven from four letters up.
+  assert.equal(matchesSearchQuery(person, 'Colin'), true)
+  assert.equal(matchesSearchQuery('Faith Sanchez', 'Sanches'), true)
+  assert.equal(matchesSearchQuery('Faith Sanchez', 'Sánchez'), true)
+  assert.equal(matchesSearchQuery('Faith Sanchez', 'Fayth'), true)
+  // Short fragments stay literal instead of fuzzing into everything.
+  assert.equal(matchesSearchQuery('Zoe Morgan', 'Zq'), false)
+  // Numbers are exact, and a phone number still matches by digits.
+  assert.equal(matchesSearchQuery(person, '7712'), true)
+  assert.equal(matchesSearchQuery(person, '7713'), false)
+  // Two edits on a short surname would drag in other families.
+  assert.equal(matchesSearchQuery('Collin Franks', 'Franco'), false)
+  assert.equal(matchesSearchQuery('Collin Franks', 'nobodyhere'), false)
+})
+
+test('the family search uses the fuzzy matcher, not a literal substring', () => {
+  const { readFileSync } = require('node:fs')
+  const { resolve } = require('node:path')
+  const source = readFileSync(resolve(__dirname, '../../lib/contact-family-page.ts'), 'utf8')
+  assert.match(source, /from .{0,4}\/fuzzy-match/)
+  assert.match(source, /matchesSearchTerm, searchTokens/)
+  assert.match(source, /matchesSearchTerm\(searchText\(member\), term\)/)
+  assert.doesNotMatch(source, /searchText\(member\)\.includes\(term\)/)
+})

@@ -37,6 +37,7 @@ import CSVImporter from '@/components/contacts/CSVImporter'
 import { Button, Badge, SlidePanel, PageHeader, FieldGrid, Select, Input, type DataTableColumn, type DataTableSort } from '@/components/ui'
 import { ContactRelationshipBadges } from '@/components/contacts/ContactRelationshipBadges'
 import { buttonSizeStyles, buttonVariantStyles } from '@/components/ui/Button'
+import { matchesSearchQuery } from '@/lib/fuzzy-match'
 import { formatPhoneNumber } from '@/lib/phone'
 import { colors, typography, radius, spacing } from '@/lib/tokens'
 import { useIsMobile } from '@/lib/useMediaQuery'
@@ -430,7 +431,7 @@ export default function ContactsPage() {
   const handleSearch = async () => {
     if (sampleContacts) {
       const term = query.trim().toLowerCase()
-      setDisplayIds(term ? sampleContacts.filter(contact => JSON.stringify(contact).toLowerCase().includes(term)).map(contact => contact.id) : null)
+      setDisplayIds(term ? sampleContacts.filter(contact => matchesSearchQuery(JSON.stringify(contact), term)).map(contact => contact.id) : null)
       return
     }
     const term = query.trim()

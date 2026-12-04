@@ -1,6 +1,7 @@
 import { groupContactFamilies } from './family-list'
 import { contactViewGroups } from './contact-list-views'
 import { matchesContactFilters } from './contact-filters'
+import { matchesSearchTerm, searchTokens } from './fuzzy-match'
 
 export type ThinPerson = {
   id: string
@@ -49,12 +50,14 @@ export function buildFamilyPage(people: ThinPerson[], page: number, pageSize: nu
   const filtered = Object.keys(activeFilters).length
     ? rows.filter(person => matchesContactFilters(person as never, activeFilters, now))
     : rows
-  const terms = query.trim().toLowerCase().split(/\s+/).filter(Boolean)
+  // Names are matched with typo tolerance (see lib/fuzzy-match): a family stays
+  // findable when a letter is wrong or missing.
+  const terms = searchTokens(query)
   const searchText = (person: ThinPerson) => [person.first_name, person.last_name, person.email, person.phone,
     person.account_holder_name, ...(person.account_holders || []).map(holder => holder.name)]
-    .filter(Boolean).join(' ').toLowerCase()
+    .filter(Boolean).join(' ')
   const groups = contactViewGroups(filtered, filtered, 'family')
-    .map(group => ({ group, matches: terms.length === 0 || terms.every(term => [group.parent, ...group.members].some(member => member && searchText(member).includes(term))) }))
+    .map(group => ({ group, matches: terms.length === 0 || terms.every(term => [group.parent, ...group.members].some(member => member && matchesSearchTerm(searchText(member), term))) }))
     .filter(entry => entry.matches)
     .map(({ group }) => group)
     .sort((left, right) => {
