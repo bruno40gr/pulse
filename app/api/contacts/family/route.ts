@@ -12,6 +12,8 @@ export async function GET(request: Request) {
   const access = await authorizeTenantRequest(request, { permission: PERMISSIONS.contactsManage, allowDemo: false })
   if (!access.ok) return Response.json({ error: access.error }, { status: access.status, headers })
   if (!access.context || roles.test(access.context.roleKey)) return Response.json({ error: 'Staff access is required.' }, { status: 403, headers })
+  const requestedAccount = new URL(request.url).searchParams.get('account')
+  const accountFilter = requestedAccount && UUID_PATTERN.test(requestedAccount) ? requestedAccount : null
   const accounts = []
   for (let offset = 0; ; offset += 500) {
     const result = await supabaseAdmin.from('accounts').select('id,name,email,phone')
@@ -28,9 +30,43 @@ export async function GET(request: Request) {
     managers.push(...(result.data || []))
     if ((result.data || []).length < 500) break
   }
+  // Holder names travel with the family payload so the card never needs the roster.
+  const holderNames = new Map<string, string>()
+  const holderIds = [...new Set(managers.map(row => row.person_id).filter((id): id is string => Boolean(id)))]
+  for (let offset = 0; offset < holderIds.length; offset += 500) {
+    const result = await supabaseAdmin.from('people').select('id,first_name,last_name')
+      .eq('tenant_id', access.tenantId).in('id', holderIds.slice(offset, offset + 500))
+    if (result.error) return Response.json({ error: 'Account holders could not be loaded.' }, { status: 503, headers })
+    for (const person of result.data || []) holderNames.set(person.id, `${person.first_name || ''} ${person.last_name || ''}`.trim())
+  }
+  const namedManagers = managers.map(row => ({ ...row, name: holderNames.get(row.person_id) || '' }))
   try {
     const family = await readDisplayFamilyAccountLinks(access.tenantId)
-    return Response.json({ accounts, managers, family_account_links: family.links, account_linking_supported: family.supported }, { headers })
+    // One family's members only: the card must not read the whole contact roster.
+    let members: Record<string, unknown>[] | undefined
+    if (accountFilter) {
+      const group = new Set<string>([accountFilter])
+      for (const link of family.links) {
+        if (link.family_account_id === accountFilter) group.add(link.member_account_id)
+        if (link.member_account_id === accountFilter) group.add(link.family_account_id)
+      }
+      const result = await supabaseAdmin.from('people')
+        .select('id,first_name,last_name,email,phone,date_of_birth,custom_fields,students!inner(id,account_id,family_revision)')
+        .eq('tenant_id', access.tenantId).in('students.account_id', [...group])
+      if (result.error) return Response.json({ error: 'Family members could not be loaded.' }, { status: 503, headers })
+      const rows = (result.data || []) as Array<Record<string, unknown> & { custom_fields?: Record<string, unknown> | null; students?: unknown }>
+      members = rows
+        .filter(person => person.custom_fields?.verification_fixture !== 'account-claim')
+        .map(person => {
+          const students = Array.isArray(person.students) ? person.students : person.students ? [person.students] : []
+          const student = students[0] as { account_id?: string | null; family_revision?: number } | undefined
+          return { id: person.id, first_name: person.first_name, last_name: person.last_name, email: person.email,
+            phone: person.phone, date_of_birth: person.date_of_birth, custom_fields: person.custom_fields || {},
+            is_student: true, account_id: student?.account_id || null, family_revision: student?.family_revision ?? 0,
+            family_links: [], linked_account_ids: [] }
+        })
+    }
+    return Response.json({ accounts, managers: namedManagers, ...(members ? { members } : {}), family_account_links: family.links, account_linking_supported: family.supported }, { headers })
   } catch {
     return Response.json({ error: 'Family account links could not be loaded.' }, { status: 503, headers })
   }
