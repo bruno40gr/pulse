@@ -169,6 +169,10 @@ export default function ContactsPage() {
     if (storedSort) setContactSort({ key: storedSort.key as ContactSortKey, direction: storedSort.direction })
   }, [storedSort?.key, storedSort?.direction]) // eslint-disable-line react-hooks/exhaustive-deps -- identity comes from the stored values
   const [contactView, setContactView] = useState<ContactListView>('family')
+  const [pagedGroups, setPagedGroups] = useState<{ id: string; name: string; parentId: string | null; memberIds: string[] }[] | null>(null)
+  const [pagedTotal, setPagedTotal] = useState(0)
+  const [serverQuery, setServerQuery] = useState('')
+  const [refreshToken, setRefreshToken] = useState(0)
   const tenantId = getActiveTenantId()
   const profileTenantId = simulated ? selectedContact?.tenant_id || sampleContacts?.[0]?.tenant_id || tenantId : tenantId
   const selectedPerson = selectedContact && (contacts.find(row => row.id === selectedContact.id) ?? selectedContact)
@@ -246,7 +250,9 @@ export default function ContactsPage() {
 
   const standardFiltered = contacts.filter(contact => matchesContactFilters(contact, appliedFilters))
 
-  const filteredContacts = displayIds !== null ? contacts.filter(c => displayIds.includes(c.id)) : standardFiltered
+  // While paged, the server already applied every filter and the search term, so
+  // re-running them here would only risk disagreeing with its total.
+  const filteredContacts = pagedGroups ? contacts : displayIds !== null ? contacts.filter(c => displayIds.includes(c.id)) : standardFiltered
   const displayed = filteredContacts
   const sortedDisplayed = [...displayed].sort((left, right) => {
     if (contactSort.key === 'followUp') return compareContactFollowUps(left.follow_up_at, right.follow_up_at, contactSort.direction)
@@ -271,10 +277,16 @@ export default function ContactsPage() {
     return `${text(left.last_name)} ${text(left.first_name)}`.localeCompare(`${text(right.last_name)} ${text(right.first_name)}`, undefined, { sensitivity: 'base' })
   })
   const selectedCount = contactViewSelectionCount(contacts, selectedIds, contactView)
-  const viewGroups = contactViewGroups(sortedDisplayed, contacts, contactView)
-  const pageCount = Math.max(1, Math.ceil(viewGroups.length / pageSize))
+  // A paged response already carries one row per family, in server order.
+  const pagedViewGroups = pagedGroups && contactView === 'family' ? pagedGroups.map(group => {
+    const members = group.memberIds.map(id => contacts.find(row => row.id === id)).filter((row): row is Contact => Boolean(row))
+    const parent = (group.parentId ? contacts.find(row => row.id === group.parentId) : undefined) ?? members[0]
+    return { id: group.id, holder: group.name || null, members, parent, selectionRows: members }
+  }) : null
+  const viewGroups = pagedViewGroups ?? contactViewGroups(sortedDisplayed, contacts, contactView)
+  const pageCount = pagedGroups ? Math.max(1, Math.ceil(pagedTotal / pageSize)) : Math.max(1, Math.ceil(viewGroups.length / pageSize))
   const currentPage = Math.min(contactPage, pageCount)
-  const visibleFamilies = viewGroups.slice((currentPage - 1) * pageSize, currentPage * pageSize)
+  const visibleFamilies = pagedGroups ? viewGroups : viewGroups.slice((currentPage - 1) * pageSize, currentPage * pageSize)
   const selectableContacts = [...new Map(visibleFamilies.flatMap(group => group.selectionRows).map(contact => [contact.id, contact])).values()]
   const holderPersonIds = new Set(visibleFamilies.flatMap(group => {
     const holder = contactView === 'family' ? familyHolderPerson(group.members) : undefined
@@ -343,21 +355,51 @@ export default function ContactsPage() {
     const controller = new AbortController()
     setLoading(true)
     setContacts([])
+    setPagedGroups(null)
     setCapabilities(noContactCapabilities)
     setSearchError('')
-    void fetch(`/api/contacts?tenant=${tenantId}`, { signal: controller.signal })
-      .then(async response => {
-        const contactData = await response.json()
-        if (!response.ok || !Array.isArray(contactData)) throw new Error(contactData.error || 'Could not load contacts.')
-        if (!cancelled) {
-          setCapabilities(contactCapabilities(response))
-          setContacts(Array.isArray(contactData) ? contactData : [])
+    const filterKey = JSON.stringify(appliedFilters)
+    const params = new URLSearchParams({
+      tenant: tenantId, page: String(contactPage), page_size: String(pageSize), query: serverQuery,
+      sort: contactSort.key === 'name' && contactSort.direction === 'desc' ? 'name_desc' : 'name',
+      filters: filterKey,
+    })
+    const loadFullRoster = async () => {
+      const response = await fetch(`/api/contacts?tenant=${tenantId}`, { signal: controller.signal })
+      const contactData = await response.json()
+      if (!response.ok || !Array.isArray(contactData)) throw new Error(contactData.error || 'Could not load contacts.')
+      if (cancelled) return
+      setCapabilities(contactCapabilities(response))
+      setContacts(contactData as Contact[])
+      setPagedGroups(null)
+    }
+    void (async () => {
+      try {
+        // Only name order is paged; the other columns still need the whole roster to sort.
+        if (contactSort.key !== 'name') { await loadFullRoster(); return }
+        // One page of families; the whole tenant is never downloaded.
+        const response = await fetch(`/api/contacts/families?${params}`, { signal: controller.signal })
+        const data = await response.json()
+        if (!response.ok || !Array.isArray(data.groups) || !Array.isArray(data.contacts)) throw new Error(data.error || 'Could not load contacts.')
+        if (cancelled) return
+        setCapabilities(contactCapabilities(response))
+        setContacts(data.contacts as Contact[])
+        setPagedGroups(data.groups)
+        setPagedTotal(Number(data.total) || 0)
+      } catch (error) {
+        if (cancelled || (error instanceof Error && error.name === 'AbortError')) return
+        // Fall back to the full roster rather than leaving an unusable table.
+        try {
+          await loadFullRoster()
+        } catch (fallbackError) {
+          if (!cancelled) setSearchError(fallbackError instanceof Error ? fallbackError.message : 'Could not load contacts.')
         }
-      })
-      .catch(error => { if (!cancelled) setSearchError(error instanceof Error ? error.message : 'Could not load contacts.') })
-      .finally(() => { if (!cancelled) setLoading(false) })
+      } finally {
+        if (!cancelled) setLoading(false)
+      }
+    })()
     return () => { cancelled = true; controller.abort() }
-  }, [tenantId, sampleContacts])
+  }, [tenantId, sampleContacts, contactPage, pageSize, serverQuery, contactSort.key, contactSort.direction, refreshToken, JSON.stringify(appliedFilters)]) // eslint-disable-line react-hooks/exhaustive-deps -- applied filters are compared by value
 
   useEffect(() => {
     setContactPage(1)
@@ -390,34 +432,20 @@ export default function ContactsPage() {
       return
     }
     const term = query.trim()
-    if (!term) {
-      setDisplayIds(null)
-      setSearchError('')
-      return
-    }
-    // Match the loaded roster immediately. Only a phrase that matches nothing asks
-    // the assistant, so a name, number or email never waits on a network round trip.
-    const words = term.toLowerCase().split(/\s+/).filter(Boolean)
-    const searchText = (contact: Contact) => [contact.first_name, contact.last_name, contact.email, contact.phone,
-      contact.account_holder_name, contact.instructor?.name,
-      ...(contact.profile_enrollments || []).flatMap(enrollment => [enrollment.instrument, enrollment.service_type, enrollment.plan_name, enrollment.session_name])]
-      .filter(Boolean).join(' ').toLowerCase()
-    const localMatches = contacts.filter(contact => words.every(word => searchText(contact).includes(word)))
     setSelectedIds(new Set())
-    setDisplayIds(localMatches.map(contact => contact.id))
+    setDisplayIds(null)
     setSearchError('')
-    if (localMatches.length || words.length < 2) return
-    // Indexed server search before the assistant: still a keyword match, no model.
+    setContactPage(1)
+    setServerQuery(term)
+    if (!term || term.split(/\s+/).length < 2) return
+    // The paged request already searches names, numbers and emails. Only a phrase
+    // that finds nothing asks the assistant, and its ids are fetched directly.
     try {
       const response = await fetch(`/api/contacts/search?tenant=${encodeURIComponent(tenantId)}&q=${encodeURIComponent(term)}`)
       const body = await response.json()
-      if (response.ok && Array.isArray(body.contacts) && body.contacts.length) {
-        setDisplayIds(body.contacts.map((contact: { id: string }) => contact.id))
-        return
-      }
+      if (response.ok && Array.isArray(body.contacts) && body.contacts.length) return
     } catch { /* Fall through to the assistant. */ }
     setAiLoading(true)
-    setSearchError('')
     try {
       const res = await fetch('/api/ai-filter', {
         method: 'POST',
@@ -427,8 +455,14 @@ export default function ContactsPage() {
       const data = await res.json()
       if (!res.ok) throw new Error(data.error || 'Search could not be completed.')
       if (!Array.isArray(data.contact_ids)) throw new Error('Search returned an invalid response.')
-      setDisplayIds(data.contact_ids)
-      setSelectedIds(new Set())
+      if (!data.contact_ids.length) return
+      const rowsResponse = await fetch(`/api/contacts?tenant=${encodeURIComponent(tenantId)}&ids=${data.contact_ids.slice(0, 200).map(encodeURIComponent).join(',')}`)
+      const rows = rowsResponse.ok ? await rowsResponse.json() : null
+      if (Array.isArray(rows) && rows.length) {
+        setContacts(rows as Contact[])
+        setPagedGroups(null)
+        setPagedTotal(rows.length)
+      }
     } catch (e) {
       console.error(e)
       setSearchError(e instanceof Error ? e.message : 'Search could not be completed.')
@@ -443,6 +477,8 @@ export default function ContactsPage() {
     setSearchError('')
     setSelectedIds(new Set())
     setAppliedFilters({})
+    setServerQuery('')
+    setContactPage(1)
   }
 
   // A family edit changes a handful of people, never the whole roster.
@@ -467,6 +503,8 @@ export default function ContactsPage() {
     setSelectedContact(current => current ? rows.find(updated => updated.id === current.id) || current : current)
     setSelectedAccount(current => current ? { ...current, members: rows.filter(updated => updated.family_account_id === current.id
       || updated.account_id === current.id || updated.linked_account_ids?.includes(current.id)) } : current)
+    // A deleted person may have held a family row, so re-read the current page.
+    setRefreshToken(token => token + 1)
   }
 
   const handleRowClick = (contact: Contact, index: number, event: SelectionModifiers) => {
