@@ -386,7 +386,9 @@ export default function AcademyCalendar({ data, groups, events, setup, today, on
   function leaveReschedule() {
     const query = new URLSearchParams(window.location.search)
     if (familyPlanning && !done && draftCount && !window.confirm('Discard the proposed lesson changes?')) return
-    // The real calendar returns to itself; only the preview needs to navigate by URL.
+    // On the real calendar, leaving a reschedule means leaving the mode, not navigating
+    // away - the calendar is already the page behind it.
+    if (reschedule && !familyPlanning) { finishReschedule(); setNotice('Reschedule cancelled.'); return }
     if (onExit) { onExit(); return }
     if (query.get('backTo') === 'record') {
       const next = new URLSearchParams({ view: 'quick', section: 'enrollments' })
