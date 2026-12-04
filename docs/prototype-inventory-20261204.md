@@ -257,37 +257,37 @@ cannot see. That is the one thing to prove first — not a UI problem.
 settings" when that mismatch exists, and `identity-map` is the only code in the repo that can name
 the mismatched teacher. With no screen calling it, that blocker is currently unactionable.
 
-## 5. The administrative-time screens exist, on an unmerged branch
+## 5. The administrative-time feature: one third restored, two thirds deferred
 
-Owner: "I'm pretty sure we built an admin duty creator inside school onboarding." Correct. It is
-not lost and not deleted — it has **never been on `main`**. `wip/working-tree-20261130` is `main`
-plus one commit, `67eb03ab` "wip: preserve working tree left behind by interrupted sessions", and
-that commit carries the whole feature: six files, ~452 lines.
+Owner: "I'm pretty sure we built an admin duty creator inside school onboarding." Correct, and it
+was never deleted — it had **never been on `main`**. `wip/working-tree-20261130` is `main` plus one
+commit, `67eb03ab` "wip: preserve working tree left behind by interrupted sessions", carrying six
+files (~452 lines).
 
-| File | Lines | Role |
+**Restored (`c6100c97`).** Duty creation, in school onboarding, where the product model puts it:
+`components/school-settings/AdministrativeTimeSettings.tsx` is a main-repo component with no
+prototype imports, mounted into the onboarding nav the same way the email-template settings already
+were. Onboarding and the duty route write one store (`academy_workspaces` through
+`save_authorized_academy_workspace`), so the two screens cannot disagree. The rollout flag on
+`/api/staff/admin-duties` is gone — a screen inside onboarding must not need a flag onboarding
+itself does not.
+
+**Deferred by the owner, not forgotten.** The other two thirds of that branch are deliberately not
+restored:
+
+| File | What it does | Why it waits |
 | --- | --- | --- |
-| `beta-source/…/school-setup/AdministrativeTimeSettings.tsx` | 68 | **The duty catalogue creator.** Table of duties, Add, Delete, modal, dirty guard, discard confirm, saves via `saveAdministrativeDuties` |
-| `components/staff/StaffAdministrativeTime.tsx` | 61 | Page shell: loads the catalogue from `/api/staff/admin-duties`, renders the editor, renders the assignment calendar |
-| `components/calendar/OperationalAdminCalendar.tsx` | 163 | The other half: scheduling people onto those duties |
-| `app/api/academy/admin-assignments/route.ts` | 57 | Assignment API |
-| `lib/operational-admin.ts` | 56 | Assignment logic |
-| `lib/use-school-navigation-guard.ts` | 47 | Unsaved-changes guard for the page |
+| `components/calendar/OperationalAdminCalendar.tsx` | Books actual admin work onto the calendar: person, duty, day, start, duration, optional 10-minute protected rest; `repeat: once \| weekly` over up to 364 days; cancel one occurrence or all future; proposal/approval so a conflict is reviewed, not overwritten | It is a visible new surface and it needs the assignment API below. Owner, 4 Dec: not now. Its natural home is the Calendar page, where the branch also mounted it, not the staff profile |
+| `app/api/academy/admin-assignments/route.ts` + `lib/operational-admin.ts` | The assignment gateway and its proposal model | Only the calendar above consumes them |
+| `lib/use-school-navigation-guard.ts` | Unsaved-changes guard | Only those screens used it |
 
-**Where it was mounted.** Not in onboarding. `app/dashboard/staff/page.tsx` gained a page-header
-button labelled **"Administrative time"**, shown when `canManageAdmin`, which swapped the staff list
-for `StaffAdministrativeTime`. So it is a staff-section screen that lives in the `school-setup/`
-folder — which is why it reads as onboarding.
+**The split is the product model.** Staff profile says who someone is, what they can do and when they
+generally work. Onboarding says what duties exist. The calendar is the only place that commits *when*
+a duty actually happens — and today that place is unbuilt, so admin time can be defined and assigned
+but not scheduled.
 
-**What is on `main` instead.** The selection half only: `/api/staff/work-settings`, the
-`adminResponsibilityIds` column on staff settings, and the staff-profile checkboxes. The catalogue
-API `/api/staff/admin-duties` **is** on main — orphaned, because its screen stayed on the branch.
-That is exactly the "half a feature" above, now explained rather than mysterious.
-
-**To restore it:** bring the six files across, re-mount the "Administrative time" entry point on
-the staff page (that is the only visible change), and set `ENABLE_OPERATIONAL_ADMIN_ASSIGNMENTS=true`
-alongside `ENABLE_OPERATIONAL_CALENDAR_CORRECTIONS` — the route 404s without both.
-The store question in section 3 still has to be answered first: `admin-duties` writes
-`academy_workspaces`, `work-settings` reads through `operational_onboarding_gateway`.
+**One gap to know about.** Nothing expresses "available for admin work" separately from general
+availability; eligibility is a yes/no plus a duty list. Booking is the only way to say when.
 
 
 ## 4. Suggested order, and what is already done
