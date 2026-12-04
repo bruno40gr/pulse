@@ -172,6 +172,8 @@ export default function ContactsPage() {
   const [contactView, setContactView] = useState<ContactListView>('family')
   const [pagedGroups, setPagedGroups] = useState<{ id: string; name: string; parentId: string | null; memberIds: string[] }[] | null>(null)
   const [pagedTotal, setPagedTotal] = useState(0)
+  // People held by every matching family, not just the page: the count needs a denominator.
+  const [pagedPeopleTotal, setPagedPeopleTotal] = useState(0)
   const [refreshToken, setRefreshToken] = useState(0)
   const [searchActive, setSearchActive] = useState(false)
   const tenantId = getActiveTenantId()
@@ -288,6 +290,16 @@ export default function ContactsPage() {
   const pageCount = pagedGroups ? Math.max(1, Math.ceil(pagedTotal / pageSize)) : Math.max(1, Math.ceil(viewGroups.length / pageSize))
   const currentPage = Math.min(contactPage, pageCount)
   const visibleFamilies = pagedGroups ? viewGroups : viewGroups.slice((currentPage - 1) * pageSize, currentPage * pageSize)
+  // A page's count read as the whole result is how a paged list looks like lost data.
+  // Report the filtered total, and the page only as a position in it.
+  const pagedPeople = pagedPeopleTotal || displayed.length
+  const resultCount = !pagedGroups
+    ? `${displayed.length} ${displayed.length === 1 ? 'contact' : 'contacts'}`
+    : contactView === 'family'
+      ? pageCount > 1
+        ? `${(currentPage - 1) * pageSize + 1}–${(currentPage - 1) * pageSize + pagedGroups.length} of ${pagedTotal} ${pagedTotal === 1 ? 'family' : 'families'}`
+        : `${pagedTotal} ${pagedTotal === 1 ? 'family' : 'families'}`
+      : `${displayed.length} of ${pagedPeople} ${pagedPeople === 1 ? 'contact' : 'contacts'}${pageCount > 1 ? ` · page ${currentPage} of ${pageCount}` : ''}`
   const selectableContacts = [...new Map(visibleFamilies.flatMap(group => group.selectionRows).map(contact => [contact.id, contact])).values()]
   const holderPersonIds = new Set(visibleFamilies.flatMap(group => {
     const holder = contactView === 'family' ? familyHolderPerson(group.members) : undefined
@@ -358,6 +370,7 @@ export default function ContactsPage() {
     setLoading(true)
     setContacts([])
     setPagedGroups(null)
+    setPagedPeopleTotal(0)
     setCapabilities(noContactCapabilities)
     setSearchError('')
     const filterKey = JSON.stringify(appliedFilters)
@@ -374,6 +387,7 @@ export default function ContactsPage() {
       setCapabilities(contactCapabilities(response))
       setContacts(contactData as Contact[])
       setPagedGroups(null)
+      setPagedPeopleTotal(contactData.length)
     }
     void (async () => {
       try {
@@ -388,6 +402,7 @@ export default function ContactsPage() {
         setContacts(data.contacts as Contact[])
         setPagedGroups(data.groups)
         setPagedTotal(Number(data.total) || 0)
+        setPagedPeopleTotal(Number(data.people_total) || 0)
       } catch (error) {
         if (cancelled || (error instanceof Error && error.name === 'AbortError')) return
         console.error('[contacts] page load failed, using the full roster', error)
@@ -462,6 +477,7 @@ export default function ContactsPage() {
         setContacts(data.contacts as Contact[])
         setPagedGroups(data.groups)
         setPagedTotal(Number(data.total) || 0)
+        setPagedPeopleTotal(Number(data.people_total) || 0)
         return
       }
       // A phrase the index reads as a single person: ask the assistant, then load
@@ -479,6 +495,7 @@ export default function ContactsPage() {
         setContacts([])
         setPagedGroups([])
         setPagedTotal(0)
+        setPagedPeopleTotal(0)
         return
       }
       const rowsResponse = await fetch(`/api/contacts?tenant=${encodeURIComponent(tenantId)}&ids=${ids.map(encodeURIComponent).join(',')}`)
@@ -486,6 +503,7 @@ export default function ContactsPage() {
       setContacts(Array.isArray(rows) ? rows as Contact[] : [])
       setPagedGroups(null)
       setPagedTotal(Array.isArray(rows) ? rows.length : 0)
+      setPagedPeopleTotal(Array.isArray(rows) ? rows.length : 0)
     } catch (e) {
       console.error(e)
       setSearchError(e instanceof Error ? e.message : 'Search could not be completed.')
@@ -743,7 +761,7 @@ export default function ContactsPage() {
           renderPersonRole={contact => <><ContactRelationshipBadges contact={contact} />{contact.staff_id && <Badge size="sm" variant="info">Instructor</Badge>}</>}
           preferencesLabel="Table preferences"
           contextualToolbarPlacement="below"
-          contextualToolbar={selectedIds.size > 0 && (!sampleContacts || onEnroll || onCreateOpportunity || onCreateBand) ? <TableContextActionBar selectedCount={selectedCount} resultLabel={`${displayed.length} ${displayed.length === 1 ? 'contact' : 'contacts'}`} onClear={clearSelection} actions={sampleContacts ? [
+          contextualToolbar={selectedIds.size > 0 && (!sampleContacts || onEnroll || onCreateOpportunity || onCreateBand) ? <TableContextActionBar selectedCount={selectedCount} resultLabel={resultCount} onClear={clearSelection} actions={sampleContacts ? [
             ...(onEnroll ? [{ id: 'enroll', label: 'Enroll', onClick: () => onEnroll([...selectedIds]) }] : []),
             ...(onCreateOpportunity ? [{ id: 'opportunity', label: 'Create opportunity', onClick: () => onCreateOpportunity([...selectedIds]) }] : []),
             ...(onCreateBand ? [{ id: 'band', label: 'Create band', onClick: () => onCreateBand([...selectedIds]) }] : []),
@@ -752,7 +770,7 @@ export default function ContactsPage() {
             { id: 'sms', label: 'Text', onClick: () => openComposePanel('sms') },
             { id: 'email', label: 'Email', onClick: () => openComposePanel('email') },
           ]} /> : undefined}
-          beforeTable={loading || aiLoading ? undefined : <TableResultCount>{`${displayed.length} ${displayed.length === 1 ? 'contact' : 'contacts'}`}</TableResultCount>}
+          beforeTable={loading || aiLoading ? undefined : <TableResultCount>{resultCount}</TableResultCount>}
           preferenceState={tablePreferences}
           preferenceSchema={CONTACT_TABLE_SCHEMA}
           displayToolbar={<TablePersonViewToggle variant="segmented" ariaLabel="Contact view" value={contactView} onChange={view => {

@@ -70,15 +70,20 @@ export function buildFamilyPage(people: ThinPerson[], page: number, pageSize: nu
       return sort === 'name_desc' ? -comparison : comparison
     })
   const total = groups.length
+  const memberIdsOf = (group: typeof groups[number]) =>
+    [...new Set([group.parent?.id, ...group.members.map(member => member.id)].filter((id): id is string => Boolean(id)))]
+  // A page's own count reads as the whole result, so the filtered total of people
+  // travels with it: "117 of 200 contacts".
+  const peopleTotal = groups.reduce((sum, group) => sum + memberIdsOf(group).length, 0)
   const start = Math.max(page - 1, 0) * pageSize
   const pageGroups: FamilyPageGroup[] = groups.slice(start, start + pageSize).map(group => {
-    const memberIds = [...new Set([group.parent?.id, ...group.members.map(member => member.id)].filter((id): id is string => Boolean(id)))]
+    const memberIds = memberIdsOf(group)
     const memberNames = Object.fromEntries([group.parent, ...group.members].filter(Boolean)
       .map(member => [member!.id, `${member!.first_name || ''} ${member!.last_name || ''}`.trim()]))
     return { id: group.id, name: group.parent ? memberNames[group.parent.id] || '' : group.holder || memberNames[memberIds[0]] || '',
       parentId: group.parent?.id ?? null, memberIds, memberNames }
   })
-  return { groups: pageGroups, total, page, page_size: pageSize }
+  return { groups: pageGroups, total, people_total: peopleTotal, page, page_size: pageSize }
 }
 
 export { groupContactFamilies }

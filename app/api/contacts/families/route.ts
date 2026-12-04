@@ -22,7 +22,8 @@ export async function GET(request: Request) {
   const canReadNotes = !access.context || hasPermission(PERMISSIONS.notesRead) || hasPermission(PERMISSIONS.notesManage)
   const params = new URL(request.url).searchParams
   const page = Math.max(Number(params.get('page')) || 1, 1)
-  const pageSize = Math.min(Math.max(Number(params.get('page_size')) || 25, 1), 250)
+  // Match the table's default: a request without a page size must not show a quarter page.
+  const pageSize = Math.min(Math.max(Number(params.get('page_size')) || 100, 1), 250)
   const query = (params.get('query') || '').trim().slice(0, 120)
   const sort = params.get('sort') === 'name_desc' ? 'name_desc' as const : 'name' as const
   const status = (params.get('status') || '').trim().slice(0, 40)

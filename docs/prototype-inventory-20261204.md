@@ -225,12 +225,37 @@ same `/api/staff/work-settings` URL, saves hours, and assigns duties through
 staff profile page. The delivery control note that says "leave to `ConnectedStaffWorkProfile`" is
 a record of a November drill, not a live path.
 
-### Two orphaned API routes — flagged, not deleted
+### Two uncalled API routes — half of a feature, not leftovers
 
-`app/api/staff/admin-duties` and `app/api/staff/identity-map` have **no caller** anywhere in
-`app`, `components`, `lib` or `scripts`. Duties are saved through `/api/staff/work-settings`
-instead. These are server routes, so deleting them is a different call from deleting a component
-— say the word if you want them gone.
+`app/api/staff/admin-duties` and `app/api/staff/identity-map` have no caller. They are **not**
+dead weight, and both should stay. Correction to my earlier note that offered them for deletion.
+
+**The duty flow, as built.** Creating the duties catalogue and selecting duties are two halves,
+and only one half has a screen:
+
+- **Selecting — wired.** `/dashboard/staff/[personId]` reads `setup.adminResponsibilities` from
+  `/api/staff/work-settings`, renders a checkbox per active duty, and saves
+  `adminResponsibilityIds` through the same route.
+- **Creating — no UI.** `setupAreas` in `lib/school-setup-content.ts` is school, locations, plans,
+  services, group types, event types, teachers, policies. No duties section. The onboarding
+  teacher editor is rendered with `showAdminDuties={false}`. Nothing in `app/` or `components/`
+  writes `adminResponsibilities`; the only implementation is `/api/staff/admin-duties`.
+
+So the live symptom of the missing half is the staff profile's own empty state:
+**"No admin duties are set up yet."**
+
+**Before wiring a duties screen, confirm which store is authoritative.** `admin-duties` writes
+`academy_workspaces.state.setup.adminResponsibilities` through `save_authorized_academy_workspace`.
+`work-settings` reads `setup` through `operational_onboarding_gateway`, and
+`save_staff_work_settings` validates chosen duties against the `operational_admin_assignments`
+table. If those are not the same store, a duties editor would create duties the staff profile
+cannot see. That is the one thing to prove first — not a UI problem.
+
+**Why `identity-map` matters.** It is read-only: it reports `alreadyLinked`, `wouldLink` and
+`needsYou` for teacher records that do not match a staff/instructor identity. `work-settings`
+*refuses to save* with 409 "Saved teacher identities must be reconciled before adding staff work
+settings" when that mismatch exists, and `identity-map` is the only code in the repo that can name
+the mismatched teacher. With no screen calling it, that blocker is currently unactionable.
 
 ## 4. Suggested order, and what is already done
 

@@ -222,3 +222,40 @@ test('a teacher is returned with their instructor id so the badge can render', a
   assert.equal(collin.staff_id, 'teacher-collin')
   assert.equal(aiden.staff_id, null)
 })
+
+test('the page reports the people in every matching family, not only the page', () => {
+  // "117 contacts" was one page's people read as the whole roster. The total has to
+  // travel with the page so the count can say "117 of 200".
+  const rows = [
+    person('collin', 'Collin', 'Franks', { account_id: 'franks' }),
+    person('aiden', 'Aiden', 'Franks', { is_student: true, student_id: 's1', account_id: 'franks', account_holder_person_id: 'collin', account_holders: [{ person_id: 'collin', account_id: 'franks', name: 'Collin Franks' }] }),
+    person('zoe', 'Zoe', 'Morgan', { is_student: true, student_id: 's2', account_id: 'morgan' }),
+  ]
+  const page = buildFamilyPage(rows, 1, 1)
+  assert.equal(page.total, 2)
+  assert.equal(page.groups.length, 1)
+  assert.equal(page.people_total, 3)
+  assert.equal(buildFamilyPage(rows, 2, 1).people_total, 3)
+  assert.equal(buildFamilyPage(rows, 1, 10, { query: 'nobody' }).people_total, 0)
+})
+
+test('the endpoint sends the filtered people total with the page', async () => {
+  const body = await (await call(setup(), '&page_size=1')).json()
+  assert.equal(body.total, 2)
+  assert.equal(body.people_total, 3)
+  assert.equal(body.groups.length, 1)
+})
+
+test('a request without a page size gets the table default, not a quarter page', async () => {
+  const body = await (await call(setup())).json()
+  assert.equal(body.page_size, 100)
+})
+
+test('the count under the table reports the filtered total', () => {
+  const source = fs.readFileSync(path.join(root, 'app/dashboard/contacts/page.tsx'), 'utf8')
+  assert.match(source, /pagedPeopleTotal/)
+  assert.ok(source.includes(' of ${pagedPeople} '), 'the count names the filtered people total')
+  assert.ok(source.includes(' of ${pagedTotal} '), 'the family count names the filtered family total')
+  // The page's own length may never be the whole count again.
+  assert.doesNotMatch(source, /TableResultCount>\{`\$\{displayed\.length\}/)
+})
