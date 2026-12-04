@@ -43,7 +43,7 @@ export async function GET(request: Request) {
     const [people, students, accounts, holders] = await Promise.all([
       readAll('people', 'id,tenant_id,first_name,last_name,email,phone,custom_fields,date_of_birth', tenantId, ['last_name', 'first_name', 'id']),
       readAll('students', 'id,person_id,account_id,client_status', tenantId, ['id']),
-      readAll('accounts', 'id,name', tenantId, ['id']),
+      readAll('accounts', 'id,name,email,phone', tenantId, ['id']),
       readAll('account_holders', 'account_id,person_id,is_primary,relationship', tenantId, ['account_id', 'person_id']),
     ])
     const nameById = new Map(people.map(person => [String(person.id), `${person.first_name || ''} ${person.last_name || ''}`.trim()]))
@@ -78,7 +78,12 @@ export async function GET(request: Request) {
       const accountId = student?.account_id ? String(student.account_id) : null
       const accountHolders = accountId ? (holdersByAccount.get(accountId) || []) : []
       const primary = accountHolders.find(holder => holder.is_primary === true)
-      const accountName = accountId ? String(accounts.find(account => String(account.id) === accountId)?.name || '') : ''
+      const account = accountId ? accounts.find(candidate => String(candidate.id) === accountId) : undefined
+      const accountName = accountId ? String(account?.name || '') : ''
+      // The family row shows the account's email and phone, so a search has to read them
+      // too — otherwise the values on screen cannot be found by typing them.
+      const accountEmail = accountId && typeof account?.email === 'string' ? account.email : null
+      const accountPhone = accountId ? String(account?.phone || '') || null : null
       const personEnrollments = enrollmentsByPerson.get(String(person.id)) || []
       return {
         id: String(person.id), tenant_id: String(person.tenant_id),
@@ -101,6 +106,8 @@ export async function GET(request: Request) {
         })) }),
         account_holder_person_id: primary?.person_id ? String(primary.person_id) : null,
         account_holder_name: accountName || null,
+        account_holder_email: accountEmail,
+        account_holder_phone: accountPhone,
         client_status: student?.client_status ? String(student.client_status) : null,
         date_of_birth: typeof person.date_of_birth === 'string' ? person.date_of_birth : null,
         funded: fundedIds.has(String(person.id)),

@@ -17,6 +17,9 @@ export type ThinPerson = {
   student_id?: string | null
   account_holder_person_id?: string | null
   account_holder_name?: string | null
+  /** The account's own email and phone, shown on the family row, so they must be searchable. */
+  account_holder_email?: string | null
+  account_holder_phone?: string | null
   account_holders?: { person_id?: string; account_id?: string; name: string | null }[]
   staff_id?: string | null
   client_status?: string | null
@@ -57,7 +60,8 @@ export function buildFamilyPage(people: ThinPerson[], page: number, pageSize: nu
   // findable when a letter is wrong or missing.
   const terms = searchTokens(query)
   const searchText = (person: ThinPerson) => [person.first_name, person.last_name, person.email, person.phone,
-    person.account_holder_name, ...(person.account_holders || []).map(holder => holder.name)]
+    person.account_holder_name, person.account_holder_email, person.account_holder_phone,
+    ...(person.account_holders || []).map(holder => holder.name)]
     .filter(Boolean).join(' ')
   const groups = contactViewGroups(filtered, filtered, 'family')
     .map(group => ({ group, matches: terms.length === 0 || terms.every(term => [group.parent, ...group.members].some(member => member && matchesSearchTerm(searchText(member), term))) }))

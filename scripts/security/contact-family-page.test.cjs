@@ -192,6 +192,20 @@ test('a student match returns the family that names the row', () => {
   assert.equal(lone.parentId, null)
 })
 
+test('the account email and phone on a family row are searchable', () => {
+  // The row shows the account's name, email and phone, so typing any of them has to
+  // find the family. Only the name used to be in the search text, so the address and
+  // number on screen matched nothing.
+  const rows = [
+    person('ava', 'Ava', 'Gutierrez', { is_student: true, student_id: 's1', account_id: 'gutierrez',
+      account_holder_name: 'Cecilia Gutierrez', account_holder_email: 'cecilia.gtrrz@gmail.com', account_holder_phone: '+19166779907' }),
+  ]
+  for (const query of ['cecilia gutierrez', 'cecilia.gtrrz@gmail.com', '9166779907', '916-677-9907']) {
+    assert.equal(buildFamilyPage(rows, 1, 25, { query }).total, 1, `${query} must find the family`)
+  }
+  assert.equal(buildFamilyPage(rows, 1, 25, { query: 'nobody@example.com' }).total, 0)
+})
+
 test('an active filter never breaks a page holding a person with no status', () => {
   const rows = [
     person('pat', 'Pat', 'One', { client_status: 'active', is_student: true, student_id: 's1', account_id: 'one' }),
