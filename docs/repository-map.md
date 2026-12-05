@@ -1,0 +1,82 @@
+# Pulse repository and documentation map
+
+Owner clarification, local Git verification and content refresh:
+December 5, 2026 (Pacific).
+
+This file is referenced by `AGENTS.md`, which tells agents to read it first. If
+you move or rename it, update that reference in the same commit.
+
+## Product principles — easy starting point
+
+Read `docs/product-principles/README.md` and
+`docs/product-principles/product-intent.md` for durable owner-agreed principles.
+That folder deliberately excludes delivery logs, release evidence and dated
+handoffs. Current decisions and implementation status remain in
+`docs/odeon-delivery-control.md`.
+
+## One repository, one shared history
+
+| Location | Role | Branch at verification |
+| --- | --- | --- |
+| `/Users/brunowong/pulse` | Canonical repository and owner's working location; contains the shared `.git` directory | `main` at `69ea80e0` |
+| `/Users/brunowong/pulse-main` | Linked worktree retaining release commits and substantial unfinished work | `release/odeon-consolidation-20261126` at `08550de7` |
+| `/private/tmp/pulse-agent-check` | Scratch comparison checkout, detached | `5ed472ef` |
+| `/private/tmp/pulse-normalized-check` | Scratch comparison checkout, detached | `eaedc8b8` |
+
+Every folder's `.git` points into the first repository's `.git/worktrees/…`;
+they share Git objects and branch history. A worktree is a folder for a
+checked-out branch, not a second repository or a "sub-branch". The folder name
+`pulse-main` does not mean its branch is `main`.
+
+At verification, `main...release/odeon-consolidation-20261126` was `317 21` —
+317 commits on `main` the release line does not have, and 21 on the release line
+`main` does not have. The `pulse-main` worktree had 216 changed paths
+uncommitted. The locally cached `origin/main` matched `main`. These are dated
+observations, not instructions to reset, merge or delete anything.
+
+## Authority and safe working rules
+
+1. Open and work in `/Users/brunowong/pulse`. It is not a frozen recovery copy.
+2. Read the actual `AGENTS.md` and referenced guidelines at task start. Do not
+   infer working location, production state or owner approval from folder or
+   branch names.
+3. Keep the release worktree as evidence and WIP. Read specific files there when
+   comparison is relevant, but do not silently develop there or merge/copy its
+   entire application tree. Reconcile bounded changes against the original UI.
+4. The scratch checkouts under `/private/tmp` are comparisons, not active lines.
+   They are detached and disposable, but removing them still requires the backup
+   and recovery gate in `branch-and-worktree-rules.md` — the rules do not carve
+   out an exception for `/tmp`.
+5. Future consolidation requires reviewed scope and the backup/recovery gates in
+   `branch-and-worktree-rules.md`. Preserve the protected vision branches
+   (`integration/odeon-release-20261030`,
+   `backup/odeon-before-integration-20261030-105257`).
+
+Read-only verification (from any shell):
+
+```sh
+git -C /Users/brunowong/pulse worktree list --porcelain
+git -C /Users/brunowong/pulse status --short --branch
+git -C /Users/brunowong/pulse-main status --short --branch
+git -C /Users/brunowong/pulse rev-list --left-right --count main...release/odeon-consolidation-20261126
+```
+
+## Documentation responsibilities
+
+- `/Users/brunowong/pulse/AGENTS.md`: working, implementation and UI approval rules.
+- `/Users/brunowong/pulse/docs/odeon-delivery-control.md`: canonical current
+  delivery index. Update this rather than creating another next-session handoff.
+- `/Users/brunowong/pulse/docs/staging-and-release-workflow.md`: standing release
+  policy; local development does not authorize production or configuration writes.
+- `/Users/brunowong/pulse/docs/branch-and-worktree-rules.md`: branch, worktree and
+  backup gates.
+- `/Users/brunowong/pulse/docs/linear-blocks.md`: how Linear issues are titled,
+  routed and referenced.
+- `/Users/brunowong/pulse-main/docs/odeon-delivery-control.md`: retained historical
+  release/WIP evidence. Its chronological "current/latest" labels are not the
+  canonical current queue. Consult the canonical index first.
+- Linear: outcome and status tracker, not independent proof of release acceptance.
+
+Historical proposals, rejected interfaces, dated test counts and temporary
+artifacts must remain labelled as such. Restored browser autosave does not prove
+complete configuration recovery, account persistence or signed-in acceptance.
