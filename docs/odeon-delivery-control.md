@@ -30,6 +30,54 @@ Open: the section header keeps the shipped `Add student` and `Manage account
 holders` entry points — the owner reviewed the table and chose to leave them as
 they are, so no student-or-holder chooser was added.
 
+### What December 4 taught — rules that outlived the bugs
+
+Each of these cost hours today and would cost them again.
+
+1. **A filter chooses which rows match; it must never decide which people exist.**
+   Account holders have no student row, so filtering rows before grouping deleted both
+   adults from the family they hold. The family fell back to its child as the header and
+   the co-holder vanished from the list. Filters and searches narrow the *result*; the set
+   used to group, resolve a parent or display a member is the whole family.
+
+2. **Store what a person says; derive what the system concludes.** `relationship` is a
+   description staff read (Child, Spouse, Friend). "Dependent of the holder" follows from
+   the account and must not be a stored value competing with it. I collapsed the field to
+   two words, which would have thrown the description away — the same mistake as inventing
+   one.
+
+3. **One value, one declaration.** The same relationship list existed in five places
+   (panel, leads, API gate, database function, importer) with four different vocabularies.
+   They did not drift because anyone was careless; they drifted because nothing forced
+   them to agree. One `lib/` declaration now feeds all of them, and a test fails if they
+   diverge.
+
+4. **Never merge a narrower payload over a list row.** The single-contact endpoint carries
+   no holder link. Merging it wholesale emptied the family behind the panel the moment a
+   name was clicked. When patching a row from another endpoint, keep the fields the list
+   owns unless the payload actually supplies them.
+
+5. **A guard in front of a route is not evidence about the route.** I "confirmed" a
+   deployment had an endpoint from a 401 that middleware returns for every `/api/` path.
+   Presence and absence are proven by the handler's own answer, never by the thing standing
+   in front of it — the same lesson as searching for a keyword and concluding a feature is
+   missing.
+
+6. **Data repairs follow one procedure, or they create a second mess.** Classify, hold the
+   ambiguous back for a human, guard every statement, then re-run the classifier and expect
+   zero. It worked twice today (Opus guardians, 57 headless families). The one time I
+   drafted deletes before inventorying every reference, fourteen child links would have
+   been orphaned.
+
+7. **A classification rule is a hypothesis.** `(2nd Card)` looked like import debris and is
+   a real Opus workaround for paying different lessons with different cards. Confirm a rule
+   against the owner's world before it deletes anything.
+
+**Pending owner action:** `20261204_empty_account_shells.sql` (19 shells),
+`20261204_tallman_smith_merge_and_shells.sql` (two households, five shells), and
+`202612041300_one_relationship_list.sql` — which must be applied *before* the app deploy,
+or *Grandchild* and *Friend* are refused by the installed function.
+
 ### The Rudha family is one account — December 4, 2026
 
 Two accounts were both named "Lorena Rudha", so the family was in two pieces: one held
