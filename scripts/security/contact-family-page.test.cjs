@@ -333,6 +333,27 @@ test('an account holder is labelled in the list, not only in the panel', () => {
   assert.match(table, /\{member\.badge\}/)
 })
 
+test('one relationship list, and the database accepts exactly it', () => {
+  const lib = fs.readFileSync(path.join(root, 'lib/family-relationships.ts'), 'utf8')
+  // The list lives once. The panel, the API gate and the function all point at it, so the
+  // panel can never offer a choice the save refuses.
+  const panel = fs.readFileSync(path.join(root, 'components/contacts/LiveFamilyManagement.tsx'), 'utf8')
+  assert.match(panel, /import \{ DEPENDENT_RELATIONSHIPS \} from '@\/lib\/family-relationships'/)
+  assert.doesNotMatch(panel, /const DEPENDENT_RELATIONSHIPS = \[/)
+  const route = fs.readFileSync(path.join(root, 'app/api/contacts/family/route.ts'), 'utf8')
+  // The gate normalises onto that list instead of keeping its own copy.
+  assert.match(route, /normaliseRelationship\(/)
+  assert.doesNotMatch(route, /'Parent \/ guardian', 'Other responsible adult'/)
+  const sql = fs.readFileSync(path.join(root, 'supabase/migrations/202612041300_one_relationship_list.sql'), 'utf8')
+  for (const value of ['Self', 'Child', 'Adopted child', 'Spouse', 'Sibling', 'Grandchild', 'Friend', 'Other']) {
+    assert.ok(lib.includes(`'${value}'`), `${value} is declared in the one list`)
+    assert.ok(sql.includes(`'${value}'`), `${value} is accepted by the database`)
+  }
+  // An importer no longer guesses a relationship it was never told.
+  const importer = fs.readFileSync(path.join(root, 'lib/opus-import/commit.ts'), 'utf8')
+  assert.doesNotMatch(importer, /relationship: 'Dependent'/)
+})
+
 test('the count under the table reports the filtered total', () => {
   const source = fs.readFileSync(path.join(root, 'app/dashboard/contacts/page.tsx'), 'utf8')
   assert.match(source, /pagedPeopleTotal/)

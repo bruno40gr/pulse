@@ -11,6 +11,7 @@ import { ConfirmActionButton } from '@/components/ui/ConfirmActionButton'
 import { ParticipantPicker, type NewParticipant, type ParticipantOption } from '@/components/contacts/ParticipantPicker'
 import { colors, spacing } from '@/lib/tokens'
 import { familyAccountId, type FamilyAccountLink } from '@/lib/family-account'
+import { DEPENDENT_RELATIONSHIPS } from '@/lib/family-relationships'
 import { isLegacyStudentBillingAccount } from '@/lib/legacy-billing-account'
 
 type FamilyLink = { account_id: string; relationship: string | null; is_primary: boolean }
@@ -21,7 +22,7 @@ type AccountManager = { id: string; account_id: string; person_id: string; relat
 export type SavedFamilyMember = { id: string; name: string; holder: boolean }
 type FamilyRow = { key: string; name: string; personId: string | null; relationship: string; editable: boolean; remove?: { kind: 'dependent' | 'holder'; personId: string; name: string } }
 const emptyContact: NewParticipant = { firstName: '', lastName: '', email: '', phone: '', birthday: '' }
-const DEPENDENT_RELATIONSHIPS = ['Child', 'Spouse', 'Sibling', 'Other']
+
 
 /** Existing Beta family UI with explicit live account/person IDs and transport. */
 export function LiveFamilyManagement({ tenantId, accountId, personId, onChanged, onMemberChange, addStudentOnly = false, onCancel }: {

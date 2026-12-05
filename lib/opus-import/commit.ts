@@ -346,7 +346,10 @@ async function createFamilySubscription(tenantId: string, row: ImportRowRecord, 
   }
 
   const { error: linkError } = await supabaseAdmin.from('student_accounts').insert({
-    student_id: studentRecord.id, account_id: accountId, relationship: 'Dependent', is_primary: true, communication_enabled: true,
+    // The export says who pays, never how the student is related to them. 'Dependent'
+    // described the class, not the person; an unknown relationship is left unset rather
+    // than guessed, and the family panel can record it when someone knows.
+    student_id: studentRecord.id, account_id: accountId, relationship: null, is_primary: true, communication_enabled: true,
   })
   if (linkError) throw linkError
 

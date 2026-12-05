@@ -5,6 +5,7 @@ import { UUID_PATTERN } from '@/lib/band-creation-draft'
 import { validateContactProfile } from '@/lib/contact-profile'
 import { readDisplayFamilyAccountLinks } from '@/lib/family-account-server'
 import { familyMemberLinks } from '@/lib/family-member-links'
+import { normaliseRelationship } from '@/lib/family-relationships'
 
 const headers = { 'Cache-Control': 'private, no-store' }
 const roles = /^(family|student|parent|customer|guardian)$/
@@ -137,12 +138,15 @@ export async function POST(request: Request) {
     if (result.error) return Response.json({ error: 'Account holder was not saved. Refresh and try again. The primary holder cannot be removed here.' }, { status: 409, headers })
     return Response.json(result.data, { headers })
   }
+  // One list, normalised at the gate: an older surface may still say "Parent / guardian",
+  // and it lands on the one word rather than being rejected or kept as a variant.
+  const relationship = normaliseRelationship(typeof body?.relationship === 'string' ? body.relationship : null)
   if (!body || !UUID_PATTERN.test(body.operationId || '') || !UUID_PATTERN.test(body.accountId || '')
     || !['child', 'link-child', 'link-account', 'create-manager', 'unlink-child', 'dependent-relationship'].includes(body.kind)
     || (['link-child', 'link-account', 'create-manager', 'unlink-child', 'dependent-relationship'].includes(body.kind) && !UUID_PATTERN.test(body.personId || ''))
     || (body.kind === 'link-account' && !UUID_PATTERN.test(body.managerAccountId || ''))
     || (body.kind !== 'child' && (!Number.isSafeInteger(body.expectedRevision) || body.expectedRevision < 0))
-    || typeof body.relationship !== 'string' || !['Child', 'Spouse', 'Sibling', 'Other', 'Parent / guardian', 'Other responsible adult'].includes(body.relationship)) {
+    || !relationship) {
     return Response.json({ error: 'Choose valid accounts, people and relationship.' }, { status: 400, headers })
   }
   let fields = {}
@@ -155,7 +159,7 @@ export async function POST(request: Request) {
   }
   const result = await supabaseAdmin.rpc('change_contact_family', { p_tenant: access.tenantId, p_actor: access.context.membershipId,
     p_operation: body.operationId, p_change: { kind: body.kind, account_id: body.accountId, person_id: body.personId || null,
-      manager_account_id: body.managerAccountId || null, expected_revision: body.expectedRevision ?? null, relationship: body.relationship, fields } })
+      manager_account_id: body.managerAccountId || null, expected_revision: body.expectedRevision ?? null, relationship, fields } })
   if (result.error) return Response.json({ error: 'Family change was not saved. Check the family-management migration and refresh the selected relationships. Primary account links cannot be removed here.' }, { status: 409, headers })
   return Response.json(result.data, { headers })
 }
