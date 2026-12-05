@@ -1,0 +1,42 @@
+# Product intent before implementation history
+
+These principles capture the owner's clarifications during the onboarding,
+Staff, subscription and Calendar review. Specific current decisions and remaining
+implementation gaps live in `docs/odeon-delivery-control.md`.
+
+- **Configure once; use it in context.** School onboarding defines school-wide
+  catalogues and policies. Operational screens consume those saved definitions;
+  person-specific qualifications belong to the person's profile. A catalogue,
+  qualification and scheduled assignment are separate concepts, not interchangeable
+  screens or one general eligibility flag.
+- **Beta proves ideas, not production completeness.** Beta exists to test UI and
+  workflows. An intentionally unwired prototype is not a production inconsistency.
+  Promote the chosen experience into the authoritative application; do not pursue
+  feature or implementation parity with every Beta/prototype route. This does not
+  relax isolation, permission or data-safety requirements for runnable prototypes.
+- **Reuse intent and complete experiences, not arbitrary compositions.** Retained
+  source is recovery evidence, not product approval. Reusing two approved components
+  does not approve a new page, placement or combined workflow. Preserve newer
+  canonical improvements; ask only when the material product choice is unresolved.
+- **School policy governs contextual options.** Main-app and parent experiences
+  consume the same saved policy. Hide an optional fee control when the school has
+  disabled that fee; do not confuse fee visibility with availability of the parent
+  action, or a freeze fee with tuition treatment.
+- **Different entry points may prefill context, not change the saved outcome.**
+  Connected enrollment and subscription actions use authoritative records and
+  refresh the relevant Calendar/profile views. This is a production integration
+  requirement, not a demand to wire every historical prototype.
+- **Engineering failures are not owner design decisions.** Failed saves, lost
+  drafts, invisible saved references and disconnected agreed actions are defects
+  to investigate and correct within the established experience. Do not ask the
+  owner to rediscover them or compensate with new screens, copy or save workflows.
+  Raise genuine unresolved policy or visible interaction trade-offs separately.
+- **Future intent is not present implementation scope.** Record agreed future
+  jobs in Linear with limits and undecided UX. Do not start backend or UI work
+  merely because the future direction is now understood.
+- **Keep knowledge current by superseding claims explicitly.** Record owner
+  decisions separately from implementation, connection, test, release and acceptance
+  evidence. Update the current index and affected proposals when a misunderstanding
+  is resolved; historical notes, issue text and passing tests cannot manufacture
+  approval. Future sessions must read those records, not rely on chat memory.
+
