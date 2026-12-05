@@ -115,6 +115,11 @@ not optional and not superseded by speed.
 - Describe jobs and recognizable outcomes before technical implementation details.
   Separate local implementation, passing tests, recorded deployment and owner
   acceptance. None implies the next. Keep Linear aligned with the current index.
+
+- Linear work is organised by block, not by outcome name. Read
+  `docs/linear-blocks.md` before creating, retitling or re-homing an issue:
+  titles start with `[Block]`, every mention reads `Contacts › ODE-39`, and the
+  prefix must match the issue's project.
 - Continue safe local work independently; ask only for genuine decisions, missing
   access or separately bounded production/write approval. Do not ask the owner to
   recreate settings, repeat rejected checklists or debug fictional staging data.
