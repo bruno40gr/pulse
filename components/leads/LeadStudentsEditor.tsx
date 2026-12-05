@@ -6,6 +6,7 @@ import { Button, DenseSectionPanel, Input, Modal, ModalBody, ModalFooter, ModalH
 import { lessonProgramChoices, lessonProgramService } from '@/lib/lead-lesson-details'
 import { canUseContactAsStudent, emptyStudentPreferences, studentFromContact, syncStudentAvailability, type InquiryStudentContact, type LeadStudent } from '@/lib/lead-students'
 import { birthdayAge, validBirthday } from '@/lib/lead-birthday'
+import { DEPENDENT_RELATIONSHIPS, SELF_RELATIONSHIP, normaliseRelationship } from '@/lib/family-relationships'
 import { colors, radius, spacing, typography } from '@/lib/tokens'
 
 import { StudentMultiSelect } from './StudentMultiSelect'
@@ -70,10 +71,14 @@ export function LeadStudentsEditor({ students, onChange, disabled = false, onSav
           <Input label="Phone" type="tel" aria-label={`Student ${index + 1} own phone`} value={student.phone} onChange={e => update(index, { phone: e.target.value })} />
           </>}
           {!student.same_as_contact && <Input label="Birthday" type="date" min="1900-01-01" max={new Date().toISOString().slice(0, 10)} aria-label={`Student ${index + 1} birthday`} value={student.date_of_birth} onChange={e => update(index, { date_of_birth: e.target.value })} error={student.date_of_birth && !validBirthday(student.date_of_birth) ? 'Enter a valid birthday, not a future date.' : undefined} hint={birthdayAge(student.date_of_birth) !== null ? `Age ${birthdayAge(student.date_of_birth)} (calculated)` : student.age ? `Previously reported age: ${student.age}. Birthday not recorded.` : undefined} />}
-          {(!isContact(student)) && <Select label="Relationship" aria-label={`Student ${index + 1} relationship`} value={student.relationship_to_contact} onChange={e => update(index, { relationship_to_contact: e.target.value })}>
+          {(!isContact(student)) && <Select label="Relationship" aria-label={`Student ${index + 1} relationship`} value={normaliseRelationship(student.relationship_to_contact) || student.relationship_to_contact || ''} onChange={e => update(index, { relationship_to_contact: e.target.value })}>
             <option value="">Not confirmed</option>
-            {student.relationship_to_contact && !['parent', 'guardian', 'self', 'other'].includes(student.relationship_to_contact) && <option value={student.relationship_to_contact}>{student.relationship_to_contact}</option>}
-            <option value="parent">Parent</option><option value="guardian">Guardian</option><option value="self">Self</option><option value="other">Other</option>
+            {/* The same list the family panel offers. A lead recorded before this shared one
+                keeps its own word rather than being silently blanked. */}
+            {student.relationship_to_contact && !normaliseRelationship(student.relationship_to_contact)
+              && <option value={student.relationship_to_contact}>{student.relationship_to_contact}</option>}
+            <option value={SELF_RELATIONSHIP}>{SELF_RELATIONSHIP}</option>
+            {DEPENDENT_RELATIONSHIPS.map(value => <option key={value} value={value}>{value}</option>)}
           </Select>}
         </div>
         <div role="group" aria-label={`Student ${index + 1} lesson preferences`} style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 160px), 1fr))', gap: spacing.sm, marginTop: spacing.md }}>

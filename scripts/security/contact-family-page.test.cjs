@@ -354,6 +354,17 @@ test('one relationship list, and the database accepts exactly it', () => {
   assert.doesNotMatch(importer, /relationship: 'Dependent'/)
 })
 
+test('a lead records the same relationship list as the family panel', () => {
+  const editor = fs.readFileSync(path.join(root, 'components/leads/LeadStudentsEditor.tsx'), 'utf8')
+  // Leads used to offer Parent/Guardian/Self/Other while the panel offered
+  // Child/Spouse/Sibling/Other: two vocabularies for the same question.
+  assert.match(editor, /import \{ DEPENDENT_RELATIONSHIPS, SELF_RELATIONSHIP, normaliseRelationship \} from '@\/lib\/family-relationships'/)
+  assert.match(editor, /DEPENDENT_RELATIONSHIPS\.map\(value => <option key=\{value\} value=\{value\}>\{value\}<\/option>\)/)
+  assert.doesNotMatch(editor, /<option value="parent">Parent<\/option>/)
+  // A lead saved under the old words still shows its own value instead of a blank.
+  assert.match(editor, /!normaliseRelationship\(student\.relationship_to_contact\)/)
+})
+
 test('the count under the table reports the filtered total', () => {
   const source = fs.readFileSync(path.join(root, 'app/dashboard/contacts/page.tsx'), 'utf8')
   assert.match(source, /pagedPeopleTotal/)
