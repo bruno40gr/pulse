@@ -4,8 +4,8 @@
 -- the API gate and this function each had their own copy of a six-value list, and the
 -- importer wrote 'Dependent'. Four of those were answering the same question.
 --
--- The list is now Self, Child, Adopted child, Spouse, Sibling, Parent, Guardian, Other —
--- declared once in lib/family-relationships.ts and enforced here. Older spellings are
+-- The list is now Self, Child, Spouse, Sibling, Grandchild, Friend, Parent, Guardian, Other
+-- — declared once in lib/family-relationships.ts and enforced here. Older spellings are
 -- folded onto it, so nothing already saved becomes unsaveable. The body of the function is
 -- unchanged apart from that block: it was copied from 202611210004 rather than retyped.
 begin;
@@ -29,7 +29,7 @@ BEGIN
   -- vocabulary; nothing a school has already saved stops being saveable.
   relationship := CASE lower(btrim(coalesce(relationship, '')))
     WHEN 'child' THEN 'Child'
-    WHEN 'adopted child' THEN 'Adopted child'
+    WHEN 'adopted child' THEN 'Child'
     WHEN 'spouse' THEN 'Spouse'
     WHEN 'sibling' THEN 'Sibling'
     WHEN 'grandchild' THEN 'Grandchild'
@@ -42,9 +42,9 @@ BEGIN
     WHEN 'dependent' THEN 'Other'
     ELSE initcap(btrim(coalesce(relationship, ''))) END;
   -- Accepted: the list the panel offers, plus Parent and Guardian, which older records
-  -- carry and which must stay saveable. The panel itself offers the eight below.
+  -- carry and which must stay saveable. The panel itself offers the seven above Self.
   IF action NOT IN ('child','link-child','link-account','create-manager','unlink-child','dependent-relationship')
-    OR relationship IS NULL OR relationship NOT IN ('Self','Child','Adopted child','Spouse','Sibling','Grandchild','Friend','Parent','Guardian','Other') THEN
+    OR relationship IS NULL OR relationship NOT IN ('Self','Child','Spouse','Sibling','Grandchild','Friend','Parent','Guardian','Other') THEN
     RAISE EXCEPTION 'Invalid relationship operation';
   END IF;
   IF action='child' THEN

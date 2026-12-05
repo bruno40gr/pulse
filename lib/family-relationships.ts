@@ -12,7 +12,6 @@
  */
 export const DEPENDENT_RELATIONSHIPS = [
   'Child',
-  'Adopted child',
   'Spouse',
   'Sibling',
   'Grandchild',
@@ -36,5 +35,7 @@ export function normaliseRelationship(value: string | null | undefined): string 
   if (match) return match
   if (text === 'dependent' || text === 'other responsible adult') return 'Other'
   if (text === 'parent / guardian') return 'Guardian'
+  // Dropped from the list, but anything already saved under it stays saveable.
+  if (text === 'adopted child') return 'Child'
   return null
 }

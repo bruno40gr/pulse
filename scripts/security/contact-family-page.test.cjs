@@ -345,7 +345,7 @@ test('one relationship list, and the database accepts exactly it', () => {
   assert.match(route, /normaliseRelationship\(/)
   assert.doesNotMatch(route, /'Parent \/ guardian', 'Other responsible adult'/)
   const sql = fs.readFileSync(path.join(root, 'supabase/migrations/202612041300_one_relationship_list.sql'), 'utf8')
-  for (const value of ['Self', 'Child', 'Adopted child', 'Spouse', 'Sibling', 'Grandchild', 'Friend', 'Other']) {
+  for (const value of ['Self', 'Child', 'Spouse', 'Sibling', 'Grandchild', 'Friend', 'Other']) {
     assert.ok(lib.includes(`'${value}'`), `${value} is declared in the one list`)
     assert.ok(sql.includes(`'${value}'`), `${value} is accepted by the database`)
   }
