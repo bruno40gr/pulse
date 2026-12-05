@@ -90,8 +90,9 @@ for (const account of headless) {
 
   if (!members.length) { review('no students on the account'); continue }
   if (!name && !email) { review('the account names nobody'); continue }
-  // Import debris: "(account)" and "(2nd Card)" are not people.
-  if (/[()]/.test(name)) { review('the name carries import debris'); continue }
+  // Import debris: "(account)" is not a person. "(2nd Card)" is the one bracket that is
+  // legitimate — Opus needs a second card per family for different lessons — so it stays.
+  if (/[()]/.test(name) && !/\(2nd Card\)/i.test(name)) { review('the name carries import debris'); continue }
   // The account is one of its own students, so the adult is that student.
   const studentNames = new Set(members.map(member => nameKey(fullName(peopleById.get(member.person_id) || {}))))
   if (studentNames.has(nameKey(name))) { review('the account is named after its own student'); continue }
