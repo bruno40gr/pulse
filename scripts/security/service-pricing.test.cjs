@@ -69,6 +69,30 @@ test('one class having its own price changes nothing else', () => {
   assert.equal(JSON.stringify(serviceDurationRates(service())), '[]')
 })
 
+test('the school prices the lengths it actually teaches', () => {
+  // Private lessons run 30 or 60 minutes; 45 is the group length (Tiny Keys, Little Rockers).
+  const privateClass = service({ name: 'Piano', durations: '30, 60', ownPrice: own })
+  assert.equal(JSON.stringify(serviceDurations(privateClass)), '[30,60]')
+  assert.match(validateSetup(services, privateClass), /price for each lesson length/i)
+  assert.equal(validateSetup(services, service({ durations: '30, 60', ownPrice: own, durationPrices: rates([{ minutes: 30, price: '60' }, { minutes: 60, price: '90' }]) })), null)
+  // A 45-minute group class is asked for one price, not three.
+  const group = service({ name: 'Tiny Keys', durations: '45', formats: '["group"]', ownPrice: own, durationPrices: rates([{ minutes: 45, price: '35' }]) })
+  assert.equal(validateSetup(services, group), null)
+  assert.equal(JSON.stringify(serviceDurations(group)), '[45]')
+  // The prefill never invents the length a private class does not teach.
+  assert.equal(JSON.stringify(servicePricePrefill(service({ durations: '30, 60' }), [plan()])), JSON.stringify([{ minutes: 30, price: '50' }, { minutes: 60, price: '50' }]))
+})
+
+test('another school runs different lengths, and nothing here assumes ours', () => {
+  // Not Odeon: private lessons at 45 minutes, groups at 50. The code must follow the record, not us.
+  const elsewhere = service({ name: 'Violin', durations: '45, 50', ownPrice: own })
+  assert.equal(JSON.stringify(serviceDurations(elsewhere)), '[45,50]')
+  assert.match(validateSetup(services, elsewhere), /price for each lesson length/i)
+  assert.equal(validateSetup(services, service({ durations: '45, 50', ownPrice: own, durationPrices: rates([{ minutes: 45, price: '55' }, { minutes: 50, price: '65' }]) })), null)
+  // Nothing forces a 30 or a 60 at them.
+  assert.equal(JSON.stringify(servicePricePrefill(elsewhere, [plan()])), JSON.stringify([{ minutes: 45, price: '50' }, { minutes: 50, price: '50' }]))
+})
+
 test('the words are the owner words', () => {
   assert.equal(ownPriceChoices.join('|'), 'Uses the plan price|Has its own price')
   for (const choice of ownPriceChoices) assert.doesNotMatch(choice, /override|exception|fallbac/i)
