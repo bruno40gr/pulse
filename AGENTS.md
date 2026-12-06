@@ -40,6 +40,9 @@ not optional and not superseded by speed.
   (`jbrntsxmibfldocsuslt`); the demo project (`xpnygavujqmzkdmcktdm`) now lives in
   `.env.local.staging-backup`. Anything run locally that writes is a production write, and a local
   probe is never evidence about any other environment.
+- **Schema experiments belong in Docker.** Migration rehearsals and restore drills run against a
+  Postgres container, never against `.env.local`. See the environments table in
+  `docs/repository-map.md` and the Docker execution path in `docs/admin-workflow-rollout.md`.
 - **Narrow scope by excluding unfinished work, never the approved experience.** If the owner's
   current composition exists, it ships; unfinished adjacent work is what waits.
 
