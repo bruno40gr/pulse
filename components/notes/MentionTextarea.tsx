@@ -27,6 +27,8 @@ interface MentionTextareaProps {
   onChange: (value: string) => void
   mentionMembershipIds?: string[]
   onMentionMembershipIdsChange?: (ids: string[]) => void
+  /** When provided, suggestions come from this directory instead of the live lookup. */
+  members?: MentionMember[]
   placeholder?: string
   style?: React.CSSProperties
   taskMentions?: boolean
@@ -38,7 +40,7 @@ interface MentionTextareaProps {
   renderActions?: (mentionButton: React.ReactNode) => React.ReactNode
 }
 
-export default function MentionTextarea({ value, onChange, mentionMembershipIds = [], onMentionMembershipIdsChange, placeholder, style, onKeyDown, taskMentions = false, highlightMentions = false, autoGrow = false, onRelatedPersonMention, showMentionButton = false, renderActions }: MentionTextareaProps) {
+export default function MentionTextarea({ value, onChange, mentionMembershipIds = [], onMentionMembershipIdsChange, members, placeholder, style, onKeyDown, taskMentions = false, highlightMentions = false, autoGrow = false, onRelatedPersonMention, showMentionButton = false, renderActions }: MentionTextareaProps) {
   const textareaRef = useRef<HTMLTextAreaElement>(null)
   const cursorRef = useRef(0)
   const selectedMentionTokensRef = useRef(new Map<string, string>())
@@ -82,6 +84,13 @@ export default function MentionTextarea({ value, onChange, mentionMembershipIds 
 
   useEffect(() => {
     if (!open) return
+    // A caller that passes its own directory does not need the live lookup at all.
+    if (members) {
+      const needle = query.trim().toLowerCase()
+      setSuggestions(members.filter(person => !needle || displayName(person).toLowerCase().includes(needle)).slice(0, 8))
+      setActiveIndex(0)
+      return
+    }
     let cancelled = false
     const timer = setTimeout(async () => {
       try {
@@ -106,7 +115,7 @@ export default function MentionTextarea({ value, onChange, mentionMembershipIds 
       cancelled = true
       clearTimeout(timer)
     }
-  }, [open, query, tenantId, taskMentions])
+  }, [open, query, tenantId, taskMentions, members])
 
   const detectMention = (val: string, cursor: number) => {
     const before = val.slice(0, cursor)

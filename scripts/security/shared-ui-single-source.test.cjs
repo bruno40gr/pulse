@@ -16,7 +16,6 @@ const mainDir = join(root, 'components/ui')
  * When you convert one to a shim, delete its line - that is the progress.
  */
 const KNOWN_COPIES = [
-  'NotesSection.tsx',
 ]
 
 /** Files that duplicate a main component instead of re-exporting it. */
