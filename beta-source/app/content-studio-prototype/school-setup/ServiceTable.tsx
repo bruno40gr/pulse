@@ -5,6 +5,7 @@ import { Pencil } from 'lucide-react'
 import { Button } from '@/beta-source/components/ui/Button'
 import { EmptyState } from '@/beta-source/components/ui/EmptyState'
 import { ResponsiveDataTable } from '@/beta-source/components/ui/DataGridTable'
+import { TableContextActionBar, TableResultCount, TableResultsSlot } from '@/components/ui/TableWorkspaceControls'
 import BulkServicePanel from './BulkServicePanel'
 import { SectionTitle } from '@/beta-source/components/ui/SectionTitle'
 import { defaultLevelNames, lessonFormats, planLabelFor, schedulingChoices, selection, serviceAgeLabel, serviceDurations, type ServiceBulkChanges, type SetupRecord } from './setup-content'
@@ -50,13 +51,15 @@ export default function ServiceTable({ services, plans, levelNames, onEdit, onBu
   if (!groups.length) return <EmptyState variant="panel" density="compact" title="No services yet" description="Add a service to set its lengths, formats and price." />
 
   return <div className={styles.serviceGroups}>
-    {chosen.length > 0 && <div className={styles.bulkBar}>
-      <span>{chosen.length} {chosen.length === 1 ? 'service' : 'services'} selected</span>
-      <div className={styles.bulkBarActions}>
-        <Button variant="secondary" size="sm" onClick={() => setSelected(new Set())}>Clear</Button>
-        <Button variant="primary" size="sm" onClick={() => setBulkOpen(true)}>Edit {chosen.length}</Button>
-      </div>
-    </div>}
+    <TableResultsSlot
+      result={<TableResultCount>{services.length} {services.length === 1 ? 'service' : 'services'}</TableResultCount>}
+      contextual={chosen.length ? <TableContextActionBar
+        selectedCount={chosen.length}
+        selectionNoun=" service"
+        actions={[{ id: 'edit', label: 'Edit', onClick: () => setBulkOpen(true) }]}
+        onClear={() => setSelected(new Set())}
+      /> : undefined}
+    />
     {bulkOpen && <BulkServicePanel services={chosen} plans={plans} levelNames={levelNames} onClose={() => setBulkOpen(false)} onApply={changes => {
       onBulkApply([...selected], changes)
       setBulkOpen(false)

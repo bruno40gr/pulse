@@ -3,11 +3,9 @@
 import { useState } from 'react'
 import { Button } from '@/beta-source/components/ui/Button'
 import { Checkbox } from '@/beta-source/components/ui/Checkbox'
-import { FieldGrid } from '@/beta-source/components/ui/FieldGrid'
-import { Input } from '@/beta-source/components/ui/Input'
 import { Modal, ModalBody, ModalFooter, ModalHeader } from '@/beta-source/components/ui/Modal'
 import { Switch } from '@/beta-source/components/ui/Switch'
-import { defaultLevelNames, levelIds, lessonFormats, planLabelFor, schedulingChoices, selection, serviceDurations, type SetupRecord, type DurationRate, type ServiceBulkChanges } from './setup-content'
+import { defaultLevelNames, levelIds, lessonFormats, planLabelFor, schedulingChoices, selection, type SetupRecord, type ServiceBulkChanges } from './setup-content'
 import styles from './school-setup.module.css'
 
 export default function BulkServicePanel({ services, plans, levelNames, onClose, onApply }: {
@@ -21,9 +19,7 @@ export default function BulkServicePanel({ services, plans, levelNames, onClose,
   const [scheduling, setScheduling] = useState<string[] | null>(null)
   const [levels, setLevels] = useState<string[] | null>(null)
   const [plansChosen, setPlansChosen] = useState<string[] | null>(null)
-  const [prices, setPrices] = useState<Record<number, string> | null>(null)
-  const lengths = [...new Set(services.flatMap(service => serviceDurations(service.values)))].sort((a, b) => a - b)
-  const anyChange = Boolean(formats || scheduling || levels || plansChosen || prices)
+  const anyChange = Boolean(formats || scheduling || levels || plansChosen)
 
   const pick = (current: string[] | null, set: (value: string[] | null) => void, id: string, checked: boolean) =>
     set(checked ? [...(current || []), id] : (current || []).filter(value => value !== id))
@@ -34,10 +30,6 @@ export default function BulkServicePanel({ services, plans, levelNames, onClose,
     if (scheduling) changes.scheduling = scheduling
     if (levels) changes.levelIds = levels
     if (plansChosen) changes.planIds = plansChosen
-    if (prices) {
-      const rates: DurationRate[] = lengths.filter(minutes => prices[minutes]).map(minutes => ({ minutes, price: prices[minutes] }))
-      if (rates.length) changes.rates = rates
-    }
     onApply(changes)
   }
 
@@ -59,13 +51,6 @@ export default function BulkServicePanel({ services, plans, levelNames, onClose,
       <div className={styles.formStack}>
         <Switch label="Pricing models" checked={plansChosen !== null} onChange={event => setPlansChosen(event.target.checked ? selection(services[0].values.planIds) : null)} />
         {plansChosen && <div className={styles.stackedChoices}>{plans.map(plan => <Checkbox key={plan.id} label={planLabelFor(plan, services[0].values)} checked={plansChosen.includes(plan.id)} onChange={event => pick(plansChosen, setPlansChosen, plan.id, event.target.checked)} />)}</div>}
-      </div>
-      <div className={styles.formStack}>
-        <Switch label="Own prices" checked={prices !== null} onChange={event => setPrices(event.target.checked ? {} : null)} />
-        {prices && <>
-          <p className={styles.sectionDescription} role="note">Replaces the price of every selected class. A class keeps a price only for the lengths it teaches.</p>
-          <div className={styles.priceFields}><FieldGrid columns={2}>{lengths.map(minutes => <Input key={minutes} label={`${minutes} minutes (USD)`} type="number" min={0} step="0.01" value={prices[minutes] || ''} onChange={event => setPrices({ ...prices, [minutes]: event.target.value })} />)}</FieldGrid></div>
-        </>}
       </div>
     </ModalBody>
     <ModalFooter>

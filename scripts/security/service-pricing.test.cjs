@@ -131,16 +131,6 @@ test('the box quotes the price the class will actually be charged', () => {
   assert.equal(planLabelFor(plan({ kind: 'Single lesson', price: '40' }), service()), '$40 per lesson')
 })
 
-test('a bulk price only lands on the lengths a class teaches', () => {
-  const changes = { rates: [{ minutes: 30, price: '70' }, { minutes: 60, price: '120' }] }
-  const private36 = mergeServiceValues(service({ durations: '30, 60' }), changes)
-  assert.equal(JSON.stringify(serviceDurationRates(private36)), JSON.stringify([{ minutes: 30, price: '70' }, { minutes: 60, price: '120' }]))
-  // A 45-minute class shares none of those lengths, so it takes no price rather than a wrong one.
-  const group45 = mergeServiceValues(service({ durations: '45' }), changes)
-  assert.equal(group45.ownPrice, ownPriceChoices[0])
-  assert.equal(group45.durationPrices, '')
-})
-
 test('a bulk edit leaves alone what it was not given', () => {
   const after = mergeServiceValues(service({ name: 'Piano', durations: '45', minAge: '4', maxAge: '7' }), { formats: ['group'] })
   assert.equal(after.name, 'Piano')
