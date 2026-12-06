@@ -456,9 +456,9 @@ export default function LiveContactPanel({ subject, tenantId, capabilities, init
           finally { setDeleting(false) }
         }}>{deleting ? 'Deleting…' : 'Delete contact'}</Button></ModalFooter>
     </Modal>
-    {comingSoonFeature && <SlidePanel isOpen onClose={() => setComingSoonFeature(null)} width="min(100vw, 420px)" fullScreen={mobile}>
-      <SlidePanelHeader title={comingSoonFeature} onClose={() => setComingSoonFeature(null)} />
-      <div style={{ padding: spacing.xl }}>Coming soon</div>
-    </SlidePanel>}
+    {comingSoonFeature && <Modal isOpen onClose={() => setComingSoonFeature(null)} size="sm" ariaLabel={comingSoonFeature}>
+      <ModalHeader title={comingSoonFeature} onClose={() => setComingSoonFeature(null)} />
+      <ModalBody>Coming soon</ModalBody>
+    </Modal>}
   </SlidePanel>
 }
