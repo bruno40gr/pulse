@@ -60,7 +60,7 @@ export default function ServiceEditor({ values, levelNames, enabledLevels = leve
   return <div style={{ display: 'grid', gap: spacing.lg }}>
     <DenseSectionPanel title="Name and image" headingLevel="h2" contentStyle={{ minWidth: 0 }}>
       <FieldGrid columns={1}><Input label="Service name" required value={values.name} onChange={event => onValue('name', event.target.value)} /></FieldGrid>
-      <ServiceImageSection name={values.name} value={values.image || ''} onChange={value => onValue('image', value)} />
+      <ServiceImageSection name={values.name} value={values.image || ''} embedded onChange={value => onValue('image', value)} />
     </DenseSectionPanel>
     <DenseSectionPanel title="Length and format" headingLevel="h2" contentStyle={{ minWidth: 0 }}>
       <FieldLabel>Lesson length</FieldLabel>
