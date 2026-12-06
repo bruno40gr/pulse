@@ -20,7 +20,7 @@ import { personThread } from '@/lib/conversations-live'
 import { useSmsConversationHistory } from '@/lib/useSmsConversationHistory'
 import { LoadingSkeleton } from '@/components/ui/LoadingSkeleton'
 
-const SACRAMENTO_MARTIAL_ARTS = '00000000-0000-0000-0000-000000000002'
+const COBRA_KAI = '00000000-0000-0000-0000-000000000002'
 const KUMON = '00000000-0000-0000-0000-000000000003'
 
 interface ComposePanelProps {

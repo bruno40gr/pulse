@@ -12,7 +12,7 @@ import { DEFAULT_TENANT, getActiveTenantId, shouldUseDemoPhotos, getContactDemoA
 import type { MediaAsset, MediaSuggestionResponse, MessageIntent } from '@/beta-source/lib/media-catalog'
 import { useIsMobile } from '@/beta-source/lib/useMediaQuery'
 
-const SACRAMENTO_MARTIAL_ARTS = '00000000-0000-0000-0000-000000000002'
+const COBRA_KAI = '00000000-0000-0000-0000-000000000002'
 const KUMON = '00000000-0000-0000-0000-000000000003'
 
 interface ComposePanelProps {

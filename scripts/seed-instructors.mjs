@@ -13,7 +13,7 @@ const supabase = createClient(env.NEXT_PUBLIC_SUPABASE_URL, env.SUPABASE_SERVICE
 })
 
 const SEED_STAFF = [
-  { tenant_id: '00000000-0000-0000-0000-000000000002', name: 'Sacramento Martial Arts', instructors: [
+  { tenant_id: '00000000-0000-0000-0000-000000000002', name: 'Cobra Kai Martial Arts', instructors: [
     { first_name: 'Daniel', last_name: 'Reyes' },
     { first_name: 'Alina', last_name: 'Garcia' },
     { first_name: 'Marcus', last_name: 'Chen' },

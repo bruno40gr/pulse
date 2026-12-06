@@ -2,7 +2,7 @@ import { TENANT_BRAND } from '@/lib/tenant'
 import type { FundingCase, FundingInvoice, FundingInvoiceStatus, FundingProgram, FundingStudentRequirement } from '@/components/funding/types'
 
 export function isFundingDemoTenant(tenantId: string) {
-  return tenantId === TENANT_BRAND.sacramentoMartialArts.id || tenantId === TENANT_BRAND.kumon.id
+  return tenantId === TENANT_BRAND.cobraKai.id || tenantId === TENANT_BRAND.kumon.id
 }
 
 const STUDENTS = ['Avery Chen', 'Miles Rivera', 'Sofia Patel', 'Ethan Brooks', 'Luna Garcia', 'Oliver Kim', 'Amelia Davis', 'Leo Wilson', 'Isla Nguyen', 'Noah Bennett', 'Maya Thompson', 'Lucas Reed']

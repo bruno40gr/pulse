@@ -5,7 +5,7 @@ const COBRA_KAI_TENANT_ID = '00000000-0000-0000-0000-000000000002'
 const KUMON_TENANT_ID = '00000000-0000-0000-0000-000000000003'
 
 const CRM_DEMO_TENANTS: Record<string, { name: string; is_demo: boolean }> = {
-  [COBRA_KAI_TENANT_ID]: { name: 'Sacramento Martial Arts', is_demo: true },
+  [COBRA_KAI_TENANT_ID]: { name: 'Cobra Kai Martial Arts', is_demo: true },
   [KUMON_TENANT_ID]: { name: 'Kumon Learning Center', is_demo: true },
 }
 

@@ -1,5 +1,5 @@
 const DEMO_TENANTS = new Set([
-  '00000000-0000-0000-0000-000000000002', // Sacramento Martial Arts
+  '00000000-0000-0000-0000-000000000002', // Cobra Kai
   '00000000-0000-0000-0000-000000000003', // Kumon Learning Center
 ])
 

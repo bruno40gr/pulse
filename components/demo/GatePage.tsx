@@ -26,9 +26,9 @@ const demos = [
     invertLogo: false,
   },
   {
-    tenantId: TENANT_BRAND.sacramentoMartialArts.id,
+    tenantId: TENANT_BRAND.cobraKai.id,
     name: 'Cobra Kai',
-    logoUrl: TENANT_BRAND.sacramentoMartialArts.logoUrl,
+    logoUrl: TENANT_BRAND.cobraKai.logoUrl,
     environmentName: 'Cobra Kai',
     invertLogo: true,
   },

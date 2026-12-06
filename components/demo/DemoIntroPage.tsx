@@ -17,7 +17,7 @@ const demoEnvironments = [
     accent: colors.teal,
   },
   {
-    tenantId: TENANT_BRAND.sacramentoMartialArts.id,
+    tenantId: TENANT_BRAND.cobraKai.id,
     name: 'Try Cobra Kai',
     environmentName: 'Cobra Kai',
     accent: colors.crimson,

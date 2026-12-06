@@ -12,7 +12,7 @@ async function main() {
   const output = process.argv[2];
   if (!output || !path.isAbsolute(output) || !output.startsWith('/Users/brunowong/odeon-private/staging/')) throw Error('Private staging output directory required');
   const e = env('/Users/brunowong/pulse/.env.local');
-  if (e.NEXT_PUBLIC_SUPABASE_URL !== 'https://jbrntsxmibfldocsuslt.supabase.co' || e.CRM_SUPABASE_URL !== e.NEXT_PUBLIC_SUPABASE_URL) throw Error('Unexpected source targets');
+  if (e.NEXT_PUBLIC_SUPABASE_URL !== 'https://jbrntsxmibfldocsuslt.supabase.co') throw Error('Unexpected source targets');
   const client = createClient(e.NEXT_PUBLIC_SUPABASE_URL,e.SUPABASE_SERVICE_ROLE_KEY,{auth:{persistSession:false,autoRefreshToken:false}});
   const snapshot = {};
   for (const table of ['tenants',...TABLES]) {

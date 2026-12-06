@@ -36,7 +36,8 @@ function comparable(value) {
   return String(value || '').toLowerCase().replace(/[^a-z0-9]+/g, '')
 }
 
-const supabase = createClient(env.CRM_SUPABASE_URL, env.CRM_SUPABASE_SERVICE_ROLE_KEY, {
+// The CRM project is retired; its tables live in Odeon, so this runs against Odeon.
+const supabase = createClient(env.NEXT_PUBLIC_SUPABASE_URL, env.SUPABASE_SERVICE_ROLE_KEY, {
   auth: { autoRefreshToken: false, persistSession: false },
 })
 

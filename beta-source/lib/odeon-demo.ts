@@ -1,7 +1,8 @@
 /** Deterministic fictional sandbox. No database, auth, messaging or payment clients. */
 import { addDemoDensity } from './odeon-demo-density'
 import { demoRoomName } from './odeon-demo-rooms'
-export const demoMonths = ['2026-09', '2026-10'] as const
+/** Four teaching months so the fictional timetable runs to the end of 2026. */
+export const demoMonths = ['2026-09', '2026-10', '2026-11', '2026-12'] as const
 export const demoToday = '2026-11-09'
 export const demoHours = [
   { day: 1, label: 'Monday', from: '12:00', to: '21:00' },

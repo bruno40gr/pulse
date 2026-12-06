@@ -7,7 +7,7 @@ export const TENANT_BRAND = {
     name: 'Headliner',
     logoUrl: 'https://res.cloudinary.com/diy08lj9x/image/upload/v1780714085/logo_white_2x_ypk002.png',
   },
-  sacramentoMartialArts: {
+  cobraKai: {
     id: '00000000-0000-0000-0000-000000000002',
     name: 'Cobra Kai',
     logoUrl: 'https://res.cloudinary.com/diy08lj9x/image/upload/v1787105903/cobra_kai_qboy9t.png',
@@ -39,13 +39,13 @@ export function setActiveTenantId(id: string): void {
 export const DEFAULT_TENANT = DEFAULT_TENANT_ID
 
 export function getTenantBrand(tenantId: string) {
-  if (tenantId === TENANT_BRAND.sacramentoMartialArts.id) return TENANT_BRAND.sacramentoMartialArts
+  if (tenantId === TENANT_BRAND.cobraKai.id) return TENANT_BRAND.cobraKai
   if (tenantId === TENANT_BRAND.kumon.id) return TENANT_BRAND.kumon
   return TENANT_BRAND.headliner
 }
 
 const DICEBEAR_TENANTS = [
-  '00000000-0000-0000-0000-000000000002', // Sacramento Martial Arts
+  '00000000-0000-0000-0000-000000000002', // Cobra Kai
   '00000000-0000-0000-0000-000000000003', // Kumon Learning Center
 ]
 

@@ -43,7 +43,7 @@ export async function GET(request: Request) {
         if (sharedError) throw sharedError
         if (connection) mailboxes.unshift(connection)
       }
-      return NextResponse.json({ emailPreview: isConversationEmailPreview({ databaseUrl: process.env.CRM_SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL, deployment: process.env.VERCEL_ENV }), mailboxes: mailboxes.map(mailbox => ({ id: mailbox.id, email: mailbox.email, canSend: shared?.connection_id === mailbox.id && (mailbox.scopes?.includes('https://www.googleapis.com/auth/gmail.send') || false) })).sort((a, b) => Number(b.canSend) - Number(a.canSend)) }, { headers })
+      return NextResponse.json({ emailPreview: isConversationEmailPreview({ databaseUrl: process.env.NEXT_PUBLIC_SUPABASE_URL, deployment: process.env.VERCEL_ENV }), mailboxes: mailboxes.map(mailbox => ({ id: mailbox.id, email: mailbox.email, canSend: shared?.connection_id === mailbox.id && (mailbox.scopes?.includes('https://www.googleapis.com/auth/gmail.send') || false) })).sort((a, b) => Number(b.canSend) - Number(a.canSend)) }, { headers })
     }
     const summary = params.get('summary') === '1'
     stage = 'directory'

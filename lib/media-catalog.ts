@@ -26,7 +26,7 @@ export interface MediaSuggestionResponse {
 
 export type MessageIntent = 'risk' | 'opportunity' | 'milestone' | 'nudge' | 'neutral'
 
-const SACRAMENTO_MARTIAL_ARTS = '00000000-0000-0000-0000-000000000002'
+const COBRA_KAI = '00000000-0000-0000-0000-000000000002'
 const KUMON = '00000000-0000-0000-0000-000000000003'
 
 const APPROVED_IMAGES: MediaAsset[] = [
@@ -54,7 +54,7 @@ const APPROVED_IMAGES: MediaAsset[] = [
   },
   {
     id: 'martial-arts-mat-lineup',
-    tenantId: SACRAMENTO_MARTIAL_ARTS,
+    tenantId: COBRA_KAI,
     kind: 'approved_image',
     title: 'Mat lineup',
     url: 'https://res.cloudinary.com/diy08lj9x/image/upload/v1787090429/Screenshot_2026-08-18_at_2.57.24_PM_cciacq.png',
@@ -65,7 +65,7 @@ const APPROVED_IMAGES: MediaAsset[] = [
   },
   {
     id: 'martial-arts-training-floor',
-    tenantId: SACRAMENTO_MARTIAL_ARTS,
+    tenantId: COBRA_KAI,
     kind: 'approved_image',
     title: 'Training floor',
     url: 'https://res.cloudinary.com/diy08lj9x/image/upload/v1787090428/Screenshot_2026-08-18_at_2.57.36_PM_gj6gie.png',
@@ -76,7 +76,7 @@ const APPROVED_IMAGES: MediaAsset[] = [
   },
   {
     id: 'martial-arts-belt-focus',
-    tenantId: SACRAMENTO_MARTIAL_ARTS,
+    tenantId: COBRA_KAI,
     kind: 'approved_image',
     title: 'Belt focus',
     url: 'https://res.cloudinary.com/diy08lj9x/image/upload/v1787090428/Screenshot_2026-08-18_at_2.57.51_PM_l0bnpl.png',

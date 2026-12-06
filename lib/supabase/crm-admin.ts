@@ -1,11 +1,8 @@
-import { createClient } from '@supabase/supabase-js'
+import { supabaseAdmin } from './admin'
 
-// The standalone CRM project is retired; every deployment uses ODEON. Keep this
-// client name for the routes that were written against it, and reuse ODEON when no
-// separate CRM credentials are configured.
-const url = process.env.CRM_SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL!
-const key = process.env.CRM_SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY!
+// The standalone CRM project is retired. Its tables (lead_intakes, crm_contacts,
+// lead_events, follow_ups, gmail_*) live in Odeon, so this name resolves to the
+// same client. Keeping it means routes written against the old name need no edit,
+// and no deployment has to configure CRM_* credentials that no longer exist.
+export const crmSupabaseAdmin = supabaseAdmin
 
-export const crmSupabaseAdmin = createClient(url, key, {
-  auth: { autoRefreshToken: false, persistSession: false },
-})
