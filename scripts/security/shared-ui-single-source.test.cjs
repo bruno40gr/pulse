@@ -16,11 +16,8 @@ const mainDir = join(root, 'components/ui')
  * When you convert one to a shim, delete its line - that is the progress.
  */
 const KNOWN_COPIES = [
-  'BackControl.tsx',
   'DataGridTable.tsx',
   'NotesSection.tsx',
-  'OverflowMenu.tsx',
-  'RecipientPicker.tsx',
   'SlidePanel.tsx',
   'SlidePanelHeader.tsx',
 ]
