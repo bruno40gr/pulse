@@ -21,7 +21,7 @@ export function DenseSectionPanel({ title, actions, children, style, contentStyl
     <SurfacePanel tone={tone} appearance={appearance} padding={spacing.xl} style={{ display: 'flex', flexDirection: 'column', gap: spacing.lg, minWidth: 0, maxWidth: '100%', boxSizing: 'border-box', ...style }}>
       {(title || actions) && (
         <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: spacing.sm, flexWrap: 'wrap', minWidth: 0 }}>
-          {typeof title === 'string' ? <SectionTitle as={headingLevel} variant="card">{title}</SectionTitle> : title}
+          {typeof title === 'string' ? <SectionTitle as={headingLevel} variant="card" style={{ marginBottom: 0 }}>{title}</SectionTitle> : title}
           {actions}
         </div>
       )}
