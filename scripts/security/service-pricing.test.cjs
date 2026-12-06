@@ -121,7 +121,7 @@ test('dropping a length drops its price, so a save is never blocked by a stale o
 })
 
 test('the words are the owner words', () => {
-  assert.equal(ownPriceChoices.join('|'), 'Uses the plan price|Has its own price')
+  assert.equal(ownPriceChoices.join('|'), "Uses the school's pricing|Has its own price")
   for (const choice of ownPriceChoices) assert.doesNotMatch(choice, /override|exception|fallbac/i)
   const source = readFileSync(join(__dirname, '../../beta-source/app/content-studio-prototype/school-setup/SchoolSetup.tsx'), 'utf8')
   assert.match(source, /classPricesVary\(data\.services \|\| \[\]\) && <p[^>]*>Class prices vary by service</)

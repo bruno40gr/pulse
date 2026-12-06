@@ -16,7 +16,8 @@ import { levelIds, defaultLevelNames, lessonFormats, schedulingChoices, selectio
 import styles from './school-setup.module.css'
 import ServiceImageSection from './ServiceImageSection'
 import DurationPricing from './DurationPricing'
-import { Select } from '@/beta-source/components/ui/Select'
+import { Switch } from '@/beta-source/components/ui/Switch'
+import { spacing } from '@/beta-source/lib/tokens'
 
 type Props = {
   values: Record<string, string>
@@ -56,51 +57,39 @@ export default function ServiceEditor({ values, levelNames, enabledLevels = leve
   }
   const durations = [...new Set(['30', '45', '60', ...values.durations.split(',').map(value => value.trim()).filter(Boolean)])]
 
-  return <div className={styles.serviceSections}>
-    <section aria-label="Service details">
-      <SectionTitle>Service name</SectionTitle>
+  return <div style={{ display: 'grid', gap: spacing.lg }}>
+    <DenseSectionPanel title="Name and image" headingLevel="h2" contentStyle={{ minWidth: 0 }}>
       <FieldGrid columns={1}><Input label="Service name" required value={values.name} onChange={event => onValue('name', event.target.value)} /></FieldGrid>
-    </section>
-    <ServiceImageSection name={values.name} value={values.image || ''} onChange={value => onValue('image', value)} />
-    <div className={styles.serviceSettings}>
-      <section aria-label="Lesson lengths">
-        <SectionTitle>Lesson length</SectionTitle>
-        <div className={styles.stackedChoices}>{durations.map(duration => <Checkbox key={duration} label={`${duration} min`} checked={values.durations.split(',').map(value => value.trim()).includes(duration)} onChange={event => {
-          const selected = values.durations.split(',').map(value => value.trim()).filter(Boolean)
-          const next = (event.target.checked ? [...selected, duration] : selected.filter(value => value !== duration)).join(', ')
-          // A length the service no longer offers cannot keep a price of its own.
-          onValues({ durations: next, ...(serviceHasOwnPrice(values) ? { durationPrices: trimServiceRates(values, next) } : {}) })
-        }} />)}</div>
-      </section>
-      <section aria-label="Lesson formats">
-        <SectionTitle>Lesson format</SectionTitle>
-        <div className={styles.stackedChoices}>{lessonFormats.map(format => <Checkbox key={format.id} label={format.label} checked={selection(values.formats).includes(format.id)} onChange={event => toggle('formats', format.id, event.target.checked)} />)}</div>
-      </section>
-      <section aria-label="Scheduling">
-        <SectionTitle>Scheduling</SectionTitle>
-        <div className={styles.schedulingChoices}>{schedulingChoices.map(option => <Checkbox key={option.value} label={option.label} aria-label={option.label} description={option.description} checked={selection(values.scheduling).includes(option.value)} onChange={event => toggle('scheduling', option.value, event.target.checked)} />)}</div>
-      </section>
-    </div>
-    <section aria-label="Pricing models">
-      <SectionTitle>Pricing models</SectionTitle>
+      <ServiceImageSection name={values.name} value={values.image || ''} onChange={value => onValue('image', value)} />
+    </DenseSectionPanel>
+    <DenseSectionPanel title="Length and format" headingLevel="h2" contentStyle={{ minWidth: 0 }}>
+      <FieldLabel>Lesson length</FieldLabel>
+      <div className={styles.stackedChoices}>{durations.map(duration => <Checkbox key={duration} label={`${duration} min`} checked={values.durations.split(',').map(value => value.trim()).includes(duration)} onChange={event => {
+        const selected = values.durations.split(',').map(value => value.trim()).filter(Boolean)
+        const next = (event.target.checked ? [...selected, duration] : selected.filter(value => value !== duration)).join(', ')
+        // A length the service no longer offers cannot keep a price of its own.
+        onValues({ durations: next, ...(serviceHasOwnPrice(values) ? { durationPrices: trimServiceRates(values, next) } : {}) })
+      }} />)}</div>
+      <FieldLabel>Lesson format</FieldLabel>
+      <div className={styles.stackedChoices}>{lessonFormats.map(format => <Checkbox key={format.id} label={format.label} checked={selection(values.formats).includes(format.id)} onChange={event => toggle('formats', format.id, event.target.checked)} />)}</div>
+    </DenseSectionPanel>
+    <DenseSectionPanel title="Scheduling" headingLevel="h2" contentStyle={{ minWidth: 0 }}>
+      <div className={styles.schedulingChoices}>{schedulingChoices.map(option => <Checkbox key={option.value} label={option.label} aria-label={option.label} description={option.description} checked={selection(values.scheduling).includes(option.value)} onChange={event => toggle('scheduling', option.value, event.target.checked)} />)}</div>
+    </DenseSectionPanel>
+    <DenseSectionPanel title="Pricing" headingLevel="h2" contentStyle={{ minWidth: 0 }}>
+      <FieldLabel>Pricing models</FieldLabel>
       {visiblePlans.length ? <div className={styles.stackedChoices}>{visiblePlans.map(plan => {
-        // A plan's name is derived from its prices, so a school never reads a stale one.
+        // A plan name is derived from its prices, so a school never reads a stale one.
         const label = plans.some(item => item.id === plan.id) ? pricingName(plan.values) : plan.values.name
         return <Checkbox key={plan.id} label={label} aria-label={label} checked={selection(values.planIds).includes(plan.id)} onChange={event => toggle('planIds', plan.id, event.target.checked)} />
       })}</div> : <EmptyState variant="embedded" density="compact" title="No pricing models yet" description="Create a model in Plans & prices, then select it here." />}
-    </section>
-    <section aria-label="Price">
-      <SectionTitle>Price</SectionTitle>
-      <FieldGrid columns={1}><Select label="Price for this service" value={values.ownPrice || ownPriceChoices[0]} onChange={event => {
-        const own = event.target.value === 'Has its own price'
-        // The plan's numbers come across, so the owner edits a price rather than typing it again.
-        // Choosing the plan's price clears them, so a stale number can never outlive the choice.
-        onValues({ ownPrice: event.target.value, durationPrices: own ? JSON.stringify(servicePricePrefill(values, plans)) : '' })
-      }}>{ownPriceChoices.map(choice => <option key={choice} value={choice}>{choice}</option>)}</Select></FieldGrid>
-      {serviceHasOwnPrice(values) && <DurationPricing rates={serviceDurationRates(values)} lengths={serviceDurations(values)} onChange={value => onValue('durationPrices', value)} />}
-    </section>
-    <section aria-label="Levels">
-      <SectionTitle>Levels</SectionTitle>
+      <div className={styles.settingSwitch}><Switch label="Uses the school's pricing" checked={!serviceHasOwnPrice(values)} onChange={event => {
+        const schoolPricing = event.target.checked
+        onValues({ ownPrice: schoolPricing ? ownPriceChoices[0] : ownPriceChoices[1], durationPrices: schoolPricing ? '' : JSON.stringify(servicePricePrefill(values, plans)) })
+      }} /></div>
+      {serviceHasOwnPrice(values) && <DurationPricing rates={serviceDurationRates(values)} lengths={serviceDurations(values)} columns={2} onChange={value => onValue('durationPrices', value)} />}
+    </DenseSectionPanel>
+    <DenseSectionPanel title="Levels and curriculum" headingLevel="h2" contentStyle={{ minWidth: 0 }}>
       <div className={styles.records}>{visibleLevels.map(id => {
         const index = levelIds.indexOf(id)
         const name = levelNames[id] || defaultLevelNames[id] || `Unavailable level: ${id}`
@@ -120,6 +109,6 @@ export default function ServiceEditor({ values, levelNames, enabledLevels = leve
           </div>}
         </DenseSectionPanel>
       })}</div>
-    </section>
+    </DenseSectionPanel>
   </div>
 }

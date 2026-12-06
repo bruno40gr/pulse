@@ -102,7 +102,7 @@ export const schedulingChoices = [
 export const schedulingOptions = schedulingChoices.map(option => option.value)
 export function selection(value?: string): string[] { return value ? JSON.parse(value) : [] }
 export function serviceDefaults(source?: SetupRecord): Record<string, string> {
-  return { durations: '30, 45, 60', formats: '["private"]', levelIds: JSON.stringify(levelIds.slice(0, 3)), scheduling: '["Recurring appointments"]', ownPrice: 'Uses the plan price', minAge: '', maxAge: '', ...source?.values, name: '', image: '', planIds: '[]' }
+  return { durations: '30, 45, 60', formats: '["private"]', levelIds: JSON.stringify(levelIds.slice(0, 3)), scheduling: '["Recurring appointments"]', ownPrice: "Uses the school's pricing", minAge: '', maxAge: '', ...source?.values, name: '', image: '', planIds: '[]' }
 }
 export function createSetupData(experience: SetupExperience = 'configured'): Record<string, SetupRecord[]> {
   return Object.fromEntries(setupAreas.map(area => [area.id, experience === 'new' ? [] : area.records.map((record): SetupRecord => ({
@@ -144,7 +144,7 @@ export function durationRates(values: Record<string, string>): DurationRate[] {
  * A service uses the plan's price unless it says otherwise. The owner's words are "has its own
  * price" - the product never says override, exception or fallback, because those are our words.
  */
-export const ownPriceChoices = ['Uses the plan price', 'Has its own price']
+export const ownPriceChoices = ["Uses the school's pricing", 'Has its own price']
 export function serviceHasOwnPrice(values: Record<string, string>): boolean {
   return values.ownPrice === 'Has its own price'
 }
