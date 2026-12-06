@@ -17,6 +17,11 @@ Control selection/focus colors and primitive ownership follow `docs/ui-interacti
   states. Use the shared skeleton's accessible label and `aria-busy` semantics.
 - Regression tests must delay requests independently and verify no empty/setup
   content flashes, then check success, confirmed empty, and failure transitions.
+- A skeleton must mimic the layout that is arriving. Match its columns, its regions and its
+  proportions: a sidebar skeleton where a sidebar loads, card blocks where cards load, a bar where a
+  chart loads. A generic stack of bars in the corner is not a skeleton, it is noise, and it makes the
+  real content jump when it replaces it. When a screen has a distinctive shape, give it its own
+  skeleton rather than reusing the default.
 
 ## Flat surfaces
 
