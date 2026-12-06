@@ -257,6 +257,10 @@ and the rule that now applies. These are engineering corrections, not product de
 8. **Staging credentials were mistaken for production.** Both `.env.local` files point at the
    dormant staging project, so a probe reported a function "missing" while production was a different
    database. Rule: never report a local-credential probe as a production result.
+   **Superseded 5 December 2026:** `.env.local` now resolves to the Odeon production project
+   (`jbrntsxmibfldocsuslt`) and the demo project (`xpnygavujqmzkdmcktdm`) moved to
+   `.env.local.staging-backup`. The lesson stands and now cuts the other way: a local write is a
+   production write.
 9. **The teaching-level slider overflowed its card.** Grid columns used `minmax(180px, 32%)` with no
    `min-width: 0` on the child and a slider input sized `calc(100% + 20px)`. Fixed with containment
    only: zero minimums, input inside the track, no new components or literals.
@@ -348,13 +352,13 @@ owner approves the ticket edits.
   `save_authorized_academy_workspace`.
 - Database: candidate `202611280003_operational_workspace_safe_settings.sql` was applied by
   the owner in Supabase. It could not be verified from this machine (see staging note).
-- **Staging is dormant, not a gate.** Hosted project `xpnygavujqmzkdmcktdm` holds synthetic
-  schools and both `.env.local` files point at it. It must not be populated, rebuilt or used
-  as evidence. Two preview deployments carry those credentials through Vercel's Preview
-  environment; changing or removing them needs explicit owner approval, as does deleting the
-  hosted project.
-- Local credentials are staging, not production. Never report a staging probe as a production
-  result.
+- **The demo project is dormant, not a gate.** Hosted project `xpnygavujqmzkdmcktdm` holds
+  synthetic schools and is now referenced only by `.env.local.staging-backup`; `.env.local` points
+  at production. It must not be populated, rebuilt or used as evidence. Two preview deployments
+  carry those credentials through Vercel's Preview environment; changing or removing them needs
+  explicit owner approval, as does deleting the hosted project.
+- Local writes are production writes (superseded 5 December 2026 - see item 8 above). Never report
+  a local probe as evidence about another environment.
 - **No customer-facing entry existed before this release attempt.** The live dashboard's
   "School onboarding" item (added in commit `195932d`, not owner-designed) linked to
   `/odeon-demo/school-setup`, whose title was "School onboarding sandbox" and which rendered

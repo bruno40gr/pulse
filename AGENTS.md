@@ -36,8 +36,10 @@ not optional and not superseded by speed.
   explicit prop defaulting to existing behaviour. Do not copy or locally restyle a shared component.
 - **Layout fixes use tokens and shared primitives.** No literals, no page-specific overrides, no
   parallel cards or fields.
-- **Never read a local credential probe as production.** `.env.local` points at dormant staging;
-  production state is only production evidence.
+- **Local credentials are production.** `.env.local` resolves to the Odeon production project
+  (`jbrntsxmibfldocsuslt`); the demo project (`xpnygavujqmzkdmcktdm`) now lives in
+  `.env.local.staging-backup`. Anything run locally that writes is a production write, and a local
+  probe is never evidence about any other environment.
 - **Narrow scope by excluding unfinished work, never the approved experience.** If the owner's
   current composition exists, it ships; unfinished adjacent work is what waits.
 
