@@ -102,7 +102,7 @@ export const schedulingChoices = [
 export const schedulingOptions = schedulingChoices.map(option => option.value)
 export function selection(value?: string): string[] { return value ? JSON.parse(value) : [] }
 export function serviceDefaults(source?: SetupRecord): Record<string, string> {
-  return { durations: '30, 45, 60', formats: '["private"]', levelIds: JSON.stringify(levelIds.slice(0, 3)), scheduling: '["Recurring appointments"]', minAge: '', maxAge: '', ...source?.values, name: '', image: '', planIds: '[]' }
+  return { durations: '30, 45, 60', formats: '["private"]', levelIds: JSON.stringify(levelIds.slice(0, 3)), scheduling: '["Recurring appointments"]', ownPrice: 'Uses the plan price', minAge: '', maxAge: '', ...source?.values, name: '', image: '', planIds: '[]' }
 }
 export function createSetupData(experience: SetupExperience = 'configured'): Record<string, SetupRecord[]> {
   return Object.fromEntries(setupAreas.map(area => [area.id, experience === 'new' ? [] : area.records.map((record): SetupRecord => ({
@@ -129,6 +129,37 @@ export function durationRates(values: Record<string, string>): DurationRate[] {
     const parsed: unknown = JSON.parse(values.durationPrices || '[]')
     return Array.isArray(parsed) ? parsed.filter((item): item is DurationRate => !!item && typeof item === 'object' && Number.isInteger(item.minutes) && typeof item.price === 'string') : []
   } catch { return [] }
+}
+/**
+ * A service uses the plan's price unless it says otherwise. The owner's words are "has its own
+ * price" - the product never says override, exception or fallback, because those are our words.
+ */
+export const ownPriceChoices = ['Uses the plan price', 'Has its own price']
+export function serviceHasOwnPrice(values: Record<string, string>): boolean {
+  return values.ownPrice === 'Has its own price'
+}
+export function serviceDurations(values: Record<string, string>): number[] {
+  return [...new Set((values.durations || '').split(',').map(value => Number(value.trim())).filter(minutes => Number.isInteger(minutes) && minutes >= 5 && minutes <= 480))].sort((a, b) => a - b)
+}
+/** A service stores its own prices in the same shape a plan uses, read without a plan's kind gate. */
+export function serviceDurationRates(values: Record<string, string>): DurationRate[] {
+  try {
+    const parsed: unknown = JSON.parse(values.durationPrices || '[]')
+    return Array.isArray(parsed) ? parsed.filter((item): item is DurationRate => !!item && typeof item === 'object' && Number.isInteger(item.minutes) && typeof item.price === 'string') : []
+  } catch { return [] }
+}
+/** Prices a service's own lengths from the plans it is sold under, so the owner edits numbers
+ *  instead of typing them, and nothing is invented when a plan does not name that length. */
+export function servicePricePrefill(values: Record<string, string>, plans: SetupRecord[]): DurationRate[] {
+  const chosen = selection(values.planIds).map(id => plans.find(plan => plan.id === id)?.values).filter((plan): plan is Record<string, string> => !!plan)
+  return serviceDurations(values).map(minutes => {
+    const rate = chosen.map(plan => durationRates(plan).find(item => item.minutes === minutes)).find((item): item is DurationRate => !!item)
+    return { minutes, price: rate?.price || chosen.find(plan => plan.price)?.price || '' }
+  })
+}
+/** True only when a class really does carry its own price. Drives one sentence on the plan. */
+export function classPricesVary(services: SetupRecord[]): boolean {
+  return services.some(service => serviceHasOwnPrice(service.values))
 }
 export function pricingSummary(values: Record<string, string>): string {
   const rates = durationRates(values)
@@ -293,6 +324,13 @@ export function validateSetup(area: SetupArea, values: Record<string, string>): 
     const minAge = Number(values.minAge), maxAge = Number(values.maxAge)
     if (minAge < 1 || maxAge > 120) return 'Enter ages between 1 and 120.'
     if (minAge >= maxAge) return 'The minimum age must be lower than the maximum age.'
+    // A service with its own price must price every length it offers, and no others.
+    if (serviceHasOwnPrice(values)) {
+      const lengths = serviceDurations(values)
+      const rates = serviceDurationRates(values)
+      const priced = new Map(rates.map(rate => [rate.minutes, rate.price]))
+      if (!lengths.length || new Set(rates.map(rate => rate.minutes)).size !== rates.length || rates.some(rate => !lengths.includes(rate.minutes)) || lengths.some(minutes => !/^\d+(\.\d{1,2})?$/.test(priced.get(minutes) || ''))) return 'Set a price for each lesson length this service offers.'
+    }
   }
   if (area.id === 'school' && levelIds.some(id => !(values[id] ?? defaultLevelNames[id])?.trim())) return 'Enter a name for each school level.'
   if (area.id === 'teachers') {

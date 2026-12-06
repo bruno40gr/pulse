@@ -12,9 +12,11 @@ import { SearchSelect } from '@/beta-source/components/ui/SearchSelect'
 import { EmptyState } from '@/beta-source/components/ui/EmptyState'
 import { FieldLabel } from '@/beta-source/components/ui/FieldLabel'
 import { SectionTitle } from '@/beta-source/components/ui/SectionTitle'
-import { levelIds, defaultLevelNames, lessonFormats, schedulingChoices, selection, pricingSummary, type SetupCurriculum, type SetupMaterial, type SetupRecord } from './setup-content'
+import { levelIds, defaultLevelNames, lessonFormats, schedulingChoices, selection, ownPriceChoices, pricingSummary, serviceHasOwnPrice, servicePricePrefill, serviceDurationRates, serviceDurations, type SetupCurriculum, type SetupMaterial, type SetupRecord } from './setup-content'
 import styles from './school-setup.module.css'
 import ServiceImageSection from './ServiceImageSection'
+import DurationPricing from './DurationPricing'
+import { Select } from '@/beta-source/components/ui/Select'
 
 type Props = {
   values: Record<string, string>
@@ -24,6 +26,7 @@ type Props = {
   materials: SetupMaterial[]
   plans?: SetupRecord[]
   onValue: (key: string, value: string) => void
+  onValues: (patch: Record<string, string>) => void
   onCurriculum: (curriculum: SetupCurriculum) => void
 }
 
@@ -37,7 +40,7 @@ function MaterialLabel({ material }: { material: SetupMaterial }) {
     : <span className={styles.materialLabel}>{text}</span>
 }
 
-export default function ServiceEditor({ values, levelNames, enabledLevels = levelIds.slice(0, 3), curriculum, materials, plans = [], onValue, onCurriculum }: Props) {
+export default function ServiceEditor({ values, levelNames, enabledLevels = levelIds.slice(0, 3), curriculum, materials, plans = [], onValue, onValues, onCurriculum }: Props) {
   const [picker, setPicker] = useState<string | null>(null)
   const toggle = (key: string, id: string, checked: boolean) => {
     const selected = selection(values[key])
@@ -80,6 +83,16 @@ export default function ServiceEditor({ values, levelNames, enabledLevels = leve
       <SectionTitle>Pricing models</SectionTitle>
       <p className={styles.sectionDescription}>Choose the pricing models available for this service. Manage their prices and billing rules in Plans &amp; prices. The same model can be offered across multiple services.</p>
       {visiblePlans.length ? <div className={styles.stackedChoices}>{visiblePlans.map(plan => <Checkbox key={plan.id} label={plan.values.name} aria-label={plan.values.name} description={plans.some(item => item.id === plan.id) ? pricingSummary(plan.values) : undefined} checked={selection(values.planIds).includes(plan.id)} onChange={event => toggle('planIds', plan.id, event.target.checked)} />)}</div> : <EmptyState variant="embedded" density="compact" title="No pricing models yet" description="Create a model in Plans & prices, then select it here." />}
+    </section>
+    <section aria-label="Price">
+      <SectionTitle>Price</SectionTitle>
+      <FieldGrid columns={1}><Select label="Price for this service" value={values.ownPrice || ownPriceChoices[0]} onChange={event => {
+        const own = event.target.value === 'Has its own price'
+        // The plan's numbers come across, so the owner edits a price rather than typing it again.
+        // Choosing the plan's price clears them, so a stale number can never outlive the choice.
+        onValues({ ownPrice: event.target.value, durationPrices: own ? JSON.stringify(servicePricePrefill(values, plans)) : '' })
+      }}>{ownPriceChoices.map(choice => <option key={choice} value={choice}>{choice}</option>)}</Select></FieldGrid>
+      {serviceHasOwnPrice(values) && <DurationPricing rates={serviceDurationRates(values)} lengths={serviceDurations(values)} onChange={value => onValue('durationPrices', value)} />}
     </section>
     <section aria-label="Levels">
       <SectionTitle>Levels</SectionTitle>
