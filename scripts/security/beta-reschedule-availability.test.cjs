@@ -13,11 +13,12 @@ function fixture() {
   const scheduling = h.load('beta-source/lib/academy-makeup-preview.ts')
   const { academyRescheduleAvailability } = h.load('beta-source/lib/academy-reschedule-availability.ts')
   const data = scheduling.expandPreviewCalendar(sample.data, '2027-02-03')
-  const lesson = data.lessons.find(item => item.id === 'demo:enrollment-1:calendar:2026-11-16')
+  // Resolve by meaning, not by a literal id: the id shape has changed once already.
+  const lesson = data.lessons.find(item => item.enrollmentId === 'demo:enrollment-1' && item.date === '2026-11-16')
   const student = data.students.find(person => person.enrollments.some(enrollment => enrollment.id === 'demo:enrollment-1'))
   const enrollment = student.enrollments.find(item => item.id === 'demo:enrollment-1')
   const account = data.accounts.find(item => item.studentIds.includes(student.id))
-  const makeup = { id: lesson.id, lessonId: lesson.id, studentId: student.id, enrollmentId: enrollment.id, date: lesson.date, duration: 30, program: enrollment.program, teacher: lesson.teacher, service: enrollment.service }
+  const makeup = { id: lesson.id, lessonId: lesson.id, studentId: student.id, enrollmentId: enrollment.id, date: lesson.date, duration: 30, program: enrollment.program, teacher: lesson.teacher || enrollment.teacher, service: enrollment.service }
   const availabilityData = { ...data, lessons: data.lessons.filter(item => item.id !== lesson.id) }
   const resolve = academyRescheduleAvailability({ setup, groups: [], events: [] })
   return { setup, sample, scheduling, data, lesson, student, enrollment, account, makeup, availabilityData, resolve }

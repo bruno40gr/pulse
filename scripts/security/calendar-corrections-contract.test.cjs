@@ -45,10 +45,14 @@ test('same-origin JSON only, with a bounded body', () => {
 })
 
 test('a refusal the caller can act on is returned as 409, never a silent success', () => {
-  assert.match(route, /if \(message === 'Calendar resource overlap'\)/)
-  assert.match(route, /if \(message === 'Stale calendar revision'\)/)
-  assert.match(route, /Calendar preview changed; review again/)
-  assert.match(route, /message \? reply\(\{ error: message \}, 409\)/)
+  // The messages moved into one shared module so every caller answers the same way.
+  const refusals = fs.readFileSync(path.join(__dirname, '../../lib/calendar-refusals.ts'), 'utf8')
+  assert.match(refusals, /'Calendar resource overlap': \{ error: '[^']+', status: 409 \}/)
+  assert.match(refusals, /'Stale calendar revision': \{ error: '[^']+', status: 409 \}/)
+  assert.match(refusals, /'Calendar preview changed; review again': \{ error: '[^']+', status: 409 \}/)
+  // And the route must ask that module rather than deciding for itself.
+  assert.match(route, /calendarRefusal\(error\.message/)
+  assert.match(route, /refusal\.status/)
   // An unrecognised database error must not read as success.
   assert.match(route, /if \(!data\) return reply\(\{ error:/)
 })
