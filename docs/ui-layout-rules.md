@@ -94,3 +94,7 @@ never make the dialog jump: the reader loses their place and the page behind it 
   and disabled, or the dialog is fixed height. Never let a switch resize the dialog around it.
 - `layout="content"` remains correct for short confirmations that cannot change while open.
 - The same applies to width: a dialog that changes width as content arrives is the same defect.
+- Prefer controls that are always visible over controls that reveal a section. A list you can edit
+  directly is steadier than a switch that opens a panel, and it removes a concept: with everything
+  shown, nothing has to ask "should this apply?". When a bulk edit shows current values and writes
+  only what changed, a switch has no job left to do.
