@@ -18,12 +18,8 @@ const mainDir = join(root, 'components/ui')
 const KNOWN_COPIES = [
   'BackControl.tsx',
   'DataGridTable.tsx',
-  'EmptyState.tsx',
-  'FieldValue.tsx',
   'NotesSection.tsx',
   'OverflowMenu.tsx',
-  'PageHeader.tsx',
-  'PersonName.tsx',
   'RecipientPicker.tsx',
   'SlidePanel.tsx',
   'SlidePanelHeader.tsx',
