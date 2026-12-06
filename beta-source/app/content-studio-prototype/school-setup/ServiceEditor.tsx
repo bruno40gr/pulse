@@ -66,19 +66,30 @@ export default function ServiceEditor({ values, levelNames, enabledLevels = leve
     </DenseSectionPanel>
     <DenseSectionPanel title="Length and format" headingLevel="h2" contentStyle={{ minWidth: 0 }}>
       <div className={styles.serviceSettings}>
-      <div className={styles.formStack}>
-        <SectionTitle as="h3" style={{ marginBottom: 0 }}>Lesson length</SectionTitle>
-      <div className={styles.stackedChoices}>{durations.map(duration => <Checkbox key={duration} label={`${duration} min`} checked={values.durations.split(',').map(value => value.trim()).includes(duration)} onChange={event => {
-        const selected = values.durations.split(',').map(value => value.trim()).filter(Boolean)
-        const next = (event.target.checked ? [...selected, duration] : selected.filter(value => value !== duration)).join(', ')
-        // A length the service no longer offers cannot keep a price of its own.
-        onValues({ durations: next, ...(serviceHasOwnPrice(values) ? { durationPrices: trimServiceRates(values, next) } : {}) })
-      }} />)}</div>
-      </div>
-      <div className={styles.formStack}>
-        <SectionTitle as="h3" style={{ marginBottom: 0 }}>Lesson format</SectionTitle>
-      <div className={styles.stackedChoices}>{lessonFormats.map(format => <Checkbox key={format.id} label={format.label} checked={selection(values.formats).includes(format.id)} onChange={event => toggle('formats', format.id, event.target.checked)} />)}</div>
-      </div>
+        <div className={styles.formStack}>
+          <SectionTitle as="h3" style={{ marginBottom: 0 }}>Lesson length</SectionTitle>
+          <div className={styles.stackedChoices}>{durations.map(duration => <Checkbox key={duration} label={`${duration} min`} checked={values.durations.split(',').map(value => value.trim()).includes(duration)} onChange={event => {
+            const selected = values.durations.split(',').map(value => value.trim()).filter(Boolean)
+            const next = (event.target.checked ? [...selected, duration] : selected.filter(value => value !== duration)).join(', ')
+            // A length the service no longer offers cannot keep a price of its own.
+            onValues({ durations: next, ...(serviceHasOwnPrice(values) ? { durationPrices: trimServiceRates(values, next) } : {}) })
+          }} />)}</div>
+        </div>
+        <div className={styles.formStack}>
+          <SectionTitle as="h3" style={{ marginBottom: 0 }}>Lesson format</SectionTitle>
+          <div className={styles.stackedChoices}>{lessonFormats.map(format => <Checkbox key={format.id} label={format.label} checked={selection(values.formats).includes(format.id)} onChange={event => toggle('formats', format.id, event.target.checked)} />)}</div>
+        </div>
+        <div className={styles.formStack}>
+          <SectionTitle as="h3" style={{ marginBottom: 0 }}>Ages</SectionTitle>
+          <div className={styles.settingSwitch}><Switch label="All ages" checked={!values.minAge && !values.maxAge} onChange={event => {
+            // Turning it on clears the range: a class open to everyone carries no numbers.
+            if (event.target.checked) onValues({ minAge: '', maxAge: '' })
+          }} /></div>
+          {(values.minAge || values.maxAge) && <FieldGrid columns={2}>
+            <Input label="Minimum age" type="number" min={0} value={values.minAge || ''} onChange={event => onValue('minAge', event.target.value)} />
+            <Input label="Maximum age" type="number" min={0} value={values.maxAge || ''} onChange={event => onValue('maxAge', event.target.value)} />
+          </FieldGrid>}
+        </div>
       </div>
     </DenseSectionPanel>
     <DenseSectionPanel title="Scheduling" headingLevel="h2" contentStyle={{ minWidth: 0 }}>

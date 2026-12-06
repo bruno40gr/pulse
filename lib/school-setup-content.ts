@@ -46,7 +46,7 @@ export const setupAreas: SetupArea[] = [
   { id: 'school', title: 'School details', singular: 'school details', singleton: true, fields: [f('name', 'School name'), { key: 'email', label: 'Contact email', type: 'email' }, f('phone', 'Phone'), f('timezone', 'Timezone', ['America/Los_Angeles', 'America/New_York', 'Europe/London']), { key: 'ein', label: 'EIN / tax number', optional: true }, { key: 'salesTaxId', label: 'Sales tax ID', optional: true }], defaults: { name: '', email: '', phone: '', timezone: 'America/Los_Angeles', ein: '', salesTaxId: '', logo: '' }, records: [{ id: 'school', values: { name: 'Headliner Music', email: 'hello@example.test', phone: '202-555-0100', timezone: 'America/Los_Angeles', level1: 'Level 1', level2: 'Level 2', level3: 'Level 3' } }] },
   { id: 'locations', title: 'Locations & rooms', singular: 'location', fields: [f('name', 'Location name'), f('address', 'Street address'), { key: 'city', label: 'City', optional: true }, { key: 'state', label: 'State / region', optional: true }, { key: 'postal', label: 'Postal code', optional: true }, { key: 'phone', label: 'Location phone', optional: true }, { key: 'email', label: 'Location email', type: 'email', optional: true }], defaults: { name: '', address: '', city: '', state: '', postal: '' }, records: [{ id: 'studio', values: { name: 'Headliner Rocklin', address: 'Sample studio address', city: 'Rocklin', state: 'CA', postal: '' }, rooms: [{ id: 'piano-room', name: 'Piano room', capacity: '1', serviceIds: ['piano'] }, { id: 'ensemble-room', name: 'Ensemble room', capacity: '8', serviceIds: ['piano', 'tiny'] }] }] },
   { id: 'plans', title: 'Plans & prices', singular: 'plan', fields: [f('kind', 'Purchase option', ['Subscription', 'Single lesson', 'Lesson pack', 'Prepaid term']), f('basis', 'Price calculation', ['Per scheduled lesson', 'Fixed amount']), { key: 'price', label: 'Price (USD)', type: 'number' }, f('cadence', 'Bill', ['Monthly', 'Weekly', 'Every two weeks']), f('first', 'First billing period', ['Remaining scheduled lessons', 'Full amount', 'Prorate by calendar days', 'Prorate by scheduled lessons']), { key: 'visits', label: 'Included lessons', type: 'number' }, { key: 'fee', label: 'Sign-up fee (USD)', type: 'number' }, { key: 'deposit', label: 'Deposit (USD)', type: 'number' }], defaults: { kind: 'Subscription', basis: 'Per scheduled lesson', price: '50', cadence: 'Monthly', first: 'Remaining scheduled lessons', visits: '10', fee: '0', deposit: '0' }, records: [{ id: 'monthly', values: { name: 'Monthly per lesson', kind: 'Subscription', basis: 'Per scheduled lesson', price: '50', cadence: 'Monthly', first: 'Remaining scheduled lessons', visits: '10', fee: '0', deposit: '0' } }, { id: 'flat', values: { name: 'Monthly fixed amount', kind: 'Subscription', basis: 'Fixed amount', price: '160', cadence: 'Monthly', first: 'Full amount', visits: '10', fee: '0', deposit: '0' } }] },
-  { id: 'services', title: 'Services & programs', singular: 'service', fields: [f('name', 'Service name'), f('durations', 'Lesson lengths (minutes, comma-separated)'), { key: 'minAge', label: 'Minimum age', type: 'number' }, { key: 'maxAge', label: 'Maximum age', type: 'number' }], defaults: { name: '', durations: '30, 45, 60', minAge: '', maxAge: '' }, records: [{ id: 'piano', values: { name: 'Piano', durations: '30, 60', formats: '["private"]', levelIds: '["level1","level2","level3"]', scheduling: '["Recurring appointments"]', minAge: '5', maxAge: '99' } }, { id: 'tiny', values: { name: 'Tiny Keys', durations: '45', formats: '["group"]', levelIds: '["level1","level2","level3"]', scheduling: '["Scheduled class series"]', minAge: '4', maxAge: '7' } }] },
+  { id: 'services', title: 'Services & programs', singular: 'service', fields: [f('name', 'Service name'), f('durations', 'Lesson lengths (minutes, comma-separated)'), { key: 'minAge', label: 'Minimum age', type: 'number', optional: true }, { key: 'maxAge', label: 'Maximum age', type: 'number', optional: true }], defaults: { name: '', durations: '30, 45, 60', minAge: '', maxAge: '' }, records: [{ id: 'piano', values: { name: 'Piano', durations: '30, 60', formats: '["private"]', levelIds: '["level1","level2","level3"]', scheduling: '["Recurring appointments"]', minAge: '', maxAge: '' } }, { id: 'tiny', values: { name: 'Tiny Keys', durations: '45', formats: '["group"]', levelIds: '["level1","level2","level3"]', scheduling: '["Scheduled class series"]', minAge: '4', maxAge: '7' } }] },
   // Prepackaged so an owner can use the catalogue as-is and only rename what differs.
   { id: 'groupTypes', title: 'Group types', singular: 'group type', fields: [f('name', 'Name'), { key: 'description', label: 'What it is' }, f('enabled', 'Available', ['Yes', 'No'])], defaults: { name: '', description: '', enabled: 'Yes' }, records: [
     { id: 'band', values: { name: 'Band', description: 'Enrolled students rehearse together on a recurring schedule toward a shared repertoire.', enabled: 'Yes' } },
@@ -175,6 +175,11 @@ export function servicePricePrefill(values: Record<string, string>, plans: Setup
 export function trimServiceRates(values: Record<string, string>, durations: string): string {
   const lengths = serviceDurations({ durations })
   return JSON.stringify(serviceDurationRates(values).filter(rate => lengths.includes(rate.minutes)))
+}
+/** Blank ages mean the class takes anyone. The owner's words: all ages. */
+export function serviceAgeLabel(values: Record<string, string>): string {
+  const min = String(values.minAge ?? '').trim(), max = String(values.maxAge ?? '').trim()
+  return min && max ? `${min}–${max}` : 'All ages'
 }
 /** What a plan reads as for one class: a class with its own price quotes that price, never one
  *  it will not be charged. The plan record itself is untouched. */
@@ -349,10 +354,13 @@ export function validateSetup(area: SetupArea, values: Record<string, string>): 
     if (!formats.length || formats.some(id => !lessonFormats.some(format => format.id === id))) return 'Choose at least one lesson format.'
     if (!selection(values.scheduling).length || selection(values.scheduling).some(value => !schedulingOptions.includes(value))) return 'Choose an available scheduling option.'
     if (!selection(values.levelIds).length || selection(values.levelIds).some(id => !levelIds.includes(id))) return 'Choose at least one school level.'
-    if (!/^\d+$/.test(String(values.minAge ?? '').trim()) || !/^\d+$/.test(String(values.maxAge ?? '').trim())) return 'Enter the youngest and oldest age this service teaches.'
-    const minAge = Number(values.minAge), maxAge = Number(values.maxAge)
-    if (minAge < 1 || maxAge > 120) return 'Enter ages between 1 and 120.'
-    if (minAge >= maxAge) return 'The minimum age must be lower than the maximum age.'
+    const minText = String(values.minAge ?? '').trim(), maxText = String(values.maxAge ?? '').trim()
+    if (minText || maxText) {
+      if (!/^\d+$/.test(minText) || !/^\d+$/.test(maxText)) return 'Enter both ages, or leave them blank for all ages.'
+      const minAge = Number(minText), maxAge = Number(maxText)
+      if (minAge < 1 || maxAge > 120) return 'Enter ages between 1 and 120.'
+      if (minAge >= maxAge) return 'The minimum age must be lower than the maximum age.'
+    }
     // A service with its own price must price every length it offers, and no others.
     if (serviceHasOwnPrice(values)) {
       const lengths = serviceDurations(values)
