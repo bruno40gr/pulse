@@ -51,7 +51,7 @@ export default function ServiceTable({ services, plans, levelNames, onEdit }: {
           { id: 'lengths', header: 'Lengths', width: 'minmax(100px, .8fr)', render: service => stacked(serviceDurations(service.values).map(minutes => `${minutes} min`)) },
           { id: 'formats', header: 'Formats', width: 'minmax(120px, 1fr)', render: service => stacked(names(service.values.formats, id => lessonFormats.find(format => format.id === id)?.label)) },
           { id: 'scheduling', header: 'Scheduling', width: 'minmax(160px, 1.4fr)', render: service => stacked(names(service.values.scheduling, value => schedulingChoices.find(option => option.value === value)?.label)) },
-          { id: 'ages', header: 'Ages', width: '80px', render: service => service.values.minAge && service.values.maxAge ? `${service.values.minAge}–${service.values.maxAge}` : '—' },
+          { id: 'ages', header: 'Ages', width: '80px', render: service => service.values.minAge && service.values.maxAge ? `${service.values.minAge}–${service.values.maxAge}` : 'All ages' },
           { id: 'levels', header: 'Levels', width: 'minmax(130px, 1.2fr)', render: service => stacked(names(service.values.levelIds, id => levelNames[id] || defaultLevelNames[id])) },
           { id: 'price', header: 'Prices', width: 'minmax(200px, 1.7fr)', render: service => stacked(selection(service.values.planIds).map(id => plans.find(item => item.id === id)).filter((plan): plan is SetupRecord => !!plan).map(plan => planLabelFor(plan, service.values))) },
           { id: 'edit', header: '', width: '90px', render: service => <Button variant="ghost" aria-label={`Edit ${service.values.name}`} onClick={() => onEdit(service)}><Pencil size={15} aria-hidden="true" />Edit</Button> },
