@@ -33,7 +33,7 @@ export default function BulkServicePanel({ services, plans, levelNames, onClose,
     onApply(changes)
   }
 
-  return <Modal isOpen onClose={onClose} size="md">
+  return <Modal isOpen onClose={onClose} size="md" layout="fixed">
     <ModalHeader title={`Edit ${services.length} ${services.length === 1 ? 'service' : 'services'}`} onClose={onClose} />
     <ModalBody style={{ display: 'grid', gap: 20 }}>
       <div className={styles.formStack}>

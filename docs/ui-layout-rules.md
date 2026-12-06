@@ -77,3 +77,15 @@ Student details are saved as inquiry payload (`student_requests`), not canonical
 - Step transitions retain heading focus and existing validation/draft behavior. Scheduling may expand the column; do not animate or vertically center the task. Repeated wide/narrow workflows should use a stable expanded frame rather than repeated resizing.
 - Enrollment titles have no back chevron. Keep explicit Close / Save & close and step-level Back / Continue controls. Native enrollment uses **Save draft** because saving does not close or leave the page; embedded/prototype editors that collapse to a saved record retain **Save & close**. Calendar stays inside `DashboardShell`, rather than using a viewport-fixed root.
 - Main enrollment contact selection uses the shared vertical radio group: Existing contact (default, collapsed search dropdown below) / New contact (detail fields below). Student cards do not repeat the radio group; they use detail fields with an optional Find existing student action. Search results open only on click, typing or arrow keys, and close on Escape, the close button, outside click or selection. Preserve entered values between modes. The contact step starts with Add a contact, followed by the vertical choices without a visible group legend. Separate search/details with spacing tokens; use the shared label role for Search for a contact and subordinate heading role for Contact details. Classes are for this person uses the shared inline Switch beside its text, only after an existing contact is selected or manual name/contact details are valid; student cards and Add another student appear only when off. Existing family/account selections retain their inferred students. Toggling back to separate students restores their draft details. Do not apply generic field-label layout rules to checkbox/radio/switch labels.
+
+## Dialogs keep one height
+
+A dialog must not change size as its own content changes. Revealing a field, a list or an error must
+never make the dialog jump: the reader loses their place and the page behind it appears to move.
+
+- Any dialog whose content can appear or grow uses the shared `Modal` with `layout="fixed"` (it pins
+  the dialog to `min(80dvh, 640px)`); `ModalBody` already scrolls, so extra content scrolls inside.
+- Reserve the space up front when a control toggles a section: the section is either always present
+  and disabled, or the dialog is fixed height. Never let a switch resize the dialog around it.
+- `layout="content"` remains correct for short confirmations that cannot change while open.
+- The same applies to width: a dialog that changes width as content arrives is the same defect.
