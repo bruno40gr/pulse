@@ -170,6 +170,9 @@ a.materialLabel:focus-visible { outline: 2px solid var(--setup-ink); outline-off
 .materialEditorHeader { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 12px; margin-bottom: 10px; }
 .serviceImagePreview { display: grid; gap: 8px; margin-bottom: 20px; }
 .serviceImagePreview img { width: 100%; max-width: 480px; height: auto; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 8px; }
+.priceFields { max-width: 420px; }
+.priceFields input[type='number'] { appearance: textfield; -moz-appearance: textfield; }
+.priceFields input::-webkit-outer-spin-button, .priceFields input::-webkit-inner-spin-button { appearance: none; margin: 0; }
 .uploadField { display: grid; gap: 8px; justify-items: start; }
 .uploadHint { margin: 0; color: var(--setup-muted); font-size: 13px; }
 .serviceImageChoices { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr)); gap: 12px; margin-bottom: 10px; }
