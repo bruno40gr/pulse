@@ -26,6 +26,11 @@ not optional and not superseded by speed.
 - **Validate the committed tree, not the working tree.** Type-check a clean checkout of the exact
   commit (`git worktree add --detach <sha>`, symlinked `node_modules`) before pushing. Local checks
   against uncommitted files have produced failed production builds.
+- **Commit before you report.** Work that exists only in the working tree is not done. Run
+  `git status` before summarising, and stage explicit paths — never `git add -A` in a checkout
+  another session may be using, which silently commits their half-finished changes under your
+  message. Both failures happened on 5 December 2026: work reported as done while uncommitted, and
+  another session's seven files swept into an unrelated commit.
 - **Hooks stay above conditional returns.** A hook added below a loading `return` is a guaranteed
   React #310 crash; also exercise every loading → loaded render path.
 - **Preview flags must not change branding or account copy.** Sandbox/demo state and the school's
