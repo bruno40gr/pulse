@@ -173,8 +173,12 @@ a.materialLabel:focus-visible { outline: 2px solid var(--setup-ink); outline-off
 .priceFields { max-width: 420px; }
 .priceFields input[type='number'] { appearance: textfield; -moz-appearance: textfield; }
 .priceFields input::-webkit-outer-spin-button, .priceFields input::-webkit-inner-spin-button { appearance: none; margin: 0; }
-.serviceTableGroups { display: grid; gap: 24px; }
-.priceLines { display: grid; gap: 4px; }
+.serviceGroups { display: grid; gap: 24px; }
+.serviceGroupRows { display: grid; gap: 12px; }
+.serviceFacts { display: grid; gap: 8px; margin: 0; }
+.serviceFacts > div { display: grid; grid-template-columns: 120px minmax(0, 1fr); gap: 16px; align-items: start; }
+.serviceFacts dt { font-size: 13px; color: var(--setup-muted); margin: 0; }
+.serviceFacts dd { display: grid; gap: 4px; margin: 0; font-size: 14px; line-height: 1.5; overflow-wrap: anywhere; }
 .uploadField { display: grid; gap: 8px; justify-items: start; }
 .uploadHint { margin: 0; color: var(--setup-muted); font-size: 13px; }
 .serviceImageChoices { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr)); gap: 12px; margin-bottom: 10px; }
