@@ -352,9 +352,11 @@ owner approves the ticket edits.
   `save_authorized_academy_workspace`.
 - Database: candidate `202611280003_operational_workspace_safe_settings.sql` was applied by
   the owner in Supabase. It could not be verified from this machine (see staging note).
-- **The demo project is dormant, not a gate.** Hosted project `xpnygavujqmzkdmcktdm` holds
-  synthetic schools and is now referenced only by `.env.local.staging-backup`; `.env.local` points
-  at production. It must not be populated, rebuilt or used as evidence. Two preview deployments
+- **Odeon staging is the showcase dataset, not a gate.** Hosted project `xpnygavujqmzkdmcktdm`
+  holds the seeded demo academies (Cobra Kai, Kumon) that the showcase environments serve, pointing
+  at the owner's portfolio. It is populated on purpose: rebuilding or deleting it destroys those
+  showcases. It is not production evidence, and it is now referenced only by
+  `.env.local.staging-backup`, because `.env.local` points at production. Two preview deployments
   carry those credentials through Vercel's Preview environment; changing or removing them needs
   explicit owner approval, as does deleting the hosted project.
 - Local writes are production writes (superseded 5 December 2026 - see item 8 above). Never report

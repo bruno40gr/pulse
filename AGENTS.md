@@ -37,9 +37,9 @@ not optional and not superseded by speed.
 - **Layout fixes use tokens and shared primitives.** No literals, no page-specific overrides, no
   parallel cards or fields.
 - **Local credentials are production.** `.env.local` resolves to the Odeon production project
-  (`jbrntsxmibfldocsuslt`); the demo project (`xpnygavujqmzkdmcktdm`) now lives in
-  `.env.local.staging-backup`. Anything run locally that writes is a production write, and a local
-  probe is never evidence about any other environment.
+  (`jbrntsxmibfldocsuslt`); Odeon staging (`xpnygavujqmzkdmcktdm`) - the seeded demo academies
+  behind the portfolio showcases - now lives in `.env.local.staging-backup`. Anything run locally
+  that writes is a production write, and a local probe is never evidence about any other environment.
 - **Schema experiments belong in Docker.** Migration rehearsals and restore drills run against a
   Postgres container, never against `.env.local`. See the environments table in
   `docs/repository-map.md` and the Docker execution path in `docs/admin-workflow-rollout.md`.

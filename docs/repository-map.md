@@ -43,13 +43,14 @@ writes.
 | Where | Holds | Safe to write? |
 | --- | --- | --- |
 | `.env.local` | Odeon **production** - `jbrntsxmibfldocsuslt` | Only when you mean to change production. A local write is a production write. |
-| `.env.local.staging-backup` | The **demo** project - `xpnygavujqmzkdmcktdm`, dormant | No. It holds synthetic schools and must not be populated, rebuilt or used as evidence. |
+| `.env.local.staging-backup` | **Odeon staging** - `xpnygavujqmzkdmcktdm`. Holds the seeded demo academies (Cobra Kai, Kumon) served by the showcase environments that point at the owner's portfolio. | **Populated on purpose.** Rebuilding or deleting it destroys the showcases. It is not production evidence. |
 | Docker Postgres | An isolated rehearsal database: migrations, restores, synthetic data | **Yes - this is the only safe place to try schema changes.** See the Docker execution path in `docs/admin-workflow-rollout.md`. |
 | Vercel Preview env | Demo credentials carried into preview deployments | Changing or removing them needs explicit owner approval. |
 
 The old rule "`.env.local` points at dormant staging" is superseded: `.env.local` now reaches
-production, and the demo project moved to the backup file. That inversion is recorded with its date
-in `docs/odeon-delivery-control.md` item 8.
+production, and **Odeon staging** - the seeded demo academies behind the portfolio showcases - moved
+to the backup file. That inversion is recorded with its date in
+`docs/odeon-delivery-control.md` item 8.
 
 ## Authority and safe working rules
 
