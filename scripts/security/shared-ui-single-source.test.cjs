@@ -19,31 +19,28 @@ const KNOWN_COPIES = [
   'BackControl.tsx',
   'DataGridTable.tsx',
   'EmptyState.tsx',
-  'FieldLabel.tsx',
   'FieldValue.tsx',
   'NotesSection.tsx',
   'OverflowMenu.tsx',
-  'PageContainer.tsx',
   'PageHeader.tsx',
   'PersonName.tsx',
   'RecipientPicker.tsx',
   'SlidePanel.tsx',
-  'SlidePanelActionBar.tsx',
   'SlidePanelHeader.tsx',
-  'StatusBadge.tsx',
 ]
 
 /** Files that duplicate a main component instead of re-exporting it. */
 function duplicates() {
   return readdirSync(betaDir)
     .filter(name => name.endsWith('.tsx'))
-    // A shim may carry a comment above its re-export, so read the first real statement.
+    // A shim is any file whose every real statement re-exports the shared component:
+    // `export * from ...`, `export { X } from ...`, `export { default } from ...`.
     .filter(name => {
-      const firstStatement = readFileSync(join(betaDir, name), 'utf8')
+      const statements = readFileSync(join(betaDir, name), 'utf8')
         .split('\n')
         .map(line => line.trim())
-        .find(line => line && !line.startsWith('//') && !line.startsWith('/*') && !line.startsWith('*') && !line.startsWith("'use client"))
-      return !(firstStatement || '').startsWith('export *')
+        .filter(line => line && !line.startsWith('//') && !line.startsWith('/*') && !line.startsWith('*') && !line.startsWith("'use client"))
+      return !(statements.length > 0 && statements.every(line => line.startsWith('export') && line.includes("@/components/ui/")))
     })
     .filter(name => existsSync(join(mainDir, name)))
     .sort()
