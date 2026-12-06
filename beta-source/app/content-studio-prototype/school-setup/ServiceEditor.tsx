@@ -12,7 +12,7 @@ import { SearchSelect } from '@/beta-source/components/ui/SearchSelect'
 import { EmptyState } from '@/beta-source/components/ui/EmptyState'
 import { FieldLabel } from '@/beta-source/components/ui/FieldLabel'
 import { SectionTitle } from '@/beta-source/components/ui/SectionTitle'
-import { levelIds, defaultLevelNames, lessonFormats, schedulingChoices, selection, ownPriceChoices, pricingSummary, serviceHasOwnPrice, servicePricePrefill, serviceDurationRates, serviceDurations, type SetupCurriculum, type SetupMaterial, type SetupRecord } from './setup-content'
+import { levelIds, defaultLevelNames, lessonFormats, schedulingChoices, selection, ownPriceChoices, pricingName, serviceHasOwnPrice, servicePricePrefill, serviceDurationRates, serviceDurations, type SetupCurriculum, type SetupMaterial, type SetupRecord } from './setup-content'
 import styles from './school-setup.module.css'
 import ServiceImageSection from './ServiceImageSection'
 import DurationPricing from './DurationPricing'
@@ -81,8 +81,11 @@ export default function ServiceEditor({ values, levelNames, enabledLevels = leve
     </div>
     <section aria-label="Pricing models">
       <SectionTitle>Pricing models</SectionTitle>
-      <p className={styles.sectionDescription}>Choose the pricing models available for this service. Manage their prices and billing rules in Plans &amp; prices. The same model can be offered across multiple services.</p>
-      {visiblePlans.length ? <div className={styles.stackedChoices}>{visiblePlans.map(plan => <Checkbox key={plan.id} label={plan.values.name} aria-label={plan.values.name} description={plans.some(item => item.id === plan.id) ? pricingSummary(plan.values) : undefined} checked={selection(values.planIds).includes(plan.id)} onChange={event => toggle('planIds', plan.id, event.target.checked)} />)}</div> : <EmptyState variant="embedded" density="compact" title="No pricing models yet" description="Create a model in Plans & prices, then select it here." />}
+      {visiblePlans.length ? <div className={styles.stackedChoices}>{visiblePlans.map(plan => {
+        // A plan's name is derived from its prices, so a school never reads a stale one.
+        const label = plans.some(item => item.id === plan.id) ? pricingName(plan.values) : plan.values.name
+        return <Checkbox key={plan.id} label={label} aria-label={label} checked={selection(values.planIds).includes(plan.id)} onChange={event => toggle('planIds', plan.id, event.target.checked)} />
+      })}</div> : <EmptyState variant="embedded" density="compact" title="No pricing models yet" description="Create a model in Plans & prices, then select it here." />}
     </section>
     <section aria-label="Price">
       <SectionTitle>Price</SectionTitle>

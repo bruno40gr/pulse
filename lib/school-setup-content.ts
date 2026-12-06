@@ -112,15 +112,25 @@ export function createSetupData(experience: SetupExperience = 'configured'): Rec
     ...(area.id === 'services' ? { curriculum: record.id === 'piano' ? { level1: ['hl-296001'], level2: ['hl-296006'], level3: ['hl-296011'] } : {} } : {}),
   }))]))
 }
+/** $40, or $40.50. No currency code and no trailing zeros: the labels around it already say USD. */
+const plainAmount = (value: string | undefined) => {
+  const amount = Number(value) || 0
+  return `$${Number.isInteger(amount) ? String(amount) : amount.toFixed(2)}`
+}
+const BILLED: Record<string, string> = { Monthly: 'monthly', Weekly: 'weekly', 'Every two weeks': 'every two weeks' }
+const PER: Record<string, string> = { Monthly: 'per month', Weekly: 'per week', 'Every two weeks': 'every two weeks' }
+/** How a plan reads on a screen: the price first, then what it buys. No plumbing words. */
 export function pricingName(values: Record<string, string>): string {
-  const amount = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(Number(values.price) || 0) + ' USD'
   const rates = durationRates(values)
-  const rateLabel = rates.map(rate => `${rate.minutes} min · ${rate.price ? `$${Number(rate.price).toFixed(2)} USD` : 'Price not set'}`).join(' / ')
-  const label = values.kind === 'Subscription'
-    ? `${values.cadence} subscription · ${rates.length ? `${rateLabel} per lesson` : `${amount}${values.basis === 'Per scheduled lesson' ? ' per lesson' : ' fixed'}`}`
-    : values.kind === 'Single lesson' ? `Single lesson · ${amount}` : `${values.kind} · ${values.visits} lessons · ${amount}`
-  const extras = [Number(values.fee) > 0 ? `$${values.fee} sign-up fee` : '', Number(values.deposit) > 0 ? `$${values.deposit} deposit` : ''].filter(Boolean)
-  return [label, ...extras].join(' · ')
+  const label = values.kind === 'Single lesson'
+    ? `${plainAmount(values.price)} per lesson`
+    : ['Lesson pack', 'Prepaid term'].includes(values.kind)
+      ? `${plainAmount(values.price)} for ${values.visits || '10'} lessons`
+      : rates.length
+        ? `${rates.map(rate => rate.price ? plainAmount(rate.price) : 'No price').join(' / ')} per lesson, billed ${BILLED[values.cadence] || 'monthly'}`
+        : `${plainAmount(values.price)} ${values.basis === 'Per scheduled lesson' ? 'per lesson' : PER[values.cadence] || 'per month'}`
+  const extras = [Number(values.fee) > 0 ? `plus ${plainAmount(values.fee)} sign-up fee` : '', Number(values.deposit) > 0 ? `plus ${plainAmount(values.deposit)} deposit` : ''].filter(Boolean)
+  return [label, ...extras].join(', ')
 }
 export type DurationRate = { minutes: number; price: string }
 export function durationRates(values: Record<string, string>): DurationRate[] {

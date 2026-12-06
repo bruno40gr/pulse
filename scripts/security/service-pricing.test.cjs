@@ -93,6 +93,24 @@ test('another school runs different lengths, and nothing here assumes ours', () 
   assert.equal(JSON.stringify(servicePricePrefill(elsewhere, [plan()])), JSON.stringify([{ minutes: 45, price: '50' }, { minutes: 50, price: '50' }]))
 })
 
+test('a plan name says the price, not the plumbing', () => {
+  const names = [
+    pricingName(plan({ durationPrices: rates([{ minutes: 30, price: '40' }, { minutes: 60, price: '80' }]) }).values),
+    pricingName(plan({ kind: 'Single lesson', price: '40' }).values),
+    pricingName(plan({ basis: 'Fixed amount', price: '160' }).values),
+    pricingName(plan({ kind: 'Lesson pack', price: '400', visits: '10' }).values),
+  ]
+  assert.equal(names[0], '$40 / $80 per lesson, billed monthly')
+  assert.equal(names[1], '$40 per lesson')
+  assert.equal(names[2], '$160 per month')
+  assert.equal(names[3], '$400 for 10 lessons')
+  for (const name of names) for (const word of ['subscription', 'USD', 'fixed amount', 'once']) assert.doesNotMatch(name, new RegExp(word, 'i'))
+  // Cents survive.
+  assert.equal(pricingName(plan({ kind: 'Single lesson', price: '40.5' }).values), '$40.50 per lesson')
+  // The fee and deposit stay, because they change what a family pays.
+  assert.equal(pricingName(plan({ kind: 'Single lesson', price: '40', fee: '50' }).values), '$40 per lesson, plus $50 sign-up fee')
+})
+
 test('the words are the owner words', () => {
   assert.equal(ownPriceChoices.join('|'), 'Uses the plan price|Has its own price')
   for (const choice of ownPriceChoices) assert.doesNotMatch(choice, /override|exception|fallbac/i)
