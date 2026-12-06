@@ -175,6 +175,8 @@ a.materialLabel:focus-visible { outline: 2px solid var(--setup-ink); outline-off
 .priceFields input::-webkit-outer-spin-button, .priceFields input::-webkit-inner-spin-button { appearance: none; margin: 0; }
 .serviceGroups { display: grid; gap: 24px; }
 .cellList { display: grid; gap: 2px; }
+.bulkBar { position: sticky; top: 12px; z-index: 2; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 16px; border: 1px solid var(--setup-border); border-radius: 8px; background: var(--setup-surface); }
+.bulkBarActions { display: flex; gap: 8px; align-items: center; }
 .uploadField { display: grid; gap: 8px; justify-items: start; }
 .uploadHint { margin: 0; color: var(--setup-muted); font-size: 13px; }
 .serviceImageChoices { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr)); gap: 12px; margin-bottom: 10px; }

@@ -195,6 +195,26 @@ export function planLabelFor(plan: { values: Record<string, string> }, serviceVa
 export function classPricesVary(services: SetupRecord[]): boolean {
   return services.some(service => serviceHasOwnPrice(service.values))
 }
+/** What one bulk edit changes. A field left out is not touched. */
+export type ServiceBulkChanges = { formats?: string[]; scheduling?: string[]; levelIds?: string[]; planIds?: string[]; rates?: DurationRate[] }
+/**
+ * Applies a bulk edit to one service. Prices are filtered to the lengths that service actually
+ * teaches, so a shared number can never leave a class priced for a lesson it does not run.
+ */
+export function mergeServiceValues(values: Record<string, string>, changes: ServiceBulkChanges): Record<string, string> {
+  const next = { ...values }
+  if (changes.formats) next.formats = JSON.stringify(changes.formats)
+  if (changes.scheduling) next.scheduling = JSON.stringify(changes.scheduling)
+  if (changes.levelIds) next.levelIds = JSON.stringify(changes.levelIds)
+  if (changes.planIds) next.planIds = JSON.stringify(changes.planIds)
+  if (changes.rates) {
+    const lengths = serviceDurations(next)
+    const rates = changes.rates.filter(rate => lengths.includes(rate.minutes))
+    next.ownPrice = rates.length ? ownPriceChoices[1] : ownPriceChoices[0]
+    next.durationPrices = rates.length ? JSON.stringify(rates) : ''
+  }
+  return next
+}
 export function pricingSummary(values: Record<string, string>): string {
   const rates = durationRates(values)
   return rates.length ? rates.map(rate => `${rate.minutes} min: ${rate.price ? `$${Number(rate.price).toFixed(2)} USD` : 'Price not set'}`).join(' · ') + ` · ${values.cadence}` : `$${Number(values.price).toFixed(2)} USD · ${values.basis} · ${values.cadence}`

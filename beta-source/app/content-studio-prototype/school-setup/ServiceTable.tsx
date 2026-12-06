@@ -1,11 +1,13 @@
 'use client'
 
+import { useState } from 'react'
 import { Pencil } from 'lucide-react'
 import { Button } from '@/beta-source/components/ui/Button'
 import { EmptyState } from '@/beta-source/components/ui/EmptyState'
 import { ResponsiveDataTable } from '@/beta-source/components/ui/DataGridTable'
+import BulkServicePanel from './BulkServicePanel'
 import { SectionTitle } from '@/beta-source/components/ui/SectionTitle'
-import { defaultLevelNames, lessonFormats, planLabelFor, schedulingChoices, selection, serviceAgeLabel, serviceDurations, type SetupRecord } from './setup-content'
+import { defaultLevelNames, lessonFormats, planLabelFor, schedulingChoices, selection, serviceAgeLabel, serviceDurations, type ServiceBulkChanges, type SetupRecord } from './setup-content'
 import styles from './school-setup.module.css'
 
 /** The first format a service lists, in the order a school reads them. */
@@ -25,12 +27,22 @@ const names = (value: string | undefined, lookup: (id: string) => string | undef
  * The services list: grouped by lesson format, one row per service, every value stacked in its cell.
  * Editing stays a card form.
  */
-export default function ServiceTable({ services, plans, levelNames, onEdit }: {
+export default function ServiceTable({ services, plans, levelNames, onEdit, onBulkApply }: {
   services: SetupRecord[]
   plans: SetupRecord[]
   levelNames: Record<string, string>
   onEdit: (record: SetupRecord) => void
+  onBulkApply: (ids: string[], changes: ServiceBulkChanges) => void
 }) {
+  const [selected, setSelected] = useState<Set<string>>(new Set())
+  const [bulkOpen, setBulkOpen] = useState(false)
+  const chosen = services.filter(service => selected.has(service.id))
+  const toggle = (id: string) => setSelected(current => {
+    const next = new Set(current)
+    if (next.has(id)) next.delete(id)
+    else next.add(id)
+    return next
+  })
   const groups = [...lessonFormats.map(format => ({ id: format.id, label: format.label })), { id: 'other', label: 'Other' }]
     .map(group => ({ ...group, rows: services.filter(service => groupOf(service.values) === group.id) }))
     .filter(group => group.rows.length)
@@ -38,6 +50,18 @@ export default function ServiceTable({ services, plans, levelNames, onEdit }: {
   if (!groups.length) return <EmptyState variant="panel" density="compact" title="No services yet" description="Add a service to set its lengths, formats and price." />
 
   return <div className={styles.serviceGroups}>
+    {chosen.length > 0 && <div className={styles.bulkBar}>
+      <span>{chosen.length} {chosen.length === 1 ? 'service' : 'services'} selected</span>
+      <div className={styles.bulkBarActions}>
+        <Button variant="secondary" size="sm" onClick={() => setSelected(new Set())}>Clear</Button>
+        <Button variant="primary" size="sm" onClick={() => setBulkOpen(true)}>Edit {chosen.length}</Button>
+      </div>
+    </div>}
+    {bulkOpen && <BulkServicePanel services={chosen} plans={plans} levelNames={levelNames} onClose={() => setBulkOpen(false)} onApply={changes => {
+      onBulkApply([...selected], changes)
+      setBulkOpen(false)
+      setSelected(new Set())
+    }} />}
     {groups.map(group => <section key={group.id} aria-label={group.label}>
       <SectionTitle as="h3">{group.label}</SectionTitle>
       <ResponsiveDataTable
@@ -45,6 +69,16 @@ export default function ServiceTable({ services, plans, levelNames, onEdit }: {
         rows={group.rows}
         getRowKey={service => service.id}
         minDesktopWidth={1024}
+        selection={{
+          selectedKeys: selected,
+          isSelectable: () => true,
+          onToggle: service => toggle(service.id),
+          onToggleAll: () => setSelected(current => current.size === services.length ? new Set() : new Set(services.map(service => service.id))),
+          allSelected: services.length > 0 && services.every(service => selected.has(service.id)),
+          someSelected: selected.size > 0 && selected.size < services.length,
+          selectAllLabel: 'Select all services',
+          getRowLabel: service => String(service.values.name || 'service'),
+        }}
         emptyContent={<EmptyState variant="embedded" density="compact" title="No services in this group" description="Add a service to set its lengths, formats and price." />}
         columns={[
           { id: 'name', header: 'Service', width: 'minmax(140px, 1.2fr)', render: service => <strong>{service.values.name}</strong> },
