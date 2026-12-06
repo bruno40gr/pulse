@@ -37,7 +37,6 @@ export default function ServiceImageSection({ name, value, onChange, eventImage 
     reader.readAsDataURL(file)
   }
   return <DenseSectionPanel style={embedded ? { border: 0, padding: 0 } : undefined} title={embedded ? undefined : eventImage ? 'Upload image' : 'Service image'} headingLevel="h2" actions={value && <Button type="button" size="sm" variant="secondary" onClick={() => choose('')}>Remove image</Button>}>
-    {!eventImage && <p className={styles.sectionDescription}>Upload your own image or choose a royalty-free photo. Suggestions are based on the service name.</p>}
     {value && <div className={styles.serviceImagePreview}><Image src={value} alt={`${name || 'Service'} image`} width={640} height={360} unoptimized />{selected && <a href={selected.source} target="_blank" rel="noopener noreferrer">Photo on Pexels</a>}</div>}
     <Input label={eventImage ? 'Upload image' : 'Upload service image'} type="file" accept="image/png,image/jpeg,image/webp" hint="PNG, JPEG or WebP, under 5 MB." error={error || undefined} onChange={event => { upload(event.target.files?.[0]); event.target.value = '' }} />
     {uploading && <p role="status">Uploading image…</p>}
