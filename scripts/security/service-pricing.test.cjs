@@ -7,7 +7,7 @@ const { createHarness } = require('./synthetic-harness.cjs')
 const h = createHarness()
 const {
   setupAreas, validateSetup, classPricesVary, servicePricePrefill,
-  serviceDurationRates, serviceDurations, trimServiceRates, ownPriceChoices, pricingName, durationRates,
+  serviceDurationRates, serviceDurations, trimServiceRates, ownPriceChoices, pricingName, planLabelFor, durationRates,
 } = h.load('lib/school-setup-content.ts')
 
 const services = setupAreas.find(area => area.id === 'services')
@@ -118,6 +118,15 @@ test('dropping a length drops its price, so a save is never blocked by a stale o
   const trimmed = service({ ...priced, durationPrices: trimServiceRates(priced, '30, 60') })
   assert.equal(validateSetup(services, trimmed), null)
   assert.equal(JSON.stringify(serviceDurationRates(trimmed)), JSON.stringify([{ minutes: 30, price: '60' }, { minutes: 60, price: '90' }]))
+})
+
+test('the box quotes the price the class will actually be charged', () => {
+  const subscription = plan({ durationPrices: rates([{ minutes: 30, price: '40' }, { minutes: 60, price: '80' }]) })
+  const own = service({ ownPrice: ownPriceChoices[1], durationPrices: rates([{ minutes: 30, price: '60' }, { minutes: 60, price: '120' }]) })
+  assert.equal(planLabelFor(subscription, own), '$60 / $120 per lesson, billed monthly')
+  assert.equal(planLabelFor(subscription, service()), '$40 / $80 per lesson, billed monthly')
+  // A plan that is not priced by length keeps its own number, because length does not change it.
+  assert.equal(planLabelFor(plan({ kind: 'Single lesson', price: '40' }), own), '$40 per lesson')
 })
 
 test('the words are the owner words', () => {

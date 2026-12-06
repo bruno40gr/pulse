@@ -173,6 +173,11 @@ export function trimServiceRates(values: Record<string, string>, durations: stri
   const lengths = serviceDurations({ durations })
   return JSON.stringify(serviceDurationRates(values).filter(rate => lengths.includes(rate.minutes)))
 }
+/** What a plan reads as for one class: a class with its own price quotes that price, never one
+ *  it will not be charged. The plan record itself is untouched. */
+export function planLabelFor(plan: { values: Record<string, string> }, serviceValues: Record<string, string>): string {
+  return pricingName(serviceHasOwnPrice(serviceValues) ? { ...plan.values, durationPrices: serviceValues.durationPrices || '' } : plan.values)
+}
 /** True only when a class really does carry its own price. Drives one sentence on the plan. */
 export function classPricesVary(services: SetupRecord[]): boolean {
   return services.some(service => serviceHasOwnPrice(service.values))

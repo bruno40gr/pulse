@@ -12,7 +12,7 @@ import { SearchSelect } from '@/beta-source/components/ui/SearchSelect'
 import { EmptyState } from '@/beta-source/components/ui/EmptyState'
 import { FieldLabel } from '@/beta-source/components/ui/FieldLabel'
 import { SectionTitle } from '@/beta-source/components/ui/SectionTitle'
-import { levelIds, defaultLevelNames, lessonFormats, schedulingChoices, selection, ownPriceChoices, pricingName, serviceHasOwnPrice, servicePricePrefill, trimServiceRates, serviceDurationRates, serviceDurations, type SetupCurriculum, type SetupMaterial, type SetupRecord } from './setup-content'
+import { levelIds, defaultLevelNames, lessonFormats, schedulingChoices, selection, ownPriceChoices, planLabelFor, serviceHasOwnPrice, servicePricePrefill, trimServiceRates, serviceDurationRates, serviceDurations, type SetupCurriculum, type SetupMaterial, type SetupRecord } from './setup-content'
 import styles from './school-setup.module.css'
 import ServiceImageSection from './ServiceImageSection'
 import DurationPricing from './DurationPricing'
@@ -59,18 +59,20 @@ export default function ServiceEditor({ values, levelNames, enabledLevels = leve
 
   return <div style={{ display: 'grid', gap: spacing.lg }}>
     <DenseSectionPanel title="Name and image" headingLevel="h2" contentStyle={{ minWidth: 0 }}>
-      <FieldGrid columns={1}><Input label="Service name" required value={values.name} onChange={event => onValue('name', event.target.value)} /></FieldGrid>
-      <ServiceImageSection name={values.name} value={values.image || ''} embedded onChange={value => onValue('image', value)} />
+      <div className={styles.formStack}>
+        <FieldGrid columns={1}><Input label="Service name" required value={values.name} onChange={event => onValue('name', event.target.value)} /></FieldGrid>
+        <ServiceImageSection name={values.name} value={values.image || ''} embedded onChange={value => onValue('image', value)} />
+      </div>
     </DenseSectionPanel>
     <DenseSectionPanel title="Length and format" headingLevel="h2" contentStyle={{ minWidth: 0 }}>
-      <FieldLabel>Lesson length</FieldLabel>
+      <SectionTitle as="h3">Lesson length</SectionTitle>
       <div className={styles.stackedChoices}>{durations.map(duration => <Checkbox key={duration} label={`${duration} min`} checked={values.durations.split(',').map(value => value.trim()).includes(duration)} onChange={event => {
         const selected = values.durations.split(',').map(value => value.trim()).filter(Boolean)
         const next = (event.target.checked ? [...selected, duration] : selected.filter(value => value !== duration)).join(', ')
         // A length the service no longer offers cannot keep a price of its own.
         onValues({ durations: next, ...(serviceHasOwnPrice(values) ? { durationPrices: trimServiceRates(values, next) } : {}) })
       }} />)}</div>
-      <FieldLabel>Lesson format</FieldLabel>
+      <SectionTitle as="h3">Lesson format</SectionTitle>
       <div className={styles.stackedChoices}>{lessonFormats.map(format => <Checkbox key={format.id} label={format.label} checked={selection(values.formats).includes(format.id)} onChange={event => toggle('formats', format.id, event.target.checked)} />)}</div>
     </DenseSectionPanel>
     <DenseSectionPanel title="Scheduling" headingLevel="h2" contentStyle={{ minWidth: 0 }}>
@@ -84,7 +86,7 @@ export default function ServiceEditor({ values, levelNames, enabledLevels = leve
       {serviceHasOwnPrice(values) && <div className={styles.formStack}><DurationPricing rates={serviceDurationRates(values)} lengths={serviceDurations(values)} columns={2} onChange={value => onValue('durationPrices', value)} /></div>}
       {visiblePlans.length ? <div className={styles.stackedChoices}>{visiblePlans.map(plan => {
         // A plan name is derived from its prices, so a school never reads a stale one.
-        const label = plans.some(item => item.id === plan.id) ? pricingName(plan.values) : plan.values.name
+        const label = plans.some(item => item.id === plan.id) ? planLabelFor(plan, values) : plan.values.name
         return <Checkbox key={plan.id} label={label} aria-label={label} checked={selection(values.planIds).includes(plan.id)} onChange={event => toggle('planIds', plan.id, event.target.checked)} />
       })}</div> : <EmptyState variant="embedded" density="compact" title="No pricing models yet" description="Create a model in Plans & prices, then select it here." />}
     </DenseSectionPanel>

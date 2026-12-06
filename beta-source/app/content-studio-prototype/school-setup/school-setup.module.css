@@ -27,7 +27,7 @@
 .empty p { color: var(--setup-muted); font-size: 14px; }
 .main { min-width: 0; width: calc(100% - 252px); margin-left: 252px; padding: 28px; outline: none; container-type: inline-size; }
 .pageHeader { display: flex; justify-content: space-between; gap: 24px; align-items: flex-start; margin-bottom: 20px; flex-wrap: wrap; }
-.pageHeader h1 { margin: 12px 0 9px; font-size: 32px; font-weight: 600; line-height: 1.2; letter-spacing: -.8px; }
+.pageHeader h1 { margin: 8px 0 6px; font-size: 26px; font-weight: 600; line-height: 1.2; letter-spacing: -.4px; }
 .pageHeader p { margin: 0; color: var(--setup-muted); font-size: 14px; line-height: 1.7; }
 .actions { display: flex; gap: 9px; flex-wrap: wrap; padding-top: 10px; }
 .summary { display: flex; gap: 45px; flex-wrap: wrap; padding: 0 0 28px; margin-bottom: 24px; border-bottom: 1px solid var(--setup-border); }
@@ -44,6 +44,8 @@
 .facts dd { font-size: 14px; line-height: 1.6; margin: 0; overflow-wrap: anywhere; }
 .editor { background: var(--setup-surface); border: 1px solid var(--setup-border); border-radius: 8px; padding: 18px; max-width: 900px; }
 .teacherForm { max-width: 900px; min-width: 0; }
+/* Cards are the containers here, so the form itself does not cap or box them. */
+.cardForm { min-width: 0; }
 .editorTitle { display: flex; align-items: center; gap: 12px; }
 .editorTitle h1 { overflow-wrap: anywhere; }
 .progress { max-width: 900px; margin: 0 0 24px; }
@@ -165,10 +167,10 @@ a.materialLabel:focus-visible { outline: 2px solid var(--setup-ink); outline-off
 .libraryRow { padding: 16px 0; border-bottom: 1px solid var(--setup-border); overflow-anchor: none; }
 .libraryRow:first-child { border-top: 1px solid var(--setup-border); }
 .materialEditor { padding: 20px 0; overflow-anchor: none; }
-.materialEditorHeader { display: flex; align-items: flex-start; justify-content: space-between; flex-wrap: wrap; gap: 12px; margin-bottom: 16px; }
+.materialEditorHeader { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 12px; margin-bottom: 10px; }
 .serviceImagePreview { display: grid; gap: 8px; margin-bottom: 20px; }
 .serviceImagePreview img { width: 100%; max-width: 480px; height: auto; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 8px; }
-.serviceImageChoices { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr)); gap: 16px; margin-bottom: 16px; }
+.serviceImageChoices { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr)); gap: 12px; margin-bottom: 10px; }
 .serviceImageChoice { flex-direction: column; align-items: stretch !important; text-align: left; min-width: 0; max-width: 260px; }
 .serviceImageChoice img { width: 100%; height: auto; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 4px; }
 .serviceImageChoice[aria-pressed="true"] { outline: 2px solid var(--interaction-selected); outline-offset: 2px; }

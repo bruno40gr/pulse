@@ -43,7 +43,6 @@ export default function ServiceImageSection({ name, value, onChange, eventImage 
     {fileName && value && <p role="status">Uploaded: {fileName}</p>}
     {!eventImage && <>
     <div className={styles.materialEditorHeader}>
-      <p className={styles.sectionDescription}>{!browse && suggested.length ? `Suggested for ${name}` : 'Royalty-free image library'}</p>
       {suggested.length > 0 && <ControlButton type="button" kind="link" onClick={() => setBrowse(!browse)}>{browse ? 'Show suggestions' : 'Browse all images'}</ControlButton>}
     </div>
     <div className={styles.serviceImageChoices} role="group" aria-label="Service image library">{images.map(image => <ControlButton key={image.id} type="button" kind="toggle" className={styles.serviceImageChoice} selected={value === image.src} aria-pressed={value === image.src} aria-label={`Use ${image.title}`} onClick={() => choose(image.src)}>
