@@ -23,6 +23,11 @@ not optional and not superseded by speed.
   refresh on focus, visibility or an explicit action. Use realtime/event
   invalidation for live updates and database counts for badges. A timer is an
   explicit, reviewed exception with a measured cost; it is never the default.
+- **Never use a non-null assertion (`value!`).** It silences the compiler instead of handling the
+  case, so a missing value becomes a runtime crash in production rather than a compile error. Write
+  the guard, throw with a message, or restructure. The rule is `error` in `eslint.config.mjs`; the
+  116 files that predate it are listed there as a ledger that may only shrink - delete the line when
+  you remove the last `!` from a file. New code has no allowance at all.
 - **Run the whole suite, not the files you think are relevant.** `node --test scripts/security/*.test.cjs`
   takes seconds and is the only honest signal that a change is safe. On 6 December 2026 a suite had
   been red for longer than a day - twelve failures, ten of them in one rescheduling file - and nobody
