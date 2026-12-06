@@ -45,8 +45,9 @@ not optional and not superseded by speed.
 
 - `/Users/brunowong/pulse` is the owner's canonical repository and working
   location, not a frozen checkout. Read `docs/repository-map.md` first.
-  `/Users/brunowong/pulse-main` is a linked release worktree of this repository,
-  not another repository or the `main` branch. Do not silently work there.
+  `/Users/brunowong/pulse-main` is a legacy worktree: do not start work there. It
+  is still present, its uncommitted contents are archived and drill-verified, its
+  branches are on origin, and its removal is pending a separate decision.
 - Current delivery status: `docs/odeon-delivery-control.md`. Release policy:
   `docs/staging-and-release-workflow.md`. Persistent staging is optional, not a
   release gate. Historical proposals and release-worktree WIP are not approval

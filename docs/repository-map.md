@@ -1,7 +1,8 @@
 # Pulse repository and documentation map
 
 Owner clarification, local Git verification and content refresh:
-December 5, 2026 (Pacific).
+December 5, 2026 (Pacific). Amended the same day to record `pulse-main` as a
+legacy worktree rather than an active line.
 
 This file is referenced by `AGENTS.md`, which tells agents to read it first. If
 you move or rename it, update that reference in the same commit.
@@ -18,8 +19,8 @@ handoffs. Current decisions and implementation status remain in
 
 | Location | Role | Branch at verification |
 | --- | --- | --- |
-| `/Users/brunowong/pulse` | Canonical repository and owner's working location; contains the shared `.git` directory | `main` at `69ea80e0` |
-| `/Users/brunowong/pulse-main` | Linked worktree retaining release commits and substantial unfinished work | `release/odeon-consolidation-20261126` at `08550de7` |
+| `/Users/brunowong/pulse` | Canonical repository and owner's working location; contains the shared `.git` directory | `main` at `3a491eac` |
+| `/Users/brunowong/pulse-main` | **Legacy worktree — do not start work here.** Its uncommitted contents are archived and drill-verified, its branches are on origin, and the worktree itself is still present with removal pending | `release/odeon-consolidation-20261126` at `08550de7` |
 | `/private/tmp/pulse-agent-check` | Scratch comparison checkout, detached | `5ed472ef` |
 | `/private/tmp/pulse-normalized-check` | Scratch comparison checkout, detached | `eaedc8b8` |
 
