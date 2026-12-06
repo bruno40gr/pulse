@@ -23,6 +23,11 @@ not optional and not superseded by speed.
   refresh on focus, visibility or an explicit action. Use realtime/event
   invalidation for live updates and database counts for badges. A timer is an
   explicit, reviewed exception with a measured cost; it is never the default.
+- **Run the whole suite, not the files you think are relevant.** `node --test scripts/security/*.test.cjs`
+  takes seconds and is the only honest signal that a change is safe. On 6 December 2026 a suite had
+  been red for longer than a day - twelve failures, ten of them in one rescheduling file - and nobody
+  knew, because each change was checked against the handful of tests that looked related. A refactor
+  on top of a red suite cannot tell new breakage from old.
 - **Validate the committed tree, not the working tree.** Type-check a clean checkout of the exact
   commit (`git worktree add --detach <sha>`, symlinked `node_modules`) before pushing. Local checks
   against uncommitted files have produced failed production builds.
