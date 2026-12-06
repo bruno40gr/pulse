@@ -19,13 +19,15 @@ import { staffDutyOptions } from '@/beta-source/lib/administrative-time-duties'
 type Assignment = { serviceId: string; maxLevel: number }
 function parse<T>(value: string, fallback: T): T { try { return JSON.parse(value) as T } catch { return fallback } }
 
-export default function TeacherEditor({ values, services, locations, levels, onChange, bookingDefaults, workOnly = false, timezone, showAvailability = true, showAdminDuties = true, showBookingRules = true, administrativeDuties }: {
+export default function TeacherEditor({ values, services, locations, levels, onChange, bookingDefaults, workOnly = false, timezone, showAvailability = true, showAdminDuties = true, showBookingRules = true, showAssignments = true, administrativeDuties }: {
   administrativeDuties?: SetupRecord[]
   showAdminDuties?: boolean
   timezone?: string
   showAvailability?: boolean
   /** Booking rules belong to the main app, not school configuration. */
   showBookingRules?: boolean
+  /** Teaching assignments and levels belong to the staff profile, not school configuration. */
+  showAssignments?: boolean
   workOnly?: boolean
   values: Record<string, string>; services: SetupRecord[]; locations: SetupRecord[]; levels: Record<string, string>
   onChange: (values: Record<string, string>) => void
@@ -50,7 +52,7 @@ export default function TeacherEditor({ values, services, locations, levels, onC
     <FieldGrid columns={1}><StudentMultiSelect label="Locations" ariaLabel="Teacher locations" value={values.locationIds ? selection(values.locationIds).join(', ') : values.location || ''} options={locations.map(location => ({ value: location.id, label: location.values.name }))} onChange={value => { const ids = value.split(',').map(id => id.trim()).filter(Boolean); onChange({ ...values, locationIds: JSON.stringify(ids), location: ids[0] || '' }) }} /></FieldGrid>
     </DenseSectionPanel>}
     {workOnly && <FieldGrid columns={1}><StudentMultiSelect label="Locations" ariaLabel="Teacher locations" value={values.locationIds ? selection(values.locationIds).join(', ') : values.location || ''} options={locations.map(location => ({ value: location.id, label: location.values.name }))} onChange={value => { const ids = value.split(',').map(id => id.trim()).filter(Boolean); onChange({ ...values, locationIds: JSON.stringify(ids), location: ids[0] || '' }) }} /></FieldGrid>}
-    <DenseSectionPanel title="Teaching assignments" headingLevel="h2">
+    {showAssignments && <DenseSectionPanel title="Teaching assignments" headingLevel="h2">
     <div className={styles.assignmentHeader}><span /><strong>Level</strong></div>
     {services.map(service => {
       const assignment = assignments.find(item => item.serviceId === service.id)
@@ -63,7 +65,7 @@ export default function TeacherEditor({ values, services, locations, levels, onC
         {assignment && <div className={styles.level}><div className={styles.sliderTrack}><div className={styles.sliderFill} style={{ width: `${(assignment.maxLevel - 1) / Math.max(1, Object.keys(levels).length - 1) * 100}%` }} />{Object.keys(levels).map((id, index) => <span key={id} className={styles.sliderDot} data-active={index < assignment.maxLevel} style={{ left: `${index / Math.max(1, Object.keys(levels).length - 1) * 100}%` }} />)}<input aria-label={`${service.values.name} maximum level`} aria-valuetext={`Through ${Object.values(levels)[assignment.maxLevel - 1]}`} type="range" min={1} max={Math.max(1, Object.keys(levels).length)} step={1} value={assignment.maxLevel} onChange={event => setAssignments(assignments.map(item => item.serviceId === service.id ? { ...item, maxLevel: Number(event.target.value) } : item))} /></div><div className={styles.levelLabels}>{Object.keys(levels).map((id, index) => <span key={id}>{index + 1}</span>)}</div></div>}
       </div>
     })}
-    </DenseSectionPanel>
+    </DenseSectionPanel>}
     {(showAdminDuties || !workOnly) && <DenseSectionPanel title="Additional duties" headingLevel="h2">
       {showAdminDuties && (administrativeDuties ? <MultiSelect label="Duties" ariaLabel="Qualified duties" value={qualifiedDuties} options={staffDutyOptions(administrativeDuties, qualifiedDuties)} onChange={ids => onChange({ ...values, adminResponsibilityIds: JSON.stringify(ids) })} /> : <Checkbox aria-label="Can be scheduled for administrative time" label="Can be scheduled for administrative time" checked={values.canPerformAdmin === 'yes'} onChange={event => onChange({ ...values, canPerformAdmin: event.target.checked ? 'yes' : 'no' })} />)}
       {!workOnly && <Select label="Studio engineering" hint="Level 1 or above can be assigned to studio recordings." value={values.engineeringLevel || '0'} onChange={event => onChange({ ...values, engineeringLevel: event.target.value })}><option value="0">Not an engineer</option><option value="1">Level 1 · Assistant engineer</option><option value="2">Level 2 · Engineer</option><option value="3">Level 3 · Senior engineer</option></Select>}
