@@ -5,7 +5,7 @@ import { Button } from '@/beta-source/components/ui/Button'
 import { ResponsiveDataTable } from '@/beta-source/components/ui/DataGridTable'
 import { EmptyState } from '@/beta-source/components/ui/EmptyState'
 import { SectionTitle } from '@/beta-source/components/ui/SectionTitle'
-import { defaultLevelNames, lessonFormats, planLabelFor, selection, serviceDurations, type SetupRecord } from './setup-content'
+import { defaultLevelNames, lessonFormats, planLabelFor, schedulingChoices, selection, serviceDurations, type SetupRecord } from './setup-content'
 import styles from './school-setup.module.css'
 
 /** The first format a service lists, in the order a school reads them. */
@@ -38,16 +38,20 @@ export default function ServiceTable({ services, plans, levelNames, onEdit }: {
         ariaLabel={`${group.label} services`}
         rows={group.rows}
         getRowKey={service => service.id}
-        minDesktopWidth={720}
+        minDesktopWidth={1024}
         emptyContent={<EmptyState variant="embedded" density="compact" title="No services yet" description="Add a service to set its lengths, formats and price." />}
         columns={[
           { id: 'name', header: 'Service', width: 'minmax(140px, 1.2fr)', render: service => <strong>{service.values.name}</strong> },
-          { id: 'lengths', header: 'Lengths', width: 'minmax(110px, 1fr)', render: service => serviceDurations(service.values).map(minutes => `${minutes} min`).join(' · ') || '—' },
-          { id: 'ages', header: 'Ages', width: '90px', render: service => ageRange(service.values) },
-          { id: 'levels', header: 'Levels', width: 'minmax(140px, 1.4fr)', render: service => selection(service.values.levelIds).map(id => levelNames[id] || defaultLevelNames[id]).filter(Boolean).join(' · ') || '—' },
-          { id: 'price', header: 'Price', width: 'minmax(180px, 1.6fr)', render: service => {
-            const plan = plans.find(item => selection(service.values.planIds).includes(item.id))
-            return plan ? planLabelFor(plan, service.values) : '—'
+          { id: 'lengths', header: 'Lengths', width: 'minmax(110px, .9fr)', render: service => serviceDurations(service.values).map(minutes => `${minutes} min`).join(' · ') || '—' },
+          { id: 'formats', header: 'Formats', width: 'minmax(120px, 1fr)', render: service => selection(service.values.formats).map(id => lessonFormats.find(format => format.id === id)?.label).filter(Boolean).join(' · ') || '—' },
+          { id: 'scheduling', header: 'Scheduling', width: 'minmax(150px, 1.3fr)', render: service => selection(service.values.scheduling).map(value => schedulingChoices.find(option => option.value === value)?.label).filter(Boolean).join(' · ') || '—' },
+          { id: 'ages', header: 'Ages', width: '80px', render: service => ageRange(service.values) },
+          { id: 'levels', header: 'Levels', width: 'minmax(130px, 1.2fr)', render: service => selection(service.values.levelIds).map(id => levelNames[id] || defaultLevelNames[id]).filter(Boolean).join(' · ') || '—' },
+          { id: 'price', header: 'Prices', width: 'minmax(200px, 1.7fr)', render: service => {
+            const selected = selection(service.values.planIds).map(id => plans.find(item => item.id === id)).filter((plan): plan is SetupRecord => !!plan)
+            if (!selected.length) return '—'
+            // Every plan the class is sold under, so a second price is never hidden behind the first.
+            return <div className={styles.priceLines}>{selected.map(plan => <span key={plan.id}>{planLabelFor(plan, service.values)}</span>)}</div>
           } },
           { id: 'edit', header: '', width: '90px', render: service => <Button variant="ghost" aria-label={`Edit ${service.values.name}`} onClick={() => onEdit(service)}><Pencil size={15} aria-hidden="true" />Edit</Button> },
         ]}
