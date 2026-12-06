@@ -16,51 +16,40 @@ const mainDir = join(root, 'components/ui')
  * When you convert one to a shim, delete its line - that is the progress.
  */
 const KNOWN_COPIES = [
-  'ActionConfirmation.tsx',
-  'Avatar.tsx',
   'BackControl.tsx',
   'Badge.tsx',
-  'CompactMetaCard.tsx',
-  'ComposerFooter.tsx',
   'DataGridTable.tsx',
-  'DemoBanner.tsx',
-  'DenseSectionPanel.tsx',
-  'DetailField.tsx',
   'EmptyState.tsx',
   'FieldGrid.tsx',
   'FieldLabel.tsx',
-  'FieldRow.tsx',
   'FieldValue.tsx',
   'LoadingButton.tsx',
-  'Modal.tsx',
   'NotesSection.tsx',
   'Notice.tsx',
-  'NotificationCard.tsx',
-  'OptionGallery.tsx',
   'OverflowMenu.tsx',
   'PageContainer.tsx',
   'PageHeader.tsx',
   'PersonName.tsx',
-  'ProfilePanelSkeleton.tsx',
-  'RecipientChip.tsx',
   'RecipientPicker.tsx',
-  'SectionLabel.tsx',
   'SectionTitle.tsx',
   'SlidePanel.tsx',
   'SlidePanelActionBar.tsx',
   'SlidePanelHeader.tsx',
   'StatusBadge.tsx',
-  'SurfacePanel.tsx',
-  'TaskCompletionButton.tsx',
-  'Toast.tsx',
-  'WorkspaceHeader.tsx',
 ]
 
 /** Files that duplicate a main component instead of re-exporting it. */
 function duplicates() {
   return readdirSync(betaDir)
     .filter(name => name.endsWith('.tsx'))
-    .filter(name => !readFileSync(join(betaDir, name), 'utf8').trimStart().startsWith('export *'))
+    // A shim may carry a comment above its re-export, so read the first real statement.
+    .filter(name => {
+      const firstStatement = readFileSync(join(betaDir, name), 'utf8')
+        .split('\n')
+        .map(line => line.trim())
+        .find(line => line && !line.startsWith('//') && !line.startsWith('/*') && !line.startsWith('*') && !line.startsWith("'use client"))
+      return !(firstStatement || '').startsWith('export *')
+    })
     .filter(name => existsSync(join(mainDir, name)))
     .sort()
 }
