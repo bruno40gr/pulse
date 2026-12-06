@@ -119,6 +119,10 @@ const plainAmount = (value: string | undefined) => {
 }
 const BILLED: Record<string, string> = { Monthly: 'monthly', Weekly: 'weekly', 'Every two weeks': 'every two weeks' }
 const PER: Record<string, string> = { Monthly: 'per month', Weekly: 'per week', 'Every two weeks': 'every two weeks' }
+/** A sign-up fee or a deposit changes what a family pays, so a name states it when it exists. */
+function extrasLabel(values: Record<string, string>): string[] {
+  return [Number(values.fee) > 0 ? `plus ${plainAmount(values.fee)} sign-up fee` : '', Number(values.deposit) > 0 ? `plus ${plainAmount(values.deposit)} deposit` : ''].filter(Boolean)
+}
 /** How a plan reads on a screen: the price first, then what it buys. No plumbing words. */
 export function pricingName(values: Record<string, string>): string {
   const rates = durationRates(values)
@@ -129,8 +133,7 @@ export function pricingName(values: Record<string, string>): string {
       : rates.length
         ? `${rates.map(rate => rate.price ? plainAmount(rate.price) : 'No price').join(' / ')} per lesson, billed ${BILLED[values.cadence] || 'monthly'}`
         : `${plainAmount(values.price)} ${values.basis === 'Per scheduled lesson' ? 'per lesson' : PER[values.cadence] || 'per month'}`
-  const extras = [Number(values.fee) > 0 ? `plus ${plainAmount(values.fee)} sign-up fee` : '', Number(values.deposit) > 0 ? `plus ${plainAmount(values.deposit)} deposit` : ''].filter(Boolean)
-  return [label, ...extras].join(', ')
+  return [label, ...extrasLabel(values)].join(', ')
 }
 export type DurationRate = { minutes: number; price: string }
 export function durationRates(values: Record<string, string>): DurationRate[] {
@@ -176,7 +179,12 @@ export function trimServiceRates(values: Record<string, string>, durations: stri
 /** What a plan reads as for one class: a class with its own price quotes that price, never one
  *  it will not be charged. The plan record itself is untouched. */
 export function planLabelFor(plan: { values: Record<string, string> }, serviceValues: Record<string, string>): string {
-  return pricingName(serviceHasOwnPrice(serviceValues) ? { ...plan.values, durationPrices: serviceValues.durationPrices || '' } : plan.values)
+  const rates = serviceDurationRates(serviceValues)
+  if (!serviceHasOwnPrice(serviceValues) || !rates.length) return pricingName(plan.values)
+  // Whatever the plan's shape, the number shown is what this class charges.
+  const prices = rates.map(rate => rate.price ? plainAmount(rate.price) : 'No price').join(' / ')
+  const billed = plan.values.kind === 'Subscription' ? ` per lesson, billed ${BILLED[plan.values.cadence] || 'monthly'}` : ' per lesson'
+  return [prices + billed, ...extrasLabel(plan.values)].join(', ')
 }
 /** True only when a class really does carry its own price. Drives one sentence on the plan. */
 export function classPricesVary(services: SetupRecord[]): boolean {

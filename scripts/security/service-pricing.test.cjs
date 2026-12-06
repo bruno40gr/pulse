@@ -125,8 +125,10 @@ test('the box quotes the price the class will actually be charged', () => {
   const own = service({ ownPrice: ownPriceChoices[1], durationPrices: rates([{ minutes: 30, price: '60' }, { minutes: 60, price: '120' }]) })
   assert.equal(planLabelFor(subscription, own), '$60 / $120 per lesson, billed monthly')
   assert.equal(planLabelFor(subscription, service()), '$40 / $80 per lesson, billed monthly')
-  // A plan that is not priced by length keeps its own number, because length does not change it.
-  assert.equal(planLabelFor(plan({ kind: 'Single lesson', price: '40' }), own), '$40 per lesson')
+  // Every plan shape quotes the class's price, including one that is not priced by length.
+  assert.equal(planLabelFor(plan({ kind: 'Single lesson', price: '40' }), own), '$60 / $120 per lesson')
+  // Without a price of its own, the class quotes the plan's.
+  assert.equal(planLabelFor(plan({ kind: 'Single lesson', price: '40' }), service()), '$40 per lesson')
 })
 
 test('the words are the owner words', () => {

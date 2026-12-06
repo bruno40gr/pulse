@@ -65,20 +65,30 @@ export default function ServiceEditor({ values, levelNames, enabledLevels = leve
       </div>
     </DenseSectionPanel>
     <DenseSectionPanel title="Length and format" headingLevel="h2" contentStyle={{ minWidth: 0 }}>
-      <SectionTitle as="h3">Lesson length</SectionTitle>
+      <div className={styles.serviceSettings}>
+      <div className={styles.formStack}>
+        <SectionTitle as="h3" style={{ marginBottom: 0 }}>Lesson length</SectionTitle>
       <div className={styles.stackedChoices}>{durations.map(duration => <Checkbox key={duration} label={`${duration} min`} checked={values.durations.split(',').map(value => value.trim()).includes(duration)} onChange={event => {
         const selected = values.durations.split(',').map(value => value.trim()).filter(Boolean)
         const next = (event.target.checked ? [...selected, duration] : selected.filter(value => value !== duration)).join(', ')
         // A length the service no longer offers cannot keep a price of its own.
         onValues({ durations: next, ...(serviceHasOwnPrice(values) ? { durationPrices: trimServiceRates(values, next) } : {}) })
       }} />)}</div>
-      <SectionTitle as="h3">Lesson format</SectionTitle>
+      </div>
+      <div className={styles.formStack}>
+        <SectionTitle as="h3" style={{ marginBottom: 0 }}>Lesson format</SectionTitle>
       <div className={styles.stackedChoices}>{lessonFormats.map(format => <Checkbox key={format.id} label={format.label} checked={selection(values.formats).includes(format.id)} onChange={event => toggle('formats', format.id, event.target.checked)} />)}</div>
+      </div>
+      </div>
     </DenseSectionPanel>
     <DenseSectionPanel title="Scheduling" headingLevel="h2" contentStyle={{ minWidth: 0 }}>
+      <div className={styles.formStack}>
+      <p className={styles.sectionDescription}>Choose how this class can be booked. Pick only the options that suit its lesson formats.</p>
       <div className={styles.schedulingChoices}>{schedulingChoices.map(option => <Checkbox key={option.value} label={option.label} aria-label={option.label} description={option.description} checked={selection(values.scheduling).includes(option.value)} onChange={event => toggle('scheduling', option.value, event.target.checked)} />)}</div>
+      </div>
     </DenseSectionPanel>
     <DenseSectionPanel title="Pricing" headingLevel="h2" contentStyle={{ minWidth: 0 }}>
+      <div className={styles.formStack}>
       <div className={styles.settingSwitch}><Switch label="Uses the school's pricing" checked={!serviceHasOwnPrice(values)} onChange={event => {
         const schoolPricing = event.target.checked
         onValues({ ownPrice: schoolPricing ? ownPriceChoices[0] : ownPriceChoices[1], durationPrices: schoolPricing ? '' : JSON.stringify(servicePricePrefill(values, plans)) })
@@ -89,8 +99,10 @@ export default function ServiceEditor({ values, levelNames, enabledLevels = leve
         const label = plans.some(item => item.id === plan.id) ? planLabelFor(plan, values) : plan.values.name
         return <Checkbox key={plan.id} label={label} aria-label={label} checked={selection(values.planIds).includes(plan.id)} onChange={event => toggle('planIds', plan.id, event.target.checked)} />
       })}</div> : <EmptyState variant="embedded" density="compact" title="No pricing models yet" description="Create a model in Plans & prices, then select it here." />}
+      </div>
     </DenseSectionPanel>
     <DenseSectionPanel title="Levels and curriculum" headingLevel="h2" contentStyle={{ minWidth: 0 }}>
+      <p className={styles.sectionDescription}>Add the books and materials each level needs.</p>
       <div className={styles.records}>{visibleLevels.map(id => {
         const index = levelIds.indexOf(id)
         const name = levelNames[id] || defaultLevelNames[id] || `Unavailable level: ${id}`

@@ -2,10 +2,10 @@
 
 import { useRef, useState } from 'react'
 import Image from 'next/image'
+import { Upload } from 'lucide-react'
 import { Button } from '@/components/ui/Button'
 import { ControlButton } from '@/components/ui/ControlButton'
 import { DenseSectionPanel } from '@/components/ui/DenseSectionPanel'
-import { Input } from '@/components/ui/Input'
 import { serviceImages, suggestedServiceImages } from './service-images'
 import styles from './school-setup.module.css'
 
@@ -15,6 +15,7 @@ export default function ServiceImageSection({ name, value, onChange, eventImage 
   const [error, setError] = useState('')
   const [browse, setBrowse] = useState(false)
   const request = useRef(0)
+  const fileInput = useRef<HTMLInputElement>(null)
   const suggested = suggestedServiceImages(name)
   const images = browse || !suggested.length ? serviceImages : suggested
   const selected = serviceImages.find(image => image.src === value)
@@ -38,7 +39,12 @@ export default function ServiceImageSection({ name, value, onChange, eventImage 
   }
   return <DenseSectionPanel style={embedded ? { border: 0, padding: 0 } : undefined} title={embedded ? undefined : eventImage ? 'Upload image' : 'Service image'} headingLevel="h2" actions={value && <Button type="button" size="sm" variant="secondary" onClick={() => choose('')}>Remove image</Button>}>
     {value && <div className={styles.serviceImagePreview}><Image src={value} alt={`${name || 'Service'} image`} width={640} height={360} unoptimized />{selected && <a href={selected.source} target="_blank" rel="noopener noreferrer">Photo on Pexels</a>}</div>}
-    <Input label={eventImage ? 'Upload image' : 'Upload service image'} type="file" accept="image/png,image/jpeg,image/webp" hint="PNG, JPEG or WebP, under 5 MB." error={error || undefined} onChange={event => { upload(event.target.files?.[0]); event.target.value = '' }} />
+    <div className={styles.uploadField}>
+      <Button type="button" variant="secondary" size="sm" onClick={() => fileInput.current?.click()}><Upload size={16} aria-hidden="true" />{eventImage ? 'Upload image' : 'Upload service image'}</Button>
+      <input ref={fileInput} type="file" accept="image/png,image/jpeg,image/webp" hidden onChange={event => { upload(event.target.files?.[0]); event.target.value = '' }} />
+      <p className={styles.uploadHint}>PNG, JPEG or WebP, under 5 MB.</p>
+      {error && <p role="alert" className={styles.error}>{error}</p>}
+    </div>
     {uploading && <p role="status">Uploading image…</p>}
     {fileName && value && <p role="status">Uploaded: {fileName}</p>}
     {!eventImage && <>
