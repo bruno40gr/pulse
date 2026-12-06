@@ -121,9 +121,11 @@ export default function ServiceEditor({ values, levelNames, enabledLevels = leve
         const name = levelNames[id] || defaultLevelNames[id] || `Unavailable level: ${id}`
         const offered = selection(values.levelIds).includes(id)
         const assigned = (curriculum[id] || []).map(materialId => materials.find(item => item.id === materialId) || { id: materialId, name: `Unavailable material: ${materialId}`, cost: '' })
-        return <DenseSectionPanel key={id}
-          title={<Checkbox label={<SectionTitle as="h3" style={{ marginBottom: 0 }}>{name}</SectionTitle>} checked={offered} onChange={event => toggle('levelIds', id, event.target.checked)} />}
-          actions={offered ? <Button type="button" variant="secondary" size="sm" aria-label={`Add material to Level ${index + 1}`} aria-expanded={picker === id} onClick={() => setPicker(picker === id ? null : id)}><Plus size={16} aria-hidden="true" />Add material</Button> : undefined}>
+        return <div key={id} className={styles.levelBlock}>
+          <div className={styles.levelHead}>
+            <Checkbox label={<SectionTitle as="h3" style={{ marginBottom: 0 }}>{name}</SectionTitle>} checked={offered} onChange={event => toggle('levelIds', id, event.target.checked)} />
+            {offered && <Button type="button" variant="secondary" size="sm" aria-label={`Add material to Level ${index + 1}`} aria-expanded={picker === id} onClick={() => setPicker(picker === id ? null : id)}><Plus size={16} aria-hidden="true" />Add material</Button>}
+          </div>
           {(offered || assigned.length > 0) && <div className={styles.levelMaterials}><FieldLabel>Books &amp; materials</FieldLabel>
           {assigned.length ? <ul className={styles.materialList} aria-label={`${name} materials`}>{assigned.map(item => <li className={styles.materialLine} key={item.id}>
             {materials.some(material => material.id === item.id) ? <MaterialLabel material={item} /> : <span className={styles.materialLabel}>{item.name}</span>}
@@ -133,7 +135,7 @@ export default function ServiceEditor({ values, levelNames, enabledLevels = leve
             <SearchSelect label="Search materials" closeLabel="Close material picker" options={materials.map(item => ({ value: item.id, label: `${item.name}, ${money(item.cost)} ${item.fileName || ''}`, content: <span className={styles.materialLabel}>{item.fileName ? <FileText size={17} aria-hidden="true" /> : <BookOpen size={17} aria-hidden="true" />}<span>{item.name}, <span className={styles.materialCost}>{money(item.cost)}</span></span></span>, disabled: (curriculum[id] || []).includes(item.id) }))} onSelect={attach} onClose={() => setPicker(null)} />
           </section>}
           </div>}
-        </DenseSectionPanel>
+        </div>
       })}</div>
     </DenseSectionPanel>
   </div>

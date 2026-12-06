@@ -48,7 +48,7 @@
 .cardForm { min-width: 0; }
 .editorTitle { display: flex; align-items: center; gap: 12px; }
 .editorTitle h1 { overflow-wrap: anywhere; }
-.progress { max-width: 900px; margin: 0 0 24px; }
+.progress { margin: 0 0 24px; }
 .progress > div { display: flex; justify-content: space-between; font-size: 13px; margin-bottom: 10px; }
 .progress progress { appearance: none; display: block; width: 100%; height: 8px; border: 0; border-radius: 8px; overflow: hidden; background: var(--setup-border); accent-color: var(--interaction-selected); }
 .progress progress::-webkit-progress-bar { background: var(--setup-border); }
@@ -119,6 +119,10 @@ a.materialLabel:focus-visible { outline: 2px solid var(--setup-ink); outline-off
 @media (max-width: 1000px) { .layout { grid-template-columns: 215px minmax(0, 1fr); } .main { padding: 22px; } .grid { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 700px) { .topbar { padding: 16px 18px; gap: 15px; flex-wrap: wrap; } .brand > svg { display: none; } .brand strong { font-size: 23px; } .topbar > span { font-size: 12px; } .exit { font-size: 11px; } .layout { display: block; } .sidebar { padding: 12px 18px; border-right: 0; border-bottom: 1px solid var(--setup-border); } .identity { display: none; } .sidebar nav { flex-direction: row; overflow-x: auto; padding-bottom: 5px; } .sidebar nav button { flex-shrink: 0; width: auto !important; white-space: nowrap; font-size: 12px !important; } .main { padding: 20px 18px 40px; } .pageHeader { gap: 8px; } .pageHeader h1 { font-size: 28px; } .actions { padding-top: 8px; } .facts { grid-template-columns: minmax(0, 1fr); } .editor { padding: 18px; } .summary { gap: 20px; } }
 .levelMaterials { padding-left: 26px; }
+/* A level is a row of the card, not a card of its own. */
+.levelBlock { display: grid; gap: 8px; padding: 12px 0; border-top: 1px solid var(--setup-border); }
+.levelBlock:first-child { border-top: 0; padding-top: 0; }
+.levelHead { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 .sectionDescription { margin: 0 0 10px; color: var(--setup-muted); font-size: 14px; line-height: 1.6; }
 .headerActions { display: flex; gap: 8px; flex-wrap: wrap; }
 .policyFacts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; margin: 0; }
