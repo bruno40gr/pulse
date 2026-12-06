@@ -1,21 +1,12 @@
 import { NextResponse } from 'next/server'
 import { authorizeTenantRequest } from '@/lib/tenant-request'
 import { supabaseAdmin } from '@/lib/supabase/admin'
+import { calendarRefusal } from '@/lib/calendar-refusals'
 
 const headers = { 'Cache-Control': 'private, no-store', Vary: 'Cookie, Authorization' }
 const reply = (body: unknown, status = 200) => NextResponse.json(body, { status, headers })
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const actions = ['preview', 'apply', 'cancel'] as const
-
-/** A refusal the caller can act on, rather than a generic failure. */
-function rejection(message: string) {
-  if (message === 'Calendar resource overlap') return 'That time is already taken for this teacher, room or student.'
-  if (message === 'Stale calendar revision') return 'This schedule changed since it was reviewed. Reload before moving the lesson.'
-  if (message === 'Calendar preview changed; review again') return 'The schedule changed while you were reviewing. Review the new options.'
-  if (message === 'Calendar owner authorization required') return 'Only the school owner can change the calendar.'
-  if (message === 'Lesson not found or no longer movable') return 'That lesson is no longer movable.'
-  return null
-}
 
 async function accessFor(request: Request) {
   const access = await authorizeTenantRequest(request, { allowDemo: false })
@@ -76,8 +67,12 @@ export async function POST(request: Request) {
       })
       : await supabaseAdmin.rpc('operational_calendar_gateway', { ...params, p_action: action })
     if (error) {
-      const message = rejection(error.message || '')
-      return message ? reply({ error: message }, 409) : reply({ error: 'The calendar change could not be confirmed. Reload and check the lesson before retrying.' }, 503)
+      // Only P0001 carries a policy refusal; anything else is storage trouble.
+      if (error.code !== 'P0001') return reply({ error: 'Operational calendar storage is unavailable or requires review.' }, 503)
+      const refusal = calendarRefusal(error.message || '')
+      // A known refusal names the fix. An unknown one admits what it cannot say.
+      if (refusal) return reply({ error: refusal.error, ...(refusal.configurationRequired ? { configuration_required: true } : {}) }, refusal.status)
+      return reply({ error: 'This correction cannot be applied. Review its scope, ownership, lifecycle and resource conflicts.' }, 422)
     }
     if (!data) return reply({ error: 'The calendar change could not be confirmed. Reload and check the lesson before retrying.' }, 503)
     return reply(data)
