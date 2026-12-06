@@ -41,7 +41,8 @@ Odeon's original top-level project holds completed history only.
 3. **Every mention carries the block.** Write `Contacts › ODE-39`, never a bare
    `ODE-39` — in titles, descriptions, acceptance criteria, notes, comments,
    commit messages and conversation. A bare ID dies the moment a board is
-   reorganised; the prefix keeps old references readable.
+   reorganised; the prefix keeps old references readable. Use `›`, never `v`:
+   `Scheduling v ODE-52` reads as "versus" in a ticket about a merge.
 4. **Blocks are created with their first real ticket**, never speculatively. An
    empty block is the same problem as an empty project: it looks like structure
    and holds nothing.
