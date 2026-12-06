@@ -28,10 +28,11 @@ const names = (value: string | undefined, lookup: (id: string) => string | undef
  * The services list: grouped by lesson format, one row per service, every value stacked in its cell.
  * Editing stays a card form.
  */
-export default function ServiceTable({ services, plans, levelNames, onEdit, onBulkApply }: {
+export default function ServiceTable({ services, plans, levelNames, enabledLevels, onEdit, onBulkApply }: {
   services: SetupRecord[]
   plans: SetupRecord[]
   levelNames: Record<string, string>
+  enabledLevels: string[]
   onEdit: (record: SetupRecord) => void
   onBulkApply: (ids: string[], changes: ServiceBulkChanges) => void
 }) {
@@ -60,7 +61,7 @@ export default function ServiceTable({ services, plans, levelNames, onEdit, onBu
         onClear={() => setSelected(new Set())}
       /> : undefined}
     />
-    {bulkOpen && <BulkServicePanel services={chosen} plans={plans} levelNames={levelNames} onClose={() => setBulkOpen(false)} onApply={changes => {
+    {bulkOpen && <BulkServicePanel services={chosen} plans={plans} levelNames={levelNames} enabledLevels={enabledLevels} onClose={() => setBulkOpen(false)} onApply={changes => {
       onBulkApply([...selected], changes)
       setBulkOpen(false)
       setSelected(new Set())

@@ -5,7 +5,7 @@ import { Button } from '@/beta-source/components/ui/Button'
 import { Checkbox } from '@/beta-source/components/ui/Checkbox'
 import { Modal, ModalBody, ModalFooter, ModalHeader } from '@/beta-source/components/ui/Modal'
 import { SectionTitle } from '@/beta-source/components/ui/SectionTitle'
-import { defaultLevelNames, levelIds, lessonFormats, planLabelFor, schedulingChoices, selection, type SetupRecord, type ServiceBulkChanges } from './setup-content'
+import { defaultLevelNames, lessonFormats, planLabelFor, schedulingChoices, selection, type SetupRecord, type ServiceBulkChanges } from './setup-content'
 import styles from './school-setup.module.css'
 
 /**
@@ -13,10 +13,11 @@ import styles from './school-setup.module.css'
  * them and only what differs from the starting state is written - there is no "should this apply?"
  * switch, because a switch that reveals content makes the dialog resize under the reader's hand.
  */
-export default function BulkServicePanel({ services, plans, levelNames, onClose, onApply }: {
+export default function BulkServicePanel({ services, plans, levelNames, enabledLevels, onClose, onApply }: {
   services: SetupRecord[]
   plans: SetupRecord[]
   levelNames: Record<string, string>
+  enabledLevels: string[]
   onClose: () => void
   onApply: (changes: ServiceBulkChanges) => void
 }) {
@@ -47,7 +48,7 @@ export default function BulkServicePanel({ services, plans, levelNames, onClose,
     <ModalBody style={{ display: 'grid', gap: 24, alignContent: 'start' }}>
       {group('Lesson formats', lessonFormats.map(format => <Checkbox key={format.id} label={format.label} checked={formats.includes(format.id)} onChange={event => pick(formats, setFormats, format.id, event.target.checked)} />))}
       {group('Scheduling', schedulingChoices.map(option => <Checkbox key={option.value} label={option.label} checked={scheduling.includes(option.value)} onChange={event => pick(scheduling, setScheduling, option.value, event.target.checked)} />))}
-      {group('Levels', levelIds.map(id => <Checkbox key={id} label={levelNames[id] || defaultLevelNames[id]} checked={levels.includes(id)} onChange={event => pick(levels, setLevels, id, event.target.checked)} />))}
+      {group('Levels', [...new Set([...enabledLevels, ...levels])].map(id => <Checkbox key={id} label={levelNames[id] || defaultLevelNames[id]} checked={levels.includes(id)} onChange={event => pick(levels, setLevels, id, event.target.checked)} />))}
       {group('Pricing models', plans.map(plan => <Checkbox key={plan.id} label={planLabelFor(plan, seed)} checked={plansChosen.includes(plan.id)} onChange={event => pick(plansChosen, setPlansChosen, plan.id, event.target.checked)} />))}
     </ModalBody>
     <ModalFooter>

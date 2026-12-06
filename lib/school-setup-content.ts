@@ -43,7 +43,7 @@ export type SetupField = { key: string; label: string; options?: string[]; type?
 export type SetupArea = { id: string; title: string; singular: string; fields: SetupField[]; defaults: Record<string, string>; records: SetupRecord[]; singleton?: boolean }
 const f = (key: string, label: string, options?: string[]): SetupField => ({ key, label, options })
 export const setupAreas: SetupArea[] = [
-  { id: 'school', title: 'School details', singular: 'school details', singleton: true, fields: [f('name', 'School name'), { key: 'email', label: 'Contact email', type: 'email' }, f('phone', 'Phone'), f('timezone', 'Timezone', ['America/Los_Angeles', 'America/New_York', 'Europe/London']), { key: 'ein', label: 'EIN / tax number', optional: true }, { key: 'salesTaxId', label: 'Sales tax ID', optional: true }], defaults: { name: '', email: '', phone: '', timezone: 'America/Los_Angeles', ein: '', salesTaxId: '', logo: '' }, records: [{ id: 'school', values: { name: 'Headliner Music', email: 'hello@example.test', phone: '202-555-0100', timezone: 'America/Los_Angeles', level1: 'Level 1', level2: 'Level 2', level3: 'Level 3' } }] },
+  { id: 'school', title: 'School details', singular: 'school details', singleton: true, fields: [f('name', 'School name'), { key: 'email', label: 'Contact email', type: 'email' }, f('phone', 'Phone'), { key: 'lessonLengths', label: 'Lesson lengths (minutes, comma-separated)', optional: true }, f('timezone', 'Timezone', ['America/Los_Angeles', 'America/New_York', 'Europe/London']), { key: 'ein', label: 'EIN / tax number', optional: true }, { key: 'salesTaxId', label: 'Sales tax ID', optional: true }], defaults: { name: '', email: '', phone: '', lessonLengths: '30, 45, 60', timezone: 'America/Los_Angeles', ein: '', salesTaxId: '', logo: '' }, records: [{ id: 'school', values: { name: 'Headliner Music', email: 'hello@example.test', phone: '202-555-0100', timezone: 'America/Los_Angeles', level1: 'Level 1', level2: 'Level 2', level3: 'Level 3' } }] },
   { id: 'locations', title: 'Locations & rooms', singular: 'location', fields: [f('name', 'Location name'), f('address', 'Street address'), { key: 'city', label: 'City', optional: true }, { key: 'state', label: 'State / region', optional: true }, { key: 'postal', label: 'Postal code', optional: true }, { key: 'phone', label: 'Location phone', optional: true }, { key: 'email', label: 'Location email', type: 'email', optional: true }], defaults: { name: '', address: '', city: '', state: '', postal: '' }, records: [{ id: 'studio', values: { name: 'Headliner Rocklin', address: 'Sample studio address', city: 'Rocklin', state: 'CA', postal: '' }, rooms: [{ id: 'piano-room', name: 'Piano room', capacity: '1', serviceIds: ['piano'] }, { id: 'ensemble-room', name: 'Ensemble room', capacity: '8', serviceIds: ['piano', 'tiny'] }] }] },
   { id: 'plans', title: 'Plans & prices', singular: 'plan', fields: [f('kind', 'Purchase option', ['Subscription', 'Single lesson', 'Lesson pack', 'Prepaid term']), f('basis', 'Price calculation', ['Per scheduled lesson', 'Fixed amount']), { key: 'price', label: 'Price (USD)', type: 'number' }, f('cadence', 'Bill', ['Monthly', 'Weekly', 'Every two weeks']), f('first', 'First billing period', ['Remaining scheduled lessons', 'Full amount', 'Prorate by calendar days', 'Prorate by scheduled lessons']), { key: 'visits', label: 'Included lessons', type: 'number' }, { key: 'fee', label: 'Sign-up fee (USD)', type: 'number' }, { key: 'deposit', label: 'Deposit (USD)', type: 'number' }], defaults: { kind: 'Subscription', basis: 'Per scheduled lesson', price: '50', cadence: 'Monthly', first: 'Remaining scheduled lessons', visits: '10', fee: '0', deposit: '0' }, records: [{ id: 'monthly', values: { name: 'Monthly per lesson', kind: 'Subscription', basis: 'Per scheduled lesson', price: '50', cadence: 'Monthly', first: 'Remaining scheduled lessons', visits: '10', fee: '0', deposit: '0' } }, { id: 'flat', values: { name: 'Monthly fixed amount', kind: 'Subscription', basis: 'Fixed amount', price: '160', cadence: 'Monthly', first: 'Full amount', visits: '10', fee: '0', deposit: '0' } }] },
   { id: 'services', title: 'Services & programs', singular: 'service', fields: [f('name', 'Service name'), f('durations', 'Lesson lengths (minutes, comma-separated)'), { key: 'minAge', label: 'Minimum age', type: 'number', optional: true }, { key: 'maxAge', label: 'Maximum age', type: 'number', optional: true }], defaults: { name: '', durations: '30, 45, 60', minAge: '', maxAge: '' }, records: [{ id: 'piano', values: { name: 'Piano', durations: '30, 60', formats: '["private"]', levelIds: '["level1","level2","level3"]', scheduling: '["Recurring appointments"]', minAge: '', maxAge: '' } }, { id: 'tiny', values: { name: 'Tiny Keys', durations: '45', formats: '["group"]', levelIds: '["level1","level2","level3"]', scheduling: '["Scheduled class series"]', minAge: '4', maxAge: '7' } }] },
@@ -175,6 +175,16 @@ export function servicePricePrefill(values: Record<string, string>, plans: Setup
 export function trimServiceRates(values: Record<string, string>, durations: string): string {
   const lengths = serviceDurations({ durations })
   return JSON.stringify(serviceDurationRates(values).filter(rate => lengths.includes(rate.minutes)))
+}
+/**
+ * The lengths a school teaches, set once in School details. Everything that offers lengths reads this,
+ * so a school that runs 30 and 60 is never asked to price a 45 it will never teach. A blank answer
+ * returns nothing and callers fall back rather than inventing a set.
+ */
+export function schoolLessonLengths(values: Record<string, string> | undefined): number[] {
+  const raw = String(values?.lessonLengths ?? '').trim()
+  if (!raw) return []
+  return [...new Set(raw.split(',').map(value => Number(value.trim())).filter(minutes => Number.isInteger(minutes) && minutes >= 5 && minutes <= 480))].sort((a, b) => a - b)
 }
 /** Blank ages mean the class takes anyone. The owner's words: all ages. */
 export function serviceAgeLabel(values: Record<string, string>): string {
@@ -379,6 +389,11 @@ export function validateSetup(area: SetupArea, values: Record<string, string>): 
       const priced = new Map(rates.map(rate => [rate.minutes, rate.price]))
       if (!lengths.length || new Set(rates.map(rate => rate.minutes)).size !== rates.length || rates.some(rate => !lengths.includes(rate.minutes)) || lengths.some(minutes => !/^\d+(\.\d{1,2})?$/.test(priced.get(minutes) || ''))) return 'Set a price for each lesson length this service offers.'
     }
+  }
+  if (area.id === 'school' && String(values.lessonLengths ?? '').trim()) {
+    const parsed = schoolLessonLengths(values)
+    const written = String(values.lessonLengths).split(',').map(value => value.trim()).filter(Boolean)
+    if (!parsed.length || parsed.length !== new Set(written.map(Number)).size || written.some(value => !/^\d+$/.test(value))) return 'Enter lesson lengths in minutes, separated by commas.'
   }
   if (area.id === 'school' && levelIds.some(id => !(values[id] ?? defaultLevelNames[id])?.trim())) return 'Enter a name for each school level.'
   if (area.id === 'teachers') {

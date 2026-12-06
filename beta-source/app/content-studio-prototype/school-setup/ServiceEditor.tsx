@@ -26,6 +26,7 @@ type Props = {
   curriculum: SetupCurriculum
   materials: SetupMaterial[]
   plans?: SetupRecord[]
+  lessonLengths?: number[]
   onValue: (key: string, value: string) => void
   onValues: (patch: Record<string, string>) => void
   onCurriculum: (curriculum: SetupCurriculum) => void
@@ -41,7 +42,7 @@ function MaterialLabel({ material }: { material: SetupMaterial }) {
     : <span className={styles.materialLabel}>{text}</span>
 }
 
-export default function ServiceEditor({ values, levelNames, enabledLevels = levelIds.slice(0, 3), curriculum, materials, plans = [], onValue, onValues, onCurriculum }: Props) {
+export default function ServiceEditor({ values, levelNames, enabledLevels = levelIds.slice(0, 3), curriculum, materials, plans = [], lessonLengths = [], onValue, onValues, onCurriculum }: Props) {
   const [picker, setPicker] = useState<string | null>(null)
   const toggle = (key: string, id: string, checked: boolean) => {
     const selected = selection(values[key])
@@ -55,7 +56,8 @@ export default function ServiceEditor({ values, levelNames, enabledLevels = leve
     onCurriculum({ ...curriculum, [picker]: [...new Set([...(curriculum[picker] || []), id])] })
     setPicker(null)
   }
-  const durations = [...new Set(['30', '45', '60', ...values.durations.split(',').map(value => value.trim()).filter(Boolean)])]
+  // Offer what the school teaches, plus any length this class already uses so nothing is lost.
+  const durations = [...new Set([...(lessonLengths.length ? lessonLengths.map(String) : ['30', '45', '60']), ...values.durations.split(',').map(value => value.trim()).filter(Boolean)])]
 
   return <div style={{ display: 'grid', gap: spacing.lg }}>
     <DenseSectionPanel title="Name and image" headingLevel="h2" contentStyle={{ minWidth: 0 }}>

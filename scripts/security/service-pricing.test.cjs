@@ -7,7 +7,7 @@ const { createHarness } = require('./synthetic-harness.cjs')
 const h = createHarness()
 const {
   setupAreas, validateSetup, classPricesVary, servicePricePrefill,
-  mergeServiceValues, serviceDurationRates, serviceDurations, trimServiceRates, ownPriceChoices, pricingName, planLabelFor, durationRates,
+  mergeServiceValues, schoolLessonLengths, serviceDurationRates, serviceDurations, trimServiceRates, ownPriceChoices, pricingName, planLabelFor, durationRates,
 } = h.load('lib/school-setup-content.ts')
 
 const services = setupAreas.find(area => area.id === 'services')
@@ -137,6 +137,20 @@ test('a bulk edit leaves alone what it was not given', () => {
   assert.equal(after.durations, '45')
   assert.equal(after.minAge, '4')
   assert.equal(after.formats, '["group"]')
+})
+
+test('the school says once which lengths it teaches', () => {
+  // Owner, 6 December: ours runs 30 and 60 only; a school that teaches two must never be asked for three.
+  assert.equal(JSON.stringify(schoolLessonLengths({ lessonLengths: '30, 60' })), '[30,60]')
+  assert.equal(JSON.stringify(schoolLessonLengths({ lessonLengths: ' 60 , 30 ' })), '[30,60]')
+  // Blank answers fall back rather than inventing a set.
+  assert.equal(schoolLessonLengths({ lessonLengths: '' }).length, 0)
+  // Nonsense is dropped instead of becoming a length.
+  assert.equal(JSON.stringify(schoolLessonLengths({ lessonLengths: '30, forty, 60, 2' })), '[30,60]')
+  const school = setupAreas.find(area => area.id === 'school')
+  const filled = { ...school.defaults, name: 'Odeon', email: 'hello@odeon.test', phone: '555 0100', timezone: 'America/Los_Angeles' }
+  assert.equal(validateSetup(school, { ...filled, lessonLengths: '30, 60' }), null)
+  assert.match(validateSetup(school, { ...filled, lessonLengths: '30, abc' }), /lesson lengths in minutes/i)
 })
 
 test('the words are the owner words', () => {
