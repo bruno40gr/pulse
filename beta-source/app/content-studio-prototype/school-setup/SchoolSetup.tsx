@@ -229,7 +229,7 @@ export default function SchoolSetup({ configuredData, onConfiguredChange, onSave
           const records = data[item.id] || []
           const summary = !records.length ? 'Not set up' : item.singleton ? (item.id === 'school' ? records[0].values.name : 'School-wide rules & agreements') : `${records.length} ${item.singular}${records.length === 1 ? '' : 's'}`
           return <DenseSectionPanel key={item.id} title={item.title} headingLevel="h2" actions={<Button size="sm" variant={records.length ? 'secondary' : 'primary'} aria-label={`${records.length ? 'Manage' : 'Set up'} ${item.title}`} onClick={() => navigate(item.id)}>{records.length ? 'Manage' : 'Set up'}<ArrowRight size={15} /></Button>}><div className={styles.tile}>{records.length ? <><Icon size={24} aria-hidden="true" /><strong>{summary}</strong></> : <EmptyState variant="embedded" density="compact" icon={<Icon size={28} aria-hidden="true" />} title="Not set up" description={`Set up ${item.title.toLowerCase()} to get started.`} />}</div></DenseSectionPanel>
-        })}</div></> : editor ? <form id="setup-editor" noValidate onSubmit={event => { event.preventDefault(); save() }} className={['teachers', 'policies'].includes(area.id) ? styles.teacherForm : styles.editor}>
+        })}</div></> : editor ? <form id="setup-editor" noValidate onSubmit={event => { event.preventDefault(); save() }} className={['teachers', 'policies', 'services'].includes(area.id) ? styles.teacherForm : styles.editor}>
           {error && <p role="alert" className={styles.error}>{error}</p>}
           {area.id === 'locations' && <h2 className={styles.sectionTitle}>Location Details</h2>}
           {area.id === 'plans' && <p className={styles.sectionDescription} role="status">{pricingName(editor.values)}</p>}

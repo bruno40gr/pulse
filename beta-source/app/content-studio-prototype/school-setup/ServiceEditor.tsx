@@ -77,17 +77,16 @@ export default function ServiceEditor({ values, levelNames, enabledLevels = leve
       <div className={styles.schedulingChoices}>{schedulingChoices.map(option => <Checkbox key={option.value} label={option.label} aria-label={option.label} description={option.description} checked={selection(values.scheduling).includes(option.value)} onChange={event => toggle('scheduling', option.value, event.target.checked)} />)}</div>
     </DenseSectionPanel>
     <DenseSectionPanel title="Pricing" headingLevel="h2" contentStyle={{ minWidth: 0 }}>
-      <FieldLabel>Pricing models</FieldLabel>
+      <div className={styles.settingSwitch}><Switch label="Uses the school's pricing" checked={!serviceHasOwnPrice(values)} onChange={event => {
+        const schoolPricing = event.target.checked
+        onValues({ ownPrice: schoolPricing ? ownPriceChoices[0] : ownPriceChoices[1], durationPrices: schoolPricing ? '' : JSON.stringify(servicePricePrefill(values, plans)) })
+      }} /></div>
+      {serviceHasOwnPrice(values) && <div className={styles.formStack}><DurationPricing rates={serviceDurationRates(values)} lengths={serviceDurations(values)} columns={2} onChange={value => onValue('durationPrices', value)} /></div>}
       {visiblePlans.length ? <div className={styles.stackedChoices}>{visiblePlans.map(plan => {
         // A plan name is derived from its prices, so a school never reads a stale one.
         const label = plans.some(item => item.id === plan.id) ? pricingName(plan.values) : plan.values.name
         return <Checkbox key={plan.id} label={label} aria-label={label} checked={selection(values.planIds).includes(plan.id)} onChange={event => toggle('planIds', plan.id, event.target.checked)} />
       })}</div> : <EmptyState variant="embedded" density="compact" title="No pricing models yet" description="Create a model in Plans & prices, then select it here." />}
-      <div className={styles.settingSwitch}><Switch label="Uses the school's pricing" checked={!serviceHasOwnPrice(values)} onChange={event => {
-        const schoolPricing = event.target.checked
-        onValues({ ownPrice: schoolPricing ? ownPriceChoices[0] : ownPriceChoices[1], durationPrices: schoolPricing ? '' : JSON.stringify(servicePricePrefill(values, plans)) })
-      }} /></div>
-      {serviceHasOwnPrice(values) && <DurationPricing rates={serviceDurationRates(values)} lengths={serviceDurations(values)} columns={2} onChange={value => onValue('durationPrices', value)} />}
     </DenseSectionPanel>
     <DenseSectionPanel title="Levels and curriculum" headingLevel="h2" contentStyle={{ minWidth: 0 }}>
       <div className={styles.records}>{visibleLevels.map(id => {
