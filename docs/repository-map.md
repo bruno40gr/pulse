@@ -52,6 +52,31 @@ production, and **Odeon staging** - the seeded demo academies behind the portfol
 to the backup file. That inversion is recorded with its date in
 `docs/odeon-delivery-control.md` item 8.
 
+## Schema baseline and rehearsal
+
+The repository holds migration history, not a starting schema. Replaying only
+`supabase/migrations` into an empty database fails on the first file, because the base tables
+(`tenants`, `people`, `students`, `enrollments`, the band tables and the rest) were created in the
+hosted project and never captured here.
+
+```sh
+bash scripts/security/rehearse-migrations.sh <path-to-schema-baseline.sql>
+```
+
+That starts a throwaway `supabase/postgres` container, applies the baseline, then every migration in
+order, and fails only when a migration needs a `public` object that is absent. Platform-schema noise
+(`auth`, `storage`, `realtime` grants) is expected when replaying a `--no-owner` dump and is not a
+failure. A clean run reports the public table and function counts and `PASS`.
+
+**Current baseline:** `main-schema-20261205.sql` in
+`/Users/brunowong/odeon-private/staging/baseline/` - schema-only, 146 tables, exported read-only
+from production on 5 December 2026 by `export-main-schema-20261205.sh` in the same folder.
+
+It lives outside this repository on purpose: it describes production and must not ship with the
+code. Refresh it whenever the base schema moves, or the rehearsal starts reporting live tables as
+missing. Plain Postgres cannot replay it - the dump needs `supabase_vault` and friends - which is
+why the script uses the Supabase image rather than the stock one.
+
 ## Authority and safe working rules
 
 1. Open and work in `/Users/brunowong/pulse`. It is not a frozen recovery copy.
