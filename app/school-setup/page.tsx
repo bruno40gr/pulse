@@ -1,6 +1,6 @@
 import { Suspense } from 'react'
 import SchoolOnboardingWorkspace from '@/components/school-setup/SchoolOnboardingWorkspace'
-import { SchoolSetupSkeleton } from './SchoolSetupSkeleton'
+import { SchoolSetupSkeleton } from '@/components/school-setup/SchoolSetupSkeleton'
 
 export const metadata = { title: 'School onboarding' }
 

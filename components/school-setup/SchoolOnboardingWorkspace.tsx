@@ -15,7 +15,7 @@ import { readAcademyWorkspaceResponse, validAcademyWorkspace } from '@/beta-sour
 import Link from 'next/link'
 import EmailTemplateSettings from '@/components/settings/EmailTemplateSettings'
 import AdministrativeTimeSettings from '@/components/school-settings/AdministrativeTimeSettings'
-import { LoadingSkeleton } from '@/components/ui/LoadingSkeleton'
+import { SchoolSetupSkeleton } from './SchoolSetupSkeleton'
 import { Notice } from '@/components/ui/Notice'
 import { getActiveTenantId } from '@/lib/tenant'
 
@@ -27,6 +27,9 @@ export default function SchoolOnboardingWorkspace() {
   const tenant = params.get('tenant') || ''
   const [setup, setSetup] = useState<Record<string, SetupRecord[]> | null>(null)
   const [snapshot, setSnapshot] = useState<{ data: FamilyPreviewData; makeups: MakeupPreviewState } | null>(null)
+  // Read after mount: the server cannot know the query string, and a mismatch would flash.
+  const [section, setSection] = useState<string | null>(null)
+  useEffect(() => { setSection(new URLSearchParams(window.location.search).get('section')) }, [])
   const [ready, setReady] = useState(false)
   const [storageError, setStorageError] = useState('')
   const [saveStatus, setSaveStatus] = useState('')
@@ -86,10 +89,10 @@ export default function SchoolOnboardingWorkspace() {
     return accountWriter.current ? accountWriter.current.save({ snapshot, setup: data }) : false
   }, [ready, snapshot, tenant])
 
-  if (!ready) return <LoadingSkeleton label="Loading school settings" />
+  if (!ready) return <SchoolSetupSkeleton section={section} />
   // A failed load must not mount an editor over a school it could not read.
   if (storageError && !accountWriter.current) return <Notice variant="error"><p>{storageError}</p><p>No changes have been written to the school account.</p><Link href="/dashboard/staff">Return to school staff</Link></Notice>
-  if (!setup) return <LoadingSkeleton label="Loading school settings" />
+  if (!setup) return <SchoolSetupSkeleton section={section} />
 
   return <>{storageError && <Notice variant="error">{storageError}</Notice>}
     <SchoolSetup
