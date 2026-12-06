@@ -12,7 +12,7 @@ import { SearchSelect } from '@/beta-source/components/ui/SearchSelect'
 import { EmptyState } from '@/beta-source/components/ui/EmptyState'
 import { FieldLabel } from '@/beta-source/components/ui/FieldLabel'
 import { SectionTitle } from '@/beta-source/components/ui/SectionTitle'
-import { levelIds, defaultLevelNames, lessonFormats, schedulingChoices, selection, ownPriceChoices, pricingName, serviceHasOwnPrice, servicePricePrefill, serviceDurationRates, serviceDurations, type SetupCurriculum, type SetupMaterial, type SetupRecord } from './setup-content'
+import { levelIds, defaultLevelNames, lessonFormats, schedulingChoices, selection, ownPriceChoices, pricingName, serviceHasOwnPrice, servicePricePrefill, trimServiceRates, serviceDurationRates, serviceDurations, type SetupCurriculum, type SetupMaterial, type SetupRecord } from './setup-content'
 import styles from './school-setup.module.css'
 import ServiceImageSection from './ServiceImageSection'
 import DurationPricing from './DurationPricing'
@@ -67,7 +67,9 @@ export default function ServiceEditor({ values, levelNames, enabledLevels = leve
         <SectionTitle>Lesson length</SectionTitle>
         <div className={styles.stackedChoices}>{durations.map(duration => <Checkbox key={duration} label={`${duration} min`} checked={values.durations.split(',').map(value => value.trim()).includes(duration)} onChange={event => {
           const selected = values.durations.split(',').map(value => value.trim()).filter(Boolean)
-          onValue('durations', (event.target.checked ? [...selected, duration] : selected.filter(value => value !== duration)).join(', '))
+          const next = (event.target.checked ? [...selected, duration] : selected.filter(value => value !== duration)).join(', ')
+          // A length the service no longer offers cannot keep a price of its own.
+          onValues({ durations: next, ...(serviceHasOwnPrice(values) ? { durationPrices: trimServiceRates(values, next) } : {}) })
         }} />)}</div>
       </section>
       <section aria-label="Lesson formats">

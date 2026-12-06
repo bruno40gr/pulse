@@ -167,6 +167,12 @@ export function servicePricePrefill(values: Record<string, string>, plans: Setup
     return { minutes, price: rate?.price || chosen.find(plan => plan.price)?.price || '' }
   })
 }
+/** A length the service no longer offers cannot keep a price of its own: dropping the length drops
+ *  its price, so changing lesson lengths never blocks a save with a message about a length that is gone. */
+export function trimServiceRates(values: Record<string, string>, durations: string): string {
+  const lengths = serviceDurations({ durations })
+  return JSON.stringify(serviceDurationRates(values).filter(rate => lengths.includes(rate.minutes)))
+}
 /** True only when a class really does carry its own price. Drives one sentence on the plan. */
 export function classPricesVary(services: SetupRecord[]): boolean {
   return services.some(service => serviceHasOwnPrice(service.values))

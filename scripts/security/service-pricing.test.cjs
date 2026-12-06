@@ -7,7 +7,7 @@ const { createHarness } = require('./synthetic-harness.cjs')
 const h = createHarness()
 const {
   setupAreas, validateSetup, classPricesVary, servicePricePrefill,
-  serviceDurationRates, serviceDurations, ownPriceChoices, pricingName, durationRates,
+  serviceDurationRates, serviceDurations, trimServiceRates, ownPriceChoices, pricingName, durationRates,
 } = h.load('lib/school-setup-content.ts')
 
 const services = setupAreas.find(area => area.id === 'services')
@@ -109,6 +109,15 @@ test('a plan name says the price, not the plumbing', () => {
   assert.equal(pricingName(plan({ kind: 'Single lesson', price: '40.5' }).values), '$40.50 per lesson')
   // The fee and deposit stay, because they change what a family pays.
   assert.equal(pricingName(plan({ kind: 'Single lesson', price: '40', fee: '50' }).values), '$40 per lesson, plus $50 sign-up fee')
+})
+
+test('dropping a length drops its price, so a save is never blocked by a stale one', () => {
+  const priced = service({ durations: '30, 60', ownPrice: own, durationPrices: rates([{ minutes: 30, price: '60' }, { minutes: 45, price: '70' }, { minutes: 60, price: '90' }]) })
+  // A price for a length the class no longer offers would block the save with a confusing message.
+  assert.match(validateSetup(services, priced), /price for each lesson length/i)
+  const trimmed = service({ ...priced, durationPrices: trimServiceRates(priced, '30, 60') })
+  assert.equal(validateSetup(services, trimmed), null)
+  assert.equal(JSON.stringify(serviceDurationRates(trimmed)), JSON.stringify([{ minutes: 30, price: '60' }, { minutes: 60, price: '90' }]))
 })
 
 test('the words are the owner words', () => {
