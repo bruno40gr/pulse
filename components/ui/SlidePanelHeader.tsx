@@ -5,16 +5,17 @@ import { useContext } from 'react'
 import { DialogTitleContext } from '@/lib/useDialogLayer'
 import { ControlButton } from '@/components/ui/ControlButton'
 import { colors, typography, spacing } from '@/lib/tokens'
-import { Avatar } from '@/components/ui/Avatar'
+import { ProfileIdentity } from './ProfileIdentity'
 import { useIsMobile } from '@/lib/useMediaQuery'
+import { SlidePanelCloseContext } from './SlidePanelCloseContext'
 
 interface SlidePanelHeaderProps {
   title: string
+  profileTransition?: boolean
   titleBadge?: React.ReactNode
   subtitle?: string
   avatar?: { firstName: string; lastName: string; size?: number; src?: string }
   onClose: () => void
-  closeLabel?: string
   onBack?: () => void
   backLabel?: string
   actions?: React.ReactNode
@@ -27,11 +28,11 @@ interface SlidePanelHeaderProps {
 
 export function SlidePanelHeader({
   title,
+  profileTransition = false,
   titleBadge,
   subtitle,
   avatar,
   onClose,
-  closeLabel = 'Close',
   onBack,
   backLabel = 'Back',
   actions,
@@ -42,77 +43,35 @@ export function SlidePanelHeader({
   headingLevel: Heading = 'h2',
 }: SlidePanelHeaderProps) {
   const titleId = useContext(DialogTitleContext)
+  const requestClose = useContext(SlidePanelCloseContext)
   const detectedMobile = useIsMobile()
   const isMobile = compact ?? detectedMobile
 
   return (
     <div style={{
-      padding: isMobile ? '4px 16px' : '8px 24px',
+      // The 48px Close target needs 2px less per side than the workspace's 44px Back target.
+      padding: isMobile ? '10px 16px' : '20px 24px',
       borderBottom: `1px solid ${colors.borderLight}`,
       display: 'flex',
-      flexWrap: isMobile && actions ? 'wrap' : undefined,
       alignItems: 'center',
       justifyContent: 'space-between',
       gap: spacing.sm,
+      // Actions may wrap under the title on a phone rather than squeeze it.
+      flexWrap: isMobile && actions ? 'wrap' : undefined,
       flexShrink: 0,
-      minHeight: isMobile ? '56px' : '64px',
+      minHeight: isMobile ? '68px' : '88px',
       width: '100%',
       maxWidth: '100%',
       boxSizing: 'border-box',
       background: colors.surface,
     }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: spacing.sm, minWidth: 0, flex: 1, flexBasis: isMobile && actions ? '100%' : undefined }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: spacing.sm, minWidth: 0, flex: 1 }}>
         {onBack && <BackControl label={backLabel} onClick={onBack} />}
-        {avatar && (
-          <Avatar
-            firstName={avatar.firstName}
-            lastName={avatar.lastName}
-            size={avatar.size || (isMobile ? 36 : 40)}
-            src={avatar.src}
-          />
-        )}
-        <div style={{ minWidth: 0, flex: 1 }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap', minWidth: 0 }}>
-            <Heading id={titleId} style={{
-              fontSize: titleSize || typography.h2.fontSize,
-              fontWeight: typography.weightSemibold,
-              margin: 0,
-              color: colors.text,
-              fontFamily: typography.fontSans,
-              lineHeight: 1.2,
-              overflowWrap: 'anywhere',
-              wordBreak: 'break-word',
-            }}>
-              {title}
-            </Heading>
-            {titleBadge}
-          </div>
-          {subtitle && (
-            <div style={{
-              fontSize: typography.sizeSm,
-              color: colors.textSecondary,
-              marginTop: '2px',
-              fontFamily: typography.fontSans,
-              whiteSpace: 'normal',
-              overflowWrap: 'anywhere',
-            }}>
-              {subtitle}
-            </div>
-          )}
-          {badge && (
-            <div style={{
-              marginTop: '6px',
-              display: 'flex',
-              alignItems: 'center',
-              gap: '8px',
-              flexWrap: 'wrap',
-            }}>
-              {badge}
-            </div>
-          )}
-        </div>
+        <ProfileIdentity title={title} subtitle={subtitle} avatar={avatar ? { ...avatar, size: avatar.size || (isMobile ? 36 : 40) } : undefined} titleSize={titleSize} titleId={titleId} headingLevel={Heading} animate={profileTransition} badge={badge}>
+          {titleBadge}
+        </ProfileIdentity>
       </div>
-      <div style={{ display: 'flex', alignItems: 'center', gap: spacing.sm, flexShrink: 0, ...(isMobile && actions ? { width: '100%', justifyContent: 'flex-end' } : {}) }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: spacing.sm, flexShrink: 0 }}>
         {toast && (
           <span style={{ fontSize: typography.sizeSm, color: colors.textMuted, fontFamily: typography.fontSans }}>
             {toast}
@@ -124,9 +83,9 @@ export function SlidePanelHeader({
           onClick={(event) => {
             event.preventDefault()
             event.stopPropagation()
-            onClose()
+            ;(requestClose || onClose)()
           }}
-          aria-label={closeLabel}
+          aria-label="Close"
         />
       </div>
     </div>

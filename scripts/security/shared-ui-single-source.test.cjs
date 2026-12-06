@@ -17,8 +17,6 @@ const mainDir = join(root, 'components/ui')
  */
 const KNOWN_COPIES = [
   'NotesSection.tsx',
-  'SlidePanel.tsx',
-  'SlidePanelHeader.tsx',
 ]
 
 /** Files that duplicate a main component instead of re-exporting it. */

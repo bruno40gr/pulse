@@ -1,6 +1,2 @@
-'use client'
-
-import { createContext } from 'react'
-
-/** Defers owner unmount until the drawer's exit animation completes. */
-export const SlidePanelCloseContext = createContext<(() => void) | undefined>(undefined)
+// One source of truth: this prototype file re-exports the shared component (see ODE-69).
+export * from '@/components/ui/SlidePanelCloseContext'
