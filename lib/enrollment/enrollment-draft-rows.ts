@@ -1,20 +1,33 @@
-import type { EnrollmentDraftRecord } from './academy-enrollment-drafts'
+import {
+  enrollmentDraftName,
+  enrollmentDraftProgress,
+  enrollmentPaymentLabel,
+  type EnrollmentDraftRecord,
+} from './academy-enrollment-drafts'
+import type { StaffEnrollment } from './academy-staff-enrollment'
 
-/** One row of the enrolment process: what is in progress, for whom, and where it stopped. */
+/** One row of Enroll & Book: who it is for, what is being booked, and how far it got. */
 export type EnrollmentDraftRow = {
   id: string
   revision: number
   updatedAt: string
-  student: string
-  step: string
-  status: 'In progress' | 'Completed'
+  people: string
+  payment: { label: string; settled: boolean }
+  type: string
+  offering: string
+  progress: { steps: { id: string; label: string; complete: boolean }[]; current: number }
+  complete: boolean
 }
 
-const STEPS = ['Student', 'Lessons', 'Times', 'Pricing & payment']
+const NOTHING = '—'
+
+function distinct(values: (string | undefined | null)[]) {
+  return [...new Set(values.filter((value): value is string => Boolean(value && value.trim())))]
+}
 
 /**
- * Turns a saved draft row into something a table can show. Everything the process needs is already in
- * the record; nothing is inferred from the draft's JSON beyond the fields named here.
+ * Turns a saved draft row into a table row. Name, payment wording and progress come from the same
+ * helpers the composer uses, so the list cannot describe a draft differently from the editor.
  */
 export function enrollmentDraftRow(input: {
   id: string
@@ -23,16 +36,46 @@ export function enrollmentDraftRow(input: {
   record?: Partial<EnrollmentDraftRecord> | null
 }): EnrollmentDraftRow {
   const record = input.record || {}
-  const draft = record.draft
-  const person = draft?.student || draft?.contact || null
-  const name = person ? `${person.firstName || ''} ${person.lastName || ''}`.trim() : ''
-  const step = Number.isInteger(record.step) ? Math.min(Math.max(Number(record.step), 0), STEPS.length - 1) : 0
-  return {
+  const row = {
     id: input.id,
     revision: Number.isInteger(input.revision) ? Number(input.revision) : 0,
     updatedAt: typeof input.updated_at === 'string' ? input.updated_at : '',
-    student: name || 'No student chosen yet',
-    step: STEPS[step],
-    status: record.completedAt ? 'Completed' : 'In progress',
+  }
+  if (!record.draft) {
+    return {
+      ...row,
+      people: NOTHING,
+      payment: { label: NOTHING, settled: false },
+      type: NOTHING,
+      offering: NOTHING,
+      progress: { steps: [], current: 0 },
+      complete: Boolean(record.completedAt),
+    }
+  }
+  const draft: StaffEnrollment = {
+    ...record.draft,
+    lessons: record.draft.lessons ?? [],
+    additionalStudents: record.draft.additionalStudents ?? [],
+    student: record.draft.student ?? null,
+    contact: record.draft.contact ?? null,
+  }
+  const saved: EnrollmentDraftRecord = {
+    ...record,
+    id: input.id,
+    step: record.step ?? 0,
+    reviewedSteps: record.reviewedSteps ?? [],
+    updatedAt: record.updatedAt || row.updatedAt,
+    started: record.started ?? false,
+    draft,
+  }
+  return {
+    ...row,
+    people: enrollmentDraftName(saved),
+    payment: { label: enrollmentPaymentLabel(saved), settled: saved.paymentStatus === 'paid' },
+    type: distinct(draft.lessons.map(lesson => lesson.service)).join(', ') || NOTHING,
+    offering: distinct(draft.lessons.map(lesson => lesson.instrument)).join(', ') || NOTHING,
+    progress: enrollmentDraftProgress(saved),
+    complete: Boolean(saved.completedAt),
   }
 }
+

@@ -7,6 +7,8 @@ import { Button } from '@/components/ui/Button'
 import { getActiveTenantId } from '@/lib/tenant'
 import { LoadingSkeleton } from '@/components/ui/LoadingSkeleton'
 import { Notice } from '@/components/ui/Notice'
+import { PageContainer } from '@/components/ui/PageContainer'
+import { PageHeader } from '@/components/ui/PageHeader'
 
 export default function EnrollmentPage() {
   const [tenant, setTenant] = useState('')
@@ -18,13 +20,9 @@ export default function EnrollmentPage() {
   }, [])
   if (process.env.NEXT_PUBLIC_ENABLE_NATIVE_ENROLLMENT !== 'true') return <Notice>Native enrollment is not enabled. No enrollment or schedule will be saved from this page.</Notice>
   if (!tenant) return <LoadingSkeleton label="Loading enrollment account" />
-  if (!draft) return <section style={{ display: 'grid', gap: 16 }}>
-    <div>
-      <h1 style={{ margin: 0 }}>Enrolments</h1>
-      <p style={{ margin: '4px 0 0', opacity: 0.75 }}>Work in progress, and the way back into it.</p>
-    </div>
-    <div><Button onClick={() => window.location.assign(`/dashboard/enrollment?draft_id=${crypto.randomUUID()}`)}>Start an enrolment</Button></div>
+  if (draft) return <NativeEnrollmentHost key={`${tenant}:${draft}`} tenantId={tenant} />
+  return <PageContainer>
+    <PageHeader title="Enroll & Book" right={<Button onClick={() => window.location.assign(`/dashboard/enrollment?draft_id=${crypto.randomUUID()}`)}>Add booking</Button>} />
     <EnrollmentDrafts key={tenant} tenantId={tenant} />
-  </section>
-  return <NativeEnrollmentHost key={`${tenant}:${draft}`} tenantId={tenant} />
+  </PageContainer>
 }
