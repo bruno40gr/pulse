@@ -149,6 +149,23 @@ const eslintConfig = [
       "@typescript-eslint/no-non-null-assertion": "off",
     },
   },
+  {
+    // A const called by a filter that is declared further down the component is a temporal dead
+    // zone crash in the built bundle: "Cannot access 'x' before initialization". It only fires on
+    // the branch that reaches it, so the calendar's rehearsal path failed in production while the
+    // others worked. Functions are excluded because declarations are hoisted and safe.
+    files: ["beta-source/app/odeon-demo/**/*.tsx", "components/enrollment/**/*.tsx"],
+    rules: {
+      "@typescript-eslint/no-use-before-define": ["error", {
+        functions: false,
+        classes: true,
+        variables: true,
+        enums: true,
+        typedefs: false,
+        ignoreTypeReferences: true,
+      }],
+    },
+  },
 ];
 
 export default eslintConfig;

@@ -50,6 +50,14 @@ export default function CalendarBookingModal({ initial, context, onClose, onSave
   const reason = kind ? bookingReason(options.context, booking) : null
   const account = context.data.accounts.find(item => item.studentIds.includes(booking.studentIds[0]))
   const engineeringLevel = (teacherId: string) => Number(context.setup.teachers?.find(item => item.id === teacherId)?.values.engineeringLevel || 0)
+  // Declared before any filter that calls it: a rehearsal asks this question while collecting teachers.
+  const teachesBand = (teacherId: string) => {
+    const teacher = context.setup.teachers?.find(item => item.id === teacherId)
+    if (!teacher) return false
+    let assignments: { serviceId: string }[] = []
+    try { assignments = JSON.parse(teacher.values.assignments || '[]') } catch { assignments = [] }
+    return assignments.some(item => serviceOptions.some(service => service.id === item.serviceId && /band|ensemble/i.test(service.values.name)))
+  }
   // A rehearsal or private event is attended by people, not only by students.
   const peopleOptions = [
     ...context.data.students.map(student => ({ id: student.id, name: `${student.firstName} ${student.lastName}` })),
@@ -84,13 +92,6 @@ export default function CalendarBookingModal({ initial, context, onClose, onSave
     const previous = pathDrafts.current[kindNext]
     patch({ ...(previous || { studentIds: [], groupId: '', serviceId: initial.serviceId || '', title: '', locationId: '', notes: '', roomId: '', requiredCapacity: undefined }), kind: kindNext, date: booking.date, time: booking.time, until: booking.until, arrangement: single ? 'À-la-carte' : 'Monthly subscription', teacherId: kindNext === 'studio' ? '' : previous?.teacherId || initial.teacherId || '', duration: kindNext === 'lesson' ? (booking.duration >= 60 ? 60 : 30) : previous?.duration || initial.duration || 30, repeat: kindNext === 'block' || isStaffDuty(kindNext) ? previous?.repeat || 'once' : 'once', ...(kindNext === 'rehearsal' ? { studentIds: [] } : {}) })
     setScreen('details')
-  }
-  const teachesBand = (teacherId: string) => {
-    const teacher = context.setup.teachers?.find(item => item.id === teacherId)
-    if (!teacher) return false
-    let assignments: { serviceId: string }[] = []
-    try { assignments = JSON.parse(teacher.values.assignments || '[]') } catch { assignments = [] }
-    return assignments.some(item => serviceOptions.some(service => service.id === item.serviceId && /band|ensemble/i.test(service.values.name)))
   }
   // The calendar column already says what this person or space can host.
   const availablePaths = bookingPaths.filter(path => {
