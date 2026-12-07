@@ -57,18 +57,16 @@ test('Beta screens live in their own area and never in Operations', () => {
   assert.equal(workAreasForAccess({ roleKey: 'assistant' }).some(area => area.id === 'beta'), false)
 })
 
-test('enrolment sits in Operations, for the role the enrolment gateway authorises', () => {
+test('enrolment sits in Operations for every signed-in role', () => {
   const { workAreasForAccess } = load()
-  const owner = workAreasForAccess({ roleKey: 'owner' }).find(area => area.id === 'operations')
-  const labels = owner.links.map(link => link.label)
-  const enrolment = owner.links.findIndex(link => link.href === '/dashboard/enrollment')
-  assert.ok(enrolment > -1, 'The owner reaches enrolment from the sidebar')
-  assert.equal(owner.links[enrolment].label, 'Enrolments')
-  assert.ok(enrolment > labels.indexOf('Members'), 'Enrolment follows the people it enrols')
-  assert.ok(enrolment < labels.indexOf('Calendar'), 'and comes before the timetable it fills')
-  for (const roleKey of ['admin', 'staff', 'assistant']) {
-    const other = workAreasForAccess({ roleKey }).find(area => area.id === 'operations')
-    assert.equal(other.links.some(link => link.href === '/dashboard/enrollment'), false, `${roleKey} cannot use the gateway`)
+  for (const roleKey of ['owner', 'admin', 'staff', 'assistant', 'family']) {
+    const operations = workAreasForAccess({ roleKey }).find(area => area.id === 'operations')
+    const labels = operations.links.map(link => link.label)
+    const enrolment = operations.links.findIndex(link => link.href === '/dashboard/enrollment')
+    assert.ok(enrolment > -1, `${roleKey} reaches enrolments from the sidebar`)
+    assert.equal(operations.links[enrolment].label, 'Enrolments and bookings')
+    assert.ok(enrolment > labels.indexOf('Members'), 'Enrolment follows the people it enrols')
+    assert.ok(enrolment < labels.indexOf('Calendar'), 'and comes before the timetable it fills')
   }
 })
 
