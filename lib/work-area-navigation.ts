@@ -34,6 +34,8 @@ export function workAreasForAccess(access: NavigationAccess): WorkArea[] {
         { href: '/dashboard/contacts', label: 'Contacts' },
         { href: '/dashboard/leads', label: 'Prospects' },
       ] },
+      // The enrolment gateway authorises the school owner, so the link follows the same rule.
+      ...(access.roleKey === 'owner' ? [{ href: '/dashboard/enrollment', label: 'Enrolments' }] : []),
       { href: '/dashboard/calendar', label: 'Calendar' },
       { href: '/dashboard/teacher', label: 'My teacher day' },
       { href: '/dashboard/inbox', label: 'Communications', children: [
