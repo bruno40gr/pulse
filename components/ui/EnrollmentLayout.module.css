@@ -21,3 +21,7 @@
   .mobileSteps { display: block; }
   .steps { margin-bottom: 14px; }
 }
+
+/* Native enrolment shares the dashboard's left edge; the embedded editor stays centred. */
+.content[data-align='start'] { margin-left: 0; margin-right: auto; }
+.content[data-align='center'] { margin-inline: auto; }
