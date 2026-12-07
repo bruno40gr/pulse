@@ -290,7 +290,7 @@ export default function StaffEnrollment({ initialRecord, onSaveAndClose, onDraft
 
   return <main className={styles.workspace} style={{ background: colors.background, color: colors.text, fontFamily: typography.fontSans }}>
     {!onSaveAndClose && !onComplete && <header className={styles.header}><span className={styles.brand}>odeon</span><span className={styles.demo}>Local preview · changes stay on this page</span></header>}
-    <EnrollmentLayout title={saved ? 'Booking' : singleSession ? 'Single lesson / trial' : 'Enroll a student'} width={saved ? 'focused' : step === 2 ? 'expanded' : 'focused'} currentStep={step} steps={saved ? undefined : steps} onStepChange={jumpToStep} actions={onSaveAndClose ? <><span role="status" style={{ color: colors.textSecondary, fontFamily: typography.fontSans, fontSize: typography.sizeSm }}>{draftSaved ? 'Draft saved' : ''}</span><Button type="button" variant="secondary" disabled={saving} onClick={async () => { if (await persist(() => onSaveAndClose(draft, step, reviewedSteps))) { initialDraft.current = structuredClone(draft); setDraftSaved(true) } }}>{saving ? 'Saving…' : saved ? 'Close' : 'Save and close'}</Button></> : undefined}>
+    <EnrollmentLayout title={saved ? 'Booking' : singleSession ? 'Single lesson / trial' : 'Enroll a student'} width={saved ? 'focused' : 'expanded'} currentStep={step} steps={saved ? undefined : steps} onStepChange={jumpToStep} actions={onSaveAndClose ? <><span role="status" style={{ color: colors.textSecondary, fontFamily: typography.fontSans, fontSize: typography.sizeSm }}>{draftSaved ? 'Draft saved' : ''}</span><Button type="button" variant="secondary" disabled={saving} onClick={async () => { if (await persist(() => onSaveAndClose(draft, step, reviewedSteps))) { initialDraft.current = structuredClone(draft); setDraftSaved(true) } }}>{saving ? 'Saving…' : saved ? 'Close' : 'Save and close'}</Button></> : undefined}>
       {initialRecord?.preferences?.some(item => item.interest || item.availability?.preferredDays || item.availability?.preferredTimes) && <Notice title="From the inquiry">
         {initialRecord.preferences.map(item => <p key={item.studentId}>{item.name}: {[item.interest, item.availability?.preferredDays, item.availability?.preferredTimes, item.availability?.preferredDate, item.availability?.timeWindow].filter(Boolean).join(' · ') || 'No preferences recorded'}</p>)}
       </Notice>}
@@ -302,7 +302,7 @@ export default function StaffEnrollment({ initialRecord, onSaveAndClose, onDraft
         {!onSaveAndClose && <Button onClick={reset}>Enroll another student</Button>}
       </section> : <>
         <div className={`${styles.layout} ${step === 2 ? styles.scheduleLayout : ''}`}>
-          <form id="enrollment-form" onSubmit={submit} noValidate className={styles.card} aria-busy={saving} style={{ maxWidth: step === 2 ? undefined : 720 }}>
+          <form id="enrollment-form" onSubmit={submit} noValidate className={styles.card} aria-busy={saving} style={step === 2 ? undefined : { maxWidth: 720, marginRight: 'auto' }}>
             <fieldset disabled={saving} className={styles.editorFields}>
             {step === 0 && <>
               <SectionTitle as="h2">Add a contact</SectionTitle>
@@ -349,7 +349,7 @@ export default function StaffEnrollment({ initialRecord, onSaveAndClose, onDraft
             </section>)}</div>{step === 1 && <Button className={styles.addLesson} type="button" variant="secondary" onClick={() => { const id = crypto.randomUUID(); const nextStudent = lessonStudents.length === 1 ? lessonStudents[0] : null; patch({ lessons: [...draft.lessons, { ...newLesson(id), ...initialRecord?.entryLesson, studentId: nextStudent?.id || '', addedLesson: true }] }); setActiveLessonId(id) }}><Plus size={15} aria-hidden="true" />Add another lesson</Button>}
               {step === 2 && activeLesson && calendar}
             </div></>}
-            {step === 3 && <>{native ? <h2>Pricing & payment</h2> : <>
+            {step === 3 && <>
               <h2>Pricing & payment</h2>
               <section className={styles.lessonReview} aria-label="Review selected lessons">
                 {draft.lessons.map(lesson => <div key={lesson.id} className={styles.person}><SurfacePanel appearance="flat" tone="muted" style={{ width: '100%' }}>
@@ -376,13 +376,13 @@ export default function StaffEnrollment({ initialRecord, onSaveAndClose, onDraft
                   {draft.payment === 'demo_card' && <EnrollmentCardPreview cardholder={fullName(draft.payer === 'manager' ? draft.manager : draft.payer === 'student' ? draft.student : null) || draft.otherPayer?.name || ''} />}
                 </section>
               </>}
-            </>}</>}
+            </>}
             {error && !contactFieldError && <p role="alert" className={styles.error}>{error}</p>}
             </fieldset>
           </form>
 
         </div>
-            <div className={styles.formFooter} style={{ maxWidth: step === 2 ? undefined : 720 }}>{step > 0 ? <Button type="button" variant="ghost" onClick={() => move(step - 1)}><ArrowLeft size={15} aria-hidden="true" />Back</Button> : <span />}<Button type="submit" form="enrollment-form" >{saving ? 'Saving…' : step === 3 ? native ? 'Review enrollment' : singleSession || draft.lessons.length > 0 && draft.lessons.every(lesson => lesson.frequency === 'À-la-carte') ? 'Book single lesson' : 'Complete booking' : 'Continue'}{step < 3 && <ArrowRight size={15} aria-hidden="true" />}</Button></div>
+            <div className={styles.formFooter} style={step === 2 ? undefined : { maxWidth: 720, marginRight: 'auto' }}>{step > 0 ? <Button type="button" variant="ghost" onClick={() => move(step - 1)}><ArrowLeft size={15} aria-hidden="true" />Back</Button> : <span />}<Button type="submit" form="enrollment-form" >{saving ? 'Saving…' : step === 3 ? native ? 'Review enrollment' : singleSession || draft.lessons.length > 0 && draft.lessons.every(lesson => lesson.frequency === 'À-la-carte') ? 'Book single lesson' : 'Complete booking' : 'Continue'}{step < 3 && <ArrowRight size={15} aria-hidden="true" />}</Button></div>
       </>}
     </EnrollmentLayout>
     {navigationPrompt}
