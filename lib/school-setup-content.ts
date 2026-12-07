@@ -42,9 +42,50 @@ export type SetupRecord = { id: string; values: Record<string, string>; rooms?: 
 export type SetupField = { key: string; label: string; options?: string[]; type?: 'email' | 'number' | 'time' | 'date'; optional?: boolean }
 export type SetupArea = { id: string; title: string; singular: string; fields: SetupField[]; defaults: Record<string, string>; records: SetupRecord[]; singleton?: boolean }
 const f = (key: string, label: string, options?: string[]): SetupField => ({ key, label, options })
+/** One opening window per weekday; a day absent from the list is closed. */
+export type AcademyDay = { day: number; open: string; close: string }
+export const academyDayNames = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
+export const academyHoursDefaults = JSON.stringify([0, 1, 2, 3, 4].map(day => ({ day, open: '12:00', close: '21:00' })).concat([{ day: 5, open: '09:00', close: '15:00' }]))
+const validClock = (value: unknown): value is string => typeof value === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(value)
+/** Times are school-local. A close earlier than its open ends the next morning, so an overnight
+ * location needs no second record and no migration later — `endsNextDay` just names it. */
+export function parseAcademyHours(value?: string): { day: number; open: string; close: string; closed: boolean; endsNextDay: boolean }[] {
+  let parsed: unknown = []
+  try { parsed = JSON.parse(value || '[]') } catch { parsed = [] }
+  const days = Array.isArray(parsed) ? parsed.filter((item): item is AcademyDay => Boolean(item) && Number.isInteger((item as AcademyDay).day) && (item as AcademyDay).day >= 0 && (item as AcademyDay).day <= 6 && validClock((item as AcademyDay).open) && validClock((item as AcademyDay).close)) : []
+  if (!days.length) return parseAcademyHours(academyHoursDefaults)
+  return academyDayNames.map((_, day) => {
+    const match = days.find(item => item.day === day)
+    return match ? { day, open: match.open, close: match.close, closed: false, endsNextDay: match.close <= match.open } : { day, open: '', close: '', closed: true, endsNextDay: false }
+  })
+}
+export function academyHoursError(value?: string): string | null {
+  if (!value) return null
+  let parsed: unknown
+  try { parsed = JSON.parse(value) } catch { return 'Check the academy hours.' }
+  if (!Array.isArray(parsed) || parsed.length > 7) return 'Check the academy hours.'
+  for (const item of parsed) {
+    const day = item as AcademyDay
+    if (!day || !Number.isInteger(day.day) || day.day < 0 || day.day > 6 || new Set((parsed as AcademyDay[]).map(entry => entry?.day)).size !== parsed.length) return 'Check the academy hours.'
+    if (!validClock(day.open) || !validClock(day.close) || day.open === day.close) return `Check the hours for ${academyDayNames[day.day]}.`
+  }
+  return null
+}
+export function formatAcademyHours(value?: string): string {
+  if (!value) return ''
+  const days = parseAcademyHours(value)
+  const groups: { from: number; to: number; text: string }[] = []
+  for (const entry of days) {
+    const text = entry.closed ? 'closed' : `${entry.open}–${entry.close}${entry.endsNextDay ? ' (+1 day)' : ''}`
+    const last = groups[groups.length - 1]
+    if (last && last.text === text) last.to = entry.day
+    else groups.push({ from: entry.day, to: entry.day, text })
+  }
+  return groups.map(group => `${group.from === group.to ? academyDayNames[group.from].slice(0, 3) : `${academyDayNames[group.from].slice(0, 3)}–${academyDayNames[group.to].slice(0, 3)}`} ${group.text}`).join(' · ')
+}
 export const setupAreas: SetupArea[] = [
   { id: 'school', title: 'School details', singular: 'school details', singleton: true, fields: [f('name', 'School name'), { key: 'email', label: 'Contact email', type: 'email' }, f('phone', 'Phone'), { key: 'lessonLengths', label: 'Lesson lengths (minutes, comma-separated)', optional: true }, f('timezone', 'Timezone', ['America/Los_Angeles', 'America/New_York', 'Europe/London']), { key: 'ein', label: 'EIN / tax number', optional: true }, { key: 'salesTaxId', label: 'Sales tax ID', optional: true }], defaults: { name: '', email: '', phone: '', lessonLengths: '30, 45, 60', timezone: 'America/Los_Angeles', ein: '', salesTaxId: '', logo: '' }, records: [{ id: 'school', values: { name: 'Headliner Music', email: 'hello@example.test', phone: '202-555-0100', timezone: 'America/Los_Angeles', level1: 'Level 1', level2: 'Level 2', level3: 'Level 3' } }] },
-  { id: 'locations', title: 'Locations & rooms', singular: 'location', fields: [f('name', 'Location name'), f('address', 'Street address'), { key: 'city', label: 'City', optional: true }, { key: 'state', label: 'State / region', optional: true }, { key: 'postal', label: 'Postal code', optional: true }, { key: 'phone', label: 'Location phone', optional: true }, { key: 'email', label: 'Location email', type: 'email', optional: true }], defaults: { name: '', address: '', city: '', state: '', postal: '' }, records: [{ id: 'studio', values: { name: 'Headliner Rocklin', address: 'Sample studio address', city: 'Rocklin', state: 'CA', postal: '' }, rooms: [{ id: 'piano-room', name: 'Piano room', capacity: '1', serviceIds: ['piano'] }, { id: 'ensemble-room', name: 'Ensemble room', capacity: '8', serviceIds: ['piano', 'tiny'] }] }] },
+  { id: 'locations', title: 'Locations & rooms', singular: 'location', fields: [f('name', 'Location name'), f('address', 'Street address'), { key: 'city', label: 'City', optional: true }, { key: 'state', label: 'State / region', optional: true }, { key: 'postal', label: 'Postal code', optional: true }, { key: 'phone', label: 'Location phone', optional: true }, { key: 'email', label: 'Location email', type: 'email', optional: true }, { key: 'hours', label: 'Academy hours', optional: true }], defaults: { name: '', address: '', city: '', state: '', postal: '', hours: academyHoursDefaults }, records: [{ id: 'studio', values: { name: 'Headliner Rocklin', address: 'Sample studio address', city: 'Rocklin', state: 'CA', postal: '' }, rooms: [{ id: 'piano-room', name: 'Piano room', capacity: '1', serviceIds: ['piano'] }, { id: 'ensemble-room', name: 'Ensemble room', capacity: '8', serviceIds: ['piano', 'tiny'] }] }] },
   { id: 'plans', title: 'Plans & prices', singular: 'plan', fields: [f('kind', 'Purchase option', ['Subscription', 'Single lesson', 'Lesson pack', 'Prepaid term']), f('basis', 'Price calculation', ['Per scheduled lesson', 'Fixed amount']), { key: 'price', label: 'Price (USD)', type: 'number' }, f('cadence', 'Bill', ['Monthly', 'Weekly', 'Every two weeks']), f('first', 'First billing period', ['Remaining scheduled lessons', 'Full amount', 'Prorate by calendar days', 'Prorate by scheduled lessons']), { key: 'visits', label: 'Included lessons', type: 'number' }, { key: 'fee', label: 'Sign-up fee (USD)', type: 'number' }, { key: 'deposit', label: 'Deposit (USD)', type: 'number' }], defaults: { kind: 'Subscription', basis: 'Per scheduled lesson', price: '50', cadence: 'Monthly', first: 'Remaining scheduled lessons', visits: '10', fee: '0', deposit: '0' }, records: [{ id: 'monthly', values: { name: 'Monthly per lesson', kind: 'Subscription', basis: 'Per scheduled lesson', price: '50', cadence: 'Monthly', first: 'Remaining scheduled lessons', visits: '10', fee: '0', deposit: '0' } }, { id: 'flat', values: { name: 'Monthly fixed amount', kind: 'Subscription', basis: 'Fixed amount', price: '160', cadence: 'Monthly', first: 'Full amount', visits: '10', fee: '0', deposit: '0' } }] },
   { id: 'services', title: 'Services & programs', singular: 'service', fields: [f('name', 'Service name'), f('durations', 'Lesson lengths (minutes, comma-separated)'), { key: 'minAge', label: 'Minimum age', type: 'number', optional: true }, { key: 'maxAge', label: 'Maximum age', type: 'number', optional: true }], defaults: { name: '', durations: '30, 45, 60', minAge: '', maxAge: '' }, records: [{ id: 'piano', values: { name: 'Piano', durations: '30, 60', formats: '["private"]', levelIds: '["level1","level2","level3"]', scheduling: '["Recurring appointments"]', minAge: '', maxAge: '' } }, { id: 'tiny', values: { name: 'Tiny Keys', durations: '45', formats: '["group"]', levelIds: '["level1","level2","level3"]', scheduling: '["Scheduled class series"]', minAge: '4', maxAge: '7' } }] },
   // Prepackaged so an owner can use the catalogue as-is and only rename what differs.
@@ -356,6 +397,7 @@ export function validateSetup(area: SetupArea, values: Record<string, string>): 
     const rates = durationRates(values)
     if (!rates.length || new Set(rates.map(rate => rate.minutes)).size !== rates.length || rates.some(rate => rate.minutes < 5 || rate.minutes > 480 || !/^\d+(\.\d{1,2})?$/.test(rate.price))) return 'Set a valid price for each lesson duration, with no duplicate durations.'
   }
+  if (area.id === 'locations') { const hoursError = academyHoursError(values.hours); if (hoursError) return hoursError }
   // TeacherEditor owns structured assignments, locations and the shared availability
   // calendar. Its legacy summary fields are not editable inputs or required data.
   const fields = visibleFields(area, values).filter(item => area.id !== 'teachers' || item.key === 'name' || (item.key === 'service' && values.assignments === undefined) || (item.key === 'location' && values.locationIds === undefined))

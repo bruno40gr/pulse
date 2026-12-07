@@ -15,7 +15,7 @@ import { Input } from '@/components/ui/Input'
 import { EmptyState } from '@/beta-source/components/ui/EmptyState'
 import { Select } from '@/components/ui/Select'
 import { colors, typography } from '@/lib/tokens'
-import { createDiscounts, normalizePricing, pricingName, classPricesVary, durationRates, cloneCurriculum, createMaterials, createSetupData, defaultLevelNames, levelIds, lessonFormats, schedulingChoices, selection, serviceDefaults, setupAreas, mergeServiceValues, schoolLessonLengths, validateRooms, validateSetup, visibleFields, type ServiceBulkChanges, type SetupDiscount, type DiscountPolicy, type SetupCurriculum, type SetupMaterial, type SetupArea, type SetupExperience, type SetupRecord, type SetupRoom } from './setup-content'
+import { academyHoursDefaults, createDiscounts, formatAcademyHours, normalizePricing, pricingName, classPricesVary, durationRates, cloneCurriculum, createMaterials, createSetupData, defaultLevelNames, levelIds, lessonFormats, schedulingChoices, selection, serviceDefaults, setupAreas, mergeServiceValues, schoolLessonLengths, validateRooms, validateSetup, visibleFields, type ServiceBulkChanges, type SetupDiscount, type DiscountPolicy, type SetupCurriculum, type SetupMaterial, type SetupArea, type SetupExperience, type SetupRecord, type SetupRoom } from './setup-content'
 import ServiceEditor from './ServiceEditor'
 import ServiceTable from './ServiceTable'
 import CurriculumSection from './CurriculumSection'
@@ -25,6 +25,7 @@ import TeacherEditor from './TeacherEditor'
 import type { BookingContext } from '@/beta-source/lib/academy-calendar-booking'
 import RoomTable from './RoomTable'
 import RoomsEditor from './RoomsEditor'
+import LocationHours from './LocationHours'
 import HeadlinerLogo from '@/beta-source/components/layout/HeadlinerLogo'
 import ClosureTable from './ClosureTable'
 import { policyEditorValues, validatePolicyDraft } from './policy-content'
@@ -192,6 +193,7 @@ export default function SchoolSetup({ configuredData, onConfiguredChange, onSave
     setEditor(null); setError(''); setNotice('Changes saved.'); mainRef.current?.focus()
   }
   function display(key: string, value: string) {
+    if (key === 'hours') return formatAcademyHours(value) || 'Not set'
     if (key === 'service') return data.services.find(record => record.id === value)?.values.name || 'Service unavailable'
     if (key === 'location') return data.locations.find(record => record.id === value)?.values.name || 'Location unavailable'
     if (['price', 'fee', 'deposit'].includes(key)) return new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(Number(value))
@@ -259,13 +261,14 @@ export default function SchoolSetup({ configuredData, onConfiguredChange, onSave
           {area.id === 'plans' && editor.values.kind === 'Subscription' && editor.values.basis === 'Per scheduled lesson' && <DurationPricing rates={durationRates(editor.values)} lengths={schoolLessonLengths(data.school[0]?.values).length ? schoolLessonLengths(data.school[0]?.values) : undefined} onChange={value => updateValue('durationPrices', value)} />}
           {area.id === 'teachers' && <TeacherEditor showAvailability={false} showAdminDuties={false} showBookingRules={false} showAssignments={false} bookingDefaults={data.policies[0]?.values} values={editor.values} services={data.services} locations={data.locations} levels={Object.fromEntries(enabledLevels[experience].map(id => [id, schoolLevels[experience][id]]))} onChange={values => { setEditor({ ...editor, values }); setError('') }} />}
           {area.id === 'policies' && (view === 'calendar' ? <ClosureTable values={editor.values} locations={data.locations} onChange={value => updateValue('closures', value)} /> : <PolicyEditor values={editor.values} onChange={values => { setEditor({ ...editor, values }); setError('') }} />)}
-          {!['services', 'teachers', 'policies'].includes(area.id) && !(area.id === 'locations' && roomsEditing) && <div className={area.id === 'policies' || area.id === 'plans' ? styles.policyFields : undefined}><FieldGrid>{visibleFields(area, editor.values).map(item => {
+          {!['services', 'teachers', 'policies'].includes(area.id) && !(area.id === 'locations' && roomsEditing) && <div className={area.id === 'policies' || area.id === 'plans' ? styles.policyFields : undefined}><FieldGrid>{visibleFields(area, editor.values).filter(item => !(area.id === 'locations' && item.key === 'hours')).map(item => {
             const references = item.key === 'service' ? data.services : item.key === 'location' ? data.locations : null
             const options = references?.map(record => ({ value: record.id, label: record.values.name })) || item.options?.map(value => ({ value, label: value }))
             const update = (value: string) => updateValue(item.key, value)
             return options ? <Select key={item.key} label={item.label} value={editor.values[item.key] || ''} onChange={event => update(event.target.value)} required={!item.optional}><option value="">Choose…</option>{options.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}</Select> : <Input key={item.key} label={item.label} type={item.type || 'text'} min={item.type === 'number' ? 0 : undefined} step={['price', 'fee', 'deposit'].includes(item.key) ? '0.01' : item.type === 'number' ? '1' : undefined} required={!item.optional} value={editor.values[item.key] || ''} onChange={event => update(event.target.value)} />
           })}</FieldGrid></div>}
 
+          {area.id === 'locations' && !roomsEditing && <LocationHours value={editor.values.hours || academyHoursDefaults} onChange={value => updateValue('hours', value)} />}
           {area.id === 'services' && <ServiceEditor plans={data.plans} lessonLengths={schoolLessonLengths(data.school[0]?.values)} values={editor.values} levelNames={schoolLevels[experience]} enabledLevels={enabledLevels[experience]} curriculum={editor.curriculum} materials={editor.materials} onValue={updateValue} onValues={updateValues} onCurriculum={curriculum => setEditor(current => ({ ...(current || editor), curriculum }))} />}
           {area.id === 'school' && <section className={styles.formSection} aria-label="School logo"><Input label="School logo" type="file" accept="image/png,image/jpeg,image/webp" hint="PNG, JPEG or WebP, up to 5 MB" onChange={event => loadLogo(event.target.files?.[0])} />{editor.values.logo && <div className={styles.logoPreview}><Image src={editor.values.logo} alt="School logo preview" width={180} height={100} unoptimized /><Button variant="secondary" onClick={() => updateValue('logo', '')}>Remove logo</Button></div>}</section>}
           {area.id === 'locations' && roomsEditing && <RoomsEditor rooms={editor.rooms} services={data.services} onChange={updateRooms} />}
