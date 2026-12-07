@@ -28,6 +28,14 @@ not optional and not superseded by speed.
   the guard, throw with a message, or restructure. The rule is `error` in `eslint.config.mjs`; the
   116 files that predate it are listed there as a ledger that may only shrink - delete the line when
   you remove the last `!` from a file. New code has no allowance at all.
+- **Know which checkout you are in, and prove it.** Run `bash scripts/session-check.sh` before you
+  claim anything, and again with the commit hash before you close a ticket. It fetches first, then tells
+  you whether the commit exists and whether origin has it.
+- **Never close a ticket on a commit that is not on origin.** Unpushed work is invisible to every other
+  session, so a Done based on it is a false record. Push first, then verify.
+- **Fetch before you conclude a commit is missing.** On 7 December 2026 this session reported another
+  session's work as nonexistent because its remote-tracking refs were stale; origin had the commit all
+  along. `git cat-file` answers for your clone, not for the repository. Fetch, then answer.
 - **Run the whole suite, not the files you think are relevant.** `node --test scripts/security/*.test.cjs`
   takes seconds and is the only honest signal that a change is safe. On 6 December 2026 a suite had
   been red for longer than a day - twelve failures, ten of them in one rescheduling file - and nobody
