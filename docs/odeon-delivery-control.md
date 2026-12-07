@@ -1,9 +1,52 @@
 # Odeon delivery control
 
-Canonical current index — November 28, 2026 (Pacific).
+Canonical current index — December 7, 2026 (Pacific).
 Repository authority: `/Users/brunowong/pulse/docs/repository-map.md`.
 
 ## Current owner outcome and boundaries
+
+### School setup, and one design system — December 6–7, 2026
+
+Shipped to `main` across the day: the Services screen became a table grouped by lesson
+format with multi-class editing, a class can carry its own price per length, ages are
+"All ages" unless a range is chosen, and a school's lesson lengths are set once in
+School details (`lib/school-setup-content.ts:184`) and read by both the service editor and
+the plan editor. `beta-source/components/ui` now holds **54 files, all re-exports**: no
+component in the estate exists twice.
+
+- ODE-69 is finished in code. `scripts/security/shared-ui-single-source.test.cjs` fails on a
+  new copy and on a stale ledger line, and its ledger (`KNOWN_COPIES`) is empty. The four
+  behavioural differences it stopped on — `SlidePanelHeader`, `SlidePanel`, `DataGridTable`,
+  `NotesSection` — converged in `f0d6e25`, `2737c99` and `f14f0f0`. Measure it: 54 files,
+  54 shims, 0 duplicates, 0 without a counterpart.
+- Verified locally on the committed tree at `16583c0`: `node --test scripts/security/*.test.cjs`
+  runs **1,490 tests, 1,489 passing**. The single failure is `website-content.test.cjs`, which
+  imports `/headliner-app/src/lib/websiteContent.js` — a separate checkout absent here. It failed
+  identically before this work, so it is an environment gap, not a regression. **Not verified:
+  any screen in a browser, and no deployment.**
+- Fixed earlier the same day, and worth not repeating: `84ceea3` grew the demo timetable to four
+  months, which seeded November–December lessons itself, so `expandPreviewCalendar` no longer
+  minted the `demo:enrollment-1:calendar:2026-11-16` ids that eleven tests hard-coded. `85f518b`
+  resolves lessons by meaning and checks the refusal contract where it now lives.
+
+Open, precisely:
+
+- **ODE-68** has three assumptions left, all in the preview path. The enrolment length dropdown
+  still offers 30/45/60 when the school's services have not loaded
+  (`components/enrollment/StaffEnrollment.tsx:314`, and its beta-source twin), and the preview
+  validators hardcode the same three (`beta-source/lib/academy-family-preview.ts:462,476`,
+  `lib/enrollment/academy-staff-enrollment.ts:16`, beta-source twin). Configured services already
+  validate against their own `durations`, so the product is right and the fallback is what remains.
+- **ODE-64** criteria 1, 2 and 4 hold: the editor shows the switch and the two inputs, and a class
+  with no range reads `All ages`. Criterion 3 — the range visible wherever a service is shown to a
+  family or quoted by an assistant — has no consumer at all; nothing outside the setup editor reads
+  `minAge`/`maxAge`.
+- **ODE-30** stays where its own comments put it: the calendar reads real lessons from
+  `operational_calendar_occurrences` while every reschedule writes to the workspace blob, so the
+  first step is the owner's decision that the database is authoritative, not code.
+- `academy-staff-enrollment.ts` exists twice and the copies have drifted (`lib/enrollment/` carries
+  `levelId` and a different `enrollmentStepError`). The same defect ODE-69 just closed for
+  components, one layer down, and it has no ticket.
 
 ### Family panel delivery — December 4, 2026
 
