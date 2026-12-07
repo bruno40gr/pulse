@@ -29,13 +29,13 @@ function publish(tenant: string, result: NativeEnrollmentResult) {
   }
 }
 /** The connected editor remains the only enrollment composer. This host owns authority. */
-export default function NativeEnrollmentHost({ tenantId, initialRecord, onClose }: { tenantId: string; initialRecord?: EnrollmentDraftRecord; onClose?: () => void }) {
+export default function NativeEnrollmentHost({ tenantId, draftId: openedDraftId, initialRecord, onClose }: { tenantId: string; draftId?: string; initialRecord?: EnrollmentDraftRecord; onClose?: () => void }) {
   const [loaded, setLoaded] = useState<{ school: NativeSchool; record: EnrollmentDraftRecord } | null>(null)
   const [error, setError] = useState(''), [busy, setBusy] = useState(false), [confirmed, setConfirmed] = useState(false)
   const [approval, setApproval] = useState<{ proposal: NativeEnrollmentProposal; result: NativeEnrollmentResult; token: string; expires: number } | null>(null)
   const [discardReview, setDiscardReview] = useState(false)
   const [editorVersion, setEditorVersion] = useState(0)
-  const [saved, setSaved] = useState<NativeEnrollmentResult | null>(null), [draftSaved, setDraftSaved] = useState(false), [contactEmail, setContactEmail] = useState('')
+  const [saved, setSaved] = useState<NativeEnrollmentResult | null>(null), [contactEmail, setContactEmail] = useState('')
   const [ambiguous, setAmbiguous] = useState(false), [clock, setClock] = useState(Date.now())
   const gate = useRef(false), draftRevision = useRef(0), operation = useRef(''), draftId = useRef('')
   const router = useRouter()
@@ -51,7 +51,7 @@ export default function NativeEnrollmentHost({ tenantId, initialRecord, onClose 
   useEffect(() => {
     let active = true
     const params = new URLSearchParams(window.location.search)
-    const id = params.get('draft_id') || initialRecord?.id || crypto.randomUUID()
+    const id = openedDraftId || params.get('draft_id') || initialRecord?.id || crypto.randomUUID()
     draftId.current = id
     operation.current = id
     if (!uuid(id)) { setError('Invalid enrollment draft identity.'); return }
@@ -70,7 +70,7 @@ export default function NativeEnrollmentHost({ tenantId, initialRecord, onClose 
       const url = new URL(window.location.href); url.searchParams.set('draft_id', id); window.history.replaceState(null, '', url)
     }).catch(e => { if (active) setError(e.message) })
     return () => { active = false }
-  }, [endpoint, initialRecord])
+  }, [endpoint, initialRecord, openedDraftId])
   useEffect(() => {
     if (!approval) return
     const timer = setInterval(() => setClock(Date.now()), 1000)
@@ -84,7 +84,7 @@ export default function NativeEnrollmentHost({ tenantId, initialRecord, onClose 
     const value = record(draft, step, reviewedSteps)
     const result = await request(endpoint, { action: 'draft_save', draft_id: draftId.current, revision: draftRevision.current, record: value })
     if (result.revision !== draftRevision.current + 1) throw new Error('Draft save could not be verified.')
-    draftRevision.current = result.revision; latest.current = value; setDraftSaved(true)
+    draftRevision.current = result.revision; latest.current = value
     // The saved record is the baseline discard returns to, so it has to advance with every write.
     setLoaded(current => current ? { ...current, record: value } : current)
   }
@@ -106,7 +106,6 @@ export default function NativeEnrollmentHost({ tenantId, initialRecord, onClose 
   }
   function queueDraftSave(draft: EnrollmentDraft, step: number, reviewedSteps: number[]) {
     latest.current = record(draft, step, reviewedSteps)
-    setDraftSaved(false)
     if (ambiguous) return
     // Nothing has been chosen yet, so there is no enrollment to list. Opening the composer must not
     // leave an empty row behind.
@@ -127,7 +126,7 @@ export default function NativeEnrollmentHost({ tenantId, initialRecord, onClose 
     lessonIds.current = {}
     pending.current = null
     setApproval(null); setDiscardReview(false); setConfirmed(false)
-    setError(''); setContactEmail(''); setDraftSaved(false)
+    setError(''); setContactEmail('')
     setEditorVersion(version => version + 1)
   }
   async function preview(draft: EnrollmentDraft, step: number, reviewedSteps: number[]) {
@@ -199,7 +198,6 @@ export default function NativeEnrollmentHost({ tenantId, initialRecord, onClose 
       }))
     : []
   return <>
-    {draftSaved && <Notice>Draft saved in this school account. Resume from this page’s URL; no enrollment or reservation has been created.</Notice>}
     {error && <Notice variant="warning">{error}</Notice>}
     {ambiguous && <><Notice variant="warning">This save is not yet confirmed. Verify the operation receipt before closing or retrying; a second booking could duplicate it.</Notice><Button disabled={busy} onClick={verify}>Verify saved operation</Button></>}
     <fieldset disabled={ambiguous || busy} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>

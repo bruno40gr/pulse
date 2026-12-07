@@ -3,10 +3,12 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Button } from '@/components/ui/Button'
 import { EmptyState } from '@/components/ui/EmptyState'
+import { StatusBadge } from '@/components/ui/StatusBadge'
 import { Notice } from '@/components/ui/Notice'
 import { ResponsiveDataTable } from '@/components/ui/DataGridTable'
 import { LoadingSkeleton } from '@/components/ui/LoadingSkeleton'
 import { PersonName } from '@/components/ui/PersonName'
+import { ProgressStepper } from '@/components/ui/ProgressStepper'
 import type { EnrollmentDraftRow } from '@/lib/enrollment/enrollment-draft-rows'
 
 /** Enroll & Book: one row per enrollment, following the Beta screen of the same name. */
@@ -34,7 +36,10 @@ export default function EnrollmentDrafts({ tenantId, onOpen }: { tenantId: strin
       { id: 'people', header: 'People', width: '1.5fr', render: row => <PersonName as="button" onClick={() => open(row.id)}>{row.people}</PersonName> },
       { id: 'format', header: 'Format', width: '1fr', render: row => row.format },
       { id: 'service', header: 'Service', width: '1fr', render: row => row.service },
-      { id: 'next', header: 'Next step', width: '1.5fr', render: row => row.nextStep },
+      { id: 'progress', header: 'Progress', width: '1.5fr', render: row => row.complete
+        ? <StatusBadge status="active" label="Booked" />
+        : row.progress.steps.length ? <ProgressStepper label="Workflow progress" steps={row.progress.steps} currentStep={row.progress.current} /> : null },
+      { id: 'next', header: 'Next step', width: '1.2fr', render: row => row.nextStep },
       { id: 'actions', header: 'Actions', width: '1fr', render: row => <div style={{ display: 'flex', gap: 8 }}>
         <Button variant="secondary" onClick={() => open(row.id)}>{row.complete ? 'View' : 'Continue'}</Button>
         <Button variant="ghost" onClick={() => discard(row.id)} disabled={busy === row.id}>Discard</Button>

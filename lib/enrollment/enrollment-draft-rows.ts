@@ -15,6 +15,7 @@ export type EnrollmentDraftRow = {
   service: string
   /** What the composer will ask for next, or that there is nothing left to do. */
   nextStep: string
+  progress: { steps: { id: string; label: string; complete: boolean }[]; current: number }
   complete: boolean
 }
 
@@ -48,6 +49,7 @@ export function enrollmentDraftRow(input: {
       format: NOTHING,
       service: NOTHING,
       nextStep: record.completedAt ? BOOKED : NOTHING,
+      progress: { steps: [], current: 0 },
       complete: Boolean(record.completedAt),
     }
   }
@@ -75,6 +77,7 @@ export function enrollmentDraftRow(input: {
     format: distinct(draft.lessons.map(lesson => lesson.service)).join(', ') || NOTHING,
     service: distinct(draft.lessons.map(lesson => lesson.instrument)).join(', ') || NOTHING,
     nextStep: saved.completedAt ? BOOKED : next && !next.complete ? next.label : BOOKED,
+    progress,
     complete: Boolean(saved.completedAt),
   }
 }

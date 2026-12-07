@@ -302,7 +302,7 @@ export default function StaffEnrollment({ initialRecord, onSaveAndClose, onDraft
         {!onSaveAndClose && <Button onClick={reset}>Enroll another student</Button>}
       </section> : <>
         <div className={`${styles.layout} ${step === 2 ? styles.scheduleLayout : ''}`}>
-          <form onSubmit={submit} noValidate className={styles.card} aria-busy={saving} style={step === 2 ? undefined : { maxWidth: 800 }}>
+          <form id="enrollment-form" onSubmit={submit} noValidate className={styles.card} aria-busy={saving} style={{ maxWidth: 800 }}>
             <fieldset disabled={saving} className={styles.editorFields}>
             {step === 0 && <>
               <SectionTitle as="h2">Add a contact</SectionTitle>
@@ -378,11 +378,11 @@ export default function StaffEnrollment({ initialRecord, onSaveAndClose, onDraft
               </>}
             </>}</>}
             {error && !contactFieldError && <p role="alert" className={styles.error}>{error}</p>}
-            <div className={styles.formFooter}>{step > 0 ? <Button type="button" variant="ghost" onClick={() => move(step - 1)}><ArrowLeft size={15} aria-hidden="true" />Back</Button> : <span />}<Button type="submit" >{saving ? 'Saving…' : step === 3 ? native ? 'Review enrollment' : singleSession || draft.lessons.length > 0 && draft.lessons.every(lesson => lesson.frequency === 'À-la-carte') ? 'Book single lesson' : 'Complete booking' : 'Continue'}{step < 3 && <ArrowRight size={15} aria-hidden="true" />}</Button></div>
             </fieldset>
           </form>
 
         </div>
+            <div className={styles.formFooter} style={{ maxWidth: 800 }}>{step > 0 ? <Button type="button" variant="ghost" onClick={() => move(step - 1)}><ArrowLeft size={15} aria-hidden="true" />Back</Button> : <span />}<Button type="submit" form="enrollment-form" >{saving ? 'Saving…' : step === 3 ? native ? 'Review enrollment' : singleSession || draft.lessons.length > 0 && draft.lessons.every(lesson => lesson.frequency === 'À-la-carte') ? 'Book single lesson' : 'Complete booking' : 'Continue'}{step < 3 && <ArrowRight size={15} aria-hidden="true" />}</Button></div>
       </>}
     </EnrollmentLayout>
     {navigationPrompt}
