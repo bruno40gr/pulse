@@ -133,13 +133,38 @@ ALTER TABLE public.native_enrollment_operations ENABLE ROW LEVEL SECURITY;
 
 -- Functions
 
+-- Functions. Each is created only when it is absent: a database that already has it keeps the
+-- definition it has, so this file builds a clone and changes nothing in production.
+
+do $guard$
+begin
+  if not exists (
+    select 1
+    from pg_proc p
+    join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public'
+      and p.proname = 'create_native_enrollment'
+      and oidvectortypes(p.proargtypes) = 'uuid, uuid, text, jsonb'
+  ) then
 CREATE OR REPLACE FUNCTION public.create_native_enrollment(p_tenant uuid, p_actor uuid, p_auth_source text, p_proposal jsonb)
  RETURNS jsonb
  LANGUAGE plpgsql
  SECURITY DEFINER
  SET search_path TO 'pg_catalog', 'public'
 AS $function$ BEGIN IF jsonb_typeof(p_proposal->'lessons')='array' AND EXISTS (SELECT 1 FROM jsonb_array_elements(p_proposal->'lessons') l WHERE l->>'format'<>'private') THEN RETURN public.create_native_group_enrollment(p_tenant,p_actor,p_auth_source,p_proposal); END IF; RETURN public.create_native_private_enrollment(p_tenant,p_actor,p_auth_source,p_proposal); END; $function$;
+  end if;
+end $guard$;
 
+do $guard$
+begin
+  if not exists (
+    select 1
+    from pg_proc p
+    join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public'
+      and p.proname = 'create_native_group_enrollment'
+      and oidvectortypes(p.proargtypes) = 'uuid, uuid, text, jsonb'
+  ) then
 CREATE OR REPLACE FUNCTION public.create_native_group_enrollment(p_tenant uuid, p_actor uuid, p_auth_source text, p_proposal jsonb)
  RETURNS jsonb
  LANGUAGE plpgsql
@@ -223,7 +248,19 @@ BEGIN
   RETURN answer;
 END;
 $function$;
+  end if;
+end $guard$;
 
+do $guard$
+begin
+  if not exists (
+    select 1
+    from pg_proc p
+    join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public'
+      and p.proname = 'create_native_private_enrollment'
+      and oidvectortypes(p.proargtypes) = 'uuid, uuid, text, jsonb'
+  ) then
 CREATE OR REPLACE FUNCTION public.create_native_private_enrollment(p_tenant uuid, p_actor uuid, p_auth_source text, p_proposal jsonb)
  RETURNS jsonb
  LANGUAGE plpgsql
@@ -334,7 +371,19 @@ BEGIN
  RETURN answer;
 END;
 $function$;
+  end if;
+end $guard$;
 
+do $guard$
+begin
+  if not exists (
+    select 1
+    from pg_proc p
+    join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public'
+      and p.proname = 'native_enrollment_gateway'
+      and oidvectortypes(p.proargtypes) = 'uuid, uuid, text, text, jsonb, text, uuid'
+  ) then
 CREATE OR REPLACE FUNCTION public.native_enrollment_gateway(p_tenant uuid, p_actor uuid, p_auth_source text, p_action text, p_proposal jsonb DEFAULT NULL::jsonb, p_fingerprint text DEFAULT NULL::text, p_operation uuid DEFAULT NULL::uuid)
  RETURNS jsonb
  LANGUAGE plpgsql
@@ -381,7 +430,19 @@ BEGIN
  RAISE EXCEPTION 'Explicit enrollment action required';
 END;
 $function$;
+  end if;
+end $guard$;
 
+do $guard$
+begin
+  if not exists (
+    select 1
+    from pg_proc p
+    join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public'
+      and p.proname = 'native_enrollment_inputs'
+      and oidvectortypes(p.proargtypes) = 'uuid, uuid, text'
+  ) then
 CREATE OR REPLACE FUNCTION public.native_enrollment_inputs(p_tenant uuid, p_actor uuid, p_auth_source text)
  RETURNS jsonb
  LANGUAGE plpgsql
@@ -398,7 +459,19 @@ BEGIN
  RETURN jsonb_build_object('school',school,'people',coalesce((SELECT jsonb_agg(jsonb_build_object('id',p.id,'first_name',p.first_name,'last_name',p.last_name,'email',p.email,'phone',p.phone,'date_of_birth',p.date_of_birth,'custom_fields',jsonb_build_object('staff_status',p.custom_fields->>'staff_status')) ORDER BY p.id) FROM public.people p WHERE tenant_id=p_tenant),'[]'::jsonb),'students',coalesce((SELECT jsonb_agg(jsonb_build_object('id',p.id,'person_id',p.person_id,'account_id',p.account_id) ORDER BY p.id) FROM public.students p WHERE tenant_id=p_tenant),'[]'::jsonb),'holders',coalesce((SELECT jsonb_agg(jsonb_build_object('person_id',p.person_id,'account_id',p.account_id) ORDER BY p.person_id,p.account_id) FROM public.account_holders p WHERE tenant_id=p_tenant),'[]'::jsonb),'instructors',coalesce((SELECT jsonb_agg(jsonb_build_object('person_id',p.person_id) ORDER BY p.id) FROM public.instructors p WHERE tenant_id=p_tenant),'[]'::jsonb),'series',coalesce((SELECT jsonb_agg(jsonb_build_object('id',p.id,'student_id',p.student_id) ORDER BY p.id) FROM public.operational_calendar_series p WHERE tenant_id=p_tenant),'[]'::jsonb),'occurrences',coalesce((SELECT jsonb_agg(jsonb_build_object('series_id',p.series_id,'teacher_person_id',p.teacher_person_id,'wall_start',p.wall_start,'duration_minutes',p.duration_minutes,'location',p.location,'room',p.room,'status',p.status) ORDER BY p.id) FROM public.operational_calendar_occurrences p WHERE tenant_id=p_tenant AND status='confirmed'),'[]'::jsonb));
 END;
 $function$;
+  end if;
+end $guard$;
 
+do $guard$
+begin
+  if not exists (
+    select 1
+    from pg_proc p
+    join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public'
+      and p.proname = 'native_enrollment_person'
+      and oidvectortypes(p.proargtypes) = 'uuid, jsonb'
+  ) then
 CREATE OR REPLACE FUNCTION public.native_enrollment_person(p_tenant uuid, p_value jsonb)
  RETURNS uuid
  LANGUAGE plpgsql
@@ -418,7 +491,19 @@ BEGIN
  RAISE EXCEPTION 'Invalid enrollment identity';
 END;
 $function$;
+  end if;
+end $guard$;
 
+do $guard$
+begin
+  if not exists (
+    select 1
+    from pg_proc p
+    join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public'
+      and p.proname = 'operational_onboarding_owner'
+      and oidvectortypes(p.proargtypes) = 'uuid, uuid, text'
+  ) then
 CREATE OR REPLACE FUNCTION public.operational_onboarding_owner(p_tenant uuid, p_actor uuid, p_auth_source text)
  RETURNS void
  LANGUAGE plpgsql
@@ -428,7 +513,19 @@ BEGIN
  IF p_auth_source IS NULL OR p_auth_source NOT IN ('supabase','legacy') OR NOT EXISTS(SELECT 1 FROM public.tenant_memberships m JOIN public.roles r ON r.id=m.role_id AND r.tenant_id=m.tenant_id WHERE m.id=p_actor AND m.tenant_id=p_tenant AND r.key='owner' AND ((p_auth_source='supabase' AND m.status='active') OR (p_auth_source='legacy' AND m.legacy_access_enabled IS TRUE AND m.status IN ('unclaimed','invited','active')))) THEN RAISE EXCEPTION 'School owner authorization required'; END IF;
 END;
 $function$;
+  end if;
+end $guard$;
 
+do $guard$
+begin
+  if not exists (
+    select 1
+    from pg_proc p
+    join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public'
+      and p.proname = 'preview_native_enrollment'
+      and oidvectortypes(p.proargtypes) = 'uuid, uuid, text, jsonb'
+  ) then
 CREATE OR REPLACE FUNCTION public.preview_native_enrollment(p_tenant uuid, p_actor uuid, p_auth_source text, p_proposal jsonb)
  RETURNS jsonb
  LANGUAGE plpgsql
@@ -451,9 +548,19 @@ BEGIN
  RETURN result;
 END;
 $function$;
+  end if;
+end $guard$;
 
--- Helpers the enrolment functions call that lived only in the baseline until now.
-
+do $guard$
+begin
+  if not exists (
+    select 1
+    from pg_proc p
+    join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public'
+      and p.proname = 'operational_onboarding_gateway'
+      and oidvectortypes(p.proargtypes) = 'uuid, uuid, text, text, bigint, jsonb'
+  ) then
 CREATE OR REPLACE FUNCTION public.operational_onboarding_gateway(p_tenant uuid, p_actor uuid, p_auth_source text, p_action text, p_revision bigint DEFAULT NULL::bigint, p_setup jsonb DEFAULT NULL::jsonb) RETURNS jsonb
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO 'pg_catalog', 'public'
@@ -485,7 +592,19 @@ BEGIN
  RETURN jsonb_build_object('revision',p_revision+1);
 END;
 $$;
+  end if;
+end $guard$;
 
+do $guard$
+begin
+  if not exists (
+    select 1
+    from pg_proc p
+    join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public'
+      and p.proname = 'validate_operational_reservations'
+      and oidvectortypes(p.proargtypes) = 'uuid, uuid'
+  ) then
 CREATE OR REPLACE FUNCTION public.validate_operational_reservations(p_tenant uuid, p_series uuid) RETURNS void
     LANGUAGE plpgsql
     SET search_path TO 'pg_catalog', 'public'
@@ -495,7 +614,19 @@ BEGIN
   PERFORM public.validate_operational_admin(p_tenant);
 END;
 $$;
+  end if;
+end $guard$;
 
+do $guard$
+begin
+  if not exists (
+    select 1
+    from pg_proc p
+    join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public'
+      and p.proname = 'validate_operational_setup'
+      and oidvectortypes(p.proargtypes) = 'uuid, jsonb'
+  ) then
 CREATE OR REPLACE FUNCTION public.validate_operational_setup(p_tenant uuid, p_setup jsonb) RETURNS void
     LANGUAGE plpgsql
     SET search_path TO 'pg_catalog', 'public'
@@ -556,6 +687,8 @@ BEGIN
 END IF;
 END;
 $_$;
+  end if;
+end $guard$;
 
 -- The tables answer to the gateway alone.
 
@@ -571,11 +704,14 @@ revoke all on function public.create_native_private_enrollment(uuid, uuid, text,
 revoke all on function public.native_enrollment_gateway(uuid, uuid, text, text, jsonb, text, uuid) from public, anon, authenticated;
 revoke all on function public.native_enrollment_inputs(uuid, uuid, text) from public, anon, authenticated;
 revoke all on function public.native_enrollment_person(uuid, jsonb) from public, anon, authenticated;
-revoke all on function public.operational_onboarding_gateway(uuid, uuid, text, text, bigint, jsonb) from public, anon, authenticated;
-revoke all on function public.operational_onboarding_owner(uuid, uuid, text) from public, anon, authenticated;
+-- These helpers belong to onboarding and the calendar too, so the grants already made to signed-in
+-- users stay as they are; a fresh database gets the closed default.
+
+revoke all on function public.operational_onboarding_gateway(uuid, uuid, text, text, bigint, jsonb) from public;
+revoke all on function public.operational_onboarding_owner(uuid, uuid, text) from public;
 revoke all on function public.preview_native_enrollment(uuid, uuid, text, jsonb) from public, anon, authenticated;
-revoke all on function public.validate_operational_reservations(uuid, uuid) from public, anon, authenticated;
-revoke all on function public.validate_operational_setup(uuid, jsonb) from public, anon, authenticated;
+revoke all on function public.validate_operational_reservations(uuid, uuid) from public;
+revoke all on function public.validate_operational_setup(uuid, jsonb) from public;
 
 grant execute on function public.create_native_enrollment(uuid, uuid, text, jsonb) to service_role;
 grant execute on function public.create_native_group_enrollment(uuid, uuid, text, jsonb) to service_role;
