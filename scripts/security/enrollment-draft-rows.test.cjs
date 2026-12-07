@@ -16,10 +16,7 @@ test('a row names the people, what is being booked, and how far it got', () => {
   assert.equal(row.people, 'Ada Lovelace')
   assert.equal(row.format, 'Private')
   assert.equal(row.service, 'Piano')
-  assert.equal(row.payment.label, 'Unpaid')
-  assert.equal(row.payment.settled, false)
-  assert.equal(row.progress.steps.map(step => step.label).join(', '), 'Student, Lessons, Times, Pricing & payment')
-  assert.equal(row.progress.current, row.progress.steps.findIndex(step => !step.complete), 'the first unfinished step')
+  assert.equal(row.nextStep, 'Student', 'the first thing the composer will ask for')
   assert.equal(row.complete, false)
   assert.equal(row.updatedAt, '2026-12-07T10:00:00Z')
 })
@@ -46,15 +43,13 @@ test('several lessons list each distinct service and instrument once', () => {
 
 test('progress stops at the first unreviewed step, whatever index is stored', () => {
   const row = enrollmentDraftRow(draft({ firstName: 'A', lastName: 'B' }, { step: 9, reviewedSteps: [0, 1, 2] }))
-  assert.equal(row.progress.steps.length, 4)
-  assert.ok(row.progress.current >= 0 && row.progress.current < 4, 'the current step is a real step, never a raw stored index')
-  assert.equal(row.progress.current, row.progress.steps.findIndex(step => !step.complete))
+  assert.equal(row.nextStep, 'Student', 'next step names a step, never a raw stored index')
+  assert.equal(enrollmentDraftRow(draft({ firstName: 'A', lastName: 'B' }, { step: 9, reviewedSteps: [] })).nextStep, 'Student')
 })
 
-test('a completed draft reads as booked and paid', () => {
+test('a completed draft has nothing left to do', () => {
   const row = enrollmentDraftRow(draft({ firstName: 'A', lastName: 'B' }, { completedAt: '2026-12-07T11:00:00Z', paymentStatus: 'paid' }))
   assert.equal(row.complete, true)
-  assert.equal(row.payment.label, 'Paid')
-  assert.equal(row.payment.settled, true)
+  assert.equal(row.nextStep, 'Nothing left to do')
 })
 

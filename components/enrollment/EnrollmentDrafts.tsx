@@ -8,15 +8,18 @@ import { Notice } from '@/components/ui/Notice'
 import { ResponsiveDataTable } from '@/components/ui/DataGridTable'
 import { LoadingSkeleton } from '@/components/ui/LoadingSkeleton'
 import { PersonName } from '@/components/ui/PersonName'
-import { ProgressStepper } from '@/components/ui/ProgressStepper'
-import { StatusBadge } from '@/components/ui/StatusBadge'
 import type { EnrollmentDraftRow } from '@/lib/enrollment/enrollment-draft-rows'
 
 /** Enroll & Book: one row per enrollment, following the Beta screen of the same name. */
 export default function EnrollmentDrafts({ tenantId }: { tenantId: string }) {
   const rows = useEnrollmentDrafts(tenantId)
+  const [busy, setBusy] = useState<string | null>(null)
   const router = useRouter()
   const open = (id: string) => router.push(`/dashboard/enrollment?draft_id=${id}`)
+  const discard = async (id: string) => {
+    setBusy(id)
+    try { await rows.remove(id) } finally { setBusy(null) }
+  }
 
   if (rows.error) return <Notice>{rows.error}</Notice>
   if (!rows.data) return <LoadingSkeleton label="Loading enrollments" rows={2} />
@@ -29,21 +32,13 @@ export default function EnrollmentDrafts({ tenantId }: { tenantId: string }) {
     emptyContent={<EmptyState title="No enrollments" />}
     columns={[
       { id: 'people', header: 'People', width: '1.5fr', render: row => <PersonName as="button" onClick={() => open(row.id)}>{row.people}</PersonName> },
-      // An unfinished enrollment is unpaid by definition, so only a settled payment says anything.
-      { id: 'payment', header: 'Payment', width: '1fr', render: row => row.payment.settled ? <StatusBadge status="active" label={row.payment.label} /> : null },
       { id: 'format', header: 'Format', width: '1fr', render: row => row.format },
       { id: 'service', header: 'Service', width: '1fr', render: row => row.service },
-      {
-        id: 'progress',
-        header: 'Progress',
-        width: '1.5fr',
-        render: row => row.complete
-          ? <StatusBadge status="active" label="Booked" />
-          : row.progress.steps.length
-            ? <ProgressStepper label="Workflow progress" steps={row.progress.steps} currentStep={row.progress.current} />
-            : '—',
-      },
-      { id: 'actions', header: 'Actions', width: '1fr', render: row => <Button variant="secondary" onClick={() => open(row.id)}>{row.complete ? 'View' : 'Continue'}</Button> },
+      { id: 'next', header: 'Next step', width: '1.5fr', render: row => row.nextStep },
+      { id: 'actions', header: 'Actions', width: '1fr', render: row => <div style={{ display: 'flex', gap: 8 }}>
+        <Button variant="secondary" onClick={() => open(row.id)}>{row.complete ? 'View' : 'Continue'}</Button>
+        <Button variant="ghost" onClick={() => discard(row.id)} disabled={busy === row.id}>Discard</Button>
+      </div> },
     ]}
   />
 }
@@ -60,6 +55,15 @@ function useEnrollmentDrafts(tenantId: string) {
     } catch (cause) { setError(cause instanceof Error ? cause.message : 'Enrollments could not be loaded.') }
   }, [tenantId])
   useEffect(() => { void load() }, [load])
-  return { data, error }
+  const remove = useCallback(async (id: string) => {
+    const response = await fetch(`/api/academy/enrollment-drafts?tenant=${encodeURIComponent(tenantId)}&draft_id=${encodeURIComponent(id)}`, { method: 'DELETE' })
+    if (!response.ok) {
+      const body = await response.json().catch(() => ({}))
+      setError(body.error || 'That enrollment could not be discarded.')
+      return
+    }
+    setData(current => (current || []).filter(row => row.id !== id))
+  }, [tenantId])
+  return { data, error, remove }
 }
 

@@ -37,3 +37,31 @@ export async function GET(request: Request) {
   return NextResponse.json({ drafts: rows }, { headers: { 'Cache-Control': 'private, no-store' } })
 }
 
+/** Discarding an enrollment. Any member of the school may remove one, as agreed with its owner. */
+export async function DELETE(request: Request) {
+  const access = await authorizeTenantRequest(request, { allowDemo: false })
+  if (!access.ok) return NextResponse.json({ error: access.error }, { status: access.status })
+
+  const context = access.context
+  if (!context) return NextResponse.json({ error: 'Choose one school.' }, { status: 400 })
+
+  const id = new URL(request.url).searchParams.get('draft_id') || ''
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) {
+    return NextResponse.json({ error: 'That enrollment is not in this school.' }, { status: 400 })
+  }
+
+  const { error } = await supabaseAdmin.rpc('native_enrollment_draft_delete', {
+    p_tenant: access.tenantId,
+    p_actor: context.membershipId,
+    p_auth_source: context.authSource,
+    p_draft_id: id,
+  })
+  if (error) {
+    if (error.code === 'P0001') return NextResponse.json({ error: 'Enrolments are only available to members of this school.' }, { status: 403 })
+    return NextResponse.json({ error: 'That enrollment could not be discarded.' }, { status: 503 })
+  }
+
+  return new NextResponse(null, { status: 204, headers: { 'Cache-Control': 'private, no-store' } })
+}
+
+
