@@ -558,16 +558,33 @@ END;
 $_$;
 
 -- The tables answer to the gateway alone.
+
 revoke all on table public.native_enrollment_drafts from public, anon, authenticated, service_role;
 revoke all on table public.native_enrollment_identities from public, anon, authenticated, service_role;
 revoke all on table public.native_enrollment_operations from public, anon, authenticated, service_role;
 
--- The application calls these through the API.
-grant execute on function public.native_enrollment_gateway(uuid, uuid, text, text, jsonb, text, uuid) to service_role;
-grant execute on function public.native_enrollment_inputs(uuid, uuid, text) to service_role;
-grant execute on function public.native_enrollment_person(uuid, jsonb) to service_role;
-grant execute on function public.preview_native_enrollment(uuid, uuid, text, jsonb) to service_role;
+-- The application reaches the enrolment functions through the API and nothing else.
+
+revoke all on function public.create_native_enrollment(uuid, uuid, text, jsonb) from public, anon, authenticated;
+revoke all on function public.create_native_group_enrollment(uuid, uuid, text, jsonb) from public, anon, authenticated;
+revoke all on function public.create_native_private_enrollment(uuid, uuid, text, jsonb) from public, anon, authenticated;
+revoke all on function public.native_enrollment_gateway(uuid, uuid, text, text, jsonb, text, uuid) from public, anon, authenticated;
+revoke all on function public.native_enrollment_inputs(uuid, uuid, text) from public, anon, authenticated;
+revoke all on function public.native_enrollment_person(uuid, jsonb) from public, anon, authenticated;
+revoke all on function public.operational_onboarding_gateway(uuid, uuid, text, text, bigint, jsonb) from public, anon, authenticated;
+revoke all on function public.operational_onboarding_owner(uuid, uuid, text) from public, anon, authenticated;
+revoke all on function public.preview_native_enrollment(uuid, uuid, text, jsonb) from public, anon, authenticated;
+revoke all on function public.validate_operational_reservations(uuid, uuid) from public, anon, authenticated;
+revoke all on function public.validate_operational_setup(uuid, jsonb) from public, anon, authenticated;
+
 grant execute on function public.create_native_enrollment(uuid, uuid, text, jsonb) to service_role;
 grant execute on function public.create_native_group_enrollment(uuid, uuid, text, jsonb) to service_role;
 grant execute on function public.create_native_private_enrollment(uuid, uuid, text, jsonb) to service_role;
+grant execute on function public.native_enrollment_gateway(uuid, uuid, text, text, jsonb, text, uuid) to service_role;
+grant execute on function public.native_enrollment_inputs(uuid, uuid, text) to service_role;
+grant execute on function public.native_enrollment_person(uuid, jsonb) to service_role;
+grant execute on function public.operational_onboarding_gateway(uuid, uuid, text, text, bigint, jsonb) to service_role;
 grant execute on function public.operational_onboarding_owner(uuid, uuid, text) to service_role;
+grant execute on function public.preview_native_enrollment(uuid, uuid, text, jsonb) to service_role;
+grant execute on function public.validate_operational_reservations(uuid, uuid) to service_role;
+grant execute on function public.validate_operational_setup(uuid, jsonb) to service_role;

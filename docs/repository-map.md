@@ -90,11 +90,14 @@ is re-runnable, which means the file is safe on a database that already has thes
 also builds them from nothing. Both directions were checked in a rehearsal container by dropping
 the objects and applying this file alone.
 
-The tables carry no grant for `anon`, `authenticated` or `service_role`. `native_enrollment_gateway`
-is `SECURITY DEFINER`, `grant execute` goes to `service_role`, and a call from that role without a
-school-owner membership fails with `School owner authorization required`. The rehearsal's dump
-grants those tables to all three roles because that is the Supabase image default; production does
-not, and the migration states the closed posture explicitly instead of copying the dump.
+The tables carry no grant for `anon`, `authenticated` or `service_role`, and every function in the
+file is revoked from those first two roles and granted to `service_role` alone. `native_enrollment_gateway`
+is `SECURITY DEFINER`, so the role calls it and never touches the tables: a `service_role` call
+without a school-owner membership fails with `School owner authorization required`, and an `anon`
+call is refused with `permission denied for function`. Every caller in the app is a route handler
+using `supabaseAdmin`, so this matches what the code does. The rehearsal's dump grants those tables
+to all three roles because that is the Supabase image default; production does not, and the
+migration states the closed posture explicitly instead of copying the dump.
 
 ## Authority and safe working rules
 
