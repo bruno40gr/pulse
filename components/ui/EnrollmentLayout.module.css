@@ -1,13 +1,19 @@
-.task {
+.frame {
+  width: 100%;
+  min-width: 0;
+}
+
+/* One content column for the flow: the header stays put, this column carries the step. */
+.content {
   width: 100%;
   max-width: 800px;
   min-width: 0;
-  margin-inline: auto;
+  margin-right: auto;
 }
 
-.task[data-width='balanced'] { max-width: 960px; }
-.task[data-width='expanded'] { max-width: 1100px; }
-.steps { max-width: 800px; margin-bottom: 18px; }
+.frame[data-width='balanced'] .content { max-width: 960px; }
+.frame[data-width='expanded'] .content { max-width: 1100px; }
+.steps { margin-bottom: 18px; }
 .mobileSteps { display: none; }
 
 @media (max-width: 640px) {

@@ -23,12 +23,15 @@ export function EnrollmentLayout({ title, actions, steps, currentStep, onStepCha
     const heading = surface.current?.querySelector('h1')
     if (heading) { heading.tabIndex = -1; heading.focus({ preventScroll: true }) }
   }, [currentStep])
-  return <PageContainer><div ref={surface} className={styles.task} data-wizard-layout="" data-width={width} style={fullWidth ? { maxWidth: 'none' } : undefined}>
+  return <PageContainer><div ref={surface} className={styles.frame} data-wizard-layout="" data-width={width} style={fullWidth ? { maxWidth: 'none' } : undefined}>
+    {/* The title and the page action hold their places; only the content column changes width. */}
     <PageHeader title={title} right={actions} density="compact" singleLine />
-    {steps && <nav aria-label="Enrollment steps" className={styles.steps}>
-      <div className={styles.desktopSteps}><ModalStepper steps={steps} currentStep={currentStep} onStepChange={onStepChange} completedSteps={completedSteps} /></div>
-      <div className={styles.mobileSteps}><ModalStepper compact steps={steps} currentStep={currentStep} onStepChange={onStepChange} completedSteps={completedSteps} /></div>
-    </nav>}
-    {children}
+    <div className={styles.content}>
+      {steps && <nav aria-label="Enrollment steps" className={styles.steps}>
+        <div className={styles.desktopSteps}><ModalStepper steps={steps} currentStep={currentStep} onStepChange={onStepChange} completedSteps={completedSteps} /></div>
+        <div className={styles.mobileSteps}><ModalStepper compact steps={steps} currentStep={currentStep} onStepChange={onStepChange} completedSteps={completedSteps} /></div>
+      </nav>}
+      {children}
+    </div>
   </div></PageContainer>
 }
