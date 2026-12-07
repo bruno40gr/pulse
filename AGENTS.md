@@ -31,6 +31,16 @@ not optional and not superseded by speed.
 - **Know which checkout you are in, and prove it.** Run `bash scripts/session-check.sh` before you
   claim anything, and again with the commit hash before you close a ticket. It fetches first, then tells
   you whether the commit exists and whether origin has it.
+- **The credentials are here. "I cannot verify" is a claim, not a caveat.** `.env.local` in this
+  checkout holds the Supabase URL, service-role key and tenant id, and Docker is installed, so the
+  database and a rehearsal are both reachable. Saying otherwise is a false statement about your own
+  environment - it happened four times on 7 December 2026, including a route shipped against a table
+  the application role cannot read (`42501`), found only after the credentials were used. Check the
+  environment, then test: a read-only query, or `scripts/security/rehearse-migrations.sh` for schema
+  work. Never invent a limitation you have not tried.
+- **Do not ask before doing what you were told to do.** When the owner says write it in, fix it, or
+  proceed, do it and report. Reserve questions for genuine forks with different outcomes, never for
+  permission to carry out an instruction already given.
 - **Never close a ticket on a commit that is not on origin.** Unpushed work is invisible to every other
   session, so a Done based on it is a false record. Push first, then verify.
 - **Fetch before you conclude a commit is missing.** On 7 December 2026 this session reported another
