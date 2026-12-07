@@ -68,7 +68,7 @@ const minutesOf = (time: string) => Number(time.slice(0, 2)) * 60 + Number(time.
 const clock = (value: number) => `${String(Math.floor(value / 60)).padStart(2, '0')}:${String(value % 60).padStart(2, '0')}`
 const dayName = (date: string) => new Date(`${date}T12:00:00Z`).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' })
 
-export default function AcademyCalendar({ data, groups, events, setup, today, onApply, makeups, onDemoChange, onSetup, onEnroll, initialReschedule, siblingRequest, rescheduleAccount, initialScope, canCreateBookings = true, canCreateLessons = true, onStartLesson, externalOccurrences, onLessonCorrection, onExit }: {
+export default function AcademyCalendar({ data, groups, events, setup, today, onApply, makeups, onDemoChange, onSetup, onEnroll, initialReschedule, siblingRequest, rescheduleAccount, initialScope, canCreateBookings = true, canCreateLessons = true, onStartLesson, initialBooking, onBookingClose, externalOccurrences, onLessonCorrection, onExit }: {
   onEnroll: (booking: CalendarBooking, action: 'staff' | 'send') => void
   /** Off until enrolment can create real lessons; the week stays readable meanwhile. */
   canCreateBookings?: boolean
@@ -76,6 +76,8 @@ export default function AcademyCalendar({ data, groups, events, setup, today, on
   canCreateLessons?: boolean
   /** Start the native enrollment form from a lesson card. */
   onStartLesson?: (single: boolean) => void
+  initialBooking?: BookingPrefill
+  onBookingClose?: () => void
   /** Lesson to open for rescheduling on arrival, so other surfaces can deep-link here. */
   initialReschedule?: string
   siblingRequest?: string
@@ -119,7 +121,7 @@ export default function AcademyCalendar({ data, groups, events, setup, today, on
   const [focusDate, setFocusDate] = useState(today)
   const [filters, setFilters] = useState<Filters>(blankFilters)
   const [selected, setSelected] = useState<CalendarOccurrence | null>(null)
-  const [booking, setBooking] = useState<BookingPrefill | null>(null)
+  const [booking, setBooking] = useState<BookingPrefill | null>(initialBooking ?? null)
   const [showUnavailable, setShowUnavailable] = useState(true)
   // Columns, not slots: a teacher who works no hours in the visible range has nothing to show.
   const [hideUnavailableColumns, setHideUnavailableColumns] = useState(false)
@@ -652,6 +654,7 @@ export default function AcademyCalendar({ data, groups, events, setup, today, on
       roomId: perspective === 'room' ? slots.find(room => room.name === resourceId)?.id : undefined,
       serviceId: perspective === 'service' ? setup.services.find(service => service.values.name === resourceId)?.id : undefined }
   }
+  function closeBooking() { setBooking(null); onBookingClose?.() }
   function bookSlot(date: string, time: string, resourceId?: string, duration = 30) {
     if (!canCreateBookings) return
     const initial = { ...defaults(date, time, resourceId), duration }
@@ -981,7 +984,7 @@ return (
 
       {studentPanel && <StudentWorkspaceV3 initialData={data} initialMakeups={makeups} initialLocation={{ ...workspaceInitial, view: 'quick', section: 'profile', studentId: studentPanel, accountId: data.accounts.find(account => account.studentIds.includes(studentPanel))?.id || '' }} onClose={() => setStudentPanel(null)} renderContacts={() => null} onDemoChange={onDemoChange} />}
 
-      {booking && <CalendarBookingModal initial={booking} blockOnly={!canCreateLessons} context={bookingContext} onClose={() => setBooking(null)} onStartLesson={onStartLesson} onSave={(draft, action = 'staff') => {
+      {booking && <CalendarBookingModal initial={booking} blockOnly={!canCreateLessons} context={bookingContext} onClose={closeBooking} onStartLesson={onStartLesson} onSave={(draft, action = 'staff') => {
         try {
           if (draft.kind === 'lesson') { onEnroll(draft, action); setBooking(null); if (action === 'send') setNotice('Enrollment request sent · draft saved. Preview it in the family portal.'); return null }
           // Revalidate against the latest local snapshot inside the mutation as well.
@@ -989,7 +992,7 @@ return (
           saveCalendarBooking({ ...bookingContext, data: withoutExisting(bookingContext.data) }, draft)
           if (draft.kind === 'block') onSetup({ ...setup, resourceBlocks: [...(setup.resourceBlocks || []), { id: draft.id, values: { name: draft.title, booking: JSON.stringify(draft) } }] })
           else onApply(current => saveCalendarBooking({ ...bookingContext, data: withoutExisting(current) }, draft))
-          setBooking(null); setNotice(draft.kind === 'block' ? 'Unavailable time saved.' : 'Booking added.')
+          closeBooking(); setNotice(draft.kind === 'block' ? 'Unavailable time saved.' : 'Booking added.')
           return null
         } catch (error) { return error instanceof Error ? error.message : 'Unable to save booking.' }
       }} />}

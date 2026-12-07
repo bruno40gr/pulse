@@ -6,9 +6,7 @@ import { Button } from '@/components/ui/Button'
 import { Input } from '@/components/ui/Input'
 import { Select } from '@/components/ui/Select'
 import { Checkbox } from '@/components/ui/Checkbox'
-import { EntryPathCard } from '@/components/ui/EntryPathCard'
-import { Music, Users, CalendarDays, DoorOpen, Ban, Sparkles } from 'lucide-react'
-import entryStyles from '../content-studio-prototype/event-explorer/explorer.module.css'
+import { BookingTypeChoices, bookingModalSize, bookingPaths, type CalendarOnlyBookingPath } from '@/components/enrollment/BookingTypeChoices'
 import { calendarBookingOptions, reconcileCalendarBooking } from '@/beta-source/lib/academy-calendar-options'
 import { FieldGrid } from '@/components/ui/FieldGrid'
 import { Notice } from '@/components/ui/Notice'
@@ -17,14 +15,14 @@ import { bookingReason, type BookingContext, type CalendarBooking, roomRecords, 
 import { colors, spacing, typography } from '@/lib/tokens'
 import { matchingSubscriptions } from '@/beta-source/lib/academy-calendar-enrollment'
 
-export type BookingPrefill = { date: string; time: string; duration: number; teacherId?: string; roomId?: string; serviceId?: string; source?: 'teacher' | 'room' | 'service'; existing?: CalendarBooking }
+export type BookingPrefill = { date: string; time: string; duration: number; teacherId?: string; roomId?: string; serviceId?: string; source?: 'teacher' | 'room' | 'service'; existing?: CalendarBooking; path?: CalendarOnlyBookingPath }
 
 /** Both Add booking and drawing mount this same stable-size dialog. */
 export default function CalendarBookingModal({ initial, context, onClose, onSave, onStartLesson, blockOnly = false }: { initial: BookingPrefill; context: BookingContext; onClose: () => void; onSave: (booking: CalendarBooking, action?: 'staff' | 'send') => string | null; onStartLesson?: (single: boolean) => void; blockOnly?: boolean }) {
   const spaceKind = context.setup.services?.find(service => service.id === initial.serviceId)?.values.bookingKind
-  const initialKind: CalendarBookingKind = blockOnly ? 'block' : spaceKind === 'room' ? 'studio' : spaceKind === 'rehearsal' || spaceKind === 'event' ? spaceKind : 'lesson'
+  const initialKind: CalendarBookingKind = blockOnly ? 'block' : initial.path === 'duty' ? 'front-desk' : initial.path ?? (spaceKind === 'room' ? 'studio' : spaceKind === 'rehearsal' || spaceKind === 'event' ? spaceKind : 'lesson')
   const constraints = { teacherId: initial.source === 'teacher' ? initial.teacherId : undefined, roomId: initial.source === 'room' ? initial.roomId : undefined, serviceId: initial.source === 'service' && initialKind === 'lesson' ? initial.serviceId : undefined }
-  const [screen, setScreen] = useState<'cards' | 'details'>(initial.existing || blockOnly || initial.source === 'service' ? 'details' : 'cards')
+  const [screen, setScreen] = useState<'cards' | 'details'>(initial.existing || initial.path || blockOnly || initial.source === 'service' ? 'details' : 'cards')
   const [booking, setBooking] = useState<CalendarBooking>(() => initial.existing || reconcileCalendarBooking(context, { id: `beta:booking:${crypto.randomUUID()}`, kind: initialKind, title: '', date: initial.date, time: initial.time, duration: initialKind === 'lesson' ? (initial.duration >= 15 && initial.duration % 15 === 0 ? initial.duration : 30) : initial.duration, teacherId: initial.teacherId || '', roomId: initial.roomId || '', serviceId: initial.serviceId || '', studentIds: [], groupId: '', repeat: 'once', until: initial.date, publicOnly: false, status: 'Scheduled', arrangement: 'Monthly subscription' }, constraints))
   const kind = booking.kind
   const pathDrafts = useRef<Partial<Record<CalendarBookingKind, CalendarBooking>>>({})
@@ -87,15 +85,6 @@ export default function CalendarBookingModal({ initial, context, onClose, onSave
     patch({ ...(previous || { studentIds: [], groupId: '', serviceId: initial.serviceId || '', title: '', locationId: '', notes: '', roomId: '', requiredCapacity: undefined }), kind: kindNext, date: booking.date, time: booking.time, until: booking.until, arrangement: single ? 'À-la-carte' : 'Monthly subscription', teacherId: kindNext === 'studio' ? '' : previous?.teacherId || initial.teacherId || '', duration: kindNext === 'lesson' ? (booking.duration >= 60 ? 60 : 30) : previous?.duration || initial.duration || 30, repeat: kindNext === 'block' || isStaffDuty(kindNext) ? previous?.repeat || 'once' : 'once', ...(kindNext === 'rehearsal' ? { studentIds: [] } : {}) })
     setScreen('details')
   }
-  const paths = [
-    { id: 'lesson', label: 'Lesson', icon: Music },
-    { id: 'single', label: 'Single lesson / Free trial', icon: Sparkles },
-    { id: 'studio', label: 'Studio booking', icon: DoorOpen },
-    { id: 'rehearsal', label: 'Band rehearsal', icon: Users },
-    { id: 'event', label: 'Event', icon: CalendarDays },
-    { id: 'duty', label: 'Staff duty', icon: Users },
-    { id: 'block', label: 'Block / unavailable', icon: Ban },
-  ] as const
   const teachesBand = (teacherId: string) => {
     const teacher = context.setup.teachers?.find(item => item.id === teacherId)
     if (!teacher) return false
@@ -104,7 +93,7 @@ export default function CalendarBookingModal({ initial, context, onClose, onSave
     return assignments.some(item => serviceOptions.some(service => service.id === item.serviceId && /band|ensemble/i.test(service.values.name)))
   }
   // The calendar column already says what this person or space can host.
-  const availablePaths = paths.filter(path => {
+  const availablePaths = bookingPaths.filter(path => {
     if (blockOnly) return path.id === 'block'
     const nextKind: CalendarBookingKind = path.id === 'single' ? 'lesson' : path.id === 'duty' ? 'front-desk' : path.id
     const probe = { ...booking, kind: nextKind, studentIds: [], groupId: '', requiredCapacity: undefined }
@@ -128,12 +117,10 @@ export default function CalendarBookingModal({ initial, context, onClose, onSave
     <ModalBody>{confirmSend ? <p>Send a portal enrollment request to {account?.holderName} · {account?.email || 'No email available'}.</p> : <p>This student already has an active subscription for this lesson type. Do you want to start a new subscription?</p>}</ModalBody>
     <ModalFooter><Button variant="secondary" onClick={() => { setPendingAction(null); setConfirmSend(false) }}>Cancel</Button><Button disabled={confirmSend && !account?.email} onClick={() => submit(pendingAction, true, confirmSend)}>{confirmSend ? 'Send request' : 'Continue'}</Button></ModalFooter>
   </Modal>
-  return <Modal key="booking" isOpen size="lg" layout="fixed" ariaLabel="Add booking" style={{ height: 'min(82dvh, 760px)', maxHeight: '90dvh' }} onClose={onClose}>
+  return <Modal key="booking" isOpen size="lg" layout="fixed" ariaLabel="Add booking" style={bookingModalSize} onClose={onClose}>
     <ModalHeader title={screen === 'cards' ? initial.source === 'teacher' ? `Book time with ${selectedTeacher?.values.name || 'this teacher'}` : selectedRoom ? `Book room ${selectedRoom.name}` : 'Add booking' : title} onBack={screen === 'details' && initial.source !== 'service' && !blockOnly ? () => { setScreen('cards'); setSubmitted(false); setError('') } : undefined} onClose={onClose} />
     <ModalBody style={{ display: 'flex', flexDirection: 'column', gap: spacing.lg }}>
-      {screen === 'cards' ? <div className={entryStyles.choices} style={{ gap: spacing.lg }} aria-label="Booking type">
-        {availablePaths.map(path => <EntryPathCard key={path.id} title={path.label} action="Choose" onChoose={() => choose(path.id === 'single' ? 'lesson' : path.id, path.id === 'single')}><path.icon size={28} /></EntryPathCard>)}
-      </div> : <>
+      {screen === 'cards' ? <BookingTypeChoices paths={availablePaths} onChoose={path => choose(path === 'single' ? 'lesson' : path, path === 'single')} /> : <>
         {selectedRoom && <strong>{selectedRoom.name} · capacity {selectedRoom.capacity}</strong>}
         {lesson && <div>
           {studentSearch

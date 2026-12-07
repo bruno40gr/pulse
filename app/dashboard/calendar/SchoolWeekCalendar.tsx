@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { useRouter } from 'next/navigation'
+import { useRouter, useSearchParams } from 'next/navigation'
 import AcademyCalendar from '@/beta-source/app/odeon-demo/AcademyCalendar'
 import type { FamilyPreviewData } from '@/beta-source/lib/academy-family-preview'
 import type { MakeupPreviewState } from '@/beta-source/lib/academy-makeup-preview'
@@ -12,6 +12,7 @@ import { createAcademyWorkspaceWriter } from '@/beta-source/lib/academy-workspac
 import { createSchoolOnboardingWorkspace } from '@/beta-source/lib/academy-workspace-initialization'
 import { readAcademyWorkspaceResponse, validAcademyWorkspace } from '@/beta-source/lib/academy-workspace-storage'
 import { CalendarWorkspaceSkeleton } from '@/components/ui/WorkspaceSkeletons'
+import { enrollmentEditorPath, enrollmentListPath } from '@/lib/enrollment/enrollment-routes'
 import { Notice } from '@/components/ui/Notice'
 
 const emptyMakeups: MakeupPreviewState = { items: [], absences: [] }
@@ -19,6 +20,8 @@ const emptyMakeups: MakeupPreviewState = { items: [], absences: [] }
 /** The school's own week. No sample rows; nothing is fabricated when data is absent. */
 export default function SchoolWeekCalendar() {
   const router = useRouter()
+  const params = useSearchParams()
+  const requestedBooking = params.get('add_booking')
   const [data, setData] = useState<FamilyPreviewData | null>(null)
   const [setup, setSetup] = useState<Record<string, SetupRecord[]> | null>(null)
   const [externalOccurrences, setExternalOccurrences] = useState<CalendarOccurrence[]>([])
@@ -148,7 +151,11 @@ export default function SchoolWeekCalendar() {
   const timezone = setup.school?.[0]?.values?.timezone || 'America/Los_Angeles'
   const today = new Intl.DateTimeFormat('en-CA', { timeZone: timezone }).format(new Date())
 
+  const path = requestedBooking === 'studio' || requestedBooking === 'rehearsal' || requestedBooking === 'event' || requestedBooking === 'duty' || requestedBooking === 'block' ? requestedBooking : undefined
+
   return <AcademyCalendar
+    initialBooking={path ? { path, date: today, time: '15:00', duration: 30 } : undefined}
+    onBookingClose={() => { if (path) router.replace('/dashboard/calendar', { scroll: false }) }}
     data={data}
     setup={setup}
     groups={[]}
@@ -158,12 +165,12 @@ export default function SchoolWeekCalendar() {
     today={today}
     canCreateBookings
     canCreateLessons
-    onStartLesson={() => router.push('/dashboard/enrollment')}
+    onStartLesson={single => router.push(enrollmentEditorPath(crypto.randomUUID(), single))}
     externalOccurrences={externalOccurrences}
     onLessonCorrection={correctLesson}
     onApply={apply}
     onSetup={updateSetup}
-    onEnroll={() => router.push('/dashboard/enrollment')}
+    onEnroll={() => router.push(enrollmentListPath)}
     onExit={exit}
   />
 }

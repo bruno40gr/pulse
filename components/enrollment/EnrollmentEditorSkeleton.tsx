@@ -4,9 +4,9 @@ import { FieldGrid } from '@/components/ui/FieldGrid'
 import { enrollmentSteps } from '@/lib/enrollment/academy-staff-enrollment'
 import styles from './enrollment.module.css'
 
-export function EnrollmentEditorSkeleton() {
+export function EnrollmentEditorSkeleton({ single = false }: { single?: boolean } = {}) {
   return <LoadingSkeleton label="Loading enrollment draft">
-    <EnrollmentLayout title="Enroll a student" fullWidth align="start" steps={enrollmentSteps} currentStep={0} actions={<SkeletonBlock width={128} height={38} />}>
+    <EnrollmentLayout title={single ? 'Single lesson / trial' : 'Enroll a student'} width="expanded" steps={enrollmentSteps} currentStep={0} actions={<SkeletonBlock width={128} height={38} />}>
       <div className={styles.card}>
         <SkeletonBlock width={160} height={24} />
         <div style={{ marginTop: 16 }}><FieldGrid>

@@ -1,30 +1,36 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import NativeEnrollmentHost from '@/components/enrollment/NativeEnrollmentHost'
-import EnrollmentDrafts from '@/components/enrollment/EnrollmentDrafts'
+import { useRouter } from 'next/navigation'
+import EnrollmentDrafts, { EnrollmentDraftTable } from '@/components/enrollment/EnrollmentDrafts'
+import { AddBookingChooser, type BookingPath } from '@/components/enrollment/BookingTypeChoices'
 import { Button } from '@/components/ui/Button'
 import { getActiveTenantId } from '@/lib/tenant'
+import { enrollmentEditorPath } from '@/lib/enrollment/enrollment-routes'
 import { Notice } from '@/components/ui/Notice'
 import { PageContainer } from '@/components/ui/PageContainer'
 import { PageHeader } from '@/components/ui/PageHeader'
 
 export default function EnrollmentPage() {
+  const router = useRouter()
   const [tenant, setTenant] = useState('')
-  // A draft id in the address is an enrolment being worked on; no id means the list of them.
-  const [draft, setDraft] = useState<string | null>(null)
+  const [choosing, setChoosing] = useState(false)
   useEffect(() => {
+    const draft = new URLSearchParams(window.location.search).get('draft_id')
+    if (draft) { router.replace(enrollmentEditorPath(draft)); return }
     setTenant(getActiveTenantId())
-    setDraft(new URLSearchParams(window.location.search).get('draft_id'))
-  }, [])
+  }, [router])
   if (process.env.NEXT_PUBLIC_ENABLE_NATIVE_ENROLLMENT !== 'true') return <Notice>Native enrollment is not enabled. No enrollment or schedule will be saved from this page.</Notice>
-  if (!tenant) return <span className="sr-only" role="status">Loading enrollment account</span>
-  if (draft) return <NativeEnrollmentHost key={`${tenant}:${draft}`} tenantId={tenant} draftId={draft} onClose={() => {
-    window.history.replaceState(null, '', '/dashboard/enrollment')
-    setDraft(null)
-  }} />
+
+  const open = (id: string) => router.push(enrollmentEditorPath(id))
+  const choose = (path: BookingPath) => {
+    setChoosing(false)
+    if (path === 'lesson' || path === 'single') router.push(enrollmentEditorPath(crypto.randomUUID(), path === 'single'))
+    else router.push(`/dashboard/calendar?add_booking=${path}`)
+  }
   return <PageContainer>
-    <PageHeader title="Enrollments and bookings" right={<Button onClick={() => window.location.assign(`/dashboard/enrollment?draft_id=${crypto.randomUUID()}`)}>+ Add booking</Button>} />
-    <EnrollmentDrafts key={tenant} tenantId={tenant} onOpen={setDraft} />
+    <PageHeader title="Enrollments and bookings" right={<Button disabled={!tenant} onClick={() => setChoosing(true)}>+ Add booking</Button>} />
+    {tenant ? <EnrollmentDrafts key={tenant} tenantId={tenant} onOpen={open} /> : <EnrollmentDraftTable rows={null} />}
+    {choosing && <AddBookingChooser onClose={() => setChoosing(false)} onChoose={choose} />}
   </PageContainer>
 }

@@ -8,6 +8,8 @@ import type { EnrollmentDraftRecord } from '@/lib/enrollment/academy-enrollment-
 import { createNativeAvailability, enrollmentProposal, nativeEnrollmentEvent, validNativeResult, uuid, type NativeSchool, type NativeEnrollmentProposal, type NativeEnrollmentResult } from '@/lib/enrollment/native-enrollment'
 import { subscriptionScheduleEvent } from '@/lib/contact-subscription-schedule'
 import { EnrollmentEditorSkeleton } from './EnrollmentEditorSkeleton'
+import { EnrollmentLayout } from '@/components/ui/EnrollmentLayout'
+import { enrollmentListPath } from '@/lib/enrollment/enrollment-routes'
 import { Notice } from '@/components/ui/Notice'
 import { Button } from '@/components/ui/Button'
 import { DenseSectionPanel } from '@/components/ui/DenseSectionPanel'
@@ -29,7 +31,7 @@ function publish(tenant: string, result: NativeEnrollmentResult) {
   }
 }
 /** The connected editor remains the only enrollment composer. This host owns authority. */
-export default function NativeEnrollmentHost({ tenantId, draftId: openedDraftId, initialRecord, onClose }: { tenantId: string; draftId?: string; initialRecord?: EnrollmentDraftRecord; onClose?: () => void }) {
+export default function NativeEnrollmentHost({ tenantId, draftId: openedDraftId, initialRecord, onClose, startSingle = false }: { tenantId: string; draftId?: string; initialRecord?: EnrollmentDraftRecord; onClose?: () => void; startSingle?: boolean }) {
   const [loaded, setLoaded] = useState<{ school: NativeSchool; record: EnrollmentDraftRecord } | null>(null)
   const [error, setError] = useState(''), [busy, setBusy] = useState(false), [confirmed, setConfirmed] = useState(false)
   const [approval, setApproval] = useState<{ proposal: NativeEnrollmentProposal; result: NativeEnrollmentResult; token: string; expires: number } | null>(null)
@@ -63,14 +65,13 @@ export default function NativeEnrollmentHost({ tenantId, draftId: openedDraftId,
       }
       if (!Array.isArray(school.levels) || !Array.isArray(school.people) || !Array.isArray(school.services) || !Array.isArray(school.teachers) || !Array.isArray(school.rooms) || !Array.isArray(school.occurrences) || !Array.isArray(school.blocks) || !Number.isSafeInteger(school.revision)) throw new Error('Enrollment inputs could not be verified.')
       draftRevision.current = draft.revision
-      const record: EnrollmentDraftRecord = draft.record || initialRecord || { id, draft: { ...newStaffEnrollment(), payment: 'later' }, step: 0, reviewedSteps: [], started: false, updatedAt: new Date().toISOString() }
+      const record: EnrollmentDraftRecord = draft.record || initialRecord || { id, entryLesson: startSingle ? { frequency: 'À-la-carte' } : undefined, draft: { ...newStaffEnrollment(), payment: 'later' }, step: 0, reviewedSteps: [], started: false, updatedAt: new Date().toISOString() }
       if (record.completedAt || record.draft.payment !== 'later' || record.draft.consent.termsAccepted || record.draft.consent.serviceSms) throw new Error('This draft contains prototype completion, payment or consent state and cannot be used for native enrollment.')
       latest.current = record
       setLoaded({ school, record })
-      const url = new URL(window.location.href); url.searchParams.set('draft_id', id); window.history.replaceState(null, '', url)
     }).catch(e => { if (active) setError(e.message) })
     return () => { active = false }
-  }, [endpoint, initialRecord, openedDraftId])
+  }, [endpoint, initialRecord, openedDraftId, startSingle])
   useEffect(() => {
     if (!approval) return
     const timer = setInterval(() => setClock(Date.now()), 1000)
@@ -114,16 +115,19 @@ export default function NativeEnrollmentHost({ tenantId, draftId: openedDraftId,
     if (saveTimer.current) clearTimeout(saveTimer.current)
     saveTimer.current = setTimeout(() => { saveTimer.current = null; void drainDrafts() }, 800)
   }
+  function closeEditor() {
+    if (onClose) onClose()
+    else router.push(enrollmentListPath)
+  }
   async function saveAndClose(draft: EnrollmentDraft, step: number, reviewedSteps: number[]) {
     if (saveTimer.current) { clearTimeout(saveTimer.current); saveTimer.current = null }
+    if (!loaded?.record.started && !writing.current && !draft.contact && !draft.student && !draft.additionalStudents.length) { closeEditor(); return }
     queued.current = { draft, step, reviewedSteps }
     // A write may already be in flight; wait for it rather than giving up on the click.
     while (writing.current) await new Promise(resolve => setTimeout(resolve, 50))
-    await drainDrafts()
-    // Closing is the point of the button. A failed save leaves the last saved draft in the list and
-    // reports the error; it does not trap the reader on a page they asked to leave.
-    if (onClose) onClose()
-    else router.push('/dashboard/enrollment')
+    if (!await drainDrafts()) throw new Error('The draft could not be saved. Please try again.')
+    setError('')
+    closeEditor()
   }
 
   function discardChanges() {
@@ -181,15 +185,16 @@ export default function NativeEnrollmentHost({ tenantId, draftId: openedDraftId,
     gate.current = true; setBusy(true)
     void reconcile().catch(e => setError(e instanceof Error ? e.message : 'Saved operation could not be verified.')).finally(() => { gate.current = false; setBusy(false) })
   }
-  if (saved) return <DenseSectionPanel title="Enrollment and schedule saved">
+  const closeAction = <Button variant="secondary" onClick={closeEditor}>Close</Button>
+  if (saved) return <EnrollmentLayout title="Booking" width="expanded" currentStep={0} actions={closeAction}><DenseSectionPanel title="Enrollment and schedule saved">
     <Notice>Saved atomically. Payment has not been collected. Account-holder registration and terms acceptance are still required; no invitation has been sent.</Notice>
     <p>Operation receipt: {saved.operation_id}</p>
     {saved.enrollments.map(e => <p key={e.enrollment_id}>{e.series.occurrences.length} confirmed lessons · {e.series.starts_on} through {e.series.through_date} · {e.series.timezone}</p>)}
     <Button onClick={() => { window.location.href = '/dashboard/contacts' }}>Review account and student panels</Button>
     {saved.contact_person_id && <InviteAccountHolder tenantId={tenantId} accountId={saved.account_id} personId={saved.contact_person_id} email={contactEmail} />}
-  </DenseSectionPanel>
-  if (!loaded) return error ? <Notice variant="warning">{error}</Notice> : <EnrollmentEditorSkeleton />
-  if (!loaded.school.services.length || !loaded.school.teachers.length || !loaded.school.rooms.length) return <Notice variant="warning">Native enrollment is blocked until private services, qualified native instructors, reviewed rooms and availability are configured. No sample data is substituted.</Notice>
+  </DenseSectionPanel></EnrollmentLayout>
+  if (!loaded) return error ? <EnrollmentLayout title="Enroll a student" width="expanded" currentStep={0} actions={closeAction}><Notice variant="warning">{error}</Notice></EnrollmentLayout> : <EnrollmentEditorSkeleton single={startSingle} />
+  if (!loaded.school.services.length || !loaded.school.teachers.length || !loaded.school.rooms.length) return <EnrollmentLayout title="Enroll a student" width="expanded" currentStep={0} actions={closeAction}><Notice variant="warning">Native enrollment is blocked until private services, qualified native instructors, reviewed rooms and availability are configured. No sample data is substituted.</Notice></EnrollmentLayout>
   const payerPeople = process.env.NEXT_PUBLIC_ENABLE_ACCOUNT_PAYER === 'true'
     ? (loaded.school.payerAccounts || []).map(account => ({
         id: `account:${account.account_id}`,
@@ -207,7 +212,7 @@ export default function NativeEnrollmentHost({ tenantId, draftId: openedDraftId,
     {error && <Notice variant="warning">{error}</Notice>}
     {ambiguous && <><Notice variant="warning">This save is not yet confirmed. Verify the operation receipt before closing or retrying; a second booking could duplicate it.</Notice><Button disabled={busy} onClick={verify}>Verify saved operation</Button></>}
     <fieldset disabled={ambiguous || busy} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
-      <StaffEnrollment key={editorVersion} native={{ levels: loaded.school.levels, rooms: loaded.school.rooms, initialDate: loaded.school.starts_on }} initialRecord={loaded.record} availablePeople={[...loaded.school.people, ...payerPeople]} academyTeachers={loaded.school.teachers} services={loaded.school.services} availability={availability} onSaveAndClose={saveAndClose} onComplete={preview} onDraftChange={queueDraftSave} />
+      <StaffEnrollment key={editorVersion} singleSession={loaded.record.entryLesson?.frequency === 'À-la-carte'} native={{ levels: loaded.school.levels, rooms: loaded.school.rooms, initialDate: loaded.school.starts_on }} initialRecord={loaded.record} availablePeople={[...loaded.school.people, ...payerPeople]} academyTeachers={loaded.school.teachers} services={loaded.school.services} availability={availability} onSaveAndClose={saveAndClose} onComplete={preview} onDraftChange={queueDraftSave} />
     </fieldset>
     {approval && !discardReview && <Modal isOpen ariaLabel="Review native enrollment" size="wide" onClose={busy ? undefined : () => setDiscardReview(true)} closeOnEscape={!busy} closeOnBackdrop={!busy}>
       <ModalHeader title="Review enrollment and schedule" onClose={busy ? undefined : () => setDiscardReview(true)} />

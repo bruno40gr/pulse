@@ -21,11 +21,14 @@ import { getActiveTenantId } from '@/lib/tenant'
 import { loadAccountContext } from '@/lib/account-context-client'
 import { LEAD_COUNT_EVENT } from '@/lib/lead-count'
 import { startVisiblePolling } from '@/lib/visible-polling'
+import { isEnrollmentEditorPath } from '@/lib/enrollment/enrollment-routes'
 import { useDialogLayer } from '@/lib/useDialogLayer'
 
 const CONVERSATION_COUNT_EVENT = 'pulse:conversation-count-changed'
 
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
+  const pathname = usePathname()
+  const hideNavigation = isEnrollmentEditorPath(pathname)
   const isMobile = useIsMobile()
   const [menuOpen, setMenuOpen] = useState(false)
   const closeMenu = () => setMenuOpen(false)
@@ -33,7 +36,6 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
 
   // Mounts after login (including personal-auth redirects); entering Conversations
   // also checks. The server shares one five-minute throttle across all staff.
-  const pathname = usePathname()
   const recoveryChecked = useRef(false)
   useEffect(() => {
     if (recoveryChecked.current && pathname !== '/dashboard/inbox') return
@@ -55,14 +57,14 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
     <IdentityProvider>
     <div style={{ display: 'flex', width: '100%', minWidth: 0, minHeight: '100vh', fontFamily: typography.fontSans }}>
       {/* Desktop sidebar */}
-      {!isMobile && (
+      {!hideNavigation && !isMobile && (
         <aside style={{ width: '252px', background: colors.action, display: 'flex', flexDirection: 'column', position: 'fixed', top: 0, left: 0, height: '100dvh', zIndex: 35 }}>
           <SidebarBody onNavigate={closeMenu} />
         </aside>
       )}
 
       {/* Mobile top bar */}
-      {isMobile && (
+      {!hideNavigation && isMobile && (
         <header style={{ position: 'fixed', top: 0, left: 0, right: 0, minHeight: '72px', background: colors.action, display: 'flex', alignItems: 'center', gap: '12px', padding: '8px 16px', boxSizing: 'border-box', zIndex: 30 }}>
           <ControlButton kind="icon" inverse type="button" onClick={() => setMenuOpen(true)} aria-label="Open menu" aria-expanded={menuOpen} >
             <Menu size={22} />
@@ -73,7 +75,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
       )}
 
       {/* Mobile drawer */}
-      {isMobile && menuOpen && drawer.mounted && createPortal(
+      {!hideNavigation && isMobile && menuOpen && drawer.mounted && createPortal(
         <div ref={drawer.rootRef}>
           <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.4)', zIndex: 40 }} onClick={closeMenu} />
           <div ref={drawer.dialogRef} role="dialog" aria-modal="true" aria-label="School navigation" tabIndex={-1} style={{ position: 'fixed', top: 0, left: 0, height: '100dvh', width: 'min(280px, 85vw)', background: colors.action, zIndex: 50, display: 'flex', flexDirection: 'column' }}>
@@ -87,11 +89,11 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
       )}
 
       {/* Main content */}
-      <main style={{ marginLeft: isMobile ? 0 : '252px', paddingTop: isMobile ? '72px' : 0, flex: '1 1 0%', minWidth: 0, maxWidth: isMobile ? '100%' : 'calc(100% - 252px)', background: colors.background, color: colors.text }}>
+      <main style={{ marginLeft: hideNavigation || isMobile ? 0 : '252px', paddingTop: !hideNavigation && isMobile ? '72px' : 0, flex: '1 1 0%', minWidth: 0, maxWidth: hideNavigation || isMobile ? '100%' : 'calc(100% - 252px)', background: colors.background, color: colors.text }}>
         <DemoBanner />
         {children}
       </main>
-      <ClaimReminderModal />
+      {!hideNavigation && <ClaimReminderModal />}
     </div>
     </IdentityProvider>
   )
