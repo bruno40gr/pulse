@@ -23,6 +23,14 @@ not optional and not superseded by speed.
   refresh on focus, visibility or an explicit action. Use realtime/event
   invalidation for live updates and database counts for badges. A timer is an
   explicit, reviewed exception with a measured cost; it is never the default.
+- **A push to `main` is a deployment, and deployments are the bill.** On 7 December 2026 the
+  Vercel cycle was $15.29: **$13.99 of it build CPU minutes**, $0.41 observability, and **$0.05
+  for 87,300 function invocations**. Requests are cheap; builds are not. Commit as often as the
+  work needs - commits are local and free - but **batch the pushes**: one push per verified batch,
+  and say so before pushing. Never push per commit. Never press Redeploy for convenience; it is a
+  full build. A docs-or-tests-only commit rides along with the next real push. Set
+  Settings -> Git -> Ignored Build Step to `git diff --quiet HEAD^ HEAD -- . ':(exclude)docs'
+  ':(exclude)*.md' ':(exclude)scripts'` so those commits cost nothing at all.
 - **Never use a non-null assertion (`value!`).** It silences the compiler instead of handling the
   case, so a missing value becomes a runtime crash in production rather than a compile error. Write
   the guard, throw with a message, or restructure. The rule is `error` in `eslint.config.mjs`; the
