@@ -92,12 +92,26 @@ the objects and applying this file alone.
 
 The tables carry no grant for `anon`, `authenticated` or `service_role`, and every function in the
 file is revoked from those first two roles and granted to `service_role` alone. `native_enrollment_gateway`
-is `SECURITY DEFINER`, so the role calls it and never touches the tables: a `service_role` call
-without a school-owner membership fails with `School owner authorization required`, and an `anon`
-call is refused with `permission denied for function`. Every caller in the app is a route handler
-using `supabaseAdmin`, so this matches what the code does. The rehearsal's dump grants those tables
-to all three roles because that is the Supabase image default; production does not, and the
-migration states the closed posture explicitly instead of copying the dump.
+is `SECURITY DEFINER`, so the role calls it and never touches the tables, and an `anon` call is refused
+with `permission denied for function`. Every caller in the app is a route handler using `supabaseAdmin`,
+so this matches what the code does. The rehearsal's dump grants those tables to all three roles because
+that is the Supabase image default; production does not, and the migration states the closed posture
+explicitly instead of copying the dump.
+
+## Who may enrol
+
+`202612070003_enrollment_member_access.sql` makes enrolment ordinary operational work: any active
+member of the school may open it. `operational_enrollment_member()` accepts any active membership, and
+the file swaps it into the six enrolment functions that authorise, reading each one with
+`pg_get_functiondef()` so a definition that changed since the baseline is carried over rather than
+reverted. `operational_onboarding_owner()` is untouched, because invitations, calendar provisioning,
+terms and setup writes depend on it.
+
+The enrolment picker reads services, teachers and rooms through `operational_onboarding_gateway`, so
+that function now runs the member check for `p_action='read'` and the owner check for everything else:
+members read the setup, the owner still writes it.
+
+A caller with no membership of the school is refused with `Enrolment requires a membership of this school`.
 
 ## Applying a migration to MAIN
 
