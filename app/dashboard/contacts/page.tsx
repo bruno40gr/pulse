@@ -744,7 +744,7 @@ export default function ContactsPage() {
   return (
     <PageContainer>
       {/* Header */}
-      <PageHeader title="Contacts" singleLine={!isMobile} right={<div style={{ display: 'flex', gap: spacing.sm, alignItems: 'center', justifyContent: 'flex-end', flexWrap: 'wrap' }}>
+      <PageHeader title="Members" singleLine={!isMobile} right={<div style={{ display: 'flex', gap: spacing.sm, alignItems: 'center', justifyContent: 'flex-end', flexWrap: 'wrap' }}>
             {!loading && (
               <Button variant="secondary" size="toolbar"
                 onClick={handleSync}

@@ -225,6 +225,12 @@ export default function Conversations({ emailPreview: previewEnabled = false, em
     const nextPeople: ConversationPerson[] = directory.people
     const smsThreads: LiveThread[] = (inbox as SmsInboxThread[]).map(thread => {
       let person = nextPeople.find(person => person.profileId && person.profileId === thread.profile_id && person.profileType === thread.profile_type)
+      // A thread that does not match the directory by profile id used to become a second
+      // person: the same human appeared once from the roster (no number) and once from the
+      // thread (with one), which is what made recipients look duplicated. The SMS contact
+      // id is the same identity, so join on it before inventing a row.
+      if (!person && thread.contact_id) person = nextPeople.find(person => person.smsContactId === thread.contact_id)
+      if (person && !person.phone && thread.other_phone) person.phone = thread.other_phone
       if (person && thread.display_name && thread.display_name !== thread.student_name) {
         person.name = thread.display_name
         person.student = thread.student_name || person.student

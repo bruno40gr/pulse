@@ -180,6 +180,14 @@ test('an SMS or Emails link opens that channel, and a draft can be deleted where
   assert.match(source, /Email draft preview[\s\S]{0,900}Continue draft<\/Button><Button variant="destructive" onClick=\{discardDraft\}>Discard draft<\/Button>/)
 })
 
+test('a thread joins the roster person instead of becoming a second recipient', () => {
+  const source = fs.readFileSync(path.join(root, 'components/inbox/Conversations.tsx'), 'utf8')
+  // The same human arrived twice: once from the directory (no number) and once from an SMS
+  // thread that matched no profile id (with one), which read as a duplicate recipient.
+  assert.match(source, /if \(!person && thread\.contact_id\) person = nextPeople\.find\(person => person\.smsContactId === thread\.contact_id\)/)
+  assert.match(source, /if \(person && !person\.phone && thread\.other_phone\) person\.phone = thread\.other_phone/)
+})
+
 test('contact timing groups elapsed time by Pacific calendar day', () => {
   const { createHarness } = require('./synthetic-harness.cjs')
   const format = createHarness().load('lib/contact-timing.ts').formatContactTiming
