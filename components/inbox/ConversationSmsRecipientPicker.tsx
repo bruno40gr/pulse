@@ -40,9 +40,13 @@ export default function ConversationSmsRecipientPicker({ people, selected, onCha
     children: group.members.filter(person => person.student).map(person => ({ id: person.id, name: person.student })),
   })
   const studentOption = (person: MockRecipient) => ({ id: person.id, name: person.student || person.name, detail: formatPhoneNumber(person.phone) || 'No phone number', disabled: !smsDestination(person.phone) })
+  // The list is destinations. A row with no number cannot receive a text, and it is what
+  // the duplicates were: a minor's row carries the account holder's name and number, so the
+  // holder also arrived on her own row with neither.
+  const deliverable = (phone: string) => Boolean(smsDestination(phone))
   const options = view === 'family'
-    ? groups.filter(group => group.members.some(person => smsPickerMatches(person, query))).map(familyOption)
-    : people.filter(person => smsPickerMatches(person, query)).map(studentOption)
+    ? groups.filter(group => deliverable(group.phone) && group.members.some(person => smsPickerMatches(person, query))).map(familyOption)
+    : people.filter(person => smsPickerMatches(person, query) && deliverable(person.phone)).map(studentOption)
   const selectedOptions = groups.filter(group => group.members.some(person => selectedIds.includes(person.id))).map(familyOption)
   const groupFor = (id: string) => groups.find(group => group.members.some(person => person.id === id))
   return <RecipientPicker label="SMS recipients" detailLabel="Phone" fill compactColumns inlineControls groupedRows selectedPlacement="above" query={query} onQueryChange={onQueryChange}
