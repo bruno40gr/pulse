@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { useRouter } from 'next/navigation'
 import StaffEnrollment from './StaffEnrollment'
 import { newStaffEnrollment, type StaffEnrollment as EnrollmentDraft } from '@/lib/enrollment/academy-staff-enrollment'
 import type { EnrollmentDraftRecord } from '@/lib/enrollment/academy-enrollment-drafts'
@@ -37,6 +38,11 @@ export default function NativeEnrollmentHost({ tenantId, initialRecord }: { tena
   const [saved, setSaved] = useState<NativeEnrollmentResult | null>(null), [draftSaved, setDraftSaved] = useState(false), [contactEmail, setContactEmail] = useState('')
   const [ambiguous, setAmbiguous] = useState(false), [clock, setClock] = useState(Date.now())
   const gate = useRef(false), draftRevision = useRef(0), operation = useRef(''), draftId = useRef('')
+  const router = useRouter()
+  // Autosave: every change settles for a moment, then one write. Writes are serialised so a burst of
+  // edits cannot race the revision the gateway checks.
+  const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const writing = useRef(false), queued = useRef<{ draft: EnrollmentDraft; step: number; reviewedSteps: number[] } | null>(null)
   const lessonIds = useRef<Record<string, { enrollment: string; series: string }>>({})
   const latest = useRef<EnrollmentDraftRecord | null>(null), pending = useRef<NativeEnrollmentProposal | null>(null)
   const schoolForAvailability = loaded?.school
@@ -66,6 +72,7 @@ export default function NativeEnrollmentHost({ tenantId, initialRecord }: { tena
     return () => { active = false }
   }, [endpoint, initialRecord])
   useEffect(() => { const timer = setInterval(() => setClock(Date.now()), 1000); return () => clearInterval(timer) }, [])
+  useEffect(() => () => { if (saveTimer.current) clearTimeout(saveTimer.current) }, [])
   function record(draft: EnrollmentDraft, step: number, reviewedSteps: number[]): EnrollmentDraftRecord {
     return { ...(latest.current || loaded!.record), id: draftId.current, draft: structuredClone(draft), step, reviewedSteps, started: true, updatedAt: new Date().toISOString() }
   }
@@ -76,6 +83,39 @@ export default function NativeEnrollmentHost({ tenantId, initialRecord }: { tena
     draftRevision.current = result.revision; latest.current = value; setDraftSaved(true)
     setLoaded(current => current ? { ...current, record: value } : current)
   }
+  /** Writes the pending change, and anything queued behind it. Returns whether everything landed. */
+  async function drainDrafts(): Promise<boolean> {
+    if (writing.current) return false
+    writing.current = true
+    try {
+      while (queued.current) {
+        const next = queued.current
+        queued.current = null
+        await saveDraft(next.draft, next.step, next.reviewedSteps)
+      }
+      return true
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'The draft could not be saved.')
+      return false
+    } finally { writing.current = false }
+  }
+  function queueDraftSave(draft: EnrollmentDraft, step: number, reviewedSteps: number[]) {
+    latest.current = record(draft, step, reviewedSteps)
+    setDraftSaved(false)
+    if (ambiguous) return
+    // Nothing has been chosen yet, so there is no enrollment to list. Opening the composer must not
+    // leave an empty row behind.
+    if (!draft.contact && !draft.student && !draft.additionalStudents.length) return
+    queued.current = { draft, step, reviewedSteps }
+    if (saveTimer.current) clearTimeout(saveTimer.current)
+    saveTimer.current = setTimeout(() => { saveTimer.current = null; void drainDrafts() }, 800)
+  }
+  async function saveAndClose(draft: EnrollmentDraft, step: number, reviewedSteps: number[]) {
+    if (saveTimer.current) { clearTimeout(saveTimer.current); saveTimer.current = null }
+    queued.current = { draft, step, reviewedSteps }
+    if (await drainDrafts()) router.push('/dashboard/enrollment')
+  }
+
   function discardChanges() {
     if (gate.current || busy || ambiguous || !loaded) return
     latest.current = structuredClone(loaded.record)
@@ -158,7 +198,7 @@ export default function NativeEnrollmentHost({ tenantId, initialRecord }: { tena
     {error && <Notice variant="warning">{error}</Notice>}
     {ambiguous && <><Notice variant="warning">This save is not yet confirmed. Verify the operation receipt before closing or retrying; a second booking could duplicate it.</Notice><Button disabled={busy} onClick={verify}>Verify saved operation</Button></>}
     <fieldset disabled={ambiguous || busy} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
-      <StaffEnrollment key={editorVersion} native={{ levels: loaded.school.levels, rooms: loaded.school.rooms, initialDate: loaded.school.starts_on }} initialRecord={loaded.record} availablePeople={[...loaded.school.people, ...payerPeople]} academyTeachers={loaded.school.teachers} services={loaded.school.services} availability={availability} onSaveAndClose={saveDraft} onComplete={preview} onDraftChange={(draft, step, reviewed) => { latest.current = record(draft, step, reviewed); setDraftSaved(false) }} />
+      <StaffEnrollment key={editorVersion} native={{ levels: loaded.school.levels, rooms: loaded.school.rooms, initialDate: loaded.school.starts_on }} initialRecord={loaded.record} availablePeople={[...loaded.school.people, ...payerPeople]} academyTeachers={loaded.school.teachers} services={loaded.school.services} availability={availability} onSaveAndClose={saveAndClose} onComplete={preview} onDraftChange={queueDraftSave} />
     </fieldset>
     {approval && !discardReview && <Modal isOpen ariaLabel="Review native enrollment" size="wide" onClose={busy ? undefined : () => setDiscardReview(true)} closeOnEscape={!busy} closeOnBackdrop={!busy}>
       <ModalHeader title="Review enrollment and schedule" onClose={busy ? undefined : () => setDiscardReview(true)} />
