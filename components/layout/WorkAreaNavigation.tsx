@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
-import { Check, ChevronDown, ChevronLeft, FlaskConical, Globe, GraduationCap, LayoutDashboard, Settings, Wallet } from 'lucide-react'
+import { Briefcase, Check, ChevronDown, FlaskConical, Globe, GraduationCap, Settings, Wallet } from 'lucide-react'
 import { ControlButton } from '@/components/ui/ControlButton'
 import { colors } from '@/lib/tokens'
 import { getActiveTenantId } from '@/lib/tenant'
@@ -11,7 +11,7 @@ import { CONVERSATIONS_HOME_EVENT } from '@/lib/conversation-display'
 import { activeNavigationGroup, activeNavigationLink, rememberedAreaHref, settingsLinks, workAreaForPath, workAreasForAccess, type NavigationAccess } from '@/lib/work-area-navigation'
 import styles from './WorkAreaNavigation.module.css'
 
-const icons = { operations: LayoutDashboard, beta: FlaskConical, onboarding: GraduationCap, funding: Wallet, website: Globe }
+const icons = { operations: Briefcase, beta: FlaskConical, onboarding: GraduationCap, funding: Wallet, website: Globe }
 
 export default function WorkAreaNavigation({ access, leadCount, leadCountError = false, conversationCount, onNavigate, switcherOnly = false, light = false, onBeforeNavigate }: {
   access: NavigationAccess; leadCount: number; leadCountError?: boolean; conversationCount: number; onNavigate: () => void; switcherOnly?: boolean; light?: boolean; onBeforeNavigate?: () => boolean
@@ -28,6 +28,9 @@ export default function WorkAreaNavigation({ access, leadCount, leadCountError =
   const root = useRef<HTMLDivElement>(null)
   const trigger = useRef<HTMLButtonElement>(null)
   const Icon = areaId === 'settings' ? Settings : icons[areaId as keyof typeof icons] ?? icons.operations
+  // Settings is its own work area, so the switcher has to say so. It used to fall back to
+  // Operations, which made the menu read "Operations" while you were in Settings.
+  const areaLabel = areaId === 'settings' ? 'Settings' : area?.label || 'Settings'
   const tenant = getActiveTenantId()
 
   useEffect(() => {
@@ -55,7 +58,7 @@ export default function WorkAreaNavigation({ access, leadCount, leadCountError =
 
   return <div className={styles.body} style={{ '--nav-border': colors.border, '--nav-paper': colors.surface, '--nav-secondary': colors.textSecondary, '--nav-focus': colors.teal, '--nav-alert': colors.crimson } as CSSProperties}>
     <div className={styles.switcher} ref={root}>
-      <div className={styles.trigger} style={light ? { borderColor: colors.border } : undefined}><ControlButton inverse={!light} kind="row" ref={trigger} aria-expanded={open} aria-controls="work-area-options" onClick={() => setOpen(current => !current)}><span className={styles.title}><Icon size={17} />{area?.label || 'Settings'}</span><ChevronDown size={15} /></ControlButton></div>
+      <div className={styles.trigger} style={light ? { borderColor: colors.border } : undefined}><ControlButton inverse={!light} kind="row" ref={trigger} aria-expanded={open} aria-controls="work-area-options" onClick={() => setOpen(current => !current)}><span className={styles.title}><Icon size={17} />{areaLabel}</span><ChevronDown size={15} /></ControlButton></div>
       {open && <div className={styles.popover} id="work-area-options" role="group" aria-label="Choose a work area" onKeyDown={event => {
         if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return
         event.preventDefault()
@@ -64,17 +67,7 @@ export default function WorkAreaNavigation({ access, leadCount, leadCountError =
         options[event.key === 'Home' ? 0 : event.key === 'End' ? options.length - 1 : (index + (event.key === 'ArrowDown' ? 1 : -1) + options.length) % options.length]?.focus()
       }}>{areas.map(item => { const AreaIcon = icons[item.id as keyof typeof icons]; return <Link key={item.id} data-area-option href={rememberedAreaHref(item, remembered[item.id] || null)} onClick={event => { if (onBeforeNavigate && !onBeforeNavigate()) { event.preventDefault(); return }; setOpen(false); onNavigate() }} className={styles.title} style={{ padding: '12px 10px', borderRadius: 6, textDecoration: 'none', color: colors.text, background: item.id === areaId ? colors.surfaceMuted : undefined }}><AreaIcon size={18} /><span className={styles.areaText}><strong>{item.label}</strong><small>{item.description}</small></span>{item.id === areaId && <Check size={16} />}</Link> })}<Link data-area-option href="/dashboard/settings" className={styles.title} style={{ padding: '12px 10px', color: colors.text, textDecoration: 'none' }} onClick={event => { if (onBeforeNavigate && !onBeforeNavigate()) { event.preventDefault(); return }; setOpen(false); onNavigate() }}><Settings size={18} />Settings</Link></div>}
     </div>
-    {!switcherOnly && <><nav className={styles.links} aria-label={area?.label || 'Settings'}>
-      {/* Settings is a place you visit, not somewhere you get stuck: one link back to the
-          Operations page you came from, instead of opening the switcher and choosing it. */}
-      {areaId === 'settings' && (() => {
-        const operations = areas.find(item => item.id === 'operations')
-        if (!operations) return null
-        return <Link href={rememberedAreaHref(operations, remembered.operations || null)} className={styles.link} onClick={onNavigate}>
-          <ChevronLeft size={16} aria-hidden="true" />Back to Operations
-        </Link>
-      })()}
-      {links.map(link => {
+    {!switcherOnly && <><nav className={styles.links} aria-label={areaLabel}>{links.map(link => {
       const count = link.href === '/dashboard/leads' ? leadCount : link.href === '/dashboard/inbox' ? conversationCount : 0
       const badge = (hue: string, value: number) => value > 0 && <span className={styles.count} aria-label={`${value} ${hue}`}>{value}</span>
       if (link.children) {
