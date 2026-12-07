@@ -44,7 +44,8 @@ export default function NativeEnrollmentHost({ tenantId, draftId: openedDraftId,
   // Autosave: every change settles for a moment, then one write. Writes are serialised so a burst of
   // edits cannot race the revision the gateway checks.
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const writing = useRef(false), queued = useRef<{ draft: EnrollmentDraft; step: number; reviewedSteps: number[] } | null>(null)
+  const queued = useRef<{ draft: EnrollmentDraft; step: number; reviewedSteps: number[] } | null>(null)
+  const writingTask = useRef<Promise<boolean> | null>(null), writtenPayload = useRef('')
   const lessonIds = useRef<Record<string, { enrollment: string; series: string }>>({})
   const latest = useRef<EnrollmentDraftRecord | null>(null), pending = useRef<NativeEnrollmentProposal | null>(null)
   const schoolForAvailability = loaded?.school
@@ -68,6 +69,8 @@ export default function NativeEnrollmentHost({ tenantId, draftId: openedDraftId,
       const record: EnrollmentDraftRecord = draft.record || initialRecord || { id, entryLesson: startSingle ? { frequency: 'À-la-carte' } : undefined, draft: { ...newStaffEnrollment(), payment: 'later' }, step: 0, reviewedSteps: [], started: false, updatedAt: new Date().toISOString() }
       if (record.completedAt || record.draft.payment !== 'later' || record.draft.consent.termsAccepted || record.draft.consent.serviceSms) throw new Error('This draft contains prototype completion, payment or consent state and cannot be used for native enrollment.')
       latest.current = record
+      // A resumed draft is already stored; announcing it back must not rewrite it.
+      writtenPayload.current = payload(record.draft, record.step, record.reviewedSteps)
       setLoaded({ school, record })
     }).catch(e => { if (active) setError(e.message) })
     return () => { active = false }
@@ -89,21 +92,30 @@ export default function NativeEnrollmentHost({ tenantId, draftId: openedDraftId,
     // The saved record is the baseline discard returns to, so it has to advance with every write.
     setLoaded(current => current ? { ...current, record: value } : current)
   }
-  /** Writes the pending change, and anything queued behind it. Returns whether everything landed. */
-  async function drainDrafts(): Promise<boolean> {
-    if (writing.current) return false
-    writing.current = true
-    try {
-      while (queued.current) {
-        const next = queued.current
-        queued.current = null
-        await saveDraft(next.draft, next.step, next.reviewedSteps)
-      }
-      return true
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'The draft could not be saved.')
-      return false
-    } finally { writing.current = false }
+  function payload(draft: EnrollmentDraft, step: number, reviewedSteps: number[]) {
+    return JSON.stringify({ draft, step, reviewedSteps })
+  }
+  /** Writes the pending change, and anything queued behind it. Returns whether everything landed.
+   * One drain at a time: a caller that arrives mid-write joins that write instead of starting another. */
+  function drainDrafts(): Promise<boolean> {
+    if (writingTask.current) return writingTask.current
+    const task = (async () => {
+      try {
+        while (queued.current) {
+          const next = queued.current
+          queued.current = null
+          await saveDraft(next.draft, next.step, next.reviewedSteps)
+        }
+        return true
+      } catch (cause) {
+        // The same change may be saved again once its failure is on screen.
+        writtenPayload.current = ''
+        setError(cause instanceof Error ? cause.message : 'The draft could not be saved.')
+        return false
+      } finally { writingTask.current = null }
+    })()
+    writingTask.current = task
+    return task
   }
   function queueDraftSave(draft: EnrollmentDraft, step: number, reviewedSteps: number[]) {
     latest.current = record(draft, step, reviewedSteps)
@@ -111,6 +123,12 @@ export default function NativeEnrollmentHost({ tenantId, draftId: openedDraftId,
     // Nothing has been chosen yet, so there is no enrollment to list. Opening the composer must not
     // leave an empty row behind.
     if (!draft.contact && !draft.student && !draft.additionalStudents.length) return
+    // Each write re-renders the host, and the editor then re-announces the change it just made. A
+    // payload that is already queued or written is that echo, not a new edit; queueing it again would
+    // write the same draft forever.
+    const next = payload(draft, step, reviewedSteps)
+    if (next === writtenPayload.current) return
+    writtenPayload.current = next
     queued.current = { draft, step, reviewedSteps }
     if (saveTimer.current) clearTimeout(saveTimer.current)
     saveTimer.current = setTimeout(() => { saveTimer.current = null; void drainDrafts() }, 800)
@@ -121,10 +139,11 @@ export default function NativeEnrollmentHost({ tenantId, draftId: openedDraftId,
   }
   async function saveAndClose(draft: EnrollmentDraft, step: number, reviewedSteps: number[]) {
     if (saveTimer.current) { clearTimeout(saveTimer.current); saveTimer.current = null }
-    if (!loaded?.record.started && !writing.current && !draft.contact && !draft.student && !draft.additionalStudents.length) { closeEditor(); return }
+    if (!loaded?.record.started && !writingTask.current && !draft.contact && !draft.student && !draft.additionalStudents.length) { closeEditor(); return }
+    // A write may already be in flight; join it rather than start a second one, then write this click.
+    if (writingTask.current) await writingTask.current
     queued.current = { draft, step, reviewedSteps }
-    // A write may already be in flight; wait for it rather than giving up on the click.
-    while (writing.current) await new Promise(resolve => setTimeout(resolve, 50))
+    writtenPayload.current = payload(draft, step, reviewedSteps)
     if (!await drainDrafts()) throw new Error('The draft could not be saved. Please try again.')
     setError('')
     closeEditor()
