@@ -29,9 +29,10 @@ export default function EnrollmentDrafts({ tenantId }: { tenantId: string }) {
     emptyContent={<EmptyState title="No enrollments" />}
     columns={[
       { id: 'people', header: 'People', width: '1.5fr', render: row => <PersonName as="button" onClick={() => open(row.id)}>{row.people}</PersonName> },
-      { id: 'payment', header: 'Payment', width: '1fr', render: row => <StatusBadge status={row.payment.settled ? 'active' : 'pending'} label={row.payment.label} /> },
-      { id: 'type', header: 'Type', width: '1fr', render: row => row.type },
-      { id: 'offering', header: 'Offering', width: '1fr', render: row => row.offering },
+      // An unfinished enrollment is unpaid by definition, so only a settled payment says anything.
+      { id: 'payment', header: 'Payment', width: '1fr', render: row => row.payment.settled ? <StatusBadge status="active" label={row.payment.label} /> : null },
+      { id: 'format', header: 'Format', width: '1fr', render: row => row.format },
+      { id: 'service', header: 'Service', width: '1fr', render: row => row.service },
       {
         id: 'progress',
         header: 'Progress',

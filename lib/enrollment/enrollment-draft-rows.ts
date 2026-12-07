@@ -13,8 +13,8 @@ export type EnrollmentDraftRow = {
   updatedAt: string
   people: string
   payment: { label: string; settled: boolean }
-  type: string
-  offering: string
+  format: string
+  service: string
   progress: { steps: { id: string; label: string; complete: boolean }[]; current: number }
   complete: boolean
 }
@@ -46,8 +46,8 @@ export function enrollmentDraftRow(input: {
       ...row,
       people: NOTHING,
       payment: { label: NOTHING, settled: false },
-      type: NOTHING,
-      offering: NOTHING,
+      format: NOTHING,
+      service: NOTHING,
       progress: { steps: [], current: 0 },
       complete: Boolean(record.completedAt),
     }
@@ -72,8 +72,8 @@ export function enrollmentDraftRow(input: {
     ...row,
     people: enrollmentDraftName(saved),
     payment: { label: enrollmentPaymentLabel(saved), settled: saved.paymentStatus === 'paid' },
-    type: distinct(draft.lessons.map(lesson => lesson.service)).join(', ') || NOTHING,
-    offering: distinct(draft.lessons.map(lesson => lesson.instrument)).join(', ') || NOTHING,
+    format: distinct(draft.lessons.map(lesson => lesson.service)).join(', ') || NOTHING,
+    service: distinct(draft.lessons.map(lesson => lesson.instrument)).join(', ') || NOTHING,
     progress: enrollmentDraftProgress(saved),
     complete: Boolean(saved.completedAt),
   }

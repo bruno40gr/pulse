@@ -14,8 +14,8 @@ const draft = (student, overrides = {}) => ({
 test('a row names the people, what is being booked, and how far it got', () => {
   const row = enrollmentDraftRow(draft({ firstName: 'Ada', lastName: 'Lovelace' }))
   assert.equal(row.people, 'Ada Lovelace')
-  assert.equal(row.type, 'Private')
-  assert.equal(row.offering, 'Piano')
+  assert.equal(row.format, 'Private')
+  assert.equal(row.service, 'Piano')
   assert.equal(row.payment.label, 'Unpaid')
   assert.equal(row.payment.settled, false)
   assert.equal(row.progress.steps.map(step => step.label).join(', '), 'Student, Lessons, Times, Pricing & payment')
@@ -32,16 +32,16 @@ test('the contact stands in until a student is chosen', () => {
 test('a draft with nobody and nothing chosen still appears, described rather than blank', () => {
   const row = enrollmentDraftRow({ id: 'd2', record: { step: 0, draft: { student: null, contact: null, additionalStudents: [], lessons: [] } } })
   assert.equal(row.people, 'Unnamed enrollment')
-  assert.equal(row.type, '—')
-  assert.equal(row.offering, '—')
+  assert.equal(row.format, '—')
+  assert.equal(row.service, '—')
 })
 
 test('several lessons list each distinct service and instrument once', () => {
   const row = enrollmentDraftRow(draft({ firstName: 'Ada', lastName: 'Lovelace' }, {
     draft: { student: { firstName: 'Ada', lastName: 'Lovelace' }, contact: null, additionalStudents: [], lessons: [lesson(), lesson({ instrument: 'Piano' }), lesson({ instrument: 'Voice', service: 'Group' })], payment: 'later' },
   }))
-  assert.equal(row.type, 'Private, Group')
-  assert.equal(row.offering, 'Piano, Voice')
+  assert.equal(row.format, 'Private, Group')
+  assert.equal(row.service, 'Piano, Voice')
 })
 
 test('progress stops at the first unreviewed step, whatever index is stored', () => {

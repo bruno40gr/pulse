@@ -22,7 +22,7 @@ export default function EnrollmentPage() {
   if (!tenant) return <LoadingSkeleton label="Loading enrollment account" />
   if (draft) return <NativeEnrollmentHost key={`${tenant}:${draft}`} tenantId={tenant} />
   return <PageContainer>
-    <PageHeader title="Enroll & Book" right={<Button onClick={() => window.location.assign(`/dashboard/enrollment?draft_id=${crypto.randomUUID()}`)}>Add booking</Button>} />
+    <PageHeader title="Enrollments and bookings" right={<Button onClick={() => window.location.assign(`/dashboard/enrollment?draft_id=${crypto.randomUUID()}`)}>+ Add booking</Button>} />
     <EnrollmentDrafts key={tenant} tenantId={tenant} />
   </PageContainer>
 }
