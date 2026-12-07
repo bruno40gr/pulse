@@ -44,6 +44,13 @@ Open, precisely:
 - **ODE-30** stays where its own comments put it: the calendar reads real lessons from
   `operational_calendar_occurrences` while every reschedule writes to the workspace blob, so the
   first step is the owner's decision that the database is authoritative, not code.
+- **ODE-39** got its read pattern fixed and its real gap named. The family endpoint ran seven
+  independent reads as four, then three in series, and it counted archived funding cases as
+  funding where the flat endpoint does not, so the two views could disagree. Both are fixed and
+  tested (`scripts/security/contact-family-page.test.cjs`, 27/27). What remains is criterion 2:
+  the route still reads the whole tenant and slices a page in memory, because the filters read
+  enrollments and the search is fuzzy in JS. Moving that into a database function needs a live
+  database and a Docker rehearsal, neither of which exists in this checkout.
 - `academy-staff-enrollment.ts` exists twice and the copies have drifted (`lib/enrollment/` carries
   `levelId`, takes the configured services and validates against their `durations`;
   `beta-source/lib/` has neither and falls back to 30/45/60). Filed as `Platform › ODE-70` — the same
