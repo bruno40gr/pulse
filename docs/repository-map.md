@@ -77,6 +77,25 @@ code. Refresh it whenever the base schema moves, or the rehearsal starts reporti
 missing. Plain Postgres cannot replay it - the dump needs `supabase_vault` and friends - which is
 why the script uses the Supabase image rather than the stock one.
 
+## The enrolment schema
+
+`supabase/migrations/202612070002_native_enrollment_schema.sql` builds the enrolment schema:
+`native_enrollment_drafts`, `native_enrollment_identities`, `native_enrollment_operations`, the
+seven functions that serve them, and the three helpers they call that had no migration
+(`operational_onboarding_gateway`, `validate_operational_reservations`, `validate_operational_setup`).
+
+The definitions were taken from the live database with `pg_get_functiondef` and
+`pg_dump --table`, so they match production rather than a retyped approximation. Every statement
+is re-runnable, which means the file is safe on a database that already has these objects and
+also builds them from nothing. Both directions were checked in a rehearsal container by dropping
+the objects and applying this file alone.
+
+The tables carry no grant for `anon`, `authenticated` or `service_role`. `native_enrollment_gateway`
+is `SECURITY DEFINER`, `grant execute` goes to `service_role`, and a call from that role without a
+school-owner membership fails with `School owner authorization required`. The rehearsal's dump
+grants those tables to all three roles because that is the Supabase image default; production does
+not, and the migration states the closed posture explicitly instead of copying the dump.
+
 ## Authority and safe working rules
 
 1. Open and work in `/Users/brunowong/pulse`. It is not a frozen recovery copy.
