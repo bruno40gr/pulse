@@ -27,8 +27,9 @@ not optional and not superseded by speed.
   Vercel cycle was $15.29: **$13.99 of it build CPU minutes**, $0.41 observability, and **$0.05
   for 87,300 function invocations**. Requests are cheap; builds are not. Commit as often as the
   work needs - commits are local and free - but **batch the pushes**: one push per verified batch,
-  and say so before pushing. Never push per commit. Never press Redeploy for convenience; it is a
-  full build. A docs-or-tests-only commit rides along with the next real push. Set
+  typically once a working day, and say in one line what went out. Do not ask permission per commit
+  or per push; do push immediately when a broken production needs the fix. Never press Redeploy for
+  convenience; it is a full build. A docs-or-tests-only commit rides along with the next real push. Set
   Settings -> Git -> Ignored Build Step to `git diff --quiet HEAD^ HEAD -- . ':(exclude)docs'
   ':(exclude)*.md' ':(exclude)scripts'` so those commits cost nothing at all.
 - **Never use a non-null assertion (`value!`).** It silences the compiler instead of handling the
