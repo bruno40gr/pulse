@@ -14,7 +14,7 @@ export function canAccessBeta(access: NavigationAccess) {
 }
 
 export type WorkAreaId = 'operations' | 'beta' | 'onboarding' | 'funding' | 'website' | 'settings'
-export type NavigationLink = { href: string; label: string }
+export type NavigationLink = { href: string; label: string; /** A parent links to its first child; the caret reveals the rest. */ children?: { href: string; label: string }[] }
 export type WorkArea = { id: WorkAreaId; label: string; description: string; links: NavigationLink[] }
 
 export const websiteViews = [
@@ -28,16 +28,22 @@ export type WebsiteViewKind = typeof websiteViews[number]['kind']
 export function workAreasForAccess(access: NavigationAccess): WorkArea[] {
   return [
     { id: 'operations', label: 'Operations', description: 'Run your day-to-day work', links: [
-      { href: '/dashboard', label: 'Overview' },
+      // Daily work first: the notes you read every morning, then the people you work with.
       { href: '/dashboard/notes', label: 'Notes' },
-      { href: '/dashboard/leads', label: 'Leads' },
-      { href: '/dashboard/contacts', label: 'Contacts' },
+      { href: '/dashboard/contacts', label: 'Members', children: [
+        { href: '/dashboard/contacts', label: 'Contacts' },
+        { href: '/dashboard/leads', label: 'Prospects' },
+      ] },
       { href: '/dashboard/calendar', label: 'Calendar' },
-      { href: '/dashboard/teacher', label: 'Teacher day' },
-      ...(bandWorkspaceEnabled() ? [{ href: '/dashboard/bands', label: 'BandOS' }] : []),
-      { href: '/dashboard/inbox', label: 'Communications' },
-      { href: '/dashboard/history', label: 'Campaigns' },
+      { href: '/dashboard/teacher', label: 'My teacher day' },
+      { href: '/dashboard/inbox', label: 'Communications', children: [
+        { href: '/dashboard/inbox?channel=sms', label: 'SMS' },
+        { href: '/dashboard/inbox?channel=email', label: 'Emails' },
+        { href: '/dashboard/history', label: 'Campaigns' },
+      ] },
+      { href: '/dashboard', label: 'Insights' },
       { href: '/dashboard/staff', label: 'Teachers & staff' },
+      ...(bandWorkspaceEnabled() ? [{ href: '/dashboard/bands', label: 'BandOS' }] : []),
     ] },
     // Beta screens use fictional sample data. They belong here, never in Operations,
     // where navigation means the real school and its real records.
@@ -91,6 +97,11 @@ export function workAreaForPath(pathname: string): WorkAreaId {
 export function activeNavigationLink(href: string, pathname: string) {
   if (href === '/dashboard' || href === '/dashboard/settings' || href === '/dashboard/website-content') return pathname === href
   return pathname === href || pathname.startsWith(`${href}/`)
+}
+
+/** A group is active when any of its children is the page in view, so the parent stays highlighted. */
+export function activeNavigationGroup(link: NavigationLink, pathname: string) {
+  return activeNavigationLink(link.href, pathname) || (link.children || []).some(child => activeNavigationLink(child.href.split('?')[0], pathname))
 }
 
 /** Memory is scoped by tenant and only points at currently authorized destinations. */

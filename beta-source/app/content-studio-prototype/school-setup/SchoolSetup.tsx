@@ -204,11 +204,23 @@ export default function SchoolSetup({ configuredData, onConfiguredChange, onSave
   return <div style={theme} inert={saving ? true : undefined}>
     <div className={`${styles.shell} ${embedded ? styles.embedded : ''}`}>
     <a href="#setup-content" className={styles.skip}>Skip to setup content</a>
-    {!embedded && mobile && <header className={styles.topbar}><ControlButton kind="icon" aria-label="Open menu" aria-expanded={menuOpen} onClick={() => setMenuOpen(true)}><Menu size={22} /></ControlButton><a href={backHref} className={styles.brand}>{demo ? <HeadlinerLogo height={28} /> : <><GraduationCap size={23} aria-hidden="true" /><strong>odeon.</strong></>}</a></header>}
+    {!embedded && mobile && <header className={styles.topbar}><ControlButton kind="icon" aria-label="Open menu" aria-expanded={menuOpen} onClick={() => setMenuOpen(true)}><Menu size={22} /></ControlButton><a href={backHref} className={styles.brand} onClick={event => {
+            // The brand is the way out now that the red button is gone, and a caller that
+            // owns the exit still gets to handle it.
+            if (!onExit) return
+            if (!canLeave()) { event.preventDefault(); return }
+            event.preventDefault(); onExit()
+          }}>{demo ? <HeadlinerLogo height={28} /> : <><GraduationCap size={23} aria-hidden="true" /><strong>odeon.</strong></>}</a></header>}
     <div className={styles.layout}>
       {(() => {
         const navigation = <>
-          {!embedded && <><div className={styles.sidebarBrand}><a href={backHref} className={styles.brand}>{demo ? <HeadlinerLogo height={36} /> : <><GraduationCap size={23} aria-hidden="true" /><strong>odeon.</strong></>}</a>{mobile && <ControlButton kind="close" aria-label="Close menu" onClick={closeMenu} />}</div><div className={styles.back}><Button variant="destructive" size="sm" style={{ width: '100%' }} onClick={() => { if (canLeave()) { if (onExit) onExit(); else window.location.assign(backHref) } }}><ArrowLeft size={15} aria-hidden="true" />{demo ? 'Back to Headliner' : 'Back to operations'}</Button></div></>}
+          {!embedded && <><div className={styles.sidebarBrand}><a href={backHref} className={styles.brand} onClick={event => {
+            // The brand is the way out now that the red button is gone, and a caller that
+            // owns the exit still gets to handle it.
+            if (!onExit) return
+            if (!canLeave()) { event.preventDefault(); return }
+            event.preventDefault(); onExit()
+          }}>{demo ? <HeadlinerLogo height={36} /> : <><GraduationCap size={23} aria-hidden="true" /><strong>odeon.</strong></>}</a>{mobile && <ControlButton kind="close" aria-label="Close menu" onClick={closeMenu} />}</div></>}
           <div className={styles.areaSwitcher}><WorkAreaNavigation access={{}} leadCount={0} conversationCount={0} switcherOnly light onNavigate={closeMenu} /></div><nav aria-label="School onboarding sections" onClick={event => { if ((event.target as HTMLElement).closest('button')) closeMenu() }}>
         <ControlButton kind="navigation" selected={view === 'overview'} aria-current={view === 'overview' ? 'page' : undefined} onClick={() => navigate('overview')}>Overview</ControlButton>
         {setupAreas.map(item => { const Icon = iconFor(item.id); return <Fragment key={item.id}>

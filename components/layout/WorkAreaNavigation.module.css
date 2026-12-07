@@ -10,5 +10,16 @@
 .link:hover { background: rgba(255,255,255,.05); color: white; }
 .link[aria-current='page'] { background: rgba(255,255,255,.08); color: white; font-weight: 600; }
 .link:focus-visible { outline: 2px solid var(--nav-focus); outline-offset: 2px; }
+/* A group: the parent row is a destination, the caret reveals its children. */
+.group { display: flex; flex-direction: column; }
+.groupRow { display: flex; align-items: center; gap: 4px; }
+.groupRow > a { flex: 1; min-width: 0; }
+.groupRow > button { flex-shrink: 0; color: var(--nav-secondary); }
+.groupRow > button[aria-expanded='true'] svg { transform: rotate(180deg); }
+.groupRow > button svg { transition: transform 160ms ease; }
+.children { display: flex; flex-direction: column; padding: 2px 0 6px 14px; border-left: 1px solid rgba(255,255,255,.12); margin-left: 14px; }
+.childLink { display: flex; align-items: center; gap: 8px; min-height: 34px; padding: 0 10px; border-radius: 6px; color: var(--nav-secondary); font-size: 14px; text-decoration: none; }
+.childLink:hover { background: rgba(255,255,255,.05); color: white; }
+.childLink[aria-current='page'] { background: rgba(255,255,255,.08); color: white; font-weight: 600; }
 .count { margin-left: auto; min-width: 19px; height: 19px; padding: 0 5px; border-radius: 20px; color: white; background: var(--nav-alert); font-size: 10px; font-weight: 700; line-height: 19px; text-align: center; }
 .footer { padding: 12px 8px 0; border-top: 1px solid rgba(255,255,255,.08); }

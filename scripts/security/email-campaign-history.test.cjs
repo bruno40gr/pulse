@@ -17,10 +17,12 @@ function setup({ role = 'owner', ...overrides } = {}) {
   return h
 }
 
-test('Campaigns is visible under Operations', () => {
+test('Campaigns is reachable from Operations', () => {
   const nav = createHarness().load('lib/work-area-navigation.ts')
   const operations = nav.workAreasForAccess({ roleKey: 'owner' }).find(row => row.id === 'operations')
-  assert.ok(operations.links.some(link => link.label === 'Campaigns' && link.href === '/dashboard/history'))
+  // Campaigns is outbound work, so it lives under Communications rather than at the top level.
+  const communications = operations.links.find(link => link.label === 'Communications')
+  assert.ok(communications.children.some(child => child.label === 'Campaigns' && child.href === '/dashboard/history'))
 })
 
 test('unauthorized staff cannot query a recipient address', async () => {
