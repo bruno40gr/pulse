@@ -65,9 +65,20 @@ test('enrolment sits in Operations for every signed-in role', () => {
     const enrolment = operations.links.findIndex(link => link.href === '/dashboard/enrollment')
     assert.ok(enrolment > -1, `${roleKey} reaches enrolments from the sidebar`)
     assert.equal(operations.links[enrolment].label, 'Enrolments and bookings')
-    assert.ok(enrolment > labels.indexOf('Members'), 'Enrolment follows the people it enrols')
+    assert.ok(enrolment > labels.indexOf('Contacts'), 'Enrolment follows the people it enrols')
     assert.ok(enrolment < labels.indexOf('Calendar'), 'and comes before the timetable it fills')
   }
+})
+
+test('contacts is the section, with members and prospects under it', () => {
+  const { workAreasForAccess } = load()
+  const operations = workAreasForAccess({ roleKey: 'owner' }).find(area => area.id === 'operations')
+  const contacts = operations.links.find(link => link.label === 'Contacts')
+  // The sidebar names the area of work, not one of the two lists inside it.
+  assert.ok(contacts, 'the section is Contacts')
+  assert.equal(contacts.href, '/dashboard/contacts')
+  assert.equal(contacts.children.map(child => child.label).join(' > '), 'Members > Prospects')
+  assert.equal(contacts.children.map(child => child.href).join(' '), '/dashboard/contacts /dashboard/leads')
 })
 
 test('school onboarding is a parallel workspace with a standalone destination', () => {

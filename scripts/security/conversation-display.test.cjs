@@ -170,6 +170,16 @@ test('history workspaces retain 30/70 while SMS puts the preview beside the writ
   assert.match(composer, /minmax\(0, 1fr\) minmax\(280px, 1fr\)/)
 })
 
+test('an SMS or Emails link opens that channel, and a draft can be deleted where it is read', () => {
+  const source = fs.readFileSync(path.join(root, 'components/inbox/Conversations.tsx'), 'utf8')
+  // The sidebar's SMS and Emails entries point at ?channel=… and used to land on All.
+  assert.match(source, /useState<ConversationFilter>\(\(\) =>\s*\n?\s*requestedChannel === 'sms' \|\| requestedChannel === 'email' \? requestedChannel : 'all'\)/)
+  assert.match(source, /useEffect\(\(\) => \{\s*\n\s*if \(requestedChannel === 'sms' \|\| requestedChannel === 'email'\) setChannelFilter\(requestedChannel\)/)
+  // A draft read from its own email offers the same discard the list offers, not only
+  // "Continue draft".
+  assert.match(source, /Email draft preview[\s\S]{0,900}Continue draft<\/Button><Button variant="destructive" onClick=\{discardDraft\}>Discard draft<\/Button>/)
+})
+
 test('contact timing groups elapsed time by Pacific calendar day', () => {
   const { createHarness } = require('./synthetic-harness.cjs')
   const format = createHarness().load('lib/contact-timing.ts').formatContactTiming

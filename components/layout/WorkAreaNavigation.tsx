@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
-import { Check, ChevronDown, FlaskConical, Globe, GraduationCap, LayoutDashboard, Settings, Wallet } from 'lucide-react'
+import { Check, ChevronDown, ChevronLeft, FlaskConical, Globe, GraduationCap, LayoutDashboard, Settings, Wallet } from 'lucide-react'
 import { ControlButton } from '@/components/ui/ControlButton'
 import { colors } from '@/lib/tokens'
 import { getActiveTenantId } from '@/lib/tenant'
@@ -64,7 +64,17 @@ export default function WorkAreaNavigation({ access, leadCount, leadCountError =
         options[event.key === 'Home' ? 0 : event.key === 'End' ? options.length - 1 : (index + (event.key === 'ArrowDown' ? 1 : -1) + options.length) % options.length]?.focus()
       }}>{areas.map(item => { const AreaIcon = icons[item.id as keyof typeof icons]; return <Link key={item.id} data-area-option href={rememberedAreaHref(item, remembered[item.id] || null)} onClick={event => { if (onBeforeNavigate && !onBeforeNavigate()) { event.preventDefault(); return }; setOpen(false); onNavigate() }} className={styles.title} style={{ padding: '12px 10px', borderRadius: 6, textDecoration: 'none', color: colors.text, background: item.id === areaId ? colors.surfaceMuted : undefined }}><AreaIcon size={18} /><span className={styles.areaText}><strong>{item.label}</strong><small>{item.description}</small></span>{item.id === areaId && <Check size={16} />}</Link> })}<Link data-area-option href="/dashboard/settings" className={styles.title} style={{ padding: '12px 10px', color: colors.text, textDecoration: 'none' }} onClick={event => { if (onBeforeNavigate && !onBeforeNavigate()) { event.preventDefault(); return }; setOpen(false); onNavigate() }}><Settings size={18} />Settings</Link></div>}
     </div>
-    {!switcherOnly && <><nav className={styles.links} aria-label={area?.label || 'Settings'}>{links.map(link => {
+    {!switcherOnly && <><nav className={styles.links} aria-label={area?.label || 'Settings'}>
+      {/* Settings is a place you visit, not somewhere you get stuck: one link back to the
+          Operations page you came from, instead of opening the switcher and choosing it. */}
+      {areaId === 'settings' && (() => {
+        const operations = areas.find(item => item.id === 'operations')
+        if (!operations) return null
+        return <Link href={rememberedAreaHref(operations, remembered.operations || null)} className={styles.link} onClick={onNavigate}>
+          <ChevronLeft size={16} aria-hidden="true" />Back to Operations
+        </Link>
+      })()}
+      {links.map(link => {
       const count = link.href === '/dashboard/leads' ? leadCount : link.href === '/dashboard/inbox' ? conversationCount : 0
       const badge = (hue: string, value: number) => value > 0 && <span className={styles.count} aria-label={`${value} ${hue}`}>{value}</span>
       if (link.children) {

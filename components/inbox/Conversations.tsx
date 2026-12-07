@@ -176,7 +176,15 @@ export default function Conversations({ emailPreview: previewEnabled = false, em
   const [templates, setTemplates] = useState<MockTemplate[]>(() => initialMockTemplates().filter(template => template.channel === 'sms'))
   const [templateError, setTemplateError] = useState('')
   const [search, setSearch] = useState('')
-  const [channelFilter, setChannelFilter] = useState<ConversationFilter>('all')
+  // A link that names a channel opens that channel. WhatsApp-era: the sidebar's SMS and
+  // Emails entries pointed at ?channel=… and landed on All, so the submenu did nothing.
+  const [channelFilter, setChannelFilter] = useState<ConversationFilter>(() =>
+    requestedChannel === 'sms' || requestedChannel === 'email' ? requestedChannel : 'all')
+  // Clicking SMS or Emails while the inbox is already open changes the query, not the
+  // component, so the filter follows the link rather than only the first mount.
+  useEffect(() => {
+    if (requestedChannel === 'sms' || requestedChannel === 'email') setChannelFilter(requestedChannel)
+  }, [requestedChannel])
   const [dateFrom, setDateFrom] = useState(() => currentEmailMonth().from)
   const [dateTo, setDateTo] = useState(() => currentEmailMonth().to)
   const tablePreferences = useTablePreferences(CONVERSATION_TABLE_SCHEMA)
@@ -848,7 +856,7 @@ export default function Conversations({ emailPreview: previewEnabled = false, em
                   {discardOpen ? <section aria-label="Discard email draft" style={{ padding: spacing.xl, border: `1px solid ${colors.border}`, marginBottom: spacing.lg }}><strong>Discard this draft?</strong><p style={meta}>Only this unsent draft will be removed.</p><div style={row}><Button variant="secondary" onClick={() => setDiscardOpen(false)}>Keep draft</Button><Button onClick={discardDraft}>Discard draft</Button></div></section> : null}
                   {signatureError && <p role="status" style={meta}>{signatureError}</p>}
                   <PrototypeEmailComposer sharedTemplateTenantId={emailPreview ? undefined : tenantId} fromControl={fromControl} disabled={sending || !canComposeEmail} senderEmail={senderEmail} key={active.id} name={contact.name} email={contact.email} student={contact.student} draft={draft} onChange={updateDraft} onSend={sendEmail} onCollapse={returnToConversation} onDiscard={() => setDiscardOpen(true)} replying={active.messages.length > 0} signatureHtml={signatureHtml} signatureImageUrl={signature?.logoUrl} companyLogoUrl={signature?.companyLogoUrl} senderName={senderName} people={contacts} templates={templates} onCreateTemplate={template => setTemplates(current => [...current, template])} />
-                </> : draft ? <section aria-label="Email draft preview" style={{ border: `1px solid ${colors.border}`, borderRadius: 8, padding: spacing['2xl'], background: colors.surface }}><strong style={{ color: colors.crimson }}>Draft</strong><p style={{ ...meta, margin: `${spacing.sm} 0` }}>To: {draft.recipients?.to.map(id => contacts.find(person => person.id === id)?.name).join(', ') || contact.name}</p><p style={{ ...typography.body, whiteSpace: 'pre-wrap', display: '-webkit-box', WebkitLineClamp: 3, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>{draft.bodyText || 'No message yet'}</p><Button variant="secondary" onClick={openDraft}>Continue draft</Button></section>
+                </> : draft ? <section aria-label="Email draft preview" style={{ border: `1px solid ${colors.border}`, borderRadius: 8, padding: spacing['2xl'], background: colors.surface }}><strong style={{ color: colors.crimson }}>Draft</strong><p style={{ ...meta, margin: `${spacing.sm} 0` }}>To: {draft.recipients?.to.map(id => contacts.find(person => person.id === id)?.name).join(', ') || contact.name}</p><p style={{ ...typography.body, whiteSpace: 'pre-wrap', display: '-webkit-box', WebkitLineClamp: 3, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>{draft.bodyText || 'No message yet'}</p><div style={row}><Button variant="secondary" onClick={openDraft}>Continue draft</Button><Button variant="destructive" onClick={discardDraft}>Discard draft</Button></div></section>
                   : active.messages.length > 0 ? <Button variant="secondary" onClick={openDraft}>{draftAction}</Button> : null}
               </div>
             </div>}

@@ -30,8 +30,8 @@ export function workAreasForAccess(access: NavigationAccess): WorkArea[] {
     { id: 'operations', label: 'Operations', description: 'Run your day-to-day work', links: [
       // Daily work first: the notes you read every morning, then the people you work with.
       { href: '/dashboard/notes', label: 'Notes' },
-      { href: '/dashboard/contacts', label: 'Members', children: [
-        { href: '/dashboard/contacts', label: 'Contacts' },
+      { href: '/dashboard/contacts', label: 'Contacts', children: [
+        { href: '/dashboard/contacts', label: 'Members' },
         { href: '/dashboard/leads', label: 'Prospects' },
       ] },
       // Enrolments and the bookings they create; everyone signed in reaches it.
