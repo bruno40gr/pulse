@@ -47,6 +47,10 @@
 .locationFacts { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .roomsSection { margin-top: 24px; padding-top: 20px; border-top: 1px solid var(--setup-border); }
 .roomsHeading { margin: 0 0 12px; font-size: 13px; font-weight: 600; color: var(--setup-muted); }
+.roomsHeadingRow { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+.roomsHeadingRow .roomsHeading { margin: 0; }
+.roomsActions { display: flex; align-items: center; gap: 12px; font-size: 13px; color: var(--setup-muted); }
+.rowLink { background: none; border: 0; padding: 0; font: inherit; color: inherit; text-align: left; cursor: pointer; }
 @media (max-width: 900px) { .locationFacts { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 600px) { .locationFacts { grid-template-columns: minmax(0, 1fr); } }
 .editor { background: var(--setup-surface); border: 1px solid var(--setup-border); border-radius: 8px; padding: 18px; max-width: 900px; }
