@@ -59,7 +59,7 @@ export type TableContextAction = {
 function ContextAction({ action }: { action: TableContextAction }) {
   const id = useId()
   return <span tabIndex={action.disabledReason ? 0 : undefined} aria-describedby={action.disabledReason ? id : undefined} title={action.disabledReason}>
-    <Button size="toolbar" variant="ghost" style={{ color: interaction.onSelected, minHeight: 32, padding: `${spacing.xs} ${spacing.md}` }} disabled={!!action.disabledReason} onClick={action.onClick}>{action.label}</Button>
+    <Button size="toolbar" variant="ghost" type="button" style={{ color: interaction.onSelected, minHeight: 32, padding: `${spacing.xs} ${spacing.md}` }} disabled={!!action.disabledReason} onClick={action.onClick}>{action.label}</Button>
     {action.disabledReason && <span id={id} style={{ position: 'absolute', width: 1, height: 1, padding: 0, overflow: 'hidden', clipPath: 'inset(50%)', whiteSpace: 'nowrap' }}>{action.disabledReason}</span>}
   </span>
 }
