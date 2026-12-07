@@ -45,8 +45,10 @@ Open, precisely:
   `operational_calendar_occurrences` while every reschedule writes to the workspace blob, so the
   first step is the owner's decision that the database is authoritative, not code.
 - `academy-staff-enrollment.ts` exists twice and the copies have drifted (`lib/enrollment/` carries
-  `levelId` and a different `enrollmentStepError`). The same defect ODE-69 just closed for
-  components, one layer down, and it has no ticket.
+  `levelId`, takes the configured services and validates against their `durations`;
+  `beta-source/lib/` has neither and falls back to 30/45/60). Filed as `Platform › ODE-70` — the same
+  defect ODE-69 just closed for components, one layer down, and it blocks ODE-68's last criterion
+  from being fixed honestly.
 
 ### Family panel delivery — December 4, 2026
 
