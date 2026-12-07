@@ -24,6 +24,16 @@ component in the estate exists twice.
   failure is `website-content.test.cjs`, which imports `/headliner-app/src/lib/websiteContent.js` —
   a separate checkout absent here. It failed identically before this work, so it is an environment
   gap, not a regression. **Not verified: any screen in a browser, and no deployment.**
+- **Enrolment promotion and `Platform › ODE-70` landed together** (`401e4ac`). The prototype
+  composer (303 lines) and the third copy that owned its own noindex route (159 lines) are gone;
+  four prototype screens now render `components/enrollment/StaffEnrollment`, which uses only
+  `@/components/ui` and the real schema through `/api/academy/enrollments`. The rules module has
+  one owner, `lib/enrollment/academy-staff-enrollment.ts`, with the prototype path reduced to a
+  re-export. `scripts/security/enrollment-single-source.test.cjs` keeps it that way, and it was
+  checked by restoring a copy and watching three of its four tests fail. `tsc` clean; suite
+  **1,496 tests, 1,495 passing**. **Not verified: the demo in a browser** — the four screens now
+  render the newer composer, and two error strings say "account holder" rather than "parent or
+  guardian".
 - Fixed earlier the same day, and worth not repeating: `84ceea3` grew the demo timetable to four
   months, which seeded November–December lessons itself, so `expandPreviewCalendar` no longer
   minted the `demo:enrollment-1:calendar:2026-11-16` ids that eleven tests hard-coded. `85f518b`
@@ -53,9 +63,9 @@ Open, precisely:
   needs a live database and a Docker rehearsal, neither of which exists in this checkout.
 - `academy-staff-enrollment.ts` exists twice and the copies have drifted (`lib/enrollment/` carries
   `levelId`, takes the configured services and validates against their `durations`;
-  `beta-source/lib/` has neither and falls back to 30/45/60). Filed as `Platform › ODE-70` — the same
-  defect `Platform › ODE-69` just closed for components, one layer down, and it blocks the last
-  `Onboarding › ODE-68` criterion from being fixed honestly.
+  `beta-source/lib/` has neither and falls back to 30/45/60). **Resolved 7 December**: one owner
+  module, the prototype path is a re-export, and `Platform › ODE-70` is closed. The hardcoded
+  30/45/60 that `Onboarding › ODE-68` objects to now has a single home instead of three.
 
 ### Family panel delivery — December 4, 2026
 
