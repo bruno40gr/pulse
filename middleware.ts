@@ -167,5 +167,7 @@ export async function middleware(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ['/((?!_next/static|_next/image|favicon.ico).*)'],
+  // Static files do not need a session. Every matched request costs a middleware invocation plus a
+  // Supabase auth round-trip and a membership lookup, so keep images, fonts and icons out of it.
+  matcher: ['/((?!_next/static|_next/image|favicon.ico|avatars/|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico|css|js|map|woff2?|ttf)$).*)'],
 }
