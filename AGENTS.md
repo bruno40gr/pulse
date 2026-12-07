@@ -38,6 +38,12 @@ not optional and not superseded by speed.
   the application role cannot read (`42501`), found only after the credentials were used. Check the
   environment, then test: a read-only query, or `scripts/security/rehearse-migrations.sh` for schema
   work. Never invent a limitation you have not tried.
+- **Write plainly. No contrast framing, no self-directed apology.** Do not write "it's not X, it's Y",
+  "this, not that", "and I won't pretend otherwise", "that was sloppy of me", or any variant that
+  argues against a position nobody took. State the fact and move on: "the table is closed to the app
+  role; reads go through a function". Contrast framing reads as defensiveness and wastes the owner's
+  attention, and self-criticism in the middle of an update is noise, not accountability. Accountability
+  is the commit, the test, and the corrected behaviour.
 - **Do not ask before doing what you were told to do.** When the owner says write it in, fix it, or
   proceed, do it and report. Reserve questions for genuine forks with different outcomes, never for
   permission to carry out an instruction already given.
