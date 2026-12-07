@@ -99,6 +99,30 @@ using `supabaseAdmin`, so this matches what the code does. The rehearsal's dump 
 to all three roles because that is the Supabase image default; production does not, and the
 migration states the closed posture explicitly instead of copying the dump.
 
+## Applying a migration to MAIN
+
+`supabase/.temp/linked-project.json` points the CLI at Odeon-staging (`xpnygavujqmzkdmcktdm`,
+us-west-2), so `npx supabase db push --remote` run from this repository migrates staging. Migrations
+reach MAIN through `scripts/apply-migration.sh` instead:
+
+```sh
+bash scripts/apply-migration.sh supabase/migrations/<file>.sql
+```
+
+It asks for the MAIN database password (Supabase -> project settings -> Database), applies the file in
+one transaction, and writes nothing if a statement fails. MAIN is `postgres.jbrntsxmibfldocsuslt` on
+`aws-1-us-west-1.pooler.supabase.com`, with the CA certificate at
+`/Users/brunowong/Downloads/odeon-main-ca.crt`. The script refuses a staging user, refuses to run
+without the certificate, and prints the target and the file's sha256 before connecting.
+`PGPASSWORD`, `PGHOST`, `PGPORT`, `PGUSER` and `PGDATABASE` override the target, which is how it was
+checked against a local container: a clean apply, a re-run, and a failing file that left no table
+behind.
+
+The dashboard SQL editor does the same job for the same two files if a password is not to hand.
+
+Production holds no `supabase_migrations` history for these files, so the CLI would offer to replay
+every migration it cannot account for. Applying the file that changed is the smaller step.
+
 ## Authority and safe working rules
 
 1. Open and work in `/Users/brunowong/pulse`. It is not a frozen recovery copy.

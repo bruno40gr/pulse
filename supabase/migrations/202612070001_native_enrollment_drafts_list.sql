@@ -27,5 +27,5 @@ begin
 end;
 $$;
 
-revoke all on function public.native_enrollment_drafts_list(uuid, uuid, text, integer) from public;
+revoke all on function public.native_enrollment_drafts_list(uuid, uuid, text, integer) from public, anon, authenticated;
 grant execute on function public.native_enrollment_drafts_list(uuid, uuid, text, integer) to service_role;
