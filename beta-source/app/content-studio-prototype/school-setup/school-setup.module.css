@@ -59,9 +59,13 @@
 .hoursRow[data-closed='true'] { opacity: 0.55; }
 .hoursDay { font-size: 14px; color: var(--setup-text); }
 .hoursDash { text-align: center; color: var(--setup-muted); }
+.choiceLabel { display: block; font-size: 13px; color: var(--setup-text); margin-bottom: 8px; }
+.choiceGrid { display: flex; flex-wrap: wrap; gap: 8px 20px; }
 @media (max-width: 900px) { .locationFacts { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 600px) { .locationFacts { grid-template-columns: minmax(0, 1fr); } }
 .editor { background: var(--setup-surface); border: 1px solid var(--setup-border); border-radius: 8px; padding: 18px; max-width: 900px; }
+/* Editing rooms is a table; it uses the width the page has rather than a form column. */
+.editorWide { background: var(--setup-surface); border: 1px solid var(--setup-border); border-radius: 8px; padding: 18px; }
 .teacherForm { max-width: 900px; min-width: 0; }
 /* Cards are the containers here, so the form itself does not cap or box them. */
 .cardForm { min-width: 0; }
