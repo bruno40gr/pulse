@@ -1,26 +1,34 @@
 import { NextResponse } from 'next/server'
 import { authorizeTenantRequest } from '@/lib/tenant-request'
-import { PERMISSIONS } from '@/lib/permissions'
 import { supabaseAdmin } from '@/lib/supabase/admin'
 import { enrollmentDraftRow } from '@/lib/enrollment/enrollment-draft-rows'
 
 /**
  * The enrolments in progress. A draft is already resumable by id; this is the list that makes the
  * process visible, so staff can pick one up instead of hunting for the link that started it.
+ *
+ * It reads through a security-definer function because the drafts table is closed to the application
+ * role - the same rule the enrolment gateway follows.
  */
 export async function GET(request: Request) {
-  const access = await authorizeTenantRequest(request, { permission: PERMISSIONS.staffRead, allowDemo: false })
+  const access = await authorizeTenantRequest(request, { allowDemo: false })
   if (!access.ok) return NextResponse.json({ error: access.error }, { status: access.status })
 
-  const { data, error } = await supabaseAdmin
-    .from('native_enrollment_drafts')
-    .select('id,revision,updated_at,record')
-    .eq('tenant_id', access.tenantId)
-    .order('updated_at', { ascending: false })
-    .limit(100)
-  if (error) return NextResponse.json({ error: 'Enrolment drafts are unavailable. Check the native enrolment migration.' }, { status: 503 })
+  const context = access.context
+  if (!context) return NextResponse.json({ error: 'Choose one school.' }, { status: 400 })
 
-  const rows = (data || []).map(row => enrollmentDraftRow({
+  const { data, error } = await supabaseAdmin.rpc('native_enrollment_drafts_list', {
+    p_tenant: access.tenantId,
+    p_actor: context.membershipId,
+    p_auth_source: context.authSource,
+  })
+  if (error) {
+    // P0001 is the gateway's way of refusing; anything else is storage trouble.
+    if (error.code === 'P0001') return NextResponse.json({ error: 'Only the school owner or an admin can see enrolments in progress.' }, { status: 403 })
+    return NextResponse.json({ error: 'Enrolment drafts are unavailable. Check the native enrolment drafts migration.' }, { status: 503 })
+  }
+
+  const rows = (Array.isArray(data) ? data : []).map(row => enrollmentDraftRow({
     id: String(row.id),
     revision: Number(row.revision),
     updated_at: row.updated_at,
@@ -28,3 +36,4 @@ export async function GET(request: Request) {
   }))
   return NextResponse.json({ drafts: rows }, { headers: { 'Cache-Control': 'private, no-store' } })
 }
+
