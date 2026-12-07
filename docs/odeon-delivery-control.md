@@ -14,16 +14,16 @@ School details (`lib/school-setup-content.ts:184`) and read by both the service 
 the plan editor. `beta-source/components/ui` now holds **54 files, all re-exports**: no
 component in the estate exists twice.
 
-- **Platform › ODE-69** is finished in code. Its gate,
+- **Platform › ODE-69** is finished in code and closed as Done on 7 December. Its gate,
   `scripts/security/shared-ui-single-source.test.cjs`, fails on a new copy and on a stale ledger
   line, and the ledger (`KNOWN_COPIES`) is empty. The four behavioural differences it stopped on
   — `SlidePanelHeader`, `SlidePanel`, `DataGridTable`, `NotesSection` — converged in `f0d6e25`,
   `2737c99` and `f14f0f0`. Measure it: 54 files, 54 shims, 0 duplicates, 0 without a counterpart.
-- Verified locally on the committed tree at `16583c0`: `node --test scripts/security/*.test.cjs`
-  runs **1,490 tests, 1,489 passing**. The single failure is `website-content.test.cjs`, which
-  imports `/headliner-app/src/lib/websiteContent.js` — a separate checkout absent here. It failed
-  identically before this work, so it is an environment gap, not a regression. **Not verified:
-  any screen in a browser, and no deployment.**
+- Verified locally on the committed tree: `node --test scripts/security/*.test.cjs` runs
+  **1,492 tests, 1,491 passing** (measured at `08f91eb`, which added two Contacts tests). The single
+  failure is `website-content.test.cjs`, which imports `/headliner-app/src/lib/websiteContent.js` —
+  a separate checkout absent here. It failed identically before this work, so it is an environment
+  gap, not a regression. **Not verified: any screen in a browser, and no deployment.**
 - Fixed earlier the same day, and worth not repeating: `84ceea3` grew the demo timetable to four
   months, which seeded November–December lessons itself, so `expandPreviewCalendar` no longer
   minted the `demo:enrollment-1:calendar:2026-11-16` ids that eleven tests hard-coded. `85f518b`
