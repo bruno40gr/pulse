@@ -11,7 +11,7 @@ import { createAcademyWorkspaceProjection } from '@/beta-source/lib/academy-work
 import { createAcademyWorkspaceWriter } from '@/beta-source/lib/academy-workspace-writer'
 import { createSchoolOnboardingWorkspace } from '@/beta-source/lib/academy-workspace-initialization'
 import { readAcademyWorkspaceResponse, validAcademyWorkspace } from '@/beta-source/lib/academy-workspace-storage'
-import { LoadingSkeleton } from '@/components/ui/LoadingSkeleton'
+import { CalendarWorkspaceSkeleton } from '@/components/ui/WorkspaceSkeletons'
 import { Notice } from '@/components/ui/Notice'
 
 const emptyMakeups: MakeupPreviewState = { items: [], absences: [] }
@@ -142,7 +142,7 @@ export default function SchoolWeekCalendar() {
   const exit = useCallback(() => router.push('/dashboard/calendar'), [router])
 
   if (error) return <Notice variant="error">{error}</Notice>
-  if (!data || !setup) return <LoadingSkeleton label="Loading school calendar" />
+  if (!data || !setup) return <CalendarWorkspaceSkeleton />
 
   // The school's own day, not UTC: after 4pm in the Pacific the UTC date is already tomorrow.
   const timezone = setup.school?.[0]?.values?.timezone || 'America/Los_Angeles'

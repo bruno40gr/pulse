@@ -6,7 +6,6 @@ import { EmptyState } from '@/components/ui/EmptyState'
 import { StatusBadge } from '@/components/ui/StatusBadge'
 import { Notice } from '@/components/ui/Notice'
 import { ResponsiveDataTable } from '@/components/ui/DataGridTable'
-import { LoadingSkeleton } from '@/components/ui/LoadingSkeleton'
 import { PersonName } from '@/components/ui/PersonName'
 import { ProgressStepper } from '@/components/ui/ProgressStepper'
 import type { EnrollmentDraftRow } from '@/lib/enrollment/enrollment-draft-rows'
@@ -24,16 +23,20 @@ export default function EnrollmentDrafts({ tenantId, onOpen }: { tenantId: strin
   }
 
   if (rows.error) return <Notice>{rows.error}</Notice>
-  if (!rows.data) return <LoadingSkeleton label="Loading enrollments" rows={2} />
+  return <EnrollmentDraftTable rows={rows.data} open={open} discard={discard} busy={busy} />
+}
 
-  return <ResponsiveDataTable
+export function EnrollmentDraftTable({ rows, open, discard, busy }: { rows: EnrollmentDraftRow[] | null; open?: (id: string) => void; discard?: (id: string) => void; busy?: string | null }) {
+  return <div aria-busy={!rows} aria-label={!rows ? "Loading enrollments" : undefined}><ResponsiveDataTable
     ariaLabel="Enrollments"
-    rows={rows.data}
+    rows={rows ?? []}
+    loading={!rows}
+    skeletonRows={4}
     getRowKey={row => row.id}
     minDesktopWidth={700}
     emptyContent={<EmptyState title="No enrollments" />}
     columns={[
-      { id: 'people', header: 'People', width: '1.5fr', render: row => <PersonName as="button" onClick={() => open(row.id)}>{row.people}</PersonName> },
+      { id: 'people', header: 'People', width: '1.5fr', render: row => <PersonName as="button" onClick={() => open?.(row.id)}>{row.people}</PersonName> },
       { id: 'format', header: 'Format', width: '1fr', render: row => row.format },
       { id: 'service', header: 'Service', width: '1fr', render: row => row.service },
       { id: 'progress', header: 'Progress', width: '1.5fr', render: row => row.complete
@@ -41,11 +44,11 @@ export default function EnrollmentDrafts({ tenantId, onOpen }: { tenantId: strin
         : row.progress.steps.length ? <ProgressStepper label="Workflow progress" steps={row.progress.steps} currentStep={row.progress.current} /> : null },
       { id: 'next', header: 'Next step', width: '1.2fr', render: row => row.nextStep },
       { id: 'actions', header: 'Actions', width: '1fr', render: row => <div style={{ display: 'flex', gap: 8 }}>
-        <Button variant="secondary" onClick={() => open(row.id)}>{row.complete ? 'View' : 'Continue'}</Button>
-        <Button variant="ghost" onClick={() => discard(row.id)} disabled={busy === row.id}>Discard</Button>
+        <Button variant="secondary" onClick={() => open?.(row.id)}>{row.complete ? 'View' : 'Continue'}</Button>
+        <Button variant="ghost" onClick={() => discard?.(row.id)} disabled={busy === row.id}>Discard</Button>
       </div> },
     ]}
-  />
+  /></div>
 }
 
 function useEnrollmentDrafts(tenantId: string) {

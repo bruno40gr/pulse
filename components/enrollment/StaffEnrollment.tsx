@@ -290,7 +290,7 @@ export default function StaffEnrollment({ initialRecord, onSaveAndClose, onDraft
 
   return <main className={styles.workspace} style={{ background: colors.background, color: colors.text, fontFamily: typography.fontSans }}>
     {!onSaveAndClose && !onComplete && <header className={styles.header}><span className={styles.brand}>odeon</span><span className={styles.demo}>Local preview · changes stay on this page</span></header>}
-    <EnrollmentLayout title={saved ? 'Booking' : singleSession ? 'Single lesson / trial' : 'Enroll a student'} width={saved ? 'focused' : step === 2 ? 'expanded' : 'focused'} align={native ? 'start' : 'center'} currentStep={step} steps={saved ? undefined : steps} onStepChange={jumpToStep} actions={onSaveAndClose ? <><span role="status" style={{ color: colors.textSecondary, fontFamily: typography.fontSans, fontSize: typography.sizeSm }}>{draftSaved ? 'Draft saved' : ''}</span><Button type="button" variant="secondary" disabled={saving} onClick={async () => { if (await persist(() => onSaveAndClose(draft, step, reviewedSteps))) { initialDraft.current = structuredClone(draft); setDraftSaved(true) } }}>{saving ? 'Saving…' : saved ? 'Close' : 'Save and close'}</Button></> : undefined}>
+    <EnrollmentLayout title={saved ? 'Booking' : singleSession ? 'Single lesson / trial' : 'Enroll a student'} width={saved ? 'focused' : step === 2 ? 'expanded' : 'focused'} fullWidth={Boolean(native)} align={native ? 'start' : 'center'} currentStep={step} steps={saved ? undefined : steps} onStepChange={jumpToStep} actions={onSaveAndClose ? <><span role="status" style={{ color: colors.textSecondary, fontFamily: typography.fontSans, fontSize: typography.sizeSm }}>{draftSaved ? 'Draft saved' : ''}</span><Button type="button" variant="secondary" disabled={saving} onClick={async () => { if (await persist(() => onSaveAndClose(draft, step, reviewedSteps))) { initialDraft.current = structuredClone(draft); setDraftSaved(true) } }}>{saving ? 'Saving…' : saved ? 'Close' : 'Save and close'}</Button></> : undefined}>
       {initialRecord?.preferences?.some(item => item.interest || item.availability?.preferredDays || item.availability?.preferredTimes) && <Notice title="From the inquiry">
         {initialRecord.preferences.map(item => <p key={item.studentId}>{item.name}: {[item.interest, item.availability?.preferredDays, item.availability?.preferredTimes, item.availability?.preferredDate, item.availability?.timeWindow].filter(Boolean).join(' · ') || 'No preferences recorded'}</p>)}
       </Notice>}
@@ -301,7 +301,7 @@ export default function StaffEnrollment({ initialRecord, onSaveAndClose, onDraft
         {saved.lessons.map(lesson => <div key={lesson.id} className={styles.savedLesson}><strong>{fullName(lessonStudent(saved, lesson))} · {lesson.instrument} with {lesson.teacher}</strong><p>{lesson.frequency} · {lesson.day} at {lesson.time} · {lesson.duration} minutes</p><p>{money(lessonPrice(lesson, lessonStudent(saved, lesson)).total)} per lesson</p></div>)}
         {!onSaveAndClose && <Button onClick={reset}>Enroll another student</Button>}
       </section> : <>
-        <div className={`${styles.layout} ${step === 2 ? styles.scheduleLayout : ''}`}>
+        <div className={`${styles.layout} ${step === 2 ? styles.scheduleLayout : ''} ${native && step === 2 ? styles.nativeSchedule : ''}`}>
           <form id="enrollment-form" onSubmit={submit} noValidate className={styles.card} aria-busy={saving} >
             <fieldset disabled={saving} className={styles.editorFields}>
             {step === 0 && <>

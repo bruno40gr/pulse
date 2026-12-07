@@ -9,7 +9,7 @@ import { createAcademyWorkspaceProjection } from '@/beta-source/lib/academy-work
 import { createAcademyWorkspaceWriter } from '@/beta-source/lib/academy-workspace-writer'
 import { createSchoolOnboardingWorkspace } from '@/beta-source/lib/academy-workspace-initialization'
 import { readAcademyWorkspaceResponse, validAcademyWorkspace } from '@/beta-source/lib/academy-workspace-storage'
-import { LoadingSkeleton } from '@/components/ui/LoadingSkeleton'
+import { TeachingDaySkeleton } from '@/components/ui/WorkspaceSkeletons'
 import { Notice } from '@/components/ui/Notice'
 
 const emptyMakeups: MakeupPreviewState = { items: [], absences: [] }
@@ -57,7 +57,7 @@ export default function TeacherDay() {
   const updateSetup = useCallback((next: Record<string, SetupRecord[]>) => setSetup(next), [])
 
   if (error) return <Notice variant="error">{error}</Notice>
-  if (!data || !setup) return <LoadingSkeleton label="Loading teaching day" />
+  if (!data || !setup) return <TeachingDaySkeleton />
 
   const timezone = setup.school?.[0]?.values?.timezone || 'America/Los_Angeles'
   const today = new Intl.DateTimeFormat('en-CA', { timeZone: timezone }).format(new Date())

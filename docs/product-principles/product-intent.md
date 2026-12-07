@@ -31,6 +31,9 @@ implementation gaps live in `docs/odeon-delivery-control.md`.
   to investigate and correct within the established experience. Do not ask the
   owner to rediscover them or compensate with new screens, copy or save workflows.
   Raise genuine unresolved policy or visible interaction trade-offs separately.
+- **Loading previews the destination.** Keep the screen's inset and match its major
+  regions while loading. If the destination layout is unknown, use a loading
+  status rather than drawing an unrelated placeholder page.
 - **Future intent is not present implementation scope.** Record agreed future
   jobs in Linear with limits and undecided UX. Do not start backend or UI work
   merely because the future direction is now understood.

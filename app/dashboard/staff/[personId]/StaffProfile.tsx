@@ -10,7 +10,7 @@ import { Input } from '@/components/ui/Input'
 import { Button } from '@/components/ui/Button'
 import { Checkbox } from '@/components/ui/Checkbox'
 import { Notice } from '@/components/ui/Notice'
-import { LoadingSkeleton } from '@/components/ui/LoadingSkeleton'
+import { StaffProfileSkeleton } from '@/components/ui/WorkspaceSkeletons'
 import TeacherSchedule from '@/beta-source/app/content-studio-prototype/school-setup/TeacherSchedule'
 import TeacherEditor from '@/beta-source/app/content-studio-prototype/school-setup/TeacherEditor'
 import { defaultLevelNames, levelIds } from '@/lib/school-setup-content'
@@ -126,7 +126,7 @@ export default function StaffProfile({ tenantId, personId, onClose }: { tenantId
   }, [contact, personId, savingContact])
 
   if (error && !loaded) return <Notice variant="error">{error}</Notice>
-  if (!loaded) return <LoadingSkeleton label="Loading staff profile" />
+  if (!loaded) return <StaffProfileSkeleton />
 
   const services = loaded.setup.services || []
   const teaching = parse<{ serviceId: string; maxLevel: number }[]>(values.assignments, [])

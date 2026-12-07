@@ -28,7 +28,7 @@ import { workspaceInitial } from '@/beta-source/lib/academy-student-preview'
 import { ArrowUpRight, ChevronLeft, ChevronRight } from 'lucide-react'
 import { NOTE_INK, noteBackground } from '@/lib/dashboard-note-appearance'
 import { colors, radius, spacing, typography } from '@/lib/tokens'
-import { LoadingSkeleton } from '@/components/ui/LoadingSkeleton'
+import { TeachingDaySkeleton } from '@/components/ui/WorkspaceSkeletons'
 import styles from './teacher-experience.module.css'
 
 const teacherAttendanceOutcomes = ['Present', 'No-show'] as const
@@ -214,7 +214,7 @@ export default function TeacherExperience({ data, groups, events, setup, today, 
     </div>
   </PageContainer>
 
-  if (!sample && !liveDay && !liveError) return <PageContainer><LoadingSkeleton label="Loading teaching day" /></PageContainer>
+  if (!sample && !liveDay && !liveError) return <TeachingDaySkeleton />
 
   return <PageContainer>
     <div data-teacher-experience className={styles.workspace} style={{ '--teacher-border': colors.border, '--teacher-muted': colors.textSecondary } as React.CSSProperties}>

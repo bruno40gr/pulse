@@ -278,5 +278,15 @@
 
 .bookingLayout [data-bookable-slot] select { min-height: 16px; padding: 0 13px 0 0; background-size: 11px; background-position: right center; border: 0; font-size: 11px; }
 
+/* Measure the canvas inside the dashboard sidebar, not the browser viewport. */
+.nativeSchedule { container-type: inline-size; }
+@container (max-width: 1160px) {
+  .nativeSchedule .bookingLayout { grid-template-columns: minmax(0, 1fr); }
+  .nativeSchedule .bookingLayout .studentCards {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
+  }
+}
+
 /* A booked block that cannot be taken: dashed rather than filled. */
 .blockedSlot { background: rgb(0 0 0 / 9%); border-style: dashed; color: inherit; font-weight: 500; }

@@ -1,12 +1,12 @@
 'use client'
 
-import { useEffect, useRef, type ReactNode } from 'react'
+import type { ReactNode } from 'react'
 import { PageContainer } from './PageContainer'
 import { PageHeader } from './PageHeader'
 import { ModalStepper } from './ModalStepper'
 import styles from './EnrollmentLayout.module.css'
 
-/** Centered task geometry, distinct from full-width dashboard workspaces. */
+/** Shared geometry for embedded editors and dashboard-width enrollment. */
 export function EnrollmentLayout({ title, actions, steps, currentStep, onStepChange, completedSteps, width = 'focused', fullWidth = false, align = 'center', children }: {
   title: string
   actions?: ReactNode
@@ -20,19 +20,14 @@ export function EnrollmentLayout({ title, actions, steps, currentStep, onStepCha
   align?: 'start' | 'center'
   children: ReactNode
 }) {
-  const surface = useRef<HTMLDivElement>(null)
-  useEffect(() => {
-    const heading = surface.current?.querySelector('h1')
-    if (heading) { heading.tabIndex = -1; heading.focus({ preventScroll: true }) }
-  }, [currentStep])
-  return <PageContainer><div ref={surface} className={styles.frame} data-wizard-layout="" data-width={width} style={fullWidth ? { maxWidth: 'none' } : undefined}>
-    {/* Title, actions, stepper, content and footer share one column, so every edge agrees. */}
+  return <PageContainer><div className={styles.frame} data-wizard-layout="" data-width={fullWidth ? 'full' : width}>
     <div className={styles.content} data-align={align}>
       <PageHeader title={title} right={actions} density="compact" singleLine />
       {steps && <nav aria-label="Enrollment steps" className={styles.steps}>
         <div className={styles.desktopSteps}><ModalStepper steps={steps} currentStep={currentStep} onStepChange={onStepChange} completedSteps={completedSteps} /></div>
         <div className={styles.mobileSteps}><ModalStepper compact steps={steps} currentStep={currentStep} onStepChange={onStepChange} completedSteps={completedSteps} /></div>
       </nav>}
+      {steps && <span className="sr-only" role="status">Step {currentStep + 1} of {steps.length}: {steps[currentStep]}</span>}
       {children}
     </div>
   </div></PageContainer>

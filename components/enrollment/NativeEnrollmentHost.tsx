@@ -7,7 +7,7 @@ import { newStaffEnrollment, type StaffEnrollment as EnrollmentDraft } from '@/l
 import type { EnrollmentDraftRecord } from '@/lib/enrollment/academy-enrollment-drafts'
 import { createNativeAvailability, enrollmentProposal, nativeEnrollmentEvent, validNativeResult, uuid, type NativeSchool, type NativeEnrollmentProposal, type NativeEnrollmentResult } from '@/lib/enrollment/native-enrollment'
 import { subscriptionScheduleEvent } from '@/lib/contact-subscription-schedule'
-import { LoadingSkeleton } from '@/components/ui/LoadingSkeleton'
+import { EnrollmentEditorSkeleton } from './EnrollmentEditorSkeleton'
 import { Notice } from '@/components/ui/Notice'
 import { Button } from '@/components/ui/Button'
 import { DenseSectionPanel } from '@/components/ui/DenseSectionPanel'
@@ -188,7 +188,7 @@ export default function NativeEnrollmentHost({ tenantId, draftId: openedDraftId,
     <Button onClick={() => { window.location.href = '/dashboard/contacts' }}>Review account and student panels</Button>
     {saved.contact_person_id && <InviteAccountHolder tenantId={tenantId} accountId={saved.account_id} personId={saved.contact_person_id} email={contactEmail} />}
   </DenseSectionPanel>
-  if (!loaded) return error ? <Notice variant="warning">{error}</Notice> : <LoadingSkeleton />
+  if (!loaded) return error ? <Notice variant="warning">{error}</Notice> : <EnrollmentEditorSkeleton />
   if (!loaded.school.services.length || !loaded.school.teachers.length || !loaded.school.rooms.length) return <Notice variant="warning">Native enrollment is blocked until private services, qualified native instructors, reviewed rooms and availability are configured. No sample data is substituted.</Notice>
   const payerPeople = process.env.NEXT_PUBLIC_ENABLE_ACCOUNT_PAYER === 'true'
     ? (loaded.school.payerAccounts || []).map(account => ({
