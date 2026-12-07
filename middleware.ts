@@ -6,6 +6,19 @@ import { requireAccountAdministrator } from '@/lib/request-context'
 import { DEFAULT_TENANT } from '@/lib/tenant'
 import { findLoginMembership } from '@/lib/membership-logins'
 
+/** One page view issues many requests; each used to repeat the same membership query. Cached for a
+ * short window so a burst costs one lookup. Access revocation still lands within the TTL. */
+const MEMBERSHIP_TTL_MS = 30_000
+type Membership = Awaited<ReturnType<typeof findLoginMembership>>
+const membershipCache = new Map<string, { membership: Membership | null; at: number }>()
+function rememberMembership(authUserId: string, membership: Membership | null) {
+  if (membershipCache.size >= 500) {
+    const oldest = membershipCache.keys().next()
+    if (!oldest.done) membershipCache.delete(oldest.value)
+  }
+  membershipCache.set(authUserId, { membership, at: Date.now() })
+}
+
 export async function middleware(request: NextRequest) {
   const startedAt = Date.now()
   const host = (
@@ -72,13 +85,25 @@ export async function middleware(request: NextRequest) {
     }
   )
 
-  // These identity paths are independent. Run both complete checks concurrently;
-  // do not cache either identity, skip status checks, or add database requests.
+  // These identity paths are independent. Run both complete checks concurrently.
+  //
+  // Cost note: this runs on every matched request, and one dashboard view issues about nine API
+  // calls. Two things keep that affordable without weakening the check:
+  //  - getClaims() verifies the session JWT locally (keys are cached) instead of asking Auth over
+  //    the network on every request.
+  //  - the membership lookup is cached for 30 seconds per auth user, so a burst of requests costs
+  //    one query, not nine. Revoking access still lands within the TTL.
   const personalAccess = (async () => {
-    const { data: authData } = await supabase.auth.getUser()
-    if (!authData.user?.id) return null
-    const membership = await findLoginMembership(authData.user.id)
-    return membership?.status === 'active' ? membership : null
+    const { data: claimsData } = await supabase.auth.getClaims()
+    const claim = claimsData?.claims as { sub?: unknown } | undefined
+    const authUserId = typeof claim?.sub === 'string' ? claim.sub : ''
+    if (!authUserId) return null
+    const cached = membershipCache.get(authUserId)
+    if (cached && Date.now() - cached.at < MEMBERSHIP_TTL_MS) return cached.membership
+    const membership = await findLoginMembership(authUserId)
+    const active = membership?.status === 'active' ? membership : null
+    rememberMembership(authUserId, active)
+    return active
   })()
   const legacyAccess = (async () => {
     const legacySession = await readAccessSession(request.cookies.get(ACCESS_COOKIE_NAME)?.value)

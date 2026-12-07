@@ -95,10 +95,18 @@ function createHarness() {
         })
         return builder
       },
-      auth: { getUser: async () => {
-        await scenario.beforeGetUser?.()
-        return { data: { user: scenario.authUser || null }, error: null }
-      } },
+      auth: {
+        getUser: async () => {
+          await scenario.beforeGetUser?.()
+          return { data: { user: scenario.authUser || null }, error: null }
+        },
+        // The middleware verifies the session locally, so the fake client must answer the same way.
+        getClaims: async () => {
+          await scenario.beforeGetUser?.()
+          const user = scenario.authUser
+          return { data: user ? { claims: { sub: user.id, ...(scenario.authClaims || {}) } } : null, error: null }
+        },
+      },
     }
   }
   const primary = client('primary')
