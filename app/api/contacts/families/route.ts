@@ -40,11 +40,24 @@ export async function GET(request: Request) {
   try {
     // Bulk reads page through every row: PostgREST stops at 1000, and a missing
     // page would silently drop families from the list.
-    const [people, students, accounts, holders] = await Promise.all([
+    // None of these reads needs another's answer, so they travel together. They used
+    // to be four, then three in series, which is a second and third round trip spent
+    // waiting on nothing.
+    const [people, students, accounts, holders, instructors, enrollments, funding] = await Promise.all([
       readAll('people', 'id,tenant_id,first_name,last_name,email,phone,custom_fields,date_of_birth', tenantId, ['last_name', 'first_name', 'id']),
       readAll('students', 'id,person_id,account_id,client_status', tenantId, ['id']),
       readAll('accounts', 'id,name,email,phone', tenantId, ['id']),
       readAll('account_holders', 'account_id,person_id,is_primary,relationship', tenantId, ['account_id', 'person_id']),
+      // Teachers are contacts too: without their instructor id the row cannot show
+      // the Instructor badge, which is how staff are told apart from families.
+      readAll('instructors', 'id,person_id', tenantId, ['id']),
+      // Thin enrollments power the programme/instructor filters, and a filter decides
+      // which families match, so this read stays tenant-wide until the page is
+      // resolved in the database rather than after it.
+      readAll('enrollments', 'id,student_id,status,instrument,service_type,plan_name,session_name,instructor_person_id', tenantId, ['id']),
+      // An archived funding case is not funding. The flat endpoint has always excluded
+      // them, so the two views disagreed: a family read as funded here and not there.
+      readAll('funding_cases', 'student:students(person_id)', tenantId, ['id'], { liveOnly: true }),
     ])
     const nameById = new Map(people.map(person => [String(person.id), `${person.first_name || ''} ${person.last_name || ''}`.trim()]))
     // A co-holder who is a real person still needs a row with somewhere to reach them.
@@ -55,21 +68,13 @@ export async function GET(request: Request) {
       const accountId = String(holder.account_id)
       holdersByAccount.set(accountId, [...(holdersByAccount.get(accountId) || []), holder])
     }
-    // Thin enrollments power the programme/instructor filters. They are already
-    // tenant-scoped, so no id list travels in the request URL.
-    // Teachers are contacts too: without their instructor id the row cannot show
-    // the Instructor badge, which is how staff are told apart from families.
-    const instructors = await readAll('instructors', 'id,person_id', tenantId, ['id'])
     const instructorByPerson = new Map(instructors.map(instructor => [String(instructor.person_id), String(instructor.id)]))
-    const enrollments = await readAll('enrollments',
-      'id,student_id,status,instrument,service_type,plan_name,session_name,instructor_person_id', tenantId, ['id'])
     const studentPerson = new Map(students.map(student => [String(student.id), String(student.person_id)]))
     const enrollmentsByPerson = new Map<string, Row[]>()
     for (const enrollment of enrollments) {
       const personId = studentPerson.get(String(enrollment.student_id))
       if (personId) enrollmentsByPerson.set(personId, [...(enrollmentsByPerson.get(personId) || []), enrollment])
     }
-    const funding = await readAll('funding_cases', 'student:students(person_id)', tenantId, ['id'])
     const fundedIds = new Set<string>()
     for (const case_ of funding) {
       const list = Array.isArray(case_.student) ? case_.student : case_.student ? [case_.student] : []
@@ -152,11 +157,12 @@ export async function GET(request: Request) {
 }
 
 /** Every row for the tenant, read in 1000-row pages in a stable order. */
-async function readAll(table: string, columns: string, tenantId: string, order: string[]) {
+async function readAll(table: string, columns: string, tenantId: string, order: string[], options: { liveOnly?: boolean } = {}) {
   const rows: Row[] = []
   for (let offset = 0; ; offset += 1000) {
     let query = supabaseAdmin.from(table).select(columns).eq('tenant_id', tenantId)
     for (const column of order) query = query.order(column, { ascending: true })
+    if (options.liveOnly) query = query.is('archived_at', null)
     const { data, error } = await query.range(offset, offset + 999)
     if (error) throw error
     const page = (data || []) as unknown as Row[]

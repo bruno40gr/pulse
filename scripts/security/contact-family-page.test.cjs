@@ -62,6 +62,7 @@ function setup(options = {}) {
       family_account_links: [],
       instructors: [{ id: 'teacher-collin', tenant_id: HEAD, person_id: 'collin' }],
       enrollments: options.enrollments ?? [{ id: 'e1', tenant_id: HEAD, student_id: 's2', instrument: 'Piano', service_type: 'private', plan_name: null, session_name: null, instructor_person_id: null }],
+      funding_cases: options.funding ?? [],
     },
     errors: options.failure ? { people: { message: 'private synthetic failure' } } : {},
   })
@@ -163,6 +164,42 @@ test('server filters use the table matcher, so totals agree with the drawer', as
   assert.equal(bad.status, 200)
   assert.equal(bad.body.total, 2)
 })
+test('an archived funding case is not funding, and the database is asked to leave it out', async () => {
+  // Regression: the families endpoint read every funding case, archived ones included,
+  // while the flat endpoint excluded them. The same family could read as funded in the
+  // table and not in the panel, and the `funded` filter disagreed between views.
+  const h = setup({
+    funding: [
+      { id: 'live', tenant_id: HEAD, student: { person_id: 'aiden' } },
+      { id: 'archived', tenant_id: HEAD, archived_at: '2026-11-01T00:00:00+00:00', student: { person_id: 'zoe' } },
+    ],
+  })
+  const response = await call(h, `&filters=${encodeURIComponent(JSON.stringify({ funded: 'yes' }))}`)
+  assert.equal(response.status, 200)
+  const body = await response.json()
+  // Only the live case funds a family, so only the family it belongs to matches.
+  assert.equal(body.total, 1)
+  assert.deepEqual([...body.groups.flatMap(group => group.memberIds)].sort(), ['aiden', 'collin'])
+  // The exclusion happens in the query, so an archived row never leaves the database.
+  const read = h.getQueries().find(entry => entry.table === 'funding_cases')
+  assert.ok(read, 'funding cases must still be read for the badge')
+  assert.ok(read.filters.some(([method, column, value]) => method === 'is' && column === 'archived_at' && value === null),
+    'the funding read must ask for live cases only')
+})
+
+test('a page read asks each table once, so no read is repeated', async () => {
+  // Seven independent reads used to run four, then three in series: two round trips
+  // spent waiting on nothing. This pins that each table is asked exactly once per
+  // page, so a stray second read shows up here.
+  const h = setup()
+  assert.equal((await call(h)).status, 200)
+  const tables = h.getQueries().map(entry => entry.table)
+  for (const table of ['people', 'students', 'accounts', 'account_holders', 'instructors', 'enrollments', 'funding_cases']) {
+    assert.equal(tables.filter(name => name === table).length, 1, `${table} must be read once per page request`)
+  }
+})
+
+
 
 test('a page size above the selector maximum is capped, not rejected', async () => {
   const h = setup()
