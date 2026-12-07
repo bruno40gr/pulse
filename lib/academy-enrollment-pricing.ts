@@ -1,4 +1,4 @@
-import { lessonPrice, lessonStudent, type StaffEnrollment } from './academy-staff-enrollment'
+import { lessonPrice, lessonStudent, type StaffEnrollment } from './enrollment/academy-staff-enrollment'
 import { lessonOccursOn, shiftDate } from './academy-enrollment-schedule'
 
 // Fixed local-preview date keeps the sample calendar and billing examples reproducible.

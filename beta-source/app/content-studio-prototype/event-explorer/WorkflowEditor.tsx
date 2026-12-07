@@ -26,7 +26,8 @@ import { ResponsiveDataTable } from '@/components/ui/DataGridTable'
 import { PersonName } from '@/components/ui/PersonName'
 import type { SetupRecord } from '../school-setup/setup-content'
 import { completeEnrollmentDraft } from '@/beta-source/lib/academy-enrollment-drafts'
-import StaffEnrollment from '../enrollment/StaffEnrollment'
+import StaffEnrollment from '@/components/enrollment/StaffEnrollment'
+import { useCalendarEnrollment } from '@/beta-source/app/odeon-demo/CalendarEnrollmentContext'
 import EventFields from './EventFields'
 import EventReview from './EventReview'
 import ProgramFields, { type ProgramActions } from './ProgramFields'
@@ -47,6 +48,9 @@ export default function WorkflowEditor({ initial, context, staff, onSave, onUpda
   onUpdate: (record: WorkflowDraft) => void;
   onCreate: (record: WorkflowDraft, kind: 'group' | 'event') => void;
 }) {
+  // Services come from the demo's connected workspace, exactly as the retired copy found
+  // them: the shared composer takes them as a prop instead of reaching for a context.
+  const services = useCalendarEnrollment()?.services
   const [record, setRecord] = useState<WorkflowDraft>(() => ({ ...initial, step: resumableWorkflowStep(initial, context) }))
   const [error, setError] = useState('')
   const [addingStudent, setAddingStudent] = useState(false)
@@ -62,7 +66,7 @@ export default function WorkflowEditor({ initial, context, staff, onSave, onUpda
     setRecord(updated); onUpdate(updated); setError('')
   }
   const save = (next: WorkflowDraft) => onSave({ ...next, started: true, updatedAt: new Date().toISOString() })
-  if (record.kind === 'enrollment') return <StaffEnrollment singleSession={!record.data.fromCalendar && record.data.entryLesson?.frequency === 'À-la-carte'} availablePeople={availablePeople} academyTeachers={academyTeachers} availability={availability} initialRecord={record.data} onComplete={(draft, step, reviewedSteps) => save({ ...record, step, reviewedSteps, data: completeEnrollmentDraft({ ...record.data, draft, step, reviewedSteps, started: true }, new Date().toISOString()) })} onDraftChange={updateEnrollment} onSaveAndClose={(draft, step, reviewedSteps) => save({ ...record, step, reviewedSteps, data: { ...record.data, draft, step, reviewedSteps, started: true, updatedAt: new Date().toISOString() } })} />
+  if (record.kind === 'enrollment') return <StaffEnrollment singleSession={!record.data.fromCalendar && record.data.entryLesson?.frequency === 'À-la-carte'} availablePeople={availablePeople} services={services} academyTeachers={academyTeachers} availability={availability} initialRecord={record.data} onComplete={(draft, step, reviewedSteps) => save({ ...record, step, reviewedSteps, data: completeEnrollmentDraft({ ...record.data, draft, step, reviewedSteps, started: true }, new Date().toISOString()) })} onDraftChange={updateEnrollment} onSaveAndClose={(draft, step, reviewedSteps) => save({ ...record, step, reviewedSteps, data: { ...record.data, draft, step, reviewedSteps, started: true, updatedAt: new Date().toISOString() } })} />
   const steps = workflowSteps(record)
   const lastStep = steps.length - 1
   const offering = record.kind === 'event' || record.kind === 'group'

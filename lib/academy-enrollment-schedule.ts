@@ -1,6 +1,6 @@
 /** Sample schedules for the local enrollment screen. Times are Los Angeles wall
  * times; no hosted calendar, slot reservation or real availability is involved. */
-import { type EnrollmentPerson, type LessonChoice } from './academy-staff-enrollment'
+import { type EnrollmentPerson, type LessonChoice } from './enrollment/academy-staff-enrollment'
 
 export const sampleWeek = '2026-11-02'
 export const scheduleTeachers = [

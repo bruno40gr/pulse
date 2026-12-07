@@ -13,7 +13,7 @@ import { downloadInvoice, InvoicePayControls } from './InvoicePreview'
 import { enrollmentGroupPrograms, enrollmentInstruments, enrollmentServices, newLesson, type EnrollmentPerson, type LessonChoice } from '@/beta-source/lib/academy-staff-enrollment'
 import { colors, spacing, typography } from '@/beta-source/lib/tokens'
 import { AccountWorkspace } from './AccountWorkspace'
-import { PersonPicker } from '../enrollment/StaffEnrollment'
+import { PersonPicker } from '@/components/enrollment/StaffEnrollment'
 import LessonSchedule from '../enrollment/LessonSchedule'
 import styles from './StudentWorkspace.module.css'
 
