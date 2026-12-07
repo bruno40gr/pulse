@@ -277,3 +277,6 @@
 }
 
 .bookingLayout [data-bookable-slot] select { min-height: 16px; padding: 0 13px 0 0; background-size: 11px; background-position: right center; border: 0; font-size: 11px; }
+
+/* A booked block that cannot be taken: dashed rather than filled. */
+.blockedSlot { background: rgb(0 0 0 / 9%); border-style: dashed; color: inherit; font-weight: 500; }
