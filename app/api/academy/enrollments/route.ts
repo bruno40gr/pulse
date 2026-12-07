@@ -10,9 +10,8 @@ const reply = (body: unknown, status = 200) => NextResponse.json(body, { status,
 async function accessFor(request: Request) {
   const access = await authorizeTenantRequest(request, { allowDemo: false })
   if (!access.ok) return { response: reply({ error: access.error }, access.status) }
-  const role = access.context?.roleKey
   const context = access.context
-  if (!context || (role !== 'owner' && role !== 'admin')) return { response: reply({ error: 'Native enrollment requires the school owner or an admin.' }, 403) }
+  if (!context) return { response: reply({ error: 'Choose one school.' }, 400) }
   if (process.env.ENABLE_NATIVE_ENROLLMENT !== 'true' || process.env.ENABLE_OPERATIONAL_CALENDAR_CORRECTIONS !== 'true') return { response: reply({ error: 'Native enrollment is not enabled.' }, 404) }
   const q = new URL(request.url).searchParams
   if (q.getAll('tenant').length !== 1 || [...q.keys()].some(k => !['tenant', 'draft_id', 'operation_id'].includes(k)) || q.getAll('draft_id').length > 1 || q.getAll('operation_id').length > 1 || q.has('draft_id') && q.has('operation_id')) return { response: reply({ error: 'Choose one school and request.' }, 400) }

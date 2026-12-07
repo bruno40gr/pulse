@@ -24,7 +24,7 @@ export async function GET(request: Request) {
   })
   if (error) {
     // P0001 is the gateway's way of refusing; anything else is storage trouble.
-    if (error.code === 'P0001') return NextResponse.json({ error: 'Only the school owner or an admin can see enrolments in progress.' }, { status: 403 })
+    if (error.code === 'P0001') return NextResponse.json({ error: 'Enrolments are only available to members of this school.' }, { status: 403 })
     return NextResponse.json({ error: 'Enrolment drafts are unavailable. Check the native enrolment drafts migration.' }, { status: 503 })
   }
 

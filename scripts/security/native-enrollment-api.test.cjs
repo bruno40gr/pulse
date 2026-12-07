@@ -73,19 +73,24 @@ test('group proposals require one shared service, time and series', () => {
   assert.equal(nativeProposal({ ...semi, students: [person, second, third], lessons: [semi.lessons[0], semi.lessons[1], groupLesson({ enrollment_id: id(54), student_key: third.id, format: 'semi-private' })] }), null)
 })
 
-test('anonymous, demo, foreign, suspended, non-owner and disabled callers fail before storage', async () => {
-  // Admins may enroll and book (6f7fe1cc); a teacher-level role still may not.
-  const admin = scenario(); admin.fixtures.roles[0].key = 'instructor'
+test('anonymous, demo, foreign, suspended and disabled callers fail before storage', async () => {
   const suspended = scenario(); suspended.fixtures.tenant_memberships[0].status = 'suspended'
   const disabled = scenario(); disabled.env.ENABLE_NATIVE_ENROLLMENT = 'false'
   const calendarOff = scenario(); calendarOff.env.ENABLE_OPERATIONAL_CALENDAR_CORRECTIONS = 'false'
   const request = post({ action: 'preview', proposal: proposal() })
-  for (const [s, target, status] of [[{}, request, 401], [{ actor: { access: { kind: 'demo', tenantId: DEMO } } }, request, 403], [admin, request, 403], [suspended, request, 403], [calendarOff, request, 404], [disabled, request, 404], [scenario(), post({ action: 'preview', proposal: proposal() }, {}, url().replace(HEAD, DEMO)), 403]]) {
+  for (const [s, target, status] of [[{}, request, 401], [{ actor: { access: { kind: 'demo', tenantId: DEMO } } }, request, 403], [suspended, request, 403], [calendarOff, request, 404], [disabled, request, 404], [scenario(), post({ action: 'preview', proposal: proposal() }, {}, url().replace(HEAD, DEMO)), 403]]) {
     const h = harness(s), response = await h.load(file).POST(target, params)
     assert.equal(response.status, status)
     assert.equal(h.getQueries().some(q => q.operation === 'rpc'), false)
     assert.match(response.headers.get('cache-control'), /no-store/)
   }
+})
+
+test('a teacher-level member reaches the gateway: enrolment is member work, not an owner privilege', async () => {
+  const member = scenario(); member.fixtures.roles[0].key = 'instructor'
+  const h = harness(member), response = await h.load(file).POST(post({ action: 'preview', proposal: proposal() }), params)
+  assert.equal(response.status, 200)
+  assert.equal(h.getQueries().some(q => q.operation === 'rpc'), true, 'the gateway was asked')
 })
 
 test('body, query, origin, content-type and size checks cannot reach storage', async () => {
