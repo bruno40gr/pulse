@@ -145,7 +145,10 @@ a.materialLabel:focus-visible { outline: 2px solid var(--setup-ink); outline-off
 .settingSwitch > label > span { font-size: 15px; }
 .settingRows > :first-child { padding-top: 8px; }
 .settingRows > :last-child { padding-bottom: 8px; }
-.main [data-field-grid] { grid-template-columns: minmax(0, 1fr); row-gap: 0; }
+/* FieldGrid spaces and columns itself (18px, two columns above 540px). This override forced every
+   onboarding form into one column with row-gap 0, so stacked fields sat tight against each other.
+   The label-left settings rows below keep their own layout through data-labeled-field. */
+.main [data-field-grid] { row-gap: 18px; }
 .main [data-labeled-field] {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(220px, 340px);
