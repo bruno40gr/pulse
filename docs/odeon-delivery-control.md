@@ -14,11 +14,11 @@ School details (`lib/school-setup-content.ts:184`) and read by both the service 
 the plan editor. `beta-source/components/ui` now holds **54 files, all re-exports**: no
 component in the estate exists twice.
 
-- ODE-69 is finished in code. `scripts/security/shared-ui-single-source.test.cjs` fails on a
-  new copy and on a stale ledger line, and its ledger (`KNOWN_COPIES`) is empty. The four
-  behavioural differences it stopped on — `SlidePanelHeader`, `SlidePanel`, `DataGridTable`,
-  `NotesSection` — converged in `f0d6e25`, `2737c99` and `f14f0f0`. Measure it: 54 files,
-  54 shims, 0 duplicates, 0 without a counterpart.
+- **Platform › ODE-69** is finished in code. Its gate,
+  `scripts/security/shared-ui-single-source.test.cjs`, fails on a new copy and on a stale ledger
+  line, and the ledger (`KNOWN_COPIES`) is empty. The four behavioural differences it stopped on
+  — `SlidePanelHeader`, `SlidePanel`, `DataGridTable`, `NotesSection` — converged in `f0d6e25`,
+  `2737c99` and `f14f0f0`. Measure it: 54 files, 54 shims, 0 duplicates, 0 without a counterpart.
 - Verified locally on the committed tree at `16583c0`: `node --test scripts/security/*.test.cjs`
   runs **1,490 tests, 1,489 passing**. The single failure is `website-content.test.cjs`, which
   imports `/headliner-app/src/lib/websiteContent.js` — a separate checkout absent here. It failed
@@ -31,31 +31,31 @@ component in the estate exists twice.
 
 Open, precisely:
 
-- **ODE-68** has three assumptions left, all in the preview path. The enrolment length dropdown
-  still offers 30/45/60 when the school's services have not loaded
+- **Onboarding › ODE-68** has three assumptions left, all in the preview path. The enrolment
+  length dropdown still offers 30/45/60 when the school's services have not loaded
   (`components/enrollment/StaffEnrollment.tsx:314`, and its beta-source twin), and the preview
   validators hardcode the same three (`beta-source/lib/academy-family-preview.ts:462,476`,
   `lib/enrollment/academy-staff-enrollment.ts:16`, beta-source twin). Configured services already
   validate against their own `durations`, so the product is right and the fallback is what remains.
-- **ODE-64** criteria 1, 2 and 4 hold: the editor shows the switch and the two inputs, and a class
-  with no range reads `All ages`. Criterion 3 — the range visible wherever a service is shown to a
-  family or quoted by an assistant — has no consumer at all; nothing outside the setup editor reads
-  `minAge`/`maxAge`.
-- **ODE-30** stays where its own comments put it: the calendar reads real lessons from
+- **Onboarding › ODE-64** criteria 1, 2 and 4 hold: the editor shows the switch and the two
+  inputs, and a class with no range reads `All ages`. Criterion 3 — the range visible wherever a
+  service is shown to a family or quoted by an assistant — has no consumer at all; nothing
+  outside the setup editor reads `minAge`/`maxAge`.
+- **Scheduling › ODE-30** stays where its own comments put it: the calendar reads real lessons from
   `operational_calendar_occurrences` while every reschedule writes to the workspace blob, so the
   first step is the owner's decision that the database is authoritative, not code.
-- **ODE-39** got its read pattern fixed and its real gap named. The family endpoint ran seven
-  independent reads as four, then three in series, and it counted archived funding cases as
-  funding where the flat endpoint does not, so the two views could disagree. Both are fixed and
-  tested (`scripts/security/contact-family-page.test.cjs`, 27/27). What remains is criterion 2:
-  the route still reads the whole tenant and slices a page in memory, because the filters read
-  enrollments and the search is fuzzy in JS. Moving that into a database function needs a live
-  database and a Docker rehearsal, neither of which exists in this checkout.
+- **Contacts › ODE-39** got its read pattern fixed and its real gap named. The family endpoint
+  ran seven independent reads as four, then three in series, and it counted archived funding
+  cases as funding where the flat endpoint does not, so the two views could disagree. Both are
+  fixed and tested (`scripts/security/contact-family-page.test.cjs`, 27/27). What remains is
+  criterion 2: the route still reads the whole tenant and slices a page in memory, because the
+  filters read enrollments and the search is fuzzy in JS. Moving that into a database function
+  needs a live database and a Docker rehearsal, neither of which exists in this checkout.
 - `academy-staff-enrollment.ts` exists twice and the copies have drifted (`lib/enrollment/` carries
   `levelId`, takes the configured services and validates against their `durations`;
   `beta-source/lib/` has neither and falls back to 30/45/60). Filed as `Platform › ODE-70` — the same
-  defect ODE-69 just closed for components, one layer down, and it blocks ODE-68's last criterion
-  from being fixed honestly.
+  defect `Platform › ODE-69` just closed for components, one layer down, and it blocks the last
+  `Onboarding › ODE-68` criterion from being fixed honestly.
 
 ### Family panel delivery — December 4, 2026
 
