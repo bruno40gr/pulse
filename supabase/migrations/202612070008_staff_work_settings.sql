@@ -2,7 +2,11 @@ BEGIN;
 
 -- Staff-only update on the existing workspace and revision boundary. No seeds,
 -- source switching, feature enablement or bookings. Install only after approval.
-CREATE FUNCTION public.save_staff_work_settings(p_tenant uuid,p_actor uuid,p_auth_source text,p_revision bigint,p_person uuid,p_values jsonb)
+DO $install$
+BEGIN
+  -- Already installed on MAIN: keep the live definition and move on.
+  IF to_regprocedure('public.save_staff_work_settings(uuid,uuid,text,bigint,uuid,jsonb)') IS NULL THEN
+    EXECUTE $create$CREATE OR REPLACE FUNCTION public.save_staff_work_settings(p_tenant uuid,p_actor uuid,p_auth_source text,p_revision bigint,p_person uuid,p_values jsonb)
 RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,public AS $$
 DECLARE saved jsonb; setup jsonb; teacher jsonb; next_teacher jsonb; item record;
   target_series uuid; matches int; revision bigint; allowed text[] := ARRAY[
@@ -68,7 +72,10 @@ BEGIN
   END LOOP;
   RETURN saved;
 END;
-$$;
+$$;$create$;
+  END IF;
+END
+$install$;
 REVOKE ALL ON FUNCTION public.save_staff_work_settings(uuid,uuid,text,bigint,uuid,jsonb) FROM PUBLIC,anon,authenticated;
 GRANT EXECUTE ON FUNCTION public.save_staff_work_settings(uuid,uuid,text,bigint,uuid,jsonb) TO service_role;
 COMMIT;

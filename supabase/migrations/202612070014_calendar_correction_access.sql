@@ -16,7 +16,7 @@ WHERE p.key='calendar.correct'
 
 -- A role created after this migration (a new academy) must start with the same default,
 -- otherwise calendar editing would silently be owner-only for every school onboarded later.
-CREATE FUNCTION public.operational_grant_calendar_correct() RETURNS trigger
+CREATE OR REPLACE FUNCTION public.operational_grant_calendar_correct() RETURNS trigger
 LANGUAGE plpgsql SET search_path=pg_catalog,public AS $$
 BEGIN
   INSERT INTO public.role_permissions(role_id,permission_id)
@@ -26,11 +26,11 @@ BEGIN
   RETURN NEW;
 END;
 $$;
-CREATE TRIGGER roles_grant_calendar_correct AFTER INSERT ON public.roles
+CREATE OR REPLACE TRIGGER roles_grant_calendar_correct AFTER INSERT ON public.roles
   FOR EACH ROW EXECUTE FUNCTION public.operational_grant_calendar_correct();
 
 
-CREATE FUNCTION public.operational_calendar_corrector(p_tenant uuid,p_actor uuid,p_auth_source text)
+CREATE OR REPLACE FUNCTION public.operational_calendar_corrector(p_tenant uuid,p_actor uuid,p_auth_source text)
 RETURNS void LANGUAGE plpgsql SET search_path=pg_catalog,public AS $$
 BEGIN
   IF current_setting('transaction_isolation')<>'read committed' THEN RAISE EXCEPTION 'Calendar corrections require read committed isolation'; END IF;
@@ -86,7 +86,7 @@ BEGIN
 END;
 $$;
 
-CREATE FUNCTION public.operational_calendar_correction_choices(p_tenant uuid,p_actor uuid,p_auth_source text,p_series uuid)
+CREATE OR REPLACE FUNCTION public.operational_calendar_correction_choices(p_tenant uuid,p_actor uuid,p_auth_source text,p_series uuid)
 RETURNS jsonb LANGUAGE plpgsql SET search_path=pg_catalog,public AS $$
 DECLARE school public.academy_workspaces; setup jsonb; review jsonb;
 BEGIN

@@ -2,7 +2,7 @@ BEGIN;
 
 -- UNAPPLIED. Owner-entered dates are explicit native freeze instructions, never
 -- inferred Opus semantics. Imported lifecycle prerequisites remain mandatory.
-CREATE TABLE public.operational_subscription_freezes (
+CREATE TABLE IF NOT EXISTS public.operational_subscription_freezes (
   tenant_id uuid NOT NULL,
   enrollment_id uuid NOT NULL,
   operation_id uuid PRIMARY KEY,
@@ -17,7 +17,7 @@ CREATE TABLE public.operational_subscription_freezes (
 ALTER TABLE public.operational_subscription_freezes ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON public.operational_subscription_freezes FROM PUBLIC,anon,authenticated,service_role;
 
-CREATE FUNCTION public.subscription_freeze_gateway(p_tenant uuid,p_actor uuid,p_auth_source text,p_mode text,p_enrollment uuid,p_proposal jsonb DEFAULT NULL,p_fingerprint text DEFAULT NULL)
+CREATE OR REPLACE FUNCTION public.subscription_freeze_gateway(p_tenant uuid,p_actor uuid,p_auth_source text,p_mode text,p_enrollment uuid,p_proposal jsonb DEFAULT NULL,p_fingerprint text DEFAULT NULL)
 RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,public AS $$
 DECLARE school jsonb; l public.operational_enrollment_lifecycles; proposal jsonb;
   existing public.operational_subscription_freezes; state jsonb; result jsonb; fingerprint text;

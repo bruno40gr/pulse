@@ -1,8 +1,8 @@
 -- Explicit recurring resource commitments, not private enrollment series.
 -- Ongoing intent is projected only inside the owner's reviewed booking horizon.
 BEGIN;
-ALTER FUNCTION public.validate_operational_setup(uuid,jsonb) RENAME TO validate_operational_setup_before_weekly;
-CREATE FUNCTION public.validate_operational_setup(p_tenant uuid,p_setup jsonb)
+DO $rename$ BEGIN IF to_regprocedure('public.validate_operational_setup(uuid,jsonb)') IS NOT NULL AND to_regprocedure('public.validate_operational_setup_before_weekly(uuid,jsonb)') IS NULL THEN ALTER FUNCTION public.validate_operational_setup(uuid,jsonb) RENAME TO validate_operational_setup_before_weekly; END IF; END $rename$;
+CREATE OR REPLACE FUNCTION public.validate_operational_setup(p_tenant uuid,p_setup jsonb)
 RETURNS void LANGUAGE plpgsql SET search_path=pg_catalog,public AS $$
 DECLARE policy jsonb; rule jsonb; expected jsonb := '[]'; actual jsonb; generated jsonb;
   d date; first_day date; last_day date; wall timestamp; ending timestamp; zone text;

@@ -1,7 +1,7 @@
 -- Owner-reviewed shared class memberships. Existing enrollment rows are linked,
 -- never synthesized, ended or reassigned here. No population or enablement.
 BEGIN;
-CREATE FUNCTION public.validate_band_classes(p_tenant uuid,p_setup jsonb)
+CREATE OR REPLACE FUNCTION public.validate_band_classes(p_tenant uuid,p_setup jsonb)
 RETURNS void LANGUAGE plpgsql SET search_path=pg_catalog,public AS $$
 DECLARE policy jsonb; rule jsonb; member jsonb; other jsonb; b jsonb; room jsonb; teacher jsonb;
   service jsonb; blocks jsonb; d date; first_min int; last_min int; headcount int; overrides int;
@@ -84,8 +84,8 @@ BEGIN
 END;
 $$;
 
-ALTER FUNCTION public.validate_operational_setup(uuid,jsonb) RENAME TO validate_operational_setup_before_band_classes;
-CREATE FUNCTION public.validate_operational_setup(p_tenant uuid,p_setup jsonb)
+DO $rename$ BEGIN IF to_regprocedure('public.validate_operational_setup(uuid,jsonb)') IS NOT NULL AND to_regprocedure('public.validate_operational_setup_before_band_classes(uuid,jsonb)') IS NULL THEN ALTER FUNCTION public.validate_operational_setup(uuid,jsonb) RENAME TO validate_operational_setup_before_band_classes; END IF; END $rename$;
+CREATE OR REPLACE FUNCTION public.validate_operational_setup(p_tenant uuid,p_setup jsonb)
 RETURNS void LANGUAGE plpgsql SET search_path=pg_catalog,public AS $$
 DECLARE previous jsonb; old_rule jsonb; new_rule jsonb; old_member jsonb;
 BEGIN
@@ -106,8 +106,8 @@ $$;
 
 -- Both private preview/apply and recurrence/correction writers already call this
 -- authority under calendar/workspace locks. Protect students in both directions.
-ALTER FUNCTION public.validate_operational_reservations(uuid,uuid) RENAME TO validate_operational_reservations_before_band_classes;
-CREATE FUNCTION public.validate_operational_reservations(p_tenant uuid,p_series uuid)
+DO $rename$ BEGIN IF to_regprocedure('public.validate_operational_reservations(uuid,uuid)') IS NOT NULL AND to_regprocedure('public.validate_operational_reservations_before_band_classes(uuid,uuid)') IS NULL THEN ALTER FUNCTION public.validate_operational_reservations(uuid,uuid) RENAME TO validate_operational_reservations_before_band_classes; END IF; END $rename$;
+CREATE OR REPLACE FUNCTION public.validate_operational_reservations(p_tenant uuid,p_series uuid)
 RETURNS void LANGUAGE plpgsql SET search_path=pg_catalog,public AS $$
 DECLARE setup jsonb;
 BEGIN
@@ -117,7 +117,7 @@ BEGIN
 END;
 $$;
 
-CREATE FUNCTION public.guard_band_class_enrollment()
+CREATE OR REPLACE FUNCTION public.guard_band_class_enrollment()
 RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,public AS $$
 DECLARE setup jsonb; target uuid;
 BEGIN
@@ -130,15 +130,15 @@ BEGIN
   RETURN NULL;
 END;
 $$;
-CREATE TRIGGER protect_band_class_enrollment AFTER UPDATE OR DELETE ON public.enrollments FOR EACH ROW EXECUTE FUNCTION public.guard_band_class_enrollment();
-CREATE TRIGGER protect_band_class_student AFTER UPDATE OR DELETE ON public.students FOR EACH ROW EXECUTE FUNCTION public.guard_band_class_enrollment();
+CREATE OR REPLACE TRIGGER protect_band_class_enrollment AFTER UPDATE OR DELETE ON public.enrollments FOR EACH ROW EXECUTE FUNCTION public.guard_band_class_enrollment();
+CREATE OR REPLACE TRIGGER protect_band_class_student AFTER UPDATE OR DELETE ON public.students FOR EACH ROW EXECUTE FUNCTION public.guard_band_class_enrollment();
 -- Future recurrence generation takes a separate authority path in migration 022.
 -- Wrap it when present; the bounded predecessor rehearsal does not install it.
 DO $$
 BEGIN
   IF to_regprocedure('public.validate_recurring_calendar_reservations(uuid,uuid)') IS NOT NULL THEN
-    ALTER FUNCTION public.validate_recurring_calendar_reservations(uuid,uuid) RENAME TO validate_recurring_calendar_reservations_before_band_classes;
-    EXECUTE $fn$CREATE FUNCTION public.validate_recurring_calendar_reservations(p_tenant uuid,p_series uuid)
+    DO $rename$ BEGIN IF to_regprocedure('public.validate_recurring_calendar_reservations(uuid,uuid)') IS NOT NULL AND to_regprocedure('public.validate_recurring_calendar_reservations_before_band_classes(uuid,uuid)') IS NULL THEN ALTER FUNCTION public.validate_recurring_calendar_reservations(uuid,uuid) RENAME TO validate_recurring_calendar_reservations_before_band_classes; END IF; END $rename$;
+    EXECUTE $fn$CREATE OR REPLACE FUNCTION public.validate_recurring_calendar_reservations(p_tenant uuid,p_series uuid)
       RETURNS void LANGUAGE plpgsql SET search_path=pg_catalog,public AS $body$
       DECLARE setup jsonb;
       BEGIN

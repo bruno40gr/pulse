@@ -1,6 +1,6 @@
 BEGIN;
 -- UNAPPLIED. Save the owner's initial exact approval and lessons atomically.
-CREATE FUNCTION public.preserve_pupil_schedule_gateway(
+CREATE OR REPLACE FUNCTION public.preserve_pupil_schedule_gateway(
   p_tenant uuid,p_actor uuid,p_auth_source text,p_person uuid,p_action text,
   p_proposal jsonb,p_preview_fingerprint text DEFAULT NULL)
 RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,public AS $$

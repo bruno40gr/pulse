@@ -2,7 +2,7 @@ BEGIN;
 
 -- UNAPPLIED, private integration. Zero lessons is valid only when authoritative
 -- holds explain EVERY scheduled date. No booking/availability claim is made.
-CREATE FUNCTION public.initial_calendar_window_held(p_tenant uuid,p_proposal jsonb)
+CREATE OR REPLACE FUNCTION public.initial_calendar_window_held(p_tenant uuid,p_proposal jsonb)
 RETURNS boolean LANGUAGE plpgsql SET search_path=pg_catalog,public AS $$
 DECLARE l public.operational_enrollment_lifecycles; d timestamp; total integer:=0;
   wall_start timestamp; duration integer;

@@ -2,7 +2,7 @@ BEGIN;
 
 -- Local/unreleased foundation. Admin is scheduled work, never an enrollment,
 -- absence, attendance record or permission grant. No seeds or feature enablement.
-CREATE TABLE public.operational_admin_assignments (
+CREATE TABLE IF NOT EXISTS public.operational_admin_assignments (
   id uuid PRIMARY KEY,
   tenant_id uuid NOT NULL REFERENCES public.tenants(id),
   revision bigint NOT NULL DEFAULT 0 CHECK (revision>=0),
@@ -25,7 +25,7 @@ CREATE TABLE public.operational_admin_assignments (
   CHECK (extract(second FROM starts_at)=0 AND extract(minute FROM starts_at)::int%30=0),
   CHECK (starts_at>='06:00'::time AND extract(epoch FROM starts_at)/60+duration_minutes<=1320)
 );
-CREATE TABLE public.operational_admin_occurrences (
+CREATE TABLE IF NOT EXISTS public.operational_admin_occurrences (
   tenant_id uuid NOT NULL,
   assignment_id uuid NOT NULL,
   date date NOT NULL,
@@ -33,7 +33,7 @@ CREATE TABLE public.operational_admin_occurrences (
   PRIMARY KEY (assignment_id,date),
   FOREIGN KEY (tenant_id,assignment_id) REFERENCES public.operational_admin_assignments(tenant_id,id)
 );
-CREATE TABLE public.operational_admin_changes (
+CREATE TABLE IF NOT EXISTS public.operational_admin_changes (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   tenant_id uuid NOT NULL,
   assignment_id uuid NOT NULL,
@@ -50,7 +50,7 @@ ALTER TABLE public.operational_admin_occurrences ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.operational_admin_changes ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON public.operational_admin_assignments,public.operational_admin_occurrences,public.operational_admin_changes FROM PUBLIC,anon,authenticated,service_role;
 
-CREATE FUNCTION public.operational_admin_image(p_tenant uuid,p_assignment uuid)
+CREATE OR REPLACE FUNCTION public.operational_admin_image(p_tenant uuid,p_assignment uuid)
 RETURNS jsonb LANGUAGE sql STABLE SET search_path=pg_catalog,public AS $$
   SELECT to_jsonb(a)||jsonb_build_object('occurrences',coalesce((SELECT jsonb_agg(to_jsonb(o)-ARRAY['tenant_id','assignment_id'] ORDER BY date)
     FROM public.operational_admin_occurrences o WHERE o.tenant_id=a.tenant_id AND o.assignment_id=a.id),'[]'::jsonb))
@@ -59,7 +59,7 @@ $$;
 
 -- One validation path for Admin writes, school/Staff settings changes and lesson
 -- writers. Their existing calendar locks serialize all three before this runs.
-CREATE FUNCTION public.validate_operational_admin(p_tenant uuid)
+CREATE OR REPLACE FUNCTION public.validate_operational_admin(p_tenant uuid)
 RETURNS void LANGUAGE plpgsql SET search_path=pg_catalog,public AS $$
 DECLARE setup jsonb; policy jsonb; zone text; a record; teacher jsonb; blocks jsonb;
   loc jsonb; room jsonb; item jsonb; d date; wall timestamp; ending timestamp;
@@ -168,13 +168,13 @@ $$;
 
 -- Settings writes must preserve confirmed Admin work too. Exceptions roll back
 -- both the workspace revision and its caller's transaction.
-CREATE FUNCTION public.validate_operational_admin_settings()
+CREATE OR REPLACE FUNCTION public.validate_operational_admin_settings()
 RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,public AS $$
 BEGIN PERFORM public.validate_operational_admin(NEW.tenant_id); RETURN NEW; END;
 $$;
-CREATE TRIGGER operational_admin_settings AFTER UPDATE ON public.academy_workspaces FOR EACH ROW EXECUTE FUNCTION public.validate_operational_admin_settings();
-ALTER FUNCTION public.validate_operational_reservations(uuid,uuid) RENAME TO validate_operational_reservations_before_admin;
-CREATE FUNCTION public.validate_operational_reservations(p_tenant uuid,p_series uuid)
+CREATE OR REPLACE TRIGGER operational_admin_settings AFTER UPDATE ON public.academy_workspaces FOR EACH ROW EXECUTE FUNCTION public.validate_operational_admin_settings();
+DO $rename$ BEGIN IF to_regprocedure('public.validate_operational_reservations(uuid,uuid)') IS NOT NULL AND to_regprocedure('public.validate_operational_reservations_before_admin(uuid,uuid)') IS NULL THEN ALTER FUNCTION public.validate_operational_reservations(uuid,uuid) RENAME TO validate_operational_reservations_before_admin; END IF; END $rename$;
+CREATE OR REPLACE FUNCTION public.validate_operational_reservations(p_tenant uuid,p_series uuid)
 RETURNS void LANGUAGE plpgsql SET search_path=pg_catalog,public AS $$
 BEGIN
   PERFORM public.validate_operational_reservations_before_admin(p_tenant,p_series);
@@ -182,7 +182,7 @@ BEGIN
 END;
 $$;
 
-CREATE FUNCTION public.write_operational_admin(p_tenant uuid,p_actor uuid,p_auth_source text,p_proposal jsonb)
+CREATE OR REPLACE FUNCTION public.write_operational_admin(p_tenant uuid,p_actor uuid,p_auth_source text,p_proposal jsonb)
 RETURNS jsonb LANGUAGE plpgsql SET search_path=pg_catalog,public AS $$
 DECLARE saved jsonb; setup jsonb; duty jsonb; assignment uuid; before_image jsonb; after_image jsonb; action text; start_date date; end_date date; wall_time time; zone text; replacement_result jsonb;
 BEGIN
@@ -245,7 +245,7 @@ BEGIN
 END;
 $$;
 
-CREATE FUNCTION public.operational_admin_gateway(p_tenant uuid,p_actor uuid,p_auth_source text,p_action text,p_proposal jsonb DEFAULT NULL,p_fingerprint text DEFAULT NULL)
+CREATE OR REPLACE FUNCTION public.operational_admin_gateway(p_tenant uuid,p_actor uuid,p_auth_source text,p_action text,p_proposal jsonb DEFAULT NULL,p_fingerprint text DEFAULT NULL)
 RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,public AS $$
 DECLARE saved jsonb; result jsonb; fingerprint text;
 BEGIN

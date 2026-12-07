@@ -2,7 +2,7 @@ BEGIN;
 
 -- UNAPPLIED. Explicit saved onboarding policy only; no default/live conversion.
 -- A hold reserves the regular resource pattern, not a fake confirmed lesson.
-CREATE FUNCTION public.calendar_freeze_slot_conflict(
+CREATE OR REPLACE FUNCTION public.calendar_freeze_slot_conflict(
   p_tenant uuid,p_series uuid,p_teacher uuid,p_location text,p_room text,
   p_start timestamp,p_end timestamp,p_zone text)
 RETURNS boolean LANGUAGE plpgsql STABLE SET search_path=pg_catalog,public AS $$
@@ -47,7 +47,7 @@ BEGIN
 END;
 $$;
 
-CREATE FUNCTION public.validate_calendar_freeze_slots(p_tenant uuid)
+CREATE OR REPLACE FUNCTION public.validate_calendar_freeze_slots(p_tenant uuid)
 RETURNS void LANGUAGE plpgsql SET search_path=pg_catalog,public AS $$
 DECLARE o record; setup jsonb; policy jsonb; b jsonb; binding record;
   s record; h tsrange; d date; seg record; wall timestamp; ending timestamp; days_checked integer:=0;
@@ -118,8 +118,8 @@ $$;
 
 -- Existing writers serialize through the shared calendar/workspace locks.
 -- All ordinary, recurring, Admin and settings validation paths call this wrapper.
-ALTER FUNCTION public.validate_operational_admin(uuid) RENAME TO validate_operational_admin_before_freeze;
-CREATE FUNCTION public.validate_operational_admin(p_tenant uuid)
+DO $rename$ BEGIN IF to_regprocedure('public.validate_operational_admin(uuid)') IS NOT NULL AND to_regprocedure('public.validate_operational_admin_before_freeze(uuid)') IS NULL THEN ALTER FUNCTION public.validate_operational_admin(uuid) RENAME TO validate_operational_admin_before_freeze; END IF; END $rename$;
+CREATE OR REPLACE FUNCTION public.validate_operational_admin(p_tenant uuid)
 RETURNS void LANGUAGE plpgsql SET search_path=pg_catalog,public AS $$
 BEGIN
   PERFORM public.validate_operational_admin_before_freeze(p_tenant);

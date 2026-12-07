@@ -2,7 +2,7 @@ BEGIN;
 
 -- NOT INSTALLED. Review storage only: no booking permission, validator change,
 -- general availability change or production seed. Installation needs approval.
-CREATE TABLE public.operational_pupil_exception_reviews (
+CREATE TABLE IF NOT EXISTS public.operational_pupil_exception_reviews (
   tenant_id uuid NOT NULL REFERENCES public.tenants(id),
   enrollment_id uuid NOT NULL REFERENCES public.enrollments(id),
   revision bigint NOT NULL CHECK (revision >= 0),
@@ -10,7 +10,7 @@ CREATE TABLE public.operational_pupil_exception_reviews (
   approval jsonb NOT NULL,
   PRIMARY KEY (tenant_id,enrollment_id)
 );
-CREATE TABLE public.operational_pupil_exception_history (
+CREATE TABLE IF NOT EXISTS public.operational_pupil_exception_history (
   tenant_id uuid NOT NULL,
   enrollment_id uuid NOT NULL,
   revision bigint NOT NULL,
@@ -26,7 +26,7 @@ ALTER TABLE public.operational_pupil_exception_reviews ENABLE ROW LEVEL SECURITY
 ALTER TABLE public.operational_pupil_exception_history ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON public.operational_pupil_exception_reviews,public.operational_pupil_exception_history FROM PUBLIC,anon,authenticated,service_role;
 
-CREATE FUNCTION public.review_existing_pupil_exception(
+CREATE OR REPLACE FUNCTION public.review_existing_pupil_exception(
   p_tenant uuid,p_actor uuid,p_auth_source text,p_school_revision bigint,
   p_enrollment uuid,p_revision bigint,p_action text,p_slot jsonb)
 RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,public AS $$

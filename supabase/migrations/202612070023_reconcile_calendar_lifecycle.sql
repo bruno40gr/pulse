@@ -3,7 +3,7 @@ BEGIN;
 -- UNAPPLIED. Private reviewed lifecycle reconciliation only. No browser/RPC
 -- grants, new UI, messages, or guessed export date fields. The trusted importer
 -- must still authenticate/normalize its source before calling this operation.
-CREATE TABLE public.operational_calendar_lifecycle_reconciliations (
+CREATE TABLE IF NOT EXISTS public.operational_calendar_lifecycle_reconciliations (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   tenant_id uuid NOT NULL,
   enrollment_id uuid NOT NULL,
@@ -32,7 +32,7 @@ BEGIN
 END;
 $$;
 
-CREATE FUNCTION public.reconcile_calendar_enrollment_lifecycle(
+CREATE OR REPLACE FUNCTION public.reconcile_calendar_enrollment_lifecycle(
   p_tenant uuid,p_actor uuid,p_enrollment uuid,p_revision bigint,
   p_source_sha256 text,p_ends_on date,p_holds tsmultirange)
 RETURNS jsonb LANGUAGE plpgsql SET search_path=pg_catalog,public AS $$

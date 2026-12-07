@@ -1,7 +1,7 @@
 BEGIN;
 
 -- UNAPPLIED. Advisory occupancy only: never create lessons or attendance.
-CREATE FUNCTION public.calendar_freeze_held_slots(p_tenant uuid,p_from date,p_through date)
+CREATE OR REPLACE FUNCTION public.calendar_freeze_held_slots(p_tenant uuid,p_from date,p_through date)
 RETURNS jsonb LANGUAGE plpgsql STABLE SET search_path=pg_catalog,public AS $$
 DECLARE setup jsonb; s record; h tsrange; d date; seg record;
   wall timestamp; ending timestamp; result jsonb:='[]'; checked integer:=0;
@@ -46,8 +46,8 @@ BEGIN
 END;
 $$;
 
-ALTER FUNCTION public.native_enrollment_inputs(uuid,uuid,text) RENAME TO native_enrollment_inputs_before_freeze;
-CREATE FUNCTION public.native_enrollment_inputs(p_tenant uuid,p_actor uuid,p_auth_source text)
+DO $rename$ BEGIN IF to_regprocedure('public.native_enrollment_inputs(uuid,uuid,text)') IS NOT NULL AND to_regprocedure('public.native_enrollment_inputs_before_freeze(uuid,uuid,text)') IS NULL THEN ALTER FUNCTION public.native_enrollment_inputs(uuid,uuid,text) RENAME TO native_enrollment_inputs_before_freeze; END IF; END $rename$;
+CREATE OR REPLACE FUNCTION public.native_enrollment_inputs(p_tenant uuid,p_actor uuid,p_auth_source text)
 RETURNS jsonb LANGUAGE plpgsql SET search_path=pg_catalog,public AS $$
 DECLARE inputs jsonb; policy jsonb;
 BEGIN

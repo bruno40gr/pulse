@@ -16,7 +16,7 @@ BEGIN
     RAISE EXCEPTION 'Installed staff work settings and Admin dependencies required' USING ERRCODE='55000';
   END IF;
   IF pg_get_functiondef('public.save_staff_work_settings(uuid,uuid,text,bigint,uuid,jsonb)'::regprocedure) LIKE '%adminResponsibilityIds%' THEN
-    RAISE EXCEPTION 'Administrative duty staff settings are already installed' USING ERRCODE='55000';
+    RAISE NOTICE 'Administrative duty staff settings already installed; re-applying the same definitions.';
   END IF;
 END;
 $preflight$;

@@ -2,7 +2,7 @@ BEGIN;
 
 -- UNAPPLIED gated integration; helpers have no runtime grants. Evidence is loaded from
 -- reviewed tables, never echoed from request JSON or derived from save output.
-CREATE FUNCTION public.read_initial_recurrence_evidence(
+CREATE OR REPLACE FUNCTION public.read_initial_recurrence_evidence(
   p_tenant uuid,p_actor uuid,p_auth_source text,p_person uuid,p_proposal jsonb)
 RETURNS jsonb LANGUAGE plpgsql SET search_path=pg_catalog,public AS $$
 DECLARE saved jsonb; e public.enrollments; l public.operational_enrollment_lifecycles;
@@ -45,7 +45,7 @@ $$;
 
 -- One transaction retains calendar/source/workspace/lifecycle locks across the
 -- independent evidence read and actual preview/save. Runtime access remains off.
-CREATE FUNCTION public.initial_recurrence_review(
+CREATE OR REPLACE FUNCTION public.initial_recurrence_review(
   p_tenant uuid,p_actor uuid,p_auth_source text,p_person uuid,p_action text,
   p_proposal jsonb,p_preserve_time boolean,p_preview_fingerprint text DEFAULT NULL)
 RETURNS jsonb LANGUAGE plpgsql SET search_path=pg_catalog,public AS $$
@@ -63,7 +63,7 @@ REVOKE ALL ON FUNCTION public.read_initial_recurrence_evidence(uuid,uuid,text,uu
 
 -- Only this narrow gateway may run with owner privileges. Installing this local
 -- migration does not enable the separately gated application route or a worker.
-CREATE FUNCTION public.initial_recurrence_gateway(
+CREATE OR REPLACE FUNCTION public.initial_recurrence_gateway(
   p_tenant uuid,p_actor uuid,p_auth_source text,p_person uuid,p_action text,
   p_proposal jsonb,p_preserve_time boolean,p_preview_fingerprint text DEFAULT NULL)
 RETURNS jsonb LANGUAGE sql SECURITY DEFINER SET search_path=pg_catalog,public AS $$

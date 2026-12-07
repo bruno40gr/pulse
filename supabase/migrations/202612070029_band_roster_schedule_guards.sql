@@ -1,7 +1,7 @@
 -- Keep existing Band roster/profile writers from silently orphaning reviewed
 -- class reservations. No data import or production enablement.
 BEGIN;
-CREATE FUNCTION public.guard_scheduled_band_roster()
+CREATE OR REPLACE FUNCTION public.guard_scheduled_band_roster()
 RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,public AS $$
 DECLARE old_row jsonb := to_jsonb(OLD); new_row jsonb := to_jsonb(NEW); policy jsonb;
 BEGIN
@@ -29,10 +29,10 @@ $$;
 DO $$
 BEGIN
   IF to_regclass('public.band_memberships') IS NOT NULL THEN
-    CREATE TRIGGER protect_scheduled_band_membership BEFORE UPDATE OR DELETE ON public.band_memberships FOR EACH ROW EXECUTE FUNCTION public.guard_scheduled_band_roster();
+    CREATE OR REPLACE TRIGGER protect_scheduled_band_membership BEFORE UPDATE OR DELETE ON public.band_memberships FOR EACH ROW EXECUTE FUNCTION public.guard_scheduled_band_roster();
   END IF;
   IF to_regclass('public.band_profiles') IS NOT NULL THEN
-    CREATE TRIGGER protect_scheduled_band_profile BEFORE INSERT OR UPDATE OR DELETE ON public.band_profiles FOR EACH ROW EXECUTE FUNCTION public.guard_scheduled_band_roster();
+    CREATE OR REPLACE TRIGGER protect_scheduled_band_profile BEFORE INSERT OR UPDATE OR DELETE ON public.band_profiles FOR EACH ROW EXECUTE FUNCTION public.guard_scheduled_band_roster();
   END IF;
 END;
 $$;

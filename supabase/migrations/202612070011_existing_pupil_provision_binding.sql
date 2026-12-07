@@ -2,7 +2,7 @@ BEGIN;
 
 -- UNAPPLIED. Atomic review binding only. Availability validators, Admin wrapper
 -- and workspace trigger are intentionally unchanged: outside hours still deny.
-CREATE TABLE public.operational_pupil_exception_bindings (
+CREATE TABLE IF NOT EXISTS public.operational_pupil_exception_bindings (
   tenant_id uuid NOT NULL,
   series_id uuid PRIMARY KEY,
   enrollment_id uuid NOT NULL,
@@ -19,8 +19,8 @@ CREATE TABLE public.operational_pupil_exception_bindings (
 ALTER TABLE public.operational_pupil_exception_bindings ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON public.operational_pupil_exception_bindings FROM PUBLIC,anon,authenticated,service_role;
 
-ALTER FUNCTION public.provision_operational_calendar(uuid,uuid,text,uuid,jsonb) RENAME TO provision_operational_calendar_before_pupil_binding;
-CREATE FUNCTION public.provision_operational_calendar(p_tenant uuid,p_actor uuid,p_auth_source text,p_person uuid,p_proposal jsonb)
+DO $rename$ BEGIN IF to_regprocedure('public.provision_operational_calendar(uuid,uuid,text,uuid,jsonb)') IS NOT NULL AND to_regprocedure('public.provision_operational_calendar_before_pupil_binding(uuid,uuid,text,uuid,jsonb)') IS NULL THEN ALTER FUNCTION public.provision_operational_calendar(uuid,uuid,text,uuid,jsonb) RENAME TO provision_operational_calendar_before_pupil_binding; END IF; END $rename$;
+CREATE OR REPLACE FUNCTION public.provision_operational_calendar(p_tenant uuid,p_actor uuid,p_auth_source text,p_person uuid,p_proposal jsonb)
 RETURNS jsonb LANGUAGE plpgsql SET search_path=pg_catalog,public AS $$
 DECLARE saved jsonb; review public.operational_pupil_exception_reviews;
   e public.enrollments; a jsonb; result jsonb; teacher jsonb;

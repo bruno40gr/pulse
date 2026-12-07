@@ -3,7 +3,7 @@ BEGIN;
 -- UNAPPLIED, private integration only. No gateway grants or application wiring.
 -- A reviewed importer/native lifecycle writer is still required. Missing source
 -- evidence MUST NOT mean "no end or holds". No existing enrollment is converted.
-CREATE TABLE public.operational_enrollment_lifecycles (
+CREATE TABLE IF NOT EXISTS public.operational_enrollment_lifecycles (
   tenant_id uuid NOT NULL REFERENCES public.tenants(id),
   enrollment_id uuid PRIMARY KEY REFERENCES public.enrollments(id),
   revision bigint NOT NULL CHECK (revision>=0),
@@ -21,7 +21,7 @@ CREATE TABLE public.operational_enrollment_lifecycles (
 ALTER TABLE public.operational_enrollment_lifecycles ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON public.operational_enrollment_lifecycles FROM PUBLIC,anon,authenticated,service_role;
 
-CREATE TABLE public.operational_enrollment_lifecycle_history (
+CREATE TABLE IF NOT EXISTS public.operational_enrollment_lifecycle_history (
   tenant_id uuid NOT NULL,
   enrollment_id uuid NOT NULL,
   revision bigint NOT NULL CHECK (revision>=0),
@@ -34,7 +34,7 @@ CREATE TABLE public.operational_enrollment_lifecycle_history (
 ALTER TABLE public.operational_enrollment_lifecycle_history ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON public.operational_enrollment_lifecycle_history FROM PUBLIC,anon,authenticated,service_role;
 
-CREATE FUNCTION public.validate_operational_enrollment_lifecycle()
+CREATE OR REPLACE FUNCTION public.validate_operational_enrollment_lifecycle()
 RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,public AS $$
 DECLARE e public.enrollments;
 BEGIN
@@ -61,10 +61,10 @@ BEGIN
   RETURN NEW;
 END;
 $$;
-CREATE TRIGGER operational_enrollment_lifecycle_validate BEFORE INSERT OR UPDATE
+CREATE OR REPLACE TRIGGER operational_enrollment_lifecycle_validate BEFORE INSERT OR UPDATE
   ON public.operational_enrollment_lifecycles FOR EACH ROW EXECUTE FUNCTION public.validate_operational_enrollment_lifecycle();
 
-CREATE FUNCTION public.audit_operational_enrollment_lifecycle()
+CREATE OR REPLACE FUNCTION public.audit_operational_enrollment_lifecycle()
 RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,public AS $$
 BEGIN
   INSERT INTO public.operational_enrollment_lifecycle_history(tenant_id,enrollment_id,revision,before_image,after_image)
@@ -72,12 +72,12 @@ BEGIN
   RETURN NEW;
 END;
 $$;
-CREATE TRIGGER operational_enrollment_lifecycle_audit AFTER INSERT OR UPDATE
+CREATE OR REPLACE TRIGGER operational_enrollment_lifecycle_audit AFTER INSERT OR UPDATE
   ON public.operational_enrollment_lifecycles FOR EACH ROW EXECUTE FUNCTION public.audit_operational_enrollment_lifecycle();
 
 -- Private caller only: maintain the established calendar/source/workspace lock
 -- order, then lifecycle locks. No new ordering with existing correction writers.
-CREATE FUNCTION public.save_initial_calendar_recurrence(
+CREATE OR REPLACE FUNCTION public.save_initial_calendar_recurrence(
   p_tenant uuid,p_actor uuid,p_auth_source text,p_person uuid,p_action text,
   p_proposal jsonb,p_preserve_time boolean,p_preview_fingerprint text DEFAULT NULL)
 RETURNS jsonb LANGUAGE plpgsql SET search_path=pg_catalog,public AS $$

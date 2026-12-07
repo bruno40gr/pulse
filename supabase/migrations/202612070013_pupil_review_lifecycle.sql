@@ -14,7 +14,7 @@ $$;
 
 -- Every settings change rechecks all bound confirmed lessons, including changes
 -- unrelated to the selected teacher. Failure rolls back settings and revision.
-CREATE FUNCTION public.validate_bound_pupil_settings()
+CREATE OR REPLACE FUNCTION public.validate_bound_pupil_settings()
 RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,public AS $$
 DECLARE target uuid;
 BEGIN
@@ -26,7 +26,7 @@ BEGIN
   RETURN NEW;
 END;
 $$;
-CREATE TRIGGER operational_pupil_settings AFTER UPDATE ON public.academy_workspaces
+CREATE OR REPLACE TRIGGER operational_pupil_settings AFTER UPDATE ON public.academy_workspaces
   FOR EACH ROW EXECUTE FUNCTION public.validate_bound_pupil_settings();
 
 -- Retain the original strict parser/source checker and atomic before/after audit.
@@ -43,7 +43,7 @@ BEGIN
 END;
 $$;
 
-CREATE FUNCTION public.review_existing_pupil_exception(
+CREATE OR REPLACE FUNCTION public.review_existing_pupil_exception(
   p_tenant uuid,p_actor uuid,p_auth_source text,p_school_revision bigint,
   p_enrollment uuid,p_revision bigint,p_action text,p_slot jsonb)
 RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,public AS $$
@@ -70,7 +70,7 @@ $$;
 -- Existing service callers still get the reservation-aware implementation.
 -- UI integration is deferred; this bounded gateway uses the established rollback
 -- preview pattern and fingerprints current school + series + review before image.
-CREATE FUNCTION public.pupil_exception_review_gateway(
+CREATE OR REPLACE FUNCTION public.pupil_exception_review_gateway(
   p_tenant uuid,p_actor uuid,p_auth_source text,p_mode text,p_school_revision bigint,
   p_enrollment uuid,p_revision bigint,p_action text,p_slot jsonb,p_fingerprint text DEFAULT NULL)
 RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,public AS $$

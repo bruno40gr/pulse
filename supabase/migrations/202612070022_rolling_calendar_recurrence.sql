@@ -15,7 +15,7 @@ BEGIN
 END;
 $$;
 
-CREATE FUNCTION public.validate_recurring_calendar_reservations(p_tenant uuid,p_series uuid)
+CREATE OR REPLACE FUNCTION public.validate_recurring_calendar_reservations(p_tenant uuid,p_series uuid)
 RETURNS void LANGUAGE plpgsql SET search_path=pg_catalog,public AS $$
 DECLARE s public.operational_calendar_series; o public.operational_calendar_occurrences;
   setup jsonb; policy jsonb; item jsonb; teacher jsonb; ending timestamp;
@@ -84,7 +84,7 @@ ALTER TABLE public.operational_calendar_series ADD CHECK (through_date>=starts_o
 -- runtime role. Give only this fixed-search-path invariant checker owner rights,
 -- never table access to the runtime role. It returns no private data.
 ALTER FUNCTION public.check_calendar_recurrence_coverage() SECURITY DEFINER;
-CREATE FUNCTION public.check_calendar_bounded_coverage()
+CREATE OR REPLACE FUNCTION public.check_calendar_bounded_coverage()
 RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,public AS $$
 BEGIN
   IF NEW.through_date>NEW.starts_on+366 AND NOT EXISTS(
@@ -93,12 +93,12 @@ BEGIN
   RETURN NEW;
 END;
 $$;
-CREATE TRIGGER operational_calendar_bounded_coverage BEFORE INSERT OR UPDATE ON public.operational_calendar_series
+CREATE OR REPLACE TRIGGER operational_calendar_bounded_coverage BEFORE INSERT OR UPDATE ON public.operational_calendar_series
   FOR EACH ROW EXECUTE FUNCTION public.check_calendar_bounded_coverage();
 
 -- Private per-series runner. The scheduler/automation authorization is separate;
 -- no service-role grant or end-user extension control is introduced here.
-CREATE FUNCTION public.materialize_calendar_recurrence(p_tenant uuid,p_series uuid,p_through date)
+CREATE OR REPLACE FUNCTION public.materialize_calendar_recurrence(p_tenant uuid,p_series uuid,p_through date)
 RETURNS jsonb LANGUAGE plpgsql SET search_path=pg_catalog,public AS $$
 DECLARE s public.operational_calendar_series; r public.operational_calendar_recurrences;
   l public.operational_enrollment_lifecycles; seg public.operational_calendar_segments;
@@ -180,7 +180,7 @@ REVOKE ALL ON FUNCTION public.validate_recurring_calendar_hours(uuid,uuid),
 
 -- Separate attempt metadata rotates blocked series without inventing lifecycle
 -- revisions or exposing source data. No direct runtime table access.
-CREATE TABLE public.operational_calendar_generation_attempts (
+CREATE TABLE IF NOT EXISTS public.operational_calendar_generation_attempts (
   tenant_id uuid NOT NULL,
   series_id uuid PRIMARY KEY,
   attempted_at timestamptz NOT NULL,
@@ -192,7 +192,7 @@ REVOKE ALL ON public.operational_calendar_generation_attempts FROM PUBLIC,anon,a
 
 -- Scheduler cannot supply arbitrary dates, resources, people or override hours.
 -- Generate 12 school-local weeks ahead, at most one year per catch-up attempt.
-CREATE FUNCTION public.run_calendar_recurrence_generation(p_limit integer DEFAULT 10)
+CREATE OR REPLACE FUNCTION public.run_calendar_recurrence_generation(p_limit integer DEFAULT 10)
 RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,public AS $$
 DECLARE item record; result jsonb; target date; attempted integer:=0;
   ready integer:=0; blocked integer:=0; failed integer:=0;

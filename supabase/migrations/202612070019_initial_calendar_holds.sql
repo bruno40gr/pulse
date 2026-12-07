@@ -3,7 +3,7 @@ BEGIN;
 -- UNAPPLIED. Filter before INSERT, reservation checks and receipts, not after.
 -- Legacy enrollment without lifecycle evidence retains its existing bounded
 -- behavior. The private ongoing writer independently REQUIRES that evidence.
-CREATE FUNCTION public.initial_calendar_date_eligible(
+CREATE OR REPLACE FUNCTION public.initial_calendar_date_eligible(
   p_tenant uuid,p_enrollment uuid,p_wall_start timestamp,p_duration integer)
 RETURNS boolean LANGUAGE plpgsql SET search_path=pg_catalog,public AS $$
 DECLARE l public.operational_enrollment_lifecycles; e public.enrollments; zone text;

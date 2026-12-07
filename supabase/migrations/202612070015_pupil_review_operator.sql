@@ -1,10 +1,10 @@
 BEGIN;
 
 -- UNAPPLIED. Human-readable bound review workflow, not new availability.
-ALTER TABLE public.operational_pupil_exception_history ADD COLUMN operator_reason text
+ALTER TABLE public.operational_pupil_exception_history ADD COLUMN IF NOT EXISTS operator_reason text
   CHECK(operator_reason IS NULL OR (operator_reason=trim(operator_reason) AND length(operator_reason) BETWEEN 1 AND 2000));
 
-CREATE FUNCTION public.pupil_exception_operator_gateway(
+CREATE OR REPLACE FUNCTION public.pupil_exception_operator_gateway(
   p_tenant uuid,p_actor uuid,p_auth_source text,p_mode text,p_series uuid,
   p_school_revision bigint DEFAULT NULL,p_revision bigint DEFAULT NULL,
   p_action text DEFAULT NULL,p_reason text DEFAULT NULL,p_fingerprint text DEFAULT NULL)

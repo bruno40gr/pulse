@@ -2,7 +2,7 @@ BEGIN;
 
 -- UNAPPLIED. No seeds or grants. Bind only within source-verified provisioning;
 -- never widen workspace availability or catch/retry a failed validator.
-CREATE FUNCTION public.bind_provisioned_pupil_review(p_tenant uuid,p_series uuid,p_actor uuid,p_auth_source text)
+CREATE OR REPLACE FUNCTION public.bind_provisioned_pupil_review(p_tenant uuid,p_series uuid,p_actor uuid,p_auth_source text)
 RETURNS void LANGUAGE plpgsql SET search_path=pg_catalog,public AS $$
 DECLARE s public.operational_calendar_series; r public.operational_pupil_exception_reviews;
 BEGIN
@@ -15,7 +15,7 @@ BEGIN
 END;
 $$;
 
-CREATE FUNCTION public.matches_bound_pupil_review(p_tenant uuid,p_series uuid,p_occurrence uuid,p_service text,p_location text,p_room text)
+CREATE OR REPLACE FUNCTION public.matches_bound_pupil_review(p_tenant uuid,p_series uuid,p_occurrence uuid,p_service text,p_location text,p_room text)
 RETURNS boolean LANGUAGE plpgsql SET search_path=pg_catalog,public AS $$
 DECLARE b public.operational_pupil_exception_bindings; r public.operational_pupil_exception_reviews;
   s public.operational_calendar_series; o public.operational_calendar_occurrences;

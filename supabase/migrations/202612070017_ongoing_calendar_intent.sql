@@ -3,7 +3,7 @@ BEGIN;
 -- UNAPPLIED storage foundation only. Existing bounded series are NOT converted.
 -- No browser/service grants, gateway or automatic generation is introduced here.
 -- An eventual trusted writer must atomically save intent with initial lessons.
-CREATE TABLE public.operational_calendar_recurrences (
+CREATE TABLE IF NOT EXISTS public.operational_calendar_recurrences (
   tenant_id uuid NOT NULL,
   series_id uuid PRIMARY KEY,
   revision bigint NOT NULL DEFAULT 0 CHECK (revision >= 0),
@@ -23,7 +23,7 @@ CREATE TABLE public.operational_calendar_recurrences (
     (generation_status='blocked' AND blocked_reason IS NOT NULL))
 );
 
-CREATE TABLE public.operational_calendar_recurrence_history (
+CREATE TABLE IF NOT EXISTS public.operational_calendar_recurrence_history (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   tenant_id uuid NOT NULL,
   series_id uuid NOT NULL,
@@ -41,7 +41,7 @@ ALTER TABLE public.operational_calendar_recurrence_history ENABLE ROW LEVEL SECU
 REVOKE ALL ON public.operational_calendar_recurrences,public.operational_calendar_recurrence_history
   FROM PUBLIC,anon,authenticated,service_role;
 
-CREATE FUNCTION public.validate_calendar_recurrence_state()
+CREATE OR REPLACE FUNCTION public.validate_calendar_recurrence_state()
 RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,public AS $$
 DECLARE s public.operational_calendar_series;
 BEGIN
@@ -70,7 +70,7 @@ BEGIN
 END;
 $$;
 
-CREATE FUNCTION public.audit_calendar_recurrence_state()
+CREATE OR REPLACE FUNCTION public.audit_calendar_recurrence_state()
 RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,public AS $$
 BEGIN
   INSERT INTO public.operational_calendar_recurrence_history(
@@ -81,14 +81,14 @@ BEGIN
 END;
 $$;
 
-CREATE TRIGGER operational_calendar_recurrence_validate BEFORE INSERT OR UPDATE
+CREATE OR REPLACE TRIGGER operational_calendar_recurrence_validate BEFORE INSERT OR UPDATE
   ON public.operational_calendar_recurrences FOR EACH ROW EXECUTE FUNCTION public.validate_calendar_recurrence_state();
-CREATE TRIGGER operational_calendar_recurrence_audit AFTER INSERT OR UPDATE
+CREATE OR REPLACE TRIGGER operational_calendar_recurrence_audit AFTER INSERT OR UPDATE
   ON public.operational_calendar_recurrences FOR EACH ROW EXECUTE FUNCTION public.audit_calendar_recurrence_state();
 
 -- Updating a series' coverage must update its recurrence metadata atomically.
 -- Write series coverage first, then matching recurrence state before commit.
-CREATE FUNCTION public.check_calendar_recurrence_coverage()
+CREATE OR REPLACE FUNCTION public.check_calendar_recurrence_coverage()
 RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,public AS $$
 BEGIN
   IF EXISTS(SELECT 1 FROM public.operational_calendar_series s
