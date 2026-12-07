@@ -14,6 +14,7 @@ import { SearchSelect } from '@/components/ui/SearchSelect'
 import { Select } from '@/components/ui/Select'
 import { scheduleTeachers } from '@/lib/enrollment/academy-enrollment-schedule'
 import { SectionTitle } from '@/components/ui/SectionTitle'
+import { MultiSelect } from '@/components/ui/MultiSelect'
 
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { ArrowLeft, ArrowRight, Check, Plus, Trash2, X } from 'lucide-react'
@@ -189,6 +190,34 @@ export default function StaffEnrollment({ initialRecord, onSaveAndClose, onDraft
   const separateStudents = useRef<Pick<EnrollmentDraft, 'student' | 'additionalStudents' | 'lessons' | 'studentRelationships'> | null>(null)
   const patch = (value: Partial<EnrollmentDraft>) => { if (!saveGate.current.pending) setDraft(current => ({ ...current, ...value })) }
   const addPerson = (person: EnrollmentPerson) => setPeople(current => [...current.filter(item => item.id !== person.id), { ...person }])
+  const chosenServices = [...new Set(draft.lessons.map(lesson => lesson.serviceId).filter((id): id is string => Boolean(id)))]
+  /** Ticking a service appends a lesson for it; unticking removes the lessons that use it. */
+  const chooseServices = (ids: string[]) => {
+    if (saveGate.current.pending) return
+    setError('')
+    setDraft(current => {
+      const blank = (serviceId: string): Partial<LessonChoice> | null => {
+        const service = configuredServices?.find(item => item.id === serviceId)
+        if (!service) return null
+        const formats = (() => { try { return JSON.parse(service.values.formats || '[]') as string[] } catch { return [] as string[] } })()
+        return {
+          serviceId: service.id,
+          levelId: native ? defaultNativeLevelId(service.id) : undefined,
+          service: native ? defaultNativeFormat(service.id) : formats.includes('group') && !formats.includes('private') ? 'Group' : 'Private',
+          instrument: service.values.name,
+          duration: String(configuredDurations(service.id)[0] || ''),
+          teacher: '', time: '', start: '', roomId: undefined,
+        }
+      }
+      const kept = current.lessons.filter(lesson => lesson.serviceId && ids.includes(lesson.serviceId))
+      const added = ids
+        .filter(id => !kept.some(lesson => lesson.serviceId === id))
+        .map(id => { const value = blank(id); return value ? { ...newLesson(crypto.randomUUID()), ...value, addedLesson: current.lessons.length > 0, studentId: current.student?.id } : null })
+        .filter((lesson): lesson is NonNullable<typeof lesson> => Boolean(lesson))
+      const next = [...kept, ...added]
+      return { ...current, lessons: next.length ? next : [newLesson(crypto.randomUUID())] }
+    })
+  }
   const updateLesson = (id: string, value: Partial<LessonChoice>) => { if (saveGate.current.pending) return; setError(''); setDraft(current => ({ ...current, lessons: current.lessons.map(lesson => lesson.id === id ? { ...lesson, ...value } : lesson) })) }
 
   function move(next: number) {
@@ -273,7 +302,7 @@ export default function StaffEnrollment({ initialRecord, onSaveAndClose, onDraft
         {!onSaveAndClose && <Button onClick={reset}>Enroll another student</Button>}
       </section> : <>
         <div className={`${styles.layout} ${step === 2 ? styles.scheduleLayout : ''}`}>
-          <form onSubmit={submit} noValidate className={styles.card} aria-busy={saving}>
+          <form onSubmit={submit} noValidate className={styles.card} aria-busy={saving} style={step === 2 ? undefined : { maxWidth: 800 }}>
             <fieldset disabled={saving} className={styles.editorFields}>
             {step === 0 && <>
               <SectionTitle as="h2">Add a contact</SectionTitle>
@@ -295,7 +324,7 @@ export default function StaffEnrollment({ initialRecord, onSaveAndClose, onDraft
                 </DenseSectionPanel>)}
               </div>}
             </>}
-            {(step === 1 || step === 2) && <><h2>{step === 1 ? 'Set up lessons' : 'Choose times'}</h2><div className={step === 2 ? styles.bookingLayout : undefined}><div className={styles.studentCards} role="region" tabIndex={step === 2 ? 0 : undefined} aria-label="Student lessons">{draft.lessons.map((lesson, index) => <section key={lesson.id} className={`${styles.studentCard} ${activeLesson.id === lesson.id ? styles.selectedCard : ''}`} onFocus={() => setActiveLessonId(lesson.id)} onClick={() => setActiveLessonId(lesson.id)}>
+            {(step === 1 || step === 2) && <><h2>{step === 1 ? 'Set up lessons' : 'Choose times'}</h2>{step === 1 && configuredServices && <div style={{ maxWidth: 800, marginBottom: 16 }}><MultiSelect label="Services" ariaLabel="Services" value={chosenServices} options={configuredServices.map(service => ({ value: service.id, label: service.values.name }))} onChange={chooseServices} /></div>}<div className={step === 2 ? styles.bookingLayout : undefined}><div className={styles.studentCards} role="region" tabIndex={step === 2 ? 0 : undefined} aria-label="Student lessons">{draft.lessons.map((lesson, index) => <section key={lesson.id} className={`${styles.studentCard} ${activeLesson.id === lesson.id ? styles.selectedCard : ''}`} onFocus={() => setActiveLessonId(lesson.id)} onClick={() => setActiveLessonId(lesson.id)}>
               <div className={styles.sectionHeading}><h3><button type="button" className={styles.cardSelect} aria-pressed={activeLesson.id === lesson.id} onClick={() => setActiveLessonId(lesson.id)}>{fullName(lessonStudent(draft, lesson)) || 'Choose a student'}</button></h3>{draft.lessons.length > 1 && <Button type="button" variant="ghost" className={styles.lessonDelete} size="sm" title="Remove lesson" aria-label={`Remove lesson ${index + 1}`} onClick={event => { event.stopPropagation(); const remaining = draft.lessons.filter(item => item.id !== lesson.id); patch({ lessons: remaining }); setActiveLessonId(remaining[0]?.id || ''); if (step === 2 && !remaining.some(item => lessonStudent(draft, item)?.id === lessonStudent(draft, lesson)?.id)) move(1) }}><Trash2 size={16} aria-hidden="true" /></Button>}</div>
               {step === 1 ? <FieldGrid>
                 {lesson.addedLesson ? <Select label="Student" value={lesson.studentId || ''} onChange={event => updateLesson(lesson.id, { studentId: event.target.value, teacher: '', start: '', time: '' })}><option value="">Choose a student</option>{lessonStudents.map(person => <option key={person.id} value={person.id}>{fullName(person)}</option>)}</Select> : <Input label="Student" value={fullName(lessonStudent(draft, lesson))} readOnly />}

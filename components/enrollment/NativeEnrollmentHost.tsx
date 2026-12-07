@@ -29,7 +29,7 @@ function publish(tenant: string, result: NativeEnrollmentResult) {
   }
 }
 /** The connected editor remains the only enrollment composer. This host owns authority. */
-export default function NativeEnrollmentHost({ tenantId, initialRecord }: { tenantId: string; initialRecord?: EnrollmentDraftRecord }) {
+export default function NativeEnrollmentHost({ tenantId, initialRecord, onClose }: { tenantId: string; initialRecord?: EnrollmentDraftRecord; onClose?: () => void }) {
   const [loaded, setLoaded] = useState<{ school: NativeSchool; record: EnrollmentDraftRecord } | null>(null)
   const [error, setError] = useState(''), [busy, setBusy] = useState(false), [confirmed, setConfirmed] = useState(false)
   const [approval, setApproval] = useState<{ proposal: NativeEnrollmentProposal; result: NativeEnrollmentResult; token: string; expires: number } | null>(null)
@@ -71,7 +71,11 @@ export default function NativeEnrollmentHost({ tenantId, initialRecord }: { tena
     }).catch(e => { if (active) setError(e.message) })
     return () => { active = false }
   }, [endpoint, initialRecord])
-  useEffect(() => { const timer = setInterval(() => setClock(Date.now()), 1000); return () => clearInterval(timer) }, [])
+  useEffect(() => {
+    if (!approval) return
+    const timer = setInterval(() => setClock(Date.now()), 1000)
+    return () => clearInterval(timer)
+  }, [approval])
   useEffect(() => () => { if (saveTimer.current) clearTimeout(saveTimer.current) }, [])
   function record(draft: EnrollmentDraft, step: number, reviewedSteps: number[]): EnrollmentDraftRecord {
     return { ...(latest.current || loaded!.record), id: draftId.current, draft: structuredClone(draft), step, reviewedSteps, started: true, updatedAt: new Date().toISOString() }
@@ -81,6 +85,7 @@ export default function NativeEnrollmentHost({ tenantId, initialRecord }: { tena
     const result = await request(endpoint, { action: 'draft_save', draft_id: draftId.current, revision: draftRevision.current, record: value })
     if (result.revision !== draftRevision.current + 1) throw new Error('Draft save could not be verified.')
     draftRevision.current = result.revision; latest.current = value; setDraftSaved(true)
+    // The saved record is the baseline discard returns to, so it has to advance with every write.
     setLoaded(current => current ? { ...current, record: value } : current)
   }
   /** Writes the pending change, and anything queued behind it. Returns whether everything landed. */
@@ -113,7 +118,7 @@ export default function NativeEnrollmentHost({ tenantId, initialRecord }: { tena
   async function saveAndClose(draft: EnrollmentDraft, step: number, reviewedSteps: number[]) {
     if (saveTimer.current) { clearTimeout(saveTimer.current); saveTimer.current = null }
     queued.current = { draft, step, reviewedSteps }
-    if (await drainDrafts()) router.push('/dashboard/enrollment')
+    if (await drainDrafts()) { if (onClose) onClose(); else router.push('/dashboard/enrollment') }
   }
 
   function discardChanges() {

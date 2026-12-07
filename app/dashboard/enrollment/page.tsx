@@ -20,9 +20,12 @@ export default function EnrollmentPage() {
   }, [])
   if (process.env.NEXT_PUBLIC_ENABLE_NATIVE_ENROLLMENT !== 'true') return <Notice>Native enrollment is not enabled. No enrollment or schedule will be saved from this page.</Notice>
   if (!tenant) return <LoadingSkeleton label="Loading enrollment account" />
-  if (draft) return <NativeEnrollmentHost key={`${tenant}:${draft}`} tenantId={tenant} />
+  if (draft) return <NativeEnrollmentHost key={`${tenant}:${draft}`} tenantId={tenant} onClose={() => {
+    window.history.replaceState(null, '', '/dashboard/enrollment')
+    setDraft(null)
+  }} />
   return <PageContainer>
     <PageHeader title="Enrollments and bookings" right={<Button onClick={() => window.location.assign(`/dashboard/enrollment?draft_id=${crypto.randomUUID()}`)}>+ Add booking</Button>} />
-    <EnrollmentDrafts key={tenant} tenantId={tenant} />
+    <EnrollmentDrafts key={tenant} tenantId={tenant} onOpen={setDraft} />
   </PageContainer>
 }

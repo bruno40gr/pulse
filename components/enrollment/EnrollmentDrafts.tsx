@@ -1,7 +1,6 @@
 'use client'
 
 import { useCallback, useEffect, useState } from 'react'
-import { useRouter } from 'next/navigation'
 import { Button } from '@/components/ui/Button'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { Notice } from '@/components/ui/Notice'
@@ -11,11 +10,12 @@ import { PersonName } from '@/components/ui/PersonName'
 import type { EnrollmentDraftRow } from '@/lib/enrollment/enrollment-draft-rows'
 
 /** Enroll & Book: one row per enrollment, following the Beta screen of the same name. */
-export default function EnrollmentDrafts({ tenantId }: { tenantId: string }) {
+export default function EnrollmentDrafts({ tenantId, onOpen }: { tenantId: string; onOpen: (id: string) => void }) {
   const rows = useEnrollmentDrafts(tenantId)
   const [busy, setBusy] = useState<string | null>(null)
-  const router = useRouter()
-  const open = (id: string) => router.push(`/dashboard/enrollment?draft_id=${id}`)
+  // The page owns which draft is open. Pushing the same route with a new query does not remount it,
+  // so the row action has to reach the page rather than the address bar.
+  const open = (id: string) => onOpen(id)
   const discard = async (id: string) => {
     setBusy(id)
     try { await rows.remove(id) } finally { setBusy(null) }
