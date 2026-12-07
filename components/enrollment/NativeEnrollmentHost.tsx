@@ -117,7 +117,13 @@ export default function NativeEnrollmentHost({ tenantId, draftId: openedDraftId,
   async function saveAndClose(draft: EnrollmentDraft, step: number, reviewedSteps: number[]) {
     if (saveTimer.current) { clearTimeout(saveTimer.current); saveTimer.current = null }
     queued.current = { draft, step, reviewedSteps }
-    if (await drainDrafts()) { if (onClose) onClose(); else router.push('/dashboard/enrollment') }
+    // A write may already be in flight; wait for it rather than giving up on the click.
+    while (writing.current) await new Promise(resolve => setTimeout(resolve, 50))
+    await drainDrafts()
+    // Closing is the point of the button. A failed save leaves the last saved draft in the list and
+    // reports the error; it does not trap the reader on a page they asked to leave.
+    if (onClose) onClose()
+    else router.push('/dashboard/enrollment')
   }
 
   function discardChanges() {
