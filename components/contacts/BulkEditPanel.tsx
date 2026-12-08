@@ -50,6 +50,7 @@ export default function BulkEditPanel({ selectedCount, selectedIds, tenantFields
 
   const fields: { key: string; label: string; options?: string[] }[] = [
     { key: 'instructor', label: 'Instructor' },
+    { key: 'client_status', label: 'Status', options: ['active', 'inactive', 'member', 'lead'] },
     ...tenantFields
       .filter(f => !['band_name', 'instructor'].includes(f.field_key) && f.field_options?.length)
       .map(f => ({ key: f.field_key, label: f.field_label, options: f.field_options! })),
