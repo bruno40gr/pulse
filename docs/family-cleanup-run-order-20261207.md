@@ -252,6 +252,55 @@ Also on December 7: three UI edits were made to `ContactList.tsx`,
 app. They were reverted. Confirm a component is mounted before changing it.
 
 
+## The macro mistake, and the macro repair
+
+The pattern behind every one of these cases, stated once:
+
+1. The Opus import turns each adult named on an account into **its own account** instead of
+   adding a second holder to the family. One family with two parents becomes two accounts,
+   one of which carries no students.
+2. A cleanup pass then looked for accounts with no students and no holders and **deleted**
+   them, which removed the only record of that adult.
+3. A different pass looked for students whose account had no adult and created a **new**
+   guardian person instead of matching the adult that already existed.
+
+Two passes fixing opposite halves of the same broken pair, neither ever joining them. Every
+individual repair was correct by its own rule and the family was still wrong afterwards.
+
+The repair, applied on December 7 by rule rather than one row at a time:
+
+| Repaired | How |
+| --- | --- |
+| Alexandra Laustsen | person created, co-holder of the Aguilar family |
+| Michele Todman | person created, primary holder of Hana Goldman's account |
+| Donna Wierzbowski | person created, co-holder of Charles Mrizek's account |
+| Gabriela Rojo | person created, primary holder of Ella Rojo's account |
+| John Cozen | person created, primary holder of Eli Hardy Cozen's account |
+| 18 adult students whose own name is the account | made primary holder of their own account, link recorded `Self` |
+
+Result: 248 accounts, 204 with one holder, 37 with co-holders, and no student account
+without an adult except one.
+
+Still open, and not fixable from this database:
+
+- **Aidan Quach** (born 18 December 2016) sits alone on his account. Two unlinked adults share
+  his surname, Crystal Quach and Karen Quach; one of them is his holder.
+- **Akshaj and Saanvi**, Swetha Chenna's students, are absent from the database entirely. They
+  are not in `opus_import_rows` either, and Swetha's account carried no students when the
+  snapshot was taken before the shell deletion, so they left the CRM in an earlier pass. They
+  can only be restored from the Opus export itself.
+
+The check that would have caught all of this, worth running after any cleanup:
+
+```sql
+select count(*) from public.accounts a
+ where exists (select 1 from public.students s where s.account_id = a.id)
+   and not exists (select 1 from public.account_holders h where h.account_id = a.id);
+```
+
+It must be zero. It was 21 before this repair and is 1 now.
+
+
 ## Restore point
 
 Taken before any of this ran:
