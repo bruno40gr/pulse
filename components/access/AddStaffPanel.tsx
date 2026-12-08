@@ -28,6 +28,8 @@ export default function AddStaffPanel({ tenantId, isOpen, onClose, onAdded }: {
   const [lastName, setLastName] = useState('')
   const [email, setEmail] = useState('')
   const [phone, setPhone] = useState('')
+  const [photoUrl, setPhotoUrl] = useState('')
+  const [photoBusy, setPhotoBusy] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
 
@@ -58,9 +60,29 @@ export default function AddStaffPanel({ tenantId, isOpen, onClose, onAdded }: {
   const reset = () => {
     setSource('new'); setPersonId(''); setRoleId('')
     setFirstName(''); setLastName(''); setEmail(''); setPhone('')
-    setError('')
+    setPhotoUrl(''); setError('')
   }
   const close = () => { reset(); onClose() }
+
+  // The photo is uploaded before the staff record exists, so a failed upload never leaves a
+  // person without their picture and a rejected form never leaves an orphan photo in a use.
+  const uploadPhoto = async (file: File) => {
+    if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type) || file.size > 4 * 1024 * 1024) {
+      setError('Choose a JPG, PNG, or WebP photo smaller than 4 MB.')
+      return
+    }
+    setPhotoBusy(true); setError('')
+    try {
+      const response = await fetch(`/api/staff/photo?tenant=${encodeURIComponent(tenantId)}`, {
+        method: 'POST', headers: { 'Content-Type': file.type }, body: file,
+      })
+      const result = await response.json().catch(() => null)
+      if (!response.ok || typeof result?.url !== 'string') throw new Error(result?.error || 'The photo could not be uploaded.')
+      setPhotoUrl(result.url)
+    } catch (issue) {
+      setError(issue instanceof Error ? issue.message : 'The photo could not be uploaded.')
+    } finally { setPhotoBusy(false) }
+  }
 
   const add = async () => {
     if (!roleId) return
@@ -77,6 +99,7 @@ export default function AddStaffPanel({ tenantId, isOpen, onClose, onAdded }: {
           lastName: source === 'new' ? lastName : undefined,
           email: source === 'new' ? email : undefined,
           phone: source === 'new' ? phone : undefined,
+          photoUrl: source === 'new' && photoUrl ? photoUrl : undefined,
         }),
       })
       const result = await response.json().catch(() => null)
@@ -108,6 +131,19 @@ export default function AddStaffPanel({ tenantId, isOpen, onClose, onAdded }: {
           </div>
           <Input label="Email (optional)" type="email" value={email} onChange={event => setEmail(event.target.value)} maxLength={320} hint="Can be added later before personal account claiming." />
           <Input label="Phone (optional)" type="tel" value={phone} onChange={event => setPhone(event.target.value)} maxLength={40} hint="Not required to create staff access." />
+          <div>
+            <label htmlFor="add-staff-photo">Profile photo (optional)</label>
+            <div style={{ display: 'flex', alignItems: 'center', gap: spacing.md }}>
+              {photoUrl
+                ? /* eslint-disable-next-line @next/next/no-img-element -- Public Cloudinary portrait. */
+                  <img src={photoUrl} alt="" width={44} height={44} style={{ width: 44, height: 44, borderRadius: '50%', objectFit: 'cover' }} />
+                : <div aria-hidden="true" style={{ width: 44, height: 44, borderRadius: '50%', background: colors.surfaceMuted }} />}
+              <input id="add-staff-photo" type="file" accept="image/jpeg,image/png,image/webp" disabled={photoBusy}
+                onChange={event => { const file = event.target.files?.[0]; if (file) void uploadPhoto(file); event.target.value = '' }} />
+              {photoUrl && <Button type="button" variant="ghost" onClick={() => setPhotoUrl('')}>Remove</Button>}
+            </div>
+            <p style={{ color: colors.textSecondary, fontSize: typography.sizeSm }}>{photoBusy ? 'Uploading photo…' : 'Shown on the staff list and their profile.'}</p>
+          </div>
         </div>
       )}
 

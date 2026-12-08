@@ -29,6 +29,7 @@ interface StaffMember {
   last_name: string | null
   phone: string | null
   email: string | null
+  photo_url?: string | null
   is_active: boolean
 }
 
@@ -117,7 +118,7 @@ export default function StaffPage() {
       sortKey: 'name',
       render: (member) => (
         <span style={{ display: 'flex', alignItems: 'center', gap: spacing.sm, minWidth: 0 }}>
-          <Avatar firstName={member.first_name || ''} lastName={member.last_name || ''} size={32} src={getStaffAvatarUrl(tenantId, `${member.first_name || ''} ${member.last_name || ''}`)} />
+          <Avatar firstName={member.first_name || ''} lastName={member.last_name || ''} size={32} src={getStaffAvatarUrl(tenantId, `${member.first_name || ''} ${member.last_name || ''}`, member.photo_url)} />
           <PersonName>{fullName(member)}</PersonName>
         </span>
       ),

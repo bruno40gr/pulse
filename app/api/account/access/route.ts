@@ -3,6 +3,7 @@ import { requireAccountAdministrator } from '@/lib/request-context'
 import { supabaseAdmin } from '@/lib/supabase/admin'
 import { DEFAULT_TENANT } from '@/lib/tenant'
 import { normalizeAccountEmail, sendMembershipSetupEmail } from '@/lib/account-invitations'
+import { staffPhotoUrl } from '@/lib/staff-photo'
 
 type AccessAction =
   | { action: 'assign_role'; membershipId: string; roleId: string }
@@ -239,6 +240,9 @@ export async function POST(request: Request) {
               last_name: lastName,
               email: email || null,
               phone: phone || null,
+              // Only a URL our own upload route produced, on the configured cloud. A photo
+              // chosen elsewhere would make the staff list fetch an arbitrary host.
+              photo_url: staffPhotoUrl(body.photoUrl),
               custom_fields: { staff_status: 'active', staff_start_date: currentHeadlinerDate() },
             })
             .select('id')

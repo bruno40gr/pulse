@@ -27,7 +27,10 @@ function nameKey(name: string) {
 /** The owner-confirmed name groups, reused so matching cannot drift from the roster. */
 export function staffAliasGroups(): readonly (readonly string[])[] { return PHOTOS.map(item => item.names) }
 
-export function getStaffAvatarUrl(tenantId: string, name: string | null | undefined): string | undefined {
+export function getStaffAvatarUrl(tenantId: string, name: string | null | undefined, storedPhoto?: string | null): string | undefined {
+  // A photo the school uploaded wins over the owner-confirmed portrait map, which stays as
+  // the fallback for everyone who has not been given one yet.
+  if (typeof storedPhoto === 'string' && /^https:\/\/res\.cloudinary\.com\/[a-z0-9_-]+\/image\/upload\//i.test(storedPhoto)) return storedPhoto
   if (tenantId !== DEFAULT_TENANT || !name?.trim()) return undefined
   const key = nameKey(name)
   // Fixture portraits are illustrative only, not the fictional users' identities.
