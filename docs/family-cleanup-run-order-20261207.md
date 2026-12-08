@@ -91,17 +91,30 @@ be read directly rather than assumed.
 
 `supabase/data-fixes/20261204_lorena_holds_her_own_account.sql`
 
-Her own student link reads `Dependent`, which is the one thing she is not. Sets it
-to `Self`. Guarded: only runs while she really is a holder on that account, and
-only if the value is not already `Self`.
+Her own student link read `Dependent` on December 4, which is the one thing she is
+not. **Checked on December 7: it already reads `Self` and `is_primary` true**, so
+this file currently changes nothing. It is kept for the record and is safe to run
+or skip. Re-run the query below if you want to confirm before deciding:
 
 ```sql
-select relationship from public.student_accounts
+select relationship, is_primary from public.student_accounts
  where account_id = 'fb977f17-2a77-4a2a-a55b-bba177cf9e16'
    and student_id = '04c7e6c4-fe54-4aa4-808f-aaa615537c29';
 ```
 
-Expected before: `Dependent`. After: `Self`.
+## Restore point
+
+Taken before any of this ran:
+`/Users/brunowong/pulse-backups/family-cleanup-pre-20261207/snapshot.json` (0600).
+
+It holds every row these files can change: 29 accounts (27 to delete, 2 kept), 8
+account holders, 5 students, 6 student links and 10 people, plus Lorena's link.
+Nothing here is a substitute for Supabase's own backups, but it does mean a wrong
+merge can be read back and reversed by hand.
+
+Checked against production on December 7: all 27 delete targets still exist, the
+19 shells hold 0 students and 0 holders, and the 8 merge accounts carry the names
+the file expects (5 holders, 3 students between them).
 
 ## Afterwards
 
