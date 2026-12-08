@@ -162,6 +162,8 @@ leads editor offers an explicit "Not confirmed". The panel should show "Not conf
 for an unrecorded relationship rather than asserting one.
 
 
+## Restore point
+
 Taken before any of this ran:
 `/Users/brunowong/pulse-backups/family-cleanup-pre-20261207/snapshot.json` (0600).
 
