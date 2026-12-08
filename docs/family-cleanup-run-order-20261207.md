@@ -193,6 +193,35 @@ leads editor offers an explicit "Not confirmed". The panel should show "Not conf
 for an unrecorded relationship rather than asserting one.
 
 
+## Correction: six deleted accounts were the only record of an adult
+
+The 19-shell pass tested "no students, no holders" and called that empty. That test was
+wrong. An account row can carry the only copy of an adult's name, email and phone, and
+deleting it destroys that record. Six were in exactly that position, restored verbatim
+on December 7 with their original ids, timestamps and details:
+
+| Account | Email | Phone |
+| --- | --- | --- |
+| Alexandra Laustsen | usher2015@yahoo.com | +19162571078 |
+| Donna Wierzbowski | dlwierz@earthlink.net | none |
+| Gabriela Rojo | gabrielamrojo@icloud.com | +14085157654 |
+| John Cozen | johncozen@gmail.com | +19162596895 |
+| Michele Todman | mtodman1@hotmail.com | +16174613187 |
+| Swetha Chenna | chenna.swetha@gmail.com | none |
+
+The other 15 adults from those deleted accounts survive as people records, matched by
+email and name, so nothing was lost for them. Verified afterwards: no contact detail
+from the twenty accounts now exists nowhere.
+
+The lesson for any future "empty" cleanup: empty of relationships is not empty. Check
+whether the adult exists elsewhere (a person record, a holder elsewhere, a contact) before
+deleting the row that names them, and snapshot every column, not just the id.
+
+Also on December 7: three UI edits were made to `ContactList.tsx`,
+`AccountFamilyPanel.tsx` and `BulkEditPanel.tsx`, none of which is imported anywhere in the
+app. They were reverted. Confirm a component is mounted before changing it.
+
+
 ## Restore point
 
 Taken before any of this ran:
