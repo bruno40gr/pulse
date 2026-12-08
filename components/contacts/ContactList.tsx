@@ -5,7 +5,6 @@ import { PersonName } from '@/components/ui/PersonName'
 import { useEffect, useState } from 'react'
 import { House } from 'lucide-react'
 import { Badge } from '@/components/ui'
-import { ContactRelationshipBadges } from './ContactRelationshipBadges'
 import { colors, typography } from '@/lib/tokens'
 import CSVImporter from './CSVImporter'
 import { formatPhoneNumber } from '@/lib/phone'
@@ -116,7 +115,7 @@ export default function ContactList({ selectedContactIds, onContactsLoaded }: Co
             <th style={{ padding: '10px 12px', borderBottom: '1px solid #E8E8E4', fontWeight: 600 }}>Email</th>
             <th style={{ padding: '10px 12px', borderBottom: '1px solid #E8E8E4', fontWeight: 600 }}>Service</th>
             <th style={{ padding: '10px 12px', borderBottom: '1px solid #E8E8E4', fontWeight: 600 }}>Instructor</th>
-            <th style={{ padding: '10px 24px', borderBottom: '1px solid #E8E8E4', fontWeight: 600 }}>Relationship</th>
+            <th style={{ padding: '10px 24px', borderBottom: '1px solid #E8E8E4', fontWeight: 600 }}>Status</th>
           </tr>
         </thead>
         <tbody>
@@ -158,11 +157,16 @@ export default function ContactList({ selectedContactIds, onContactsLoaded }: Co
                 <td style={{ padding: '12px', color: '#6B6B6B' }}>{serviceType || '—'}</td>
                 <td style={{ padding: '12px' }}>{instructor ? <PersonName roleVariant="instructor">{instructor}</PersonName> : '—'}</td>
                 <td style={{ padding: '12px 24px' }}>
-                  <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                    {/* Recorded enrollments, never an Opus status word. */}
-                    <ContactRelationshipBadges contact={contact} />
-                    {contact.opted_out && <Badge variant="error" size="sm">Opted out</Badge>}
-                  </div>
+                  <Badge variant={
+                    contact.opted_out ? 'error' :
+                    contact.client_status === 'active' ? 'success' :
+                    contact.client_status === 'pending' ? 'warning' :
+                    contact.client_status === 'inactive' ? 'neutral' :
+                    contact.client_status === 'lead' ? 'info' :
+                    'neutral'
+                  }>
+                    {contact.client_status || '—'}
+                  </Badge>
                 </td>
               </tr>
             )
