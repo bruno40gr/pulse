@@ -217,6 +217,36 @@ The lesson for any future "empty" cleanup: empty of relationships is not empty. 
 whether the adult exists elsewhere (a person record, a holder elsewhere, a contact) before
 deleting the row that names them, and snapshot every column, not just the id.
 
+## Alexandra Laustsen: a co-holder, not a shell
+
+The owner's correction: she was a co-account holder. In Opus she shared the Aguilar family
+account with Rob Aguilar. The import turned each holder into its own account, so she arrived
+as an account named after herself, with her email and phone, and no person, no holder row and
+no link to the family. The shells pass tested "no students, no holders", saw nothing attached,
+and deleted her only record. That was the wrong test and the wrong operation: the row should
+have been attached to the family, never removed.
+
+Repaired on December 7: person `Alexandra Laustsen` (usher2015@yahoo.com, +19162571078), then
+`account_holders` on the Aguilar account as `Account holder`, not primary, so Rob Aguilar stays
+primary. Account `693e7c27` remains in place.
+
+**Rule for every future cleanup:** a row is only removable when the same adult provably exists
+elsewhere, matched by email or person record. Empty of relationships is not duplicate. Where a
+named adult has no person record and no holder row, the repair is to attach them to the family
+they belong to, not to delete the row that names them.
+
+Five more restored rows are in exactly her position, with likely families visible by surname:
+
+| Adult | Likely family | Evidence |
+| --- | --- | --- |
+| Gabriela Rojo | Ella Rojo, or Linda Acker (Danny Rojo, Madi Acker) | student surname Rojo |
+| John Cozen | Eli Hardy Cozen | account and student named after him |
+| Swetha Chenna | none obvious | no student or account with that surname |
+| Donna Wierzbowski | none obvious | no student or account with that surname |
+| Michele Todman | none obvious | no student or account with that surname |
+
+The last three need the owner's knowledge; the first two can be attached on evidence.
+
 Also on December 7: three UI edits were made to `ContactList.tsx`,
 `AccountFamilyPanel.tsx` and `BulkEditPanel.tsx`, none of which is imported anywhere in the
 app. They were reverted. Confirm a component is mounted before changing it.
