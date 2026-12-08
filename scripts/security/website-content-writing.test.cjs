@@ -29,6 +29,29 @@ for (const [label, config, status] of [
   assert.equal(called, false)
   assert.equal(h.getQueries().filter(q => q.table === 'tenant_settings').length, 0)
 })
+const writingProvider = createHarness().load('lib/website-writing-provider.ts')
+
+test('either provider key turns polish on, and the reply shapes are read the same way', () => {
+  // A school that already pays for one vendor should not have to buy the other.
+  assert.equal(writingProvider.polishProvider({ ANTHROPIC_API_KEY: 'a' }), 'anthropic')
+  assert.equal(writingProvider.polishProvider({ OPENAI_API_KEY: 'o' }), 'openai')
+  assert.equal(writingProvider.polishProvider({ ANTHROPIC_API_KEY: 'a', OPENAI_API_KEY: 'o' }), 'anthropic')
+  assert.equal(writingProvider.polishProvider({}), null)
+  // The OpenAI request carries the same prompt, the JSON reply format and a token ceiling.
+  const request = writingProvider.openAiPolishRequest({ system: 'rules', user: '{"text":"x"}', maxTokens: 1500 })
+  assert.ok(request.url.endsWith('/v1/chat/completions'), request.url)
+  const body = JSON.parse(request.body)
+  assert.deepEqual(body.messages.map(m => m.role), ['system', 'user'])
+  assert.equal(body.messages[0].content, 'rules')
+  assert.deepEqual(body.response_format, { type: 'json_object' })
+  assert.equal(body.max_tokens, 1500)
+  // Only a well-formed { text } object is accepted; anything else leaves the article alone.
+  assert.equal(writingProvider.openAiPolishText({ choices: [{ message: { content: '{"text":"Tidied."}' } }] }), 'Tidied.')
+  assert.equal(writingProvider.openAiPolishText({ choices: [{ message: { content: 'not json' } }] }), null)
+  assert.equal(writingProvider.openAiPolishText({ choices: [{ message: { content: '{"text":"  "}' } }] }), null)
+  assert.equal(writingProvider.openAiPolishText({}), null)
+})
+
 test('polish rejects foreign origins, empty text, unsupported fields and oversized input', async () => {
   const h = createHarness(); h.setScenario(scenario())
   const route = h.load(routePath)
