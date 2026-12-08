@@ -2960,7 +2960,17 @@ security boundary — the API must omit/fetch only permitted data.
 
 ## Family relationship list, pending SQL
 
-The ordered run list, with pre-checks, lives in
+Run on production on December 7, 2026: the relationship migration, 19 empty shells,
+the Tallman and Smith merges with five shells, and the Lorena link (no-op, already
+`Self`). Held-back accounts fell 45 → 21. The merge file needed one correction,
+recorded below.
+
+A second problem surfaced during the run: both merge blocks moved
+`student_accounts` rows before deduplicating, which violates the unique key when a
+student already holds a link on the kept account. Both blocks now delete the stale
+duplicate pointer first. Grayson Tallman is the case that exposed it.
+
+The run log, pre-checks and restore point live in
 `docs/family-cleanup-run-order-20261207.md`.
 
 `202612041300_one_relationship_list.sql` carries a stray `$$;` after the function

@@ -102,6 +102,38 @@ select relationship, is_primary from public.student_accounts
    and student_id = '04c7e6c4-fe54-4aa4-808f-aaa615537c29';
 ```
 
+## Run log: applied to production, December 7, 2026
+
+Applied with the Supabase SQL tools against `jbrntsxmibfldocsuslt`, one block at a
+time, verifying between each.
+
+| Step | Result |
+| --- | --- |
+| 1. Relationship list | Function replaced, grants reapplied. Live proof: `grandchild` and `friend` reach the person check, `cousin` still raises `Invalid relationship operation` |
+| 2. Empty shells | 19 removed, 0 students and 0 holders among them. Headless accounts 45 → 26 |
+| 3. Tallman merge | First attempt **rolled back**: Grayson Tallman already held a `Child` link to Meredith's account plus a stale relationship-null link to Scott's, so moving that link violated the unique key. Fixed in the file by deleting stale duplicate pointers before the move; then applied. Holders now Meredith (primary) and Scott, students Brooklyn, Grayson and Taylor |
+| 3. Smith merge | Applied with the same guard. Holders Nathan Smith (primary, pre-existing account manager) and Melissa, students Aaron and Logan |
+| 3. Five ruled-out shells | Removed. Headless accounts 26 → 21 |
+| 4. Lorena | Ran; guards passed and nothing changed, because the value was already `Self` |
+
+After the run: 0 of the 27 deleted accounts remain, 0 students or links point at a
+missing account, and 0 students in those families were left without a link.
+
+The merge collision is worth remembering: the file's original order updated
+`student_accounts` and deduplicated afterwards, which cannot help when the update
+itself is what collides. Both merge blocks now remove a stale duplicate pointer
+first, then move what is left.
+
+## Still open: 86 students have no relationship row
+
+Not touched, and not caused by this cleanup: 0 of them belong to any family whose
+duplicate account was deleted today. They are ordinary families (Hill, Cruz,
+Payne and so on) created before December 7 with a student row and no
+`student_accounts` row at all, so the panel has no relationship to show. This is
+the larger cousin of the 222 links that carry no relationship value, and it wants
+its own file rather than a quick update here.
+
+
 ## Restore point
 
 Taken before any of this ran:
@@ -118,8 +150,7 @@ the file expects (5 holders, 3 students between them).
 
 ## Afterwards
 
-The tenant-wide count, which should have fallen by the number of shells these
-files removed:
+The tenant-wide count after the run:
 
 ```sql
 select count(*) as accounts_without_a_holder,
@@ -129,11 +160,10 @@ select count(*) as accounts_without_a_holder,
    and not exists (select 1 from public.account_holders h where h.account_id = a.id);
 ```
 
-`docs/odeon-delivery-control.md` recorded 45 held-back accounts on December 4.
-This set removes 27 of them (19 shells, 8 from the merges). Whatever remains is
-the list still waiting on owner decisions, plus any family that genuinely has
-students and no adult, which the repair scripts and the roster import should be
-handling rather than the owner.
+On December 7 this returned 21, down from the 45 recorded on December 4: 19 shells
+plus 8 from the merges removed, as expected. What remains is the decision list
+still owed by the owner, plus families that genuinely have students and no adult,
+which the repair scripts and the roster import handle rather than the owner.
 
 The 222 student links with no relationship, and the panel showing `Child` for
 them, are untouched by all of the above.

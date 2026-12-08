@@ -28,6 +28,15 @@ begin
   if not exists (select 1 from public.account_holders where account_id = 'a59e3083-eb33-40b9-970e-62df7dd1d934') then
     raise exception 'the account to keep holds nobody; refusing';
   end if;
+  -- A student already linked to the kept account keeps that link. Dropping the stale
+  -- duplicate pointer before moving the rest is what makes the move safe: on
+  -- December 7 Grayson Tallman already held a 'Child' link to Meredith's account and a
+  -- second, relationship-null link to Scott's, so a plain update collided with the
+  -- unique key and the whole block rolled back.
+  delete from public.student_accounts d
+   where d.account_id in ('f7409830-f50a-48ad-8617-a180561c5d53', 'c85a3695-e9ac-45eb-a53c-9697b8e8c1db')
+     and exists (select 1 from public.student_accounts k
+                  where k.account_id = 'a59e3083-eb33-40b9-970e-62df7dd1d934' and k.student_id = d.student_id);
   update public.students set account_id = 'a59e3083-eb33-40b9-970e-62df7dd1d934' where account_id in ('f7409830-f50a-48ad-8617-a180561c5d53', 'c85a3695-e9ac-45eb-a53c-9697b8e8c1db');
   update public.student_accounts set account_id = 'a59e3083-eb33-40b9-970e-62df7dd1d934' where account_id in ('f7409830-f50a-48ad-8617-a180561c5d53', 'c85a3695-e9ac-45eb-a53c-9697b8e8c1db');
   -- One link per student per account, whichever row arrived first.
@@ -62,6 +71,12 @@ begin
   if not exists (select 1 from public.account_holders where account_id = '9c021925-ad50-4174-936b-519b0288a2af') then
     raise exception 'the account to keep holds nobody; refusing';
   end if;
+  -- Same guard as the Tallman block: drop a stale duplicate pointer when the student
+  -- already holds a link on the kept account, so the move below cannot collide.
+  delete from public.student_accounts d
+   where d.account_id in ('fbab0a8e-3ff6-454d-b296-0195ce1ad848')
+     and exists (select 1 from public.student_accounts k
+                  where k.account_id = '9c021925-ad50-4174-936b-519b0288a2af' and k.student_id = d.student_id);
   update public.students set account_id = '9c021925-ad50-4174-936b-519b0288a2af' where account_id in ('fbab0a8e-3ff6-454d-b296-0195ce1ad848');
   update public.student_accounts set account_id = '9c021925-ad50-4174-936b-519b0288a2af' where account_id in ('fbab0a8e-3ff6-454d-b296-0195ce1ad848');
   -- One link per student per account, whichever row arrived first.
