@@ -39,3 +39,35 @@ export function openAiPolishText(payload: unknown): string | null {
     return typeof parsed?.text === 'string' && parsed.text.trim() ? parsed.text : null
   } catch { return null }
 }
+
+/** A photo the writer already uploaded, already fetched and encoded for a vision request. */
+export type SuggestionImage = { mime: 'image/jpeg' | 'image/png' | 'image/webp'; base64: string }
+
+/**
+ * OpenAI takes text and image in one user message, with the image as a data URL.
+ * The data URL keeps a private, authenticated Cloudinary asset off any public host:
+ * only this request ever sees the bytes.
+ */
+export function openAiSuggestionRequest({ system, user, image, maxTokens }: { system: string; user: string; image?: SuggestionImage | null; maxTokens: number }) {
+  const content = image
+    ? [{ type: 'text', text: user }, { type: 'image_url', image_url: { url: `data:${image.mime};base64,${image.base64}` } }]
+    : user
+  return {
+    url: 'https://api.openai.com/v1/chat/completions',
+    body: JSON.stringify({
+      model: OPENAI_POLISH_MODEL,
+      max_tokens: maxTokens,
+      response_format: { type: 'json_object' },
+      messages: [{ role: 'system', content: system }, { role: 'user', content }],
+    }),
+  }
+}
+
+/** Anthropic takes the image as its own content block, ahead of the instruction. */
+export function anthropicSuggestionContent({ user, image }: { user: string; image?: SuggestionImage | null }) {
+  if (!image) return [{ type: 'text' as const, text: user }]
+  return [
+    { type: 'image' as const, source: { type: 'base64' as const, media_type: image.mime, data: image.base64 } },
+    { type: 'text' as const, text: user },
+  ]
+}

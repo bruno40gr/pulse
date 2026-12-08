@@ -18,6 +18,8 @@ import { canonicalCommunityUrl } from '@/lib/community-posts'
 import { contentKinds, newStudioDraft, placements, publishErrors, studioSteps, studioStepErrors, safeCta, eventThemes, eventTreatment, eventTimes, posterLogoFilter, websiteStatus, type StudioDraft } from '@/lib/content-studio'
 import LocationField from './LocationField'
 import ArticlePolishField from './ArticlePolishField'
+import SuggestWithAi from './SuggestWithAi'
+import { pastedImage } from '@/lib/clipboard-image'
 import { getActiveTenantId } from '@/lib/tenant'
 import { websiteViews, type WebsiteViewKind } from '@/lib/work-area-navigation'
 import styles from './studio.module.css'
@@ -137,11 +139,9 @@ export default function ContentStudio({ connected = false, contentKind }: { conn
     if (status === 'published') setPublishedResult(saved)
     setErrors([])
   }
-  const upload = async (event: ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0]
-    if (!file) return
+  const uploadFile = async (file: File) => {
     if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type) || file.size > 4 * 1024 * 1024) {
-      setErrors(['Choose a JPG, PNG, or WebP image smaller than 4 MB for this local prototype.']); return
+      setErrors(['Choose a JPG, PNG, or WebP image smaller than 4 MB.']); return
     }
     const targetId = draft?.id
     const isArtwork = draft?.artwork === 'upload' && !['article', 'social'].includes(draft.kind)
@@ -155,7 +155,7 @@ export default function ContentStudio({ connected = false, contentKind }: { conn
         setDraft(current => current && current.id === targetId ? { ...current, ...fileDetails, ...(isArtwork ? { artworkImage: result.url } : { image: result.url }) } : current)
         setErrors([])
       } catch (error) { setErrors([error instanceof Error ? error.message : 'Image upload failed.']) }
-      finally { setBusy(false); event.target.value = '' }
+      finally { setBusy(false) }
       return
     }
     const reader = new FileReader()
@@ -163,6 +163,27 @@ export default function ContentStudio({ connected = false, contentKind }: { conn
     reader.onerror = () => setErrors(['The image could not be read. Please try another file.'])
     reader.readAsDataURL(file)
   }
+  const upload = async (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0]
+    if (!file) return
+    await uploadFile(file)
+    event.target.value = ''
+  }
+  // A screenshot is usually already on the clipboard; taking it straight from there saves
+  // saving it to disk and picking it. Pasted text and links are left alone.
+  const pastePhoto = (event: React.ClipboardEvent<HTMLDivElement>) => {
+    const file = pastedImage(event.clipboardData)
+    if (!file) return
+    event.preventDefault()
+    void uploadFile(file)
+  }
+  const titleField = (label: string, hint?: string) => <div>
+    <div className={styles.fieldHeader}>
+      <label htmlFor="studio-title">{label}</label>
+      {connected && <div className={styles.fieldActions}><SuggestWithAi tenant={tenant} field="title" label="Suggest title" source={{ summary: draft?.summary, body: draft?.body }} onText={title => update({ title })} onStatus={setMessage} /></div>}
+    </div>
+    <Input id="studio-title" type="text" value={String(draft?.title ?? '')} onChange={event => update({ title: event.target.value })} hint={hint} />
+  </div>
   const field = (key: keyof StudioDraft, label: string, type = 'text', hint?: string) => <div><label htmlFor={`studio-${key}`}>{label}</label><Input id={`studio-${key}`} type={type} value={String(draft?.[key] ?? '')} onChange={event => update({ [key]: event.target.value })} hint={hint} /></div>
   const uploadReferences = async (event: ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(event.target.files || [])
@@ -200,7 +221,8 @@ export default function ContentStudio({ connected = false, contentKind }: { conn
     const remove = artwork
       ? () => update({ artworkImage: '', artworkAlt: '', artworkFileName: '', artworkFileType: '' })
       : () => update({ image: '', imageAlt: '', imageFileName: '', imageFileType: '' })
-    return <div><label htmlFor="studio-image">{label}</label>{src ? <SurfacePanel appearance="flat">
+    return <div onPaste={pastePhoto}>
+      <label htmlFor="studio-image">{label}</label>{src ? <SurfacePanel appearance="flat">
       <div className={styles.uploadedPhoto}>
         {/* eslint-disable-next-line @next/next/no-img-element -- Authenticated and browser-local image URLs. */}
         <img className={styles.thumbnail} src={src} alt={artwork ? draft?.artworkAlt || '' : draft?.imageAlt || ''} />
@@ -208,10 +230,13 @@ export default function ContentStudio({ connected = false, contentKind }: { conn
         <div className={styles.photoActions}>
           <Button variant="secondary" size="sm" type="button" onClick={() => document.getElementById('studio-image')?.click()}>{artwork ? 'Replace artwork' : 'Replace photo'}</Button>
           <Button variant="ghost" size="sm" type="button" onClick={remove}>{artwork ? 'Remove artwork' : 'Remove photo'}</Button>
+          {connected && <SuggestWithAi tenant={tenant} field="imageAlt" label="Describe photo" ariaLabel={`Describe the ${artwork ? 'artwork' : 'photo'} with AI`} asset={src.startsWith('/api/website-content/assets?') ? src : null} source={{ title: draft?.title, summary: draft?.summary, body: draft?.body }} onText={text => update(artwork ? { artworkAlt: text } : { imageAlt: text })} onStatus={setMessage} />}
         </div>
       </div>
       <input className={styles.hiddenFile} tabIndex={-1} id="studio-image" aria-label={label} type="file" accept="image/jpeg,image/png,image/webp" onChange={upload} />
-    </SurfacePanel> : <div className={styles.upload}><span>{artwork ? 'Upload artwork' : 'Upload photo'}</span><input id="studio-image" type="file" accept="image/jpeg,image/png,image/webp" onChange={upload} /></div>}</div>
+    </SurfacePanel> : <div className={styles.upload}><span>{artwork ? 'Upload artwork' : 'Upload photo'}</span><input id="studio-image" type="file" accept="image/jpeg,image/png,image/webp" onChange={upload} /></div>}
+      <p className={styles.small}>Or paste a photo from your clipboard.</p>
+    </div>
   }
   const imageFields = <>
     {imageUpload()}
@@ -249,8 +274,8 @@ export default function ContentStudio({ connected = false, contentKind }: { conn
       <ol className={styles.wizardSteps} aria-label="Content creation steps">{studioSteps(draft.kind).map((label, index) => <li key={label} aria-current={step === index ? 'step' : undefined} data-active={step === index}><span>{index + 1}</span>{label}</li>)}</ol>
       {connected && <p className={styles.small}>{websiteStatus(draft)}</p>}
       {step === 0 && <section className={`${styles.panel} ${styles.fields} ${styles.details}`} aria-label="Content details">
-        {field('title', draft.kind === 'social' ? 'Internal post title' : 'Headline', 'text', draft.kind === 'article' ? 'The title readers will see on the website and at the top of this article.' : undefined)}
-        {draft.kind === 'article' && connected ? <ArticlePolishField key={`${draft.id}-summary`} tenant={tenant} field="summary" label="Short introduction" rows={3} value={draft.summary} onChange={summary => update({ summary })} hint="One or two sentences that help readers decide to open the story. This appears on the homepage article card." /> : draft.kind !== 'social' && text('summary', draft.kind === 'article' ? 'Short introduction' : 'Supporting text')}
+        {titleField(draft.kind === 'social' ? 'Internal post title' : 'Headline', draft.kind === 'article' ? 'The title readers will see on the website and at the top of this article.' : undefined)}
+        {draft.kind === 'article' && connected ? <ArticlePolishField key={`${draft.id}-summary`} tenant={tenant} field="summary" label="Short introduction" rows={3} value={draft.summary} onChange={summary => update({ summary })} hint="One or two sentences that help readers decide to open the story. This appears on the homepage article card." actions={<SuggestWithAi tenant={tenant} field="summary" label="Suggest introduction" source={{ title: draft.title, body: draft.body }} onText={summary => update({ summary })} onStatus={setMessage} />} /> : draft.kind !== 'social' && text('summary', draft.kind === 'article' ? 'Short introduction' : 'Supporting text')}
         {draft.kind === 'event' && <><div className={styles.pair}>{field('date', 'Event date', 'date')}<div><label htmlFor="studio-time">Event time</label><select id="studio-time" className={styles.select} value={draft.time} onChange={event => update({ time: event.target.value })}><option value="">Select time</option>{draft.time && !eventTimes.some(option => option.value === draft.time) && <option value={draft.time} disabled>{draft.time} — choose a new time</option>}{eventTimes.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}</select></div></div><LocationField value={draft.location} onChange={location => update({ location })} /></>}
         {draft.kind === 'deadline' && field('date', 'Deadline date', 'date')}
         {draft.kind === 'announcement' && field('expires', 'Expiration (optional)', 'date')}

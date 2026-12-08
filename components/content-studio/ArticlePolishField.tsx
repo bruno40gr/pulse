@@ -1,11 +1,11 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Button } from '@/components/ui/Button'
 import { Textarea } from '@/components/ui/Textarea'
 import styles from './studio.module.css'
 
-export default function ArticlePolishField({ tenant, field, label, value, rows, hint, onChange }: {
+export default function ArticlePolishField({ tenant, field, label, value, rows, hint, onChange, actions }: {
   tenant: string
   field: 'summary' | 'body'
   label: string
@@ -13,6 +13,8 @@ export default function ArticlePolishField({ tenant, field, label, value, rows, 
   rows: number
   hint?: string
   onChange: (value: string) => void
+  /** Extra field actions, rendered before AI Polish. */
+  actions?: ReactNode
 }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -48,6 +50,7 @@ export default function ArticlePolishField({ tenant, field, label, value, rows, 
     <div className={styles.fieldHeader}>
       <label htmlFor={`studio-${field}`}>{label}</label>
       <div className={styles.fieldActions}>
+        {actions}
         {original !== null && <Button type="button" variant="ghost" size="sm" disabled={busy} onClick={() => { onChange(original); setOriginal(null) }}>Undo polish</Button>}
         <Button type="button" variant="secondary" size="sm" aria-label={`AI Polish ${label.toLowerCase()}`} disabled={busy || !value.trim()} onClick={() => void polish()}>{busy ? 'Polishing…' : 'AI Polish'}</Button>
       </div>
