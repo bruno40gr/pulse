@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { spacing } from '@/beta-source/lib/tokens'
+import { spacing } from '@/lib/academy/tokens'
 import styles from './StudentWorkspace.module.css'
 
 export function AccountProfileLayout({ details, side }: { details: ReactNode; side: ReactNode }) {

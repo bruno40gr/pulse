@@ -1,9 +1,9 @@
 'use client'
 
 import { useId, useState } from 'react'
-import { Notice } from '@/beta-source/components/ui/Notice'
-import { ControlButton } from '@/beta-source/components/ui/ControlButton'
-import { spacing } from '@/beta-source/lib/tokens'
+import { Notice } from '@/components/academy/ui/Notice'
+import { ControlButton } from '@/components/academy/ui/ControlButton'
+import { spacing } from '@/lib/academy/tokens'
 
 export default function ExcludedRecipientsNotice({ contacts, channel }: {
   contacts: Array<{ id: string; name: string; reason: string }>; channel: 'sms' | 'email'

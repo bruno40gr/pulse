@@ -1,5 +1,5 @@
 import { createOdeonDemo, demoHours, demoServices } from './odeon-demo'
-import { createSetupData, normalizePricing, type SetupRecord } from '../app/content-studio-prototype/school-setup/setup-content'
+import { createSetupData, normalizePricing, type SetupRecord } from '@/components/academy/content-studio-prototype/school-setup/setup-content'
 import { schedulingDefaults } from './academy-scheduling-policy'
 import { demoRoomNames } from './odeon-demo-rooms'
 

@@ -39,7 +39,7 @@
   which keeps PCI scope at the lightest tier. Do not build a custom card form.
 - **Nothing charges today.** Payments in the sample are labels only
   (`Simulated · Visa ···· 4242`); the ledger model exists in
-  `beta-source/lib/academy-payment-ledger.ts` and `academy-billing.ts`, but no
+  `lib/academy/academy-payment-ledger.ts` and `academy-billing.ts`, but no
   processor, checkout, webhook or refund execution is wired. Real charges stay
   off until the school-by-school setup described below is done.
 - Sequencing for real money: shared storage → school provisioning → staff

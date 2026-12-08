@@ -7,13 +7,13 @@ import { Input } from '@/components/ui/Input'
 import { Select } from '@/components/ui/Select'
 import { Checkbox } from '@/components/ui/Checkbox'
 import { BookingTypeChoices, bookingModalSize, bookingPaths, type CalendarOnlyBookingPath } from '@/components/enrollment/BookingTypeChoices'
-import { calendarBookingOptions, reconcileCalendarBooking } from '@/beta-source/lib/academy-calendar-options'
+import { calendarBookingOptions, reconcileCalendarBooking } from '@/lib/academy/academy-calendar-options'
 import { FieldGrid } from '@/components/ui/FieldGrid'
 import { Notice } from '@/components/ui/Notice'
 import { SearchSelect } from '@/components/ui/SearchSelect'
-import { bookingReason, type BookingContext, type CalendarBooking, roomRecords, roomSupportsBooking, isStaffDuty, staffDutyLabel, type CalendarBookingKind } from '@/beta-source/lib/academy-calendar-booking'
+import { bookingReason, type BookingContext, type CalendarBooking, roomRecords, roomSupportsBooking, isStaffDuty, staffDutyLabel, type CalendarBookingKind } from '@/lib/academy/academy-calendar-booking'
 import { colors, spacing, typography } from '@/lib/tokens'
-import { matchingSubscriptions } from '@/beta-source/lib/academy-calendar-enrollment'
+import { matchingSubscriptions } from '@/lib/academy/academy-calendar-enrollment'
 
 export type BookingPrefill = { date: string; time: string; duration: number; teacherId?: string; roomId?: string; serviceId?: string; source?: 'teacher' | 'room' | 'service'; existing?: CalendarBooking; path?: CalendarOnlyBookingPath }
 

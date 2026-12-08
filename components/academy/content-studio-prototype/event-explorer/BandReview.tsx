@@ -11,7 +11,7 @@ import type { BandReviewData } from '@/lib/band-review-data'
 import styles from './explorer.module.css'
 import BandSlidePanel from './BandSlidePanel'
 import BulkEmailPreview from './BulkEmailPreview'
-import type { ExplorerPerson } from '@/beta-source/lib/event-explorer'
+import type { ExplorerPerson } from '@/lib/academy/event-explorer'
 import { getActiveTenantId } from '@/lib/tenant'
 import type { reconcileBandCandidates } from '@/lib/band-reconciliation'
 

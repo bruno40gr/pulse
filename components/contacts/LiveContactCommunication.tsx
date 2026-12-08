@@ -3,7 +3,7 @@
 import { LoadingSkeleton } from '@/components/ui/LoadingSkeleton'
 import { useEffect, useRef, useState } from 'react'
 import { useSmsConversationHistory } from '@/lib/useSmsConversationHistory'
-import { CommunicationCanvas } from '@/beta-source/app/content-studio-prototype/students/StudentCommunication'
+import { CommunicationCanvas } from '@/components/academy/content-studio-prototype/students/StudentCommunication'
 import PrototypeEmailComposer from '@/components/inbox/PrototypeEmailComposer'
 import { Notice, Select } from '@/components/ui'
 import { personThread, type ConversationPerson } from '@/lib/conversations-live'

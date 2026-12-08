@@ -1,13 +1,13 @@
 'use client'
 
 import { useEffect, useMemo, useState } from 'react'
-import type { FamilyPreviewData } from '@/beta-source/lib/academy-family-preview'
-import type { AcademyGroup } from '@/beta-source/lib/academy-explorer'
-import type { ExplorerEvent } from '@/beta-source/lib/event-explorer'
+import type { FamilyPreviewData } from '@/lib/academy/academy-family-preview'
+import type { AcademyGroup } from '@/lib/academy/academy-explorer'
+import type { ExplorerEvent } from '@/lib/academy/event-explorer'
 import type { SetupRecord } from '../content-studio-prototype/school-setup/setup-content'
-import { betaAcademyTeachers } from '@/beta-source/lib/beta-academy-schedule'
-import { betaCalendarOccurrences, betaShiftDate, betaWeekDates, betaWeekStart, type CalendarOccurrence } from '@/beta-source/lib/beta-academy-calendar'
-import { expandPreviewCalendar } from '@/beta-source/lib/academy-makeup-preview'
+import { betaAcademyTeachers } from '@/lib/academy/beta-academy-schedule'
+import { betaCalendarOccurrences, betaShiftDate, betaWeekDates, betaWeekStart, type CalendarOccurrence } from '@/lib/academy/beta-academy-calendar'
+import { expandPreviewCalendar } from '@/lib/academy/academy-makeup-preview'
 import { PageContainer } from '@/components/ui/PageContainer'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { DenseSectionPanel } from '@/components/ui/DenseSectionPanel'
@@ -24,7 +24,7 @@ import { Tabs } from '@/components/ui/Tabs'
 import { LessonCard } from '../content-studio-prototype/students/LessonCard'
 import { LessonStatus } from '../content-studio-prototype/students/LessonStatus'
 import StudentWorkspaceV3 from '../content-studio-prototype/students/StudentWorkspaceV3'
-import { workspaceInitial } from '@/beta-source/lib/academy-student-preview'
+import { workspaceInitial } from '@/lib/academy/academy-student-preview'
 import { ArrowUpRight, ChevronLeft, ChevronRight } from 'lucide-react'
 import { NOTE_INK, noteBackground } from '@/lib/dashboard-note-appearance'
 import { colors, radius, spacing, typography } from '@/lib/tokens'
@@ -68,7 +68,7 @@ export default function TeacherExperience({ data, groups, events, setup, today, 
   const [liveDay, setLiveDay] = useState<LiveTeacherDay | null>(null)
   const [liveError, setLiveError] = useState('')
   const [studentPanel, setStudentPanel] = useState<string | null>(null)
-  const [studentContext, setStudentContext] = useState<{ data: FamilyPreviewData; notes: Record<string, import('@/beta-source/lib/academy-student-preview').PreviewNote[]> } | null>(null)
+  const [studentContext, setStudentContext] = useState<{ data: FamilyPreviewData; notes: Record<string, import('@/lib/academy/academy-student-preview').PreviewNote[]> } | null>(null)
   const [studentContextError, setStudentContextError] = useState('')
   useEffect(() => {
     if (sample) { setCanChooseTeacher(true); return }

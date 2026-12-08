@@ -233,7 +233,7 @@ test('shared contact details preserve the reference field order, types and chang
 
 test('events, band creation and existing-band additions share the actual composition', () => {
   const source = file => fs.readFileSync(path.join(root, file), 'utf8')
-  assert.match(source('beta-source/app/content-studio-prototype/event-explorer/WorkflowEditor.tsx'), /<ParticipantPicker/)
+  assert.match(source('components/academy/content-studio-prototype/event-explorer/WorkflowEditor.tsx'), /<ParticipantPicker/)
   for (const file of ['CreateBandWizard', 'ProductionBandsWorkspace']) assert.match(source(`components/bands/${file}.tsx`), /<BandStudentPicker/)
   const workspace = source('components/bands/ProductionBandsWorkspace.tsx')
   assert.match(workspace, /<Modal isOpen layout="fixed" size="lg"/)

@@ -16,7 +16,7 @@ test('all Contacts tenants and roles use the shared panel with one history owner
   assert.match(page, /onCreateOpportunity/)
   assert.match(page, /onCreateBand/)
   assert.equal(existsSync(resolve(__dirname, '../../components/contacts/ContactSlidePanel.tsx')), false)
-  const explorer = source('beta-source/app/content-studio-prototype/event-explorer/EventExplorer.tsx')
+  const explorer = source('components/academy/content-studio-prototype/event-explorer/EventExplorer.tsx')
   assert.doesNotMatch(explorer, /ContactSlidePanel/)
   assert.match(explorer, /<LiveContactPanel key=\{selectedStudent.id\} simulated/)
   assert.match(explorer, /initialSection="enrollments"/)

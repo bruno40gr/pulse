@@ -7,8 +7,8 @@ assert.match(base, /^http:\/\/127\.0\.0\.1:/, 'Use an isolated review host only'
 
 ;(async () => {
   const h = createHarness()
-  const model = h.load('beta-source/lib/academy-portal-queue.ts')
-  const actions = h.load('beta-source/lib/academy-portal-actions.ts')
+  const model = h.load('lib/academy/academy-portal-queue.ts')
+  const actions = h.load('lib/academy/academy-portal-actions.ts')
   let queue = model.createPortalQueue()
   const student = queue.state.people.find(person => person.roles.includes('Student'))
   const accountId = student.accountId

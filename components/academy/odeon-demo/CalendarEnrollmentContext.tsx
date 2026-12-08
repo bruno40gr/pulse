@@ -1,9 +1,9 @@
 'use client'
 
 import { createContext, useContext } from 'react'
-import type { EnrollmentDraftRecord } from '@/beta-source/lib/academy-enrollment-drafts'
-import type { LessonChoice } from '@/beta-source/lib/academy-staff-enrollment'
-import { makeupSlots, type MakeupSlotResolver } from '@/beta-source/lib/academy-makeup-preview'
+import type { EnrollmentDraftRecord } from '@/lib/academy/academy-enrollment-drafts'
+import type { LessonChoice } from '@/lib/academy/academy-staff-enrollment'
+import { makeupSlots, type MakeupSlotResolver } from '@/lib/academy/academy-makeup-preview'
 
 /** Local demo adapter; both existing enrollment surfaces use the same commands. */
 export const CalendarEnrollmentContext = createContext<{

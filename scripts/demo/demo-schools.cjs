@@ -32,10 +32,10 @@ function createLoader(base = root) {
 }
 
 const load = createLoader()
-const { createDemoWorkspace } = load('beta-source/lib/odeon-demo-workspace')
-const { createDemoSetup } = load('beta-source/lib/odeon-demo-setup')
-const { offeringCatalog } = load('beta-source/lib/academy-explorer')
-const { withCatalogueSettings } = load('beta-source/lib/academy-catalogue-settings')
+const { createDemoWorkspace } = load('lib/academy/odeon-demo-workspace')
+const { createDemoSetup } = load('lib/academy/odeon-demo-setup')
+const { offeringCatalog } = load('lib/academy/academy-explorer')
+const { withCatalogueSettings } = load('lib/academy/academy-catalogue-settings')
 
 const MUSIC_SERVICES = ['Piano', 'Guitar', 'Voice & Vocals', 'Drums', 'Bass', 'Tiny Keys', 'Little Rockers', 'Band']
 

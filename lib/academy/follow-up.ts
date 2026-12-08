@@ -1,4 +1,4 @@
-import { colors } from '@/beta-source/lib/tokens'
+import { colors } from '@/lib/academy/tokens'
 
 export type FollowUpUrgency = 'none' | 'future' | 'today' | 'overdue'
 

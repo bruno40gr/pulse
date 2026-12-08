@@ -54,15 +54,15 @@ behaviour, no user-visible change.
 
 | Object | Size | Imported by |
 | --- | --- | --- |
-| [`beta-source/app/odeon-demo/AcademyCalendar.tsx`](../beta-source/app/odeon-demo/AcademyCalendar.tsx) | 998 | [/dashboard/calendar](https://app.headlinerma.com/dashboard/calendar) |
-| [`beta-source/app/odeon-demo/TeacherExperience.tsx`](../beta-source/app/odeon-demo/TeacherExperience.tsx) | 291 | [/dashboard/teacher](https://app.headlinerma.com/dashboard/teacher) |
-| [`beta-source/lib/academy-workspace-storage.ts`](../beta-source/lib/academy-workspace-storage.ts) | 61 | both screens + 2 API routes |
-| [`…/academy-workspace-writer.ts`](../beta-source/lib/academy-workspace-writer.ts) | 85 | both screens |
-| [`…/academy-workspace-projection.ts`](../beta-source/lib/academy-workspace-projection.ts) | 31 | both screens |
-| [`…/academy-workspace-initialization.ts`](../beta-source/lib/academy-workspace-initialization.ts) | 16 | both screens |
-| [`…/academy-family-preview.ts`](../beta-source/lib/academy-family-preview.ts) | 571 | teacher-day API + types |
-| [`…/academy-makeup-preview.ts`](../beta-source/lib/academy-makeup-preview.ts) | 200 | types only |
-| [`…/beta-academy-calendar.ts`](../beta-source/lib/beta-academy-calendar.ts) | 204 | `CalendarOccurrence` type, 3 places |
+| [`components/academy/odeon-demo/AcademyCalendar.tsx`](../components/academy/odeon-demo/AcademyCalendar.tsx) | 998 | [/dashboard/calendar](https://app.headlinerma.com/dashboard/calendar) |
+| [`components/academy/odeon-demo/TeacherExperience.tsx`](../components/academy/odeon-demo/TeacherExperience.tsx) | 291 | [/dashboard/teacher](https://app.headlinerma.com/dashboard/teacher) |
+| [`lib/academy/academy-workspace-storage.ts`](../lib/academy/academy-workspace-storage.ts) | 61 | both screens + 2 API routes |
+| [`…/academy-workspace-writer.ts`](../lib/academy/academy-workspace-writer.ts) | 85 | both screens |
+| [`…/academy-workspace-projection.ts`](../lib/academy/academy-workspace-projection.ts) | 31 | both screens |
+| [`…/academy-workspace-initialization.ts`](../lib/academy/academy-workspace-initialization.ts) | 16 | both screens |
+| [`…/academy-family-preview.ts`](../lib/academy/academy-family-preview.ts) | 571 | teacher-day API + types |
+| [`…/academy-makeup-preview.ts`](../lib/academy/academy-makeup-preview.ts) | 200 | types only |
+| [`…/beta-academy-calendar.ts`](../lib/academy/beta-academy-calendar.ts) | 204 | `CalendarOccurrence` type, 3 places |
 
 **Your call: leave it in Beta.** Recorded. The consequence to know about is not visual —
 [/dashboard/calendar](https://app.headlinerma.com/dashboard/calendar) is the demo component, so it can never be changed without touching the
@@ -85,8 +85,8 @@ Cheap pieces hiding in this group, if you ever want to shrink it:
 
 | Object | Size | Note |
 | --- | --- | --- |
-| [`beta-source/app/content-studio-prototype/school-setup/TeacherSchedule.tsx`](../beta-source/app/content-studio-prototype/school-setup/TeacherSchedule.tsx) | 104 | availability grid |
-| [`…/TeacherEditor.tsx`](../beta-source/app/content-studio-prototype/school-setup/TeacherEditor.tsx) | 73 | per-teacher exceptions editor |
+| [`components/academy/content-studio-prototype/school-setup/TeacherSchedule.tsx`](../components/academy/content-studio-prototype/school-setup/TeacherSchedule.tsx) | 104 | availability grid |
+| [`…/TeacherEditor.tsx`](../components/academy/content-studio-prototype/school-setup/TeacherEditor.tsx) | 73 | per-teacher exceptions editor |
 
 **Implication.** Migrate later with the calendar group: both editors are already built on
 `lib/school-setup-content`, which moved this morning, so this is now a small extraction.
@@ -98,7 +98,7 @@ depends on.
 | Object | Size | Imported by |
 | --- | --- | --- |
 | [`lib/staff-avatars.ts`](../lib/staff-avatars.ts) | 51 | 7 production files (`getStaffAvatarUrl`) |
-| [`beta-source/lib/staff-avatars.ts`](../beta-source/lib/staff-avatars.ts) | 51 | 2 API routes (`staffAliasGroups`) |
+| [`lib/academy/staff-avatars.ts`](../lib/academy/staff-avatars.ts) | 51 | 2 API routes (`staffAliasGroups`) |
 
 **Done.** Production already had its own copy in `lib/` — so the problem was not "bring it
 into production", it was that **two copies existed** and had drifted: the `lib/` version was
@@ -106,7 +106,7 @@ missing `staffAliasGroups()`, which is why `staff/identity-map` and `academy/wor
 still reached into Beta. Add a photo to one copy and the other silently disagrees.
 
 Fixed by moving the missing export into `lib/staff-avatars.ts`, pointing both routes at it, and
-leaving `beta-source/lib/staff-avatars.ts` as a re-export so the prototype screens keep
+leaving `lib/academy/staff-avatars.ts` as a re-export so the prototype screens keep
 working. One photo table, one matcher.
 
 Still open, and a decision rather than a move: the file serves fabricated portraits when
@@ -124,14 +124,14 @@ behaviour change on staging, so it needs your word.
 
 | Object | Size | Role |
 | --- | --- | --- |
-| [`…/students/AccountProfileLayout.tsx`](../beta-source/app/content-studio-prototype/students/AccountProfileLayout.tsx) | 9 | two-column profile frame |
-| [`…/students/AccountProfileToolbar.tsx`](../beta-source/app/content-studio-prototype/students/AccountProfileToolbar.tsx) | 10 | call / SMS / email / actions row |
-| [`…/students/MetadataRow.tsx`](../beta-source/app/content-studio-prototype/students/MetadataRow.tsx) | 7 | member since / birthday row |
-| [`…/students/SubscriptionCard.tsx`](../beta-source/app/content-studio-prototype/students/SubscriptionCard.tsx) | 22 | one lesson subscription |
-| [`…/students/AccountEditor.tsx`](../beta-source/app/content-studio-prototype/students/AccountEditor.tsx) | 61 | the Edit Contact canvas |
-| [`…/students/InlineWorkspaceContext.ts`](../beta-source/app/content-studio-prototype/students/InlineWorkspaceContext.ts) | 5 | tells the editor it is embedded |
-| [`…/students/StudentWorkspace.module.css`](../beta-source/app/content-studio-prototype/students/StudentWorkspace.module.css) | 84 | panel content layout |
-| [`…/students/StudentCommunication.tsx`](../beta-source/app/content-studio-prototype/students/StudentCommunication.tsx) | 131 | `CommunicationCanvas`, the SMS/email surface inside the panel |
+| [`…/students/AccountProfileLayout.tsx`](../components/academy/content-studio-prototype/students/AccountProfileLayout.tsx) | 9 | two-column profile frame |
+| [`…/students/AccountProfileToolbar.tsx`](../components/academy/content-studio-prototype/students/AccountProfileToolbar.tsx) | 10 | call / SMS / email / actions row |
+| [`…/students/MetadataRow.tsx`](../components/academy/content-studio-prototype/students/MetadataRow.tsx) | 7 | member since / birthday row |
+| [`…/students/SubscriptionCard.tsx`](../components/academy/content-studio-prototype/students/SubscriptionCard.tsx) | 22 | one lesson subscription |
+| [`…/students/AccountEditor.tsx`](../components/academy/content-studio-prototype/students/AccountEditor.tsx) | 61 | the Edit Contact canvas |
+| [`…/students/InlineWorkspaceContext.ts`](../components/academy/content-studio-prototype/students/InlineWorkspaceContext.ts) | 5 | tells the editor it is embedded |
+| [`…/students/StudentWorkspace.module.css`](../components/academy/content-studio-prototype/students/StudentWorkspace.module.css) | 84 | panel content layout |
+| [`…/students/StudentCommunication.tsx`](../components/academy/content-studio-prototype/students/StudentCommunication.tsx) | 131 | `CommunicationCanvas`, the SMS/email surface inside the panel |
 
 **Implication.** This is where migrating pays off. Seven of the eight are tiny and have no
 behaviour of their own; only `AccountEditor` (61) and `StudentCommunication` (131) carry real
@@ -147,9 +147,9 @@ profile you use daily.
 
 | Object | Size | Note |
 | --- | --- | --- |
-| [`…/event-explorer/WorkflowEditor.tsx`](../beta-source/app/content-studio-prototype/event-explorer/WorkflowEditor.tsx) | 191 | shared workflow shell; events use it too |
-| [`beta-source/lib/academy-workflow-drafts.ts`](../beta-source/lib/academy-workflow-drafts.ts) | 108 | draft shape + resume |
-| [`beta-source/lib/academy-explorer.ts`](../beta-source/lib/academy-explorer.ts) | 103 | offering catalogue used by the wizard |
+| [`…/event-explorer/WorkflowEditor.tsx`](../components/academy/content-studio-prototype/event-explorer/WorkflowEditor.tsx) | 191 | shared workflow shell; events use it too |
+| [`lib/academy/academy-workflow-drafts.ts`](../lib/academy/academy-workflow-drafts.ts) | 108 | draft shape + resume |
+| [`lib/academy/academy-explorer.ts`](../lib/academy/academy-explorer.ts) | 103 | offering catalogue used by the wizard |
 
 **Implication.** `WorkflowEditor` is genuinely shared with events, so it should move once,
 not be forked. `lib/band-creation-draft.ts` already keeps a **type-only** import of
@@ -165,7 +165,7 @@ wizard.
 
 | Object | Size | Note |
 | --- | --- | --- |
-| [`beta-source/components/inbox/PrototypeSmsConversation.tsx`](../beta-source/components/inbox/PrototypeSmsConversation.tsx) | 80 | rendered unconditionally by `components/campaigns/ComposePanel.tsx` (line 533) |
+| [`components/academy/inbox/PrototypeSmsConversation.tsx`](../components/academy/inbox/PrototypeSmsConversation.tsx) | 80 | rendered unconditionally by `components/campaigns/ComposePanel.tsx` (line 533) |
 
 **Implication — worth flagging.** `ComposePanel` is imported by the inbox, the dashboard, the
 contacts page, the staff page, the bulk composer and the card composer. So the SMS compose
@@ -181,7 +181,7 @@ makes migration cheap, but it is also the widest-reach item after the calendar.
 
 | Object | Size | Note |
 | --- | --- | --- |
-| [`beta-source/app/odeon-demo/DemoWorkspace.tsx`](../beta-source/app/odeon-demo/DemoWorkspace.tsx) | 374 | one workspace, two entry points (`account onboarding` prop) |
+| [`components/academy/odeon-demo/DemoWorkspace.tsx`](../components/academy/odeon-demo/DemoWorkspace.tsx) | 374 | one workspace, two entry points (`account onboarding` prop) |
 
 **Implication.** Two different jobs share one component: the sandbox and **real school
 onboarding**. Onboarding is not a demo, so it cannot be sunset with the demo; if `/odeon-demo`
@@ -215,9 +215,9 @@ last one matters: my first pass skipped it and wrongly called a test fixture dea
 | File | Lines | Verdict |
 | --- | --- | --- |
 | `components/staff/ConnectedStaffWorkProfile.tsx` | 42 | **Deleted.** Superseded by `StaffProfile.tsx` in `f6e75b94`, "staff profile as a page with tabs". |
-| `beta-source/app/dashboard/staff/StaffWorkProfile.tsx` | 51 | **Deleted.** Only reachable through the file above. |
-| `beta-source/app/content-studio-prototype/school-setup/ResourceBlocks.tsx` | 30 | **Deleted.** Nothing referenced it; its `CalendarFilter`/`CalendarBookingModal` imports stay in use elsewhere. |
-| `beta-source/lib/academy-enrollment-hub-fixtures.ts` | 60 | **Kept.** `scripts/academy/beta-enrollment-drafts.test.cjs` loads it. Not dead. |
+| `components/academy/dashboard/staff/StaffWorkProfile.tsx` | 51 | **Deleted.** Only reachable through the file above. |
+| `components/academy/content-studio-prototype/school-setup/ResourceBlocks.tsx` | 30 | **Deleted.** Nothing referenced it; its `CalendarFilter`/`CalendarBookingModal` imports stay in use elsewhere. |
+| `lib/academy/academy-enrollment-hub-fixtures.ts` | 60 | **Kept.** `scripts/academy/beta-enrollment-drafts.test.cjs` loads it. Not dead. |
 
 The staff work profile was checked properly rather than assumed. `StaffProfile.tsx` fetches the
 same `/api/staff/work-settings` URL, saves hours, and assigns duties through

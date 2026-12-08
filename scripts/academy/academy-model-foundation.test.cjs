@@ -16,7 +16,7 @@ function load(file) {
   vm.runInNewContext(ts.transpileModule(fs.readFileSync(file, 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText, { exports, require: requireLocal, Response, URL, crypto: require('node:crypto').webcrypto })
   return exports
 }
-const lib = name => load(path.join(root, `beta-source/lib/${name}.ts`))
+const lib = name => load(path.join(root, `lib/academy/${name}.ts`))
 const { createDemoWorkspace } = lib('odeon-demo-workspace')
 const { betaLessonOccurrences } = lib('beta-academy-calendar')
 const { expandPreviewCalendar } = lib('academy-makeup-preview')

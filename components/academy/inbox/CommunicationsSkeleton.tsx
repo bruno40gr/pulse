@@ -1,6 +1,6 @@
 'use client'
 
-import { ResponsiveDataTable } from '@/beta-source/components/ui/DataGridTable'
+import { ResponsiveDataTable } from '@/components/academy/ui/DataGridTable'
 
 /** Match the communications list geometry rather than profile-card loading blocks. */
 export function CommunicationsSkeleton() {

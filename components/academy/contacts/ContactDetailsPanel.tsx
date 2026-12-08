@@ -1,11 +1,11 @@
 'use client'
 
 import type { ReactNode } from 'react'
-import { Avatar, Button, DenseSectionPanel, FieldLabel, FieldValue } from '@/beta-source/components/ui'
-import { colors } from '@/beta-source/lib/tokens'
-import { useIsMobile } from '@/beta-source/lib/useMediaQuery'
-import { getActiveTenantId, shouldUseDemoPhotos, getDemoAvatarUrl } from '@/beta-source/lib/tenant'
-import { getStaffAvatarUrl } from '@/beta-source/lib/staff-avatars'
+import { Avatar, Button, DenseSectionPanel, FieldLabel, FieldValue } from '@/components/academy/ui'
+import { colors } from '@/lib/academy/tokens'
+import { useIsMobile } from '@/lib/academy/useMediaQuery'
+import { getActiveTenantId, shouldUseDemoPhotos, getDemoAvatarUrl } from '@/lib/academy/tenant'
+import { getStaffAvatarUrl } from '@/lib/academy/staff-avatars'
 
 type DetailContact = { date_of_birth?: string | null; custom_fields: Record<string, unknown>; instructor?: { name: string | null; person_id: string | null } | null }
 export function ContactDetailsPanel({ contact, populatedFields, onViewInstructor, children }: { contact: DetailContact; populatedFields: { field_key: string; field_label: string }[]; onViewInstructor?: (id: string) => void; children?: ReactNode }) {

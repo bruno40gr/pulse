@@ -2,16 +2,16 @@
 
 import { useEffect, useRef, useState, type ComponentProps } from 'react'
 import { useRouter } from 'next/navigation'
-import ContactSlidePanel from '@/beta-source/components/contacts/ContactSlidePanel'
-import { LeadDetailPanel } from '@/beta-source/components/leads/LeadDetailPanel'
-import { Button, Notice, SlidePanel } from '@/beta-source/components/ui'
-import { useIsMobile } from '@/beta-source/lib/useMediaQuery'
-import { useMobilePanelHistory } from '@/beta-source/lib/useMobilePanelHistory'
-import type { ConversationPerson } from '@/beta-source/lib/conversations-live'
-import { PROFILE_PANEL_WIDTH } from '@/beta-source/lib/conversation-display'
-import { ProfilePanelSkeleton } from '@/beta-source/components/ui/ProfilePanelSkeleton'
-import { ConversationComposeContext } from '@/beta-source/components/inbox/ConversationComposeContext'
-import type { ConversationChannel } from '@/beta-source/lib/conversation-links'
+import ContactSlidePanel from '@/components/academy/contacts/ContactSlidePanel'
+import { LeadDetailPanel } from '@/components/academy/leads/LeadDetailPanel'
+import { Button, Notice, SlidePanel } from '@/components/academy/ui'
+import { useIsMobile } from '@/lib/academy/useMediaQuery'
+import { useMobilePanelHistory } from '@/lib/academy/useMobilePanelHistory'
+import type { ConversationPerson } from '@/lib/academy/conversations-live'
+import { PROFILE_PANEL_WIDTH } from '@/lib/academy/conversation-display'
+import { ProfilePanelSkeleton } from '@/components/academy/ui/ProfilePanelSkeleton'
+import { ConversationComposeContext } from '@/components/academy/inbox/ConversationComposeContext'
+import type { ConversationChannel } from '@/lib/academy/conversation-links'
 
 type Contact = ComponentProps<typeof ContactSlidePanel>['contact']
 type Lead = ComponentProps<typeof LeadDetailPanel>['lead']

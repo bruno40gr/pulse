@@ -2,11 +2,11 @@
 
 import { useState } from 'react'
 
-import { Button, DenseSectionPanel, FieldGrid, Input, Modal, ModalBody, ModalFooter, ModalHeader, SectionTitle, Select } from '@/beta-source/components/ui'
-import { LESSON_PROGRAM_GROUPS } from '@/beta-source/lib/lead-lesson-details'
-import { canUseContactAsStudent, emptyStudentPreferences, studentFromContact, syncStudentAvailability, type InquiryStudentContact, type LeadStudent } from '@/beta-source/lib/lead-students'
-import { birthdayAge, validBirthday } from '@/beta-source/lib/lead-birthday'
-import { colors, radius, spacing, typography } from '@/beta-source/lib/tokens'
+import { Button, DenseSectionPanel, FieldGrid, Input, Modal, ModalBody, ModalFooter, ModalHeader, SectionTitle, Select } from '@/components/academy/ui'
+import { LESSON_PROGRAM_GROUPS } from '@/lib/academy/lead-lesson-details'
+import { canUseContactAsStudent, emptyStudentPreferences, studentFromContact, syncStudentAvailability, type InquiryStudentContact, type LeadStudent } from '@/lib/academy/lead-students'
+import { birthdayAge, validBirthday } from '@/lib/academy/lead-birthday'
+import { colors, radius, spacing, typography } from '@/lib/academy/tokens'
 
 import { StudentMultiSelect } from './StudentMultiSelect'
 

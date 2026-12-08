@@ -156,6 +156,6 @@ test('the school says once which lengths it teaches', () => {
 test('the words are the owner words', () => {
   assert.equal(ownPriceChoices.join('|'), "Uses the school's pricing|Has its own price")
   for (const choice of ownPriceChoices) assert.doesNotMatch(choice, /override|exception|fallbac/i)
-  const source = readFileSync(join(__dirname, '../../beta-source/app/content-studio-prototype/school-setup/SchoolSetup.tsx'), 'utf8')
+  const source = readFileSync(join(__dirname, '../../components/academy/content-studio-prototype/school-setup/SchoolSetup.tsx'), 'utf8')
   assert.match(source, /classPricesVary\(data\.services \|\| \[\]\) && <p[^>]*>Class prices vary by service</)
 })

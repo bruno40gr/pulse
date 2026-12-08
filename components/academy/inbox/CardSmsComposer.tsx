@@ -1,7 +1,7 @@
 'use client'
 
-import ComposePanel from '@/beta-source/components/campaigns/ComposePanel'
-import { SlidePanelHeader } from '@/beta-source/components/ui'
+import ComposePanel from '@/components/academy/campaigns/ComposePanel'
+import { SlidePanelHeader } from '@/components/academy/ui'
 
 /** A deeper view inside the existing profile drawer, not another dialog layer. */
 export default function CardSmsComposer({ recipientId, name, leadId, backDestination, onBack, onClose }: {

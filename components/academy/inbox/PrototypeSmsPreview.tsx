@@ -1,6 +1,6 @@
 'use client'
 
-import { colors, spacing, typography } from '@/beta-source/lib/tokens'
+import { colors, spacing, typography } from '@/lib/academy/tokens'
 
 export default function PrototypeSmsPreview({ name, body, highContrast = false }: { name: string; body: string; highContrast?: boolean }) {
   return <section aria-label={`SMS phone preview for ${name}`} style={{ width: 240, maxWidth: '100%', height: 520, flexShrink: 0, boxSizing: 'border-box', display: 'flex', flexDirection: 'column', margin: '0 auto', border: `6px solid ${colors.text}`, borderRadius: 30, overflow: 'hidden', background: colors.surface, fontFamily: typography.fontSans }}>

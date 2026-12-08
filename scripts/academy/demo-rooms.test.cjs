@@ -3,9 +3,9 @@ const { test } = require('node:test')
 const assert = require('node:assert/strict')
 const { createHarness } = require('../security/synthetic-harness.cjs')
 const h = createHarness()
-const { demoRoomNames, upgradeDemoRoomNames } = h.load('beta-source/lib/odeon-demo-rooms.ts')
-const { createDemoSetup } = h.load('beta-source/lib/odeon-demo-setup.ts')
-const { createDemoWorkspace } = h.load('beta-source/lib/odeon-demo-workspace.ts')
+const { demoRoomNames, upgradeDemoRoomNames } = h.load('lib/academy/odeon-demo-rooms.ts')
+const { createDemoSetup } = h.load('lib/academy/odeon-demo-setup.ts')
+const { createDemoWorkspace } = h.load('lib/academy/odeon-demo-workspace.ts')
 const plain = value => JSON.parse(JSON.stringify(value))
 
 test('the twelve supplied rooms appear once and every sample lesson has a configured room', () => {

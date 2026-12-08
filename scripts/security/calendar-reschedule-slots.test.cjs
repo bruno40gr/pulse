@@ -4,8 +4,8 @@ const assert = require('node:assert/strict')
 const { createHarness } = require('./synthetic-harness.cjs')
 
 const harness = createHarness()
-const booking = harness.load('beta-source/lib/academy-calendar-booking.ts')
-const schedule = harness.load('beta-source/lib/beta-academy-schedule.ts')
+const booking = harness.load('lib/academy/academy-calendar-booking.ts')
+const schedule = harness.load('lib/academy/beta-academy-schedule.ts')
 
 const availability = JSON.stringify([0, 1, 2, 3, 4].map((day, index) => ({ id: `a${index}`, day, from: 840, to: 1200 })))
 const setup = {

@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useId, useRef, useState, type ComponentProps } from 'react'
-import { LoadingButton } from '@/beta-source/components/ui'
+import { LoadingButton } from '@/components/academy/ui'
 
 /** A deliberate 1.5-second hold confirms; early release never performs the mutation. */
 export function ConfirmActionButton({ onClick, loadingLabel = 'Saving changes', disabled, children, style, ...props }: Omit<ComponentProps<typeof LoadingButton>, 'onClick' | 'loading' | 'holdProgress'> & { onClick: () => void | Promise<void> }) {

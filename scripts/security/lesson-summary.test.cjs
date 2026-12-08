@@ -32,7 +32,7 @@ test('identity and details split level from format and duration without guessing
 })
 
 test('subscription and scheduling surfaces reuse the same summary component', () => {
-  for (const file of ['components/contacts/LiveContactPanel.tsx', 'beta-source/app/content-studio-prototype/students/AccountSubscriptions.tsx', 'beta-source/app/content-studio-prototype/students/UpcomingBookings.tsx', 'beta-source/app/content-studio-prototype/students/CalendarBookingLayout.tsx']) {
+  for (const file of ['components/contacts/LiveContactPanel.tsx', 'components/academy/content-studio-prototype/students/AccountSubscriptions.tsx', 'components/academy/content-studio-prototype/students/UpcomingBookings.tsx', 'components/academy/content-studio-prototype/students/CalendarBookingLayout.tsx']) {
     assert.match(read(file), /<LessonSummary /)
   }
   const panel = read('components/contacts/LiveContactPanel.tsx')
@@ -47,7 +47,7 @@ test('contact discard uses app modal and actual dirty state; family section is s
   assert.match(panel, /editing && editorDirty/)
   assert.match(panel, /<Modal isOpen=\{discardTarget !== null\}/)
   assert.match(panel, /onDirtyChange=\{setEditorDirty\}/)
-  const editor = read('beta-source/app/content-studio-prototype/students/AccountEditor.tsx')
+  const editor = read('components/academy/content-studio-prototype/students/AccountEditor.tsx')
   assert.match(editor, /draft\[field\].*trim\(\).*contact\[field\].*trim\(\)/)
   assert.match(editor, /aria-label="Manage Family Group".*marginTop: spacing\.xl/)
 })

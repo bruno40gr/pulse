@@ -2,14 +2,14 @@
 
 import { lazy, Suspense, useContext, useState } from 'react'
 import { Mail, MessageCircle } from 'lucide-react'
-import { Button, SlidePanel, SlidePanelHeader } from '@/beta-source/components/ui'
-import { ProfilePanelSkeleton } from '@/beta-source/components/ui/ProfilePanelSkeleton'
-import { ConversationComposeContext } from '@/beta-source/components/inbox/ConversationComposeContext'
-import type { ConversationChannel } from '@/beta-source/lib/conversation-links'
-import { PROFILE_PANEL_WIDTH } from '@/beta-source/lib/conversation-display'
-import { useIsMobile } from '@/beta-source/lib/useMediaQuery'
+import { Button, SlidePanel, SlidePanelHeader } from '@/components/academy/ui'
+import { ProfilePanelSkeleton } from '@/components/academy/ui/ProfilePanelSkeleton'
+import { ConversationComposeContext } from '@/components/academy/inbox/ConversationComposeContext'
+import type { ConversationChannel } from '@/lib/academy/conversation-links'
+import { PROFILE_PANEL_WIDTH } from '@/lib/academy/conversation-display'
+import { useIsMobile } from '@/lib/academy/useMediaQuery'
 
-const Conversations = lazy(() => import('@/beta-source/components/inbox/Conversations'))
+const Conversations = lazy(() => import('@/components/academy/inbox/Conversations'))
 
 export default function ConversationComposeLink({ recipient, channel, disabled = false, unavailableReason, backDestination }: {
   recipient: string; channel: ConversationChannel; disabled?: boolean; unavailableReason?: string; backDestination: 'lead' | 'contact'

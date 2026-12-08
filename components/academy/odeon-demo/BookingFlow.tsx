@@ -1,7 +1,7 @@
 'use client'
 
 import CalendarBookingModal, { type BookingPrefill } from './CalendarBookingModal'
-import type { BookingContext, CalendarBooking } from '@/beta-source/lib/academy-calendar-booking'
+import type { BookingContext, CalendarBooking } from '@/lib/academy/academy-calendar-booking'
 
 /**
  * One chooser for both entry points. Non-lesson bookings are saved here; a lesson

@@ -1,4 +1,4 @@
-import type { PrototypeThread } from '@/beta-source/lib/conversations-prototype'
+import type { PrototypeThread } from '@/lib/academy/conversations-prototype'
 
 export type ConversationPerson = {
   aliases?: string[]

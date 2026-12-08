@@ -1,7 +1,7 @@
 'use client'
 
-import { ResponsiveDataTable } from '@/beta-source/components/ui/DataGridTable'
-import { EmptyState } from '@/beta-source/components/ui/EmptyState'
+import { ResponsiveDataTable } from '@/components/academy/ui/DataGridTable'
+import { EmptyState } from '@/components/academy/ui/EmptyState'
 import type { SetupRecord, SetupRoom } from './setup-content'
 
 export default function RoomTable({ rooms, services, locationName }: { rooms: SetupRoom[]; services: SetupRecord[]; locationName: string }) {

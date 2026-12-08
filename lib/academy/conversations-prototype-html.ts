@@ -1,4 +1,4 @@
-import { PROTOTYPE_LOGO } from '@/beta-source/lib/conversations-prototype'
+import { PROTOTYPE_LOGO } from '@/lib/academy/conversations-prototype'
 
 /** Browser-only mock HTML subset. Never treat this as a production email sanitizer. */
 export function sanitizePrototypeHtml(html: string, trustedImageUrls: string[] = []): string {

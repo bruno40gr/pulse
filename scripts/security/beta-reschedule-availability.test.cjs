@@ -8,10 +8,10 @@ const h = createHarness()
 const read = file => fs.readFileSync(path.join(__dirname, '../..', file), 'utf8')
 
 function fixture() {
-  const setup = h.load('beta-source/lib/odeon-demo-setup.ts').createDemoSetup()
-  const sample = h.load('beta-source/lib/odeon-demo-workspace.ts').createDemoWorkspace()
-  const scheduling = h.load('beta-source/lib/academy-makeup-preview.ts')
-  const { academyRescheduleAvailability } = h.load('beta-source/lib/academy-reschedule-availability.ts')
+  const setup = h.load('lib/academy/odeon-demo-setup.ts').createDemoSetup()
+  const sample = h.load('lib/academy/odeon-demo-workspace.ts').createDemoWorkspace()
+  const scheduling = h.load('lib/academy/academy-makeup-preview.ts')
+  const { academyRescheduleAvailability } = h.load('lib/academy/academy-reschedule-availability.ts')
   const data = scheduling.expandPreviewCalendar(sample.data, '2027-02-03')
   // Resolve by meaning, not by a literal id: the id shape has changed once already.
   const lesson = data.lessons.find(item => item.enrollmentId === 'demo:enrollment-1' && item.date === '2026-11-16')
@@ -26,10 +26,10 @@ function fixture() {
 
 test('family room assignment permits parallel lessons and rejects shared teachers or a single shared room', () => {
   const { setup, sample, data } = fixture()
-  const { academyRescheduleAvailability } = h.load('beta-source/lib/academy-reschedule-availability.ts')
-  const { commitFamilyMovesWithRooms, familyLessonSlots } = h.load('beta-source/lib/family-reschedule.ts')
-  const { previewCalendarLessons } = h.load('beta-source/lib/academy-makeup-preview.ts')
-  const { workspaceInitial } = h.load('beta-source/lib/academy-student-preview.ts')
+  const { academyRescheduleAvailability } = h.load('lib/academy/academy-reschedule-availability.ts')
+  const { commitFamilyMovesWithRooms, familyLessonSlots } = h.load('lib/academy/family-reschedule.ts')
+  const { previewCalendarLessons } = h.load('lib/academy/academy-makeup-preview.ts')
+  const { workspaceInitial } = h.load('lib/academy/academy-student-preview.ts')
   const account = data.accounts.find(item => item.id === 'demo:family-9')
   const items = previewCalendarLessons(data, [], workspaceInitial)
   const lessons = account.studentIds.map(id => items.find(item => item.student.id === id && item.status === 'Scheduled')).filter(Boolean).slice(0, 2)
@@ -74,7 +74,7 @@ test('booked teacher time and unconfigured durations are never offered', () => {
 
 test('teacher time off and date overrides come from the same configured records as Calendar', () => {
   const { setup, availabilityData, sample, makeup } = fixture()
-  const { academyRescheduleAvailability } = h.load('beta-source/lib/academy-reschedule-availability.ts')
+  const { academyRescheduleAvailability } = h.load('lib/academy/academy-reschedule-availability.ts')
   const off = structuredClone(setup)
   off.teachers.find(teacher => teacher.values.name === 'Maya Chen').values.timeOff = JSON.stringify([{ id: 'off', start: '2026-11-12', end: '2026-11-12', allDay: true, from: 0, to: 0, sickLeave: false }])
   assert.equal(academyRescheduleAvailability({ setup: off, groups: [], events: [] })(availabilityData, sample.makeups, makeup, '2026-11-12', 'Piano', true).length, 0)
@@ -124,7 +124,7 @@ test('45-minute lessons are configured for Tiny Keys and Little Rockers only', (
   assert.equal(durations('tiny'), '45')
   assert.equal(durations('rockers'), '45')
   assert.equal(durations('piano'), '30, 45, 60')
-  const { bookingReason } = h.load('beta-source/lib/academy-calendar-booking.ts')
+  const { bookingReason } = h.load('lib/academy/academy-calendar-booking.ts')
   const teacher = setup.teachers.find(item => item.id === 'demo:teacher-1')
   const reason = bookingReason({ data, setup, groups: [], occurrences: [] }, {
     id: 'probe', kind: 'lesson', title: 'Piano', date: '2026-11-12', time: '13:00', duration: 45,
@@ -138,9 +138,9 @@ test('a completed band enrollment appears once on the academy calendar', () => {
   const { data } = fixture()
   const student = data.students[0]
   const account = data.accounts.find(item => item.studentIds.includes(student.id))
-  const { projectBetaBandMembership } = h.load('beta-source/lib/beta-workflow-projection.ts')
-  const { betaCalendarOccurrences } = h.load('beta-source/lib/beta-academy-calendar.ts')
-  const { expandPreviewCalendar } = h.load('beta-source/lib/academy-makeup-preview.ts')
+  const { projectBetaBandMembership } = h.load('lib/academy/beta-workflow-projection.ts')
+  const { betaCalendarOccurrences } = h.load('lib/academy/beta-academy-calendar.ts')
+  const { expandPreviewCalendar } = h.load('lib/academy/academy-makeup-preview.ts')
   const next = projectBetaBandMembership(data, { enrollmentId: 'beta:band:test', studentId: student.id, payerId: account.holderId, paymentMethod: 'Demo card', amountMinor: 9000, paid: true, bandName: 'The Testers', teacher: 'Maya Chen', start: '2026-11-05', seriesId: 'band-test', time: '16:00', duration: 60 })
   const expanded = expandPreviewCalendar(next, '2026-11-20')
   // A band created through the workflow stores no seriesId; its own id is the linked series.
@@ -156,28 +156,28 @@ test('a completed band enrollment appears once on the academy calendar', () => {
 })
 
 test('Beta onboarding opens the academy records already configured for the sample school', () => {
-  const setup = read('beta-source/app/content-studio-prototype/school-setup/SchoolSetup.tsx')
+  const setup = read('components/academy/content-studio-prototype/school-setup/SchoolSetup.tsx')
   assert.match(setup, /useState<SetupExperience>\(embedded \|\| configuredData \? 'configured' : 'new'\)/)
   assert.match(setup, /setExperience\(embedded \|\| configured \|\| params\.get\('experience'\) === 'configured' \? 'configured' : 'new'\)/)
 })
 
 test('teacher day, contacts and calendar rescheduling share one availability source', () => {
-  const teacherDay = read('beta-source/app/odeon-demo/TeacherExperience.tsx')
+  const teacherDay = read('components/academy/odeon-demo/TeacherExperience.tsx')
   // Availability is published by the school office; a teacher never edits it here.
   assert.match(teacherDay, /function TeacherAvailabilityBlocks\(\{ values \}/)
   assert.doesNotMatch(teacherDay, /title="Current teaching hours"/)
   for (const file of ['MoveLesson', 'MakeupWorkspace', 'FamilyReschedule', 'StudentWorkspaceV2', 'ParentPortal']) {
-    const source = read(`beta-source/app/content-studio-prototype/students/${file}.tsx`)
+    const source = read(`components/academy/content-studio-prototype/students/${file}.tsx`)
     assert.match(source, /useRescheduleAvailability/, `${file} must resolve slots from the configured academy`)
   }
-  const workspace = read('beta-source/app/odeon-demo/DemoWorkspace.tsx')
+  const workspace = read('components/academy/odeon-demo/DemoWorkspace.tsx')
   assert.match(workspace, /rescheduleAvailability: academyRescheduleAvailability\(\{ setup, groups: queue\.academy\.groups, events: queue\.state\.events \}\)/)
 })
 
 test('a teacher account is locked to its own staff record', () => {
   const me = read('app/api/account/me/route.ts')
   assert.match(me, /personId: result\.context\.personId/, 'The session exposes the signed-in person')
-  const teacherDay = read('beta-source/app/odeon-demo/TeacherExperience.tsx')
+  const teacherDay = read('components/academy/odeon-demo/TeacherExperience.tsx')
   assert.match(teacherDay, /item\.values\.personId === me\.personId/, 'Teacher records map through the person id')
   assert.match(teacherDay, /not connected to a teaching profile/, 'An unlinked account never sees another teacher')
 })
@@ -185,7 +185,7 @@ test('a teacher account is locked to its own staff record', () => {
 
 test('a reschedule is not pinned to the room the lesson started in', () => {
   const { setup, availabilityData, data, sample, makeup } = fixture()
-  const { academyRescheduleAvailability } = h.load('beta-source/lib/academy-reschedule-availability.ts')
+  const { academyRescheduleAvailability } = h.load('lib/academy/academy-reschedule-availability.ts')
   const originalRoom = data.lessons.find(item => item.id === makeup.lessonId)?.room
   assert.ok(originalRoom, 'the fixture lesson has a room')
   const pinned = structuredClone(setup)

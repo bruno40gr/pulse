@@ -2,8 +2,8 @@
 
 import { useEffect, useId, useRef, useState } from 'react'
 import { ChevronDown, Check } from 'lucide-react'
-import { ButtonBase } from '@/beta-source/components/ui/ButtonBase'
-import { colors, radius, spacing, typography } from '@/beta-source/lib/tokens'
+import { ButtonBase } from '@/components/academy/ui/ButtonBase'
+import { colors, radius, spacing, typography } from '@/lib/academy/tokens'
 
 export function StudentMultiSelect({ label, ariaLabel, value, options, onChange, selectAll = false }: {
   selectAll?: boolean

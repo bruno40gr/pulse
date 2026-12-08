@@ -1,13 +1,13 @@
 'use client'
 
 import { type CSSProperties } from 'react'
-import { Input } from '@/beta-source/components/ui/Input'
-import { FieldGrid } from '@/beta-source/components/ui/FieldGrid'
-import { Checkbox } from '@/beta-source/components/ui/Checkbox'
-import { Select } from '@/beta-source/components/ui/Select'
-import { StudentMultiSelect } from '@/beta-source/components/leads/StudentMultiSelect'
-import { DenseSectionPanel } from '@/beta-source/components/ui/DenseSectionPanel'
-import { colors, typography, spacing, radius } from '@/beta-source/lib/tokens'
+import { Input } from '@/components/academy/ui/Input'
+import { FieldGrid } from '@/components/academy/ui/FieldGrid'
+import { Checkbox } from '@/components/academy/ui/Checkbox'
+import { Select } from '@/components/academy/ui/Select'
+import { StudentMultiSelect } from '@/components/academy/leads/StudentMultiSelect'
+import { DenseSectionPanel } from '@/components/academy/ui/DenseSectionPanel'
+import { colors, typography, spacing, radius } from '@/lib/academy/tokens'
 import { type SetupRecord, selection } from './setup-content'
 import styles from './teacher-editor.module.css'
 
@@ -15,7 +15,7 @@ import TeacherSchedule from './TeacherSchedule'
 import TeacherPhoto from './TeacherPhoto'
 import SchedulingRules from './SchedulingRules'
 import { MultiSelect } from '@/components/ui/MultiSelect'
-import { staffDutyOptions } from '@/beta-source/lib/administrative-time-duties'
+import { staffDutyOptions } from '@/lib/academy/administrative-time-duties'
 type Assignment = { serviceId: string; maxLevel: number }
 function parse<T>(value: string, fallback: T): T { try { return JSON.parse(value) as T } catch { return fallback } }
 

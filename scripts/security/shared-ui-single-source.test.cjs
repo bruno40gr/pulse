@@ -5,7 +5,7 @@ const { existsSync, readdirSync, readFileSync } = require('node:fs')
 const { join } = require('node:path')
 
 const root = join(__dirname, '../..')
-const betaDir = join(root, 'beta-source/components/ui')
+const betaDir = join(root, 'components/academy/ui')
 const mainDir = join(root, 'components/ui')
 
 /**
@@ -35,10 +35,10 @@ function duplicates() {
     .sort()
 }
 
-test('no new duplicate of a shared component appears under beta-source', () => {
+test('no new duplicate of a shared component appears under components/academy', () => {
   const found = duplicates()
   const added = found.filter(name => !KNOWN_COPIES.includes(name))
-  assert.deepEqual(added, [], 'import the shared component from components/ui instead of copying it into beta-source')
+  assert.deepEqual(added, [], 'import the shared component from components/ui instead of copying it into components/academy')
 })
 
 test('the ledger only shrinks, and every line is still a real copy', () => {

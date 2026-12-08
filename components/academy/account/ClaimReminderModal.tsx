@@ -2,8 +2,8 @@
 
 import { useEffect, useState } from 'react'
 import { Mail } from 'lucide-react'
-import { Button, LoadingButton, Modal, ModalBody, ModalFooter, ModalHeader, Notice } from '@/beta-source/components/ui'
-import { colors, radius, spacing, typography } from '@/beta-source/lib/tokens'
+import { Button, LoadingButton, Modal, ModalBody, ModalFooter, ModalHeader, Notice } from '@/components/academy/ui'
+import { colors, radius, spacing, typography } from '@/lib/academy/tokens'
 
 type ClaimContext = {
   show: boolean

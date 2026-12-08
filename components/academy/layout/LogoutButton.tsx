@@ -1,7 +1,7 @@
 'use client'
 
 
-import { ControlButton } from '@/beta-source/components/ui/ControlButton'
+import { ControlButton } from '@/components/academy/ui/ControlButton'
 import { useState } from 'react'
 import { LogOut } from 'lucide-react'
 import { useRouter } from 'next/navigation'

@@ -1,4 +1,4 @@
-import type { SetupRecord } from '../app/content-studio-prototype/school-setup/setup-content'
+import type { SetupRecord } from '@/components/academy/content-studio-prototype/school-setup/setup-content'
 import type { FamilyPreviewData } from './academy-family-preview'
 import type { MakeupPreviewState } from './academy-makeup-preview'
 import { readCatalogueSettings } from './academy-catalogue-settings'

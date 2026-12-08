@@ -2,8 +2,8 @@
 
 import { useEffect, useId, useRef, useState } from 'react'
 import { ChevronDown } from 'lucide-react'
-import { ControlButton } from '@/beta-source/components/ui/ControlButton'
-import { SurfacePanel } from '@/beta-source/components/ui/SurfacePanel'
+import { ControlButton } from '@/components/academy/ui/ControlButton'
+import { SurfacePanel } from '@/components/academy/ui/SurfacePanel'
 import styles from './CalendarTeacherFilter.module.css'
 
 /** Browsing filter only; options come from the caller's scoped lesson data. */

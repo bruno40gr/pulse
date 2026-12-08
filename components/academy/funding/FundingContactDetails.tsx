@@ -1,12 +1,12 @@
 'use client'
 
 import { useState } from 'react'
-import { Badge, Button, DenseSectionPanel, DetailField, Input, LoadingButton, Modal, ModalBody, ModalFooter, ModalHeader, Notice, Select } from '@/beta-source/components/ui'
-import { getActiveTenantId } from '@/beta-source/lib/tenant'
-import { isFundingDemoTenant, recalculateDemoFundingCase, saveDemoFundingCase } from '@/beta-source/lib/funding/demo'
-import { colors, radius, shadows, spacing, typography } from '@/beta-source/lib/tokens'
-import { useIsMobile } from '@/beta-source/lib/useMediaQuery'
-import { INVOICE_STATUS_LABELS } from '@/beta-source/lib/funding/invoice-status'
+import { Badge, Button, DenseSectionPanel, DetailField, Input, LoadingButton, Modal, ModalBody, ModalFooter, ModalHeader, Notice, Select } from '@/components/academy/ui'
+import { getActiveTenantId } from '@/lib/academy/tenant'
+import { isFundingDemoTenant, recalculateDemoFundingCase, saveDemoFundingCase } from '@/lib/academy/funding/demo'
+import { colors, radius, shadows, spacing, typography } from '@/lib/academy/tokens'
+import { useIsMobile } from '@/lib/academy/useMediaQuery'
+import { INVOICE_STATUS_LABELS } from '@/lib/academy/funding/invoice-status'
 import type { FundingCase, FundingInvoice, FundingStudentField } from './types'
 
 // Mirrors the server-side placeholder used when a funded case has nothing outstanding.

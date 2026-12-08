@@ -1,4 +1,4 @@
-import type { MockTemplate } from '@/beta-source/lib/prototype-messaging'
+import type { MockTemplate } from '@/lib/academy/prototype-messaging'
 
 /** Approved workspace-wide copy. Never expose another school's branded templates. */
 export const HEADLINER_TEMPLATE_TENANT = '00000000-0000-0000-0000-000000000001'

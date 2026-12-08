@@ -1,7 +1,7 @@
 'use client'
 
 import { useContext, type ReactNode, type Ref } from 'react'
-import { BackControl, SectionTitle } from '@/beta-source/components/ui'
+import { BackControl, SectionTitle } from '@/components/academy/ui'
 import { InlineWorkspaceContext } from './InlineWorkspaceContext'
 import styles from './SectionHeader.module.css'
 

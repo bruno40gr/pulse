@@ -1,8 +1,8 @@
 'use client'
 
 import { useState } from 'react'
-import { ActionConfirmation } from '@/beta-source/components/ui/ActionConfirmation'
-import type { FamilyAction } from '@/beta-source/lib/academy-family-preview'
+import { ActionConfirmation } from '@/components/academy/ui/ActionConfirmation'
+import type { FamilyAction } from '@/lib/academy/academy-family-preview'
 
 export function familyActionConfirmation(action: FamilyAction, parent = false): string {
   switch (action.kind) {

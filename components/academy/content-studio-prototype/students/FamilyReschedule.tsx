@@ -1,19 +1,19 @@
 'use client'
 
-import { useRescheduleAvailability } from '@/beta-source/app/odeon-demo/CalendarEnrollmentContext'
+import { useRescheduleAvailability } from '@/components/academy/odeon-demo/CalendarEnrollmentContext'
 
 import { useState } from 'react'
-import { Button, DenseSectionPanel } from '@/beta-source/components/ui'
-import { formatScheduleDate, formatScheduleTime, weekStart } from '@/beta-source/lib/academy-enrollment-schedule'
-import type { MakeupPreviewState } from '@/beta-source/lib/academy-makeup-preview'
-import type { FamilyPreviewData } from '@/beta-source/lib/academy-family-preview'
-import { projectFamilyMoves, type FamilyMoves } from '@/beta-source/lib/family-reschedule'
+import { Button, DenseSectionPanel } from '@/components/academy/ui'
+import { formatScheduleDate, formatScheduleTime, weekStart } from '@/lib/academy/academy-enrollment-schedule'
+import type { MakeupPreviewState } from '@/lib/academy/academy-makeup-preview'
+import type { FamilyPreviewData } from '@/lib/academy/academy-family-preview'
+import { projectFamilyMoves, type FamilyMoves } from '@/lib/academy/family-reschedule'
 import { MoveLesson } from './MoveLesson'
-import { ControlButton } from '@/beta-source/components/ui/ControlButton'
-import { colors, spacing, typography } from '@/beta-source/lib/tokens'
+import { ControlButton } from '@/components/academy/ui/ControlButton'
+import { colors, spacing, typography } from '@/lib/academy/tokens'
 import { ConfirmActionButton } from './ConfirmActionButton'
 import type { ScheduledClassItem } from './ScheduledClass'
-import { familyBookingReferences } from '@/beta-source/lib/family-booking-calendar'
+import { familyBookingReferences } from '@/lib/academy/family-booking-calendar'
 
 export function FamilyReschedule({ items, data, state, accountName, week, onWeek, onBack, onConfirm }: {
   items: ScheduledClassItem[]; data: FamilyPreviewData; state: MakeupPreviewState; accountName: string; week: string

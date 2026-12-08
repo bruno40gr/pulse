@@ -1,4 +1,4 @@
-import type { LiveThread } from '@/beta-source/lib/conversations-live'
+import type { LiveThread } from '@/lib/academy/conversations-live'
 
 export const PROFILE_PANEL_WIDTH = 'min(75vw, 960px)'
 export const CONVERSATIONS_HOME_EVENT = 'pulse:conversations-home'

@@ -1,19 +1,19 @@
 'use client'
 
 import { useState } from 'react'
-import { Button, DenseSectionPanel, Notice, StatusBadge } from '@/beta-source/components/ui'
-import { usePortalQueue } from '@/beta-source/lib/usePortalQueue'
-import { familyQueue } from '@/beta-source/lib/academy-portal-queue'
-import type { BandEnrollment as BandDraft } from '@/beta-source/lib/academy-band-enrollment'
-import { confirmProgramSchedule, submitProgramAvailability, scheduleSignature } from '@/beta-source/lib/academy-program-proposals'
-import { canSendLessonEnrollment, enrollmentPerson, openFamilyBand, openFamilyLesson, saveFamilyBand, saveFamilyLesson } from '@/beta-source/lib/academy-portal-actions'
+import { Button, DenseSectionPanel, Notice, StatusBadge } from '@/components/academy/ui'
+import { usePortalQueue } from '@/lib/academy/usePortalQueue'
+import { familyQueue } from '@/lib/academy/academy-portal-queue'
+import type { BandEnrollment as BandDraft } from '@/lib/academy/academy-band-enrollment'
+import { confirmProgramSchedule, submitProgramAvailability, scheduleSignature } from '@/lib/academy/academy-program-proposals'
+import { canSendLessonEnrollment, enrollmentPerson, openFamilyBand, openFamilyLesson, saveFamilyBand, saveFamilyLesson } from '@/lib/academy/academy-portal-actions'
 import BandEnrollment from '../event-explorer/BandEnrollment'
 import ProgramAvailability from '../event-explorer/ProgramAvailability'
 import StaffEnrollment from '@/components/enrollment/StaffEnrollment'
-import type { EnrollmentDraftRecord } from '@/beta-source/lib/academy-enrollment-drafts'
+import type { EnrollmentDraftRecord } from '@/lib/academy/academy-enrollment-drafts'
 import styles from './ParentPortal.module.css'
-import { useCalendarEnrollment } from '@/beta-source/app/odeon-demo/CalendarEnrollmentContext'
-import { calendarWorkflow } from '@/beta-source/lib/academy-calendar-enrollment'
+import { useCalendarEnrollment } from '@/components/academy/odeon-demo/CalendarEnrollmentContext'
+import { calendarWorkflow } from '@/lib/academy/academy-calendar-enrollment'
 
 /** Account-scoped local preview. The operational portal requires server-side grants. */
 export function ParentEnrollmentQueue({ accountId }: { accountId: string }) {

@@ -1,10 +1,10 @@
 'use client'
 
 import { useState } from 'react'
-import { Button } from '@/beta-source/components/ui/Button'
-import { DenseSectionPanel } from '@/beta-source/components/ui/DenseSectionPanel'
-import { FieldGrid } from '@/beta-source/components/ui/FieldGrid'
-import { Select } from '@/beta-source/components/ui/Select'
+import { Button } from '@/components/academy/ui/Button'
+import { DenseSectionPanel } from '@/components/academy/ui/DenseSectionPanel'
+import { FieldGrid } from '@/components/academy/ui/FieldGrid'
+import { Select } from '@/components/academy/ui/Select'
 import type { DiscountPolicy } from './setup-content'
 import styles from './school-setup.module.css'
 

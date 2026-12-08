@@ -3,8 +3,8 @@
 import { useMemo } from 'react'
 import ContactsView from '@/app/dashboard/contacts/page'
 import { ContactSampleContext, ContactPrototypeContext } from '@/components/contacts/ContactPrototypeContext'
-import { explorerContactDirectory } from '@/beta-source/lib/academy-explorer-contacts'
-import { type ExplorerPerson, type ExplorerRegistration } from '@/beta-source/lib/event-explorer'
+import { explorerContactDirectory } from '@/lib/academy/academy-explorer-contacts'
+import { type ExplorerPerson, type ExplorerRegistration } from '@/lib/academy/event-explorer'
 
 export default function ContactsWorkspace({ people, registrations, onBook, onCreate, onCreateBand }: {
   people: ExplorerPerson[]; registrations: ExplorerRegistration[];

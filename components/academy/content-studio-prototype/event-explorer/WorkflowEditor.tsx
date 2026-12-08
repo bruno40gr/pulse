@@ -25,23 +25,23 @@ import { EmptyState } from '@/components/ui/EmptyState'
 import { ResponsiveDataTable } from '@/components/ui/DataGridTable'
 import { PersonName } from '@/components/ui/PersonName'
 import type { SetupRecord } from '../school-setup/setup-content'
-import { completeEnrollmentDraft } from '@/beta-source/lib/academy-enrollment-drafts'
+import { completeEnrollmentDraft } from '@/lib/academy/academy-enrollment-drafts'
 import StaffEnrollment from '@/components/enrollment/StaffEnrollment'
-import { useCalendarEnrollment } from '@/beta-source/app/odeon-demo/CalendarEnrollmentContext'
+import { useCalendarEnrollment } from '@/components/academy/odeon-demo/CalendarEnrollmentContext'
 import EventFields from './EventFields'
 import EventReview from './EventReview'
 import ProgramFields, { type ProgramActions } from './ProgramFields'
-import { resumableWorkflowStep, workflowLabels, workflowName, workflowStepError, workflowSteps, type WorkflowContext, type WorkflowDraft } from '@/beta-source/lib/academy-workflow-drafts'
+import { resumableWorkflowStep, workflowLabels, workflowName, workflowStepError, workflowSteps, type WorkflowContext, type WorkflowDraft } from '@/lib/academy/academy-workflow-drafts'
 import styles from './explorer.module.css'
-import { eventQuestions, eventHasMultipleSessions, eventRegistrationActivity, eventAlreadyRegistered, activitySpace, eventPaymentTiming } from '@/beta-source/lib/event-explorer'
-import type { StaffEnrollment as EnrollmentData } from '@/beta-source/lib/academy-staff-enrollment'
+import { eventQuestions, eventHasMultipleSessions, eventRegistrationActivity, eventAlreadyRegistered, activitySpace, eventPaymentTiming } from '@/lib/academy/event-explorer'
+import type { StaffEnrollment as EnrollmentData } from '@/lib/academy/academy-staff-enrollment'
 
 export default function WorkflowEditor({ initial, context, staff, onSave, onUpdate, onComplete, onCreate, programActions, locations = [], availablePeople, academyTeachers, availability, persistenceBusy = false, bandCandidatePicker }: {
   persistenceBusy?: boolean;
   bandCandidatePicker?: (ids: string[], onChange: (ids: string[]) => void) => import('react').ReactNode;
-  availablePeople?: readonly import('@/beta-source/lib/academy-staff-enrollment').EnrollmentPerson[];
+  availablePeople?: readonly import('@/lib/academy/academy-staff-enrollment').EnrollmentPerson[];
   academyTeachers?: readonly { name: string; instruments: string[] }[];
-  availability?: (date: string, time: string, lesson: import('@/beta-source/lib/academy-staff-enrollment').LessonChoice, siblings?: readonly import('@/beta-source/lib/academy-staff-enrollment').LessonChoice[]) => readonly { name: string }[];
+  availability?: (date: string, time: string, lesson: import('@/lib/academy/academy-staff-enrollment').LessonChoice, siblings?: readonly import('@/lib/academy/academy-staff-enrollment').LessonChoice[]) => readonly { name: string }[];
   initial: WorkflowDraft; context: WorkflowContext; staff: SetupRecord[]; locations?: SetupRecord[];
   onSave: (record: WorkflowDraft) => void; onCancel: () => void; onComplete: (record: WorkflowDraft) => void;
   programActions: ProgramActions;

@@ -1,10 +1,10 @@
 'use client'
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
-import type { BetaWorkflowScreen } from '@/beta-source/lib/beta-workspace-navigation'
-import { sendLessonEnrollment } from '@/beta-source/lib/academy-portal-actions'
-import { usePortalQueue } from '@/beta-source/lib/usePortalQueue'
-import type { PortalQueue } from '@/beta-source/lib/academy-portal-queue'
+import type { BetaWorkflowScreen } from '@/lib/academy/beta-workspace-navigation'
+import { sendLessonEnrollment } from '@/lib/academy/academy-portal-actions'
+import { usePortalQueue } from '@/lib/academy/usePortalQueue'
+import type { PortalQueue } from '@/lib/academy/academy-portal-queue'
 import type { SetStateAction } from 'react'
 import Image from 'next/image'
 import { Music, Users, CalendarDays, Sparkles } from 'lucide-react'
@@ -12,39 +12,39 @@ import { Modal, ModalHeader, ModalBody } from '@/components/ui/Modal'
 import WorkflowEditor from './WorkflowEditor'
 import BandEnrollment from './BandEnrollment'
 import BandSlidePanel from './BandSlidePanel'
-import ContactOpportunityForm from '@/beta-source/components/leads/ContactOpportunityForm'
-import { createOpportunities } from '@/beta-source/lib/academy-opportunities'
+import ContactOpportunityForm from '@/components/academy/leads/ContactOpportunityForm'
+import { createOpportunities } from '@/lib/academy/academy-opportunities'
 import BandEnrollmentRequestPanel from './BandEnrollmentRequestPanel'
-import { sendBandEnrollmentRequests, openBandEnrollmentRequest, resolveBandEnrollmentRequests, type BandEnrollmentRequest } from '@/beta-source/lib/academy-band-requests'
+import { sendBandEnrollmentRequests, openBandEnrollmentRequest, resolveBandEnrollmentRequests, type BandEnrollmentRequest } from '@/lib/academy/academy-band-requests'
 import LiveContactPanel from '@/components/contacts/LiveContactPanel'
 import type { Contact } from '@/app/dashboard/contacts/page'
 import { ContactPrototypeContext, ContactBandEnrollmentContext } from '@/components/contacts/ContactPrototypeContext'
-import { explorerContactDirectory } from '@/beta-source/lib/academy-explorer-contacts'
-import { betaAcademyTeachers, betaAvailableTeachers, type BetaTeachingLoad } from '@/beta-source/lib/beta-academy-schedule'
-import { newBandEnrollment, bandEnrollmentSteps, defaultBandInstrument, availableBandSubscriptions, addBandCandidates, scheduleBandParticipants, assignBandSubscription, completeBandEnrollment } from '@/beta-source/lib/academy-band-enrollment'
-import { enrollmentPaymentLabel } from '@/beta-source/lib/academy-enrollment-drafts'
-import type { EnrollmentPerson } from '@/beta-source/lib/academy-staff-enrollment'
+import { explorerContactDirectory } from '@/lib/academy/academy-explorer-contacts'
+import { betaAcademyTeachers, betaAvailableTeachers, type BetaTeachingLoad } from '@/lib/academy/beta-academy-schedule'
+import { newBandEnrollment, bandEnrollmentSteps, defaultBandInstrument, availableBandSubscriptions, addBandCandidates, scheduleBandParticipants, assignBandSubscription, completeBandEnrollment } from '@/lib/academy/academy-band-enrollment'
+import { enrollmentPaymentLabel } from '@/lib/academy/academy-enrollment-drafts'
+import type { EnrollmentPerson } from '@/lib/academy/academy-staff-enrollment'
 import { ProgressStepper } from '@/components/ui/ProgressStepper'
-import { newWorkflowDraft, hasEnrollmentName, workflowLabels, workflowName, workflowProgress, type WorkflowDraft } from '@/beta-source/lib/academy-workflow-drafts'
+import { newWorkflowDraft, hasEnrollmentName, workflowLabels, workflowName, workflowProgress, type WorkflowDraft } from '@/lib/academy/academy-workflow-drafts'
 import { Button } from '@/components/ui/Button'
 import { EntryPathCard } from '@/components/ui/EntryPathCard'
-import { newLesson, selectEnrollmentContact, type LessonChoice } from '@/beta-source/lib/academy-staff-enrollment'
+import { newLesson, selectEnrollmentContact, type LessonChoice } from '@/lib/academy/academy-staff-enrollment'
 import { PageContainer } from '@/components/ui/PageContainer'
 import ExplorerShell from './ExplorerShell'
 import AcademySetup from './AcademySetup'
-import type { BookingContext } from '@/beta-source/lib/academy-calendar-booking'
-import { useCalendarEnrollment } from '@/beta-source/app/odeon-demo/CalendarEnrollmentContext'
-import { sendCalendarEnrollment } from '@/beta-source/lib/academy-calendar-enrollment'
+import type { BookingContext } from '@/lib/academy/academy-calendar-booking'
+import { useCalendarEnrollment } from '@/components/academy/odeon-demo/CalendarEnrollmentContext'
+import { sendCalendarEnrollment } from '@/lib/academy/academy-calendar-enrollment'
 import ContactsWorkspace from './ContactsWorkspace'
 import OpportunitiesWorkspace from './OpportunitiesWorkspace'
 import { LeadWorkspaceContext } from '@/components/leads/LeadWorkspaceContext'
-import { createOpportunityAdapter } from '@/beta-source/lib/academy-opportunity-adapter'
-import { createDemoSetup } from '@/beta-source/lib/odeon-demo-setup'
+import { createOpportunityAdapter } from '@/lib/academy/academy-opportunity-adapter'
+import { createDemoSetup } from '@/lib/academy/odeon-demo-setup'
 import { createDiscounts, type SetupDiscount, type DiscountPolicy, type SetupRecord } from '../school-setup/setup-content'
 import GroupsWorkspace from './GroupsWorkspace'
 import ProgramPortal from './ProgramPortal'
-import { createProgramStudent, requestProgramAvailability, submitProgramAvailability, confirmProgramSchedule, syncProgramLeads, scheduleSignature, programTotal, programScheduleError } from '@/beta-source/lib/academy-program-proposals'
-import { academySettings, academyEventState, assembleGroup, type AcademyGroup, type AcademyKind, type AcademySettings } from '@/beta-source/lib/academy-explorer'
+import { createProgramStudent, requestProgramAvailability, submitProgramAvailability, confirmProgramSchedule, syncProgramLeads, scheduleSignature, programTotal, programScheduleError } from '@/lib/academy/academy-program-proposals'
+import { academySettings, academyEventState, assembleGroup, type AcademyGroup, type AcademyKind, type AcademySettings } from '@/lib/academy/academy-explorer'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { Tabs } from '@/components/ui/Tabs'
 import { DenseSectionPanel } from '@/components/ui/DenseSectionPanel'
@@ -60,7 +60,7 @@ import { PersonName } from '@/components/ui/PersonName'
 import EventFields from './EventFields'
 import PerformanceWorkspace from './PerformanceWorkspace'
 import { colors, typography } from '@/lib/tokens'
-import { createExplorerState, eventRegistrationActivity, activitySpace, newExplorerEvent, eventErrors, registerExplorerPerson, type ExplorerEvent, type ExplorerRegistration, type ExplorerInquiry } from '@/beta-source/lib/event-explorer'
+import { createExplorerState, eventRegistrationActivity, activitySpace, newExplorerEvent, eventErrors, registerExplorerPerson, type ExplorerEvent, type ExplorerRegistration, type ExplorerInquiry } from '@/lib/academy/event-explorer'
 import styles from './explorer.module.css'
 
 type Screen = 'events' | 'people' | 'opportunities' | 'book' | 'groups' | 'setup'
@@ -75,7 +75,7 @@ function Stats({ items }: { items: [string, number][] }) {
 /** A finished staff workflow that the Beta workspace can record in its own model. */
 export type BetaWorkflowCompletion =
   | { kind: 'enrollment'; record: Extract<WorkflowDraft, { kind: 'enrollment' }> }
-  | { kind: 'band'; record: import('@/beta-source/lib/academy-band-enrollment').BandEnrollment; band?: AcademyGroup }
+  | { kind: 'band'; record: import('@/lib/academy/academy-band-enrollment').BandEnrollment; band?: AcademyGroup }
 
 
 
@@ -394,7 +394,7 @@ export default function EventExplorer({ embedded = false, initialScreen = 'event
       setBandEnrollments(current => current.map(record => record.id === next.id ? next : record))
     }} onClose={() => { if (!state.people.find(person => person.id === bandEnrollment.studentId)?.name.trim()) setBandEnrollments(current => current.filter(record => record.id !== bandEnrollment.id)); setActiveBandEnrollment(null); if (bandEnrollment.requestId) setPortal(true); setScreen('book') }} onComplete={draft => {
       let completedBand: AcademyGroup | undefined
-      let completedReceipt: import('@/beta-source/lib/academy-band-enrollment').BandEnrollment | undefined
+      let completedReceipt: import('@/lib/academy/academy-band-enrollment').BandEnrollment | undefined
       updateQueue(current => {
         if (draft.requestId) {
           const request = openBandEnrollmentRequest(current.requests, draft.requestId, requestAccount || '', current.academy.groups)

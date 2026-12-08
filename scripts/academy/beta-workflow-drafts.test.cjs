@@ -17,9 +17,9 @@ function load(file) {
   vm.runInNewContext(ts.transpileModule(fs.readFileSync(file, 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2017, jsx: ts.JsxEmit.ReactJSX } }).outputText, { exports, require: requireLocal, crypto: require('node:crypto').webcrypto })
   return exports
 }
-const model = load(path.join(root, 'beta-source/lib/academy-workflow-drafts.ts'))
-const academyModel = load(path.join(root, 'beta-source/lib/academy-explorer.ts'))
-const eventModel = load(path.join(root, 'beta-source/lib/event-explorer.ts'))
+const model = load(path.join(root, 'lib/academy/academy-workflow-drafts.ts'))
+const academyModel = load(path.join(root, 'lib/academy/academy-explorer.ts'))
+const eventModel = load(path.join(root, 'lib/academy/event-explorer.ts'))
 const academy = academyModel.academySettings('music')
 const state = eventModel.createExplorerState()
 const context = { academy, ...state, staffIds: ['teacher'] }

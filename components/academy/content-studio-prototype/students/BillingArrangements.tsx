@@ -1,13 +1,13 @@
 'use client'
 
 import { useState } from 'react'
-import { Button, DenseSectionPanel, DetailField, Notice } from '@/beta-source/components/ui'
-import { addBillingDays, billingScheduleWarnings, previewBillingSchedule } from '@/beta-source/lib/academy-billing'
-import { invoiceTotal, quoteFlexibleInvoice, type FamilyAction, type FamilyPreviewData } from '@/beta-source/lib/academy-family-preview'
-import { previewMoney } from '@/beta-source/lib/academy-student-preview'
-import { spacing } from '@/beta-source/lib/tokens'
+import { Button, DenseSectionPanel, DetailField, Notice } from '@/components/academy/ui'
+import { addBillingDays, billingScheduleWarnings, previewBillingSchedule } from '@/lib/academy/academy-billing'
+import { invoiceTotal, quoteFlexibleInvoice, type FamilyAction, type FamilyPreviewData } from '@/lib/academy/academy-family-preview'
+import { previewMoney } from '@/lib/academy/academy-student-preview'
+import { spacing } from '@/lib/academy/tokens'
 import { BillingScheduleEditor } from './BillingScheduleEditor'
-import type { BillingSchedule } from '@/beta-source/lib/academy-billing'
+import type { BillingSchedule } from '@/lib/academy/academy-billing'
 
 export function BillingArrangements({ data, accountId, onApply }: { data: FamilyPreviewData; accountId: string; onApply: (action: FamilyAction) => string | null }) {
   const [error, setError] = useState('')

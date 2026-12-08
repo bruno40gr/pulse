@@ -1,4 +1,4 @@
-import type { ConversationPerson } from '@/beta-source/lib/conversations-live'
+import type { ConversationPerson } from '@/lib/academy/conversations-live'
 
 export type ConversationChannel = 'sms' | 'email'
 

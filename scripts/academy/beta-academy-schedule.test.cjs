@@ -16,9 +16,9 @@ function load(file) {
   vm.runInNewContext(ts.transpileModule(fs.readFileSync(file, 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText, { exports, require: requireLocal, Response, URL, crypto: require('node:crypto').webcrypto })
   return exports
 }
-const schedule = load(path.join(root, 'beta-source/lib/beta-academy-schedule.ts'))
-const { createDemoWorkspace } = load(path.join(root, 'beta-source/lib/odeon-demo-workspace.ts'))
-const { createDemoSetup } = load(path.join(root, 'beta-source/lib/odeon-demo-setup.ts'))
+const schedule = load(path.join(root, 'lib/academy/beta-academy-schedule.ts'))
+const { createDemoWorkspace } = load(path.join(root, 'lib/academy/odeon-demo-workspace.ts'))
+const { createDemoSetup } = load(path.join(root, 'lib/academy/odeon-demo-setup.ts'))
 
 test('the academy staff, programs and hours come from School Setup', () => {
   const setup = createDemoSetup()

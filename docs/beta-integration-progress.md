@@ -426,7 +426,7 @@ another section.
   whenever setup data is supplied, on first render and on history navigation.
   Sample-only; no migration, tenant provisioning or permission change.
 - **One availability calculation for rescheduling.** Added
-  `beta-source/lib/academy-reschedule-availability.ts`, which resolves slots
+  `lib/academy/academy-reschedule-availability.ts`, which resolves slots
   through the same `bookingReason` policy Calendar uses: configured services and
   durations, teacher assignments, weekly/date-specific hours, time off, rooms,
   closures, teaching-policy breaks and existing occupancy. `DemoWorkspace`
@@ -616,7 +616,7 @@ host (`http://127.0.0.1:3231/odeon-demo`, no production middleware):
   the booking never reached Beta's student record, lessons, Parent portal or
   Staff. The Explorer now reports a finished booking once and the Beta workspace
   writes it into the family's own records through
-  `beta-source/lib/beta-workflow-projection.ts`, which validates every field and
+  `lib/academy/beta-workflow-projection.ts`, which validates every field and
   writes nothing when anything is invalid.
 - **Band completion.** Band creation, candidate requests, the band enrollment
   wizard (student, band, policies, payment) and confirmation all work: the
@@ -655,7 +655,7 @@ approved nonproduction Supabase configuration.
 ## School Setup is the single schedule source
 
 Per the user's decision, the academy's School Setup is now the only source for
-teachers, rooms and availability. `beta-source/lib/beta-academy-schedule.ts`
+teachers, rooms and availability. `lib/academy/beta-academy-schedule.ts`
 derives the staff roster (programs taught, weekly hours, location) and the
 academy's rooms from the setup records, and reads the teaching already booked
 from the academy's own enrollment and lesson records.

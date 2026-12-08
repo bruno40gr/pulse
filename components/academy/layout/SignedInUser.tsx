@@ -1,8 +1,8 @@
 'use client'
 
-import { Avatar } from '@/beta-source/components/ui/Avatar'
+import { Avatar } from '@/components/academy/ui/Avatar'
 import { useIdentity } from './IdentityProvider'
-import { typography } from '@/beta-source/lib/tokens'
+import { typography } from '@/lib/academy/tokens'
 
 export default function SignedInUser({ compact = false }: { compact?: boolean }) {
   const { identity, error } = useIdentity()

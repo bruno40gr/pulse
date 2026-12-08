@@ -5,10 +5,10 @@ const { createHarness } = require('./synthetic-harness.cjs')
 
 function fixture() {
   const h = createHarness()
-  const sample = h.load('beta-source/lib/odeon-demo-workspace.ts').createDemoWorkspace()
-  const scheduling = h.load('beta-source/lib/academy-makeup-preview.ts')
+  const sample = h.load('lib/academy/odeon-demo-workspace.ts').createDemoWorkspace()
+  const scheduling = h.load('lib/academy/academy-makeup-preview.ts')
   const data = scheduling.expandPreviewCalendar(sample.data, '2027-02-03')
-  return { data, state: sample.makeups, scheduling, references: h.load('beta-source/lib/family-booking-calendar.ts').familyBookingReferences }
+  return { data, state: sample.makeups, scheduling, references: h.load('lib/academy/family-booking-calendar.ts').familyBookingReferences }
 }
 
 test('booking context includes siblings but never another household', () => {

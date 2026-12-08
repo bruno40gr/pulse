@@ -7,8 +7,8 @@ import { Input } from '@/components/ui/Input'
 import { FieldGrid } from '@/components/ui/FieldGrid'
 import { Button } from '@/components/ui/Button'
 import { Notice } from '@/components/ui/Notice'
-import { availableGroupTrials, lessonTotal, type AcademySettings } from '@/beta-source/lib/academy-explorer'
-import type { ExplorerPerson } from '@/beta-source/lib/event-explorer'
+import { availableGroupTrials, lessonTotal, type AcademySettings } from '@/lib/academy/academy-explorer'
+import type { ExplorerPerson } from '@/lib/academy/event-explorer'
 import styles from './explorer.module.css'
 
 export default function SingleLesson({ academy, people, onChange }: { academy: AcademySettings; people: ExplorerPerson[]; onChange: (value: AcademySettings) => void }) {

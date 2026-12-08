@@ -1,12 +1,12 @@
 'use client'
 
-import { ControlButton } from '@/beta-source/components/ui/ControlButton'
-import { getStaffAvatarUrl } from '@/beta-source/lib/staff-avatars'
+import { ControlButton } from '@/components/academy/ui/ControlButton'
+import { getStaffAvatarUrl } from '@/lib/academy/staff-avatars'
 import { useState, useEffect } from 'react'
-import { Badge, Button, SlidePanel, SlidePanelHeader, FieldLabel, FieldValue, SectionTitle, NotesSection } from '@/beta-source/components/ui'
-import { colors, typography, spacing } from '@/beta-source/lib/tokens'
-import { getActiveTenantId, shouldUseDemoPhotos, getDemoAvatarUrl } from '@/beta-source/lib/tenant'
-import { useIsMobile } from '@/beta-source/lib/useMediaQuery'
+import { Badge, Button, SlidePanel, SlidePanelHeader, FieldLabel, FieldValue, SectionTitle, NotesSection } from '@/components/academy/ui'
+import { colors, typography, spacing } from '@/lib/academy/tokens'
+import { getActiveTenantId, shouldUseDemoPhotos, getDemoAvatarUrl } from '@/lib/academy/tenant'
+import { useIsMobile } from '@/lib/academy/useMediaQuery'
 
 interface StaffStudent {
   enrollment_id: string

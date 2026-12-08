@@ -1,9 +1,9 @@
 'use client'
 
 import { useState, type ReactNode } from 'react'
-import { Button, Modal, ModalBody, ModalHeader, SectionTitle } from '@/beta-source/components/ui'
-import { Disclosure } from '@/beta-source/components/ui/Disclosure'
-import { colors, spacing } from '@/beta-source/lib/tokens'
+import { Button, Modal, ModalBody, ModalHeader, SectionTitle } from '@/components/academy/ui'
+import { Disclosure } from '@/components/academy/ui/Disclosure'
+import { colors, spacing } from '@/lib/academy/tokens'
 
 /** Keep the anchored activity summary bounded; full history has its own accessible dialog. */
 export function LeadActivitySection({ entries }: { entries: ReactNode[] }) {

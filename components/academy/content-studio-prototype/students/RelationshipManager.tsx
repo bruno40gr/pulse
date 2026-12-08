@@ -1,10 +1,10 @@
 'use client'
 
 import { useState } from 'react'
-import { Button, DenseSectionPanel, FieldGrid, Input, Modal, ModalBody, ModalHeader, Select } from '@/beta-source/components/ui'
-import { previewContacts, type FamilyAction, type FamilyPreviewData, type PreviewAccount } from '@/beta-source/lib/academy-family-preview'
-import { previewStudentName, type PreviewStudent } from '@/beta-source/lib/academy-student-preview'
-import { spacing } from '@/beta-source/lib/tokens'
+import { Button, DenseSectionPanel, FieldGrid, Input, Modal, ModalBody, ModalHeader, Select } from '@/components/academy/ui'
+import { previewContacts, type FamilyAction, type FamilyPreviewData, type PreviewAccount } from '@/lib/academy/academy-family-preview'
+import { previewStudentName, type PreviewStudent } from '@/lib/academy/academy-student-preview'
+import { spacing } from '@/lib/academy/tokens'
 
 export function RelationshipManager({ data, account, student, onApply }: { data: FamilyPreviewData; account: PreviewAccount; student?: PreviewStudent; onApply: (action: FamilyAction) => string | null }) {
   const [open, setOpen] = useState(false)

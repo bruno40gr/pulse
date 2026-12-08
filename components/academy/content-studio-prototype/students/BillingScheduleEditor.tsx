@@ -1,9 +1,9 @@
 'use client'
 
 import { useState } from 'react'
-import { Button, DetailField, FieldGrid, Input, Notice, Select } from '@/beta-source/components/ui'
-import { addBillingDays, billingScheduleWarnings, previewBillingSchedule, type BillingSchedule } from '@/beta-source/lib/academy-billing'
-import { spacing } from '@/beta-source/lib/tokens'
+import { Button, DetailField, FieldGrid, Input, Notice, Select } from '@/components/academy/ui'
+import { addBillingDays, billingScheduleWarnings, previewBillingSchedule, type BillingSchedule } from '@/lib/academy/academy-billing'
+import { spacing } from '@/lib/academy/tokens'
 import { BillingCoverage, coverageInput, resolveCoverage } from './BillingCoverage'
 
 export function BillingScheduleEditor({ value, onChange, subscriptionIds, subscriptionLabels = {} }: { value: BillingSchedule; onChange: (value: BillingSchedule) => void; subscriptionIds: string[]; subscriptionLabels?: Record<string, string> }) {

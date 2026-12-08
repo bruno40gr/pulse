@@ -1,5 +1,5 @@
-import { prototypeEmailTemplates, type PrototypeChannel, type PrototypeThread } from '@/beta-source/lib/conversations-prototype'
-import { fillOutreachTemplate } from '@/beta-source/lib/headliner-email-templates'
+import { prototypeEmailTemplates, type PrototypeChannel, type PrototypeThread } from '@/lib/academy/conversations-prototype'
+import { fillOutreachTemplate } from '@/lib/academy/headliner-email-templates'
 
 export type MockRecipient = { id: string; name: string; email: string; phone: string; student: string }
 export type MockEmailRecipients = { to: string[]; cc: string[]; bcc: string[] }

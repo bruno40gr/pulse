@@ -1,8 +1,8 @@
 'use client'
 
-import { Button } from '@/beta-source/components/ui'
-import { RecipientPicker } from '@/beta-source/components/ui/RecipientPicker'
-import { spacing } from '@/beta-source/lib/tokens'
+import { Button } from '@/components/academy/ui'
+import { RecipientPicker } from '@/components/academy/ui/RecipientPicker'
+import { spacing } from '@/lib/academy/tokens'
 
 export interface SmsRecipient {
   id: string

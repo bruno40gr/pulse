@@ -1,4 +1,4 @@
-import { durationRates, evaluateDiscount, type SetupRecord, type SetupDiscount, type DiscountPolicy, type DiscountFacts } from '../app/content-studio-prototype/school-setup/setup-content'
+import { durationRates, evaluateDiscount, type SetupRecord, type SetupDiscount, type DiscountPolicy, type DiscountFacts } from '@/components/academy/content-studio-prototype/school-setup/setup-content'
 import type { ExplorerPerson } from './event-explorer'
 
 export type BandPrice = {

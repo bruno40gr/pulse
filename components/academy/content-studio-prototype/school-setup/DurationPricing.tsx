@@ -1,7 +1,7 @@
 'use client'
 
-import { FieldGrid } from '@/beta-source/components/ui/FieldGrid'
-import { Input } from '@/beta-source/components/ui/Input'
+import { FieldGrid } from '@/components/academy/ui/FieldGrid'
+import { Input } from '@/components/academy/ui/Input'
 import type { DurationRate } from './setup-content'
 import styles from './school-setup.module.css'
 

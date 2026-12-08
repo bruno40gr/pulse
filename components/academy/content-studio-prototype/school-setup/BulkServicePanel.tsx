@@ -1,10 +1,10 @@
 'use client'
 
 import { useState } from 'react'
-import { Button } from '@/beta-source/components/ui/Button'
-import { Checkbox } from '@/beta-source/components/ui/Checkbox'
-import { Modal, ModalBody, ModalFooter, ModalHeader } from '@/beta-source/components/ui/Modal'
-import { SectionTitle } from '@/beta-source/components/ui/SectionTitle'
+import { Button } from '@/components/academy/ui/Button'
+import { Checkbox } from '@/components/academy/ui/Checkbox'
+import { Modal, ModalBody, ModalFooter, ModalHeader } from '@/components/academy/ui/Modal'
+import { SectionTitle } from '@/components/academy/ui/SectionTitle'
 import { defaultLevelNames, lessonFormats, planLabelFor, schedulingChoices, selection, type SetupRecord, type ServiceBulkChanges } from './setup-content'
 import styles from './school-setup.module.css'
 

@@ -3,7 +3,7 @@ const test = require('node:test')
 const assert = require('node:assert/strict')
 const { SCHOOLS, buildDemoSchool, createLoader } = require('./demo-schools.cjs')
 
-const { validAcademyWorkspace } = createLoader()('beta-source/lib/academy-workspace-storage')
+const { validAcademyWorkspace } = createLoader()('lib/academy/academy-workspace-storage')
 
 test('each demo school builds a workspace the app accepts', () => {
   for (const kind of ['martial', 'tutoring']) {

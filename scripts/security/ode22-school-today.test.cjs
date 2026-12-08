@@ -22,7 +22,7 @@ function load(file, dependencies = {}) {
   return loaded.exports
 }
 
-const calendar = load('beta-source/lib/beta-academy-calendar.ts', {
+const calendar = load('lib/academy/beta-academy-calendar.ts', {
   './academy-session': { lessonOccurrenceId: () => 'occurrence' },
 })
 
@@ -39,7 +39,7 @@ test('missing or invalid timezone falls back to the current UTC date', () => {
 })
 
 test('connected calendar uses the computed date while sample calendars keep the preview date', () => {
-  const source = fs.readFileSync(path.join(root, 'beta-source/app/odeon-demo/DemoWorkspace.tsx'), 'utf8')
+  const source = fs.readFileSync(path.join(root, 'components/academy/odeon-demo/DemoWorkspace.tsx'), 'utf8')
   assert.match(source, /const today = useMemo\(\(\) => accountWorkspace \? betaTodayInTimezone\(timezone\) : betaPreviewToday/)
   assert.match(source, /Array\.from\(\{ length: 56 \}, \(_, index\) => betaShiftDate\(today, index\)\)/)
   assert.match(source, /today=\{today\}/)

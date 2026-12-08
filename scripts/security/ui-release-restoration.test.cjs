@@ -14,14 +14,14 @@ test('restored lesson summary separates identity and details without inventing l
 })
 test('previously shipped lesson surfaces share summaries and retain card heading conventions', () => {
   for (const file of ['AccountSubscriptions', 'UpcomingBookings', 'CalendarBookingLayout']) {
-    assert.match(read(`beta-source/app/content-studio-prototype/students/${file}.tsx`), /<LessonSummary /)
+    assert.match(read(`components/academy/content-studio-prototype/students/${file}.tsx`), /<LessonSummary /)
   }
-  const card = read('beta-source/app/content-studio-prototype/students/SubscriptionCard.tsx')
+  const card = read('components/academy/content-studio-prototype/students/SubscriptionCard.tsx')
   assert.match(card, /SectionTitle as="h3" variant="card"/)
   assert.doesNotMatch(card, /detail && <SectionTitle/)
 })
 test('restored workspace loading and tenant staff redirect cannot expose sample staff while waiting', () => {
-  const source = read('beta-source/app/odeon-demo/DemoWorkspace.tsx')
+  const source = read('components/academy/odeon-demo/DemoWorkspace.tsx')
   assert.match(source, /const liveStaff = Boolean\(tenant && params.get\('screen'\) === 'staff'\)/)
   assert.match(source, /router.replace\(`\/dashboard\/staff/)
   assert.match(source, /if \(!ready \|\| liveStaff \|\| loadedAccount\.current !== tenant\) return <LoadingSkeleton/)

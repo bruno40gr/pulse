@@ -5,7 +5,7 @@ const fs = require('node:fs')
 const path = require('node:path')
 const vm = require('node:vm')
 const ts = require('typescript')
-const file = path.resolve(__dirname, '../../beta-source/lib/event-explorer.ts')
+const file = path.resolve(__dirname, '../../lib/academy/event-explorer.ts')
 const output = { exports: {} }
 vm.runInNewContext(ts.transpileModule(fs.readFileSync(file, 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2017 } }).outputText, output)
 const model = output.exports

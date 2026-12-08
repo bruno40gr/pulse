@@ -3,7 +3,7 @@ const { test } = require('node:test')
 const assert = require('node:assert/strict')
 const { createHarness, HEAD, DEMO } = require('./synthetic-harness.cjs')
 const h = createHarness()
-const { academyWorkspaceKey: key, loadLocalAcademyWorkspace, saveLocalAcademyWorkspace } = h.load('beta-source/lib/academy-workspace-storage.ts')
+const { academyWorkspaceKey: key, loadLocalAcademyWorkspace, saveLocalAcademyWorkspace } = h.load('lib/academy/academy-workspace-storage.ts')
 const state = () => ({ snapshot: { data: {students: [], accounts: [], lessons: []}, makeups: {} }, setup: {teachers: [], locations: [], services: [], policies: []} })
 const storage = () => { const map = new Map(); return { getItem: key => map.get(key) ?? null, setItem: (key,value) => map.set(key,value), removeItem: key => map.delete(key) } }
 test('session workspace migrates once; durable data survives fresh sessions without stale overwrite', () => {
@@ -155,8 +155,8 @@ test('authorized writer rechecks operational compatibility and rejects missing m
 })
 test('family makeup slots exclude persisted duties and release cancelled coverage', () => {
  const harness=createHarness()
- const {createDemoWorkspace}=harness.load('beta-source/lib/odeon-demo-workspace.ts')
- const {makeupSlots}=harness.load('beta-source/lib/academy-makeup-preview.ts')
+ const {createDemoWorkspace}=harness.load('lib/academy/odeon-demo-workspace.ts')
+ const {makeupSlots}=harness.load('lib/academy/academy-makeup-preview.ts')
  const {data}=createDemoWorkspace(), student=data.students[0], enrollment=student.enrollments[0]
  const makeup={id:'m',lessonId:'l',studentId:student.id,enrollmentId:enrollment.id,date:'2026-11-04',duration:enrollment.duration,program:enrollment.program,teacher:enrollment.teacher,service:enrollment.service}
  const slots=makeupSlots(data,{items:[],absences:[]},makeup,'2026-11-11',enrollment.program,false)
@@ -169,7 +169,7 @@ test('family makeup slots exclude persisted duties and release cancelled coverag
 })
 
 test('HTML 404 and sign-in responses produce actionable errors instead of JSON syntax errors', async () => {
- const {readAcademyWorkspaceResponse}=h.load('beta-source/lib/academy-workspace-storage.ts')
+ const {readAcademyWorkspaceResponse}=h.load('lib/academy/academy-workspace-storage.ts')
  await assert.rejects(()=>readAcademyWorkspaceResponse(new Response('<!DOCTYPE html><html>Not found</html>',{status:404,headers:{'content-type':'text/html'}})),/not available on this preview/)
  await assert.rejects(()=>readAcademyWorkspaceResponse(new Response('<html>Sign in</html>',{status:200,headers:{'content-type':'text/html'}})),/sign in again/)
  await assert.rejects(()=>readAcademyWorkspaceResponse(Response.json({error:'Not authorized'},{status:403})),/Not authorized/)

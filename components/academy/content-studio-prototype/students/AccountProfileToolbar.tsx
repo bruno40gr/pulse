@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import { SlidePanelActionBar } from '@/components/ui/SlidePanelActionBar'
-import { spacing } from '@/beta-source/lib/tokens'
+import { spacing } from '@/lib/academy/tokens'
 import styles from './StudentWorkspace.module.css'
 
 export function AccountProfileToolbar({ mobile, communication, actions, singleRow = false }: { mobile: boolean; communication: ReactNode; actions?: ReactNode; singleRow?: boolean }) {

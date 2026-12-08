@@ -1,4 +1,4 @@
-import { createSetupData } from '../app/content-studio-prototype/school-setup/setup-content'
+import { createSetupData } from '@/components/academy/content-studio-prototype/school-setup/setup-content'
 import { withCatalogueSettings } from './academy-catalogue-settings'
 import type { AcademyWorkspaceState } from './academy-workspace-storage'
 

@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import DemoWorkspace from '@/beta-source/app/odeon-demo/DemoWorkspace'
+import DemoWorkspace from '@/components/academy/odeon-demo/DemoWorkspace'
 import type { BandReviewData } from '@/lib/band-review-data'
 import { getActiveTenantId } from '@/lib/tenant'
 

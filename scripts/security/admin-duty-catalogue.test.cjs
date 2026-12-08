@@ -11,7 +11,7 @@ const duty = (id, name, enabled = 'Yes') => ({ id, values: { name, enabled } })
 const plain = value => JSON.parse(JSON.stringify(value))
 
 test('school onboarding owns duty creation, in a component that lives in the main repo', () => {
-  const setup = source('beta-source/app/content-studio-prototype/school-setup/SchoolSetup.tsx')
+  const setup = source('components/academy/content-studio-prototype/school-setup/SchoolSetup.tsx')
   // One view, reachable from the nav, titled, URL-restorable, and it replaces the other panes.
   assert.match(setup, /const hasAdministrativeTime = Boolean\(administrativeTime\)/)
   assert.match(setup, /onClick=\{\(\) => navigate\('administrative-time'\)\}/)
@@ -20,7 +20,7 @@ test('school onboarding owns duty creation, in a component that lives in the mai
   assert.match(setup, /\(hasAdministrativeTime && id === 'administrative-time'\)/)
   assert.match(setup, /view === 'email-templates' \|\| view === 'administrative-time' \? null/)
   // The onboarding screen consumes a product component; it never hosts the editor itself.
-  const workspace = source('beta-source/app/odeon-demo/DemoWorkspace.tsx')
+  const workspace = source('components/academy/odeon-demo/DemoWorkspace.tsx')
   assert.match(workspace, /import AdministrativeTimeSettings from '@\/components\/school-settings\/AdministrativeTimeSettings'/)
   assert.match(workspace, /administrativeTime=\{onboarding \? <AdministrativeTimeSettings tenantId=\{tenant \|\| getActiveTenantId\(\)\} \/> : undefined\}/)
 })

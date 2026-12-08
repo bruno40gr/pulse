@@ -17,8 +17,8 @@ function load(file) {
   return exports
 }
 
-const booking = load(path.join(root, 'beta-source/lib/academy-calendar-booking.ts'))
-const policy = load(path.join(root, 'beta-source/lib/academy-scheduling-policy.ts'))
+const booking = load(path.join(root, 'lib/academy/academy-calendar-booking.ts'))
+const policy = load(path.join(root, 'lib/academy/academy-scheduling-policy.ts'))
 function fixture() {
   const setup = { teachers: [{ id: 't', values: { name: 'Teacher', location: 'l', assignments: '[{"serviceId":"p"}]', availability: JSON.stringify(Array.from({length:7}, (_, day) => ({id:String(day), day, from:540, to:1260}))) } }], locations: [{ id: 'l', values: {name:'School'}, rooms: [{ id:'r', name:'Room', capacity:'4', allServices:true, serviceIds:[] }] }], services:[{id:'p', values:{name:'Piano'}}], policies:[{id:'policy', values:{}}] }
   const data = { students:[{id:'s', firstName:'Student', lastName:'One', enrollments:[]}], lessons:[], accounts:[{id:'a', holderId:'h', studentIds:['s']}], cards:[], invoices:[] }
@@ -107,7 +107,7 @@ test('calendar lessons require enrollment rather than creating a zero-price book
  assert.equal(context.data.lessons.length,0)
 })
 test('mock configuration migration is additive, preserves overrides, and runs only once', () => {
- const {upgradeDemoBookingSetup}=load(path.join(root,'beta-source/lib/odeon-demo-setup.ts'))
+ const {upgradeDemoBookingSetup}=load(path.join(root,'lib/academy/odeon-demo-setup.ts'))
  const {context}=fixture(); context.setup.policies[0].values.maxTeachingGap='90'
  const next=upgradeDemoBookingSetup(context.setup)
  assert.equal(next.policies[0].values.maxTeachingGap,'90')
@@ -117,9 +117,9 @@ test('mock configuration migration is additive, preserves overrides, and runs on
  assert.equal(upgradeDemoBookingSetup(changed),changed)
 })
 
-const enrollment = load(path.join(root, 'beta-source/lib/academy-calendar-enrollment.ts'))
-const { createPortalQueue } = load(path.join(root, 'beta-source/lib/academy-portal-queue.ts'))
-const { enrollmentTeachers } = load(path.join(root, 'beta-source/lib/academy-staff-enrollment.ts'))
+const enrollment = load(path.join(root, 'lib/academy/academy-calendar-enrollment.ts'))
+const { createPortalQueue } = load(path.join(root, 'lib/academy/academy-portal-queue.ts'))
+const { enrollmentTeachers } = load(path.join(root, 'lib/academy/academy-staff-enrollment.ts'))
 function enrollmentFixture(sent = false, arrangement = 'À-la-carte') {
  const {context,draft}=fixture()
  context.setup.teachers[0].values.name=enrollmentTeachers[0]
@@ -195,7 +195,7 @@ test('additional payer details survive completion without changing family identi
  assert.equal(added.payerDetails.name,'Sponsor One'); assert.match(added.payerId,/^payer:/)
  assert.equal(result.data.accounts[0].holderId,'h')
 })
-const {calendarBookingOptions,reconcileCalendarBooking}=load(path.join(root,'beta-source/lib/academy-calendar-options.ts'))
+const {calendarBookingOptions,reconcileCalendarBooking}=load(path.join(root,'lib/academy/academy-calendar-options.ts'))
 test('resource choices hide incompatible services, teachers and rooms and select the first available room',()=>{
  const {context,draft}=fixture()
  context.setup.services.push({id:'g',values:{name:'Guitar'}})

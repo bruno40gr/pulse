@@ -1,9 +1,9 @@
-import DemoWorkspace from '@/beta-source/app/odeon-demo/DemoWorkspace'
+import DemoWorkspace from '@/components/academy/odeon-demo/DemoWorkspace'
 import { Suspense } from 'react'
 import { LoadingSkeleton } from '@/components/ui/LoadingSkeleton'
 import { notFound } from 'next/navigation'
 import { headers } from 'next/headers'
-import LocalBandReview from '@/beta-source/app/content-studio-prototype/event-explorer/LocalBandReview'
+import LocalBandReview from '@/components/academy/content-studio-prototype/event-explorer/LocalBandReview'
 
 export const metadata = { title: 'Odeon · Sample school', description: 'Fictional school sandbox. No live records or payments.', robots: { index: false, follow: false } }
 

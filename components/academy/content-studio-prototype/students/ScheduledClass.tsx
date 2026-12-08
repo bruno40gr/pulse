@@ -1,10 +1,10 @@
-import { Badge, Button, DenseSectionPanel, FieldValue } from '@/beta-source/components/ui'
-import { SectionTitle } from '@/beta-source/components/ui/SectionTitle'
+import { Badge, Button, DenseSectionPanel, FieldValue } from '@/components/academy/ui'
+import { SectionTitle } from '@/components/academy/ui/SectionTitle'
 import { Repeat2 } from 'lucide-react'
-import { formatScheduleDate, formatScheduleTime } from '@/beta-source/lib/academy-enrollment-schedule'
-import { colors, spacing, typography } from '@/beta-source/lib/tokens'
+import { formatScheduleDate, formatScheduleTime } from '@/lib/academy/academy-enrollment-schedule'
+import { colors, spacing, typography } from '@/lib/academy/tokens'
 import { LessonStatus } from './LessonStatus'
-import { previewCalendarLessons } from '@/beta-source/lib/academy-makeup-preview'
+import { previewCalendarLessons } from '@/lib/academy/academy-makeup-preview'
 
 export type ScheduledClassItem = ReturnType<typeof previewCalendarLessons>[number]
 export function ScheduledClass({ item, next, showStudent, onCancel, onMove }: { item: ScheduledClassItem; next?: boolean; showStudent?: boolean; onCancel: (id: string) => void; onMove: (id: string) => void }) {

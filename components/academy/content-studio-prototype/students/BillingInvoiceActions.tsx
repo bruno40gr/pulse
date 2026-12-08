@@ -1,9 +1,9 @@
 'use client'
 
 import { useState } from 'react'
-import { DenseSectionPanel, Input, Notice, Select } from '@/beta-source/components/ui'
-import { invoiceOutstanding, type FamilyAction, type PreviewInvoice } from '@/beta-source/lib/academy-family-preview'
-import { spacing } from '@/beta-source/lib/tokens'
+import { DenseSectionPanel, Input, Notice, Select } from '@/components/academy/ui'
+import { invoiceOutstanding, type FamilyAction, type PreviewInvoice } from '@/lib/academy/academy-family-preview'
+import { spacing } from '@/lib/academy/tokens'
 import { ConfirmActionButton } from './ConfirmActionButton'
 
 export function BillingInvoiceActions({ invoice, onApply }: { invoice: PreviewInvoice; onApply: (action: FamilyAction) => string | null }) {

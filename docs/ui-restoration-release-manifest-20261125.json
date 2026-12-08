@@ -82,7 +82,7 @@
       "restoredSha256": "fbb5171630cde396343ee0360b3c836a5e779859390aefba572f15a85d7ff8a7"
     },
     {
-      "path": "beta-source/app/content-studio-prototype/event-explorer/WorkflowEditor.tsx",
+      "path": "components/academy/content-studio-prototype/event-explorer/WorkflowEditor.tsx",
       "manifests": [
         "release-files.json"
       ],
@@ -91,7 +91,7 @@
       "restoredSha256": "c12bb9fb6f6943b62aa98c96fb41ec1bbfa94780f5ca25b3f5a50f3d63090c81"
     },
     {
-      "path": "beta-source/app/content-studio-prototype/students/AccountEditor.tsx",
+      "path": "components/academy/content-studio-prototype/students/AccountEditor.tsx",
       "manifests": [
         "card-summary-release-files.json",
         "modal-editor-release-files.json"
@@ -101,7 +101,7 @@
       "restoredSha256": "6181f01967ab35f0aa3ed3d0b64e74b3572901628b00aff0120485015cb319b3"
     },
     {
-      "path": "beta-source/app/content-studio-prototype/students/AccountSubscriptions.tsx",
+      "path": "components/academy/content-studio-prototype/students/AccountSubscriptions.tsx",
       "manifests": [
         "card-summary-release-files.json"
       ],
@@ -110,7 +110,7 @@
       "restoredSha256": "605e5b2f0896e963e11505605756da4cf1df71a40b9319c71698dc76a254cb4f"
     },
     {
-      "path": "beta-source/app/content-studio-prototype/students/CalendarBookingLayout.tsx",
+      "path": "components/academy/content-studio-prototype/students/CalendarBookingLayout.tsx",
       "manifests": [
         "card-summary-release-files.json"
       ],
@@ -119,7 +119,7 @@
       "restoredSha256": "57ab0993c663fbc47a6db9f2c9fbdb4227d7decf130c7244070e712478f6c4ac"
     },
     {
-      "path": "beta-source/app/content-studio-prototype/students/ContactEditor.tsx",
+      "path": "components/academy/content-studio-prototype/students/ContactEditor.tsx",
       "manifests": [
         "release-files.json"
       ],
@@ -128,7 +128,7 @@
       "restoredSha256": "6f85238eecaee0ce977b9828a01b153e11ec1c6033215e84456c8198cac51e96"
     },
     {
-      "path": "beta-source/app/content-studio-prototype/students/MakeupWorkspace.tsx",
+      "path": "components/academy/content-studio-prototype/students/MakeupWorkspace.tsx",
       "manifests": [
         "card-summary-release-files.json"
       ],
@@ -137,7 +137,7 @@
       "restoredSha256": "1b4b92a72db8f016404632a5844b83b5883ba38a87597df38c72bb943a84a958"
     },
     {
-      "path": "beta-source/app/content-studio-prototype/students/MoveLesson.tsx",
+      "path": "components/academy/content-studio-prototype/students/MoveLesson.tsx",
       "manifests": [
         "card-summary-release-files.json"
       ],
@@ -146,7 +146,7 @@
       "restoredSha256": "68332476221855409a1fbcb95029c0d55d7d4f4c287a38adc04913570ab3b2a3"
     },
     {
-      "path": "beta-source/app/content-studio-prototype/students/ParentFamilyGroup.module.css",
+      "path": "components/academy/content-studio-prototype/students/ParentFamilyGroup.module.css",
       "manifests": [
         "family-hierarchy-release-files.json"
       ],
@@ -155,7 +155,7 @@
       "restoredSha256": "35e34385e116bf577db16f363e3f17af4d9bb59b2d8608e70156a09eea1c0b44"
     },
     {
-      "path": "beta-source/app/content-studio-prototype/students/ParentFamilyGroup.tsx",
+      "path": "components/academy/content-studio-prototype/students/ParentFamilyGroup.tsx",
       "manifests": [
         "family-hierarchy-release-files.json",
         "family-inline-release-files.json",
@@ -167,7 +167,7 @@
       "restoredSha256": "540eae02c89cdbaed6a876ae222950bd01ad4155983f1b67fd8396ae14952a3b"
     },
     {
-      "path": "beta-source/app/content-studio-prototype/students/SubscriptionCard.tsx",
+      "path": "components/academy/content-studio-prototype/students/SubscriptionCard.tsx",
       "manifests": [
         "card-summary-release-files.json",
         "ui-rhythm-release-files.json"
@@ -177,7 +177,7 @@
       "restoredSha256": "646b23902f3ea63b1e0b13385213f399f63bf3bead5f3a6579d6b1e3d87268c3"
     },
     {
-      "path": "beta-source/app/content-studio-prototype/students/UpcomingBookings.tsx",
+      "path": "components/academy/content-studio-prototype/students/UpcomingBookings.tsx",
       "manifests": [
         "card-summary-release-files.json"
       ],
@@ -545,18 +545,18 @@
     "app/dashboard/contacts/page.tsx": "b675b8c81e4fb2a3e19319a5d5e2b9e84b3197d2ac39616174663f644c228676",
     "app/globals.css": "fbb5171630cde396343ee0360b3c836a5e779859390aefba572f15a85d7ff8a7",
     "app/odeon-demo/page.tsx": "f138710880a2704a7f1688e1f7199b3a7e11be5c4de473a7bcd101aa48ce41e2",
-    "beta-source/app/content-studio-prototype/event-explorer/WorkflowEditor.tsx": "c12bb9fb6f6943b62aa98c96fb41ec1bbfa94780f5ca25b3f5a50f3d63090c81",
-    "beta-source/app/content-studio-prototype/students/AccountEditor.tsx": "6181f01967ab35f0aa3ed3d0b64e74b3572901628b00aff0120485015cb319b3",
-    "beta-source/app/content-studio-prototype/students/AccountSubscriptions.tsx": "605e5b2f0896e963e11505605756da4cf1df71a40b9319c71698dc76a254cb4f",
-    "beta-source/app/content-studio-prototype/students/CalendarBookingLayout.tsx": "57ab0993c663fbc47a6db9f2c9fbdb4227d7decf130c7244070e712478f6c4ac",
-    "beta-source/app/content-studio-prototype/students/ContactEditor.tsx": "6f85238eecaee0ce977b9828a01b153e11ec1c6033215e84456c8198cac51e96",
-    "beta-source/app/content-studio-prototype/students/MakeupWorkspace.tsx": "1b4b92a72db8f016404632a5844b83b5883ba38a87597df38c72bb943a84a958",
-    "beta-source/app/content-studio-prototype/students/MoveLesson.tsx": "68332476221855409a1fbcb95029c0d55d7d4f4c287a38adc04913570ab3b2a3",
-    "beta-source/app/content-studio-prototype/students/ParentFamilyGroup.module.css": "35e34385e116bf577db16f363e3f17af4d9bb59b2d8608e70156a09eea1c0b44",
-    "beta-source/app/content-studio-prototype/students/ParentFamilyGroup.tsx": "540eae02c89cdbaed6a876ae222950bd01ad4155983f1b67fd8396ae14952a3b",
-    "beta-source/app/content-studio-prototype/students/SubscriptionCard.tsx": "646b23902f3ea63b1e0b13385213f399f63bf3bead5f3a6579d6b1e3d87268c3",
-    "beta-source/app/content-studio-prototype/students/UpcomingBookings.tsx": "9693de4b6e99229d59f9ffc18518c51c4e54af52ee3592ec48e44af4681e322c",
-    "beta-source/app/odeon-demo/DemoWorkspace.tsx": "db4234e45e361c39e2faedac8892bd38cb40e943a62b19b56e1c29162381e9e1",
+    "components/academy/content-studio-prototype/event-explorer/WorkflowEditor.tsx": "c12bb9fb6f6943b62aa98c96fb41ec1bbfa94780f5ca25b3f5a50f3d63090c81",
+    "components/academy/content-studio-prototype/students/AccountEditor.tsx": "6181f01967ab35f0aa3ed3d0b64e74b3572901628b00aff0120485015cb319b3",
+    "components/academy/content-studio-prototype/students/AccountSubscriptions.tsx": "605e5b2f0896e963e11505605756da4cf1df71a40b9319c71698dc76a254cb4f",
+    "components/academy/content-studio-prototype/students/CalendarBookingLayout.tsx": "57ab0993c663fbc47a6db9f2c9fbdb4227d7decf130c7244070e712478f6c4ac",
+    "components/academy/content-studio-prototype/students/ContactEditor.tsx": "6f85238eecaee0ce977b9828a01b153e11ec1c6033215e84456c8198cac51e96",
+    "components/academy/content-studio-prototype/students/MakeupWorkspace.tsx": "1b4b92a72db8f016404632a5844b83b5883ba38a87597df38c72bb943a84a958",
+    "components/academy/content-studio-prototype/students/MoveLesson.tsx": "68332476221855409a1fbcb95029c0d55d7d4f4c287a38adc04913570ab3b2a3",
+    "components/academy/content-studio-prototype/students/ParentFamilyGroup.module.css": "35e34385e116bf577db16f363e3f17af4d9bb59b2d8608e70156a09eea1c0b44",
+    "components/academy/content-studio-prototype/students/ParentFamilyGroup.tsx": "540eae02c89cdbaed6a876ae222950bd01ad4155983f1b67fd8396ae14952a3b",
+    "components/academy/content-studio-prototype/students/SubscriptionCard.tsx": "646b23902f3ea63b1e0b13385213f399f63bf3bead5f3a6579d6b1e3d87268c3",
+    "components/academy/content-studio-prototype/students/UpcomingBookings.tsx": "9693de4b6e99229d59f9ffc18518c51c4e54af52ee3592ec48e44af4681e322c",
+    "components/academy/odeon-demo/DemoWorkspace.tsx": "db4234e45e361c39e2faedac8892bd38cb40e943a62b19b56e1c29162381e9e1",
     "components/bands/CreateBandWizard.tsx": "be85ef2d164cd03be5288e0d95748d15087c617f4dfca9cbf871c84170a91ca3",
     "components/bands/ProductionBandsWorkspace.tsx": "f940849109a39a16c37dcfc20da1f74c441e71e62fe9fb436fe0fabb1f705a16",
     "components/contacts/LiveContactPanel.tsx": "37b1947eda5742cdc519f1c5768d580bb927f95aa48a816c54ac62990cfa89a0",

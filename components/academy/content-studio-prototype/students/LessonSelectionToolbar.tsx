@@ -1,11 +1,11 @@
 'use client'
 
 import type { CSSProperties } from 'react'
-import { Input, Select } from '@/beta-source/components/ui'
+import { Input, Select } from '@/components/academy/ui'
 import { TableContextActionBar, TableResultCount, TableResultsSlot } from '@/components/ui/TableWorkspaceControls'
 import { CalendarWeekToolbar } from '../enrollment/CalendarWeekToolbar'
-import { formatScheduleDate } from '@/beta-source/lib/academy-enrollment-schedule'
-import { spacing, typography, colors } from '@/beta-source/lib/tokens'
+import { formatScheduleDate } from '@/lib/academy/academy-enrollment-schedule'
+import { spacing, typography, colors } from '@/lib/academy/tokens'
 import styles from './LessonSelectionToolbar.module.css'
 
 /** Compact discovery controls above the shared, independently reserved selection bar. */

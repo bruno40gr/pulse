@@ -1,5 +1,5 @@
 import { Children, type ReactNode } from 'react'
-import { spacing } from '@/beta-source/lib/tokens'
+import { spacing } from '@/lib/academy/tokens'
 
 /** Read-only metadata uses three consistent equal-width tracks, including partially filled rows. */
 export function MetadataRow({ children, label }: { children: ReactNode; label: string }) {

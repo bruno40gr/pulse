@@ -1,4 +1,4 @@
-import type { LiveThread } from '@/beta-source/lib/conversations-live'
+import type { LiveThread } from '@/lib/academy/conversations-live'
 
 /** A database page can split a thread; never replace its earlier message page. */
 export function mergeEmailPages(current: LiveThread[], page: LiveThread[]) {

@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { getActiveTenantId, getTenantBrand } from '@/beta-source/lib/tenant'
+import { getActiveTenantId, getTenantBrand } from '@/lib/academy/tenant'
 
 interface TenantBrandProps {
   height?: number

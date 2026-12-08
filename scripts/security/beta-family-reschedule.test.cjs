@@ -5,11 +5,11 @@ const { createHarness } = require('./synthetic-harness.cjs')
 
 function fixture() {
   const h = createHarness()
-  const sample = h.load('beta-source/lib/odeon-demo-workspace.ts').createDemoWorkspace()
-  const scheduling = h.load('beta-source/lib/academy-makeup-preview.ts')
+  const sample = h.load('lib/academy/odeon-demo-workspace.ts').createDemoWorkspace()
+  const scheduling = h.load('lib/academy/academy-makeup-preview.ts')
   const data = scheduling.expandPreviewCalendar(sample.data, '2027-02-03')
-  const items = scheduling.previewCalendarLessons(data, sample.makeups.items, { ...h.load('beta-source/lib/academy-student-preview.ts').workspaceInitial, studentId: '' }).filter(item => ['demo:student-9-1', 'demo:student-9-2'].includes(item.student.id))
-  const planner = h.load('beta-source/lib/family-reschedule.ts')
+  const items = scheduling.previewCalendarLessons(data, sample.makeups.items, { ...h.load('lib/academy/academy-student-preview.ts').workspaceInitial, studentId: '' }).filter(item => ['demo:student-9-1', 'demo:student-9-2'].includes(item.student.id))
+  const planner = h.load('lib/academy/family-reschedule.ts')
   function slot(item, date = '2026-11-12') { return scheduling.makeupSlots({ ...data, lessons: data.lessons.filter(value => value.id !== item.id) }, sample.makeups, { ...item, studentId: item.student.id, lessonId: item.id, service: item.enrollment.service }, date, item.program, true)[0] }
   return { data, state: sample.makeups, planner, slot, adam: items.find(item => item.student.firstName === 'Adam'), sara: items.find(item => item.student.firstName === 'Sara') }
 }

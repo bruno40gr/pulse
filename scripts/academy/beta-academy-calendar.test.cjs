@@ -16,9 +16,9 @@ function load(file) {
   vm.runInNewContext(ts.transpileModule(fs.readFileSync(file, 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText, { exports, require: requireLocal, Response, URL, crypto: require('node:crypto').webcrypto })
   return exports
 }
-const calendar = load(path.join(root, 'beta-source/lib/beta-academy-calendar.ts'))
-const { createDemoWorkspace } = load(path.join(root, 'beta-source/lib/odeon-demo-workspace.ts'))
-const { expandPreviewCalendar } = load(path.join(root, 'beta-source/lib/academy-makeup-preview.ts'))
+const calendar = load(path.join(root, 'lib/academy/beta-academy-calendar.ts'))
+const { createDemoWorkspace } = load(path.join(root, 'lib/academy/odeon-demo-workspace.ts'))
+const { expandPreviewCalendar } = load(path.join(root, 'lib/academy/academy-makeup-preview.ts'))
 const academyWeek = (data, through = '2026-11-08') => expandPreviewCalendar(data, through)
 const plain = value => JSON.parse(JSON.stringify(value))
 

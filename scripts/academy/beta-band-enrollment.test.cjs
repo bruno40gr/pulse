@@ -16,10 +16,10 @@ function load(file) {
   vm.runInNewContext(ts.transpileModule(fs.readFileSync(file, 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText, { exports, require: requireLocal, Response, URL, crypto: require('node:crypto').webcrypto })
   return exports
 }
-const model = load(path.join(root, 'beta-source/lib/academy-band-enrollment.ts'))
-const { createOpportunityAdapter } = load(path.join(root, 'beta-source/lib/academy-opportunity-adapter.ts'))
-const { academySettings } = load(path.join(root, 'beta-source/lib/academy-explorer.ts'))
-const { explorerPeople, explorerInquiries } = load(path.join(root, 'beta-source/lib/event-explorer.ts'))
+const model = load(path.join(root, 'lib/academy/academy-band-enrollment.ts'))
+const { createOpportunityAdapter } = load(path.join(root, 'lib/academy/academy-opportunity-adapter.ts'))
+const { academySettings } = load(path.join(root, 'lib/academy/academy-explorer.ts'))
+const { explorerPeople, explorerInquiries } = load(path.join(root, 'lib/academy/event-explorer.ts'))
 const plain = value => JSON.parse(JSON.stringify(value))
 const band = () => ({ ...academySettings('music').groups[0], id: 'comets', memberIds: [], schedule: '', formation: true })
 const ready = () => ({ ...model.newBandEnrollment('sophie', 'comets'), policyAccepted: true, subscriptionAccepted: true, payerName: 'Sam Kim', payerEmail: 'sam@example.invalid', monthlyPrice: '150', paymentMethod: 'demo_card' })
@@ -169,7 +169,7 @@ test('auditions and recurring rehearsals include unpaid students without confirm
     assert.deepEqual(plain(group.pendingMemberIds), ['ethan'])
   }
 })
-const requestModel = load(path.join(root, 'beta-source/lib/academy-band-requests.ts'))
+const requestModel = load(path.join(root, 'lib/academy/academy-band-requests.ts'))
 test('enrollment requests are explicit, deduplicated, recipient scoped and do not activate membership', () => {
   const pending = model.addBandCandidates(band(), ['sophie', 'ethan'], explorerPeople, [])
   const before = plain(pending)
@@ -254,7 +254,7 @@ test('custom enrollment request message is snapshotted independently of policy c
 })
 
 
-const pricingModel = load(path.join(root, 'beta-source/lib/academy-band-pricing.ts'))
+const pricingModel = load(path.join(root, 'lib/academy/academy-band-pricing.ts'))
 test('band pricing follows linked service plans, never inventing a missing plan', () => {
   const service = { id: 'band', values: { name: 'Band', planIds: '["group"]' } }
   const plan = { id: 'group', values: { kind: 'Subscription', basis: 'Per scheduled lesson', cadence: 'Monthly', durationPrices: '[{"minutes":60,"price":"35"}]' } }

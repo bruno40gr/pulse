@@ -1,5 +1,5 @@
-import { TENANT_BRAND } from '@/beta-source/lib/tenant'
-import type { FundingCase, FundingInvoice, FundingInvoiceStatus, FundingProgram, FundingStudentRequirement } from '@/beta-source/components/funding/types'
+import { TENANT_BRAND } from '@/lib/academy/tenant'
+import type { FundingCase, FundingInvoice, FundingInvoiceStatus, FundingProgram, FundingStudentRequirement } from '@/components/academy/funding/types'
 
 export function isFundingDemoTenant(tenantId: string) {
   return tenantId === TENANT_BRAND.cobraKai.id || tenantId === TENANT_BRAND.kumon.id

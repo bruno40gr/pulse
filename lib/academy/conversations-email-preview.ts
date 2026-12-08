@@ -1,4 +1,4 @@
-import { personThread, type ConversationPerson, type LiveThread } from '@/beta-source/lib/conversations-live'
+import { personThread, type ConversationPerson, type LiveThread } from '@/lib/academy/conversations-live'
 
 /** Staging-only sample history. Never persisted or submitted to Gmail. */
 export function createConversationEmailPreview(people: ConversationPerson[]): LiveThread[] {

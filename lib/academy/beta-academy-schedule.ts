@@ -1,6 +1,6 @@
-import type { SetupRecord } from '../app/content-studio-prototype/school-setup/setup-content'
+import type { SetupRecord } from '@/components/academy/content-studio-prototype/school-setup/setup-content'
 import type { PreviewLesson, PreviewStudent } from './academy-student-preview'
-import { teacherAvailabilityForDate, teacherWeekAvailability, type TeacherAvailability, type TeacherDateOverride, type TeacherTimeOff, type TeacherWeekSchedule } from '../app/content-studio-prototype/school-setup/setup-content'
+import { teacherAvailabilityForDate, teacherWeekAvailability, type TeacherAvailability, type TeacherDateOverride, type TeacherTimeOff, type TeacherWeekSchedule } from '@/components/academy/content-studio-prototype/school-setup/setup-content'
 import { readSchedulingPolicy, teachingPolicyReason } from './academy-scheduling-policy'
 
 /** A member of the academy's own staff, as configured in School Setup. */

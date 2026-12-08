@@ -1,8 +1,8 @@
 'use client'
 
 import type { ReactNode } from 'react'
-import { Input } from '@/beta-source/components/ui/Input'
-import { colors, spacing, typography } from '@/beta-source/lib/tokens'
+import { Input } from '@/components/academy/ui/Input'
+import { colors, spacing, typography } from '@/lib/academy/tokens'
 
 /** One label/value grid for every envelope field, including the subject input. */
 export function EmailComposerFields({ from, recipients, subject, onSubjectChange }: {

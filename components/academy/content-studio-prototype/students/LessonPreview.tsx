@@ -3,10 +3,10 @@
 import { ConfirmActionButton } from './ConfirmActionButton'
 
 import { useState } from 'react'
-import { Button, DenseSectionPanel, DetailField, FieldGrid, Select } from '@/beta-source/components/ui'
-import { absenceEligible, type AbsenceRecord } from '@/beta-source/lib/academy-makeup-preview'
-import { formatScheduleDate, formatScheduleTime } from '@/beta-source/lib/academy-enrollment-schedule'
-import { spacing, typography } from '@/beta-source/lib/tokens'
+import { Button, DenseSectionPanel, DetailField, FieldGrid, Select } from '@/components/academy/ui'
+import { absenceEligible, type AbsenceRecord } from '@/lib/academy/academy-makeup-preview'
+import { formatScheduleDate, formatScheduleTime } from '@/lib/academy/academy-enrollment-schedule'
+import { spacing, typography } from '@/lib/academy/tokens'
 import { SectionHeader, SectionHeading } from './SectionHeader'
 import type { WorkspaceOccurrence } from './WorkspaceSections'
 

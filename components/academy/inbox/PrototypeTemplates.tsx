@@ -1,8 +1,8 @@
 'use client'
 
-import PrototypeEmailTemplates from '@/beta-source/components/inbox/PrototypeEmailTemplates'
-import type { MockRecipient, MockTemplate } from '@/beta-source/lib/prototype-messaging'
-import type { PrototypeChannel } from '@/beta-source/lib/conversations-prototype'
+import PrototypeEmailTemplates from '@/components/academy/inbox/PrototypeEmailTemplates'
+import type { MockRecipient, MockTemplate } from '@/lib/academy/prototype-messaging'
+import type { PrototypeChannel } from '@/lib/academy/conversations-prototype'
 
 export type TemplateProps = {
   channel: PrototypeChannel; templates: MockTemplate[]; onCreate: (template: MockTemplate) => void | Promise<void>

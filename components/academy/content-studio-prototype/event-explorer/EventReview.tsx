@@ -10,7 +10,7 @@ import { SectionTitle } from '@/components/ui/SectionTitle'
 import { Switch } from '@/components/ui/Switch'
 import { Textarea } from '@/components/ui/Textarea'
 import { colors, spacing, typography } from '@/lib/tokens'
-import { eventIsPaid, eventSessionPrice, type ExplorerEvent } from '@/beta-source/lib/event-explorer'
+import { eventIsPaid, eventSessionPrice, type ExplorerEvent } from '@/lib/academy/event-explorer'
 import styles from './explorer.module.css'
 
 const dateLabel = (date: string) => date ? new Date(`${date}T12:00:00`).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' }) : 'Dates not selected'

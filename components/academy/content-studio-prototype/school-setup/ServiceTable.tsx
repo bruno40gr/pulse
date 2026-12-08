@@ -2,12 +2,12 @@
 
 import { useState } from 'react'
 import { Pencil } from 'lucide-react'
-import { Button } from '@/beta-source/components/ui/Button'
-import { EmptyState } from '@/beta-source/components/ui/EmptyState'
-import { ResponsiveDataTable } from '@/beta-source/components/ui/DataGridTable'
+import { Button } from '@/components/academy/ui/Button'
+import { EmptyState } from '@/components/academy/ui/EmptyState'
+import { ResponsiveDataTable } from '@/components/academy/ui/DataGridTable'
 import { TableContextActionBar, TableResultCount, TableResultsSlot } from '@/components/ui/TableWorkspaceControls'
 import BulkServicePanel from './BulkServicePanel'
-import { SectionTitle } from '@/beta-source/components/ui/SectionTitle'
+import { SectionTitle } from '@/components/academy/ui/SectionTitle'
 import { defaultLevelNames, lessonFormats, planLabelFor, schedulingChoices, selection, serviceAgeLabel, serviceDurations, type ServiceBulkChanges, type SetupRecord } from './setup-content'
 import styles from './school-setup.module.css'
 

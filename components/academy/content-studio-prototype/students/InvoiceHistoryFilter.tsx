@@ -1,8 +1,8 @@
 'use client'
 
-import { ControlButton } from '@/beta-source/components/ui/ControlButton'
-import { visibleInvoiceHistory } from '@/beta-source/lib/academy-invoice-document'
-import { spacing } from '@/beta-source/lib/tokens'
+import { ControlButton } from '@/components/academy/ui/ControlButton'
+import { visibleInvoiceHistory } from '@/lib/academy/academy-invoice-document'
+import { spacing } from '@/lib/academy/tokens'
 
 export type InvoiceHistoryView = 'all' | 'unpaid' | 'past'
 

@@ -1,8 +1,8 @@
 import type { CSSProperties, ReactNode } from 'react'
-import { DenseSectionPanel, FieldValue, StatusBadge } from '@/beta-source/components/ui'
-import { SectionTitle } from '@/beta-source/components/ui/SectionTitle'
-import { OverflowMenu } from '@/beta-source/components/ui/OverflowMenu'
-import { spacing, typography } from '@/beta-source/lib/tokens'
+import { DenseSectionPanel, FieldValue, StatusBadge } from '@/components/academy/ui'
+import { SectionTitle } from '@/components/academy/ui/SectionTitle'
+import { OverflowMenu } from '@/components/academy/ui/OverflowMenu'
+import { spacing, typography } from '@/lib/academy/tokens'
 
 export function SubscriptionCard({ title, status, detail, schedule, instructor, payment, actions, style }: {
   title: ReactNode; status?: { key: string; label: string }; detail?: ReactNode; schedule?: ReactNode; instructor?: ReactNode; payment?: ReactNode

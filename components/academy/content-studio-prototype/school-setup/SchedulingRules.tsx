@@ -4,7 +4,7 @@ import { Switch } from '@/components/ui/Switch'
 import { DenseSectionPanel } from '@/components/ui/DenseSectionPanel'
 import { FieldGrid } from '@/components/ui/FieldGrid'
 import { Select } from '@/components/ui/Select'
-import { schedulingDefaults } from '@/beta-source/lib/academy-scheduling-policy'
+import { schedulingDefaults } from '@/lib/academy/academy-scheduling-policy'
 import { spacing } from '@/lib/tokens'
 
 export default function SchedulingRules({ values, onChange, teacher = false, defaults = schedulingDefaults }: { values: Record<string, string>; onChange: (values: Record<string, string>) => void; teacher?: boolean; defaults?: Record<string, string> }) {

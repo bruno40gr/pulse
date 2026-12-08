@@ -1,11 +1,11 @@
 'use client'
 
 import { useId, useState, type ReactNode } from 'react'
-import { Button, DenseSectionPanel, DetailField, FieldGrid, Input } from '@/beta-source/components/ui'
-import { spacing } from '@/beta-source/lib/tokens'
+import { Button, DenseSectionPanel, DetailField, FieldGrid, Input } from '@/components/academy/ui'
+import { spacing } from '@/lib/academy/tokens'
 import { MetadataRow } from './MetadataRow'
-import { birthdayAge } from '@/beta-source/lib/lead-birthday'
-import type { FamilyAction, PreviewContact } from '@/beta-source/lib/academy-family-preview'
+import { birthdayAge } from '@/lib/academy/lead-birthday'
+import type { FamilyAction, PreviewContact } from '@/lib/academy/academy-family-preview'
 
 export function ContactEditor({ contact, accountId, onApply, dependentCount, title = 'Contact details', actions, hideName = false, compact = false, horizontal = false, readOnly = false, children }: { contact: PreviewContact; accountId: string; onApply: (action: FamilyAction) => string | null | Promise<string | null>; dependentCount?: number; title?: string; actions?: ReactNode; hideName?: boolean; compact?: boolean; horizontal?: boolean; readOnly?: boolean; children?: ReactNode }) {
   const id = useId()

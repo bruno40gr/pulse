@@ -1,7 +1,7 @@
 'use client'
 
 import { createContext, useContext, useEffect, useRef, useState } from 'react'
-import { getActiveTenantId } from '@/beta-source/lib/tenant'
+import { getActiveTenantId } from '@/lib/academy/tenant'
 
 type Identity = { fullName: string; firstName: string; avatarUrl: string | null; isDemo: boolean }
 type IdentityState = { identity: Identity | null; error: boolean; clearIdentity: () => void }

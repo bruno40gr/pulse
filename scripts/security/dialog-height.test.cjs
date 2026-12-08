@@ -4,7 +4,7 @@ const assert = require('node:assert/strict')
 const { readdirSync, readFileSync, statSync } = require('node:fs')
 const { join } = require('node:path')
 
-const roots = ['beta-source', 'components', 'app']
+const roots = ['components', 'app']
 
 function sources(dir) {
   return readdirSync(dir).flatMap(entry => {

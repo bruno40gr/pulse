@@ -1,5 +1,5 @@
 /** In-memory editor validation; does not enforce booking or billing outcomes. */
-import { validateSchedulingPolicy } from '@/beta-source/lib/academy-scheduling-policy'
+import { validateSchedulingPolicy } from '@/lib/academy/academy-scheduling-policy'
 export function validatePolicyDraft(values: Record<string, string>): string | null {
   const schedulingError = validateSchedulingPolicy(values)
   if (schedulingError) return schedulingError

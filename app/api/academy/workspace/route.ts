@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server'
 import { authorizeTenantRequest } from '@/lib/tenant-request'
 import { PERMISSIONS } from '@/lib/permissions'
 import { supabaseAdmin } from '@/lib/supabase/admin'
-import { validAcademyWorkspace } from '@/beta-source/lib/academy-workspace-storage'
+import { validAcademyWorkspace } from '@/lib/academy/academy-workspace-storage'
 import { demoEnvironmentActive } from '@/lib/demo-environment'
 import { linkConfiguredTeachers } from './link'
 

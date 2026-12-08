@@ -64,7 +64,7 @@ test('checkbox primitive preserves mixed-state refs, handlers, disabled semantic
 })
 test('Beta control exports delegate to the canonical library', () => {
   for (const name of ['Checkbox', 'Switch', 'ControlButton', 'Input', 'Select', 'Textarea', 'SearchSelect', 'ModalStepper', 'ProgressStepper', 'Tabs', 'Pill', 'Button']) {
-    assert.match(read(`beta-source/components/ui/${name}.tsx`), new RegExp(`export \\* from '@/components/ui/${name}'`))
+    assert.match(read(`components/academy/ui/${name}.tsx`), new RegExp(`export \\* from '@/components/ui/${name}'`))
   }
 })
 test('selection primitives use interaction roles rather than brand colors', () => {
@@ -91,5 +91,5 @@ test('all explicit native-control accents in app and component trees use the rol
       }
     }
   }
-  for (const dir of ['app', 'components', 'beta-source/app', 'beta-source/components']) visit(dir)
+  for (const dir of ['app', 'components', 'components/academy']) visit(dir)
 })

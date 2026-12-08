@@ -1,4 +1,4 @@
-import { DEFAULT_TENANT } from '@/beta-source/lib/tenant'
+import { DEFAULT_TENANT } from '@/lib/academy/tenant'
 
 export type MediaKind = 'approved_image' | 'gif'
 

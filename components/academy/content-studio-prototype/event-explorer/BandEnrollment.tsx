@@ -15,10 +15,10 @@ import { Notice } from '@/components/ui/Notice'
 import { ParticipationPolicies } from '@/components/ui/ParticipationPolicies'
 import { PersonPicker } from '@/components/enrollment/StaffEnrollment'
 import { EnrollmentCardPreview } from '../enrollment/EnrollmentCardPreview'
-import { personDetailsError, type EnrollmentPerson } from '@/beta-source/lib/academy-staff-enrollment'
-import { defaultBandInstrument, bandEnrollmentSteps, bandEnrollmentError, type BandEnrollment as Draft } from '@/beta-source/lib/academy-band-enrollment'
-import type { AcademyGroup } from '@/beta-source/lib/academy-explorer'
-import type { ExplorerPerson } from '@/beta-source/lib/event-explorer'
+import { personDetailsError, type EnrollmentPerson } from '@/lib/academy/academy-staff-enrollment'
+import { defaultBandInstrument, bandEnrollmentSteps, bandEnrollmentError, type BandEnrollment as Draft } from '@/lib/academy/academy-band-enrollment'
+import type { AcademyGroup } from '@/lib/academy/academy-explorer'
+import type { ExplorerPerson } from '@/lib/academy/event-explorer'
 import type { SetupRecord } from '../school-setup/setup-content'
 import styles from './explorer.module.css'
 
@@ -26,7 +26,7 @@ const pickerPerson = (person: ExplorerPerson): EnrollmentPerson => ({ id: person
 export default function BandEnrollment({ draft, people, groups, policies, onChange, onStudent, onComplete, onClose, request }: {
   draft: Draft; people: ExplorerPerson[]; groups: AcademyGroup[]; policies: SetupRecord[];
   onChange: (draft: Draft) => void; onStudent: (person: EnrollmentPerson) => void;
-  request?: import('@/beta-source/lib/academy-band-requests').BandEnrollmentRequest;
+  request?: import('@/lib/academy/academy-band-requests').BandEnrollmentRequest;
   onComplete: (draft: Draft) => void; onClose: () => void;
 }) {
   const [error, setError] = useState('')

@@ -2,19 +2,19 @@
 
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { Bold, Italic, Underline, List, Send } from 'lucide-react'
-import { Button, Notice, Modal, ModalHeader, ModalBody, ModalFooter, PageHeader } from '@/beta-source/components/ui'
+import { Button, Notice, Modal, ModalHeader, ModalBody, ModalFooter, PageHeader } from '@/components/academy/ui'
 import { EmailComposerFields } from './EmailComposerFields'
 import styles from './EmailComposer.module.css'
-import { ControlButton } from '@/beta-source/components/ui/ControlButton'
-import { colors, spacing } from '@/beta-source/lib/tokens'
-import { PROTOTYPE_EMAIL } from '@/beta-source/lib/conversations-prototype'
-import { prototypeHtmlText, prototypePreviewDocument, sanitizePrototypeHtml } from '@/beta-source/lib/conversations-prototype-html'
-import { unresolvedEmailPlaceholders } from '@/beta-source/lib/headliner-email-templates'
+import { ControlButton } from '@/components/academy/ui/ControlButton'
+import { colors, spacing } from '@/lib/academy/tokens'
+import { PROTOTYPE_EMAIL } from '@/lib/academy/conversations-prototype'
+import { prototypeHtmlText, prototypePreviewDocument, sanitizePrototypeHtml } from '@/lib/academy/conversations-prototype-html'
+import { unresolvedEmailPlaceholders } from '@/lib/academy/headliner-email-templates'
 
 export type PrototypeEmailDraft = { subject: string; html: string; recipients?: MockEmailRecipients; bodyText?: string; contactOnly?: boolean; contextThreadId?: string }
-import PrototypeTemplates from '@/beta-source/components/inbox/PrototypeTemplates'
-import { PrototypeEmailRecipients } from '@/beta-source/components/inbox/PrototypeRecipients'
-import { fillMockTemplate, mockTextHtml, validMockEmailRecipients, type MockEmailRecipients, type MockRecipient, type MockTemplate } from '@/beta-source/lib/prototype-messaging'
+import PrototypeTemplates from '@/components/academy/inbox/PrototypeTemplates'
+import { PrototypeEmailRecipients } from '@/components/academy/inbox/PrototypeRecipients'
+import { fillMockTemplate, mockTextHtml, validMockEmailRecipients, type MockEmailRecipients, type MockRecipient, type MockTemplate } from '@/lib/academy/prototype-messaging'
 
 const line: CSSProperties = { display: 'flex', alignItems: 'center', gap: spacing.sm, flexWrap: 'wrap' }
 

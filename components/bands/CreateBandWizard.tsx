@@ -1,9 +1,9 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
-import WorkflowEditor from '@/beta-source/app/content-studio-prototype/event-explorer/WorkflowEditor'
-import { newWorkflowDraft, type WorkflowContext, type WorkflowDraft } from '@/beta-source/lib/academy-workflow-drafts'
-import { offeringCatalog, type AcademySettings } from '@/beta-source/lib/academy-explorer'
+import WorkflowEditor from '@/components/academy/content-studio-prototype/event-explorer/WorkflowEditor'
+import { newWorkflowDraft, type WorkflowContext, type WorkflowDraft } from '@/lib/academy/academy-workflow-drafts'
+import { offeringCatalog, type AcademySettings } from '@/lib/academy/academy-explorer'
 import type { SetupRecord } from '@/lib/school-setup-content'
 import type { BandCreationDraft } from '@/lib/band-creation-draft'
 import { Notice } from '@/components/ui'

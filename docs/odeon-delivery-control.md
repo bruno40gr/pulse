@@ -11,7 +11,7 @@ Shipped to `main` across the day: the Services screen became a table grouped by 
 format with multi-class editing, a class can carry its own price per length, ages are
 "All ages" unless a range is chosen, and a school's lesson lengths are set once in
 School details (`lib/school-setup-content.ts:184`) and read by both the service editor and
-the plan editor. `beta-source/components/ui` now holds **54 files, all re-exports**: no
+the plan editor. `components/academy/ui` now holds **54 files, all re-exports**: no
 component in the estate exists twice.
 
 - **Platform › ODE-69** is finished in code and closed as Done on 7 December. Its gate,
@@ -44,7 +44,7 @@ Open, precisely:
 - **Onboarding › ODE-68** has three assumptions left, all in the preview path. The enrolment
   length dropdown still offers 30/45/60 when the school's services have not loaded
   (`components/enrollment/StaffEnrollment.tsx:314`, and its beta-source twin), and the preview
-  validators hardcode the same three (`beta-source/lib/academy-family-preview.ts:462,476`,
+  validators hardcode the same three (`lib/academy/academy-family-preview.ts:462,476`,
   `lib/enrollment/academy-staff-enrollment.ts:16`, beta-source twin). Configured services already
   validate against their own `durations`, so the product is right and the fallback is what remains.
 - **Onboarding › ODE-64** criteria 1, 2 and 4 hold: the editor shows the switch and the two
@@ -63,7 +63,7 @@ Open, precisely:
   needs a live database and a Docker rehearsal, neither of which exists in this checkout.
 - `academy-staff-enrollment.ts` exists twice and the copies have drifted (`lib/enrollment/` carries
   `levelId`, takes the configured services and validates against their `durations`;
-  `beta-source/lib/` has neither and falls back to 30/45/60). **Resolved 7 December**: one owner
+  `lib/academy/` has neither and falls back to 30/45/60). **Resolved 7 December**: one owner
   module, the prototype path is a re-export, and `Platform › ODE-70` is closed. The hardcoded
   30/45/60 that `Onboarding › ODE-68` objects to now has a single home instead of three.
 

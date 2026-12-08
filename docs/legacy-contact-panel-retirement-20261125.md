@@ -50,7 +50,7 @@
 
 ### Separate Beta legacy implementation remains
 
-`beta-source/components/contacts/ContactSlidePanel.tsx` is a distinct module,
+`components/academy/contacts/ContactSlidePanel.tsx` is a distinct module,
 still referenced by Beta StaffView and Beta ConversationProfilePanel. Those
 preview adapters are not migrated here. Production-module retirement is complete,
 but repository-wide removal of every component bearing that name is not.

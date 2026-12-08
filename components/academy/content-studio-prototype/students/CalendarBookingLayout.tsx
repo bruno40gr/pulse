@@ -2,9 +2,9 @@
 
 import type { ReactNode } from 'react'
 import { ConfirmActionButton } from './ConfirmActionButton'
-import { StatusBadge, SurfacePanel } from '@/beta-source/components/ui'
-import { scheduleTeachers, formatScheduleDate, formatScheduleTime } from '@/beta-source/lib/academy-enrollment-schedule'
-import type { PreviewMakeup } from '@/beta-source/lib/academy-makeup-preview'
+import { StatusBadge, SurfacePanel } from '@/components/academy/ui'
+import { scheduleTeachers, formatScheduleDate, formatScheduleTime } from '@/lib/academy/academy-enrollment-schedule'
+import type { PreviewMakeup } from '@/lib/academy/academy-makeup-preview'
 import { CalendarLegend } from './CalendarLegend'
 import styles from './CalendarBookingLayout.module.css'
 import { LessonSummary } from '@/components/ui/LessonSummary'

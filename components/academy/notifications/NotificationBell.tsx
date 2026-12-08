@@ -1,15 +1,15 @@
 'use client'
 
 
-import { ControlButton } from '@/beta-source/components/ui/ControlButton'
+import { ControlButton } from '@/components/academy/ui/ControlButton'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Bell } from 'lucide-react'
-import { getActiveTenantId } from '@/beta-source/lib/tenant'
-import SignedInUser from '@/beta-source/components/layout/SignedInUser'
-import { Modal, ModalHeader } from '@/beta-source/components/ui/Modal'
-import { notificationSummary } from '@/beta-source/lib/notification-summary'
-import { Button } from '@/beta-source/components/ui/Button'
-import { colors, radius, spacing, typography } from '@/beta-source/lib/tokens'
+import { getActiveTenantId } from '@/lib/academy/tenant'
+import SignedInUser from '@/components/academy/layout/SignedInUser'
+import { Modal, ModalHeader } from '@/components/academy/ui/Modal'
+import { notificationSummary } from '@/lib/academy/notification-summary'
+import { Button } from '@/components/academy/ui/Button'
+import { colors, radius, spacing, typography } from '@/lib/academy/tokens'
 
 type NotificationItem = {
   id: string

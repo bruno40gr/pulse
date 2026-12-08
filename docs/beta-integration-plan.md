@@ -89,11 +89,11 @@ payment flags, or infer durable bookings from successful preview completion.
    visibility/isolation, moving-occurrence markers and week retention.
 2. Reschedule together: selection toolbar, independent per-lesson draft choices,
    focused availability and explicit confirmation. Five main-only counterparts:
-   - `beta-source/app/content-studio-prototype/students/FamilyReschedule.tsx`
-   - `beta-source/app/content-studio-prototype/students/LessonSelectionToolbar.tsx`
-   - `beta-source/app/content-studio-prototype/students/LessonSelectionToolbar.module.css`
-   - `beta-source/lib/family-booking-calendar.ts`
-   - `beta-source/lib/family-reschedule.ts`
+   - `components/academy/content-studio-prototype/students/FamilyReschedule.tsx`
+   - `components/academy/content-studio-prototype/students/LessonSelectionToolbar.tsx`
+   - `components/academy/content-studio-prototype/students/LessonSelectionToolbar.module.css`
+   - `lib/academy/family-booking-calendar.ts`
+   - `lib/academy/family-reschedule.ts`
 3. Related main Beta changes in `MoveLesson`, `MakeupWorkspace`,
    `UpcomingBookings`, `WorkspaceSections`, calendar layout/legend,
    `CalendarWeekToolbar`, `LessonSchedule` and CSS. Keep the bundled-font build

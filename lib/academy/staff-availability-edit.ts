@@ -1,5 +1,5 @@
 import { shiftDate, weekStart } from './academy-enrollment-schedule'
-import { teacherDayIndex, teacherWeekAvailability, type TeacherAvailability, type TeacherDateOverride, type TeacherWeekSchedule } from '@/beta-source/app/content-studio-prototype/school-setup/setup-content'
+import { teacherDayIndex, teacherWeekAvailability, type TeacherAvailability, type TeacherDateOverride, type TeacherWeekSchedule } from '@/components/academy/content-studio-prototype/school-setup/setup-content'
 
 export type AvailabilityScope = 'week' | 'future'
 

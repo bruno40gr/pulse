@@ -3,7 +3,7 @@
 import { AccountWorkspace } from './AccountWorkspace'
 import { WeeklySchedule } from './WeeklySchedule'
 import type { ComponentProps } from 'react'
-import { previewStudentName } from '@/beta-source/lib/academy-student-preview'
+import { previewStudentName } from '@/lib/academy/academy-student-preview'
 
 export function CalendarWorkspace({ onBack, accountName, profileSubtitle, ...props }: ComponentProps<typeof WeeklySchedule> & { onBack: () => void; accountName?: string; profileSubtitle?: string }) {
   const student = props.data.students.find(person => person.id === props.location.studentId)

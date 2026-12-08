@@ -2,11 +2,11 @@
 
 
 import { useState } from 'react'
-import { Button, DenseSectionPanel, DetailField, EmptyState, FieldGrid, Input, Select, SectionTitle } from '@/beta-source/components/ui'
-import { ControlButton } from '@/beta-source/components/ui/ControlButton'
-import { formatScheduleDate, formatScheduleTime, shiftDate } from '@/beta-source/lib/academy-enrollment-schedule'
-import { absenceEligible, makeupPreviewNow, previewCalendarLessons } from '@/beta-source/lib/academy-makeup-preview'
-import { colors, spacing, typography } from '@/beta-source/lib/tokens'
+import { Button, DenseSectionPanel, DetailField, EmptyState, FieldGrid, Input, Select, SectionTitle } from '@/components/academy/ui'
+import { ControlButton } from '@/components/academy/ui/ControlButton'
+import { formatScheduleDate, formatScheduleTime, shiftDate } from '@/lib/academy/academy-enrollment-schedule'
+import { absenceEligible, makeupPreviewNow, previewCalendarLessons } from '@/lib/academy/academy-makeup-preview'
+import { colors, spacing, typography } from '@/lib/academy/tokens'
 import type { WorkspaceSectionProps } from './WorkspaceSections'
 import { AccountSubscriptions } from './AccountSubscriptions'
 import styles from './StudentWorkspace.module.css'

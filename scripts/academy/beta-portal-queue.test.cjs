@@ -17,13 +17,13 @@ function load(file) {
   return exports
 }
 
-const { createPortalQueue: createBetaPortalQueue, familyQueue, withQueueAccounts } = load(path.join(root, 'beta-source/lib/academy-portal-queue.ts'))
-const { createDemoWorkspace } = load(path.join(root, 'beta-source/lib/odeon-demo-workspace.ts'))
+const { createPortalQueue: createBetaPortalQueue, familyQueue, withQueueAccounts } = load(path.join(root, 'lib/academy/academy-portal-queue.ts'))
+const { createDemoWorkspace } = load(path.join(root, 'lib/academy/odeon-demo-workspace.ts'))
 // Legacy lifecycle scenarios explicitly inject their tiny fixtures; runtime uses Beta.
 function createPortalQueue() {
   const queue = createBetaPortalQueue()
-  queue.state = load(path.join(root, 'beta-source/lib/event-explorer.ts')).createExplorerState()
-  queue.academy = load(path.join(root, 'beta-source/lib/academy-explorer.ts')).academySettings('music')
+  queue.state = load(path.join(root, 'lib/academy/event-explorer.ts')).createExplorerState()
+  queue.academy = load(path.join(root, 'lib/academy/academy-explorer.ts')).academySettings('music')
   return queue
 }
 test('runtime queue reuses Beta identities and seeds no prototype contacts or memberships', () => {
@@ -60,9 +60,9 @@ test('queue scopes by explicit account and student IDs, never name or email', ()
   assert.equal(withQueueAccounts(data, queue).accounts.length, data.accounts.length)
 })
 
-const { createPortalStore } = load(path.join(root, 'beta-source/lib/academy-portal-store.ts'))
-const { readPortalQueue } = load(path.join(root, 'beta-source/lib/academy-portal-queue.ts'))
-const actions = load(path.join(root, 'beta-source/lib/academy-portal-actions.ts'))
+const { createPortalStore } = load(path.join(root, 'lib/academy/academy-portal-store.ts'))
+const { readPortalQueue } = load(path.join(root, 'lib/academy/academy-portal-queue.ts'))
+const actions = load(path.join(root, 'lib/academy/academy-portal-actions.ts'))
 function lessonQueue() {
   const queue = createPortalQueue()
   queue.inquiries = [{ id: 'lesson', personId: 'sophie', accountId: 'kim', interest: 'Private · Guitar', category: 'Lesson requests', stage: 'Contacted' }]
@@ -175,8 +175,8 @@ test('account projection adds later children without duplicating existing studen
 
 
 test('unnamed enrollments stay live in memory but never enter session backup or reload', () => {
-  const model = load(path.join(root, 'beta-source/lib/academy-workflow-drafts.ts'))
-  const bands = load(path.join(root, 'beta-source/lib/academy-band-enrollment.ts'))
+  const model = load(path.join(root, 'lib/academy/academy-workflow-drafts.ts'))
+  const bands = load(path.join(root, 'lib/academy/academy-band-enrollment.ts'))
   let saved
   const store = createPortalStore(() => ({ getItem: () => null, setItem: (_, value) => { saved = value } }))
   const queue = store.getSnapshot()

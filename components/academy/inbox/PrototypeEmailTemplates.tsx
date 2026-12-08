@@ -1,12 +1,12 @@
 'use client'
 
 import { useState } from 'react'
-import { Button, Input, Textarea, Notice, Modal, ModalBody, ModalFooter, ModalHeader } from '@/beta-source/components/ui'
-import { OptionGallery } from '@/beta-source/components/ui/OptionGallery'
-import { colors, spacing, typography } from '@/beta-source/lib/tokens'
-import { fillMockTemplate } from '@/beta-source/lib/prototype-messaging'
-import { prototypePreviewDocument } from '@/beta-source/lib/conversations-prototype-html'
-import type { TemplateProps } from '@/beta-source/components/inbox/PrototypeTemplates'
+import { Button, Input, Textarea, Notice, Modal, ModalBody, ModalFooter, ModalHeader } from '@/components/academy/ui'
+import { OptionGallery } from '@/components/academy/ui/OptionGallery'
+import { colors, spacing, typography } from '@/lib/academy/tokens'
+import { fillMockTemplate } from '@/lib/academy/prototype-messaging'
+import { prototypePreviewDocument } from '@/lib/academy/conversations-prototype-html'
+import type { TemplateProps } from '@/components/academy/inbox/PrototypeTemplates'
 
 const CREATE_TEMPLATE = 'create-new-template'
 

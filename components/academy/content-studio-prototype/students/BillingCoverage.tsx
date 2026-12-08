@@ -1,8 +1,8 @@
 'use client'
 
-import { Button, FieldGrid, Input, Select } from '@/beta-source/components/ui'
-import { addBillingDays, monthCoverage, validateBillingRanges, type BillingRange } from '@/beta-source/lib/academy-billing'
-import { spacing } from '@/beta-source/lib/tokens'
+import { Button, FieldGrid, Input, Select } from '@/components/academy/ui'
+import { addBillingDays, monthCoverage, validateBillingRanges, type BillingRange } from '@/lib/academy/academy-billing'
+import { spacing } from '@/lib/academy/tokens'
 
 export type CoverageInput = { start: string; duration: string; end: string; periods: { start: string; end: string }[] }
 export function coverageInput(start: string): CoverageInput { return { start, duration: '1', end: start + '-01', periods: [] } }

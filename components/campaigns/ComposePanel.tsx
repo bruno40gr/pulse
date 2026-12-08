@@ -15,7 +15,7 @@ import type { MediaAsset, MediaSuggestionResponse, MessageIntent } from '@/lib/m
 import { useIsMobile } from '@/lib/useMediaQuery'
 import type { RecipientResolution } from '@/lib/communication-recipients'
 import { formatPhoneNumber } from '@/lib/phone'
-import PrototypeSmsConversation from '@/beta-source/components/inbox/PrototypeSmsConversation'
+import PrototypeSmsConversation from '@/components/academy/inbox/PrototypeSmsConversation'
 import { personThread } from '@/lib/conversations-live'
 import { useSmsConversationHistory } from '@/lib/useSmsConversationHistory'
 import { LoadingSkeleton } from '@/components/ui/LoadingSkeleton'

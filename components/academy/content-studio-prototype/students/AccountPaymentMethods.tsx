@@ -1,9 +1,9 @@
 'use client'
 
-import { SectionTitle } from '@/beta-source/components/ui/SectionTitle'
-import { BackControl } from '@/beta-source/components/ui/BackControl'
-import { spacing } from '@/beta-source/lib/tokens'
-import type { FamilyAction, FamilyPreviewData, PreviewAccount } from '@/beta-source/lib/academy-family-preview'
+import { SectionTitle } from '@/components/academy/ui/SectionTitle'
+import { BackControl } from '@/components/academy/ui/BackControl'
+import { spacing } from '@/lib/academy/tokens'
+import type { FamilyAction, FamilyPreviewData, PreviewAccount } from '@/lib/academy/academy-family-preview'
 import { SectionHeader } from './SectionHeader'
 import { Cards } from './WorkspaceManagement'
 

@@ -2,8 +2,8 @@ import { NextResponse } from 'next/server'
 import { authorizeTenantRequest } from '@/lib/tenant-request'
 import { PERMISSIONS } from '@/lib/permissions'
 import { supabaseAdmin } from '@/lib/supabase/admin'
-import { createFamilyPreview } from '@/beta-source/lib/academy-family-preview'
-import type { FamilyPreviewData, PreviewAccount } from '@/beta-source/lib/academy-family-preview'
+import { createFamilyPreview } from '@/lib/academy/academy-family-preview'
+import type { FamilyPreviewData, PreviewAccount } from '@/lib/academy/academy-family-preview'
 
 const headers = { 'Cache-Control': 'private, no-store', Vary: 'Cookie, Authorization' }
 

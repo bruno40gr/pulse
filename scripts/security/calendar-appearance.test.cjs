@@ -19,7 +19,7 @@ test('academy service colors are consistent across students and distinguish serv
 })
 
 test('academy toolbar reuses shared segmented controls and has no clear filters action', () => {
-  const calendar = read('beta-source/app/odeon-demo/AcademyCalendar.tsx')
+  const calendar = read('components/academy/odeon-demo/AcademyCalendar.tsx')
   assert.match(calendar, /Tabs<CalendarPerspective> variant="prominent" controlSize="toolbar"/)
   assert.match(calendar, /ariaLabel="Calendar range"/)
   assert.doesNotMatch(calendar, /Clear filters/)
@@ -49,7 +49,7 @@ test('calendar identity hues avoid teal and red/yellow/green status hues', () =>
 })
 
 test('cards and available slots are neutral; selected student blocks retain identity, without extra indicators', () => {
-  const css = read('beta-source/app/content-studio-prototype/enrollment/enrollment.module.css')
+  const css = read('components/academy/content-studio-prototype/enrollment/enrollment.module.css')
   const rule = name => css.match(new RegExp(`\\.${name} \\{([^}]+)\\}`))[1]
   for (const name of ['selectedCard', 'openSlot', 'availableLegend']) {
     assert.match(rule(name), /calendar-neutral/)
@@ -57,6 +57,6 @@ test('cards and available slots are neutral; selected student blocks retain iden
   }
   for (const name of ['bookedSlot', 'activeBookedSlot', 'replacementSlot', 'familyReferenceSlot']) assert.match(rule(name), /calendar-student/)
   assert.doesNotMatch(css, /content: 'Editing/)
-  const sidebar = read('beta-source/app/content-studio-prototype/students/FamilyReschedule.tsx')
+  const sidebar = read('components/academy/content-studio-prototype/students/FamilyReschedule.tsx')
   assert.doesNotMatch(sidebar, /colors.link/)
 })

@@ -1,9 +1,9 @@
 'use client'
 
 import { useState, type ReactNode } from 'react'
-import { RecipientPicker } from '@/beta-source/components/ui/RecipientPicker'
-import { colors, spacing, typography } from '@/beta-source/lib/tokens'
-import { emailRecipientIds, type MockEmailRecipients, type MockRecipient } from '@/beta-source/lib/prototype-messaging'
+import { RecipientPicker } from '@/components/academy/ui/RecipientPicker'
+import { colors, spacing, typography } from '@/lib/academy/tokens'
+import { emailRecipientIds, type MockEmailRecipients, type MockRecipient } from '@/lib/academy/prototype-messaging'
 
 export function PrototypeRecipientSearch({ label, people, selected, excluded = [], channel, onChange, fill = false, controls }: {
   label: string; people: MockRecipient[]; selected: string[]; excluded?: string[]; channel: 'sms' | 'email'; onChange: (ids: string[]) => void; fill?: boolean; controls?: ReactNode

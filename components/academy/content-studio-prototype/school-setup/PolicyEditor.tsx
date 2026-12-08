@@ -1,11 +1,11 @@
 'use client'
 
-import { DenseSectionPanel } from '@/beta-source/components/ui/DenseSectionPanel'
+import { DenseSectionPanel } from '@/components/academy/ui/DenseSectionPanel'
 import { useId } from 'react'
-import { Input } from '@/beta-source/components/ui/Input'
-import { Select } from '@/beta-source/components/ui/Select'
-import { Switch } from '@/beta-source/components/ui/Switch'
-import { spacing } from '@/beta-source/lib/tokens'
+import { Input } from '@/components/academy/ui/Input'
+import { Select } from '@/components/academy/ui/Select'
+import { Switch } from '@/components/academy/ui/Switch'
+import { spacing } from '@/lib/academy/tokens'
 import styles from './school-setup.module.css'
 import SchedulingRules from './SchedulingRules'
 

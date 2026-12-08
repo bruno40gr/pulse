@@ -3,9 +3,9 @@ const { test } = require('node:test')
 const assert = require('node:assert/strict')
 const { createHarness } = require('../security/synthetic-harness.cjs')
 const h = createHarness()
-const { calendarResources, calendarResourceIds, calendarServiceName } = h.load('beta-source/lib/academy-calendar-resources.ts')
-const { placeCalendarBlocks } = h.load('beta-source/lib/academy-calendar-layout.ts')
-const { betaLessonOccurrences } = h.load('beta-source/lib/beta-academy-calendar.ts')
+const { calendarResources, calendarResourceIds, calendarServiceName } = h.load('lib/academy/academy-calendar-resources.ts')
+const { placeCalendarBlocks } = h.load('lib/academy/academy-calendar-layout.ts')
+const { betaLessonOccurrences } = h.load('lib/academy/beta-academy-calendar.ts')
 const setup = {
   services: [{ id: 'piano', values: { name: 'Piano' } }, { id: 'guitar', values: { name: 'Guitar' } }, { id: 'voice', values: { name: 'Voice & Vocals' } }],
   teachers: [{ id: 't1', values: { name: 'Teacher One' } }, { id: 't2', values: { name: 'Teacher Two' } }],

@@ -16,8 +16,8 @@ function load(file) {
   vm.runInNewContext(ts.transpileModule(fs.readFileSync(file, 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText, { exports, require: requireLocal, Response, URL, crypto: require('node:crypto').webcrypto })
   return exports
 }
-const { projectBetaEnrollment, projectBetaBandMembership, betaAccountForStudent } = load(path.join(root, 'beta-source/lib/beta-workflow-projection.ts'))
-const { createDemoWorkspace } = load(path.join(root, 'beta-source/lib/odeon-demo-workspace.ts'))
+const { projectBetaEnrollment, projectBetaBandMembership, betaAccountForStudent } = load(path.join(root, 'lib/academy/beta-workflow-projection.ts'))
+const { createDemoWorkspace } = load(path.join(root, 'lib/academy/odeon-demo-workspace.ts'))
 const plain = value => JSON.parse(JSON.stringify(value))
 
 test('band lengths persist in half-hour increments without opening arbitrary private lesson lengths', () => {

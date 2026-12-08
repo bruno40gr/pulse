@@ -1,11 +1,11 @@
 'use client'
 
 import { useState } from 'react'
-import { Avatar, Button, PageHeader, Input, ResponsiveDataTable, StatusBadge, type DataTableColumn } from '@/beta-source/components/ui'
-import { ControlButton } from '@/beta-source/components/ui/ControlButton'
-import { accountStudents, type FamilyPreviewData } from '@/beta-source/lib/academy-family-preview'
-import { previewStudentName } from '@/beta-source/lib/academy-student-preview'
-import { colors, spacing, typography } from '@/beta-source/lib/tokens'
+import { Avatar, Button, PageHeader, Input, ResponsiveDataTable, StatusBadge, type DataTableColumn } from '@/components/academy/ui'
+import { ControlButton } from '@/components/academy/ui/ControlButton'
+import { accountStudents, type FamilyPreviewData } from '@/lib/academy/academy-family-preview'
+import { previewStudentName } from '@/lib/academy/academy-student-preview'
+import { colors, spacing, typography } from '@/lib/academy/tokens'
 import { Plus } from 'lucide-react'
 
 type ContactRow = { id: string; accountId: string; name: string; child: boolean; email: string; programs: string; instructors: string; status: string }

@@ -1,12 +1,12 @@
 'use client'
 
 import { useState } from 'react'
-import { Button, NotesSection, SectionTitle, Select } from '@/beta-source/components/ui'
-import { parentSharedNotes } from '@/beta-source/lib/academy-parent-portal'
-import type { FamilyPreviewData, PreviewAccount } from '@/beta-source/lib/academy-family-preview'
-import { previewStudentName, type PreviewNote } from '@/beta-source/lib/academy-student-preview'
-import type { NoteAttachment } from '@/beta-source/lib/note-links'
-import { colors } from '@/beta-source/lib/tokens'
+import { Button, NotesSection, SectionTitle, Select } from '@/components/academy/ui'
+import { parentSharedNotes } from '@/lib/academy/academy-parent-portal'
+import type { FamilyPreviewData, PreviewAccount } from '@/lib/academy/academy-family-preview'
+import { previewStudentName, type PreviewNote } from '@/lib/academy/academy-student-preview'
+import type { NoteAttachment } from '@/lib/academy/note-links'
+import { colors } from '@/lib/academy/tokens'
 import { SectionHeader } from './SectionHeader'
 
 export function ParentNotes({ data, account, notes, drafts, onDraft, onSave }: { data: FamilyPreviewData; account: PreviewAccount; notes: Record<string, PreviewNote[]>; drafts: Record<string, string>; onDraft: (studentId: string, text: string) => void; onSave: (studentId: string, text: string, id?: string, links?: NoteAttachment[]) => boolean }) {

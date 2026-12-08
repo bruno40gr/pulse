@@ -3,11 +3,11 @@ const { test } = require('node:test')
 const assert = require('node:assert/strict')
 const { createHarness } = require('../security/synthetic-harness.cjs')
 const h = createHarness()
-const { createOdeonDemo, demoServices, demoMinutes } = h.load('beta-source/lib/odeon-demo.ts')
-const { createDemoWorkspace } = h.load('beta-source/lib/odeon-demo-workspace.ts')
-const { createDemoSetup } = h.load('beta-source/lib/odeon-demo-setup.ts')
-const { upgradeDemoDensity } = h.load('beta-source/lib/odeon-demo-upgrade.ts')
-const schedule = h.load('beta-source/lib/beta-academy-schedule.ts')
+const { createOdeonDemo, demoServices, demoMinutes } = h.load('lib/academy/odeon-demo.ts')
+const { createDemoWorkspace } = h.load('lib/academy/odeon-demo-workspace.ts')
+const { createDemoSetup } = h.load('lib/academy/odeon-demo-setup.ts')
+const { upgradeDemoDensity } = h.load('lib/academy/odeon-demo-upgrade.ts')
+const schedule = h.load('lib/academy/beta-academy-schedule.ts')
 const data = createOdeonDemo()
 
 test('connected fictional academy has aggregate-scale students, subscriptions and staff', () => {
@@ -76,11 +76,11 @@ test('teaching load respects substitution and cancelled session occupancy', () =
 
 test('band workflow groups reference existing series and never duplicate calendar occupancy', () => {
   const sample = createDemoWorkspace().data
-  const groups = h.load('beta-source/lib/academy-demo-groups.ts').demoBandGroups(sample)
-  const calendar = h.load('beta-source/lib/beta-academy-calendar.ts')
+  const groups = h.load('lib/academy/academy-demo-groups.ts').demoBandGroups(sample)
+  const calendar = h.load('lib/academy/beta-academy-calendar.ts')
   assert.equal(groups.length, 3)
   assert.ok(groups.every(group => group.memberIds.length >= 4 && group.seriesId))
-  const expanded = h.load('beta-source/lib/academy-makeup-preview.ts').expandPreviewCalendar(sample, '2026-11-08')
+  const expanded = h.load('lib/academy/academy-makeup-preview.ts').expandPreviewCalendar(sample, '2026-11-08')
   const dates = calendar.betaWeekDates('2026-11-04')
   assert.equal(calendar.betaCalendarOccurrences(expanded, groups, [], dates).length, calendar.betaCalendarOccurrences(expanded, [], [], dates).length)
 })

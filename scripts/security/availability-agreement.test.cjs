@@ -3,9 +3,9 @@ const { test } = require('node:test')
 const assert = require('node:assert/strict')
 const { createHarness } = require('./synthetic-harness.cjs')
 const h = createHarness()
-const { bookingReason } = h.load('beta-source/lib/academy-calendar-booking.ts')
-const { createDemoSetup } = h.load('beta-source/lib/odeon-demo-setup.ts')
-const createDemoWorkspace = h.load('beta-source/lib/odeon-demo-workspace.ts').createDemoWorkspace
+const { bookingReason } = h.load('lib/academy/academy-calendar-booking.ts')
+const { createDemoSetup } = h.load('lib/academy/odeon-demo-setup.ts')
+const createDemoWorkspace = h.load('lib/academy/odeon-demo-workspace.ts').createDemoWorkspace
 
 function fixture() {
   const setup = JSON.parse(JSON.stringify(createDemoSetup()))
@@ -114,7 +114,7 @@ test('a room clash is recognised by record id even when the booking stored no ro
 
 test('eight weeks of a busy school resolves in one pass without stalling the picker', () => {
   const { setup, data, room, service, teacher, student } = fixture()
-  const { betaCalendarOccurrences } = h.load('beta-source/lib/beta-academy-calendar.ts')
+  const { betaCalendarOccurrences } = h.load('lib/academy/beta-academy-calendar.ts')
   const dates = Array.from({ length: 56 }, (_, index) => {
     const next = new Date('2026-11-04T12:00:00Z'); next.setUTCDate(next.getUTCDate() + index); return next.toISOString().slice(0, 10)
   })

@@ -1,11 +1,11 @@
 'use client'
 
 import { useState } from 'react'
-import SmsRecipientPicker from '@/beta-source/components/inbox/SmsRecipientPicker'
-import { Button, Modal, ModalBody, ModalFooter, ModalHeader } from '@/beta-source/components/ui'
-import { PrototypeEmailRecipients } from '@/beta-source/components/inbox/PrototypeRecipients'
-import { emptyEmailRecipients, validMockEmailRecipients, type MockEmailRecipients, type MockRecipient } from '@/beta-source/lib/prototype-messaging'
-import type { PrototypeChannel } from '@/beta-source/lib/conversations-prototype'
+import SmsRecipientPicker from '@/components/academy/inbox/SmsRecipientPicker'
+import { Button, Modal, ModalBody, ModalFooter, ModalHeader } from '@/components/academy/ui'
+import { PrototypeEmailRecipients } from '@/components/academy/inbox/PrototypeRecipients'
+import { emptyEmailRecipients, validMockEmailRecipients, type MockEmailRecipients, type MockRecipient } from '@/lib/academy/prototype-messaging'
+import type { PrototypeChannel } from '@/lib/academy/conversations-prototype'
 
 export default function PrototypeNewMessage({ open, onClose, people, preselected, onEmail, onSms, emailDisabled = false, initialChannel }: {
   open: boolean; onClose: () => void; people: MockRecipient[]; preselected?: string; emailDisabled?: boolean; initialChannel?: PrototypeChannel

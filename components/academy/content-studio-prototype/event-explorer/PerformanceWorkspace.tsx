@@ -6,8 +6,8 @@ import { Checkbox } from '@/components/ui/Checkbox'
 import { TableResultCount, TableSearchControl } from '@/components/ui/TableWorkspaceControls'
 import { Modal, ModalBody, ModalFooter, ModalHeader } from '@/components/ui/Modal'
 import { spacing } from '@/lib/tokens'
-import type { ExplorerEvent, ExplorerPerson } from '@/beta-source/lib/event-explorer'
-import { confirmPerformer, matchesPerformanceSearch, movePerformer, recordPerformanceMail, recordPerformanceResponse, type PerformancePreview, type Performer } from '@/beta-source/lib/performance-preview'
+import type { ExplorerEvent, ExplorerPerson } from '@/lib/academy/event-explorer'
+import { confirmPerformer, matchesPerformanceSearch, movePerformer, recordPerformanceMail, recordPerformanceResponse, type PerformancePreview, type Performer } from '@/lib/academy/performance-preview'
 import styles from './explorer.module.css'
 
 const empty: PerformancePreview = { performers: [], mail: [] }

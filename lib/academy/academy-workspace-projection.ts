@@ -1,4 +1,4 @@
-import { withPackagedOfferings } from '../app/content-studio-prototype/school-setup/setup-content'
+import { withPackagedOfferings } from '@/components/academy/content-studio-prototype/school-setup/setup-content'
 import type { AcademyWorkspaceState } from './academy-workspace-storage'
 
 /** Keep legacy display defaults separate from reviewed, persisted school settings. */

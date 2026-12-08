@@ -1,6 +1,6 @@
 import { CalendarCheck, CalendarClock, CalendarSync, CalendarX, CircleAlert, CircleMinus } from 'lucide-react'
-import { Badge } from '@/beta-source/components/ui'
-import { spacing } from '@/beta-source/lib/tokens'
+import { Badge } from '@/components/academy/ui'
+import { spacing } from '@/lib/academy/tokens'
 
 export function LessonStatus({ status }: { status: string }) {
   const scheduled = status === 'Scheduled' || status === 'Booked'

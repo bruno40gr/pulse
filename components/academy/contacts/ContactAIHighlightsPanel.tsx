@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 import { Sparkles } from 'lucide-react'
-import { DenseSectionPanel, FieldValue, SectionTitle } from '@/beta-source/components/ui'
-import { colors, spacing } from '@/beta-source/lib/tokens'
+import { DenseSectionPanel, FieldValue, SectionTitle } from '@/components/academy/ui'
+import { colors, spacing } from '@/lib/academy/tokens'
 
 /** Shared contact-panel presentation; callers supply real findings or the empty state. */
 export function ContactAIHighlightsPanel({ children }: { children?: ReactNode }) {

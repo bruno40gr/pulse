@@ -1,6 +1,6 @@
 'use client'
 
-import { useRescheduleAvailability } from '@/beta-source/app/odeon-demo/CalendarEnrollmentContext'
+import { useRescheduleAvailability } from '@/components/academy/odeon-demo/CalendarEnrollmentContext'
 
 import { ConfirmActionButton } from './ConfirmActionButton'
 
@@ -8,18 +8,18 @@ import { AccountWorkspace, InlineWorkspaceContext } from './AccountWorkspace'
 import styles from './StudentWorkspace.module.css'
 import bookingStyles from './CalendarBookingLayout.module.css'
 import { useContext, useMemo, useState, type ReactNode } from 'react'
-import { ControlButton } from '@/beta-source/components/ui/ControlButton'
-import { Button, DenseSectionPanel, DetailField, FieldGrid, Modal, ModalHeader, ModalBody, ModalFooter } from '@/beta-source/components/ui'
-import { formatScheduleDate, formatScheduleTime } from '@/beta-source/lib/academy-enrollment-schedule'
-import { makeupSlots, reschedulePreviewSubscription, type MakeupPreviewState, type PreviewMakeup } from '@/beta-source/lib/academy-makeup-preview'
-import { newLesson, type LessonChoice } from '@/beta-source/lib/academy-staff-enrollment'
-import type { FamilyPreviewData } from '@/beta-source/lib/academy-family-preview'
-import { previewStudentName } from '@/beta-source/lib/academy-student-preview'
-import { spacing, typography } from '@/beta-source/lib/tokens'
+import { ControlButton } from '@/components/academy/ui/ControlButton'
+import { Button, DenseSectionPanel, DetailField, FieldGrid, Modal, ModalHeader, ModalBody, ModalFooter } from '@/components/academy/ui'
+import { formatScheduleDate, formatScheduleTime } from '@/lib/academy/academy-enrollment-schedule'
+import { makeupSlots, reschedulePreviewSubscription, type MakeupPreviewState, type PreviewMakeup } from '@/lib/academy/academy-makeup-preview'
+import { newLesson, type LessonChoice } from '@/lib/academy/academy-staff-enrollment'
+import type { FamilyPreviewData } from '@/lib/academy/academy-family-preview'
+import { previewStudentName } from '@/lib/academy/academy-student-preview'
+import { spacing, typography } from '@/lib/academy/tokens'
 import type { ScheduledClassItem } from './ScheduledClass'
 import { CalendarBookingLayout } from './CalendarBookingLayout'
 import LessonSchedule from '../enrollment/LessonSchedule'
-import { familyBookingReferences } from '@/beta-source/lib/family-booking-calendar'
+import { familyBookingReferences } from '@/lib/academy/family-booking-calendar'
 
 export function MoveLesson({ item, data, state, onBack, onMove, accountName, profileSubtitle, initialDate, onWeek, recurring = false, onRecurring, availableSlots, draftBooking, onDraftChange, rightControls, referenceLessons: calendarReferences }: { referenceLessons?: ReturnType<typeof familyBookingReferences>; rightControls?: ReactNode; draftBooking?: NonNullable<PreviewMakeup['booking']> | null; onDraftChange?: (booking: NonNullable<PreviewMakeup['booking']> | null) => void; availableSlots?: (date: string) => ReturnType<typeof makeupSlots>; recurring?: boolean; onRecurring?: (booking: NonNullable<PreviewMakeup['booking']>) => string | null; onWeek?: (week: string) => void; initialDate?: string; accountName?: string; profileSubtitle?: string; item: ScheduledClassItem; data: FamilyPreviewData; state: MakeupPreviewState; onBack: () => void; onMove: (booking: NonNullable<PreviewMakeup['booking']>) => string | null }) {
   const resolveSlots = useRescheduleAvailability()

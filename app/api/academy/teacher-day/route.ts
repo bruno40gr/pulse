@@ -3,7 +3,7 @@ import { authorizeTenantRequest } from '@/lib/tenant-request'
 import { PERMISSIONS } from '@/lib/permissions'
 import { supabaseAdmin } from '@/lib/supabase/admin'
 import type { SetupRecord } from '@/lib/school-setup-content'
-import type { CalendarOccurrence } from '@/beta-source/lib/beta-academy-calendar'
+import type { CalendarOccurrence } from '@/lib/academy/beta-academy-calendar'
 
 const headers = { 'Cache-Control': 'private, no-store', Vary: 'Cookie, Authorization' }
 const attendanceStatuses = new Set(['Present', 'No-show', 'Excused absence'])

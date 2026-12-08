@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useRef, useState, type PointerEvent } from 'react'
-import { calendarSlotRange } from '@/beta-source/lib/calendar-slot-selection'
+import { calendarSlotRange } from '@/lib/academy/calendar-slot-selection'
 
 type Selection = { column: string; start: number; end: number }
 /** Mouse drawing shared by calendar and staff availability. Touch keeps scrolling;

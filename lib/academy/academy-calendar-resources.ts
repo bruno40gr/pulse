@@ -1,4 +1,4 @@
-import type { SetupRecord } from '../app/content-studio-prototype/school-setup/setup-content'
+import type { SetupRecord } from '@/components/academy/content-studio-prototype/school-setup/setup-content'
 import type { CalendarOccurrence } from './beta-academy-calendar'
 import { betaAcademyRooms, betaAcademyTeachers } from './beta-academy-schedule'
 

@@ -1,21 +1,21 @@
 'use client'
 
-import { useRescheduleAvailability } from '@/beta-source/app/odeon-demo/CalendarEnrollmentContext'
+import { useRescheduleAvailability } from '@/components/academy/odeon-demo/CalendarEnrollmentContext'
 
 import { AccountWorkspace, InlineWorkspaceContext } from './AccountWorkspace'
 import styles from './StudentWorkspace.module.css'
 import bookingStyles from './CalendarBookingLayout.module.css'
 import { useContext, useState, type ReactNode } from 'react'
-import { Button, DenseSectionPanel, DetailField, FieldGrid, Select } from '@/beta-source/components/ui'
-import { formatScheduleDate, formatScheduleTime } from '@/beta-source/lib/academy-enrollment-schedule'
-import { enrollmentGroupPrograms, enrollmentInstruments, newLesson, type LessonChoice } from '@/beta-source/lib/academy-staff-enrollment'
-import { makeupSlots, type MakeupPreviewState, type PreviewMakeup } from '@/beta-source/lib/academy-makeup-preview'
-import type { FamilyPreviewData } from '@/beta-source/lib/academy-family-preview'
-import { previewStudentName } from '@/beta-source/lib/academy-student-preview'
+import { Button, DenseSectionPanel, DetailField, FieldGrid, Select } from '@/components/academy/ui'
+import { formatScheduleDate, formatScheduleTime } from '@/lib/academy/academy-enrollment-schedule'
+import { enrollmentGroupPrograms, enrollmentInstruments, newLesson, type LessonChoice } from '@/lib/academy/academy-staff-enrollment'
+import { makeupSlots, type MakeupPreviewState, type PreviewMakeup } from '@/lib/academy/academy-makeup-preview'
+import type { FamilyPreviewData } from '@/lib/academy/academy-family-preview'
+import { previewStudentName } from '@/lib/academy/academy-student-preview'
 import { CalendarBookingLayout } from './CalendarBookingLayout'
 import LessonSchedule from '../enrollment/LessonSchedule'
-import { spacing, typography } from '@/beta-source/lib/tokens'
-import { familyBookingReferences } from '@/beta-source/lib/family-booking-calendar'
+import { spacing, typography } from '@/lib/academy/tokens'
+import { familyBookingReferences } from '@/lib/academy/family-booking-calendar'
 
 export function MakeupWorkspace({ data, state, makeup, onBack, onBook, accountName, profileSubtitle, availableSlots, sidebar, initialDate, onWeek }: { initialDate?: string; onWeek?: (week: string) => void; sidebar?: ReactNode; availableSlots?: (date: string) => ReturnType<typeof makeupSlots>; accountName?: string; profileSubtitle?: string; data: FamilyPreviewData; state: MakeupPreviewState; makeup: PreviewMakeup; onBack: () => void; onBook: (booking: NonNullable<PreviewMakeup['booking']>) => string | null }) {
   const resolveSlots = useRescheduleAvailability()

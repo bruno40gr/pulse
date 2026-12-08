@@ -2,8 +2,8 @@
 
 import { useRef, useState } from 'react'
 import Image from 'next/image'
-import { Input } from '@/beta-source/components/ui/Input'
-import { Button } from '@/beta-source/components/ui/Button'
+import { Input } from '@/components/academy/ui/Input'
+import { Button } from '@/components/academy/ui/Button'
 
 export default function TeacherPhoto({ value, onChange }: { value: string; onChange: (value: string) => void }) {
   const [error, setError] = useState('')

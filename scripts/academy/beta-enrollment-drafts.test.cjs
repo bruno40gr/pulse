@@ -19,8 +19,8 @@ function load(file) {
   vm.runInNewContext(ts.transpileModule(fs.readFileSync(file, 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2017, jsx: ts.JsxEmit.ReactJSX } }).outputText, { exports, require: requireLocal })
   return exports
 }
-const domain = load(path.join(root, 'beta-source/lib/academy-enrollment-drafts.ts'))
-const enrollment = load(path.join(root, 'beta-source/lib/academy-staff-enrollment.ts'))
+const domain = load(path.join(root, 'lib/academy/academy-enrollment-drafts.ts'))
+const enrollment = load(path.join(root, 'lib/academy/academy-staff-enrollment.ts'))
 test('person field errors identify missing details without requiring optional student contact info', () => {
   const empty = enrollment.personFieldErrors(null, true)
   assert.ok(empty.firstName)
@@ -35,7 +35,7 @@ test('person field errors identify missing details without requiring optional st
 })
 
 test('person picker renders accessible field errors only after an unsuccessful attempt', () => {
-  const { PersonPicker } = load(path.join(root, 'beta-source/app/content-studio-prototype/enrollment/StaffEnrollment.tsx'))
+  const { PersonPicker } = load(path.join(root, 'components/academy/content-studio-prototype/enrollment/StaffEnrollment.tsx'))
   const props = { title: '', value: null, people: [], onChange() {}, onAdd() {}, requireContact: true, studentLookup: false }
   const untouched = renderToStaticMarkup(React.createElement(PersonPicker, props))
   assert.doesNotMatch(untouched, /aria-invalid="true"/)
@@ -163,7 +163,7 @@ test('shared stepper exposes labels and current step without color alone', () =>
 })
 
 test('mock enrollments are varied incomplete drafts driven by real validation', () => {
-  const { createEnrollmentHubFixtures } = load(path.join(root, 'beta-source/lib/academy-enrollment-hub-fixtures.ts'))
+  const { createEnrollmentHubFixtures } = load(path.join(root, 'lib/academy/academy-enrollment-hub-fixtures.ts'))
   const records = createEnrollmentHubFixtures(now)
   assert.equal(records.length, 13)
   assert.ok(records.some(record => record.draft.lessons.some(lesson => lesson.service === 'Semi-private' && lesson.duration === '45')))
@@ -179,7 +179,7 @@ test('mock enrollments are varied incomplete drafts driven by real validation', 
 })
 
 test('legacy empty mock payer is repaired without changing explicit payer details or real drafts', () => {
-  const { normalizeEnrollmentHubFixtures } = load(path.join(root, 'beta-source/lib/academy-enrollment-hub-fixtures.ts'))
+  const { normalizeEnrollmentHubFixtures } = load(path.join(root, 'lib/academy/academy-enrollment-hub-fixtures.ts'))
   const record = domain.newEnrollmentDraft('mock:brooks', now)
   record.draft.payer = 'other'
   record.draft.otherPayer = { name: '', email: '', phone: '' }

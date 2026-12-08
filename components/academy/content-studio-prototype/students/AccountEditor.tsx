@@ -1,9 +1,9 @@
 'use client'
 
 import { useEffect, useId, useState } from 'react'
-import { Button, DenseSectionPanel, FieldGrid, Input } from '@/beta-source/components/ui'
-import { previewContacts, type FamilyAction, type FamilyPreviewData, type PreviewAccount } from '@/beta-source/lib/academy-family-preview'
-import { spacing } from '@/beta-source/lib/tokens'
+import { Button, DenseSectionPanel, FieldGrid, Input } from '@/components/academy/ui'
+import { previewContacts, type FamilyAction, type FamilyPreviewData, type PreviewAccount } from '@/lib/academy/academy-family-preview'
+import { spacing } from '@/lib/academy/tokens'
 import { AccountWorkspace } from './AccountWorkspace'
 import { ParentFamilyGroup } from './ParentFamilyGroup'
 

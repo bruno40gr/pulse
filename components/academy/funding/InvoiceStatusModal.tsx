@@ -1,8 +1,8 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { Button, Input, Modal, ModalBody, ModalFooter, ModalHeader, Notice, Select, Textarea } from '@/beta-source/components/ui'
-import { getAllowedInvoiceStatuses, INVOICE_STATUS_LABELS, validateInvoiceStatusChange } from '@/beta-source/lib/funding/invoice-status'
+import { Button, Input, Modal, ModalBody, ModalFooter, ModalHeader, Notice, Select, Textarea } from '@/components/academy/ui'
+import { getAllowedInvoiceStatuses, INVOICE_STATUS_LABELS, validateInvoiceStatusChange } from '@/lib/academy/funding/invoice-status'
 import type { FundingInvoice, FundingInvoiceStatus } from './types'
 
 interface InvoiceStatusModalProps {

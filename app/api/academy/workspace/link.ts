@@ -4,7 +4,7 @@ import { PERMISSIONS } from '@/lib/permissions'
 import { supabaseAdmin } from '@/lib/supabase/admin'
 import { staffAliasGroups } from '@/lib/staff-avatars'
 import { readNativeInstructors } from '@/lib/school-native-instructors'
-import { validAcademyWorkspace } from '@/beta-source/lib/academy-workspace-storage'
+import { validAcademyWorkspace } from '@/lib/academy/academy-workspace-storage'
 
 const GROUPS = staffAliasGroups()
 const tidy = (value: string) => value.toLowerCase().replace(/-/g, ' ').replace(/[^a-z\s]/g, ' ').split(/\s+/).filter(Boolean)

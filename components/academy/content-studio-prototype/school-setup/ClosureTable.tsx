@@ -1,15 +1,15 @@
 'use client'
 
 import { useState } from 'react'
-import { Button } from '@/beta-source/components/ui/Button'
-import { Input } from '@/beta-source/components/ui/Input'
-import { Select } from '@/beta-source/components/ui/Select'
-import { FieldGrid } from '@/beta-source/components/ui/FieldGrid'
-import { Checkbox } from '@/beta-source/components/ui/Checkbox'
-import { DenseSectionPanel } from '@/beta-source/components/ui/DenseSectionPanel'
-import { ControlButton } from '@/beta-source/components/ui/ControlButton'
+import { Button } from '@/components/academy/ui/Button'
+import { Input } from '@/components/academy/ui/Input'
+import { Select } from '@/components/academy/ui/Select'
+import { FieldGrid } from '@/components/academy/ui/FieldGrid'
+import { Checkbox } from '@/components/academy/ui/Checkbox'
+import { DenseSectionPanel } from '@/components/academy/ui/DenseSectionPanel'
+import { ControlButton } from '@/components/academy/ui/ControlButton'
 import { Trash2 } from 'lucide-react'
-import { spacing } from '@/beta-source/lib/tokens'
+import { spacing } from '@/lib/academy/tokens'
 import type { SetupRecord } from './setup-content'
 
 type Closure = { id: string; name: string; start: string; end: string; location: string }

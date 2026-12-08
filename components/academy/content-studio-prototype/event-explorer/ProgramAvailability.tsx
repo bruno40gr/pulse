@@ -7,8 +7,8 @@ import { FieldGrid } from '@/components/ui/FieldGrid'
 import { Modal, ModalHeader, ModalBody, ModalFooter } from '@/components/ui/Modal'
 import { Notice } from '@/components/ui/Notice'
 import { CalendarTimeGrid } from '../enrollment/CalendarTimeGrid'
-import { shiftDate, formatScheduleDate } from '@/beta-source/lib/academy-enrollment-schedule'
-import { availabilityError, type AvailabilityBlock, type ProgramTask } from '@/beta-source/lib/academy-program-proposals'
+import { shiftDate, formatScheduleDate } from '@/lib/academy/academy-enrollment-schedule'
+import { availabilityError, type AvailabilityBlock, type ProgramTask } from '@/lib/academy/academy-program-proposals'
 import styles from './explorer.module.css'
 
 const minutes = (time: string) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3))

@@ -1,7 +1,7 @@
 'use client'
 
-import { Button } from '@/beta-source/components/ui/Button'
-import { spacing } from '@/beta-source/lib/tokens'
+import { Button } from '@/components/academy/ui/Button'
+import { spacing } from '@/lib/academy/tokens'
 
 export default function MessageActions({ onSms, onEmail, disabled = false }: {
   onSms: () => void

@@ -1,4 +1,4 @@
-import type { SetupRecord } from '../app/content-studio-prototype/school-setup/setup-content'
+import type { SetupRecord } from '@/components/academy/content-studio-prototype/school-setup/setup-content'
 import type { DemoSnapshot } from './odeon-demo-upgrade'
 
 /** User-supplied room roster. Legacy assignments below are sample-only, not a real timetable. */

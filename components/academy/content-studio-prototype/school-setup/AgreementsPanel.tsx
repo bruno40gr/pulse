@@ -2,15 +2,15 @@
 
 import { useState } from 'react'
 import { FileText, ClipboardCheck } from 'lucide-react'
-import { EmptyState } from '@/beta-source/components/ui/EmptyState'
+import { EmptyState } from '@/components/academy/ui/EmptyState'
 import styles from './school-setup.module.css'
-import { Button } from '@/beta-source/components/ui/Button'
-import { DenseSectionPanel } from '@/beta-source/components/ui/DenseSectionPanel'
-import { FieldGrid } from '@/beta-source/components/ui/FieldGrid'
-import { Input } from '@/beta-source/components/ui/Input'
-import { Select } from '@/beta-source/components/ui/Select'
-import { Textarea } from '@/beta-source/components/ui/Textarea'
-import { spacing } from '@/beta-source/lib/tokens'
+import { Button } from '@/components/academy/ui/Button'
+import { DenseSectionPanel } from '@/components/academy/ui/DenseSectionPanel'
+import { FieldGrid } from '@/components/academy/ui/FieldGrid'
+import { Input } from '@/components/academy/ui/Input'
+import { Select } from '@/components/academy/ui/Select'
+import { Textarea } from '@/components/academy/ui/Textarea'
+import { spacing } from '@/lib/academy/tokens'
 import type { SetupRecord } from './setup-content'
 
 type Version = { scope: string; service: string; version: number; title: string; content: string; effective: string; audience: string }

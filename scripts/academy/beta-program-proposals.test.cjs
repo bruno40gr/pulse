@@ -17,10 +17,10 @@ function load(file) {
   vm.runInNewContext(ts.transpileModule(fs.readFileSync(file, 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2017, jsx: ts.JsxEmit.ReactJSX } }).outputText, { exports, require: requireLocal, crypto: require('node:crypto').webcrypto })
   return exports
 }
-const model = load(path.join(root, 'beta-source/lib/academy-program-proposals.ts'))
-const events = load(path.join(root, 'beta-source/lib/event-explorer.ts'))
-const workflow = load(path.join(root, 'beta-source/lib/academy-workflow-drafts.ts'))
-const academy = load(path.join(root, 'beta-source/lib/academy-explorer.ts')).academySettings('music')
+const model = load(path.join(root, 'lib/academy/academy-program-proposals.ts'))
+const events = load(path.join(root, 'lib/academy/event-explorer.ts'))
+const workflow = load(path.join(root, 'lib/academy/academy-workflow-drafts.ts'))
+const academy = load(path.join(root, 'lib/academy/academy-explorer.ts')).academySettings('music')
 const plain = value => JSON.parse(JSON.stringify(value))
 const plan = () => ({ ...model.newProgramPlan(), name: 'Band proposal', memberIds: ['sophie'], leader: 'teacher', date: '2026-11-16', time: '16:00' })
 const blocks = [{ id: 'block', date: '2026-11-16', from: '15:00', to: '18:00' }]
@@ -89,7 +89,7 @@ test('workflow progress rechecks live task responses and final schedule confirma
   assert.equal(workflow.resumableWorkflowStep(draft, context), 2)
 })
 
-const contacts = load(path.join(root, 'beta-source/lib/academy-explorer-contacts.ts'))
+const contacts = load(path.join(root, 'lib/academy/academy-explorer-contacts.ts'))
 test('directory uses explicit family groups, preserves holders and does not merge by email', () => {
   const people = events.createExplorerState().people
   const directory = contacts.explorerContactDirectory(people, ['ethan'])

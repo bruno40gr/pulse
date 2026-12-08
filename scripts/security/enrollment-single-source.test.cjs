@@ -6,7 +6,7 @@ const { join, relative, sep } = require('node:path')
 
 const root = join(__dirname, '../..')
 const OWNER = join('lib', 'enrollment', 'academy-staff-enrollment.ts')
-const SHIM = join('beta-source', 'lib', 'academy-staff-enrollment.ts')
+const SHIM = join('lib', 'academy', 'academy-staff-enrollment.ts')
 
 /**
  * Rules that must exist once. They are the ones the two copies disagreed about:
@@ -26,7 +26,7 @@ function sources(dir, found = []) {
   return found
 }
 
-const files = ['lib', 'beta-source', 'components', 'app'].flatMap(dir => sources(join(root, dir)))
+const files = ['lib', 'components', 'app'].flatMap(dir => sources(join(root, dir)))
 const rel = file => relative(root, file).split(sep).join('/')
 
 test('each enrolment rule is defined once, in the module that owns it', () => {
@@ -57,7 +57,7 @@ test('the third copy stays deleted', () => {
 })
 
 test('every screen renders the promoted composer, not a copy of it', () => {
-  const retired = join('beta-source', 'app', 'content-studio-prototype', 'enrollment', 'StaffEnrollment.tsx')
+  const retired = join('components', 'academy', 'content-studio-prototype', 'enrollment', 'StaffEnrollment.tsx')
   assert.equal(existsSync(join(root, retired)), false, 'the prototype composer is retired')
   // Only import specifiers that point at a composer module count: a type import from
   // `academy-staff-enrollment` is not a screen rendering a copy of it.

@@ -1,11 +1,11 @@
 'use client'
 
 import { Phone } from 'lucide-react'
-import { DenseSectionPanel, FieldLabel, FieldValue } from '@/beta-source/components/ui'
-import { ControlButton } from '@/beta-source/components/ui/ControlButton'
-import { colors, radius, spacing } from '@/beta-source/lib/tokens'
-import { formatPhoneNumber } from '@/beta-source/lib/phone'
-import { useIsMobile } from '@/beta-source/lib/useMediaQuery'
+import { DenseSectionPanel, FieldLabel, FieldValue } from '@/components/academy/ui'
+import { ControlButton } from '@/components/academy/ui/ControlButton'
+import { colors, radius, spacing } from '@/lib/academy/tokens'
+import { formatPhoneNumber } from '@/lib/academy/phone'
+import { useIsMobile } from '@/lib/academy/useMediaQuery'
 
 export type ContactAccountManager = { name: string | null; phone: string | null; email: string | null; relationship: string | null; is_primary: boolean }
 export function AccountManagersPanel({ accountHolders, onCall, calling = false }: { accountHolders: ContactAccountManager[]; onCall?: (phone: string) => void; calling?: boolean }) {
