@@ -15,6 +15,7 @@ import type { Contact } from '@/app/dashboard/contacts/page'
 import type { ConversationPerson } from '@/lib/conversations-live'
 import { conversationComposeHref } from '@/lib/conversation-links'
 import ComposePanel from '@/components/campaigns/ComposePanel'
+import AddStaffPanel from '@/components/access/AddStaffPanel'
 import { Send } from 'lucide-react'
 import { colors, typography, spacing, radius } from '@/lib/tokens'
 import { useIsMobile } from '@/lib/useMediaQuery'
@@ -58,6 +59,18 @@ export default function StaffPage() {
   }, [storedSort?.key, storedSort?.direction]) // eslint-disable-line react-hooks/exhaustive-deps -- identity comes from the stored values
   const isMobile = useIsMobile()
 
+  // Adding staff is an Owner/Admin action. The button appears only for them, and the route
+  // enforces it again rather than trusting the hidden button.
+  const [canAddStaff, setCanAddStaff] = useState(false)
+  const [addingStaff, setAddingStaff] = useState(false)
+  const [staffRefresh, setStaffRefresh] = useState(0)
+  useEffect(() => {
+    fetch(`/api/account/me?tenant=${encodeURIComponent(tenantId)}`, { cache: 'no-store' })
+      .then(response => response.ok ? response.json() : null)
+      .then(me => setCanAddStaff(Boolean(me?.canManageRoles)))
+      .catch(() => setCanAddStaff(false))
+  }, [tenantId])
+
   useEffect(() => {
     fetch(`/api/staff?tenant=${encodeURIComponent(tenantId)}`).then(r => r.json())
       .then(data => {
@@ -69,7 +82,7 @@ export default function StaffPage() {
         setLoading(false)
       })
       .catch(() => setLoading(false))
-  }, [tenantId])
+  }, [tenantId, staffRefresh])
 
   const displayPhone = (phone: string | null) => {
     if (!phone) return '—'
@@ -163,7 +176,9 @@ export default function StaffPage() {
       <PageHeader
         title="Staff"
         subtitle="Instructors and team members. Click a row to edit contact info, add a phone number, or sunset/offboard."
+        right={canAddStaff ? <Button type="button" variant="primary" onClick={() => setAddingStaff(true)}>Add staff</Button> : undefined}
       />
+      {canAddStaff && <AddStaffPanel tenantId={tenantId} isOpen={addingStaff} onClose={() => setAddingStaff(false)} onAdded={() => setStaffRefresh(value => value + 1)} />}
 
       {selectedStaff.length > 0 && (
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: spacing.md, marginBottom: spacing.lg, padding: `${spacing.sm} ${spacing.md}`, border: `1px solid ${colors.border}`, borderRadius: radius.md, background: colors.surfaceMuted }}>
