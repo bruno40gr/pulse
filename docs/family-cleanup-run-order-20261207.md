@@ -134,7 +134,33 @@ the larger cousin of the 222 links that carry no relationship value, and it want
 its own file rather than a quick update here.
 
 
-## Restore point
+## Follow-up: 27 dependent links, December 7
+
+The 86 students with no relationship row were classified before anything was written,
+because a relationship is a description staff read and must not be guessed:
+
+| Case | Count | Action |
+| --- | --- | --- |
+| Minor on an account whose holder is an adult | 27 | Written as `Child`, `is_primary` true, `communication_enabled` true (the convention 215 of 217 existing links already use) |
+| Adult on an account with a holder | 46 | Left unrecorded. An adult student under a payer is not a fact we can infer |
+| Account whose students are all linkless and named after the student | 11 | Left alone; these are the import giving a student their own account, five of them carrying the student's own email on both sides |
+| Student with no account at all | 1 | Drew Johnson, active since 23 November, decided unrelated to the Johnson household earlier |
+
+Checked before writing, for the three whose account carries the student's own name
+(Nathan Abutin, Phoenix Llamas, Sureen Thiara): each is a child born 2010 or 2013,
+held by a different adult (Cynthia Abutin, Janeen Llamas, Rita Thiara). The account is
+simply named after the child, so `Child` was right for all 27.
+
+Result: linkless students 86 → 59, links saying `Child` 2 → 29, links with no
+relationship unchanged at 208, no orphaned links or students. Snapshot of the exact 27
+rows at `/Users/brunowong/pulse-backups/family-linkless-20261207/child-links-pre-insert.json`
+(0600); reverse it by deleting those student ids.
+
+Still open, and not decided here: the family panel renders an unrecorded relationship as
+`Child` (`savedRelationship` in `components/contacts/LiveFamilyManagement.tsx`), while the
+leads editor offers an explicit "Not confirmed". The panel should show "Not confirmed"
+for an unrecorded relationship rather than asserting one.
+
 
 Taken before any of this ran:
 `/Users/brunowong/pulse-backups/family-cleanup-pre-20261207/snapshot.json` (0600).
