@@ -2957,3 +2957,12 @@ per-student note action has been removed.
 Settings role/permission groups now label the new capabilities. Owner/Admin
 continue to receive the new permission keys; UI hiding is not treated as the
 security boundary — the API must omit/fetch only permitted data.
+
+## Family relationship list, pending SQL
+
+`202612041300_one_relationship_list.sql` carries a stray `$$;` after the function
+body, which made the whole file fail on its first statement. It is removed. The
+file was then applied to an empty Postgres 16 with stub family tables: it creates
+the function, and a save sending `grandchild` stores `Grandchild` while an
+unknown value is still refused. Run it before the deploy that offers Grandchild
+and Friend in the panel, or those saves are rejected by the installed function.

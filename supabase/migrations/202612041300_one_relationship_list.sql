@@ -105,7 +105,6 @@ BEGIN
   RETURN answer;
 END;
 $$;
-$$;
 REVOKE ALL ON FUNCTION public.change_contact_family(uuid,uuid,uuid,jsonb) FROM PUBLIC,anon,authenticated;
 GRANT EXECUTE ON FUNCTION public.change_contact_family(uuid,uuid,uuid,jsonb) TO service_role;
 
