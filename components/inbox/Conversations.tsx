@@ -6,6 +6,7 @@ import { Disclosure } from '@/components/ui/Disclosure'
 import { formatContactTiming } from '@/lib/contact-timing'
 import { ArrowDownLeft, ArrowUpRight, Mail, Users } from 'lucide-react'
 import { conversationSignatureHtml, type ConversationSignature } from '@/lib/conversation-signature'
+import { readComposeDraft, readSmsDrafts, writeSmsDrafts, type StoredComposeDraft } from '@/lib/inbox-drafts'
 
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react'
 import { Button, Input, PageContainer, PageHeader, SectionTitle, Avatar, Notice, SurfacePanel, Modal, ModalHeader, ModalBody, ModalFooter } from '@/components/ui'
@@ -213,6 +214,27 @@ export default function Conversations({ emailPreview: previewEnabled = false, em
     setEditingSmsRecipients(false)
     setLocation(next)
   }, !embedded)
+
+  // Drafts survive a reload or a trip to another screen. They stay in this browser: no send,
+  // no server write, and a corrupt value degrades to "no drafts" rather than a broken inbox.
+  const draftStorage = typeof window === 'undefined' ? null : window.localStorage
+  const draftsRestored = useRef(false)
+  useEffect(() => {
+    if (draftsRestored.current || embedded) return
+    draftsRestored.current = true
+    const stored = readSmsDrafts(draftStorage, tenantId)
+    if (Object.keys(stored).length) setSmsDrafts(current => ({ ...stored, ...current }))
+    const compose = readComposeDraft(draftStorage, tenantId)
+    if (compose) setNewSms(current => current ?? compose)
+  }, [draftStorage, embedded, tenantId])
+  useEffect(() => {
+    if (embedded || !draftsRestored.current) return
+    // Written on a short delay so typing does not touch storage on every keystroke.
+    const timer = setTimeout(() => {
+      writeSmsDrafts(draftStorage, tenantId, smsDrafts, newSms as StoredComposeDraft | null)
+    }, 400)
+    return () => clearTimeout(timer)
+  }, [draftStorage, embedded, tenantId, smsDrafts, newSms])
   const smsPoller = useRef<ReturnType<typeof startVisiblePolling> | null>(null)
   const refreshSms = useCallback(() => { smsPoller.current?.refresh() }, [])
   const loadSms = useCallback(async (signal: AbortSignal) => {
