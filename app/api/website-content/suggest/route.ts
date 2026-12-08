@@ -5,6 +5,7 @@ import { contentAccess, contentJson, limitedBody } from '@/lib/website-content-s
 import { downloadContentImage } from '@/lib/cloudinary-content'
 import { anthropicSuggestionContent, openAiPolishText, openAiSuggestionRequest, polishProvider, type SuggestionImage } from '@/lib/website-writing-provider'
 import { isSuggestionField, suggestionLimits, suggestionSystemPrompt, suggestionText, suggestionUserText, type SuggestionField } from '@/lib/website-content-suggestion'
+import { prepareVisionImage, type VisionImage } from '@/lib/vision-image'
 
 // Per-process backstop only; not a distributed spending quota.
 const attempts = new Map<string, number>()
@@ -22,9 +23,10 @@ async function readPhoto(tenantId: string, assetId: string): Promise<{ image: Su
   if (!VISION_TYPES.includes(row.content_type)) return { error: 'Use a JPG, PNG or WebP photo so AI can read it.', status: 415 }
   try {
     const file = await downloadContentImage(row.cloudinary_asset_id)
-    const bytes = new Uint8Array(await new Response(file.body).arrayBuffer())
-    if (bytes.byteLength > MAX_PHOTO_BYTES) return { error: 'That photo is too large for AI to read. Try a smaller one.', status: 413 }
-    return { image: { mime: row.content_type as SuggestionImage['mime'], base64: Buffer.from(bytes).toString('base64') } }
+    const original = new Uint8Array(await new Response(file.body).arrayBuffer())
+    if (original.byteLength > MAX_PHOTO_BYTES) return { error: 'That photo is too large for AI to read. Try a smaller one.', status: 413 }
+    const prepared = await prepareVisionImage(original, row.content_type as VisionImage['mime'])
+    return { image: { mime: prepared.mime, base64: prepared.bytes.toString('base64') } }
   } catch {
     return { error: 'That photo could not be read. Try again, or write the description yourself.', status: 503 }
   }

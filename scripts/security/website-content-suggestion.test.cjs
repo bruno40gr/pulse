@@ -11,6 +11,7 @@ const suggestion = harness.load('lib/website-content-suggestion.ts')
 const provider = harness.load('lib/website-writing-provider.ts')
 const clipboard = harness.load('lib/clipboard-image.ts')
 const content = harness.load('lib/website-content.ts')
+const vision = harness.load('lib/vision-image.ts')
 const routePath = 'app/api/website-content/suggest/route.ts'
 
 function scenario(extra = {}) {
@@ -130,6 +131,29 @@ test('a suggestion fills one field, uses saved voice and saves nothing', async (
   assert.match(JSON.stringify(captured), /Warm and specific|Celebrate learning|no em dashes/i)
   // Reading settings and nothing else: no content row is written.
   assert.equal(h.getQueries().filter(query => query.operation === 'insert' || query.operation === 'update' || query.operation === 'upsert').length, 0)
+})
+
+test('a description is a short phrase, capped at 50 characters', () => {
+  assert.equal(suggestion.suggestionLimits.imageAlt.characters, 50)
+  assert.match(suggestion.suggestionSystemPrompt('imageAlt', ''), /at most 50 characters/)
+  assert.equal(suggestion.suggestionText('x'.repeat(51), 'imageAlt'), null)
+  assert.equal(suggestion.suggestionText('Students playing on stage at night', 'imageAlt'), 'Students playing on stage at night')
+})
+
+test('a photo is shrunk before it is sent to the model', async () => {
+  const sharp = require('sharp')
+  // A deliberately uncompressed frame stands in for a phone photo.
+  const big = await sharp({ create: { width: 2000, height: 1600, channels: 3, background: '#3355aa' } }).png({ compressionLevel: 0 }).toBuffer()
+  const prepared = await vision.prepareVisionImage(new Uint8Array(big), 'image/png')
+  assert.ok(prepared.bytes.byteLength < big.byteLength / 4, `expected a much smaller frame, got ${prepared.bytes.byteLength} from ${big.byteLength}`)
+  const meta = await sharp(prepared.bytes).metadata()
+  assert.ok(meta.width <= vision.VISION_MAX_EDGE && meta.height <= vision.VISION_MAX_EDGE, `${meta.width}x${meta.height}`)
+  assert.equal(prepared.mime, 'image/jpeg')
+  // An image already smaller than the limit is never enlarged or re-encoded.
+  const small = await sharp({ create: { width: 40, height: 40, channels: 3, background: '#ffffff' } }).png().toBuffer()
+  const kept = await vision.prepareVisionImage(new Uint8Array(small), 'image/png')
+  assert.equal(kept.mime, 'image/png')
+  assert.equal(kept.bytes.byteLength, small.byteLength)
 })
 
 test('the browser offers paste on the photo field and AI for all three fields', () => {

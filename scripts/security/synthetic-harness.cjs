@@ -148,6 +148,8 @@ function createHarness() {
       }
       // The installed parser is pure local code; no environment loading or IO.
       if (id === 'papaparse') return require('papaparse')
+      // Local image resizing for the vision request: CPU only, no network or IO.
+      if (id === 'sharp') return require('sharp')
       if (id === 'twilio') {
         const provider = () => ({ calls: { create: async payload => {
           if (!scenario.allowSyntheticCalls) throw new Error('Provider calls blocked in synthetic tests')

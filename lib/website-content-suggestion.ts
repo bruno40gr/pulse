@@ -8,7 +8,7 @@ export type SuggestionField = 'title' | 'summary' | 'imageAlt'
 export const suggestionLimits: Record<SuggestionField, { characters: number; maxTokens: number }> = {
   title: { characters: 160, maxTokens: 200 },
   summary: { characters: 2000, maxTokens: 700 },
-  imageAlt: { characters: 400, maxTokens: 300 },
+  imageAlt: { characters: 50, maxTokens: 120 },
 }
 
 export function isSuggestionField(value: unknown): value is SuggestionField {
@@ -29,7 +29,7 @@ Use the academy brand guidance for tone and vocabulary where it does not conflic
     ? `Write one headline for the website: one clean line, at most ${suggestionLimits.title.characters} characters.`
     : field === 'summary'
       ? `Write one or two sentences for the short introduction shown on the homepage card, at most ${suggestionLimits.summary.characters} characters. Lead with what happened or what is offered, then the concrete detail.`
-      : `Write the description a screen reader will read in place of the photo: one sentence, at most ${suggestionLimits.imageAlt.characters} characters. Say what is actually visible. Do not start with "Image of" or "Photo of". Do not name anyone you cannot identify from the photo.`
+      : `Write the description a screen reader will read in place of the photo: a short phrase, at most ${suggestionLimits.imageAlt.characters} characters. Name the subject and the action. No sentence that starts with "Image of" or "Photo of". Do not name anyone you cannot identify from the photo.`
   return `${shared}${voice.trim() ? `\nAcademy brand guidance, for tone and vocabulary only:\n${voice.trim()}` : ''}\n${task}\nReturn only a JSON object with one string field: text.`
 }
 
