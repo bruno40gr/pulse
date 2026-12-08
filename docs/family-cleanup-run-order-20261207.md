@@ -151,10 +151,20 @@ Checked before writing, for the three whose account carries the student's own na
 held by a different adult (Cynthia Abutin, Janeen Llamas, Rita Thiara). The account is
 simply named after the child, so `Child` was right for all 27.
 
-Result: linkless students 86 → 59, links saying `Child` 2 → 29, links with no
-relationship unchanged at 208, no orphaned links or students. Snapshot of the exact 27
-rows at `/Users/brunowong/pulse-backups/family-linkless-20261207/child-links-pre-insert.json`
-(0600); reverse it by deleting those student ids.
+Two more, decided by the owner the same day, both `Self` because the student is the
+account holder rather than someone's dependent:
+
+- **Drew Johnson** (`Andrew Dylan Johnson`) is an admin instructor and also a student,
+  and had no account at all since 23 November. Created `Drew Johnson` with his email and
+  phone, made him its primary holder through `ensure_family_guardian`, pointed his student
+  row at it and recorded `Self`. Account `940b26ed-e0dc-44a3-964d-58ca789c40d6`.
+- **Kimalea Gonzalez** already held her own account with no link row. Recorded `Self`.
+
+Result: linkless students 86 → 57, all of it deliberate — 46 adults under a holder and
+11 accounts where the import gave a student their own account. Links now read 208 with
+no relationship, 29 `Child`, 6 `Dependent` (the old spelling `create_native_group_enrollment`
+still writes, pending its replacement) and 3 `Self`. No orphaned links or students, and
+no student is left without an account.
 
 Still open, and not decided here: the family panel renders an unrecorded relationship as
 `Child` (`savedRelationship` in `components/contacts/LiveFamilyManagement.tsx`), while the
