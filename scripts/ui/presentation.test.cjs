@@ -1,11 +1,14 @@
 /* eslint-disable @typescript-eslint/no-require-imports -- Use the existing Node test runner and synthetic harness; no live services. */
 const { test } = require('node:test')
 const assert = require('node:assert/strict')
+const fs = require('node:fs')
+const path = require('node:path')
+const root = path.resolve(__dirname, '../..')
 const { createHarness, DEMO, HEAD } = require('../security/synthetic-harness.cjs')
 
 const helpers = createHarness()
 const { sortNotes } = helpers.load('lib/note-order.ts')
-const { formatPresentationDate, formatFullTimestamp } = helpers.load('lib/presentation-date.ts')
+const { formatPresentationDate, formatFullTimestamp, formatNoteTimestamp } = helpers.load('lib/presentation-date.ts')
 const localTimestamp = (year, month, day, hour = 13, minute = 2) => new Date(year, month - 1, day, hour, minute).toISOString()
 
 test('pinned and unpinned notes each sort newest-created first without mutation', () => {
@@ -32,6 +35,19 @@ test('today, yesterday, two calendar days ago, and older dates', () => {
   assert.equal(formatPresentationDate(localTimestamp(2026, 10, 4), now), '2 days ago')
   assert.equal(formatPresentationDate(localTimestamp(2026, 10, 3), now), 'Oct 3, 2026')
   assert.ok(formatFullTimestamp(localTimestamp(2026, 10, 6)).includes('2026'))
+})
+
+test('a posted note carries its date, not the time alone', () => {
+  const stamp = formatNoteTimestamp(localTimestamp(2026, 10, 6, 9, 5))
+  assert.ok(stamp.includes('2026'), `note stamp keeps the year: ${stamp}`)
+  assert.ok(stamp.includes('Oct'), `note stamp names the month: ${stamp}`)
+  assert.ok(/09:05|9:05/.test(stamp), `note stamp keeps the time: ${stamp}`)
+})
+
+test('dashboard notes render the same note stamp as every other notes surface', () => {
+  const source = fs.readFileSync(path.join(root, 'components/notes/DashboardNotes.tsx'), 'utf8')
+  assert.ok(source.includes('formatNoteTimestamp(note.created_at)'), 'the note time renders through the shared stamp')
+  assert.ok(!source.includes('toLocaleTimeString'), 'no surface formats a note time on its own')
 })
 
 test('midnight and year boundaries use calendar days, not elapsed hours', () => {

@@ -17,7 +17,14 @@ function setup(props = {}) {
     useEffect() {},
   }
   const source = fs.readFileSync(path.join(root, 'components/ui/NotesSection.tsx'), 'utf8')
+  // The real formatters, so a note stamp assertion tests what the app renders.
+  const presentationDate = { exports: {} }
+  vm.runInNewContext(
+    ts.transpileModule(fs.readFileSync(path.join(root, 'lib/presentation-date.ts'), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText,
+    { module: presentationDate, exports: presentationDate.exports, require: id => { throw new Error(`Unexpected import in presentation-date: ${id}`) }, Date },
+  )
   const imports = {
+    '@/lib/presentation-date': presentationDate.exports,
     react,
     'react/jsx-runtime': require('react/jsx-runtime'),
     './TaskCompletionButton': { TaskCompletionButton: stub('TaskCompletionButton') },

@@ -8,6 +8,7 @@ import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import { GraduationCap, Link2, Shield, StickyNote, X } from 'lucide-react'
 import { Button, Input, Textarea } from '@/components/ui'
 import MentionTextarea, { type MentionMember } from '@/components/notes/MentionTextarea'
+import { formatNoteTimestamp } from '@/lib/presentation-date'
 import { colors, typography, radius, spacing } from '@/lib/tokens'
 import { getNoteAuthorInitials } from '@/lib/note-author'
 import { Avatar } from './Avatar'
@@ -63,11 +64,6 @@ interface NotesSectionProps {
   onSave?: (text: string, mentionMembershipIds: string[], links?: NoteAttachment[]) => boolean | void | Promise<boolean | void>
   onToggleComplete?: (index: number) => void | Promise<void>
   onEdit?: (entry: NoteEntry, text: string) => boolean | void | Promise<boolean | void>
-}
-
-function formatNoteTimestamp(ts: string) {
-  const d = new Date(ts)
-  return `${d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })} · ${d.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' })}`
 }
 
 export function NotesSection({

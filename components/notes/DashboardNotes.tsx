@@ -14,7 +14,7 @@ import { getActiveTenantId } from '@/lib/tenant'
 import { removeCurrentSearchParam } from '@/lib/browser-url'
 import { getDailyNoteColor } from '@/lib/sticky-note-appearance'
 import { colors, radius, shadows, spacing, typography } from '@/lib/tokens'
-import { formatFullTimestamp } from '@/lib/presentation-date'
+import { formatNoteTimestamp } from '@/lib/presentation-date'
 import { NOTE_COLORS, NOTE_INK, NOTE_MUTED_INK, noteBackground } from '@/lib/dashboard-note-appearance'
 import styles from './DashboardNotes.module.css'
 import { localNoteDate, noteDateOffset, type NoteTask } from '@/lib/note-tasks'
@@ -117,7 +117,7 @@ function NoteCard(props: NoteCardProps) {
       {note.is_private && <div style={{ fontSize: 11, color: NOTE_MUTED_INK }}><Lock size={12} /> Private · {note.participant_count} person</div>}
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: spacing.sm, flexWrap: 'wrap' }}>
         <Button variant="ghost" size="sm" onClick={props.onReply}><MessageCircle size={16} />{note.reply_count ? `Replies ${note.reply_count}` : 'Reply'}</Button>
-        <div style={{ fontSize: 12, color: NOTE_MUTED_INK }}>{note.created_by} · <time dateTime={note.created_at} title={formatFullTimestamp(note.created_at)}>{new Date(note.created_at).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}</time></div>
+        <div style={{ fontSize: 12, color: NOTE_MUTED_INK }}>{note.created_by} · <time dateTime={note.created_at}>{formatNoteTimestamp(note.created_at)}</time></div>
       </div>
     </div>
   </div>
