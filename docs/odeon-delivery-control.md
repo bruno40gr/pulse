@@ -2960,6 +2960,9 @@ security boundary — the API must omit/fetch only permitted data.
 
 ## Family relationship list, pending SQL
 
+The ordered run list, with pre-checks, lives in
+`docs/family-cleanup-run-order-20261207.md`.
+
 `202612041300_one_relationship_list.sql` carries a stray `$$;` after the function
 body, which made the whole file fail on its first statement. It is removed. The
 file was then applied to an empty Postgres 16 with stub family tables: it creates

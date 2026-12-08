@@ -1,0 +1,126 @@
+# Family cleanup: what to run, in what order
+
+Prepared December 7, 2026. Run these in the Supabase SQL editor against the
+production project, one file at a time, and read the output before starting the
+next. Each file is a single transaction with its own guards: if the data has moved
+on since the file was generated, it raises and rolls back instead of guessing.
+
+Nothing here needs a deploy. The first item is a migration the app already expects;
+the rest repair existing family records.
+
+## 1. The relationship list (run this first)
+
+`supabase/migrations/202612041300_one_relationship_list.sql`
+
+Replaces `change_contact_family` so the panel's list is one list: Self, Child,
+Spouse, Sibling, Grandchild, Friend, Parent, Guardian, Other, with older spellings
+folded onto it. Until this runs, saving a student as Grandchild or Friend is
+refused by the function still installed.
+
+A stray `$$;` was removed from this file on December 7 after it failed to apply.
+It was then applied to an empty Postgres 16 with stub tables: the function is
+created, a save sending `grandchild` stores `Grandchild`, and an unknown value is
+still refused.
+
+Check it took:
+
+```sql
+select proname, position('Grandchild' in prosrc) > 0 as has_grandchild
+  from pg_proc where proname = 'change_contact_family';
+```
+
+## 2. Empty account shells
+
+`supabase/data-fixes/20261204_empty_account_shells.sql`
+
+Deletes 19 accounts that have no students and no account holders: leftovers from
+the roster import creating a second account for a family that already existed.
+Stale `student_accounts` rows pointing at them go too.
+
+Before running, confirm all 19 are still empty. This must return 19; a smaller
+number means something changed and the file will refuse:
+
+```sql
+select count(*) as still_empty
+  from public.accounts a
+ where a.id = any(array[
+   '1c2ccc22-5272-41b5-8334-a846bde75644','693e7c27-d65a-4ba3-83d8-8745592b883e',
+   '7a935f62-8570-4cc9-b3e3-95ac2e289ddd','28945164-a858-4c56-85fa-d66ba2eec05b',
+   'b9afa26a-bbcd-430b-8c96-68b486542fe2','227b95b4-6e9b-4b33-99fb-185b56176295',
+   '916528cb-f8e2-4d1c-9849-3fb68dfb5fb2','62645a74-9c9b-483e-9ac7-580c9e9cdec7',
+   '13879086-c030-4cca-b463-76f6f32a6b73','9a8c5b0a-37e6-40d5-90a2-b9b0a0a239f0',
+   'a1378143-0022-44a0-8d11-7eba69c60a2f','9c9aa438-c4c0-4166-be9e-cec9a0d694de',
+   'e44e2908-2a69-4346-8fad-d9e0a9b808c5','b70ef5e7-ea19-4e37-bc76-a703de56d891',
+   '5c072ff1-3e54-4ad8-bc4e-14d9332305c2','0a95373b-9cab-4ce6-9fb2-a56f154d2faf',
+   'afe43857-f80c-49eb-8921-725d0f62c9e6','2c80a495-dde0-4e5c-896a-ff3b4973ff58',
+   'b7fa5de5-67e8-4b65-891b-249f473dc304'])
+   and not exists (select 1 from public.students s where s.account_id = a.id)
+   and not exists (select 1 from public.account_holders h where h.account_id = a.id);
+```
+
+The file ends with a count of accounts that hold nobody, split by whether they
+still have students. Keep that number; step 3 will change it.
+
+## 3. Tallman and Smith merges, and five shells
+
+`supabase/data-fixes/20261204_tallman_smith_merge_and_shells.sql`
+
+Applies the decisions made on December 4: Tallmans become one family under
+Meredith, Smiths become one family, Griffin and Eva Williams sit under Jenifer
+Wang, Hazel Malit sits under Jill Husband, Drew Johnson is not related to Elsa or
+Brian Johnson. Eight accounts are removed, their students and adults folded into
+the household that carries the contact details.
+
+Each block checks the names it expects and refuses if an account has gained a
+holder since. Before running, confirm the eight are still where the file expects:
+
+```sql
+select id, name from public.accounts
+ where id in ('a59e3083-eb33-40b9-970e-62df7dd1d934','f7409830-f50a-48ad-8617-a180561c5d53',
+              'c85a3695-e9ac-45eb-a53c-9697b8e8c1db','fbab0a8e-3ff6-454d-b296-0195ce1ad848',
+              'ec512904-fcfa-4a0f-8d93-4735e034fc5c','45d24594-f693-420c-b848-b068b593e3e5',
+              '7d05a8d8-b4c3-4f06-bead-d91e843ea2d9','83b4f5d6-5ba2-4722-8950-71049ca4b6f7',
+              '26943cac-39e1-4408-be16-4e92f771af3a')
+ order by name;
+```
+
+The file ends by listing both households' holders and students, so the result can
+be read directly rather than assumed.
+
+## 4. Lorena holds her own account
+
+`supabase/data-fixes/20261204_lorena_holds_her_own_account.sql`
+
+Her own student link reads `Dependent`, which is the one thing she is not. Sets it
+to `Self`. Guarded: only runs while she really is a holder on that account, and
+only if the value is not already `Self`.
+
+```sql
+select relationship from public.student_accounts
+ where account_id = 'fb977f17-2a77-4a2a-a55b-bba177cf9e16'
+   and student_id = '04c7e6c4-fe54-4aa4-808f-aaa615537c29';
+```
+
+Expected before: `Dependent`. After: `Self`.
+
+## Afterwards
+
+The tenant-wide count, which should have fallen by the number of shells these
+files removed:
+
+```sql
+select count(*) as accounts_without_a_holder,
+       count(*) filter (where exists (select 1 from public.students s where s.account_id = a.id)) as of_those_with_students
+  from public.accounts a
+ where a.tenant_id = '00000000-0000-0000-0000-000000000001'
+   and not exists (select 1 from public.account_holders h where h.account_id = a.id);
+```
+
+`docs/odeon-delivery-control.md` recorded 45 held-back accounts on December 4.
+This set removes 27 of them (19 shells, 8 from the merges). Whatever remains is
+the list still waiting on owner decisions, plus any family that genuinely has
+students and no adult, which the repair scripts and the roster import should be
+handling rather than the owner.
+
+The 222 student links with no relationship, and the panel showing `Child` for
+them, are untouched by all of the above.
