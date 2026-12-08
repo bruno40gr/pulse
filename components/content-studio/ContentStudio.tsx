@@ -225,12 +225,15 @@ export default function ContentStudio({ connected = false, contentKind }: { conn
     <div role="status" aria-live="polite">{busy ? 'Saving…' : message}</div>
     {connected && !draft && !!errors.length && <ul role="alert" className={styles.errors}>{errors.map(error => <li key={error}>{error}</li>)}</ul>}
     {!draft ? <>
-      {!connected && <div className={styles.choices}>{enabledKinds.map(type => {
+      {/* Choosing what to make belongs on All content, where there is no single type to
+          Create yet. It used to render only in the unconnected prototype, so the connected
+          All-content screen offered nothing to click at all. */}
+      {!activeView && <div className={styles.choices}>{enabledKinds.map(type => {
         const Icon = icons[contentKinds.findIndex(kind => kind.kind === type.kind)]
         return <ControlButton type="button" kind="card" key={type.kind} disabled={!ready || busy} onClick={() => startDraft(type.kind)}><Icon size={24} aria-hidden="true" /><strong>{type.label}</strong><span>{type.description}</span></ControlButton>
       })}</div>}
       {connected && !ready && !errors.length && <p role="status">Loading content…</p>}
-      {connected && ready && !visibleItems.length && <p>No {activeView?.label.toLowerCase() || 'content'} yet.{activeView ? ` Create your first ${activeView.singular} to get started.` : ' Choose a content type in the sidebar to get started.'}</p>}
+      {connected && ready && !visibleItems.length && <p>No {activeView?.label.toLowerCase() || 'content'} yet.{activeView ? ` Create your first ${activeView.singular} to get started.` : ' Choose a content type above to get started.'}</p>}
       {!!visibleItems.length && <SectionTitle as="h2">Your Content</SectionTitle>}
       <ul className={styles.list}>{visibleItems.map(item => {
         const preview = item.kind === 'article' || item.kind === 'social' ? item.image : item.artworkImage || item.image

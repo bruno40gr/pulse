@@ -107,3 +107,12 @@ test('one design choice sets the palette and layout; dark posters have white log
   assert.doesNotMatch(source, /id="event-theme"|id="poster-layout"|styles.themeSwatches|This prototype uses keywords|Without a photo/)
   assert.match(source, /id="studio-references"/)
 })
+
+test('the connected All content screen offers something to create', () => {
+  const source = readFileSync('components/content-studio/ContentStudio.tsx', 'utf8')
+  // The type cards were gated to the unconnected prototype, and the only connected create
+  // control needs a single active view — so All content had nothing to click.
+  assert.doesNotMatch(source, /\{!connected && <div className=\{styles\.choices\}>/)
+  assert.match(source, /\{!activeView && <div className=\{styles\.choices\}>\{enabledKinds\.map\(/)
+  assert.match(source, /onClick=\{\(\) => startDraft\(type\.kind\)\}/)
+})
