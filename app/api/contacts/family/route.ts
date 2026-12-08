@@ -98,6 +98,24 @@ export async function POST(request: Request) {
     if (result.error) return Response.json({ error: 'Family account was not linked. Verify family-account storage is installed, then refresh and review existing links. Billing and messaging accounts have not been reassigned.' }, { status: 409, headers })
     return Response.json(result.data, { headers })
   }
+  if (body && body.kind === 'manager-primary') {
+    if (!UUID_PATTERN.test(body.operationId || '') || !UUID_PATTERN.test(body.accountId || '')
+      || !UUID_PATTERN.test(body.personId || '')) {
+      return Response.json({ error: 'Choose a valid account and person.' }, { status: 400, headers })
+    }
+    const result = await supabaseAdmin.rpc('set_primary_account_holder', { p_tenant: access.tenantId, p_actor: access.context.membershipId,
+      p_operation: body.operationId, p_account: body.accountId, p_person: body.personId })
+    if (result.error) {
+      // The function refuses a minor, a person who is not a holder, and a stale operation.
+      const refusal = result.error.message || ''
+      return Response.json({ error: refusal.includes('Only an adult')
+        ? 'Only an adult can be the primary account holder.'
+        : refusal.includes('Not an account holder')
+          ? 'That person is not an account holder on this account.'
+          : 'The primary account holder was not changed. Refresh and try again.' }, { status: 409, headers })
+    }
+    return Response.json(result.data, { headers })
+  }
   if (body && ['manager-link', 'manager-create', 'manager-unlink'].includes(body.kind)) {
     if (!UUID_PATTERN.test(body.operationId || '') || !UUID_PATTERN.test(body.accountId || '')
       || (body.kind !== 'manager-create' && !UUID_PATTERN.test(body.personId || ''))) {

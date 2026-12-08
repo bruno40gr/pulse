@@ -81,4 +81,77 @@ test('adding the first student uses the chosen account without an existing depen
   assert.equal(write.payload.p_change.account_id, accountId)
   assert.equal(write.payload.p_change.person_id, null)
   assert.equal(write.payload.p_change.fields.first_name, 'New')
+
+// A co-holder can be promoted, and the panel offers it without adding a new control: the
+// existing overflow menu gains one item, and the primary row keeps no menu at all so an
+// account can never end up without a primary holder.
+test('making a holder primary is offered only on co-holder rows', () => {
+  const family = source('components/contacts/LiveFamilyManagement.tsx')
+  assert.match(family, /promote\?: \{ personId: string; name: string \}/)
+  assert.match(family, /!link\.is_primary \? \{ promote: \{ personId: link\.person_id/)
+  assert.match(family, /label: 'Make primary'/)
+  assert.match(family, /kind: 'manager-primary'/)
+  // The menu renders only from row actions, and a primary row carries neither.
+  assert.match(family, /render: row => \(row\.promote \|\| row\.remove\)/)
+  assert.match(family, /payload\.kind === 'manager-primary' \? 'Primary account holder changed\.'/)
+})
+
+test('promoting a holder moves their contact onto the account, refuses a minor, and never leaves the account without one', async () => {
+  const sql = source('supabase/migrations/202612080900_primary_account_holder.sql')
+  assert.match(sql, /create or replace function public\.set_primary_account_holder/)
+  // The swap is one statement, so no moment exists with zero primaries.
+  assert.match(sql, /update account_holders set is_primary = \(person_id = p_person\) where account_id = p_account/)
+  assert.match(sql, /Only an adult can be an account holder/)
+  assert.match(sql, /Not an account holder/)
+  // Owner decision: the promoted holder's contact replaces the account's stored contact.
+  assert.match(sql, /set phone = coalesce\(v_phone, phone\),\s*\n\s*email = coalesce\(v_email, email\)/)
+  assert.match(sql, /grant execute on function public\.set_primary_account_holder\(uuid, uuid, uuid, uuid, uuid\) to service_role/)
+})
+
+test('the family route promotes through the guarded function and reports refusals plainly', async () => {
+  const accountId = '00000000-0000-0000-0000-000000000081'
+  const personId = '00000000-0000-0000-0000-000000000083'
+  const operationId = '00000000-0000-0000-0000-000000000084'
+  const scenario = () => ({
+    actor: { personId: 'staff', displayName: 'Staff' }, fixtures: {
+      people: [{ id: 'staff', tenant_id: HEAD }],
+      tenant_memberships: [{ id: 'member', tenant_id: HEAD, person_id: 'staff', role_id: 'role', legacy_access_enabled: true, status: 'unclaimed' }],
+      roles: [{ id: 'role', tenant_id: HEAD, key: 'staff' }],
+      permissions: [{ id: 'manage', key: 'contacts.manage' }],
+      role_permissions: [{ role_id: 'role', permission_id: 'manage' }],
+    },
+  })
+  const post = (body, harness) => harness.load('app/api/contacts/family/route.ts').POST(new Request(
+    `http://localhost/api/contacts/family?tenant=${HEAD}`, { method: 'POST', body: JSON.stringify(body) }))
+
+  const h = createHarness()
+  h.setScenario({ ...scenario(), rpcResults: { set_primary_account_holder: { saved: true, personId, phoneCopied: true, emailCopied: false } } })
+  const ok = await post({ kind: 'manager-primary', accountId, personId, operationId }, h)
+  assert.equal(ok.status, 200)
+  const call = h.getWrites().find(row => row.table === 'set_primary_account_holder')
+  assert.equal(call.payload.p_account, accountId)
+  assert.equal(call.payload.p_person, personId)
+  assert.equal(call.payload.p_operation, operationId)
+
+  const minor = createHarness()
+  minor.setScenario({ ...scenario(), rpcErrors: { set_primary_account_holder: { message: 'Only an adult can be an account holder' } } })
+  const refused = await post({ kind: 'manager-primary', accountId, personId, operationId }, minor)
+  assert.equal(refused.status, 409)
+  assert.match((await refused.json()).error, /Only an adult can be the primary account holder/)
+
+  const notHolder = createHarness()
+  notHolder.setScenario({ ...scenario(), rpcErrors: { set_primary_account_holder: { message: 'Not an account holder' } } })
+  const wrongPerson = await post({ kind: 'manager-primary', accountId, personId, operationId }, notHolder)
+  assert.equal(wrongPerson.status, 409)
+  assert.match((await wrongPerson.json()).error, /not an account holder on this account/)
+
+  const invalid = createHarness()
+  invalid.setScenario(scenario())
+  assert.equal((await post({ kind: 'manager-primary', accountId, personId: 'not-a-uuid', operationId }, invalid)).status, 400)
+
+  const anonymous = createHarness()
+  anonymous.setScenario({})
+  assert.equal((await post({ kind: 'manager-primary', accountId, personId, operationId }, anonymous)).status, 401)
+})
+
 })

@@ -20,7 +20,7 @@ type Account = { id: string; name: string; email: string | null; phone: string |
 type AccountManager = { id: string; account_id: string; person_id: string; relationship: string | null; is_primary: boolean; name?: string }
 /** A person added or removed in this panel, reported upward so the profile card needs no refetch. */
 export type SavedFamilyMember = { id: string; name: string; holder: boolean }
-type FamilyRow = { key: string; name: string; personId: string | null; relationship: string; editable: boolean; remove?: { kind: 'dependent' | 'holder'; personId: string; name: string } }
+type FamilyRow = { key: string; name: string; personId: string | null; relationship: string; editable: boolean; remove?: { kind: 'dependent' | 'holder'; personId: string; name: string }; promote?: { personId: string; name: string } }
 const emptyContact: NewParticipant = { firstName: '', lastName: '', email: '', phone: '', birthday: '' }
 
 
@@ -106,9 +106,10 @@ export function LiveFamilyManagement({ tenantId, accountId, personId, onChanged,
   }
   const savedMessage = (payload: Record<string, unknown>) => payload.kind === 'child' || payload.kind === 'link-child' ? 'Student added to the family group.'
     : payload.kind === 'manager-unlink' ? 'Account holder removed.'
-      : payload.kind === 'dependent-relationship' ? 'Relationship updated.'
-        : payload.kind === 'unlink-child' ? 'Student removed from the family group.'
-          : 'Account holder added.'
+      : payload.kind === 'manager-primary' ? 'Primary account holder changed.'
+        : payload.kind === 'dependent-relationship' ? 'Relationship updated.'
+          : payload.kind === 'unlink-child' ? 'Student removed from the family group.'
+            : 'Account holder added.'
   const personName = (id: string) => {
     const person = members.find(item => item.id === id) ?? found.find(item => item.id === id)
     return person ? `${person.first_name} ${person.last_name}`.trim() : managers.find(link => link.person_id === id)?.name || 'Account holder'
@@ -164,12 +165,15 @@ export function LiveFamilyManagement({ tenantId, accountId, personId, onChanged,
   const holderRows: FamilyRow[] = [
     ...accountManagers.map(link => ({ key: `holder:${link.id}`, name: personName(link.person_id), personId: link.person_id,
       relationship: link.is_primary ? 'Primary account holder' : 'Account holder', editable: false,
-      ...(!link.is_primary ? { remove: { kind: 'holder' as const, personId: link.person_id, name: personName(link.person_id) } } : {}) })),
+      // A co-holder can be made primary, which also moves their phone and email onto the
+      // account. The primary row keeps no menu, so the account always has one.
+      ...(!link.is_primary ? { promote: { personId: link.person_id, name: personName(link.person_id) },
+        remove: { kind: 'holder' as const, personId: link.person_id, name: personName(link.person_id) } } : {}) })),
     ...linkedCoHolders.map(row => ({ key: `linked:${row.id}`, name: row.name, personId: null, relationship: 'Linked co-holder', editable: false })),
   ]
-  function apply(action: { kind: 'dependent-relationship' | 'unlink-child' | 'manager-unlink'; personId: string; relationship?: string }) {
+  function apply(action: { kind: 'dependent-relationship' | 'unlink-child' | 'manager-unlink' | 'manager-primary'; personId: string; relationship?: string }) {
     return change({ kind: action.kind, accountId: currentAccountId, personId: action.personId,
-      relationship: action.kind === 'dependent-relationship' ? action.relationship : 'Other' })
+      relationship: action.kind === 'dependent-relationship' ? action.relationship : action.kind === 'manager-primary' ? undefined : 'Other' })
   }
   const closeTask = () => { if (!busy) { setActiveTask(null); setError(''); onCancel?.() } }
   const personOption = (person: Person): ParticipantOption => {
@@ -244,9 +248,12 @@ export function LiveFamilyManagement({ tenantId, accountId, personId, onChanged,
             {[...new Set([...DEPENDENT_RELATIONSHIPS, row.relationship])].map(value => <option key={value}>{value}</option>)}
           </Select>
         : <span style={{ color: colors.textSecondary }}>{row.relationship}</span> },
-      { id: 'menu', header: '', width: '56px', render: row => row.remove
-        ? <OverflowMenu label={`Actions for ${row.name}`} items={[{ label: row.remove.kind === 'holder' ? 'Remove account holder' : 'Remove from family group',
-          onSelect: () => { setError(''); setRemoving(row.remove!) } }]} />
+      { id: 'menu', header: '', width: '56px', render: row => (row.promote || row.remove)
+        ? <OverflowMenu label={`Actions for ${row.name}`} items={[
+            ...(row.promote ? [{ label: 'Make primary', onSelect: () => { setError(''); void apply({ kind: 'manager-primary', personId: row.promote!.personId }) } }] : []),
+            ...(row.remove ? [{ label: row.remove.kind === 'holder' ? 'Remove account holder' : 'Remove from family group',
+              onSelect: () => { setError(''); setRemoving(row.remove!) } }] : []),
+          ]} />
         : null },
     ]} />
   return <div style={{ display: 'grid', gap: spacing.sm }}>
