@@ -24,10 +24,10 @@ export async function POST(request: Request) {
   if (!provider) return contentJson({ error: 'AI Polish isn’t set up yet. Ask your technical administrator to connect the AI writing service (OpenAI or Anthropic). You can still write and save your article yourself.' }, 503)
   const { data: settings, error } = await supabaseAdmin.from('tenant_settings').select('brand_voice, brand_markdown').eq('tenant_id', access.tenantId).maybeSingle()
   if (error) return contentJson({ error: 'We couldn’t load your academy’s writing style. Try again shortly. Your article hasn’t changed.' }, 503)
-  // The guidance carries the school's voice plus its writing rules, which now include a
-  // house style of about 17k characters. Headroom above that, still small enough that a
-  // polish call costs a fraction of a cent.
-  const voice = [settings?.brand_voice, settings?.brand_markdown].filter(value => typeof value === 'string' && value.trim()).join('\n\n').slice(0, 24000)
+  // The guidance carries the school's own voice guide plus its writing rules: about 9k and
+  // 17k characters, so the ceiling sits clear of both. A polish call still costs a fraction
+  // of a cent at that size.
+  const voice = [settings?.brand_voice, settings?.brand_markdown].filter(value => typeof value === 'string' && value.trim()).join('\n\n').slice(0, 30000)
   if (!voice) return contentJson({ error: 'Add your academy’s writing style in Settings → Brand before using AI Polish. You can keep writing your article here.' }, 409)
 
   const now = Date.now()
