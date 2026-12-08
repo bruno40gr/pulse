@@ -402,6 +402,23 @@ export async function PATCH(request: Request) {
         return NextResponse.json({ error: 'Only an Owner can assign the Owner role.' }, { status: 403 })
       }
 
+      // Governance is not staffing. Without these two guards, any role that can manage roles
+      // could demote an Owner or quietly change its own membership, which is escalation rather
+      // than administration. Teachers manage roles, so both cases are reachable.
+      if (target.id === roleAccess.context.membershipId) {
+        return NextResponse.json({ error: 'You cannot change your own role.' }, { status: 403 })
+      }
+      const { data: targetRole, error: targetRoleError } = await supabaseAdmin
+        .from('roles')
+        .select('id, key')
+        .eq('id', target.role_id)
+        .eq('tenant_id', tenantId)
+        .maybeSingle()
+      if (targetRoleError) throw targetRoleError
+      if (targetRole?.key === 'owner' && roleAccess.context.roleKey !== 'owner') {
+        return NextResponse.json({ error: 'Only an Owner can change an Owner’s role.' }, { status: 403 })
+      }
+
       const { error: updateError } = await supabaseAdmin
         .from('tenant_memberships')
         .update({ role_id: role.id })

@@ -38,11 +38,21 @@ test('stays dark when the flag is off', async () => {
   assert.deepEqual(Array.from(h.getQueries()), [])
 })
 
-test('a member who can read communications still cannot see broadcasts', async () => {
+// Owner decision, 8 December 2026: broadcasts follow communications.read rather than the
+// Owner/Admin role, so teachers and other staff with the permission see them. Deleting a
+// conversation stays Owner/Admin only in /api/inbox.
+test('staff who can read communications see broadcasts', async () => {
   const h = setup({ role: 'staff' })
   const response = await h.load(route).GET(request())
+  assert.equal(response.status, 200)
+  assert.equal((await response.json()).broadcasts.length, 1)
+})
+
+test('a member without the read permission is refused', async () => {
+  const h = setup({ role: 'staff', readPermission: false })
+  const response = await h.load(route).GET(request())
   assert.equal(response.status, 403)
-  assert.equal((await response.json()).error, 'Owner or Admin access required.')
+  assert.equal((await response.json()).error, 'You do not have permission to perform this action.')
   assert.equal(h.getQueries().some(query => query.table === 'messages'), false)
 })
 

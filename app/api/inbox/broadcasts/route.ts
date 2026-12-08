@@ -1,6 +1,5 @@
 import { NextResponse } from 'next/server'
 import { authorizeTenantRequest } from '@/lib/tenant-request'
-import { requireAccountAdministrator } from '@/lib/request-context'
 import { PERMISSIONS } from '@/lib/permissions'
 import { supabaseAdmin } from '@/lib/supabase/admin'
 import { smsBroadcasts, type BroadcastMessageRow } from '@/lib/inbox-broadcasts'
@@ -17,11 +16,10 @@ export async function GET(request: Request) {
   const access = await authorizeTenantRequest(request, { permission: PERMISSIONS.communicationsRead, allowDemo: true })
   if (!access.ok) return NextResponse.json({ error: access.error }, { status: access.status })
 
-  // Reading communications is not permission to see a broadcast: it reveals who was
-  // messaged and who has not replied. Owner/Admin only until explicitly widened,
-  // enforced here rather than by hiding the row.
-  const administrator = await requireAccountAdministrator(request, access.tenantId)
-  if (!administrator.ok) return NextResponse.json({ error: administrator.error }, { status: administrator.status })
+  // Owner decision, 8 December 2026: teachers see broadcasts. The earlier rule restricted
+  // this to Owner/Admin because a broadcast reveals who was messaged and who has not
+  // replied, and that is still true: the visibility now follows communications.read rather
+  // than the role. Deleting a conversation remains Owner/Admin only in /api/inbox.
 
   try {
     const { data, error } = await supabaseAdmin
