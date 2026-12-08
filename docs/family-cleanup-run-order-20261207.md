@@ -158,7 +158,28 @@ account holder rather than someone's dependent:
   and had no account at all since 23 November. Created `Drew Johnson` with his email and
   phone, made him its primary holder through `ensure_family_guardian`, pointed his student
   row at it and recorded `Self`. Account `940b26ed-e0dc-44a3-964d-58ca789c40d6`.
-- **Kimalea Gonzalez** already held her own account with no link row. Recorded `Self`.
+- **Kimalea Gonzalez** was misread by me as a self-pay student. She is a parent: her
+  account carries Breannah (2011) and Steevie (2016), both minors, and Alea (`member
+  lost`), plus her own student row, which reads `member lost`. Her own link is `Self`
+  because she holds the account; the two children now read `Child`; Alea is left
+  unrecorded.
+
+That last case opened the wider question, and the answer was not a new number but the
+same rule applied to rows that already existed: of the 208 links with no relationship,
+**137 are minors on a different holder's account** and **6 are the student who holds the
+account**. Both are established facts, so they were recorded:
+
+| | Before | After |
+| --- | --- | --- |
+| `Child` | 29 | 166 |
+| `Self` | 3 | 9 |
+| No relationship | 208 | 65 |
+| `Dependent` (old spelling) | 6 | 6 |
+
+The 65 left are adults on someone else's account: a payer arrangement, not a
+relationship anyone stated. Snapshot of every row changed is at
+`/Users/brunowong/pulse-backups/family-linkless-20261207/unrecorded-links-pre-update.json`,
+and setting `relationship` back to null restores it.
 
 Result: linkless students 86 → 57, all of it deliberate — 46 adults under a holder and
 11 accounts where the import gave a student their own account. Links now read 208 with
