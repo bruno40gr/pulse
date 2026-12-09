@@ -18,7 +18,7 @@ import { matchingSubscriptions } from '@/lib/academy/academy-calendar-enrollment
 export type BookingPrefill = { date: string; time: string; duration: number; teacherId?: string; roomId?: string; serviceId?: string; source?: 'teacher' | 'room' | 'service'; existing?: CalendarBooking; path?: CalendarOnlyBookingPath }
 
 /** Both Add booking and drawing mount this same stable-size dialog. */
-export default function CalendarBookingModal({ initial, context, onClose, onSave, onStartLesson, blockOnly = false }: { initial: BookingPrefill; context: BookingContext; onClose: () => void; onSave: (booking: CalendarBooking, action?: 'staff' | 'send') => string | null; onStartLesson?: (single: boolean) => void; blockOnly?: boolean }) {
+export default function CalendarBookingModal({ initial, context, onClose, onSave, onStartLesson, onChooseEvent, blockOnly = false }: { initial: BookingPrefill; context: BookingContext; onClose: () => void; onSave: (booking: CalendarBooking, action?: 'staff' | 'send') => string | null; onStartLesson?: (single: boolean) => void; onChooseEvent?: (instructor?: string) => void; blockOnly?: boolean }) {
   const spaceKind = context.setup.services?.find(service => service.id === initial.serviceId)?.values.bookingKind
   const initialKind: CalendarBookingKind = blockOnly ? 'block' : initial.path === 'duty' ? 'front-desk' : initial.path ?? (spaceKind === 'room' ? 'studio' : spaceKind === 'rehearsal' || spaceKind === 'event' ? spaceKind : 'lesson')
   const constraints = { teacherId: initial.source === 'teacher' ? initial.teacherId : undefined, roomId: initial.source === 'room' ? initial.roomId : undefined, serviceId: initial.source === 'service' && initialKind === 'lesson' ? initial.serviceId : undefined }
@@ -88,6 +88,7 @@ export default function CalendarBookingModal({ initial, context, onClose, onSave
   const choose = (next: CalendarBookingKind | 'duty', single = false) => {
     const kindNext: CalendarBookingKind = next === 'duty' ? 'front-desk' : next
     if (kindNext === 'lesson' && onStartLesson) { onStartLesson(single); return }
+    if (kindNext === 'event' && onChooseEvent) { onChooseEvent(initial.teacherId); return }
     pathDrafts.current[kind] = booking
     const previous = pathDrafts.current[kindNext]
     patch({ ...(previous || { studentIds: [], groupId: '', serviceId: initial.serviceId || '', title: '', locationId: '', notes: '', roomId: '', requiredCapacity: undefined }), kind: kindNext, date: booking.date, time: booking.time, until: booking.until, arrangement: single ? 'À-la-carte' : 'Monthly subscription', teacherId: kindNext === 'studio' ? '' : previous?.teacherId || initial.teacherId || '', duration: kindNext === 'lesson' ? (booking.duration >= 60 ? 60 : 30) : previous?.duration || initial.duration || 30, repeat: kindNext === 'block' || isStaffDuty(kindNext) ? previous?.repeat || 'once' : 'once', ...(kindNext === 'rehearsal' ? { studentIds: [] } : {}) })
@@ -96,10 +97,10 @@ export default function CalendarBookingModal({ initial, context, onClose, onSave
   // The calendar column already says what this person or space can host.
   const availablePaths = bookingPaths.filter(path => {
     if (blockOnly) return path.id === 'block'
+    if (path.id === 'event' && onChooseEvent) return true
     const nextKind: CalendarBookingKind = path.id === 'single' ? 'lesson' : path.id === 'duty' ? 'front-desk' : path.id
     const probe = { ...booking, kind: nextKind, studentIds: [], groupId: '', requiredCapacity: undefined }
     if (initial.source === 'teacher') {
-      // A teacher cannot hire themselves out as a room, and events are not their diary entry.
       if (nextKind === 'event') return false
       if (nextKind === 'studio') return engineeringLevel(constraints.teacherId || '') >= 1
       if (nextKind === 'rehearsal') return teachesBand(constraints.teacherId || '')

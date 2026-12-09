@@ -12,7 +12,8 @@ const tenant = '00000000-0000-0000-0000-000000000001'
       const page = await browser.newPage({ viewport: { width, height: 900 } })
       const errors = []
       page.on('pageerror', error => errors.push(error.message))
-      let saved = null, denied = false, releaseEvents
+      let saved = null, denied = false, releaseEvents, assigned = null
+      const instructorId = '00000000-0000-0000-0000-000000000011'
       const gate = new Promise(resolve => { releaseEvents = resolve })
       const students = ['Ada', 'Maya'].map((first_name, index) => ({ student_id: String(index + 1), first_name, last_name: 'Student' }))
       const roster = new Map()
@@ -22,6 +23,11 @@ const tenant = '00000000-0000-0000-0000-000000000001'
         if (url.pathname === '/api/academy/workspace' && request.method() === 'GET') return route.fulfill({ json: { state: null, revision: 0 } })
         if (!url.pathname.startsWith('/api/')) return route.continue()
         const json = (data, status = 200) => route.fulfill({ json: data, status })
+        if (url.pathname === '/api/academy/operational-calendar') return json({ tenant, canManageEvents: true, occurrences: assigned ? [{
+          id: `event:${saved.id}:2027-01-02`, eventId: saved.id, kind: 'event', title: saved.name, program: 'Workshop', serviceType: 'Event',
+          date: '2027-01-02', start: '10:00', end: '11:00', teacherId: instructorId, teacherIds: [instructorId], teacherName: 'Test Instructor',
+          status: 'Scheduled', studentIds: [], studentNames: [], room: 'Studio', roomId: 'studio',
+        }] : [] })
         if (!url.pathname.startsWith('/api/academy/events')) return json({}, 404)
         assert.equal(url.searchParams.get('tenant'), tenant)
         if (url.pathname === '/api/academy/events') {
@@ -36,6 +42,13 @@ const tenant = '00000000-0000-0000-0000-000000000001'
           return json({ events: saved ? [saved] : [], next_offset: null, event_types: [{ id: 'workshop', name: 'Workshop', description: '' }], locations: [{ id: 'school', name: 'School', rooms: [{ id: 'studio', name: 'Studio' }] }] })
         }
         assert.equal(url.searchParams.get('event_id'), saved?.id)
+        if (url.pathname === '/api/academy/events/staffing') {
+          if (request.method() === 'POST') {
+            assert.deepEqual(request.postDataJSON(), { instructor_id: instructorId, revision: -1 })
+            assigned = instructorId
+          }
+          return json({ event: saved, instructor_id: assigned, revision: assigned ? 0 : -1, instructors: [{ id: instructorId, name: 'Test Instructor' }] })
+        }
         if (denied) return json({ error: 'Student access is required.' }, 403)
         const entries = () => [...roster.values()].sort((a, b) => Number(b.status === 'waitlisted') - Number(a.status === 'waitlisted'))
         if (request.method() === 'POST') {
@@ -64,6 +77,9 @@ const tenant = '00000000-0000-0000-0000-000000000001'
       await page.getByLabel('Capacity').fill('1')
       await page.getByRole('button', { name: 'Save event', exact: true }).click()
       await page.getByRole('heading', { name: 'Winter Workshop' }).waitFor()
+      await page.getByLabel('Instructor', { exact: true }).selectOption(instructorId)
+      await page.getByRole('button', { name: 'Save instructor' }).click()
+      await page.getByRole('button', { name: 'Save instructor' }).waitFor()
       await page.getByRole('button', { name: 'Participants', exact: true }).click()
       const add = async name => {
         await page.getByRole('button', { name: 'Add student' }).click()
@@ -76,8 +92,11 @@ const tenant = '00000000-0000-0000-0000-000000000001'
       await add('Maya')
       await page.getByRole('button', { name: 'Add to waitlist' }).click()
       await page.getByLabel('Registration status for Maya Student').waitFor()
-      await page.getByRole('button', { name: 'Back to events' }).click()
-      await page.getByRole('button', { name: 'Winter Workshop' }).click()
+      await page.goto(`${base.origin}/dashboard/calendar`)
+      await page.getByLabel('Calendar date').fill('2027-01-02')
+      await page.getByRole('button', { name: /Winter Workshop, Test Instructor/ }).click()
+      await page.getByRole('button', { name: 'Booking actions' }).click()
+      await page.getByText('Open event', { exact: true }).click()
       await page.getByRole('button', { name: 'Participants', exact: true }).click()
       assert.equal(await page.getByLabel('Registration status for Ada Student').inputValue(), 'confirmed')
       assert.equal(await page.getByLabel('Registration status for Maya Student').inputValue(), 'waitlisted')

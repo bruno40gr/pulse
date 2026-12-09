@@ -1,6 +1,6 @@
 'use client'
 
-import { useRef, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Button } from '@/components/ui/Button'
 import { DenseSectionPanel } from '@/components/ui/DenseSectionPanel'
 import { FieldGrid } from '@/components/ui/FieldGrid'
@@ -13,17 +13,18 @@ import { Select } from '@/components/ui/Select'
 import { Textarea } from '@/components/ui/Textarea'
 import { spacing } from '@/lib/tokens'
 import { useSchoolNavigationGuard } from '@/lib/use-school-navigation-guard'
-import { eventRequest, type Catalogue, type SavedEvent } from './event-api'
+import { LoadingSkeleton } from '@/components/ui/LoadingSkeleton'
+import { eventRequest, type Catalogue, type SavedEvent, type Staffing } from './event-api'
 
 const stack = { display: 'grid', gap: spacing.lg }
 const minutes = (time: string) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3, 5))
 const clock = (value: number) => `${String(Math.floor(value / 60)).padStart(2, '0')}:${String(value % 60).padStart(2, '0')}`
 
-export function EventDetails(props: { catalogue: Catalogue; event: SavedEvent } | { catalogue: Catalogue; tenant: string; onClose: () => void; onSaved: (event: SavedEvent) => void }) {
+export function EventDetails(props: { catalogue: Catalogue; event: SavedEvent; tenant: string; instructor?: string } | { catalogue: Catalogue; tenant: string; onClose: () => void; onSaved: (event: SavedEvent) => void }) {
   return 'event' in props ? <SavedDetails {...props} /> : <CreateEvent {...props} />
 }
 
-function SavedDetails({ event, catalogue }: { event: SavedEvent; catalogue: Catalogue }) {
+function SavedDetails({ event, catalogue, tenant, instructor }: { event: SavedEvent; catalogue: Catalogue; tenant: string; instructor?: string }) {
   const location = catalogue.locations.find(item => item.id === event.location_id)
   const room = location?.rooms.find(item => item.id === event.room_id)
   return <DenseSectionPanel title="Overview" headingLevel="h2"><div style={stack}>
@@ -33,8 +34,48 @@ function SavedDetails({ event, catalogue }: { event: SavedEvent; catalogue: Cata
     <FieldGrid><Input label="Start date" value={event.starts_on} readOnly /><Input label="End date" value={event.through_date} readOnly /></FieldGrid>
     <FieldGrid><Input label="Start time" value={event.starts_at.slice(0, 5)} readOnly /><Input label="End time" value={clock(minutes(event.starts_at) + event.duration_minutes)} readOnly /></FieldGrid>
     <Input label="Capacity" value={event.capacity} readOnly />
+    <EventStaffing key={event.id} tenant={tenant} eventId={event.id} instructor={instructor} />
     {event.notes && <Textarea label="Description" value={event.notes} readOnly />}
   </div></DenseSectionPanel>
+}
+
+function EventStaffing({ tenant, eventId, instructor }: { tenant: string; eventId: string; instructor?: string }) {
+  const [data, setData] = useState<Staffing | null>(null)
+  const [choice, setChoice] = useState('')
+  const [error, setError] = useState('')
+  const [retry, setRetry] = useState(0)
+  const [busy, setBusy] = useState(false)
+  useEffect(() => {
+    const controller = new AbortController()
+    eventRequest<Staffing>(tenant, { eventId, staffing: true, signal: controller.signal }).then(result => {
+      if (controller.signal.aborted) return
+      setData(result)
+      setChoice(result.instructors.find(item => item.id === instructor)?.id || result.instructor_id || '')
+    }).catch((failure: Error) => { if (!controller.signal.aborted) setError(failure.message) })
+    return () => controller.abort()
+  }, [tenant, eventId, instructor, retry])
+  async function save(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (!data || !choice || busy || choice === data.instructor_id) return
+    setBusy(true)
+    setError('')
+    try {
+      const next = await eventRequest<Staffing>(tenant, { eventId, staffing: true, body: { instructor_id: choice, revision: data.revision } })
+      setData(next)
+      setChoice(next.instructor_id || '')
+    } catch (failure) { setError((failure as Error).message) }
+    finally { setBusy(false) }
+  }
+  if (!data) return error ? <div><Notice variant="error">{error}</Notice><Button variant="secondary" onClick={() => { setError(''); setRetry(n => n + 1) }}>Try again</Button></div> : <LoadingSkeleton label="Loading event instructor" />
+  if (data.event.status === 'cancelled') return <Input label="Instructor" readOnly value={data.instructors.find(item => item.id === data.instructor_id)?.name || 'Unassigned'} />
+  return <form onSubmit={save} style={{ display: 'grid', gap: spacing.sm }}>
+    <Select label="Instructor" value={choice} disabled={busy || !data.instructors.length} onChange={event => setChoice(event.target.value)}>
+      <option value="">{data.instructors.length ? 'Unassigned' : 'No active instructors'}</option>
+      {data.instructors.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
+    </Select>
+    {error && <Notice variant="error">{error}</Notice>}
+    <div><Button type="submit" variant="secondary" disabled={busy || !choice || choice === data.instructor_id}>{busy ? 'Saving…' : 'Save instructor'}</Button></div>
+  </form>
 }
 
 function CreateEvent({ catalogue, tenant, onClose, onSaved }: { catalogue: Catalogue; tenant: string; onClose: () => void; onSaved: (event: SavedEvent) => void }) {

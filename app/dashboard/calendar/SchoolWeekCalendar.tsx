@@ -26,6 +26,7 @@ export default function SchoolWeekCalendar() {
   const [setup, setSetup] = useState<Record<string, SetupRecord[]> | null>(null)
   const [externalOccurrences, setExternalOccurrences] = useState<CalendarOccurrence[]>([])
   const [error, setError] = useState('')
+  const [eventAccess, setEventAccess] = useState({ manage: false, unavailable: false })
   const writer = useRef<ReturnType<typeof createAcademyWorkspaceWriter> | null>(null)
   const loaded = useRef(false)
   // The corrections endpoint addresses one school explicitly, so the grid carries the id the
@@ -58,6 +59,7 @@ export default function SchoolWeekCalendar() {
         if (!cancelled) {
           tenant.current = typeof calendar.tenant === 'string' ? calendar.tenant : ''
           setExternalOccurrences(Array.isArray(calendar.occurrences) ? calendar.occurrences : [])
+          setEventAccess({ manage: calendar.canManageEvents === true, unavailable: calendar.eventsUnavailable === true })
         }
         loaded.current = true
       } catch (cause) {
@@ -82,6 +84,7 @@ export default function SchoolWeekCalendar() {
       .catch(() => ({ occurrences: [] }))
     tenant.current = typeof calendar.tenant === 'string' ? calendar.tenant : ''
     setExternalOccurrences(Array.isArray(calendar.occurrences) ? calendar.occurrences : [])
+    setEventAccess({ manage: calendar.canManageEvents === true, unavailable: calendar.eventsUnavailable === true })
   }, [])
 
   /** A lesson that lives in the database is moved or cancelled there, never in the
@@ -143,6 +146,13 @@ export default function SchoolWeekCalendar() {
   }, [externalOccurrences, reloadOccurrences])
   const updateSetup = useCallback((next: Record<string, SetupRecord[]>) => setSetup(next), [])
   const exit = useCallback(() => router.push('/dashboard/calendar'), [router])
+  const eventSetup = (id?: string, instructor?: string) => {
+    const query = new URLSearchParams({ section: 'events' })
+    if (tenant.current) query.set('tenant', tenant.current)
+    if (id) query.set('event_id', id)
+    if (instructor) query.set('instructor_id', instructor)
+    router.push(`/school-setup?${query}`)
+  }
 
   if (error) return <Notice variant="error">{error}</Notice>
   if (!data || !setup) return <CalendarWorkspaceSkeleton />
@@ -153,7 +163,7 @@ export default function SchoolWeekCalendar() {
 
   const path = requestedBooking === 'studio' || requestedBooking === 'rehearsal' || requestedBooking === 'event' || requestedBooking === 'duty' || requestedBooking === 'block' ? requestedBooking : undefined
 
-  return <AcademyCalendar
+  return <>{eventAccess.unavailable && <Notice variant="error">Saved events could not be loaded. Reload Calendar to try again.</Notice>}<AcademyCalendar
     initialBooking={path ? { path, date: today, time: '15:00', duration: 30 } : undefined}
     onBookingClose={() => { if (path) router.replace('/dashboard/calendar', { scroll: false }) }}
     data={data}
@@ -166,11 +176,13 @@ export default function SchoolWeekCalendar() {
     canCreateBookings
     canCreateLessons
     onStartLesson={single => router.push(enrollmentEditorPath(crypto.randomUUID(), single))}
+    onChooseEvent={eventAccess.manage ? instructor => eventSetup(undefined, instructor) : undefined}
+    onOpenEvent={eventAccess.manage ? id => eventSetup(id) : undefined}
     externalOccurrences={externalOccurrences}
     onLessonCorrection={correctLesson}
     onApply={apply}
     onSetup={updateSetup}
     onEnroll={() => router.push(enrollmentListPath)}
     onExit={exit}
-  />
+  /></>
 }

@@ -21,14 +21,19 @@ const clock = (minutes: number) => `${String(Math.floor(minutes / 60)).padStart(
 export async function GET(request: Request) {
   const access = await authorizeTenantRequest(request, { permission: PERMISSIONS.staffRead, allowDemo: false })
   if (!access.ok) return NextResponse.json({ error: access.error }, { status: access.status, headers })
-  if (process.env.ENABLE_OPERATIONAL_CALENDAR_CORRECTIONS !== 'true') return NextResponse.json({ error: 'Not found.' }, { status: 404, headers })
+  const calendarEnabled = process.env.ENABLE_OPERATIONAL_CALENDAR_CORRECTIONS === 'true'
+  const eventsEnabled = process.env.ENABLE_OPERATIONAL_EVENTS === 'true'
+  if (!calendarEnabled && !eventsEnabled) return NextResponse.json({ error: 'Not found.' }, { status: 404, headers })
+  const context = access.context
+  if (!context) return NextResponse.json({ error: 'A staff account is required.' }, { status: 403, headers })
   try {
-    const [{ data, error }, workspace, duties] = await Promise.all([
-      supabaseAdmin.rpc('read_school_calendar_occurrences', { p_tenant: access.tenantId }),
+    const [{ data, error }, workspace, duties, events] = await Promise.all([
+      calendarEnabled ? supabaseAdmin.rpc('read_school_calendar_occurrences', { p_tenant: access.tenantId }) : { data: null, error: null },
       supabaseAdmin.from('academy_workspaces').select('state').eq('tenant_id', access.tenantId).maybeSingle(),
       // Duties come from their own writer, so they are merged in read-only rather than copied into the
       // calendar's editable bookings. One source of truth per duty.
-      supabaseAdmin.rpc('operational_admin_gateway', { p_tenant: access.tenantId, p_actor: access.context?.membershipId ?? null, p_auth_source: 'supabase', p_action: 'read' }),
+      calendarEnabled ? supabaseAdmin.rpc('operational_admin_gateway', { p_tenant: access.tenantId, p_actor: context.membershipId, p_auth_source: context.authSource, p_action: 'read' }) : { data: null },
+      eventsEnabled ? supabaseAdmin.rpc('read_operational_event_calendar', { p_tenant: access.tenantId, p_actor: context.membershipId, p_auth_source: context.authSource }) : null,
     ])
     if (error) return NextResponse.json({ error: 'The school calendar could not be read.' }, { status: 503, headers })
     const services: SetupRecord[] = workspace.data?.state?.setup?.services || []
@@ -107,7 +112,25 @@ export async function GET(request: Request) {
         })
       }
     }
-    return NextResponse.json({ revision: null, tenant: access.tenantId, occurrences }, { headers })
+    const locations: SetupRecord[] = workspace.data?.state?.setup?.locations || []
+    const eventsUnavailable = eventsEnabled && (Boolean(events?.error || workspace.error) || !Array.isArray(events?.data))
+    if (events && !eventsUnavailable) for (const row of events.data as Record<string, unknown>[]) {
+      const start = String(row.starts_at).slice(0, 5)
+      const eventId = String(row.event_id)
+      const date = String(row.date)
+      const locationId = String(row.location_id)
+      const roomId = String(row.room_id)
+      const place = locations.find(item => item.id === locationId)
+      const teacherId = row.instructor_id ? String(row.instructor_id) : undefined
+      occurrences.push({ id: `event:${eventId}:${date}`, eventId, kind: 'event', date, start,
+        end: clock(Number(start.slice(0, 2)) * 60 + Number(start.slice(3)) + Number(row.duration_minutes)),
+        title: String(row.name), program: String(row.event_type || 'Event'), serviceType: 'Event', status: 'Scheduled',
+        locationId, location: place?.values.name, roomId, room: place?.rooms?.find(item => item.id === roomId)?.name || roomId,
+        teacherId, teacherIds: teacherId ? [teacherId] : undefined, teacherName: String(row.instructor_name || ''), studentIds: [], studentNames: [],
+      })
+    }
+    const canManageEvents = eventsEnabled && (context.roleKey === 'owner' || context.permissions.has(PERMISSIONS.schedulingManage))
+    return NextResponse.json({ revision: null, tenant: access.tenantId, occurrences, eventsUnavailable, canManageEvents }, { headers })
   } catch {
     return NextResponse.json({ error: 'The school calendar could not be read.' }, { status: 503, headers })
   }

@@ -16,7 +16,7 @@ import { eventRequest, type EventPage, type SavedEvent } from './event-api'
 
 const tabs: { key: 'details' | 'participants'; label: string }[] = [{ key: 'details', label: 'Details' }, { key: 'participants', label: 'Participants' }]
 
-export function OperationalEvents({ tenant }: { tenant: string }) {
+export function OperationalEvents({ tenant, initialEvent, instructor }: { tenant: string; initialEvent?: string; instructor?: string }) {
   const [page, setPage] = useState<EventPage | null>(null)
   const [error, setError] = useState('')
   const [retry, setRetry] = useState(0)
@@ -24,6 +24,7 @@ export function OperationalEvents({ tenant }: { tenant: string }) {
   const [selected, setSelected] = useState<SavedEvent | null>(null)
   const [creating, setCreating] = useState(false)
   const [tab, setTab] = useState<'details' | 'participants'>('details')
+  const [opening, setOpening] = useState(Boolean(initialEvent))
 
   useEffect(() => {
     const controller = new AbortController()
@@ -32,6 +33,17 @@ export function OperationalEvents({ tenant }: { tenant: string }) {
     }).catch((failure: Error) => { if (!controller.signal.aborted) setError(failure.message) })
     return () => controller.abort()
   }, [tenant, retry])
+
+  useEffect(() => {
+    if (!initialEvent) return
+    const controller = new AbortController()
+    eventRequest<{ event: SavedEvent }>(tenant, { eventId: initialEvent, staffing: true, signal: controller.signal }).then(result => {
+      if (!controller.signal.aborted) setSelected(result.event)
+    }).catch((failure: Error) => {
+      if (!controller.signal.aborted) setError(failure.message)
+    }).finally(() => { if (!controller.signal.aborted) setOpening(false) })
+    return () => controller.abort()
+  }, [initialEvent, tenant])
 
   async function loadMore(offset: number) {
     if (loadingMore) return
@@ -45,7 +57,7 @@ export function OperationalEvents({ tenant }: { tenant: string }) {
   }
 
   function open(event: SavedEvent) { setSelected(event); setTab('details') }
-  if (!page) return <div style={{ display: 'grid', gap: spacing.lg }}>
+  if (!page || opening) return <div style={{ display: 'grid', gap: spacing.lg }}>
     <PageHeader title="Events" />
     {error ? <><Notice variant="error">{error}</Notice><div><Button variant="secondary" onClick={() => { setError(''); setRetry(n => n + 1) }}>Try again</Button></div></> : <LoadingSkeleton label="Loading events" />}
   </div>
@@ -61,7 +73,7 @@ export function OperationalEvents({ tenant }: { tenant: string }) {
   if (selected) return <div style={{ display: 'grid', gap: spacing.lg }}>
     <PageHeader title={selected.name} onBack={() => setSelected(null)} backLabel="Back to events" />
     <Tabs items={tabs} activeKey={tab} onChange={setTab} ariaLabel="Event sections" />
-    {tab === 'details' ? <EventDetails catalogue={page} event={selected} /> : <EventParticipants key={selected.id} tenant={tenant} eventId={selected.id} />}
+    {tab === 'details' ? <EventDetails catalogue={page} tenant={tenant} event={selected} instructor={instructor} /> : <EventParticipants key={selected.id} tenant={tenant} eventId={selected.id} />}
   </div>
 
   const hasSetup = page.event_types.length > 0 && page.locations.some(location => location.rooms.length > 0)

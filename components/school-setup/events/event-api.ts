@@ -16,6 +16,7 @@ export type Student = { student_id: string; first_name: string | null; last_name
 export type Participant = Student & { status: ParticipantStatus; waitlisted_at: string | null }
 export type Candidate = Student & { status: ParticipantStatus | null; enrolled: boolean }
 export type Roster = { event: SavedEvent; students: Participant[] }
+export type Staffing = { event: SavedEvent; instructor_id: string | null; revision: number; instructors: { id: string; name: string }[] }
 
 export const studentName = (student: Student) => [student.first_name, student.last_name].filter(Boolean).join(' ') || 'Unnamed student'
 
@@ -23,13 +24,13 @@ export class EventRequestError extends Error {
   constructor(message: string, readonly code?: string) { super(message) }
 }
 
-export async function eventRequest<T>(tenant: string, options: { eventId?: string; query?: string; offset?: number; body?: object; signal?: AbortSignal } = {}): Promise<T> {
+export async function eventRequest<T>(tenant: string, options: { eventId?: string; staffing?: boolean; query?: string; offset?: number; body?: object; signal?: AbortSignal } = {}): Promise<T> {
   const params = new URLSearchParams()
   if (tenant) params.set('tenant', tenant)
   if (options.eventId) params.set('event_id', options.eventId)
   if (options.query !== undefined) params.set('q', options.query)
   if (options.offset !== undefined) params.set('offset', String(options.offset))
-  const response = await fetch(`/api/academy/events${options.eventId ? '/roster' : ''}?${params}`, {
+  const response = await fetch(`/api/academy/events${options.staffing ? '/staffing' : options.eventId ? '/roster' : ''}?${params}`, {
     cache: 'no-store', signal: options.signal,
     ...(options.body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(options.body) } : {}),
   })

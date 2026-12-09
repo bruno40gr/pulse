@@ -101,7 +101,7 @@ export default function SchoolOnboardingWorkspace({ eventsEnabled = false }: { e
       persistenceStatus={saveStatus}
       emailTemplates={<EmailTemplateSettings tenantId={tenant || getActiveTenantId()} />}
       administrativeTime={<AdministrativeTimeSettings tenantId={tenant || getActiveTenantId()} />}
-      operationalEvents={eventsEnabled ? <OperationalEvents key={tenant} tenant={tenant} /> : undefined}
+      operationalEvents={eventsEnabled ? <OperationalEvents key={`${tenant}:${params.get('event_id') || ''}`} tenant={tenant} initialEvent={params.get('event_id') || undefined} instructor={params.get('instructor_id') || undefined} /> : undefined}
       demo
       sampleNotice={false}
       configuredData={setup}
