@@ -53,21 +53,29 @@ const people = rows.map(row => ({ ...row, email: null, phone: null, students: [{
         }
         if (path === '/api/contacts/check-sensitive') return route.fulfill({ json: { sensitive: false } })
         if (req.method() !== 'GET') { writes.push(path); return route.abort() }
-        if (path === '/api/contacts') return route.fulfill({ json: rows })
+        if (path === '/api/contacts/families') {
+          const query = new URL(req.url()).searchParams.get('query')?.toLowerCase() || ''
+          const matches = rows.filter(row => !query || `${row.first_name} ${row.last_name} ${row.account_holder_name || ''}`.toLowerCase().includes(query))
+          return route.fulfill({ json: { contacts: matches, groups: matches.map(row => ({ id: row.id, label: `${row.first_name} ${row.last_name}`, memberIds: [row.id] })), total: matches.length, people_total: matches.length } })
+        }
+        if (path === '/api/contacts') {
+          const ids = new URL(req.url()).searchParams.get('ids')?.split(',')
+          return route.fulfill({ json: ids ? rows.filter(row => ids.includes(row.id)) : rows })
+        }
         if (path === '/api/conversations') return route.fulfill({ json: { people: directory } })
         if (path === '/api/inbox') return route.fulfill({ json: [{ thread_key: 'family-phone', profile_type: 'contact', profile_id: 'faith', contact_id: 'faith',
           display_name: 'Valerie Sanchez', student_name: 'Faith Sanchez', other_phone: '+12025550101', has_unread: false,
-          messages: [{ id: 'message', direction: 'outbound', body: 'Lesson availability', status: 'delivered', created_at: '2026-11-05T10:00:00Z' }] }] })
+          messages: [{ id: 'message', direction: 'outbound', body: 'Lesson availability', status: 'delivered', created_at: new Date().toISOString() }] }] })
         if (path === '/api/conversations/email') return route.fulfill({ json: { mailboxes: [], threads: [] } })
         return route.fulfill({ json: path === '/api/tenant-fields' ? [] : {} })
       })
       await page.goto(`${base}/dashboard/contacts`)
-      const search = page.getByRole('textbox', { name: 'Search contacts', exact: true })
+      const search = page.getByRole('searchbox', { name: 'Search contacts', exact: true })
       const table = page.getByRole('table', { name: 'Contacts', exact: true })
       for (const query of ['Faith', 'fAiTh', 'SANCHEZ', 'VALERIE', 'Who takes keys?']) {
         await search.fill(query)
         await search.press('Enter')
-        await page.getByText('1 contact', { exact: true }).waitFor()
+        await page.getByText(query === 'Who takes keys?' ? '1 contact' : '1 family', { exact: true }).waitFor()
         assert.equal(await table.getByRole('button', { name: 'Jordan Lee', exact: true }).count(), 0)
         await table.getByRole('button', { name: 'Faith Sanchez', exact: true }).waitFor()
       }
