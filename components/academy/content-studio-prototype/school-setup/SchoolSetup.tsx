@@ -17,6 +17,7 @@ import { Select } from '@/components/ui/Select'
 import { colors, typography } from '@/lib/tokens'
 import { academyHoursDefaults, createDiscounts, formatAcademyHours, normalizePricing, pricingName, classPricesVary, durationRates, cloneCurriculum, createMaterials, createSetupData, defaultLevelNames, levelIds, lessonFormats, schedulingChoices, selection, serviceDefaults, setupAreas, mergeServiceValues, schoolLessonLengths, validateRooms, validateSetup, visibleFields, type ServiceBulkChanges, type SetupDiscount, type DiscountPolicy, type SetupCurriculum, type SetupMaterial, type SetupArea, type SetupExperience, type SetupRecord, type SetupRoom } from './setup-content'
 import ServiceEditor from './ServiceEditor'
+import EventTypeEditor from './EventTypeEditor'
 import ServiceTable from './ServiceTable'
 import CurriculumSection from './CurriculumSection'
 import DiscountsPanel from './DiscountsPanel'
@@ -264,7 +265,8 @@ export default function SchoolSetup({ configuredData, onConfiguredChange, onSave
           {area.id === 'plans' && editor.values.kind === 'Subscription' && editor.values.basis === 'Per scheduled lesson' && <DurationPricing rates={durationRates(editor.values)} lengths={schoolLessonLengths(data.school[0]?.values).length ? schoolLessonLengths(data.school[0]?.values) : undefined} onChange={value => updateValue('durationPrices', value)} />}
           {area.id === 'teachers' && <TeacherEditor showAvailability={false} showAdminDuties={false} showBookingRules={false} showAssignments={false} bookingDefaults={data.policies[0]?.values} values={editor.values} services={data.services} locations={data.locations} levels={Object.fromEntries(enabledLevels[experience].map(id => [id, schoolLevels[experience][id]]))} onChange={values => { setEditor({ ...editor, values }); setError('') }} />}
           {area.id === 'policies' && (view === 'calendar' ? <ClosureTable values={editor.values} locations={data.locations} onChange={value => updateValue('closures', value)} /> : <PolicyEditor values={editor.values} onChange={values => { setEditor({ ...editor, values }); setError('') }} />)}
-          {!['services', 'teachers', 'policies'].includes(area.id) && !(area.id === 'locations' && roomsEditing) && <div className={area.id === 'policies' || area.id === 'plans' ? styles.policyFields : undefined}><FieldGrid>{visibleFields(area, editor.values).filter(item => !(area.id === 'locations' && item.key === 'hours')).map(item => {
+          {area.id === 'eventTypes' && <EventTypeEditor values={editor.values} onValue={updateValue} />}
+          {!['services', 'teachers', 'policies', 'eventTypes'].includes(area.id) && !(area.id === 'locations' && roomsEditing) && <div className={area.id === 'policies' || area.id === 'plans' ? styles.policyFields : undefined}><FieldGrid>{visibleFields(area, editor.values).filter(item => !(area.id === 'locations' && item.key === 'hours')).map(item => {
             const references = item.key === 'service' ? data.services : item.key === 'location' ? data.locations : null
             const options = references?.map(record => ({ value: record.id, label: record.values.name })) || item.options?.map(value => ({ value, label: value }))
             const update = (value: string) => updateValue(item.key, value)

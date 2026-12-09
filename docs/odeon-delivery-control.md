@@ -2982,6 +2982,22 @@ and Friend in the panel, or those saves are rejected by the installed function.
 
 ## Staff-managed Events — December 9, 2026
 
+### Owner review correction — release blocked
+
+- Owner rejected operational Events inside School onboarding. This supersedes
+  prior placement/readiness claims: onboarding owns Event types and staffing
+  requirements; the main app's Events experience owns event creation, instructor
+  assignments and participants. Calendar must reopen events there. That correction
+  remains outstanding; do not release the existing operational placement.
+- Event types now uses a dedicated composition of shared Input, Textarea, Switch
+  and FieldGrid controls, reusing Services' setting-row spacing and alignment.
+  Available and Requires staff are switches; Minimum staff stays with its switch.
+  Existing header save/cancel, validation and draft values are preserved.
+- Local browser checks passed at 1440/390px: switches, conditional minimum,
+  retained minimum after toggling, save/reload and no horizontal overflow.
+  Screenshots: `/tmp/pulse-book-staff-screens/event-type-{1440,390}.png`.
+  These checks do not constitute owner acceptance. No deployment or live writes.
+
 ### Booking before staffing — local follow-up, December 9
 
 - Owner-approved behavior: book and reserve the room while instructors are

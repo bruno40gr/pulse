@@ -30,6 +30,11 @@ implementation gaps live in `docs/odeon-delivery-control.md`.
   remain available from Calendar while instructors are still to be assigned.
   An event type sets the staffing target for new bookings. Display progress
   against that target and check instructor availability when staff are assigned.
+- **Event setup and event operations have separate homes.** School onboarding
+  configures Event types and their staffing requirements, using the shared controls
+  and deliberate layout established by Services and Rooms. Create events, assign
+  instructors and manage participants in the main app's Events experience. Calendar
+  reopens events there. Operational Events do not belong in School onboarding.
 - **Engineering failures are not owner design decisions.** Failed saves, lost
   drafts, invisible saved references and disconnected agreed actions are defects
   to investigate and correct within the established experience. Do not ask the
