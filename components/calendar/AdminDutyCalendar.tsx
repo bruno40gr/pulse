@@ -6,7 +6,7 @@ import { CalendarBookingBlock } from '@/components/enrollment/CalendarBookingBlo
 import { CalendarTimeGrid } from '@/components/enrollment/CalendarTimeGrid'
 import { formatInterval, type Interval } from '@/lib/admin-duty-coverage'
 import type { DayBlock, StaffDay } from '@/lib/admin-duty-day'
-import { DUTY_STEP, draftDutySlot, dutiesByColumn, dutyGridRange, freeRanges, MAX_DUTY_MINUTES, placementInGap } from '@/lib/admin-duty-day'
+import { DUTY_STEP, draftDutySlot, dutiesByColumn, dutyGridRange, freeRanges, MAX_DUTY_MINUTES, minimumDutyMinutes, placementInGap } from '@/lib/admin-duty-day'
 import { useAnchoredCard } from '@/lib/use-anchored-card'
 import { useLockPageScroll } from '@/lib/use-lock-page-scroll'
 import styles from './AdminDutyCalendar.module.css'
@@ -125,11 +125,12 @@ export default function AdminDutyCalendar({ hours, staff, duties, drafts, onAssi
   // A drop lands near where it was released, and shrinks to fit a smaller gap rather than refusing.
   const SNAP_LIMIT = 30
   const placeAt = (person: StaffDay, want: number, requested: number, skipKey?: string) => {
+    const minimum = minimumDutyMinutes(drafts.find(item => item.key === skipKey)?.dutyId ?? '')
     let best: { start: number; capacity: number; distance: number; slot: Interval } | null = null
     for (const gap of openRanges(person, person.id, skipKey)) {
       const range = dutyGridRange({ from: Math.max(gap.from, dayStart), to: Math.min(gap.to, dayEnd) })
-      if (range.to - range.from < DUTY_STEP) continue
-      const start = Math.min(Math.max(want, range.from), range.to - DUTY_STEP)
+      if (range.to - range.from < minimum) continue
+      const start = Math.min(Math.max(want, range.from), range.to - minimum)
       const distance = Math.abs(start - want)
       if (!best || distance < best.distance) best = { start, capacity: range.to - start, distance, slot: range }
     }
@@ -244,7 +245,7 @@ export default function AdminDutyCalendar({ hours, staff, duties, drafts, onAssi
             {openRanges(person, key).map(gap => {
               const start = Math.max(gap.from, dayStart)
               const end = Math.min(gap.to, dayEnd)
-              if (!placementInGap([], start, end, DUTY_STEP)) return null
+              if (!duties.some(duty => placementInGap([], start, end, DUTY_STEP, minimumDutyMinutes(duty.id)))) return null
               return <button key={`${key}-gap-${gap.from}`} type="button" className={styles.gap} disabled={busy}
                 aria-label={`${person.name} free ${formatInterval({ from: start, to: end })}`}
                 onClick={event => {
@@ -361,9 +362,9 @@ export default function AdminDutyCalendar({ hours, staff, duties, drafts, onAssi
           <span>{formatInterval({ from: Math.max(choosing.from, dayStart), to: Math.min(choosing.to, dayEnd) })}</span>
           <button type="button" className={styles.chooserClose} onClick={() => setChoosing(null)} aria-label="Close">×</button>
         </div>
-        <DutyChoices duties={duties} onPick={item => {
+        <DutyChoices duties={duties.filter(duty => placementInGap([], choosing.from, choosing.to, DUTY_STEP, minimumDutyMinutes(duty.id)))} onPick={item => {
             const fit = fillFrom(choosing.staffId, choosing.from, choosing.to)
-            if (fit) place(item, choosing.staffId, fit.start, fit.minutes, chooserAt ?? { top: 12, left: 12 }, { from: choosing.from, to: choosing.to })
+            if (fit && fit.minutes >= minimumDutyMinutes(item.id)) place(item, choosing.staffId, fit.start, fit.minutes, chooserAt ?? { top: 12, left: 12 }, { from: choosing.from, to: choosing.to })
           }} />
       </div>, document.body)}
   </div>

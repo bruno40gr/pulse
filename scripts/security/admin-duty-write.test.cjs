@@ -26,14 +26,35 @@ test('the database limits are explained, not surfaced as constraint names', () =
     [{ ...base, personId: 'not-a-uuid' }, 'Choose a staff member.'],
     [{ ...base, startsAt: '05:30' }, 'Duties must start after 06:00 and finish by 22:00.'],
     [{ ...base, startsAt: '21:30', durationMinutes: 60 }, 'Duties must start after 06:00 and finish by 22:00.'],
-    [{ ...base, durationMinutes: 45 }, 'Choose a duration in 30-minute steps, up to 16 hours.'],
-    [{ ...base, durationMinutes: 1020 }, 'Choose a duration in 30-minute steps, up to 16 hours.'],
+    [{ ...base, durationMinutes: 45 }, 'Choose a duration in 10-minute steps, up to 16 hours.'],
+    [{ ...base, durationMinutes: 1020 }, 'Choose a duration in 10-minute steps, up to 16 hours.'],
     [{ ...base, date: '2026-02-30' }, 'Choose a valid date.'],
     [{ ...base, reason: '   ' }, 'Say why this duty is being scheduled.'],
     [{ ...base, repeat: 'weekly', throughDate: '2025-12-01' }, 'The end date cannot be before the start date.'],
     [{ ...base, repeat: 'weekly', throughDate: '2029-01-01' }, 'A weekly duty can run for at most a year.'],
   ]
   for (const [body, message] of cases) assert.equal(parseAssignment(body).error, message, JSON.stringify(body).slice(0, 80))
+})
+
+test('only the configured break coverage duty can use 10- or 20-minute slots', () => {
+  const { parseAssignment } = load()
+  for (const durationMinutes of [10, 20]) {
+    const short = { ...base, startsAt: '18:40', durationMinutes }
+    assert.equal(parseAssignment(short).error, 'Only break coverage can be shorter than 30 minutes.')
+    assert.equal(parseAssignment({ ...short, dutyId: 'duty-cover-break' }).ok, true)
+    assert.equal(parseAssignment({ ...short, dutyName: 'Cover Admin Break' }).ok, false)
+  }
+  assert.equal(parseAssignment({ ...base, startsAt: '18:40', durationMinutes: 40 }).ok, true)
+  assert.equal(parseAssignment({ ...base, startsAt: '18:45' }).ok, false)
+})
+
+test('weekly placement and promotion of a one-off use the supported horizon; series edits keep their end date', () => {
+  const { parseAssignment, dutyRepeatSchedule } = load()
+  assert.equal(parseAssignment({ ...base, repeat: 'weekly' }).value.throughDate, '2027-12-13')
+  assert.equal(dutyRepeatSchedule(base.date, 'future', { repeat: 'once', through_date: base.date }).throughDate, '2027-12-13')
+  const weekly = { repeat: 'weekly', through_date: '2027-04-12' }
+  assert.equal(dutyRepeatSchedule(base.date, 'future', weekly).throughDate, '2027-04-12')
+  assert.deepEqual(plain(dutyRepeatSchedule(base.date, 'occurrence', weekly)), { repeat: 'once', throughDate: base.date })
 })
 
 test('weekly duties land on the same weekday and stop at the end date', () => {

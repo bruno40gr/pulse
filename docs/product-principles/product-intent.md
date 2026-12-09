@@ -37,6 +37,10 @@ implementation gaps live in `docs/odeon-delivery-control.md`.
 - **Future intent is not present implementation scope.** Record agreed future
   jobs in Linear with limits and undecided UX. Do not start backend or UI work
   merely because the future direction is now understood.
+- **Short admin duties are for break coverage.** Only the configured Cover
+  Admin Break duty can use a 10- or 20-minute slot. Other admin duties need at
+  least 30 minutes. Placement and editing distinguish this week's occurrence
+  from weekly recurrence.
 - **Keep knowledge current by superseding claims explicitly.** Record owner
   decisions separately from implementation, connection, test, release and acceptance
   evidence. Update the current index and affected proposals when a misunderstanding

@@ -3,7 +3,7 @@ import { authorizeTenantRequest } from '@/lib/tenant-request'
 import { PERMISSIONS } from '@/lib/permissions'
 import { supabaseAdmin } from '@/lib/supabase/admin'
 import { loadDutyDay } from '@/lib/admin-duty-day'
-import { occurrenceDates, parseAssignment } from '@/lib/admin-duty-write'
+import { dutyRepeatSchedule, dutyScheduleError, occurrenceDates, parseAssignment, validDutyDate } from '@/lib/admin-duty-write'
 
 const headers = { 'Cache-Control': 'private, no-store', Vary: 'Cookie, Authorization' }
 const reply = (body: unknown, status = 200) => NextResponse.json(body, { status, headers })
@@ -46,7 +46,7 @@ export async function GET(request: Request) {
   const access = await authorizeTenantRequest(request, { permission: PERMISSIONS.staffRead, allowDemo: false })
   if (!access.ok) return reply({ error: access.error }, access.status)
   const date = new URL(request.url).searchParams.get('date') || today()
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return reply({ error: 'Choose a valid date.' }, 400)
+  if (!validDutyDate(date)) return reply({ error: 'Choose a valid date.' }, 400)
   try {
     return reply(await loadDutyDay({ client: supabaseAdmin, tenantId: access.tenantId, date, actor: access.context?.membershipId }))
   } catch (cause) {
@@ -71,28 +71,29 @@ export async function PATCH(request: Request) {
   const scope = body.scope === 'occurrence' ? 'occurrence' : 'future'
   const reason = String(body.reason || '').trim() || 'Edited on the duty board'
   if (!/^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(assignmentId)) return reply({ error: 'Which duty?' }, 400)
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return reply({ error: 'Choose a valid date.' }, 400)
+  if (!validDutyDate(date)) return reply({ error: 'Choose a valid date.' }, 400)
   const startsAt = String(body.startsAt || '')
-  // The writer accepts a start on the hour or half hour, and a length in whole minutes.
-  if (!/^([01][0-9]|2[0-3]):(00|30)$/.test(startsAt)) return reply({ error: 'Duty times must be on the hour or half hour.' }, 400)
   const duration = Number(body.durationMinutes)
-  if (!Number.isInteger(duration) || duration < 10 || duration > 720) return reply({ error: 'Duty length must be between 10 and 720 minutes.' }, 400)
 
   const read = await supabaseAdmin.rpc('operational_admin_gateway', { p_tenant: access.tenantId, p_actor: access.context?.membershipId ?? null, p_auth_source: 'supabase', p_action: 'read' })
   if (read.error) return reply({ error: 'Duties could not be read.' }, 503)
   const assignment = (read.data?.assignments || []).find((item: { id: string }) => item.id === assignmentId)
   if (!assignment) return reply({ error: 'That duty is no longer scheduled.' }, 404)
+  const dutyId = String(body.dutyId || assignment.responsibility_id)
+  const scheduleError = dutyScheduleError(dutyId, startsAt, duration)
+  if (scheduleError) return reply({ error: scheduleError }, 400)
+  const recurrence = dutyRepeatSchedule(date, scope, assignment)
   const current = await supabaseAdmin.from('academy_workspaces').select('revision').eq('tenant_id', access.tenantId).single()
   const settingsRevision = current.data?.revision
   if (typeof settingsRevision !== 'number') return reply({ error: 'School settings could not be read.' }, 503)
 
   const replacement = {
     action: 'create', id: crypto.randomUUID(), person_id: assignment.person_id,
-    responsibility_id: String(body.dutyId || assignment.responsibility_id), location_id: assignment.location_id, room_id: '',
+    responsibility_id: dutyId, location_id: assignment.location_id, room_id: assignment.room_id || '',
     starts_at: `${startsAt}:00`, duration_minutes: duration,
-    repeat: scope === 'occurrence' ? 'once' : assignment.repeat,
+    repeat: recurrence.repeat,
     starts_on: date,
-    through_date: scope === 'occurrence' ? date : assignment.through_date,
+    through_date: recurrence.throughDate,
     include_ten_minute_break: Boolean(assignment.include_ten_minute_break),
     settings_revision: settingsRevision + 1,
     notes: String(body.notes ?? assignment.notes ?? '').slice(0, 2000), reason,
@@ -148,6 +149,9 @@ export async function POST(request: Request) {
 
   const dates = occurrenceDates(duty.date, duty.throughDate, duty.repeat)
   if (body.dryRun === true) return reply({ ok: true, dryRun: true, dates, duty: { ...duty, name: target.name } })
+  const current = await supabaseAdmin.from('academy_workspaces').select('revision').eq('tenant_id', access.tenantId).single()
+  const settingsRevision = current.data?.revision
+  if (typeof settingsRevision !== 'number') return reply({ error: 'School settings could not be read.' }, 503)
 
   // The tables are sealed by design; the writer function is the only way in, and it validates
   // eligibility, conflicts and revisions itself. Piping to the table would be refused with 42501.
@@ -156,9 +160,9 @@ export async function POST(request: Request) {
     p_actor: access.context?.membershipId,
     p_auth_source: access.context?.authSource || 'supabase',
     p_proposal: {
-      action: 'create', id: crypto.randomUUID(), revision: 0, date: duty.date,
+      action: 'create', id: crypto.randomUUID(), starts_on: duty.date, settings_revision: settingsRevision,
       person_id: duty.personId, responsibility_id: target.id, location_id: duty.locationId || personDay.locationIds[0] || '', room_id: '',
-      starts_at: duty.startsAt, duration_minutes: duty.durationMinutes, repeat: duty.repeat,
+      starts_at: `${duty.startsAt}:00`, duration_minutes: duty.durationMinutes, repeat: duty.repeat,
       through_date: duty.throughDate, include_ten_minute_break: Boolean(duty.includeTenMinuteBreak),
       notes: duty.notes || '', reason: duty.reason,
     },

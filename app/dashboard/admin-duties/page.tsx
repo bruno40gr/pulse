@@ -18,7 +18,7 @@ import { useAnchoredCard } from '@/lib/use-anchored-card'
 import { useLockPageScroll } from '@/lib/use-lock-page-scroll'
 import type { Interval } from '@/lib/admin-duty-coverage'
 import type { DayBlock, StaffDay } from '@/lib/admin-duty-day'
-import { DUTY_STEP, draftDutySlot, dutyTimeChoices, MAX_DUTY_MINUTES } from '@/lib/admin-duty-day'
+import { draftDutySlot, dutyTimeChoices, fitDutyTimes, MAX_DUTY_MINUTES, minimumDutyMinutes } from '@/lib/admin-duty-day'
 
 type DutyResponse = { date: string; hours: Interval | null; duties: { id: string; name: string }[]; staff: StaffDay[]; dutiesReadable: boolean; error?: string }
 const toMinutes = (clock: string) => Number(clock.slice(0, 2)) * 60 + Number(clock.slice(3, 5))
@@ -30,7 +30,7 @@ export default function AdminDutiesPage() {
   const [tenant, setTenant] = useState('')
   const [date, setDate] = useState(() => new Date().toISOString().slice(0, 10))
   const [data, setData] = useState<DutyResponse | null>(null)
-  const [drafts, setDrafts] = useState<(DraftDuty & { date: string; startsAt: string; notes: string })[]>([])
+  const [drafts, setDrafts] = useState<(DraftDuty & { date: string; startsAt: string; notes: string; scope: 'future' | 'occurrence' })[]>([])
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   /** The day read by person (who is working) or by duty (who is covering it). */
@@ -93,7 +93,7 @@ export default function AdminDutiesPage() {
   const openEditor = (block: DayBlock, element: HTMLElement, slot: { from: number; to: number }) => {
     if (!block.assignmentId) return
     setEditingFields(false)
-    setCard({ element, block, slot, dutyId: block.dutyId || '', startsAt: clockOf(block.from), endsAt: clockOf(block.to), notes: block.notes || '', scope: 'future' })
+    setCard({ element, block, slot, dutyId: block.dutyId || '', startsAt: clockOf(block.from), endsAt: clockOf(block.to), notes: block.notes || '', scope: block.repeat === 'weekly' ? 'future' : 'occurrence' })
   }
   const closeCard = () => { setCard(null); setEditingFields(false); setPickingDuty(false) }
   // Tapping the board puts the card away, so a stale one can never sit on top of a new selection.
@@ -108,11 +108,13 @@ export default function AdminDutiesPage() {
     const draft = drafts.find(item => item.key === key)
     if (!draft) return
     setEditingFields(true)
-    setCard({ element, slot, draftKey: key, dutyId: draft.dutyId, startsAt: draft.startsAt, endsAt: clockOf(draft.to), notes: draft.notes, scope: 'future' })
+    setCard({ element, slot, draftKey: key, dutyId: draft.dutyId, startsAt: draft.startsAt, endsAt: clockOf(draft.to), notes: draft.notes, scope: draft.scope })
   }
-  const choices = card ? dutyTimeChoices(card.slot, toMinutes(card.startsAt)) : null
+  const minimum = minimumDutyMinutes(card?.dutyId ?? '')
+  const choices = card ? dutyTimeChoices(card.slot, toMinutes(card.startsAt), minimum) : null
+  const fittingDuties = card ? data?.duties.filter(duty => duty.id === card.dutyId || fitDutyTimes(card.slot, toMinutes(card.startsAt), toMinutes(card.endsAt), duty.id)) ?? [] : []
   const writeTimes = (from: number, to: number) => {
-    if (!card || !dutyTimeChoices(card.slot, from).ends.includes(to)) return
+    if (!card || !dutyTimeChoices(card.slot, from, minimum).ends.includes(to)) return
     const startsAt = clockOf(from)
     setCard({ ...card, startsAt, endsAt: clockOf(to) })
     if (card.draftKey) setDrafts(list => list.map(item => item.key === card.draftKey ? { ...item, from, to, startsAt } : item))
@@ -120,16 +122,25 @@ export default function AdminDutiesPage() {
   const setStart = (value: string) => {
     if (!card) return
     const from = toMinutes(value)
-    const { ends } = dutyTimeChoices(card.slot, from)
+    const { ends } = dutyTimeChoices(card.slot, from, minimum)
     const end = toMinutes(card.endsAt)
-    const to = ends.includes(end) ? end : end < from + DUTY_STEP ? ends[0] : ends.at(-1)
+    const to = ends.includes(end) ? end : end < from + minimum ? ends[0] : ends.at(-1)
     if (to !== undefined) writeTimes(from, to)
   }
   const pickDuty = (duty: CalendarDuty) => {
     if (!card) return
-    setCard({ ...card, dutyId: duty.id })
-    if (card.draftKey) setDrafts(list => list.map(item => item.key === card.draftKey ? { ...item, dutyId: duty.id, dutyName: duty.name } : item))
+    if (duty.id === card.dutyId) { setPickingDuty(false); return }
+    const fit = fitDutyTimes(card.slot, toMinutes(card.startsAt), toMinutes(card.endsAt), duty.id)
+    if (!fit) return
+    const startsAt = clockOf(fit.from)
+    setCard({ ...card, dutyId: duty.id, startsAt, endsAt: clockOf(fit.to) })
+    if (card.draftKey) setDrafts(list => list.map(item => item.key === card.draftKey ? { ...item, ...fit, startsAt, dutyId: duty.id, dutyName: duty.name } : item))
     setPickingDuty(false)
+  }
+  const writeScope = (scope: Card['scope']) => {
+    if (!card) return
+    setCard({ ...card, scope })
+    if (card.draftKey) setDrafts(list => list.map(item => item.key === card.draftKey ? { ...item, scope } : item))
   }
   /** Details are written whatever the mode: on a staged placement now, on a saved duty by its Save. */
   const writeDetails = (notes: string) => {
@@ -142,10 +153,10 @@ export default function AdminDutiesPage() {
   const assign = (duty: CalendarDuty, staffId: string, startsAt: string, minutes: number, initial: { top: number; left: number }, slot: { from: number; to: number }) => {
     setError('')
     const key = crypto.randomUUID()
-    setDrafts(list => [...list, { key, date, dutyId: duty.id, dutyName: duty.name, staffId, startsAt, from: toMinutes(startsAt), to: toMinutes(startsAt) + minutes, notes: '', slot }])
+    setDrafts(list => [...list, { key, date, dutyId: duty.id, dutyName: duty.name, staffId, startsAt, from: toMinutes(startsAt), to: toMinutes(startsAt) + minutes, notes: '', slot, scope: 'occurrence' }])
     setEditingFields(true)
     // The card takes over where the list was, then follows the block it just created.
-    setCard({ element: null, initial, slot, draftKey: key, dutyId: duty.id, startsAt, endsAt: clockOf(toMinutes(startsAt) + minutes), scope: 'future', notes: '' })
+    setCard({ element: null, initial, slot, draftKey: key, dutyId: duty.id, startsAt, endsAt: clockOf(toMinutes(startsAt) + minutes), scope: 'occurrence', notes: '' })
   }
   const removeDraft = (key: string) => setDrafts(list => list.filter(item => item.key !== key))
   // The card and both resize handles use the same gap boundaries.
@@ -155,8 +166,9 @@ export default function AdminDutiesPage() {
     const gaps = data?.staff.find(person => person.id === item.staffId)?.gaps ?? []
     const slot = draftDutySlot(item, gaps, same)
     if (!slot) return item
-    if (edge === 'to') return { ...item, to: Math.max(item.from + DUTY_STEP, Math.min(value, slot.to, item.from + MAX_DUTY_MINUTES)) }
-    const from = Math.max(slot.from, item.to - MAX_DUTY_MINUTES, Math.min(value, item.to - DUTY_STEP))
+    const minimum = minimumDutyMinutes(item.dutyId)
+    if (edge === 'to') return { ...item, to: Math.max(item.from + minimum, Math.min(value, slot.to, item.from + MAX_DUTY_MINUTES)) }
+    const from = Math.max(slot.from, item.to - MAX_DUTY_MINUTES, Math.min(value, item.to - minimum))
     return { ...item, from, startsAt: clockOf(from) }
   }))
   const moveDraft = (key: string, staffId: string, from: number, minutes: number, slot: Interval) => setDrafts(list => list.map(item => {
@@ -170,7 +182,7 @@ export default function AdminDutiesPage() {
     const from = toMinutes(card.startsAt)
     const to = toMinutes(card.endsAt)
     const minutes = to - from
-    if ((from !== card.block.from || to !== card.block.to) && !dutyTimeChoices(card.slot, from).ends.includes(to)) {
+    if ((from !== card.block.from || to !== card.block.to || card.dutyId !== card.block.dutyId) && !dutyTimeChoices(card.slot, from, minimum).ends.includes(to)) {
       setError('Choose times within the available gap.'); return
     }
     setBusy(true)
@@ -206,23 +218,24 @@ export default function AdminDutiesPage() {
     if (busy || !drafts.length) return
     setBusy(true)
     const failed: string[] = []
+    const saved = new Set<string>()
     for (const item of drafts) {
       try {
         const response = await fetch(`/api/academy/admin-duties?tenant=${encodeURIComponent(tenant)}`, {
           method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ dutyId: item.dutyId, dutyName: item.dutyName, personId: item.staffId, locationId: '', date: item.date, startsAt: item.startsAt, durationMinutes: item.to - item.from, notes: item.notes, repeat: 'once', reason: `Placed on the duty board for ${item.date}` }),
+          body: JSON.stringify({ dutyId: item.dutyId, dutyName: item.dutyName, personId: item.staffId, locationId: '', date: item.date, startsAt: item.startsAt, durationMinutes: item.to - item.from, notes: item.notes, repeat: item.scope === 'future' ? 'weekly' : 'once', reason: `Placed on the duty board for ${item.date}` }),
         })
         if (!response.ok) {
           const body = await response.json().catch(() => null)
           failed.push(`${item.dutyName} on ${item.date} at ${item.startsAt}: ${body?.error || 'not saved'}`)
-        }
+        } else saved.add(item.key)
       } catch {
         failed.push(`${item.dutyName} on ${item.date} at ${item.startsAt}: not saved`)
       }
     }
-    if (failed.length) setError(failed[0])
-    else { setDrafts([]); setError('') }
     await load()
+    setDrafts(list => list.filter(item => !saved.has(item.key)))
+    if (failed.length) setError(failed[0])
     setBusy(false)
   }
   return <PageContainer>
@@ -243,12 +256,19 @@ export default function AdminDutiesPage() {
       {card && (cardAt || card.initial) && createPortal(<div ref={cardRef} role="dialog" aria-label={pickingDuty ? 'Choose a duty' : `${card.block ? 'Duty' : 'New duty'} ${card.startsAt}–${card.endsAt}`} tabIndex={-1}
         onKeyDown={event => { if (event.key === 'Escape') closeCard() }}
         className={styles.editor} style={cardAt ?? card.initial}>
-        <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, marginBottom: 12 }}>
-          <strong style={{ fontSize: 15 }}>{pickingDuty ? 'Choose a duty' : data.duties.find(item => item.id === card.dutyId)?.name || card.block?.label || 'Duty'}</strong>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 12 }}>
+          {card.block && editingFields ? <Select aria-label="Duty" value={card.dutyId} disabled={busy} onChange={event => {
+            const duty = fittingDuties.find(item => item.id === event.target.value)
+            if (duty) pickDuty(duty)
+          }}>
+            {!fittingDuties.some(item => item.id === card.dutyId) && <option value={card.dutyId}>{card.block.label}</option>}
+            {fittingDuties.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
+          </Select> : <strong style={{ fontSize: 15 }}>{pickingDuty ? 'Choose a duty' : data.duties.find(item => item.id === card.dutyId)?.name || card.block?.label || 'Duty'}</strong>}
+          {card.block && !editingFields && <Button type="button" variant="secondary" size="sm" style={{ marginLeft: 'auto' }} onClick={() => setEditingFields(true)} disabled={busy}>Edit</Button>}
           <button type="button" onClick={closeCard} aria-label="Close"
             style={{ marginLeft: 'auto', border: 0, background: 'none', cursor: 'pointer', font: 'inherit', fontSize: 16, lineHeight: 1, color: 'var(--setup-muted, #6b7280)', padding: '0 4px' }}>×</button>
         </div>
-        {pickingDuty ? <DutyChoices duties={data.duties} onPick={pickDuty} /> : <>
+        {pickingDuty ? <DutyChoices duties={fittingDuties} onPick={pickDuty} /> : <>
           <div style={{ display: 'grid', gap: 12 }}>
             {editingFields ? <div className={styles.timeFields}>
               <Select label="Starts" value={card.startsAt} onChange={event => setStart(event.target.value)}>
@@ -262,9 +282,9 @@ export default function AdminDutiesPage() {
               <DetailField label="Ends" value={card.endsAt} />
             </div>}
             <Input label="Details" value={card.notes} onChange={event => writeDetails(event.target.value)} />
-            {card.block && editingFields && <Select label="Applies to" value={card.scope} onChange={event => setCard({ ...card, scope: event.target.value === 'occurrence' ? 'occurrence' : 'future' })}>
-              <option value="future">This day and every later one</option>
-              <option value="occurrence">This day only</option>
+            {editingFields && <Select label="Applies to" value={card.scope} onChange={event => writeScope(event.target.value === 'occurrence' ? 'occurrence' : 'future')}>
+              <option value="occurrence">This week</option>
+              <option value="future">Ongoing every week</option>
             </Select>}
           </div>
         </>}
@@ -274,13 +294,11 @@ export default function AdminDutiesPage() {
               <Button type="button" variant="secondary" onClick={() => setPickingDuty(true)}>Back</Button>
               <Button type="button" variant="primary" onClick={closeCard}>Save</Button>
             </> : editingFields ? <>
-              <Button type="button" variant="primary" onClick={saveEdit} disabled={busy}>Save duty</Button>
-              <Button type="button" variant="secondary" onClick={() => setPickingDuty(true)} disabled={busy}>Change duty</Button>
-              <Button type="button" variant="destructive" onClick={deleteEdit} disabled={busy}>Delete duty</Button>
+              <Button type="button" variant="primary" onClick={saveEdit} disabled={busy}>Save changes</Button>
+              <Button type="button" variant="destructive" onClick={deleteEdit} disabled={busy}>Delete</Button>
               <Button type="button" variant="secondary" onClick={closeCard} disabled={busy}>Cancel</Button>
             </> : <>
-              {card.block && card.notes !== (card.block.notes || '') && <Button type="button" variant="primary" onClick={saveEdit} disabled={busy}>Save duty</Button>}
-              <Button type="button" variant="secondary" onClick={() => setEditingFields(true)} disabled={busy}>Edit</Button>
+              {card.block && card.notes !== (card.block.notes || '') && <Button type="button" variant="primary" onClick={saveEdit} disabled={busy}>Save changes</Button>}
             </>}
         </div>
       </div>, document.body)}

@@ -69,6 +69,19 @@ test('time choices stay in the gap and End follows the selected Start', () => {
   assert.deepEqual(JSON.parse(JSON.stringify(dutyTimeChoices({ from: 1117, to: 1134 }, 1120))), { starts: [1120], ends: [1130] })
 })
 
+test('short gaps cannot be placed or swapped to an ordinary duty', () => {
+  const { minimumDutyMinutes, fitDutyTimes, placementInGap, dutyTimeChoices } = load()
+  for (const to of [1130, 1140]) {
+    const slot = { from: 1120, to }
+    assert.equal(placementInGap([], slot.from, to, 10, minimumDutyMinutes('front')), null)
+    assert.equal(fitDutyTimes(slot, slot.from, to, 'front'), null)
+    assert.equal(fitDutyTimes(slot, slot.from, to, 'duty-cover-break').to, to)
+  }
+  const slot = { from: 1120, to: 1160 }
+  assert.equal(dutyTimeChoices(slot, 1120, minimumDutyMinutes('front')).ends.join(','), '1150,1160')
+  assert.equal(fitDutyTimes(slot, 1140, 1160, 'front').from, 1130)
+})
+
 test('draft bounds intersect the original gap, current availability, and neighbouring drafts', () => {
   const { draftDutySlot } = load()
   const draft = { from: 1120, to: 1130, slot: { from: 1120, to: 1150 } }

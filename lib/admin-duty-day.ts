@@ -47,20 +47,22 @@ export function freeRanges(gaps: readonly Interval[], taken: readonly Interval[]
 
 export const DUTY_STEP = 10
 export const MAX_DUTY_MINUTES = 720
+export const BREAK_COVERAGE_DUTY_ID = 'duty-cover-break'
+export const minimumDutyMinutes = (dutyId: string) => dutyId === BREAK_COVERAGE_DUTY_ID ? DUTY_STEP : 30
 
 /** Snap inward: touching a booking is fine, taking even one minute of it is not. */
 export function dutyGridRange(range: Interval): Interval {
   return { from: Math.ceil(range.from / DUTY_STEP) * DUTY_STEP, to: Math.floor(range.to / DUTY_STEP) * DUTY_STEP }
 }
 
-export function dutyTimeChoices(slot: Interval, from: number) {
+export function dutyTimeChoices(slot: Interval, from: number, minimum = DUTY_STEP) {
   const grid = dutyGridRange(slot)
   const times = (start: number, end: number) =>
     Array.from({ length: Math.max(0, Math.floor((end - start) / DUTY_STEP) + 1) }, (_, index) => start + index * DUTY_STEP)
   return {
-    starts: times(grid.from, grid.to - DUTY_STEP),
+    starts: times(grid.from, grid.to - minimum),
     ends: from % DUTY_STEP === 0 && from >= grid.from
-      ? times(from + DUTY_STEP, Math.min(grid.to, from + MAX_DUTY_MINUTES)) : [],
+      ? times(from + minimum, Math.min(grid.to, from + MAX_DUTY_MINUTES)) : [],
   }
 }
 
@@ -76,14 +78,24 @@ export function draftDutySlot(draft: Interval & { slot: Interval }, gaps: readon
  * ten minutes. A gap shorter than the step holds nothing. It never refuses a gap for being short — a
  * twenty-minute gap places twenty minutes, a ten-minute gap places ten.
  */
-export function placementInGap(taken: readonly Interval[], from: number, to: number, step = 10) {
-  let start = Math.ceil(from / step) * step
-  for (const item of [...taken].sort((a, b) => a.from - b.from)) {
-    if (start + step <= item.from) break
-    if (item.to > start) start = Math.ceil(item.to / step) * step
+export function placementInGap(taken: readonly Interval[], from: number, to: number, step = DUTY_STEP, minimum = step) {
+  for (const gap of freeRanges([{ from, to }], taken, minimum)) {
+    const start = Math.ceil(gap.from / step) * step
+    const minutes = Math.min(Math.floor(MAX_DUTY_MINUTES / step), Math.floor((gap.to - start) / step)) * step
+    if (minutes >= minimum) return { start, minutes }
   }
-  const minutes = Math.min(Math.floor(MAX_DUTY_MINUTES / step) * step, Math.floor((to - start) / step) * step)
-  return minutes >= step ? { start, minutes } : null
+  return null
+}
+
+/** Retain the current time when a different duty fits, otherwise choose the closest valid pair. */
+export function fitDutyTimes(slot: Interval, from: number, to: number, dutyId: string) {
+  const minimum = minimumDutyMinutes(dutyId)
+  const starts = dutyTimeChoices(slot, from, minimum).starts
+  if (!starts.length) return null
+  const start = starts.includes(from) ? from : starts.reduce((best, next) => Math.abs(next - from) < Math.abs(best - from) ? next : best)
+  const ends = dutyTimeChoices(slot, start, minimum).ends
+  const end = ends.reduce((best, next) => Math.abs(next - to) < Math.abs(best - to) ? next : best)
+  return { from: start, to: end }
 }
 
 /**
