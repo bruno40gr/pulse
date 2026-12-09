@@ -3011,10 +3011,12 @@ and Friend in the panel, or those saves are rejected by the installed function.
   layouts. The legacy full-tree script reported PASS on the December 5 snapshot
   under its existing public-object checks; the stricter Events-only replay used
   `ON_ERROR_STOP` and tested the workflow through the service role.
-- The live workspace had zero enabled Event types at preflight. Before enabling
-  `ENABLE_OPERATIONAL_EVENTS`, approve the migration batch and enable at least
-  one approved Event type in School Setup. Staffing also needs a reviewed room
-  binding and an event date inside the school's reviewed Calendar window.
+- The live workspace had zero saved, enabled Event types at preflight. Staff
+  configure types in the existing School Onboarding → Event types editor. Events
+  reads that school's saved types marked Available. The desktop and mobile
+  browser fixture verifies save, reload, and event creation through the real
+  workspace and Events API handlers with simulated storage. Staffing also needs
+  a reviewed room binding and a date inside the school's reviewed Calendar window.
   After an approved deploy, verify read-only behavior first. If rollout must
   stop, disable the Events flag and roll back the app. Preserve any saved events,
   rosters, assignments and audit entries; do not drop their schema as an app
