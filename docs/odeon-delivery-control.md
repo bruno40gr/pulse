@@ -3027,8 +3027,11 @@ and Friend in the panel, or those saves are rejected by the installed function.
 - Live Onboarding returned 422 when saving an Event type. The database log
   recorded `Use owner scheduling onboarding to review resource settings`:
   the installed workspace writer classed `eventTypes` as a scheduling edit.
-  Candidate `202612090006` routes only that catalogue through the existing
+  Migration `202612090006` routes only that catalogue through the existing
   owner-only settings save. Calendar checks, revision conflicts and the Admin
   trigger remain in place. The retained PostgreSQL rehearsal reproduced the
   rejection before the migration and passed save, reopen, permission and
-  conflict checks afterward. The candidate has not been applied to production.
+  conflict checks afterward. Applied to production on December 9, 2026;
+  an enforced read-only check confirmed the function body matches the committed
+  SQL and the Admin trigger remains enabled. Live save/reopen is still unverified;
+  no school settings were written during the repair.
