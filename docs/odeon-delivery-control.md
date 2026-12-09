@@ -3024,3 +3024,11 @@ and Friend in the panel, or those saves are rejected by the installed function.
   forward repair against the installed definitions and saved data before applying
   it. Standalone RSVP, paid camp registration and external form prospects are
   separate and unchanged.
+- Live Onboarding returned 422 when saving an Event type. The database log
+  recorded `Use owner scheduling onboarding to review resource settings`:
+  the installed workspace writer classed `eventTypes` as a scheduling edit.
+  Candidate `202612090006` routes only that catalogue through the existing
+  owner-only settings save. Calendar checks, revision conflicts and the Admin
+  trigger remain in place. The retained PostgreSQL rehearsal reproduced the
+  rejection before the migration and passed save, reopen, permission and
+  conflict checks afterward. The candidate has not been applied to production.
