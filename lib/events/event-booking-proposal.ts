@@ -70,7 +70,7 @@ export function eventBookingProposal(state: EventDraftState, catalogue: Catalogu
     // cannot safely be interpreted as room/staff reservations.
     if (activity.schedule.trim()) throw new Error('The session schedule must use the event schedule.')
     const rooms = activity.multipleRooms ? activity.rooms?.length ? activity.rooms : [activity.room] : [activity.room]
-    const roomIds = rooms.map(name => unique(location.rooms.filter(room => room.name === name && name.trim()), 'room').id)
+    const roomIds = rooms.filter(name => name !== '').map(name => unique(location.rooms.filter(room => room.name === name && name.trim()), 'room').id)
     if (new Set(roomIds).size !== roomIds.length) throw new Error('Each session must use different rooms.')
     const instructor = activity.teacher ? unique((catalogue.staff ?? []).filter(person => person.values.name === activity.teacher), 'teacher or staff member').id : null
     return { id: activity.id, name: activity.name.trim(), capacity: activity.capacity, room_ids: roomIds, instructor_id: instructor }

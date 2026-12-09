@@ -6,7 +6,7 @@ import { authorizeTenantRequest } from '@/lib/tenant-request'
 
 const headers = { 'Cache-Control': 'private, no-store', Vary: 'Cookie, Authorization' }
 const reply = (body: unknown, status = 200) => NextResponse.json(body, { status, headers })
-const participantStatuses = ['prospect', 'interested', 'waitlisted', 'confirmed']
+const participantStatuses = ['prospect', 'interested', 'waitlisted', 'confirmed', 'removed']
 const rosterConflicts: Record<string, string> = {
   'This event is full': 'event_full',
   'This event is cancelled': 'event_cancelled',
@@ -33,6 +33,10 @@ async function roster(request: Request, enroll: boolean) {
   let studentId: string | null = null
   let status = 'confirmed'
   if (enroll) {
+    const origin = request.headers.get('origin')
+    if ((origin && origin !== new URL(request.url).origin) || request.headers.get('sec-fetch-site') === 'cross-site') {
+      return reply({ error: 'Cross-origin changes are not allowed.' }, 403)
+    }
     const body: unknown = await request.json().catch(() => null)
     if (!body || typeof body !== 'object' || !('student_id' in body) || !uuid(body.student_id)) {
       return reply({ error: 'Choose an existing student.' }, 400)

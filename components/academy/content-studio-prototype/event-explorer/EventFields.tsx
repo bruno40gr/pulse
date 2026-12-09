@@ -11,7 +11,7 @@ import { RadioOptionGroup } from '@/components/ui/RadioOptionGroup'
 import { WeekdayToggleGroup } from '@/components/ui/WeekdayToggleGroup'
 import { colors, spacing, typography } from '@/lib/tokens'
 import type { AcademySettings } from '@/lib/academy/academy-explorer'
-import { eventParticipantQuestions, eventQuestions, eventHasMultipleSessions, eventAgeBounds, eventAges, eventIsPaid, eventPaymentTiming, eventSessionPrice, eventScheduleMode, eventTypeScheduleMode, updateEventSchedule, type ExplorerEvent } from '@/lib/academy/event-explorer'
+import { eventParticipantQuestions, eventQuestions, eventHasMultipleSessions, eventAgeBounds, eventAges, eventIsPaid, eventSessionPrice, eventScheduleMode, eventTypeScheduleMode, updateEventSchedule, type ExplorerEvent } from '@/lib/academy/event-explorer'
 import type { SetupRecord } from '../school-setup/setup-content'
 import ServiceImageSection from '../school-setup/ServiceImageSection'
 import styles from './explorer.module.css'
@@ -32,6 +32,7 @@ export default function EventFields({ event, academy, section, updateEvent, embe
   const paid = eventIsPaid(event)
   return <>
     {section === 'details' && <>
+      <ServiceImageSection embedded={embedded} eventImage name={event.name} value={event.image} onChange={image => updateEvent({ image })} />
       <DenseSectionPanel style={panelStyle} title="Overview" headingLevel="h2"><div className={styles.stack}>
         <RadioOptionGroup label="Event type" value={event.typeId || ''} options={academy.eventTypes.filter(type => type.enabled || type.id === event.typeId).map(type => ({ id: type.id, label: type.name, description: type.id === 'event-type-0' && academy.kind === 'music' ? 'A themed program over one or more days, often during a school break.' : type.description }))} onChange={typeId => {
           const selected = academy.eventTypes.find(type => type.id === typeId)
@@ -51,11 +52,10 @@ export default function EventFields({ event, academy, section, updateEvent, embe
 
         </section>}
       </div></DenseSectionPanel>
-      <ServiceImageSection embedded={embedded} eventImage name={event.name} value={event.image} onChange={image => updateEvent({ image })} />
     </>}
     {section === 'activities' && <>
       <DenseSectionPanel style={panelStyle} title="Event details" headingLevel="h2" actions={multipleSessions ? <Button variant="secondary" onClick={() => updateEvent({ activities: [...event.activities, { id: crypto.randomUUID(), name: '', ages: '', capacity: 12, teacher: '', room: '', schedule: '' }] })}>Add session</Button> : undefined}>
-        <Switch label="This event has multiple sessions" description="For example, a multi-day summer camp with five different activities running at the same time." checked={multipleSessions} onChange={e => updateEvent({ multipleSessions: e.target.checked, signup: e.target.checked ? event.signup : 'Whole event', activities: e.target.checked ? event.activities : [{ ...event.activities[0], name: 'Whole event' }] })} />
+        <Switch label="This event has multiple sessions" description="Separate activities at the same time, for example, beginner music and advanced music." checked={multipleSessions} onChange={e => updateEvent({ multipleSessions: e.target.checked, signup: e.target.checked ? event.signup : 'Whole event', activities: e.target.checked ? event.activities : [{ ...event.activities[0], name: 'Whole event' }] })} />
       </DenseSectionPanel>
       {event.activities.map((activity, index) => {
         const ages = eventAgeBounds(activity.ages)
@@ -65,12 +65,12 @@ export default function EventFields({ event, academy, section, updateEvent, embe
           updateEvent({ activities: remaining.map(item => remaining.length === 1 && !item.name.trim() ? { ...item, name: 'Whole event' } : item) })
         }}>Remove session</Button>}><div className={styles.stack}>
           {multipleSessions && <Input label="Session name" value={activity.name} onChange={e => change({ name: e.target.value })} />}
-          <FieldGrid><Input label="Minimum age" type="number" min={0} step={1} placeholder="No minimum" value={ages.minimum} onChange={e => { if (e.target.value === '' || (Number.isInteger(Number(e.target.value)) && Number(e.target.value) >= 0)) change({ ages: eventAges(e.target.value, ages.maximum) }) }} /><Input label="Maximum age" type="number" min={0} step={1} placeholder="No maximum" value={ages.maximum} onChange={e => { if (e.target.value === '' || (Number.isInteger(Number(e.target.value)) && Number(e.target.value) >= 0)) change({ ages: eventAges(ages.minimum, e.target.value) }) }} /></FieldGrid>
-          <Input label="Capacity" type="number" min={1} step={1} value={activity.capacity} onChange={e => change({ capacity: Number(e.target.value) })} />
+          <FieldGrid><Input label="Minimum age" inputMode="numeric" pattern="[0-9]*" placeholder="No minimum" value={ages.minimum} onChange={e => { if (/^\d*$/.test(e.target.value)) change({ ages: eventAges(e.target.value, ages.maximum) }) }} /><Input label="Maximum age" inputMode="numeric" pattern="[0-9]*" placeholder="No maximum" value={ages.maximum} onChange={e => { if (/^\d*$/.test(e.target.value)) change({ ages: eventAges(ages.minimum, e.target.value) }) }} /></FieldGrid>
+          <Input label="Capacity" inputMode="numeric" pattern="[0-9]*" value={activity.capacity || ''} onChange={e => { if (/^\d*$/.test(e.target.value)) change({ capacity: Number(e.target.value) }) }} />
           <Select label="Teacher or staff" value={activity.teacher} onChange={e => change({ teacher: e.target.value })}><option value="">Choose teacher or staff</option>{activity.teacher && !staff.some(person => person.values.name === activity.teacher) && <option>{activity.teacher}</option>}{staff.map(person => <option key={person.id} value={person.values.name}>{person.values.name}</option>)}</Select>
           <Switch label="Use multiple rooms" checked={!!activity.multipleRooms} onChange={e => change({ multipleRooms: e.target.checked, rooms: e.target.checked ? activity.rooms?.length ? activity.rooms : [activity.room] : [activity.rooms?.[0] || activity.room], room: activity.rooms?.[0] || activity.room })} />
           {(activity.multipleRooms ? activity.rooms?.length ? activity.rooms : [activity.room] : [activity.room]).map((roomName, roomIndex, assigned) => <div key={roomIndex} className={styles.selectorAction}>
-            <Select label={activity.multipleRooms ? `Room ${roomIndex + 1}` : 'Room'} value={roomName} onChange={e => { const next = [...assigned]; next[roomIndex] = e.target.value; change({ rooms: next, room: next[0] }) }}><option value="">Choose a room</option>{roomName && !rooms.some(room => room.name === roomName) && <option>{roomName}</option>}{rooms.map(room => <option key={room.id} value={room.name} disabled={assigned.includes(room.name) && room.name !== roomName}>{room.name}</option>)}</Select>
+            <Select label={activity.multipleRooms ? `Room ${roomIndex + 1}` : 'Room'} value={roomName} onChange={e => { const next = [...assigned]; next[roomIndex] = e.target.value; change({ rooms: next, room: next[0] }) }}><option value="">To be assigned</option>{roomName && !rooms.some(room => room.name === roomName) && <option>{roomName}</option>}{rooms.map(room => <option key={room.id} value={room.name} disabled={assigned.includes(room.name) && room.name !== roomName}>{room.name}</option>)}</Select>
             {activity.multipleRooms && assigned.length > 1 && <Button variant="ghost" aria-label={`Remove room ${roomIndex + 1}`} onClick={() => { const next = assigned.filter((_, i) => i !== roomIndex); change({ rooms: next, room: next[0] }) }}>Remove room</Button>}
           </div>)}
           {activity.multipleRooms && <Button variant="secondary" onClick={() => change({ rooms: [...(activity.rooms?.length ? activity.rooms : [activity.room]), ''] })}>Add room</Button>}
@@ -90,7 +90,6 @@ export default function EventFields({ event, academy, section, updateEvent, embe
             {event.signup !== 'Whole event' && <div style={{ maxWidth: 220, marginTop: spacing.sm }}><Input label="Price per session (USD)" type="number" min={0} value={eventSessionPrice(event)} readOnly /></div>}
           </div>
         </>}
-        <Switch label={paid ? 'Require staff approval before payment' : 'Require staff approval'} description={event.approval ? eventPaymentTiming(event) : undefined} checked={event.approval} onChange={e => updateEvent({ approval: e.target.checked })} />
         {paid ? <div style={{ ...typography.bodySmall, color: colors.textSecondary }}>
           <span style={{ ...typography.label, color: colors.text }}>Payment methods</span>
           <p style={{ margin: `${spacing.xs} 0 0` }}>{(event.paymentMethods || ['Card']).join(', ') || 'No payment methods enabled'}</p>

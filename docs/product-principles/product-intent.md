@@ -30,6 +30,18 @@ implementation gaps live in `docs/odeon-delivery-control.md`.
   remain available from Calendar while instructors are still to be assigned.
   An event type sets the staffing target for new bookings. Display progress
   against that target and check instructor availability when staff are assigned.
+- **Event rooms can be assigned later too.** An unassigned room creates no
+  reservation. A selected conflicting room must never appear successfully booked.
+  Multiple event activities share the event schedule; different time slots use
+  separate events. Explain simultaneous activities with beginner music and advanced music.
+- **Event operations start with participants.** Saved configuration is a readable
+  summary with its uploaded image; changing it belongs behind Edit event. Reuse
+  Bands' participant Actions menu and canonical person-linked prospect pattern.
+  Interested/prospect event participants appear as event opportunities even when
+  already enrolled in lessons. Preserve identity and existing enrollment.
+- **Event checkout replaces the approval switch.** Remove Require staff approval;
+  offer optional self-checkout or staff-sent parent checkout once defined and built.
+  Prototype sharing/embed markup is reuse material, not operational payment support.
 - **Event setup and event operations have separate homes.** School onboarding
   configures Event types and their staffing requirements, using the shared controls
   and deliberate layout established by Services and Rooms. Create events, assign

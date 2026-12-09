@@ -39,11 +39,11 @@ export function restoreEventDraft(saved: StoredEventDraft): EventWorkflowDraft {
   const workflow = state.workflow ?? { step: 0, reviewedSteps: [] }
   if (!Number.isInteger(workflow.step) || workflow.step < 0 || workflow.step > 4 || !Array.isArray(workflow.reviewedSteps) || workflow.reviewedSteps.some(step => !Number.isInteger(step) || step < 0 || step > 4)) return fail()
   return { id: saved.id, kind: 'event', institution: 'music', origin: 'events', started: true,
-    updatedAt: '', step: workflow.step, reviewedSteps: workflow.reviewedSteps, data: state }
+    updatedAt: '', step: workflow.step, reviewedSteps: workflow.reviewedSteps, data: { ...state, approval: false } }
 }
 
 export function eventDraftState(record: EventWorkflowDraft): EventDraftState {
   const academy = eventAcademy({ event_types: [], locations: [] })
   const progress = workflowProgress(record, { academy, people: [], staffIds: [], events: [] })
-  return { ...record.data, published: false, workflow: { step: record.step, reviewedSteps: record.reviewedSteps, completedSteps: progress.steps.filter(step => step.complete).length } }
+  return { ...record.data, approval: false, published: false, workflow: { step: record.step, reviewedSteps: record.reviewedSteps, completedSteps: progress.steps.filter(step => step.complete).length } }
 }

@@ -1,4 +1,4 @@
--- Run after migration 009 in a disposable database; all fixtures roll back.
+-- Run after migrations 009/010 in a disposable database; all fixtures roll back.
 \set ON_ERROR_STOP on
 BEGIN;
 CREATE FUNCTION pg_temp.fixture(n integer) RETURNS uuid LANGUAGE sql IMMUTABLE AS $$
@@ -144,5 +144,58 @@ BEGIN
     WHERE a.event_id=pg_temp.fixture(50) AND o.status='confirmed');
 END;
 $$;
+-- Assignment-later and canonical prospect behavior, including existing students
+-- with an unrelated open inquiry. All writes use the same roster transaction.
+INSERT INTO public.lead_intakes(tenant_id,person_id,intake_type,source_system,source_form,service_label,payload)
+VALUES(pg_temp.fixture(1),pg_temp.fixture(13),'service_inquiry','pulse-manual','fixture','Band','{"service_type":"band"}');
+SET LOCAL ROLE service_role;
+DO $$
+DECLARE state jsonb:=pg_temp.configuration(70); result jsonb;
+BEGIN
+  state:=jsonb_set(state,'{activities,0,room}','""');
+  state:=jsonb_set(state,'{activities,0,rooms}','[""]');
+  state:=jsonb_set(state,'{activities,1,room}','""');
+  result:=public.book_operational_event_draft(pg_temp.fixture(1),pg_temp.fixture(30),'supabase',pg_temp.fixture(70),state,0);
+  ASSERT result#>>'{event,room_id}'='';
+  PERFORM public.operational_event_roster(pg_temp.fixture(1),pg_temp.fixture(30),'supabase',pg_temp.fixture(70),pg_temp.fixture(40),'prospect');
+  PERFORM public.operational_event_roster(pg_temp.fixture(1),pg_temp.fixture(30),'supabase',pg_temp.fixture(70),pg_temp.fixture(40),'interested');
+  PERFORM public.operational_event_roster(pg_temp.fixture(1),pg_temp.fixture(30),'supabase',pg_temp.fixture(70),pg_temp.fixture(40),'confirmed');
+  result:=public.operational_event_roster(pg_temp.fixture(1),pg_temp.fixture(30),'supabase',pg_temp.fixture(70),pg_temp.fixture(40),'removed');
+  ASSERT result->'students'='[]'::jsonb;
+  ASSERT public.operational_event_roster(pg_temp.fixture(1),pg_temp.fixture(30),'supabase',pg_temp.fixture(70),pg_temp.fixture(40),'removed')->'students'='[]'::jsonb;
+  BEGIN
+    PERFORM public.operational_event_roster(pg_temp.fixture(1),pg_temp.fixture(31),'supabase',pg_temp.fixture(70),pg_temp.fixture(40),'removed');
+    RAISE EXCEPTION 'Foreign removal accepted';
+  EXCEPTION WHEN raise_exception THEN ASSERT SQLERRM='Enrolment requires a membership of this school',SQLERRM; END;
+END;
+$$;
+RESET ROLE;
+DO $$
+BEGIN
+  ASSERT NOT EXISTS (SELECT 1 FROM public.operational_event_room_slots WHERE id=pg_temp.fixture(70));
+  ASSERT (SELECT count(*) FROM public.lead_intakes WHERE tenant_id=pg_temp.fixture(1) AND person_id=pg_temp.fixture(13))=2;
+  ASSERT (SELECT count(*) FROM public.lead_intakes WHERE tenant_id=pg_temp.fixture(1)
+    AND payload->>'event_id'=pg_temp.fixture(70)::text AND person_id=pg_temp.fixture(13))=1;
+  ASSERT EXISTS (SELECT 1 FROM public.students WHERE id=pg_temp.fixture(40));
+  ASSERT EXISTS (SELECT 1 FROM public.people WHERE id=pg_temp.fixture(13));
+END;
+$$;
+-- A prospect-storage failure cannot leave a partial participant status change.
+CREATE FUNCTION pg_temp.reject_event_interest() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN RAISE EXCEPTION 'Synthetic prospect storage failure'; END;
+$$;
+CREATE TRIGGER fixture_reject_event_interest BEFORE INSERT ON public.lead_intakes
+FOR EACH ROW EXECUTE FUNCTION pg_temp.reject_event_interest();
+SET LOCAL ROLE service_role;
+DO $$
+BEGIN
+  BEGIN
+    PERFORM public.operational_event_roster(pg_temp.fixture(1),pg_temp.fixture(30),'supabase',pg_temp.fixture(70),pg_temp.fixture(41),'interested');
+    RAISE EXCEPTION 'Prospect failure did not abort';
+  EXCEPTION WHEN raise_exception THEN ASSERT SQLERRM='Synthetic prospect storage failure',SQLERRM; END;
+  ASSERT public.operational_event_roster(pg_temp.fixture(1),pg_temp.fixture(30),'supabase',pg_temp.fixture(70))->'students'='[]'::jsonb;
+END;
+$$;
+RESET ROLE;
 ROLLBACK;
 

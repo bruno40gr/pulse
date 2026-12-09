@@ -74,7 +74,7 @@ test('booking proposal rejects missing or ambiguous school references', () => {
   for (const change of [{ typeId: 'removed' }, { location: 'removed' }]) {
     assert.throws(() => eventBookingProposal({ ...fixture(), ...change }, catalogue))
   }
-  for (const change of [{ room: '' }, { room: 'removed' }, { teacher: 'removed' }, { capacity: 5001 }, { multipleRooms: true, rooms: ['Studio', ''] }, { multipleRooms: true, rooms: ['Studio', 'Studio'] }]) {
+  for (const change of [{ room: 'removed' }, { teacher: 'removed' }, { capacity: 5001 }, { multipleRooms: true, rooms: ['Studio', 'Studio'] }]) {
     const state = fixture()
     Object.assign(state.activities[0], change)
     assert.throws(() => eventBookingProposal(state, catalogue))
@@ -84,6 +84,15 @@ test('booking proposal rejects missing or ambiguous school references', () => {
   const state = fixture()
   state.activities[0].teacher = 'Teacher'
   assert.throws(() => eventBookingProposal(state, { ...catalogue, staff: [...catalogue.staff, catalogue.staff[0]] }), /ambiguous|unique/i)
+})
+
+test('rooms can be assigned later without inventing a reservation', () => {
+  const state = fixture()
+  state.activities[0].room = ''
+  assert.equal(eventBookingProposal(state, catalogue).sessions[0].room_ids.length, 0)
+  state.activities[0].multipleRooms = true
+  state.activities[0].rooms = ['Studio', '']
+  assert.equal(eventBookingProposal(state, catalogue).sessions[0].room_ids.join(), 'studio')
 })
 
 test('booking proposal rejects duplicate session identities and legacy per-session schedules', () => {

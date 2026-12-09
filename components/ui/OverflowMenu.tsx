@@ -29,13 +29,26 @@ export function OverflowMenu({ label, items, expanded, onExpandedChange }: Overf
     function place() {
       const rect = trigger.current?.getBoundingClientRect()
       if (!rect) return
-      const width = Math.min(240, window.innerWidth - 16)
-      const below = Math.max(0, window.innerHeight - rect.bottom - 12)
-      const above = Math.max(0, rect.top - 12)
+      const dialog = root.current?.closest<HTMLElement>('[role="dialog"]')
+      const bounds = dialog?.getBoundingClientRect()
+      const leftEdge = Math.max(0, bounds?.left ?? 0)
+      const rightEdge = Math.min(window.innerWidth, bounds?.right ?? window.innerWidth)
+      const topEdge = Math.max(0, bounds?.top ?? 0)
+      const bottomEdge = Math.min(window.innerHeight, bounds?.bottom ?? window.innerHeight)
+      const width = Math.min(240, rightEdge - leftEdge - 16)
+      const below = Math.max(0, bottomEdge - rect.bottom - 12)
+      const above = Math.max(0, rect.top - topEdge - 12)
       const height = Math.min(menu.current?.parentElement?.scrollHeight || 300, 300)
       const upward = below < height && above > below
       const maxHeight = Math.min(300, upward ? above : below)
-      setPosition({ width, maxHeight, left: Math.max(8, Math.min(rect.right - width, window.innerWidth - width - 8)), top: upward ? Math.max(8, rect.top - Math.min(height, maxHeight) - 4) : rect.bottom + 4 })
+      // SlidePanel's animated transform establishes a containing block for fixed
+      // children. Convert viewport coordinates into that block before portaling.
+      let containingBlock: HTMLElement | null = dialog ?? null
+      while (containingBlock && getComputedStyle(containingBlock).transform === 'none') containingBlock = containingBlock.parentElement
+      const origin = containingBlock?.getBoundingClientRect()
+      setPosition({ width, maxHeight,
+        left: Math.max(leftEdge + 8, Math.min(rect.right - width, rightEdge - width - 8)) - (origin?.left ?? 0),
+        top: (upward ? Math.max(topEdge + 8, rect.top - Math.min(height, maxHeight) - 4) : rect.bottom + 4) - (origin?.top ?? 0) })
     }
     place()
     window.addEventListener('resize', place)

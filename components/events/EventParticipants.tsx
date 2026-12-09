@@ -8,6 +8,7 @@ import { DenseSectionPanel } from '@/components/ui/DenseSectionPanel'
 import { LoadingSkeleton } from '@/components/ui/LoadingSkeleton'
 import { Modal, ModalBody, ModalFooter, ModalHeader } from '@/components/ui/Modal'
 import { Notice } from '@/components/ui/Notice'
+import { OverflowMenu } from '@/components/ui/OverflowMenu'
 import { PersonName } from '@/components/ui/PersonName'
 import { Select } from '@/components/ui/Select'
 import { spacing } from '@/lib/tokens'
@@ -33,7 +34,7 @@ export function EventParticipants({ tenant, eventId }: { tenant: string; eventId
     return () => controller.abort()
   }, [tenant, eventId, retry])
 
-  async function save(studentId: string, status: ParticipantStatus) {
+  async function save(studentId: string, status: ParticipantStatus | 'removed') {
     if (saving.current) return
     saving.current = true
     setBusy(true)
@@ -61,6 +62,9 @@ export function EventParticipants({ tenant, eventId }: { tenant: string; eventId
         { id: 'registration', header: 'Registration', width: '1.5fr', render: student => <Select aria-label={`Registration status for ${studentName(student)}`} value={student.status} disabled={busy || cancelled} onChange={event => void save(student.student_id, event.target.value as ParticipantStatus)}>
           {statuses.map(status => <option key={status} value={status} disabled={status === 'waitlisted' && status !== student.status && (!full || student.status === 'confirmed')}>{participantLabels[status]}</option>)}
         </Select> },
+        { id: 'actions', header: '', width: '48px', render: student => !cancelled && !busy && <OverflowMenu label={`Actions for ${studentName(student)}`} items={[
+          { label: 'Remove', onSelect: () => void save(student.student_id, 'removed') },
+        ]} /> },
       ]} />
     </div>
     {picking && <AddStudent tenant={tenant} eventId={eventId} roster={roster} full={full} busy={busy} failure={failure} onClose={close} onSave={save} />}

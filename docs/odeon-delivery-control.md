@@ -2945,6 +2945,40 @@ Deterministic browser-clock check on Bruno's December 2 band lesson:
   this work; re-plan the bounded release after integration and owner review. Do not
   replay already-installed migrations or push/deploy this incomplete increment.
 
+### Events owner review corrections — December 9, 2026
+
+- Owner approved simultaneous activities only (example: beginner music and advanced
+  music), plain entry for ages/capacity, image upload at the top, unassigned rooms,
+  removing the approval switch, participant-first reopening and Bands' Actions menu.
+  Checkout definition/delivery is Billing › ODE-90; the existing EventReview/Sharing
+  iframe markup uses `academy.example.invalid` and is not operational checkout.
+- Local changes: editor copy/fields/image placement; retired approval cleared when
+  operational drafts resume/save; unassigned rooms omitted from reservations;
+  Participants opens first; saved Details uses readable fields and loads the saved
+  image; participant Actions supports removal without deleting student/contact data.
+  Shared OverflowMenu corrects coordinates within transformed Bands drawers.
+- Migration 010 extends 009 and the existing roster transaction. Interested/prospect
+  registrations create one canonical `lead_intakes` service inquiry per event/person,
+  independent of other open inquiries or lesson enrollment. It follows BandOS's
+  person-linked opportunity pattern with event-scoped deduplication. Registration
+  and opportunity creation roll back together. Removal preserves prospect history.
+- Docker `event_actions_verified_1209` passes migration apply, sessions/actions,
+  existing booking/staffing and draft assertions, including rollback when prospect
+  creation fails. Full security suite: 1,605 passed. TypeScript, changed-file lint
+  and whitespace pass. Events browser checks pass at 1440/390 with synthetic RPC;
+  the saved image, plain fields, participant removal and selected-session copy are
+  asserted. Shared drawer menu checks pass at both widths for positioning,
+  Escape/focus, Tab, outside click and action. Visual screenshots were reviewed.
+  The broader Beta workflow script remains failing before the Band menu: lesson
+  slot lookup timed out; Band-only mode timed out at Create band. Neither run is
+  counted as a pass. Menu regression uses the actual shared components in an
+  isolated local drawer fixture; full BandOS workflow acceptance remains open.
+- Still unfinished: Edit event persistence and later room-assignment action,
+  early room availability/capacity feedback, contact creation for new participants,
+  session-specific roster capacity, public checkout/publishing and owner acceptance.
+  No payment actions are shown without working delivery. No production schema or
+  data writes and no deployment belong to this review increment.
+
 ### Teacher Day note placement and cancellation card
 
 Browser check against production `600ab174`:

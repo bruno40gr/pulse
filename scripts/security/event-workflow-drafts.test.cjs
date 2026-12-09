@@ -47,6 +47,14 @@ test('malformed draft responses fail before rendering controlled fields', () => 
   assert.throws(() => restoreEventDraft({ ...saved, revision: 0 }), /could not be opened/)
 })
 
+test('retired approval settings cannot survive invisibly in operational drafts', () => {
+  const draft = createEventDraft(catalogue)
+  draft.data.approval = true
+  assert.equal(eventDraftState(draft).approval, false)
+  const saved = { id: draft.id, revision: 1, state: { ...eventDraftState(draft), approval: true } }
+  assert.equal(restoreEventDraft(saved).data.approval, false)
+})
+
 test('operational and Explorer callers share one Events workflow composition', () => {
   const read = file => fs.readFileSync(`${__dirname}/../../${file}`, 'utf8')
   const operational = read('components/events/EventDraftEditor.tsx')

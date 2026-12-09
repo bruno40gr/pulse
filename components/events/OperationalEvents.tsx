@@ -28,7 +28,7 @@ export function OperationalEvents({ tenant, initialEvent, instructor }: { tenant
   const [drafts, setDrafts] = useState<EventDraftSummary[] | null>(null)
   const [activeDraft, setActiveDraft] = useState<{ record: EventWorkflowDraft; revision: number } | null>(null)
   const [openingDraft, setOpeningDraft] = useState(false)
-  const [tab, setTab] = useState<'details' | 'participants'>('details')
+  const [tab, setTab] = useState<'details' | 'participants'>('participants')
   const [opening, setOpening] = useState(Boolean(initialEvent))
 
   useEffect(() => {
@@ -64,7 +64,7 @@ export function OperationalEvents({ tenant, initialEvent, instructor }: { tenant
     finally { setLoadingMore(false) }
   }
 
-  function open(event: SavedEvent) { setSelected(event); setTab('details') }
+  function open(event: SavedEvent) { setSelected(event); setTab('participants') }
   async function openDraft(id: string) {
     if (openingDraft) return
     setOpeningDraft(true)
@@ -95,10 +95,10 @@ export function OperationalEvents({ tenant, initialEvent, instructor }: { tenant
     {tab === 'details' ? <EventDetails catalogue={page} tenant={tenant} event={selected} instructor={instructor} /> : <EventParticipants key={selected.id} tenant={tenant} eventId={selected.id} />}
   </div>
 
-  const hasSetup = page.event_types.length > 0 && page.locations.some(location => location.rooms.length > 0)
+  const hasSetup = page.event_types.length > 0 && page.locations.length > 0
   return <div style={{ display: 'grid', gap: spacing.lg }}>
     <PageHeader title="Events" right={<Button onClick={() => setActiveDraft({ record: createEventDraft(page), revision: 0 })} disabled={!hasSetup || loadingMore}>Create event</Button>} />
-    {!hasSetup && <Notice variant="warning">Add an enabled Event type and a room in School Setup to create events.</Notice>}
+    {!hasSetup && <Notice variant="warning">Add an enabled Event type and a location in School Setup to create events.</Notice>}
     {error && <Notice variant="error">{error}</Notice>}
     {drafts.length > 0 && <DenseSectionPanel title="Event drafts" headingLevel="h2">
       <ResponsiveDataTable ariaLabel="Event drafts" rows={drafts} getRowKey={row => row.id} emptyContent={<EmptyState title="No event drafts" />} columns={[

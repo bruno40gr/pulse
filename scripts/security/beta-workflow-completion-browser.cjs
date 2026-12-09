@@ -44,6 +44,10 @@ async function completeBandMembership(page) {
   await page.getByRole('button', { name: 'Beta regression band', exact: true }).click()
   await page.getByRole('button', { name: 'Members', exact: true }).click()
   await page.getByRole('button', { name: 'Actions for Emma Adams', exact: true }).click()
+  const trigger = await page.getByRole('button', { name: 'Actions for Emma Adams', exact: true }).boundingBox()
+  const menu = await page.getByRole('menu', { name: 'Actions for Emma Adams', exact: true }).locator('..').boundingBox()
+  assert.ok(trigger && menu && menu.x >= 0 && menu.x + menu.width <= page.viewportSize().width, 'Band menu remains within the viewport')
+  assert.ok(menu && trigger && Math.abs(menu.y - (trigger.y + trigger.height + 4)) < 2 || menu && trigger && menu.y + menu.height <= trigger.y, 'Band menu anchors to its trigger inside the transformed drawer')
   await page.getByRole('menuitem', { name: 'Enroll student', exact: true }).click()
   await page.waitForTimeout(400)
   await page.getByRole('button', { name: 'Continue', exact: true }).click()
@@ -61,7 +65,7 @@ async function completeBandMembership(page) {
   const browser = await chromium.launch({ channel: 'chrome' })
   try {
     for (const width of [1440, 390]) {
-    for (const payment of ['demo_card', 'later']) {
+    for (const payment of process.env.BAND_ONLY === 'true' ? [] : ['demo_card', 'later']) {
       const page = await browser.newPage({ viewport: { width, height: 1000 } })
       page.setDefaultTimeout(30000)
       const errors = [], requests = []

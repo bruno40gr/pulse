@@ -1,34 +1,51 @@
 'use client'
 
 import { useEffect, useState } from 'react'
+import Image from 'next/image'
 import { Button } from '@/components/ui/Button'
 import { DenseSectionPanel } from '@/components/ui/DenseSectionPanel'
 import { FieldGrid } from '@/components/ui/FieldGrid'
+import { DetailField } from '@/components/ui/DetailField'
 import { Input } from '@/components/ui/Input'
 import { Notice } from '@/components/ui/Notice'
 import { SectionTitle } from '@/components/ui/SectionTitle'
 import { Select } from '@/components/ui/Select'
-import { Textarea } from '@/components/ui/Textarea'
 import { spacing } from '@/lib/tokens'
 import { LoadingSkeleton } from '@/components/ui/LoadingSkeleton'
 import { eventRequest, type Catalogue, type SavedEvent, type Staffing } from './event-api'
+import { restoreEventDraft, type StoredEventDraft, type EventDraftState } from '@/lib/events/event-drafts'
 
 const stack = { display: 'grid', gap: spacing.lg }
 const minutes = (time: string) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3, 5))
 const clock = (value: number) => `${String(Math.floor(value / 60)).padStart(2, '0')}:${String(value % 60).padStart(2, '0')}`
 
 export function EventDetails({ event, catalogue, tenant, instructor }: { event: SavedEvent; catalogue: Catalogue; tenant: string; instructor?: string }) {
+  const [configuration, setConfiguration] = useState<EventDraftState | null>(null)
+  const [loaded, setLoaded] = useState(false)
+  const [error, setError] = useState('')
+  useEffect(() => {
+    const controller = new AbortController()
+    eventRequest<StoredEventDraft>(tenant, { drafts: true, draftId: event.id, signal: controller.signal }).then(saved => {
+      if (!controller.signal.aborted) { setConfiguration(restoreEventDraft(saved).data); setLoaded(true) }
+    }).catch(failure => {
+      if (!controller.signal.aborted) { setError(failure.message); setLoaded(true) }
+    })
+    return () => controller.abort()
+  }, [tenant, event.id])
   const location = catalogue.locations.find(item => item.id === event.location_id)
   const room = location?.rooms.find(item => item.id === event.room_id)
+  if (!loaded) return <LoadingSkeleton label="Loading event details" />
   return <DenseSectionPanel title="Overview" headingLevel="h2"><div style={stack}>
-    <FieldGrid><Input label="Event type" value={event.event_type_name} readOnly /><Input label="Event name" value={event.name} readOnly /></FieldGrid>
-    <FieldGrid><Input label="Location" value={location?.name ?? event.location_id} readOnly /><Input label="Room" value={room?.name ?? event.room_id} readOnly /></FieldGrid>
+    {error && <Notice variant="error">{error}</Notice>}
+    {configuration?.image && <Image src={configuration.image} alt={event.name} width={960} height={540} unoptimized style={{ width: '100%', height: 'auto' }} />}
+    <FieldGrid><DetailField label="Event type" value={event.event_type_name} /><DetailField label="Event name" value={event.name} /></FieldGrid>
+    <FieldGrid><DetailField label="Location" value={location?.name ?? event.location_id} /><DetailField label="Room" value={configuration ? [...new Set(configuration.activities.flatMap(activity => activity.multipleRooms ? activity.rooms || [activity.room] : [activity.room]).filter(Boolean))].join(', ') || 'To be assigned' : room?.name || event.room_id || 'To be assigned'} /></FieldGrid>
     <SectionTitle as="h3" variant="card">Event schedule</SectionTitle>
-    <FieldGrid><Input label="Start date" value={event.starts_on} readOnly /><Input label="End date" value={event.through_date} readOnly /></FieldGrid>
-    <FieldGrid><Input label="Start time" value={event.starts_at.slice(0, 5)} readOnly /><Input label="End time" value={clock(minutes(event.starts_at) + event.duration_minutes)} readOnly /></FieldGrid>
-    <Input label="Capacity" value={event.capacity} readOnly />
+    <FieldGrid><DetailField label="Start date" value={event.starts_on} /><DetailField label="End date" value={event.through_date} /></FieldGrid>
+    <FieldGrid><DetailField label="Start time" value={event.starts_at.slice(0, 5)} /><DetailField label="End time" value={clock(minutes(event.starts_at) + event.duration_minutes)} /></FieldGrid>
+    <DetailField label="Capacity" value={String(event.capacity)} />
     <EventStaffing key={event.id} tenant={tenant} eventId={event.id} instructor={instructor} />
-    {event.notes && <Textarea label="Description" value={event.notes} readOnly />}
+    {(configuration?.description || event.notes) && <DetailField label="Description" value={configuration?.description || event.notes} />}
   </div></DenseSectionPanel>
 }
 function EventStaffing({ tenant, eventId, instructor }: { tenant: string; eventId: string; instructor?: string }) {
