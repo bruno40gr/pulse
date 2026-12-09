@@ -77,12 +77,12 @@ export default function WorkAreaNavigation({ access, leadCount, leadCountError =
         return <div key={link.href} className={styles.group} data-open={open ? '' : undefined}>
           <div className={styles.groupRow}>
             <Link href={link.href} className={styles.link} aria-current={active ? 'page' : undefined} onClick={onNavigate}>
-              {link.label}{badge('unread messages', conversationCount)}
+              {link.label}{badge(link.href === '/dashboard/leads' ? 'new leads' : 'unread messages', count)}
             </Link>
             <ControlButton kind="icon" aria-expanded={open} aria-label={`${open ? 'Collapse' : 'Expand'} ${link.label}`} onClick={() => setExpanded(current => ({ ...current, [link.href]: !open }))}><ChevronDown size={16} aria-hidden="true" /></ControlButton>
           </div>
           {open && <div className={styles.children}>{link.children.map(child => <Link key={child.href} href={child.href} className={styles.childLink}
-            aria-current={activeNavigationLink(child.href.split('?')[0], pathname) && child.href === '/dashboard/leads' ? 'page' : undefined} onClick={onNavigate}>
+            aria-current={activeNavigationLink(child.href.split('?')[0], pathname) && (child.href === '/dashboard/leads' || link.href === '/dashboard/calendar') ? 'page' : undefined} onClick={onNavigate}>
             {child.label}{badge('new leads', childCount(child.href))}
           </Link>)}</div>}
         </div>

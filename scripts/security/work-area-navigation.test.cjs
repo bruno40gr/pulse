@@ -6,6 +6,19 @@ const path = require('node:path')
 const { createHarness } = require('./synthetic-harness.cjs')
 const load = () => createHarness().load('lib/work-area-navigation.ts')
 
+test('Operations groups both real calendars under Calendar and activates the menu from either route', () => {
+  const { workAreasForAccess, activeNavigationGroup } = load()
+  const operations = workAreasForAccess({ roleKey: 'owner' }).find(area => area.id === 'operations')
+  const calendar = operations.links.find(link => link.label === 'Calendar')
+  assert.equal(calendar.href, '/dashboard/calendar')
+  assert.deepEqual(Array.from(calendar.children, child => [child.label, child.href]), [
+    ['Academy Calendar', '/dashboard/calendar'],
+    ['Administrative Calendar', '/dashboard/admin-duties'],
+  ])
+  for (const child of calendar.children) assert.equal(activeNavigationGroup(calendar, child.href), true)
+  assert.equal(operations.links.some(link => link.href === '/dashboard/admin-duties'), false)
+})
+
 test('live sidebar removes Jump to search and its shortcut without removing area navigation', () => {
   const source = fs.readFileSync(path.join(__dirname, '../../components/layout/WorkAreaNavigation.tsx'), 'utf8')
   const css = fs.readFileSync(path.join(__dirname, '../../components/layout/WorkAreaNavigation.module.css'), 'utf8')
