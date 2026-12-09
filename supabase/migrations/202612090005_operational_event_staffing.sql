@@ -15,6 +15,9 @@ CREATE UNIQUE INDEX operational_event_one_instructor ON public.operational_admin
 -- work is teaching; it does not need an administrative duty or admin qualification.
 DO $$
 DECLARE definition text; part text; i int := 0;
+  validator regprocedure := coalesce(
+    to_regprocedure('public.validate_operational_admin_before_freeze(uuid)'),
+    to_regprocedure('public.validate_operational_admin(uuid)'));
   old_parts text[] := ARRAY[
     'historical.tenant_id=p_tenant',
     'teacher IS NULL OR teacher#>>''{values,canPerformAdmin}'' IS DISTINCT FROM ''yes''',
@@ -28,9 +31,12 @@ DECLARE definition text; part text; i int := 0;
     'WHERE tenant_id=p_tenant AND event_id IS NULL),''[]''::jsonb));',
     'IF EXISTS (SELECT 1 FROM public.operational_admin_assignments WHERE tenant_id=p_tenant AND id=assignment AND event_id IS NOT NULL) THEN RAISE EXCEPTION ''Use the event staffing writer''; END IF; IF action=''create'' THEN'];
 BEGIN
+  -- The freeze migration wraps the original validator. Patch the rule body
+  -- in either installed layout without replacing the wrapper or its checks.
+  IF validator IS NULL THEN RAISE EXCEPTION 'Installed Admin validator required'; END IF;
   FOREACH part IN ARRAY old_parts LOOP
     i := i+1;
-    IF i=1 THEN definition:=pg_get_functiondef('public.validate_operational_admin_before_freeze(uuid)'::regprocedure); END IF;
+    IF i=1 THEN definition:=pg_get_functiondef(validator); END IF;
     IF i=4 THEN definition:=pg_get_functiondef('public.operational_admin_gateway(uuid,uuid,text,text,jsonb,text)'::regprocedure); END IF;
     IF i=5 THEN definition:=pg_get_functiondef('public.write_operational_admin(uuid,uuid,text,jsonb)'::regprocedure); END IF;
     IF (length(definition)-length(replace(definition,part,'')))/length(part)<>1 THEN RAISE EXCEPTION 'Unexpected event staffing predecessor (%)',i; END IF;

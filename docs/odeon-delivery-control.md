@@ -2983,8 +2983,9 @@ and Friend in the panel, or those saves are rejected by the installed function.
 ## Staff-managed Events — December 9, 2026
 
 - Calendar › ODE-77: the gated Events API lists saved events and creates one
-  using the school's saved Event types and rooms. Calendar display and staffing
-  remain open. The existing writer supports a single day or a contiguous series
+  using the school's saved Event types and rooms. Locally, staff can assign an
+  instructor, see the event in Calendar and reopen the same saved record from it.
+  The existing writer supports a single day or a contiguous series
   of days; the preview's other scheduling and publishing options remain unwired.
 - Onboarding › ODE-84: the approved Participants model is Prospect, Interested,
   Waitlisted, and Confirmed. Only Confirmed reserves a spot. Staff can confirm
@@ -2998,9 +2999,26 @@ and Friend in the panel, or those saves are rejected by the installed function.
   Staff can create and reopen an event, then manage the saved roster in Participants.
   The live Events workspace uses Beta as its UX reference and imports shared
   Odeon controls only; it does not use the Beta editor, data, or state.
-  Event details are read-only after creation. No publishing, multi-session setup,
+  Event details are read-only after creation apart from instructor staffing. No publishing, multi-session setup,
   check-in, or messaging controls are exposed.
-- This batch is local. Release needs event migrations `202612080001`,
-  `202612090001` through `202612090004` available and the `ENABLE_OPERATIONAL_EVENTS`
-  flag. Standalone RSVP, paid camp registration, and external form prospects
-  are separate and unchanged.
+- **Production no-go, December 9.** An enforced read-only production catalog
+  check confirmed the base Events schema from `202612080001` is present and the
+  roster and staffing schema is absent. The migration ledger does not reflect
+  all installed objects; use catalog checks to confirm the exact pending batch.
+  The rollout needs `202612090001`–`202612090005` in order. The staffing migration
+  preserves both the direct Admin validator installed in production and the newer
+  freeze-aware wrapper. The workflow passed on disposable databases with both
+  layouts. The legacy full-tree script reported PASS on the December 5 snapshot
+  under its existing public-object checks; the stricter Events-only replay used
+  `ON_ERROR_STOP` and tested the workflow through the service role.
+- The live workspace had zero enabled Event types at preflight. Before enabling
+  `ENABLE_OPERATIONAL_EVENTS`, approve the migration batch and enable at least
+  one approved Event type in School Setup. Staffing also needs a reviewed room
+  binding and an event date inside the school's reviewed Calendar window.
+  After an approved deploy, verify read-only behavior first. If rollout must
+  stop, disable the Events flag and roll back the app. Preserve any saved events,
+  rosters, assignments and audit entries; do not drop their schema as an app
+  rollback. If database behavior regresses after commit, rehearse a targeted
+  forward repair against the installed definitions and saved data before applying
+  it. Standalone RSVP, paid camp registration and external form prospects are
+  separate and unchanged.
