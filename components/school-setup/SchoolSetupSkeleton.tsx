@@ -2,7 +2,7 @@ import { colors, radius, spacing } from '@/lib/tokens'
 import styles from '@/components/ui/LoadingSkeleton.module.css'
 
 /** Sections that open as a list of records; the rest open as a form. */
-const LIST_SECTIONS = new Set(['services', 'plans', 'teachers', 'locations'])
+const LIST_SECTIONS = new Set(['services', 'plans', 'teachers', 'locations', 'events'])
 
 /**
  * The shape of the school settings screen: the sidebar, the progress row, the page header, then

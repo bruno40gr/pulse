@@ -2994,9 +2994,12 @@ and Friend in the panel, or those saves are rejected by the installed function.
 - The gated roster API saves one status per existing student per event and
   reopens the saved roster. Existing enrollments carry forward as Confirmed.
   Student lookup returns up to 25 same-school name matches with saved statuses.
-  School Setup currently configures Event types; the operational entry point
-  and the live adapter for the existing preview editor and Participants tab are
-  still open.
+  Under the Events flag, School Setup now lists Events alongside Event types.
+  Staff can create and reopen an event, then manage the saved roster in Participants.
+  The live Events workspace uses Beta as its UX reference and imports shared
+  Odeon controls only; it does not use the Beta editor, data, or state.
+  Event details are read-only after creation. No publishing, multi-session setup,
+  check-in, or messaging controls are exposed.
 - This batch is local. Release needs event migrations `202612080001`,
   `202612090001` through `202612090004` available and the `ENABLE_OPERATIONAL_EVENTS`
   flag. Standalone RSVP, paid camp registration, and external form prospects

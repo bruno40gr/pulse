@@ -16,7 +16,7 @@ export type ParticipantOption = { id: string; name: string; relationship?: strin
 export type NewParticipant = ContactDetails
 
 /** Shared event/band contact selection. Persistence belongs to the caller. */
-export function ParticipantPicker({ options, selectedIds, onSelectionChange, multiple = false, mode, onModeChange, draft, onDraftChange, onCreate, creating = false, disabled = false, state = 'ready', error, label = 'Participants', existingOnly = false, serverSearch = false, onQueryChange }: {
+export function ParticipantPicker({ options, selectedIds, onSelectionChange, multiple = false, mode, onModeChange, draft, onDraftChange, onCreate, creating = false, disabled = false, state = 'ready', error, label = 'Participants', existingOnly = false, serverSearch = false, onQueryChange, searchLabel = 'Search contacts', searchPlaceholder = 'Name, email or phone', searchMaxLength }: {
   options: ParticipantOption[]
   selectedIds: string[]
   onSelectionChange: (ids: string[]) => void
@@ -36,6 +36,9 @@ export function ParticipantPicker({ options, selectedIds, onSelectionChange, mul
   /** The caller searched on the server: `options` already match the typed query. */
   serverSearch?: boolean
   onQueryChange?: (query: string) => void
+  searchLabel?: string
+  searchPlaceholder?: string
+  searchMaxLength?: number
 }) {
   const [query, setQuery] = useState('')
   const name = useId()
@@ -58,7 +61,7 @@ export function ParticipantPicker({ options, selectedIds, onSelectionChange, mul
       <ContactDetailsFields value={draft} disabled={creating || disabled} onChange={(field, value) => onDraftChange({ ...draft, [field]: value })} />
       {onCreate && <div><Button variant="secondary" disabled={creating || disabled || !`${draft.firstName} ${draft.lastName}`.trim()} onClick={onCreate}>{creating ? 'Adding…' : 'Add and select'}</Button></div>}
     </div> : <>
-      <Input label="Search contacts" type="search" placeholder="Name, email or phone" value={query} disabled={disabled} onChange={event => changeQuery(event.target.value)} />
+      <Input label={searchLabel} type="search" placeholder={searchPlaceholder} maxLength={searchMaxLength} value={query} disabled={disabled} onChange={event => changeQuery(event.target.value)} />
       <div role="region" aria-label={label} aria-busy={state === 'loading'} tabIndex={0}
         style={{ maxHeight: 'clamp(160px, 28dvh, 280px)', overflow: 'auto', overscrollBehavior: 'contain', minWidth: 0 }}>
         {state === 'loading' ? <LoadingSkeleton label="Loading contacts" />

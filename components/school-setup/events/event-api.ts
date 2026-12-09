@@ -1,0 +1,39 @@
+export const participantLabels = {
+  prospect: 'Prospect', interested: 'Interested', waitlisted: 'Waitlisted', confirmed: 'Confirmed',
+} as const
+export type ParticipantStatus = keyof typeof participantLabels
+export type SavedEvent = {
+  id: string; name: string; event_type_id: string; event_type_name: string; location_id: string; room_id: string;
+  starts_on: string; through_date: string; starts_at: string; duration_minutes: number; capacity: number;
+  status: 'scheduled' | 'cancelled'; notes: string;
+}
+export type Catalogue = {
+  event_types: { id: string; name: string; description: string }[];
+  locations: { id: string; name: string; rooms: { id: string; name: string }[] }[];
+}
+export type EventPage = Catalogue & { events: SavedEvent[]; next_offset: number | null }
+export type Student = { student_id: string; first_name: string | null; last_name: string | null }
+export type Participant = Student & { status: ParticipantStatus; waitlisted_at: string | null }
+export type Candidate = Student & { status: ParticipantStatus | null; enrolled: boolean }
+export type Roster = { event: SavedEvent; students: Participant[] }
+
+export const studentName = (student: Student) => [student.first_name, student.last_name].filter(Boolean).join(' ') || 'Unnamed student'
+
+export class EventRequestError extends Error {
+  constructor(message: string, readonly code?: string) { super(message) }
+}
+
+export async function eventRequest<T>(tenant: string, options: { eventId?: string; query?: string; offset?: number; body?: object; signal?: AbortSignal } = {}): Promise<T> {
+  const params = new URLSearchParams()
+  if (tenant) params.set('tenant', tenant)
+  if (options.eventId) params.set('event_id', options.eventId)
+  if (options.query !== undefined) params.set('q', options.query)
+  if (options.offset !== undefined) params.set('offset', String(options.offset))
+  const response = await fetch(`/api/academy/events${options.eventId ? '/roster' : ''}?${params}`, {
+    cache: 'no-store', signal: options.signal,
+    ...(options.body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(options.body) } : {}),
+  })
+  const data = await response.json().catch(() => null)
+  if (!response.ok || !data) throw new EventRequestError(data?.error || 'Events could not be reached. Please try again.', data?.code)
+  return data as T
+}

@@ -5,5 +5,5 @@ import { SchoolSetupSkeleton } from '@/components/school-setup/SchoolSetupSkelet
 export const metadata = { title: 'School onboarding' }
 
 export default function Page() {
-  return <Suspense fallback={<SchoolSetupSkeleton />}><SchoolOnboardingWorkspace /></Suspense>
+  return <Suspense fallback={<SchoolSetupSkeleton />}><SchoolOnboardingWorkspace eventsEnabled={process.env.ENABLE_OPERATIONAL_EVENTS === 'true'} /></Suspense>
 }
