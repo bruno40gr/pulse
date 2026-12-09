@@ -13,6 +13,8 @@ export function flyerSuggestion(input: unknown): FlyerSuggestion {
 
 export const flyerRequestUrl = (tenant: string) => `/api/website-content/flyer?tenant=${encodeURIComponent(tenant)}`
 
+export const flyerUsageUrl = (tenant: string) => `/api/website-content/flyer/usage?tenant=${encodeURIComponent(tenant)}`
+
 export function flyerContrast(hex: string) {
   const channels = [1, 3, 5].map(index => parseInt(hex.slice(index, index + 2), 16) / 255)
   const [r, g, b] = channels.map(channel => channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4)

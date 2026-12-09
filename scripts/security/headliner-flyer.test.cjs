@@ -19,10 +19,11 @@ function setup({ image, syntheticFetch, rpcErrors, rpcResults = {}, flags = true
   harness.setScenario({
     authUser: { id: 'auth' }, rpcErrors, syntheticFetch,
     env: { HEADLINER_FLYER_AI_ENABLED: flags ? '1' : '', OPENAI_API_KEY: 'synthetic-image-key' },
-    rpcResults: { reserve_headliner_flyer_attempt: attempt, ...rpcResults },
+    rpcResults: { authorize_headliner_ai: { status: 'reserved', attemptId: attempt }, ...rpcResults },
     fixtures: {
       tenant_memberships: [{ id: 'mine', tenant_id: HEAD, auth_user_id: 'auth', role_id: 'owner', status: 'active' }],
       roles: [{ id: 'owner', tenant_id: HEAD, key: 'owner' }],
+      headliner_flyer_attempts: [{ tenant_id: HEAD, id: attempt, result: 'pending', dispatched_at: null }],
       tenant_student_photo_crops: [{ tenant_id: HEAD, id: cropId, photo_id: photoId }],
       tenant_student_photos_eligible: image ? [{ tenant_id: HEAD, id: photoId, effective_uses: ['print'], image_base64: image.toString('base64') }] : [],
       tenant_settings: [{ tenant_id: HEAD, brand_voice: 'Warm and direct' }],
@@ -53,8 +54,8 @@ test('a flyer photo leaves the school only with explicit permission and an eligi
   assert.equal((await route.POST(request({ ...edit, photo: crop.replace(HEAD, DEMO) }))).status, 400)
   assert.equal(providerRequests, 0)
   assert.equal((await setup({ flags: false }).route.POST(request(edit))).status, 503)
-  assert.equal((await setup({ image, rpcErrors: { reserve_headliner_flyer_attempt: { code: 'P0787' } } }).route.POST(request(edit))).status, 409)
-  assert.equal((await setup({ image, rpcResults: { reserve_headliner_flyer_attempt: null } }).route.POST(request(edit))).status, 429)
+  assert.equal((await setup({ image, rpcResults: { authorize_headliner_ai: { status: 'source_unavailable' } } }).route.POST(request(edit))).status, 409)
+  assert.equal((await setup({ image, rpcResults: { authorize_headliner_ai: { status: 'school_daily' } } }).route.POST(request(edit))).status, 429)
   const response = await route.POST(request(edit))
   assert.equal(response.status, 200)
   const preview = await response.json()
@@ -63,7 +64,7 @@ test('a flyer photo leaves the school only with explicit permission and an eligi
   assert.deepEqual(preview.allowedUses, ['print'])
   assert.equal(providerRequests, 1)
   assert.ok(!harness.getWrites().some(write => write.table === 'tenant_student_photos'))
-  const record = harness.getWrites().find(write => write.table === 'headliner_flyer_attempts')
+  const record = harness.getWrites().find(write => write.table === 'headliner_flyer_attempts' && write.payload.settled_at)
   assert.equal(record.payload.usage.total_tokens, 750)
 })
 

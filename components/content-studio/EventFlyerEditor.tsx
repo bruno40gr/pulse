@@ -9,6 +9,7 @@ import { Select } from '@/components/ui/Select'
 import { Textarea } from '@/components/ui/Textarea'
 import { eventThemes, eventTreatment, type EventTheme, type StudioDraft } from '@/lib/content-studio'
 import { defaultFlyerOutput, flyerFormat, flyerPlatforms, minFlyerEdge, maxFlyerEdge } from '@/lib/flyer-formats'
+import type { HeadlinerAiOperation } from '@/lib/headliner-ai-usage'
 import { flyerRequestUrl, type FlyerSuggestion } from '@/lib/headliner-flyer'
 import { photoCropId, photoUses, type PhotoUse } from '@/lib/student-photos'
 import { colors, spacing, typography } from '@/lib/tokens'
@@ -38,6 +39,7 @@ export default function EventFlyerEditor({ draft, tenant, onChange, onPreview, o
   const [busy, setBusy] = useState<'suggest' | 'edit' | 'save' | 'discard' | null>(null)
   const [error, setError] = useState('')
   const mounted = useRef(false)
+  const aiRequests = useRef<Partial<Record<HeadlinerAiOperation, { requestId?: string; retryOf?: string }>>>({})
   const managedPhoto = photoCropId(draft.image, tenant)
   const output = draft.flyerOutput ?? defaultFlyerOutput
   const format = flyerFormat(output)
@@ -55,11 +57,22 @@ export default function EventFlyerEditor({ draft, tenant, onChange, onPreview, o
   }, [onPreview])
 
   const send = async (body: Record<string, unknown>) => {
+    const operation = body.action === 'suggest' || body.action === 'edit' ? body.action : null
+    let requestIdentity
+    if (operation) {
+      const existing = aiRequests.current[operation]
+      requestIdentity = { requestId: existing?.requestId ?? crypto.randomUUID(), retryOf: existing?.retryOf }
+      aiRequests.current[operation] = requestIdentity
+    }
     const response = await fetch(flyerRequestUrl(tenant), {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ ...body, draftId: draft.id }),
+      body: JSON.stringify({ ...body, ...requestIdentity, draftId: draft.id }),
     })
     const data = await response.json()
+    if (operation) {
+      if ((data.result === 'failed' || data.result === 'unknown') && typeof data.attemptId === 'string') aiRequests.current[operation] = { retryOf: data.attemptId }
+      else if (data.result !== 'pending' && response.status < 500) delete aiRequests.current[operation]
+    }
     if (!mounted.current) throw new Error('The flyer editor has closed.')
     if (!response.ok) throw new Error(data.error)
     return data

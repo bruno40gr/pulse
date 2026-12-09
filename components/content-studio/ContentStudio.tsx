@@ -22,6 +22,7 @@ import SuggestWithAi from './SuggestWithAi'
 import StudioBrandReferences, { useStudioBrand } from './StudioBrandReferences'
 import EventFlyerEditor from './EventFlyerEditor'
 import FlyerCanvas from './FlyerCanvas'
+import { flyerUsageUrl } from '@/lib/headliner-flyer'
 import { flyerFormat } from '@/lib/flyer-formats'
 import type { BrandContext } from '@/lib/brand-portal'
 import StudentPhotoPicker from './StudentPhotoPicker'
@@ -249,6 +250,11 @@ export default function ContentStudio({ connected = false, contentKind }: { conn
         link.href = url
         link.download = `${draft.title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 80) || 'event-flyer'}-${rendered.width}x${rendered.height}.png`
         link.click()
+        void fetch(flyerUsageUrl(tenant), {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ draftId: draft.id }), keepalive: true,
+        }).catch(() => {})
+
         window.setTimeout(() => URL.revokeObjectURL(url), 1000)
       } else {
         artwork.dataset.photoPrintApproved = 'true'
