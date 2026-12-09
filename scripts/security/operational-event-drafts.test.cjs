@@ -50,3 +50,27 @@ test('draft access, stale saves and transport failures remain explicit', async (
   h.setScenario({ ...scenario, authUser: null })
   assert.equal((await route.GET(new Request(url))).status, 401)
 })
+
+test('complete editor booking validates configured references and invokes one atomic booking writer', async () => {
+  const { h, route, scenario } = setup()
+  const { createEventDraft, eventDraftState } = h.load('lib/events/event-drafts.ts')
+  const catalogue = { event_types: [{ id: 'camp', name: 'Camp' }], locations: [{ id: 'school', name: 'School', rooms: [{ id: 'studio', name: 'Studio' }] }] }
+  const complete = eventDraftState(createEventDraft(catalogue))
+  Object.assign(complete, { id, name: 'Winter Camp', typeId: 'camp', start: '2027-01-04', end: '2027-01-11', scheduleMode: 'multiple',
+    dailySchedule: { days: ['Monday'], from: '10:00', to: '11:00' } })
+  complete.activities[0].room = 'Studio'
+  h.setScenario({ ...scenario, fixtures: { ...scenario.fixtures, academy_workspaces: [{ tenant_id: HEAD, state: { setup: {
+    eventTypes: [{ id: 'camp', values: { name: 'Camp', enabled: 'Yes' } }], locations: [{ id: 'school', values: { name: 'School' }, rooms: [{ id: 'studio', name: 'Studio' }] }],
+  } } }] }, rpcResults: { book_operational_event_draft: { event: { id }, revision: 1 } } })
+  const response = await route.POST(post({ state: complete, revision: 0, complete: true }))
+  assert.equal(response.status, 200)
+  const calls = h.getQueries().filter(q => q.operation === 'rpc')
+  assert.equal(calls.length, 1)
+  assert.equal(calls[0].table, 'book_operational_event_draft')
+  assert.equal(calls[0].payload.p_tenant, HEAD)
+  assert.equal(calls[0].payload.p_revision, 0)
+  assert.equal(calls[0].payload.p_state.waiver, complete.waiver)
+  const before = h.getQueries().length
+  assert.equal((await route.POST(post({ state: { ...complete, location: 'Removed' }, revision: 0, complete: true }))).status, 400)
+  assert.equal(h.getQueries().slice(before).filter(q => q.operation === 'rpc').length, 0)
+})

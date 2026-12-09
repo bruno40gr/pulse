@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server'
 import { date, uuid } from '@/lib/enrollment/native-enrollment'
 import { PERMISSIONS } from '@/lib/permissions'
-import { eventStaffMinimum, type SetupRecord } from '@/lib/school-setup-content'
+import { eventCatalogue } from '@/lib/events/event-catalogue'
 import { supabaseAdmin } from '@/lib/supabase/admin'
 import { authorizeTenantRequest } from '@/lib/tenant-request'
 
@@ -18,22 +18,6 @@ async function accessFor(request: Request) {
   return { identity: { p_tenant: access.tenantId, p_actor: access.context.membershipId, p_auth_source: access.context.authSource } }
 }
 
-async function catalogue(tenant: string) {
-  const { data, error } = await supabaseAdmin.from('academy_workspaces').select('state').eq('tenant_id', tenant).maybeSingle()
-  if (error) throw error
-  const setup = data?.state?.setup as { eventTypes?: SetupRecord[]; locations?: SetupRecord[]; teachers?: SetupRecord[]; school?: SetupRecord[] } | undefined
-  return {
-    event_types: (setup?.eventTypes ?? [])
-      .filter(record => record.values.enabled === 'Yes' && record.values.name.trim())
-      .map(record => ({ id: record.id, name: record.values.name, description: record.values.description ?? '', minimum_staff: eventStaffMinimum(record.values) })),
-    locations: (setup?.locations ?? []).map(record => ({
-      id: record.id, name: record.values.name,
-      rooms: (record.rooms ?? []).map(room => ({ id: room.id, name: room.name, capacity: room.capacity })),
-    })),
-    school_name: setup?.school?.[0]?.values.name ?? '',
-    staff: (setup?.teachers ?? []).map(record => ({ id: record.id, values: { name: record.values.name } })),
-  }
-}
 
 export async function GET(request: Request) {
   const { identity, response } = await accessFor(request)
@@ -44,7 +28,7 @@ export async function GET(request: Request) {
   try {
     const [{ data, error }, setup] = await Promise.all([
       supabaseAdmin.rpc('list_operational_events', { ...identity, p_offset: offset }),
-      catalogue(identity.p_tenant),
+      eventCatalogue(identity.p_tenant),
     ])
     if (error || !Array.isArray(data)) throw new Error('Event list unavailable')
     return reply({ events: data.slice(0, 50), next_offset: data.length > 50 ? offset + 50 : null, ...setup })
@@ -74,7 +58,7 @@ export async function POST(request: Request) {
     return reply({ error: 'Check the event dates and finish time.' }, 400)
   }
   try {
-    const setup = await catalogue(identity.p_tenant)
+    const setup = await eventCatalogue(identity.p_tenant)
     const type = setup.event_types.find(record => record.id === event_type_id)
     const room = setup.locations.find(record => record.id === location_id)?.rooms.find(record => record.id === room_id)
     if (!type || !room) return reply({ error: 'Choose an available event type and room from School Setup.' }, 400)

@@ -2883,8 +2883,8 @@ Deterministic browser-clock check on Bruno's December 2 band lesson:
   creates no room reservations, participants, invoices or public pages.
 - The existing five-step creation composition now has one shared owner,
   `EventWorkflowEditor`, consumed by both WorkflowEditor and operational Events.
-  Create event opens this editor; Save & close / Save event persist unpublished
-  drafts and the existing Event drafts table resumes them. Operational Review
+  Create event opens this editor; Save & close retains unpublished drafts and
+  the existing Event drafts table resumes them. Operational Review
   hides publishing via an opt-in prop; prototype defaults remain unchanged.
   The smaller operational creation form has been removed. Booked-event details
   still use the prior operational composition and await reconciliation.
@@ -2902,24 +2902,47 @@ Deterministic browser-clock check on Bruno's December 2 band lesson:
   Real logo and synthetic account identity now render in the review fixture.
   Screenshots live at `/tmp/pulse-events-editor-screens`; the uploaded red image
   is a synthetic one-pixel fixture. No owner acceptance or full visual parity claimed.
-- Remaining: Save event currently retains a draft, without creating reservations.
-  Weekday-aware booking, multiple session/room reservations, full field validation,
-  persisted detail editing and instructor/participant composition still need
-  integration. This is a local WIP increment and must not be released as complete.
-- Next local increment adds a pure booking-proposal adapter (not yet called by
-  Save event). It resolves configured type/location/room/staff references,
+- Adapter increment `aae46080` adds a pure booking-proposal adapter. It resolves
+  configured type/location/room/staff references,
   rejects ambiguous name matches, expands only selected weekdays using UTC date
   arithmetic, and retains separate sessions, capacities and room sets. Nine
   regression cases cover inclusive boundaries, leap days, DST, missing references,
   unsupported times and legacy free-text session schedules. Existing Calendar
   half-hour/06:00–22:00 constraints are enforced without rounding; no payment,
-  publishing or reservation action is executed by the adapter. Database-side
-  revalidation and atomic multi-session reservation remain the next step.
+  publishing or reservation action is executed by the pure adapter.
   Validation for this adapter increment: all 1,600 security tests pass,
   TypeScript and changed-file ESLint pass, and whitespace checks pass. No UI,
   API, migration or production behavior was changed by this increment.
-- Release stays blocked. Neither 007 nor 008 was installed in production by this
-  work; re-plan the paired release after integration and owner review. Do not
+- Current local booking increment supersedes the draft-only Save event limit:
+  completion validates the full configuration and calls one transaction that
+  preserves the editor state, creates one event with separate session/room records,
+  reserves only selected weekdays, and applies optional initial instructors through
+  the existing availability authority. Rooms remain reserved while unstaffed.
+  A conflict rolls back the complete booking and retains the prior saved draft;
+  identical completion retries return the existing booking. Booked configurations
+  disappear from the draft list and cannot be overwritten by draft saves.
+- Migration `202612090009` is local/unreleased. Fresh Docker apply and service-role
+  integration assertions pass in `event_sessions_verified_1209` on
+  `pulse-rehearse-68613`: multiple rooms/sessions, selected dates, initial staffing,
+  stale/foreign/reader denial, failure atomicity, unselected-day availability,
+  secondary-room conflicts in both directions, cancellation, draft audit retention
+  and retry idempotence. Existing 007 booking/staffing and 008 draft assertions
+  also pass. Node suite: 1,601 passed; TypeScript, changed-file lint and whitespace pass.
+- Browser checks at 1440/390 now complete the editor booking request before
+  Calendar/staffing/roster/waitlist checks; no booked event is pre-seeded. RPC results
+  remain synthetic browser adapters, with database behavior proved separately above.
+  Reviewed Overview, mobile session details and mobile Review screenshots. A headed
+  local review mode keeps the adapters active in its Chrome window; opening the
+  loopback URL in another browser does not install those adapters.
+- Review/release limits: saved detail editing and the complete established
+  participant composition still await reconciliation. The existing event-wide
+  roster conservatively uses the lowest session capacity; session-specific enrollment
+  and per-session staffing are not implemented. Initial teachers reserve the entire
+  event schedule. Calendar/saved operational details still display the primary room,
+  although all selected rooms are reserved. Full visual parity and owner acceptance
+  are not claimed. Payments/publishing remain gated; review is local/synthetic only.
+- Release stays blocked. Migrations 007/008/009 were not installed in production by
+  this work; re-plan the bounded release after integration and owner review. Do not
   replay already-installed migrations or push/deploy this incomplete increment.
 
 ### Teacher Day note placement and cancellation card

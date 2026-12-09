@@ -7,9 +7,10 @@ const base = new URL(process.env.EVENTS_REVIEW_URL || 'http://127.0.0.1:3279')
 assert.equal(base.hostname, '127.0.0.1', 'Use an isolated local review host')
 
 ;(async () => {
-  const browser = await chromium.launch({ channel: 'chrome' })
+  const interactive = process.env.EVENTS_INTERACTIVE === 'true'
+  const browser = await chromium.launch({ channel: 'chrome', headless: !interactive })
   try {
-    for (const width of [1440, 390]) {
+    for (const width of interactive ? [1440] : [1440, 390]) {
       const page = await browser.newPage({ viewport: { width, height: 900 } })
       const errors = []
       async function capture(name) {
@@ -49,7 +50,7 @@ assert.equal(base.hostname, '127.0.0.1', 'Use an isolated local review host')
             return { data: { revision: ++row.revision }, error: null }
           }
           if (name === 'list_operational_events') return { data: saved ? [saved] : [], error: null }
-          if (name === 'manage_operational_event_draft') {
+          if (name === 'manage_operational_event_draft' || name === 'book_operational_event_draft') {
             const previous = drafts.get(payload.p_id)
             if (payload.p_state) {
               if (failSave) return { data: null, error: { code: 'XX000' } }
@@ -57,9 +58,17 @@ assert.equal(base.hostname, '127.0.0.1', 'Use an isolated local review host')
               if (payload.p_revision !== (previous?.revision ?? 0)) return { data: null, error: { code: 'P0003' } }
               const next = { id: payload.p_id, revision: payload.p_revision + 1, state: structuredClone(payload.p_state) }
               drafts.set(next.id, next)
+               if (name === 'book_operational_event_draft') {
+                 const state = next.state
+                 saved = { id: next.id, name: state.name, event_type_id: state.typeId, event_type_name: 'School Workshop', location_id: 'school', room_id: 'studio',
+                   starts_on: state.start, through_date: state.end, starts_at: state.dailySchedule.from, duration_minutes: 60,
+                   capacity: Math.min(...state.activities.map(activity => activity.capacity)), notes: state.description, status: 'scheduled', minimum_staff: 2 }
+                 next.booked_event_id = next.id
+                 return { data: { event: saved, revision: next.revision }, error: null }
+               }
               return { data: next, error: null }
             }
-            return { data: payload.p_id ? previous : { drafts: [...drafts.values()].map(row => ({ id: row.id, name: row.state.name, revision: row.revision, workflow: row.state.workflow })) }, error: null }
+            return { data: payload.p_id ? previous : { drafts: [...drafts.values()].filter(row => !row.booked_event_id).map(row => ({ id: row.id, name: row.state.name, revision: row.revision, workflow: row.state.workflow })) }, error: null }
           }
           assert.equal(name, 'write_operational_event')
           const proposal = payload.p_proposal
@@ -235,7 +244,8 @@ assert.equal(base.hostname, '127.0.0.1', 'Use an isolated local review host')
       assert.equal(await page.getByRole('article', { name: 'Event preview' }).count(), 1)
       conflictSave = false
       await page.getByRole('button', { name: 'Save event', exact: true }).click()
-      await page.getByRole('table', { name: 'Event drafts', exact: true }).waitFor()
+      await page.getByRole('table', { name: 'Events', exact: true }).getByRole('button', { name: 'Winter Workshop', exact: true }).waitFor()
+      assert.equal(await page.getByRole('table', { name: 'Event drafts', exact: true }).count(), 0)
       const draft = [...drafts.values()][0]
       assert.equal(draft.state.activities.length, 2)
       assert.equal(draft.state.price, '125')
@@ -247,10 +257,8 @@ assert.equal(base.hostname, '127.0.0.1', 'Use an isolated local review host')
       assert.ok(!draft.state.questionChoices.includes('Emergency contact'))
       assert.deepEqual(draft.state.dailySchedule.days, ['Saturday'])
       assert.equal(draft.state.end, '2027-01-04')
-      assert.equal(saved, null)
-      // The booking engine remains a separate increment. Seed an existing booking
-      // explicitly so the prior Calendar/staffing/roster regression stays covered.
-      saved = { id: draft.id, name: 'Winter Workshop', event_type_id: 'workshop', event_type_name: 'School Workshop', location_id: 'school', room_id: 'studio', starts_on: '2027-01-02', through_date: '2027-01-02', starts_at: '10:00', duration_minutes: 60, capacity: 1, notes: '', status: 'scheduled', minimum_staff: 2 }
+      assert.equal(saved.id, draft.id)
+      assert.equal(saved.capacity, 1)
       await page.goto(`${base.origin}/dashboard/events?tenant=${tenant}&event_id=${saved.id}`)
       await page.getByRole('heading', { name: 'Winter Workshop' }).waitFor()
       await page.getByLabel('Staffing', { exact: true }).waitFor()
@@ -308,7 +316,13 @@ assert.equal(base.hostname, '127.0.0.1', 'Use an isolated local review host')
       await page.getByText('Student access is required.').waitFor()
       assert.equal(await page.getByText('No participants yet.').count(), 0)
       assert.deepEqual(errors, [])
-      console.log(`PASS ${width}px: Onboarding, shared five-step Events draft save/reload/resume and failed-save retention; existing-booking staffing, Calendar, roster, waitlist and denied access`)
+      console.log(`PASS ${width}px: Onboarding, shared five-step Events save/reload/resume, atomic-booking request and failed-save retention; booked-event staffing, Calendar, roster, waitlist and denied access (synthetic RPC)`)
+      if (interactive) {
+        denied = false
+        await page.goto(`${base.origin}/dashboard/events?tenant=${tenant}`)
+        console.log('LOCAL REVIEW READY: this Chrome window keeps synthetic API adapters active; no production connection. Close the window to end the review.')
+        await page.waitForEvent('close', { timeout: 0 })
+      }
       await page.close()
     }
   } finally { await browser.close() }
