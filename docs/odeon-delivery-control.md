@@ -2906,6 +2906,18 @@ Deterministic browser-clock check on Bruno's December 2 band lesson:
   Weekday-aware booking, multiple session/room reservations, full field validation,
   persisted detail editing and instructor/participant composition still need
   integration. This is a local WIP increment and must not be released as complete.
+- Next local increment adds a pure booking-proposal adapter (not yet called by
+  Save event). It resolves configured type/location/room/staff references,
+  rejects ambiguous name matches, expands only selected weekdays using UTC date
+  arithmetic, and retains separate sessions, capacities and room sets. Nine
+  regression cases cover inclusive boundaries, leap days, DST, missing references,
+  unsupported times and legacy free-text session schedules. Existing Calendar
+  half-hour/06:00–22:00 constraints are enforced without rounding; no payment,
+  publishing or reservation action is executed by the adapter. Database-side
+  revalidation and atomic multi-session reservation remain the next step.
+  Validation for this adapter increment: all 1,600 security tests pass,
+  TypeScript and changed-file ESLint pass, and whitespace checks pass. No UI,
+  API, migration or production behavior was changed by this increment.
 - Release stays blocked. Neither 007 nor 008 was installed in production by this
   work; re-plan the paired release after integration and owner review. Do not
   replay already-installed migrations or push/deploy this incomplete increment.
