@@ -36,6 +36,7 @@ export function workAreasForAccess(access: NavigationAccess): WorkArea[] {
       ] },
       // Enrolments and the bookings they create; everyone signed in reaches it.
       { href: '/dashboard/enrollment', label: 'Enrolments and bookings' },
+      { href: '/dashboard/events', label: 'Events' },
       { href: '/dashboard/calendar', label: 'Calendar', children: [
         { href: '/dashboard/calendar', label: 'Academy Calendar' },
         { href: '/dashboard/admin-duties', label: 'Administrative Calendar' },

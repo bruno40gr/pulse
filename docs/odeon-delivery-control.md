@@ -2984,6 +2984,16 @@ and Friend in the panel, or those saves are rejected by the installed function.
 
 ### Owner review correction — release blocked
 
+- Local placement correction: operational event components now live under
+  `components/events`; `/dashboard/events` mounts them inside the existing dashboard
+  shell and has an Operations Events navigation entry. Calendar carries event and
+  instructor IDs to that destination. School onboarding no longer mounts or lists
+  operational Events; Event types remains there. The route retains the Events flag.
+- This is a placement correction using the existing operational composition, not
+  full reconciliation with the broader EventExplorer creation/details workflow.
+  Publishing, payments and multi-session UI are unchanged and not newly exposed.
+  Owner review and full reference-experience reconciliation remain release gates.
+
 - Owner rejected operational Events inside School onboarding. This supersedes
   prior placement/readiness claims: onboarding owns Event types and staffing
   requirements; the main app's Events experience owns event creation, instructor

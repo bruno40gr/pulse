@@ -146,12 +146,12 @@ export default function SchoolWeekCalendar() {
   }, [externalOccurrences, reloadOccurrences])
   const updateSetup = useCallback((next: Record<string, SetupRecord[]>) => setSetup(next), [])
   const exit = useCallback(() => router.push('/dashboard/calendar'), [router])
-  const eventSetup = (id?: string, instructor?: string) => {
-    const query = new URLSearchParams({ section: 'events' })
+  const openEvents = (id?: string, instructor?: string) => {
+    const query = new URLSearchParams()
     if (tenant.current) query.set('tenant', tenant.current)
     if (id) query.set('event_id', id)
     if (instructor) query.set('instructor_id', instructor)
-    router.push(`/school-setup?${query}`)
+    router.push(`/dashboard/events?${query}`)
   }
 
   if (error) return <Notice variant="error">{error}</Notice>
@@ -176,8 +176,8 @@ export default function SchoolWeekCalendar() {
     canCreateBookings
     canCreateLessons
     onStartLesson={single => router.push(enrollmentEditorPath(crypto.randomUUID(), single))}
-    onChooseEvent={eventAccess.manage ? instructor => eventSetup(undefined, instructor) : undefined}
-    onOpenEvent={eventAccess.manage ? id => eventSetup(id) : undefined}
+    onChooseEvent={eventAccess.manage ? instructor => openEvents(undefined, instructor) : undefined}
+    onOpenEvent={eventAccess.manage ? id => openEvents(id) : undefined}
     externalOccurrences={externalOccurrences}
     onLessonCorrection={correctLesson}
     onApply={apply}

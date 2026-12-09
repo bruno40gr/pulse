@@ -18,12 +18,11 @@ import AdministrativeTimeSettings from '@/components/school-settings/Administrat
 import { SchoolSetupSkeleton } from './SchoolSetupSkeleton'
 import { Notice } from '@/components/ui/Notice'
 import { getActiveTenantId } from '@/lib/tenant'
-import { OperationalEvents } from './events/OperationalEvents'
 
 // The school's own settings workspace. It loads and saves the signed-in school's
 // configuration and nothing else: no sample school, no browser-local workspace and
 // no demo seed in its initial state. The demo deployment keeps its own shell.
-export default function SchoolOnboardingWorkspace({ eventsEnabled = false }: { eventsEnabled?: boolean }) {
+export default function SchoolOnboardingWorkspace() {
   const params = useSearchParams()
   const tenant = params.get('tenant') || ''
   const [setup, setSetup] = useState<Record<string, SetupRecord[]> | null>(null)
@@ -101,7 +100,6 @@ export default function SchoolOnboardingWorkspace({ eventsEnabled = false }: { e
       persistenceStatus={saveStatus}
       emailTemplates={<EmailTemplateSettings tenantId={tenant || getActiveTenantId()} />}
       administrativeTime={<AdministrativeTimeSettings tenantId={tenant || getActiveTenantId()} />}
-      operationalEvents={eventsEnabled ? <OperationalEvents key={`${tenant}:${params.get('event_id') || ''}`} tenant={tenant} initialEvent={params.get('event_id') || undefined} instructor={params.get('instructor_id') || undefined} /> : undefined}
       demo
       sampleNotice={false}
       configuredData={setup}
