@@ -19,6 +19,10 @@ async function roster(request: Request, enroll: boolean) {
   const params = new URL(request.url).searchParams
   const eventId = params.get('event_id')
   if (params.getAll('event_id').length !== 1 || !uuid(eventId)) return reply({ error: 'Choose an event.' }, 400)
+  const query = params.get('q')?.trim()
+  if (params.getAll('q').length > 1 || (query !== undefined && (enroll || query.length > 100))) {
+    return reply({ error: 'Invalid student search.' }, 400)
+  }
 
   let studentId: string | null = null
   if (enroll) {
@@ -30,18 +34,21 @@ async function roster(request: Request, enroll: boolean) {
   }
 
   try {
-    const { data, error } = await supabaseAdmin.rpc('operational_event_roster', {
+    const identity = {
       p_tenant: access.tenantId, p_actor: context.membershipId, p_auth_source: context.authSource,
-      p_event: eventId, p_student: studentId,
-    })
+      p_event: eventId,
+    }
+    const { data, error } = query === undefined
+      ? await supabaseAdmin.rpc('operational_event_roster', { ...identity, p_student: studentId })
+      : await supabaseAdmin.rpc('search_operational_event_students', { ...identity, p_query: query })
     if (error?.code === 'P0002') return reply({ error: 'Event or student unavailable.' }, 404)
     if (error?.code === '23514' && ['This event is full', 'This event is cancelled'].includes(error.message)) {
       return reply({ error: error.message }, 409)
     }
     if (error || !data) throw new Error('Event roster unavailable')
-    return reply(data)
+    return reply(query === undefined ? data : { students: data })
   } catch {
-    return reply({ error: enroll ? 'The student could not be enrolled. Please try again.' : 'The event roster could not be loaded.' }, 503)
+    return reply({ error: enroll ? 'The student could not be enrolled. Please try again.' : query === undefined ? 'The event roster could not be loaded.' : 'Students could not be searched. Please try again.' }, 503)
   }
 }
 

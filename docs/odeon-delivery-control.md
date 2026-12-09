@@ -2988,8 +2988,9 @@ and Friend in the panel, or those saves are rejected by the installed function.
   of days; the preview's other scheduling and publishing options remain unwired.
 - Onboarding › ODE-84: the gated roster API adds existing students and returns
   the saved roster. Capacity and duplicate protection are enforced while saving.
-  The dashboard experience is not connected yet.
+  Student lookup returns up to 25 name matches from the same school and marks
+  students already enrolled. The dashboard experience is not connected yet.
 - This batch is local. Release needs event migrations `202612080001`,
-  `202612090001` and `202612090002` available and the `ENABLE_OPERATIONAL_EVENTS`
+  `202612090001` through `202612090003` available and the `ENABLE_OPERATIONAL_EVENTS`
   flag. Standalone RSVP, paid camp registration, and external form prospects
   are separate and unchanged.
