@@ -131,14 +131,17 @@ async function createCrop(request: Request, id: string | null, intendedUse: stri
   if (!use) return contentJson({ error: 'Choose Website or Print.' }, 400)
   if (!id || !uuidPattern.test(id)) return contentJson({ error: 'Photo not found.' }, 404)
   let crop
-  try { crop = readPhotoCrop(JSON.parse((await limitedBody(request, 2048)).toString())) }
+  try {
+    const input = JSON.parse((await limitedBody(request, 2048)).toString())
+    crop = input?.frame === 'original' ? undefined : readPhotoCrop(input)
+  }
   catch { return contentJson({ error: 'Choose a crop size and position.' }, 400) }
   try {
     const { data: photo, error } = await supabaseAdmin.from('tenant_student_photos_eligible').select('image_base64')
       .eq('tenant_id', access.tenantId).eq('id', id).contains('effective_uses', [use]).maybeSingle()
     if (error) return contentJson({ error: 'The photo could not be loaded.' }, 503)
     if (!photo) return contentJson({ error: 'This photo is no longer available for use.' }, 409)
-    const jpeg = await renderStudentPhoto(Buffer.from(photo.image_base64, 'base64'), crop)
+    const jpeg = await renderStudentPhoto(Buffer.from(photo.image_base64, 'base64'), crop, 1800)
     const { data, error: saveError } = await supabaseAdmin.rpc('store_student_photo_crop', {
       p_tenant: access.tenantId, p_photo: id, p_image: jpeg.toString('base64'), p_use: use,
     })

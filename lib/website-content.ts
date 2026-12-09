@@ -1,4 +1,5 @@
 import { eventThemes, newStudioDraft, publishErrors, type StudioDraft } from './content-studio'
+import { parseFlyerOutput } from './flyer-formats'
 import { photoCropId, photoPaths } from './student-photos'
 
 export const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -36,6 +37,7 @@ export function contentCommand(body: unknown, tenant: string) {
     item[key] = raw[key].trim()
   }
   if (item.kind === 'event') {
+    if (raw.flyerOutput !== undefined) item.flyerOutput = parseFlyerOutput(raw.flyerOutput)
     if (raw.designId !== undefined) {
       const theme = eventThemes.find(theme => theme.id === raw.designId)
       if (!theme) throw new Error('Choose an available flyer layout.')

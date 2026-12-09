@@ -1,6 +1,8 @@
 export const photoUses = [
   { value: 'website', label: 'Website' },
   { value: 'print', label: 'Print' },
+  { value: 'social', label: 'Organic social' },
+  { value: 'advertising', label: 'Paid ads' },
 ] as const
 export type PhotoUse = typeof photoUses[number]['value']
 

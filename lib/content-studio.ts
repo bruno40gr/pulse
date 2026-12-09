@@ -1,3 +1,4 @@
+import type { FlyerOutput } from './flyer-formats'
 import { canonicalCommunityUrl } from './community-posts'
 
 export type ContentKind = 'event' | 'deadline' | 'announcement' | 'article' | 'social'
@@ -39,6 +40,7 @@ export type StudioDraft = {
   eventTheme?: EventTheme | 'auto'
   posterLayout?: 'stage' | 'instruments' | 'portrait' | 'ensemble' | 'workshop'
   designId?: EventTheme
+  flyerOutput?: FlyerOutput
   flyerHeadline?: string
   flyerSupportingText?: string
   flyerPhotoX?: number

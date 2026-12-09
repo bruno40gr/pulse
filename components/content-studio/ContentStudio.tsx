@@ -21,10 +21,11 @@ import ArticlePolishField from './ArticlePolishField'
 import SuggestWithAi from './SuggestWithAi'
 import StudioBrandReferences, { useStudioBrand } from './StudioBrandReferences'
 import EventFlyerEditor from './EventFlyerEditor'
-import { brandColorPattern, type BrandContext } from '@/lib/brand-portal'
-import { flyerContrast } from '@/lib/headliner-flyer'
+import FlyerCanvas from './FlyerCanvas'
+import { flyerFormat } from '@/lib/flyer-formats'
+import type { BrandContext } from '@/lib/brand-portal'
 import StudentPhotoPicker from './StudentPhotoPicker'
-import { photoCropId, photoPaths } from '@/lib/student-photos'
+import { photoCropId, photoPaths, photoUses, type PhotoUse } from '@/lib/student-photos'
 import { pastedImage } from '@/lib/clipboard-image'
 import { getActiveTenantId } from '@/lib/tenant'
 import { websiteViews, type WebsiteViewKind } from '@/lib/work-area-navigation'
@@ -52,6 +53,7 @@ export default function ContentStudio({ connected = false, contentKind }: { conn
   const visibleItems = contentKind ? items.filter(item => item.kind === contentKind) : items
   const recoveryKey = `pulse:website-editor:${tenant}:${contentKind || 'all'}`
   const eventFlyer = connected && draft?.kind === 'event' && draft.artwork === 'template'
+  const flyerSize = eventFlyer ? flyerFormat(draft.flyerOutput) : null
   const brand = useStudioBrand(tenant, connected && (step === 1 || eventFlyer) ? draft?.kind : undefined, draft?.id)
   const dirty = !!draft && JSON.stringify(draft) !== JSON.stringify(items.find(item => item.id === draft.id))
 
@@ -219,25 +221,42 @@ export default function ContentStudio({ connected = false, contentKind }: { conn
     setDraft({ ...newStudioDraft(kind), ...(connected && kind !== 'article' ? { artwork: 'upload' as const } : {}) })
     setStep(0); setErrors([]); setMessage('')
   }
-  const printCurrent = async () => {
+  const approveOutput = async (paths: string[], use: PhotoUse) => {
+    const cropPaths = [...new Set(paths.filter(path => photoCropId(path, tenant)))]
+    const checks = await Promise.all(cropPaths.map(path => fetch(`${path}&use=${use}`, { method: 'HEAD', cache: 'no-store' })))
+    if (checks.some(check => check.status !== 204)) {
+      const label = photoUses.find(option => option.value === use)?.label.toLowerCase()
+      throw new Error(`Every student photo must be approved for ${label}. Review approvals in Settings → Brand.`)
+    }
+  }
+
+  const exportFlyer = async (download = false) => {
     if (!draft || busy) return
-    const printArtwork = printArtworkRef.current
-    const studentPhotos = [...new Set(photoPaths(draft).filter(path => photoCropId(path, tenant)))]
-    if (!studentPhotos.length) { window.print(); return }
-    if (!printArtwork) return
+    const artwork = printArtworkRef.current
+    if (!artwork) return
     setBusy(true)
     setErrors([])
     try {
-      const checks = await Promise.all(studentPhotos.map(path => fetch(`${path}&use=print`, { method: 'HEAD', cache: 'no-store' })))
-      if (checks.some(check => check.status !== 204)) {
-        setErrors(['Every student photo must be approved for print. Review approvals in Settings → Brand.'])
-        return
+      const rendered = artwork.querySelector<HTMLCanvasElement>('canvas[data-event-flyer="ready"]')
+      if (eventFlyer && (!flyerSize || !rendered)) throw new Error('Wait for the flyer to finish rendering.')
+      const include = eventFlyer ? [draft.image] : photoPaths(draft)
+      await approveOutput(include, download ? flyerSize?.use ?? 'print' : 'print')
+      if (download && rendered) {
+        const file = await new Promise<Blob | null>(resolve => rendered.toBlob(resolve, 'image/png'))
+        if (!file) throw new Error('The PNG could not be generated.')
+        const url = URL.createObjectURL(file)
+        const link = document.createElement('a')
+        link.href = url
+        link.download = `${draft.title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 80) || 'event-flyer'}-${rendered.width}x${rendered.height}.png`
+        link.click()
+        window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+      } else {
+        artwork.dataset.photoPrintApproved = 'true'
+        window.addEventListener('afterprint', () => { delete artwork.dataset.photoPrintApproved }, { once: true })
+        window.print()
       }
-      printArtwork.dataset.photoPrintApproved = 'true'
-      window.addEventListener('afterprint', () => { delete printArtwork.dataset.photoPrintApproved }, { once: true })
-      window.print()
-    } catch {
-      setErrors(['Print approval could not be checked. Please try again.'])
+    } catch (failure) {
+      setErrors([failure instanceof Error ? failure.message : 'The flyer could not be exported.'])
     } finally {
       setBusy(false)
     }
@@ -359,15 +378,15 @@ export default function ContentStudio({ connected = false, contentKind }: { conn
           </>}
           {connected ? <StudioBrandReferences tenant={tenant} kind={draft.kind} {...brand} /> : references}
         </section>
-        <aside className={styles.preview} aria-label="Live preview"><h2>Preview</h2><ContentPreview draft={eventFlyer && flyerPhotoPreview ? { ...draft, image: flyerPhotoPreview } : draft}
+        <aside id="studio-live-preview" className={styles.preview} aria-label="Live preview"><h2>Preview</h2><ContentPreview draft={eventFlyer && flyerPhotoPreview ? { ...draft, image: flyerPhotoPreview } : draft}
           mode={draft.kind === 'article' ? 'story' : 'digital'} eventFlyer={eventFlyer} brand={brand.context} /></aside>
       </div>}
       {step === 2 && <section className={styles.final} aria-label="Final preview"><h2>Final Preview</h2><div className={styles.printArtwork} ref={printArtworkRef} data-student-photos={connected && photoPaths(draft).some(path => photoCropId(path, tenant)) ? 'true' : undefined}><ContentPreview draft={draft} mode={draft.kind === 'article' ? 'story' : 'digital'} eventFlyer={eventFlyer} brand={brand.context} /></div><div className={styles.actions}>{!eventFlyer && placements(draft).map(place => <span className={styles.eyebrow} key={place}>{place}</span>)}</div></section>}
       {!!errors.length && <ul role="alert" className={styles.errors}>{errors.map(error => <li key={error}>{error}</li>)}</ul>}
-      <footer className={styles.wizardFooter}><Button variant="secondary" onClick={() => { setErrors([]); if (step > 0) setStep(step - 1); else goHome() }}>Back</Button><div className={styles.footerForward}><Button variant="ghost" onClick={() => save('draft')}>Save draft</Button>{step === 2 ? <>{banner && <Button variant="secondary" onClick={() => void printCurrent()}>{eventFlyer ? 'Print or save PDF' : 'Print'}</Button>}{!eventFlyer && <ConfirmActionButton disabled={busy} loadingLabel="Publishing" onClick={() => save('published')}>Publish to Website</ConfirmActionButton>}</> : <Button onClick={() => { const problems = studioStepErrors(draft, step); if (problems.length) setErrors(problems); else { setErrors([]); setStep(step + 1) } }}>Next</Button>}</div></footer>
+      <footer className={styles.wizardFooter}><Button variant="secondary" onClick={() => { setErrors([]); if (step > 0) setStep(step - 1); else goHome() }}>Back</Button><div className={styles.footerForward}><Button variant="ghost" onClick={() => save('draft')}>Save draft</Button>{step === 2 ? <>{eventFlyer && <Button onClick={() => void exportFlyer(true)}>Download PNG</Button>}{banner && (!eventFlyer || flyerSize?.use === 'print') && <Button variant="secondary" onClick={() => void exportFlyer()}>{eventFlyer ? 'Print or save PDF' : 'Print'}</Button>}{!eventFlyer && <ConfirmActionButton disabled={busy} loadingLabel="Publishing" onClick={() => save('published')}>Publish to Website</ConfirmActionButton>}</> : <Button onClick={() => { const problems = eventFlyer && step === 1 && !flyerSize ? ['Choose a valid flyer size.'] : studioStepErrors(draft, step); if (problems.length) setErrors(problems); else { setErrors([]); setStep(step + 1) } }}>Next</Button>}</div></footer>
     </div>}
 
-  </main></fieldset>{choosingPhoto && draft && <StudentPhotoPicker key={draft.id} tenant={tenant} portrait={banner}
+  </main></fieldset>{choosingPhoto && draft && <StudentPhotoPicker key={draft.id} tenant={tenant} portrait={banner} keepFullFrame={eventFlyer} requestedUse={eventFlyer ? flyerSize?.use : undefined}
     onClose={() => setChoosingPhoto(false)} onChoose={({ url, title }) => {
       update({ image: url, imageFileName: title, imageFileType: 'image/jpeg', imageAlt: '',
         ...(banner ? { artworkImage: draft.artworkImage ?? (photoCropId(draft.image, tenant) ? '' : draft.image) } : {}) })
@@ -391,41 +410,23 @@ function ContentPreview({ draft, mode, eventFlyer, brand }: { draft: StudioDraft
     return <div className={styles.panel}><p className={styles.eyebrow}>{post?.platform || 'Social post'} · preview reference</p>{image}<h3>{draft.title || 'Curated community post'}</h3>{post ? <a href={post.url} target="_blank" rel="noreferrer" style={{ color: colors.link }}>Open original {post.platform} post ↗</a> : null}</div>
   }
   if (draft.kind === 'article') return <article className={`${styles.panel} ${styles.story}`}>{image}<p className={styles.eyebrow}>{draft.category || 'Article'}{draft.publishedAt ? ` · ${new Date(draft.publishedAt).toLocaleDateString('en-US')}` : ''}</p><h3>{draft.title || 'Your story headline'}</h3>{draft.credit && <p className={styles.small}>{draft.credit}</p>}<p>{draft.summary || 'A short introduction to the story.'}</p>{mode === 'story' && <><p>{draft.body || 'The full story will appear here.'}</p>{cta}</>}</article>
-  return <EventPoster draft={draft} branded={eventFlyer} brand={brand} />
+  return eventFlyer ? <FlyerCanvas draft={draft} brand={brand} /> : <EventPoster draft={draft} />
 }
 
-function EventPoster({ draft, branded, brand }: { draft: StudioDraft; branded?: boolean; brand?: BrandContext }) {
+function EventPoster({ draft }: { draft: StudioDraft }) {
   const theme = eventTreatment(draft)
   const layout = theme.layout
-  const brandBackground = brand?.design.primaryColor || ''
-  const background = branded && brandColorPattern.test(brandBackground) ? brandBackground : theme.background
-  const overlay = branded && draft.image && draft.imageLayout === 'overlay'
-  const foreground = overlay ? '#FFFFFF' : branded ? flyerContrast(background) : theme.foreground
-  const label = branded ? draft.flyerHeadline?.trim() || draft.title.slice(0, 100) : draft.title
-  const summary = branded ? draft.flyerSupportingText ?? draft.summary.slice(0, 240) : draft.summary
-  const logo = branded ? foreground === '#FFFFFF' ? brand?.logos.onDark || brand?.logos.onWhite : brand?.logos.onWhite || brand?.logos.onDark : null
-  const font = (value?: string) => value ? `${JSON.stringify(value)}, sans-serif` : undefined
-  const accent = brand?.design.accentColor
-  const style = {
-    backgroundColor: background, color: foreground, '--poster-background': background,
-    ...(branded && {
-      '--flyer-heading-font': font(brand?.design.headingFont),
-      '--flyer-body-font': font(brand?.design.bodyFont),
-      '--flyer-accent': accent && brandColorPattern.test(accent) ? accent : foreground,
-    }),
-  } as CSSProperties
   const date = /^\d{4}-\d{2}-\d{2}$/.test(draft.date) ? new Date(`${draft.date}T12:00:00Z`).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' }) : draft.kind === 'announcement' ? '' : 'Date to be announced'
   const time = /^\d{2}:\d{2}$/.test(draft.time) ? new Date(`2000-01-01T${draft.time}:00Z`).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', timeZone: 'UTC' }) : ''
-  return <article className={`${styles.eventPoster} ${styles[layout]} ${branded ? styles.brandedFlyer : ''} ${draft.imageLayout === 'overlay' ? styles.overlayPhoto : styles.separatePhoto}`} style={style} aria-label={`${theme.label} poster`}>
+  return <article className={`${styles.eventPoster} ${styles[layout]} ${draft.imageLayout === 'overlay' ? styles.overlayPhoto : styles.separatePhoto}`} style={{ backgroundColor: theme.background, color: theme.foreground, '--poster-background': theme.background } as CSSProperties} aria-label={`${theme.label} poster`}>
     {draft.image ? /* Browser-local supporting photos stay out of the image optimizer. */
       // eslint-disable-next-line @next/next/no-img-element
-      <img className={styles.supportingPhoto} src={draft.image} style={branded ? { objectPosition: `${draft.flyerPhotoX ?? 50}% ${draft.flyerPhotoY ?? 50}%` } : undefined} alt={draft.imageAlt || 'Supporting photo preview'} /> : null}
-    <div className={styles.posterContent}><h3>{label || 'Your headline'}</h3>{!draft.image && <div className={styles.musicGraphic} aria-hidden="true">{layout === 'workshop' ? <NotebookPen /> : layout === 'portrait' ? <Mic /> : layout === 'instruments' || layout === 'ensemble' ? <><Guitar /><Drum /><Guitar /></> : <><Mic /><Guitar /></>}</div>}<div className={styles.posterDetails}><strong>{date}{time && <><br />{time}</>}</strong>{summary && <p>{summary}</p>}{draft.location && <p className={styles.posterLocation}>{draft.location}</p>}{draft.ctaLabel.trim() && <p className={styles.posterCta}>{draft.ctaLabel}</p>}</div>
-      {draft.includeLogo !== false && (!branded || logo) && <div className={styles.posterBrand}>
+      <img className={styles.supportingPhoto} src={draft.image} alt={draft.imageAlt || 'Supporting photo preview'} /> : null}
+    <div className={styles.posterContent}><h3>{draft.title || 'Your headline'}</h3>{!draft.image && <div className={styles.musicGraphic} aria-hidden="true">{layout === 'workshop' ? <NotebookPen /> : layout === 'portrait' ? <Mic /> : layout === 'instruments' || layout === 'ensemble' ? <><Guitar /><Drum /><Guitar /></> : <><Mic /><Guitar /></>}</div>}<div className={styles.posterDetails}><strong>{date}{time && <><br />{time}</>}</strong>{draft.summary && <p>{draft.summary}</p>}{draft.location && <p className={styles.posterLocation}>{draft.location}</p>}{draft.ctaLabel.trim() && <p className={styles.posterCta}>{draft.ctaLabel}</p>}</div>
+      {draft.includeLogo !== false && <div className={styles.posterBrand}>
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img style={branded ? undefined : { filter: posterLogoFilter(theme.foreground) }}
-          src={logo || 'https://res.cloudinary.com/diy08lj9x/image/upload/v1780713493/Asset_1_2x_a5hm0v.png'}
-          alt={branded ? 'School logo' : 'Headliner Music Academy'} />
+        <img style={{ filter: posterLogoFilter(theme.foreground) }}
+          src="https://res.cloudinary.com/diy08lj9x/image/upload/v1780713493/Asset_1_2x_a5hm0v.png" alt="Headliner Music Academy" />
       </div>}
     </div>
   </article>

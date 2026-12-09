@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { supabaseAdmin } from '@/lib/supabase/admin'
 import { assetPath, uuidPattern } from '@/lib/website-content'
 import { contentAccess, contentJson, limitedBody } from '@/lib/website-content-server'
+import { photoUses } from '@/lib/student-photos'
 import { readStudentPhotoCrop, studentPhotoResponse } from '@/lib/student-photo-server'
 import { cloudinaryConfiguration, downloadContentImage, uploadContentImage } from '@/lib/cloudinary-content'
 
@@ -57,9 +58,10 @@ export async function HEAD(request: Request) {
   if (!access.ok) return new Response(null, { status: access.status })
   const params = new URL(request.url).searchParams
   const crop = params.get('crop')
-  if (!crop || !uuidPattern.test(crop) || params.get('use') !== 'print') return new Response(null, { status: 404 })
+  const use = photoUses.find(option => option.value === params.get('use'))?.value
+  if (!crop || !uuidPattern.test(crop) || !use) return new Response(null, { status: 404 })
   try {
-    const bytes = await readStudentPhotoCrop(access.tenantId, crop, 'print')
+    const bytes = await readStudentPhotoCrop(access.tenantId, crop, use)
     return new Response(null, { status: bytes ? 204 : 404, headers: { 'Cache-Control': 'private, no-store' } })
   } catch { return new Response(null, { status: 503 }) }
 }

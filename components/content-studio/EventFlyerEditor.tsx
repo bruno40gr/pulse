@@ -8,6 +8,7 @@ import { Input } from '@/components/ui/Input'
 import { Select } from '@/components/ui/Select'
 import { Textarea } from '@/components/ui/Textarea'
 import { eventThemes, eventTreatment, type EventTheme, type StudioDraft } from '@/lib/content-studio'
+import { defaultFlyerOutput, flyerFormat, flyerPlatforms, minFlyerEdge, maxFlyerEdge } from '@/lib/flyer-formats'
 import { flyerRequestUrl, type FlyerSuggestion } from '@/lib/headliner-flyer'
 import { photoCropId, photoUses, type PhotoUse } from '@/lib/student-photos'
 import { colors, spacing, typography } from '@/lib/tokens'
@@ -38,6 +39,15 @@ export default function EventFlyerEditor({ draft, tenant, onChange, onPreview, o
   const [error, setError] = useState('')
   const mounted = useRef(false)
   const managedPhoto = photoCropId(draft.image, tenant)
+  const output = draft.flyerOutput ?? defaultFlyerOutput
+  const format = flyerFormat(output)
+  const platform = flyerPlatforms.find(platform => platform.id === output.platform)
+  const changePlatform = (id: string) => {
+    const selected = flyerPlatforms.find(platform => platform.id === id)
+    if (id === 'custom') onChange({ flyerOutput: { platform: 'custom', width: format?.width ?? 1080, height: format?.height ?? 1350, use: format?.use ?? 'website' } })
+    if (selected) onChange({ flyerOutput: { platform: selected.id, size: selected.sizes[0].id } })
+  }
+
 
   useEffect(() => {
     mounted.current = true
@@ -67,12 +77,12 @@ export default function EventFlyerEditor({ draft, tenant, onChange, onPreview, o
 
   const startSuggestion = () => run('suggest', async () => {
     const result = await send({ action: 'suggest', title: draft.title, supportingText: draft.summary,
-      date: draft.date, time: draft.time, location: draft.location })
+      date: draft.date, time: draft.time, location: draft.location, output })
     setSuggestion(result.suggestion)
   })
 
   const editPhoto = () => run('edit', async () => {
-    const result = await send({ action: 'edit', photo: draft.image, prompt: description, permission, overlay: draft.imageLayout === 'overlay' })
+    const result = await send({ action: 'edit', photo: draft.image, prompt: description, permission, overlay: draft.imageLayout === 'overlay', output })
     setEdit(result)
     setShowEdit(true)
     setTitle(`${draft.imageFileName || 'Student photo'} — edited`.slice(0, 120))
@@ -111,6 +121,29 @@ export default function EventFlyerEditor({ draft, tenant, onChange, onPreview, o
     <DenseSectionPanel title="Flyer" contentStyle={stack} actions={<Button variant="secondary" disabled={!!busy} onClick={() => void startSuggestion()}>
       {busy === 'suggest' ? 'Suggesting…' : 'Suggest copy and layout'}
     </Button>}>
+      <FieldGrid>
+        <Select label="Platform" value={output.platform} onChange={event => changePlatform(event.target.value)}>
+          {flyerPlatforms.map(platform => <option key={platform.id} value={platform.id}>{platform.label}</option>)}
+          <option value="custom">Custom size</option>
+        </Select>
+        {platform && output.platform !== 'custom' && <Select label="Placement and size" value={output.size}
+          onChange={event => onChange({ flyerOutput: { platform: platform.id, size: event.target.value } })}>
+          {platform.sizes.map(size => <option key={size.id} value={size.id}>{size.label} · {size.width} × {size.height}</option>)}
+        </Select>}
+        {output.platform === 'custom' && <Select label="Use this flyer for" value={output.use} onChange={event => {
+          const use = photoUses.find(option => option.value === event.target.value)
+          if (use) onChange({ flyerOutput: { ...output, use: use.value } })
+        }}>
+          {photoUses.map(use => <option key={use.value} value={use.value}>{use.label}</option>)}
+        </Select>}
+      </FieldGrid>
+      {output.platform === 'custom' && <FieldGrid>
+        <Input label="Width (px)" type="number" min={minFlyerEdge} max={maxFlyerEdge} value={output.width || ''}
+          onChange={event => onChange({ flyerOutput: { ...output, width: Number(event.target.value) } })} />
+        <Input label="Height (px)" type="number" min={minFlyerEdge} max={maxFlyerEdge} value={output.height || ''}
+          onChange={event => onChange({ flyerOutput: { ...output, height: Number(event.target.value) } })} />
+      </FieldGrid>}
+      {!format && <p role="status" style={{ margin: 0 }}>Use 128 to 4,096 pixels per side, up to 16 million pixels.</p>}
       <Select label="Layout" value={eventTreatment(draft).id} onChange={event => onChange({ designId: event.target.value as EventTheme })}>
         {eventThemes.map(theme => <option key={theme.id} value={theme.id}>{theme.label}</option>)}
       </Select>
@@ -177,6 +210,7 @@ export default function EventFlyerEditor({ draft, tenant, onChange, onPreview, o
           <div style={actions}>
             <Button variant="ghost" aria-pressed={!showEdit} onClick={() => { setShowEdit(false); onPreview(null) }}>Show original</Button>
             <Button variant="ghost" aria-pressed={showEdit} onClick={() => { setShowEdit(true); onPreview(edit.image) }}>Show photo edit</Button>
+            <Button variant="ghost" onClick={() => document.getElementById('studio-live-preview')?.scrollIntoView({ block: 'start' })}>View flyer</Button>
           </div>
           <Input label="Edited photo name" maxLength={120} value={title} onChange={event => setTitle(event.target.value)} />
           <fieldset style={{ ...actions, border: 0, padding: 0, margin: 0 }}>

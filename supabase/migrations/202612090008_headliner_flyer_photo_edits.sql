@@ -1,6 +1,8 @@
 BEGIN;
 
-ALTER TABLE public.tenant_student_photos ADD COLUMN source_photo_id uuid;
+ALTER TABLE public.tenant_student_photos DROP CONSTRAINT tenant_student_photos_approved_uses_check,
+  ADD CONSTRAINT tenant_student_photos_approved_uses_check CHECK (approved_uses <@ ARRAY['website', 'print', 'social', 'advertising']),
+  ADD COLUMN source_photo_id uuid;
 ALTER TABLE public.tenant_student_photos ADD FOREIGN KEY (tenant_id, source_photo_id)
   REFERENCES public.tenant_student_photos(tenant_id, id) ON DELETE CASCADE;
 CREATE INDEX tenant_student_photos_source ON public.tenant_student_photos(tenant_id, source_photo_id);
@@ -19,7 +21,7 @@ $$;
 CREATE FUNCTION public.student_photo_effective_uses(p_tenant uuid, p_photo uuid) RETURNS text[]
 LANGUAGE sql STABLE SET search_path = public AS $$
   SELECT COALESCE(ARRAY(
-    SELECT use FROM unnest(ARRAY['website','print']) AS allowed(use)
+    SELECT use FROM unnest(ARRAY['website','print','social','advertising']) AS allowed(use)
     WHERE EXISTS (SELECT 1 FROM tenant_student_photos WHERE tenant_id = p_tenant AND id = p_photo)
     AND NOT EXISTS (
       SELECT 1 FROM tenant_student_photos

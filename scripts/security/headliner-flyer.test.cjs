@@ -106,3 +106,32 @@ test('saved manual flyer settings round-trip independently from published event 
     'flyerPhotoY', 'designId', 'imageLayout', 'includeLogo']) assert.equal(saved[key], item[key])
   assert.throws(() => studio.contentCommand({ action: 'publish', revision: 0, item }, HEAD), /preview-only/)
 })
+
+test('flyer platform presets use distinct approvals and validated output dimensions survive draft saves', () => {
+  const { harness } = setup()
+  const forms = harness.load('lib/flyer-formats.ts')
+  const expected = [
+    [{ platform: 'instagram', size: 'feed' }, { width: 1080, height: 1350, use: 'social', label: 'Portrait feed' }],
+    [{ platform: 'instagram-ad', size: 'vertical' }, { width: 1080, height: 1920, use: 'advertising', label: 'Stories / Reels placement' }],
+    [{ platform: 'facebook-ad', size: 'landscape' }, { width: 1200, height: 628, use: 'advertising', label: 'Landscape feed' }],
+    [{ platform: 'tiktok', size: 'vertical' }, { width: 1080, height: 1920, use: 'social', label: 'Full-screen vertical' }],
+    [{ platform: 'custom', width: 850, height: 1170, use: 'print' }, { width: 850, height: 1170, use: 'print', label: 'Custom' }],
+  ]
+  const studio = harness.load('lib/website-content.ts')
+  for (const [output, dimensions] of expected) {
+    const saved = studio.contentCommand({ action: 'save', revision: 0, item: { id: draftId, kind: 'event', flyerOutput: output } }, HEAD).item
+    assert.equal(JSON.stringify(forms.flyerFormat(saved.flyerOutput)), JSON.stringify(dimensions))
+  }
+  assert.throws(() => forms.parseFlyerOutput({ platform: 'custom', width: 4096, height: 4096, use: 'print' }), /16 million/)
+  assert.throws(() => forms.parseFlyerOutput({ platform: 'instagram', size: 'landscape' }), /available placement/)
+})
+
+test('social and paid ad exports check their own approval', async () => {
+  const { harness } = setup({ rpcResults: { read_student_photo_crop: 'eA==' } })
+  const route = harness.load('app/api/website-content/assets/route.ts')
+  for (const use of ['social', 'advertising']) {
+    const response = await route.HEAD(new Request(`${origin}${crop}&use=${use}`, { method: 'HEAD' }))
+    assert.equal(response.status, 204)
+  }
+  assert.deepEqual(harness.getQueries().filter(query => query.table === 'read_student_photo_crop').map(query => query.payload.p_use), ['social', 'advertising'])
+})

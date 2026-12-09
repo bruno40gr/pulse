@@ -11,13 +11,15 @@ import { colors, radius, spacing } from '@/lib/tokens'
 
 const stack = { display: 'grid', gap: spacing.md, minWidth: 0 }
 
-export default function StudentPhotoPicker({ tenant, portrait, onClose, onChoose }: {
+export default function StudentPhotoPicker({ tenant, portrait, requestedUse, keepFullFrame = false, onClose, onChoose }: {
   tenant: string
   portrait: boolean
+  requestedUse?: PhotoUse
+  keepFullFrame?: boolean
   onClose: () => void
   onChoose: (result: { url: string; title: string }) => void
 }) {
-  const [use, setUse] = useState<PhotoUse>('website')
+  const [use, setUse] = useState<PhotoUse>(requestedUse ?? 'website')
   const [photos, setPhotos] = useState<StudentPhoto[] | null>(null)
   const [search, setSearch] = useState('')
   const [selected, setSelected] = useState<StudentPhoto | null>(null)
@@ -45,7 +47,7 @@ export default function StudentPhotoPicker({ tenant, portrait, onClose, onChoose
     setError('')
     try {
       const url = `${photoLibraryUrl(tenant, { id: selected.id, use })}&action=crop`
-      const response = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(crop) })
+      const response = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(keepFullFrame ? { frame: 'original' } : crop) })
       const data = await response.json()
       if (!response.ok) {
         if (response.status === 409) {
@@ -62,11 +64,11 @@ export default function StudentPhotoPicker({ tenant, portrait, onClose, onChoose
   }
 
   return <Modal isOpen layout="fixed" size="lg" onClose={saving ? undefined : onClose}>
-    <ModalHeader title={selected ? 'Crop student photo' : 'Choose an approved photo'} onClose={saving ? undefined : onClose}
+    <ModalHeader title={selected && !keepFullFrame ? 'Crop student photo' : 'Choose an approved photo'} onClose={saving ? undefined : onClose}
       onBack={selected && !saving ? () => { setSelected(null); setError('') } : undefined} />
     <ModalBody style={stack}>
       {error && <p role="alert" style={{ margin: 0, color: colors.error }}>{error}</p>}
-      {portrait && !selected && <Select label="Use photo for" value={use} onChange={event => {
+      {portrait && !requestedUse && !selected && <Select label="Use photo for" value={use} onChange={event => {
         setPhotos(null)
         setError('')
         setUse(event.target.value as PhotoUse)
@@ -75,16 +77,17 @@ export default function StudentPhotoPicker({ tenant, portrait, onClose, onChoose
       </Select>}
       {selected ? <>
         {/* eslint-disable-next-line @next/next/no-img-element -- Private thumbnail needs the current browser session. */}
-        <img src={thumb(selected.id)} alt={`${selected.title}, crop preview`} style={{
+        <img src={thumb(selected.id)} alt={`${selected.title}, ${keepFullFrame ? "photo" : "crop"} preview`} style={{
           width: '100%', maxWidth: preset.value === 'portrait' ? '16rem' : '26rem', justifySelf: 'center',
-          aspectRatio: `${preset.width} / ${preset.height}`, objectFit: 'cover', objectPosition: `${crop.x}% ${crop.y}%`,
+          aspectRatio: keepFullFrame ? undefined : `${preset.width} / ${preset.height}`,
+          objectFit: keepFullFrame ? 'contain' : 'cover', objectPosition: `${crop.x}% ${crop.y}%`,
           background: colors.surfaceMuted, borderRadius: radius.md,
         }} />
-        <Select label="Crop size" disabled={saving} value={crop.ratio} onChange={event => setCrop({ ...crop, ratio: event.target.value as PhotoCrop['ratio'] })}>
+        {!keepFullFrame && <><Select label="Crop size" disabled={saving} value={crop.ratio} onChange={event => setCrop({ ...crop, ratio: event.target.value as PhotoCrop['ratio'] })}>
           {photoRatios.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
         </Select>
         <Input type="range" label="Horizontal position" min={0} max={100} disabled={saving} value={crop.x} onChange={event => setCrop({ ...crop, x: Number(event.target.value) })} />
-        <Input type="range" label="Vertical position" min={0} max={100} disabled={saving} value={crop.y} onChange={event => setCrop({ ...crop, y: Number(event.target.value) })} />
+        <Input type="range" label="Vertical position" min={0} max={100} disabled={saving} value={crop.y} onChange={event => setCrop({ ...crop, y: Number(event.target.value) })} /></>}
       </> : photos === null ? !error && <LoadingSkeleton label="Loading approved photos" rows={2} />
         : <>
           {photos.length > 0 && <Input type="search" label="Find approved photos" value={search} onChange={event => setSearch(event.target.value)} />}
@@ -105,7 +108,7 @@ export default function StudentPhotoPicker({ tenant, portrait, onClose, onChoose
     </ModalBody>
     <ModalFooter>
       <Button variant="secondary" disabled={saving} onClick={onClose}>Cancel</Button>
-      {selected && <Button disabled={saving} onClick={usePhoto}>{saving ? 'Adding…' : 'Use cropped photo'}</Button>}
+      {selected && <Button disabled={saving} onClick={usePhoto}>{saving ? 'Adding…' : keepFullFrame ? 'Use photo' : 'Use cropped photo'}</Button>}
     </ModalFooter>
   </Modal>
 }
