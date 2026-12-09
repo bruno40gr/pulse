@@ -10,7 +10,7 @@ import { uuidPattern } from '@/lib/website-content'
 import { contentAccess, contentJson, limitedBody } from '@/lib/website-content-server'
 
 const photoFields = 'id, revision, title, tags, approved_uses, approval_note'
-const availablePhotoFields = 'id, revision, title, tags, approved_uses'
+const availablePhotoFields = 'id, revision, title, tags, approved_uses:effective_uses'
 const managerAccess = (request: Request) => authorizeTenantRequest(request, { permission: PERMISSIONS.tenantSettingsManage })
 
 export async function GET(request: Request) {
@@ -28,7 +28,7 @@ export async function GET(request: Request) {
   if (view === 'usage' && approvedOnly) return contentJson({ error: 'Brand Settings access required.' }, 403)
 
   try {
-    const table = supabaseAdmin.from('tenant_student_photos')
+    const table = supabaseAdmin.from('tenant_student_photos_eligible')
     if (view === 'usage') {
       const { data, error } = await supabaseAdmin.rpc('student_photo_usage', { p_tenant: access.tenantId, p_photo: id })
       if (error) return contentJson({ error: 'Photo usage could not be loaded.' }, 503)
@@ -36,15 +36,15 @@ export async function GET(request: Request) {
     }
     if (view === 'image') {
       let query = table.select('image_base64').eq('tenant_id', access.tenantId).eq('id', id)
-      if (approvedOnly) query = query.contains('approved_uses', [use])
+      if (approvedOnly) query = query.contains('effective_uses', [use])
       const { data, error } = await query.maybeSingle()
       if (error) return contentJson({ error: 'The photo could not be loaded.' }, 503)
       if (!data) return contentJson({ error: 'Photo not found.' }, 404)
       return studentPhotoResponse(await renderStudentPhoto(Buffer.from(data.image_base64, 'base64')))
     }
-    let query = table.select(approvedOnly ? availablePhotoFields : photoFields)
+    let query = table.select(approvedOnly ? availablePhotoFields : `${photoFields}, effective_uses`)
       .eq('tenant_id', access.tenantId).order('updated_at', { ascending: false }).order('id')
-    if (approvedOnly) query = query.contains('approved_uses', [use])
+    if (approvedOnly) query = query.contains('effective_uses', [use])
     const { data, error } = await query
     if (error) return contentJson({ error: 'The photo library could not be loaded.' }, 503)
     return contentJson({ photos: data ?? [] })
@@ -134,8 +134,8 @@ async function createCrop(request: Request, id: string | null, intendedUse: stri
   try { crop = readPhotoCrop(JSON.parse((await limitedBody(request, 2048)).toString())) }
   catch { return contentJson({ error: 'Choose a crop size and position.' }, 400) }
   try {
-    const { data: photo, error } = await supabaseAdmin.from('tenant_student_photos').select('image_base64')
-      .eq('tenant_id', access.tenantId).eq('id', id).contains('approved_uses', [use]).maybeSingle()
+    const { data: photo, error } = await supabaseAdmin.from('tenant_student_photos_eligible').select('image_base64')
+      .eq('tenant_id', access.tenantId).eq('id', id).contains('effective_uses', [use]).maybeSingle()
     if (error) return contentJson({ error: 'The photo could not be loaded.' }, 503)
     if (!photo) return contentJson({ error: 'This photo is no longer available for use.' }, 409)
     const jpeg = await renderStudentPhoto(Buffer.from(photo.image_base64, 'base64'), crop)

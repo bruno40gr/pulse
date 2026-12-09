@@ -46,22 +46,27 @@ export default function StudentPhotoLibrary({ tenant }: { tenant: string }) {
           {!photos.length && <p style={{ margin: 0, color: colors.textSecondary }}>No student photos yet.</p>}
           {photos.length > 0 && !photos.some(photo => matchesPhoto(photo, search)) && <p style={{ margin: 0, color: colors.textSecondary }}>No photos match your search.</p>}
           <div style={photoGrid}>
-            {photos.filter(photo => matchesPhoto(photo, search)).map(photo => <DenseSectionPanel key={photo.id} title={photo.title}
+            {photos.filter(photo => matchesPhoto(photo, search)).map(photo => {
+              const available = photo.effective_uses ?? photo.approved_uses
+              return <DenseSectionPanel key={photo.id} title={photo.title}
               actions={<Button size="sm" variant="ghost" aria-label={`Edit ${photo.title}`} onClick={() => setEdit(photo)}>Edit</Button>} contentStyle={stack}>
               {/* eslint-disable-next-line @next/next/no-img-element -- Private thumbnail needs the current browser session. */}
               <img src={photoLibraryUrl(tenant, { id: photo.id, view: 'image' })} loading="lazy" alt={photo.title} style={photoPreview} />
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: spacing.xs }}>
-                {photo.approved_uses.length ? photoUses.filter(use => photo.approved_uses.includes(use.value)).map(use =>
+                {available.length ? photoUses.filter(use => available.includes(use.value)).map(use =>
                   <Badge key={use.value} variant="success" size="sm">{use.label} approved</Badge>) : <Badge variant="inactive" size="sm">No approved uses</Badge>}
+                {available.length < photo.approved_uses.length && <Badge variant="warning" size="sm">Source approval withdrawn</Badge>}
               </div>
               {photo.tags.length > 0 && <p style={{ margin: 0, color: colors.textSecondary, overflowWrap: 'anywhere' }}>{photo.tags.join(' · ')}</p>}
               <div><Button size="sm" variant="ghost" aria-label={`See where ${photo.title} is used`} onClick={() => setUsage(photo)}>View usage</Button></div>
-            </DenseSectionPanel>)}
+            </DenseSectionPanel>
+            })}
           </div>
         </>}
     {edit && <PhotoEditor key={edit === 'new' ? 'new' : edit.id} tenant={tenant} photo={edit === 'new' ? undefined : edit}
-      onClose={() => setEdit(null)} onSave={photo => {
-        setPhotos(previous => [photo, ...(previous ?? []).filter(item => item.id !== photo.id)])
+      onClose={() => setEdit(null)} onSave={() => {
+        setPhotos(null)
+        setReload(value => value + 1)
         setEdit(null)
       }} />}
     {usage && <PhotoUsageDialog tenant={tenant} photo={usage} onClose={() => setUsage(null)} />}

@@ -1,4 +1,4 @@
-import { newStudioDraft, publishErrors, type StudioDraft } from './content-studio'
+import { eventThemes, newStudioDraft, publishErrors, type StudioDraft } from './content-studio'
 import { photoCropId, photoPaths } from './student-photos'
 
 export const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -34,6 +34,27 @@ export function contentCommand(body: unknown, tenant: string) {
     if (typeof raw[key] !== 'string' || raw[key].length > 255) throw new Error(`Invalid ${key}.`)
     if (key.endsWith('Type') && raw[key] && !['image/jpeg', 'image/png', 'image/webp'].includes(raw[key])) throw new Error(`Invalid ${key}.`)
     item[key] = raw[key].trim()
+  }
+  if (item.kind === 'event') {
+    if (raw.designId !== undefined) {
+      const theme = eventThemes.find(theme => theme.id === raw.designId)
+      if (!theme) throw new Error('Choose an available flyer layout.')
+      item.designId = theme.id
+    }
+    if (raw.imageLayout === 'separate' || raw.imageLayout === 'overlay') item.imageLayout = raw.imageLayout
+    if (typeof raw.includeLogo === 'boolean') item.includeLogo = raw.includeLogo
+    for (const [key, limit] of [['flyerHeadline', 100], ['flyerSupportingText', 240]] as const) {
+      if (raw[key] === undefined) continue
+      const value = raw[key]
+      if (typeof value !== 'string' || value.length > limit) throw new Error('The flyer text is too long.')
+      item[key] = value.trim()
+    }
+    for (const key of ['flyerPhotoX', 'flyerPhotoY'] as const) {
+      if (raw[key] === undefined) continue
+      const value = raw[key]
+      if (typeof value !== 'number' || !Number.isInteger(value) || value < 0 || value > 100) throw new Error('Choose a valid flyer crop position.')
+      item[key] = value
+    }
   }
   if (raw.publicationDate) {
     if (typeof raw.publicationDate !== 'string' || !validDate(raw.publicationDate)) throw new Error('Choose a valid publication date.')

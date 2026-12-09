@@ -126,6 +126,15 @@
 .overlayPhoto .posterContent { width: 72%; background: var(--poster-background); border-radius: 8px 0 0 8px; }
 .overlayPhoto h3 { font-size: clamp(24px, 9cqw, 54px); }
 .overlayPhoto .posterBrand { width: 70%; }
+.brandedFlyer { border: 0; border-top: 0.4rem solid var(--flyer-accent); }
+.brandedFlyer h3, .brandedFlyer .posterDetails strong { font-family: var(--flyer-heading-font, var(--font-poster)), sans-serif; }
+.brandedFlyer .posterDetails p { font-family: var(--flyer-body-font, inherit); }
+.brandedFlyer .posterContent { gap: clamp(0.75rem, 4cqw, 1.5rem); }
+.brandedFlyer h3 { font-size: clamp(1.4rem, 9cqw, 3.4rem); }
+.brandedFlyer .supportingPhoto { object-fit: cover; }
+.brandedFlyer.overlayPhoto .posterContent { width: 100%; min-height: 100%; border-radius: 0;
+  background: linear-gradient(180deg, #111e, #1114 43%, #1114 56%, #111e); }
+.brandedFlyer.overlayPhoto .posterDetails { margin-top: auto; }
 @media(max-width:700px) { .wizardSteps { gap: 12px; } .wizardSteps li { font-size: 12px; gap: 6px; } .wizardSteps li span { width: 24px; height: 24px; } .wizardFooter { gap: 8px; } .footerForward { gap: 6px; } }
 @media(max-width:700px) { .designPicker { grid-template-columns: repeat(2, minmax(0, 1fr)); } .designThumbnail strong { font-size: 20px; overflow-wrap: normal; } }
 @media(max-width:700px) { .shell { padding: 18px; } .workspace { grid-template-columns: 1fr; gap: 24px; } .preview { position: static; } .panel { padding: 18px; } .poster { padding: 24px; } .pair { grid-template-columns: 1fr; } .list li { flex-wrap: wrap; } }
@@ -138,5 +147,6 @@
   .printArtwork .poster { min-height: 9.8in; border-radius: 0; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
   .printArtwork .artwork { max-height: 9.8in; object-fit: contain; border-radius: 0; }
   .printArtwork .eventPoster { max-width: none; border-radius: 0; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+  .printArtwork .brandedFlyer { max-width: 7in; margin: 0 auto; break-inside: avoid; }
   @page { size: letter portrait; margin: .5in; }
 }

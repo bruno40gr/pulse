@@ -22,7 +22,7 @@ function setup({ role = 'owner', image, items = [], rpcResults, rpcErrors, query
     fixtures: {
       tenant_memberships: [{ id: 'mine', tenant_id: HEAD, auth_user_id: 'auth', role_id: role, status: 'active' }],
       roles: [{ id: role, tenant_id: HEAD, key: role }],
-      tenant_student_photos: image ? [{ id: photo, tenant_id: HEAD, revision, title: 'Concert rehearsal', image_base64: image.toString('base64'), approved_uses: ['website'] }] : [],
+      tenant_student_photos_eligible: image ? [{ id: photo, tenant_id: HEAD, revision, title: 'Concert rehearsal', image_base64: image.toString('base64'), effective_uses: ['website'] }] : [],
       website_content: items,
     },
   })
@@ -66,8 +66,8 @@ test('the picker requests only approved photos and cannot commit a crop if appro
   const route = harness.load('app/api/student-photos/route.ts')
   assert.equal((await route.GET(new Request(`${url}&tenant=${DEMO}&approved=true`))).status, 400)
   assert.equal((await route.GET(new Request(`${url}&approved=true&use=print`))).status, 200)
-  const list = harness.getQueries().find(query => query.table === 'tenant_student_photos')
-  assert.equal(JSON.stringify(list.filters.find(filter => filter[0] === 'contains')), '["contains","approved_uses",["print"]]')
+  const list = harness.getQueries().find(query => query.table === 'tenant_student_photos_eligible')
+  assert.equal(JSON.stringify(list.filters.find(filter => filter[0] === 'contains')), '["contains","effective_uses",["print"]]')
   assert.ok(!list.filters.find(([method]) => method === 'select')[1].includes('approval_note'))
   const request = () => new Request(`${url}&id=${photo}&action=crop&use=website`, {
     method: 'POST', headers: { Origin: origin }, body: JSON.stringify({ ratio: 'portrait', x: 50, y: 50 }),

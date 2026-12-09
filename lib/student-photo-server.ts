@@ -4,14 +4,14 @@ import { cropRectangle, type PhotoCrop, type PhotoUse } from './student-photos'
 
 export const photoInputLimit = 25_000_000
 
-export async function renderStudentPhoto(bytes: Buffer, crop?: PhotoCrop) {
+export async function renderStudentPhoto(bytes: Buffer, crop?: PhotoCrop, maxEdge?: number) {
   const image = sharp(bytes, { limitInputPixels: photoInputLimit }).autoOrient()
   if (crop) {
     const metadata = await image.metadata()
     const { width, height } = metadata.autoOrient
     image.extract(cropRectangle(width, height, crop))
   }
-  const edge = crop ? 1800 : 720
+  const edge = maxEdge ?? (crop ? 1800 : 720)
   return image.resize({ width: edge, height: edge, fit: 'inside', withoutEnlargement: true })
     .flatten({ background: '#fff' }).jpeg({ quality: 88 }).toBuffer()
 }

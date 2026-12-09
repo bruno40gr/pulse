@@ -1,0 +1,108 @@
+/* eslint-disable @typescript-eslint/no-require-imports -- Synthetic database and image fixtures. */
+const { test } = require('node:test')
+const assert = require('node:assert/strict')
+const sharp = require('sharp')
+const { createHarness, HEAD, DEMO } = require('./synthetic-harness.cjs')
+
+const origin = 'https://synthetic.invalid'
+const draftId = '00000000-0000-0000-0000-000000000610'
+const cropId = '00000000-0000-0000-0000-000000000611'
+const photoId = '00000000-0000-0000-0000-000000000612'
+const attempt = '00000000-0000-0000-0000-000000000613'
+const crop = `/api/website-content/assets?tenant=${HEAD}&crop=${cropId}`
+const url = `${origin}/api/website-content/flyer?tenant=${HEAD}`
+const edit = { action: 'edit', photo: crop, permission: true, prompt: 'Clear the background. Give the headline more space.', overlay: true }
+const makePhoto = () => sharp({ create: { width: 96, height: 70, channels: 3, background: '#375daa' } }).jpeg().toBuffer()
+
+function setup({ image, syntheticFetch, rpcErrors, rpcResults = {}, flags = true } = {}) {
+  const harness = createHarness()
+  harness.setScenario({
+    authUser: { id: 'auth' }, rpcErrors, syntheticFetch,
+    env: { HEADLINER_FLYER_AI_ENABLED: flags ? '1' : '', OPENAI_API_KEY: 'synthetic-image-key' },
+    rpcResults: { reserve_headliner_flyer_attempt: attempt, ...rpcResults },
+    fixtures: {
+      tenant_memberships: [{ id: 'mine', tenant_id: HEAD, auth_user_id: 'auth', role_id: 'owner', status: 'active' }],
+      roles: [{ id: 'owner', tenant_id: HEAD, key: 'owner' }],
+      tenant_student_photo_crops: [{ tenant_id: HEAD, id: cropId, photo_id: photoId }],
+      tenant_student_photos_eligible: image ? [{ tenant_id: HEAD, id: photoId, effective_uses: ['print'], image_base64: image.toString('base64') }] : [],
+      tenant_settings: [{ tenant_id: HEAD, brand_voice: 'Warm and direct' }],
+      tenant_brand_references: [{ tenant_id: HEAD, title: 'Spring recital', notes: 'A short headline', retired: false }],
+    },
+  })
+  return { harness, route: harness.load('app/api/website-content/flyer/route.ts') }
+}
+
+function request(body, source = origin) {
+  return new Request(url, { method: 'POST', headers: { Origin: source }, body: JSON.stringify({ ...body, draftId }) })
+}
+
+test('a flyer photo leaves the school only with explicit permission and an eligible source', async () => {
+  const image = await makePhoto()
+  let providerRequests = 0
+  const { route, harness } = setup({ image, syntheticFetch: async (target, options) => {
+    providerRequests++
+    assert.equal(target, 'https://api.openai.com/v1/images/edits')
+    assert.equal(options.body.get('input_fidelity'), 'high')
+    assert.equal(options.body.get('size'), '1024x1536')
+    assert.match(options.body.get('prompt'), /Preserve the same people, faces/)
+    assert.ok(options.body.get('image').size > 0)
+    return Response.json({ data: [{ b64_json: image.toString('base64') }], usage: { total_tokens: 750 } })
+  } })
+  assert.equal((await route.POST(request(edit, 'https://elsewhere.invalid'))).status, 403)
+  assert.equal((await route.POST(request({ ...edit, permission: false }))).status, 400)
+  assert.equal((await route.POST(request({ ...edit, photo: crop.replace(HEAD, DEMO) }))).status, 400)
+  assert.equal(providerRequests, 0)
+  assert.equal((await setup({ flags: false }).route.POST(request(edit))).status, 503)
+  assert.equal((await setup({ image, rpcErrors: { reserve_headliner_flyer_attempt: { code: 'P0787' } } }).route.POST(request(edit))).status, 409)
+  assert.equal((await setup({ image, rpcResults: { reserve_headliner_flyer_attempt: null } }).route.POST(request(edit))).status, 429)
+  const response = await route.POST(request(edit))
+  assert.equal(response.status, 200)
+  const preview = await response.json()
+  assert.equal(preview.attempt, attempt)
+  assert.match(preview.image, /^data:image\/jpeg;base64,/)
+  assert.deepEqual(preview.allowedUses, ['print'])
+  assert.equal(providerRequests, 1)
+  assert.ok(!harness.getWrites().some(write => write.table === 'tenant_student_photos'))
+  const record = harness.getWrites().find(write => write.table === 'headliner_flyer_attempts')
+  assert.equal(record.payload.usage.total_tokens, 750)
+})
+
+test('copy suggestions use text references and saving a separate version explicitly passes approval choices', async () => {
+  const { route, harness } = setup({ syntheticFetch: async (target, options) => {
+    assert.equal(target, 'https://api.openai.com/v1/chat/completions')
+    const payload = JSON.parse(options.body)
+    assert.match(payload.messages[1].content, /A short headline/)
+    assert.ok(!JSON.stringify(payload).includes('image_base64'))
+    return Response.json({ choices: [{ message: { content: JSON.stringify({ headline: 'Spring showcase', supportingText: 'An afternoon of music', designId: 'showcase' }) } }] })
+  }, rpcResults: { save_headliner_photo_edit: { photoId, cropId: null, title: 'Separate version' } } })
+  const suggestion = await route.POST(request({ action: 'suggest', title: 'Recital', supportingText: '', location: 'Hall', date: '2027-01-01', time: '15:00' }))
+  assert.equal(suggestion.status, 200)
+  assert.equal((await suggestion.json()).suggestion.headline, 'Spring showcase')
+
+  const action = { action: 'save-photo', attempt, title: 'Separate version', uses: [], note: '' }
+  const saved = await route.POST(request(action))
+  assert.equal(saved.status, 200)
+  assert.equal((await saved.json()).url, null)
+  const write = harness.getWrites().find(query => query.table === 'save_headliner_photo_edit')
+  assert.equal(write.payload.p_actor, 'mine')
+  assert.equal(write.payload.p_tenant, HEAD)
+  assert.equal(write.payload.p_draft, draftId)
+  assert.equal(write.payload.p_uses.length, 0)
+  const checked = setup({ rpcErrors: { save_headliner_photo_edit: { code: 'P0787' } } }).route
+  assert.equal((await checked.POST(request({ ...action, uses: ['website'] }))).status, 409)
+})
+
+test('saved manual flyer settings round-trip independently from published event facts', () => {
+  const { harness } = setup()
+  const studio = harness.load('lib/website-content.ts')
+  const item = {
+    id: draftId, kind: 'event', title: 'Official event name', summary: 'Official event details',
+    date: '2027-01-24', time: '15:00', location: 'Room 1', artwork: 'template', image: crop, imageAlt: 'Photo',
+    flyerHeadline: 'Your recital', flyerSupportingText: 'Come hear the students', flyerPhotoX: 20,
+    flyerPhotoY: 70, designId: 'concert', imageLayout: 'overlay', includeLogo: false,
+  }
+  const saved = studio.contentCommand({ action: 'save', revision: 0, item }, HEAD).item
+  for (const key of ['title', 'summary', 'date', 'time', 'location', 'flyerHeadline', 'flyerSupportingText', 'flyerPhotoX',
+    'flyerPhotoY', 'designId', 'imageLayout', 'includeLogo']) assert.equal(saved[key], item[key])
+  assert.throws(() => studio.contentCommand({ action: 'publish', revision: 0, item }, HEAD), /preview-only/)
+})

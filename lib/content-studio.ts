@@ -39,6 +39,10 @@ export type StudioDraft = {
   eventTheme?: EventTheme | 'auto'
   posterLayout?: 'stage' | 'instruments' | 'portrait' | 'ensemble' | 'workshop'
   designId?: EventTheme
+  flyerHeadline?: string
+  flyerSupportingText?: string
+  flyerPhotoX?: number
+  flyerPhotoY?: number
   styleReferences?: { name: string; image: string }[]
 }
 

@@ -1,0 +1,200 @@
+'use client'
+
+import { useEffect, useRef, useState } from 'react'
+import { Button } from '@/components/ui/Button'
+import { DenseSectionPanel } from '@/components/ui/DenseSectionPanel'
+import { FieldGrid } from '@/components/ui/FieldGrid'
+import { Input } from '@/components/ui/Input'
+import { Select } from '@/components/ui/Select'
+import { Textarea } from '@/components/ui/Textarea'
+import { eventThemes, eventTreatment, type EventTheme, type StudioDraft } from '@/lib/content-studio'
+import { flyerRequestUrl, type FlyerSuggestion } from '@/lib/headliner-flyer'
+import { photoCropId, photoUses, type PhotoUse } from '@/lib/student-photos'
+import { colors, spacing, typography } from '@/lib/tokens'
+
+const stack = { display: 'grid', gap: spacing.md, minWidth: 0 }
+const actions = { display: 'flex', flexWrap: 'wrap', gap: spacing.sm } as const
+
+type PhotoEdit = { attempt: string; image: string; allowedUses: PhotoUse[] }
+
+export default function EventFlyerEditor({ draft, tenant, onChange, onPreview, onChoosePhoto, onStatus }: {
+  draft: StudioDraft
+  tenant: string
+  onChange: (changes: Partial<StudioDraft>) => void
+  onPreview: (image: string | null) => void
+  onChoosePhoto: () => void
+  onStatus: (message: string) => void
+}) {
+  const [suggestion, setSuggestion] = useState<FlyerSuggestion | null>(null)
+  const [editing, setEditing] = useState(false)
+  const [description, setDescription] = useState('')
+  const [permission, setPermission] = useState(false)
+  const [edit, setEdit] = useState<PhotoEdit | null>(null)
+  const [showEdit, setShowEdit] = useState(false)
+  const [title, setTitle] = useState('')
+  const [uses, setUses] = useState<PhotoUse[]>([])
+  const [note, setNote] = useState('')
+  const [busy, setBusy] = useState<'suggest' | 'edit' | 'save' | 'discard' | null>(null)
+  const [error, setError] = useState('')
+  const mounted = useRef(false)
+  const managedPhoto = photoCropId(draft.image, tenant)
+
+  useEffect(() => {
+    mounted.current = true
+    return () => { mounted.current = false; onPreview(null) }
+  }, [onPreview])
+
+  const send = async (body: Record<string, unknown>) => {
+    const response = await fetch(flyerRequestUrl(tenant), {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ...body, draftId: draft.id }),
+    })
+    const data = await response.json()
+    if (!mounted.current) throw new Error('The flyer editor has closed.')
+    if (!response.ok) throw new Error(data.error)
+    return data
+  }
+
+  const run = async (operation: NonNullable<typeof busy>, work: () => Promise<void>) => {
+    if (busy) return
+    setBusy(operation)
+    setError('')
+    onStatus('')
+    try { await work() }
+    catch (failure) { if (mounted.current) setError(failure instanceof Error ? failure.message : 'The flyer request could not finish.') }
+    finally { if (mounted.current) setBusy(null) }
+  }
+
+  const startSuggestion = () => run('suggest', async () => {
+    const result = await send({ action: 'suggest', title: draft.title, supportingText: draft.summary,
+      date: draft.date, time: draft.time, location: draft.location })
+    setSuggestion(result.suggestion)
+  })
+
+  const editPhoto = () => run('edit', async () => {
+    const result = await send({ action: 'edit', photo: draft.image, prompt: description, permission, overlay: draft.imageLayout === 'overlay' })
+    setEdit(result)
+    setShowEdit(true)
+    setTitle(`${draft.imageFileName || 'Student photo'} — edited`.slice(0, 120))
+    setUses([])
+    setNote('')
+    onPreview(result.image)
+  })
+
+  const savePhoto = () => run('save', async () => {
+    if (!edit) return
+    const result = await send({ action: 'save-photo', attempt: edit.attempt, title, uses, note })
+    if (result.url) onChange({ image: result.url, imageFileName: result.title, imageFileType: 'image/jpeg' })
+    onPreview(null)
+    setEdit(null)
+    setShowEdit(false)
+    setPermission(false)
+    setEditing(false)
+    onStatus(result.url ? 'Edited photo saved and placed in the flyer.' : 'Edited photo saved to Student photos for approval.')
+  })
+
+  const closeEdit = () => {
+    onPreview(null)
+    setEdit(null)
+    setEditing(false)
+    setPermission(false)
+    setDescription('')
+  }
+
+  const discardEdit = () => run('discard', async () => {
+    if (!edit) return
+    await send({ action: 'discard-photo', attempt: edit.attempt })
+    closeEdit()
+  })
+
+  return <div style={stack}>
+    <DenseSectionPanel title="Flyer" contentStyle={stack} actions={<Button variant="secondary" disabled={!!busy} onClick={() => void startSuggestion()}>
+      {busy === 'suggest' ? 'Suggesting…' : 'Suggest copy and layout'}
+    </Button>}>
+      <Select label="Layout" value={eventTreatment(draft).id} onChange={event => onChange({ designId: event.target.value as EventTheme })}>
+        {eventThemes.map(theme => <option key={theme.id} value={theme.id}>{theme.label}</option>)}
+      </Select>
+      <Input label="Flyer headline" maxLength={100} value={draft.flyerHeadline ?? draft.title.slice(0, 100)}
+        onChange={event => onChange({ flyerHeadline: event.target.value })} />
+      <Textarea label="Flyer supporting text" rows={3} maxLength={240} value={draft.flyerSupportingText ?? draft.summary.slice(0, 240)}
+        onChange={event => onChange({ flyerSupportingText: event.target.value })} />
+      <label style={actions}>
+        <input type="checkbox" checked={draft.includeLogo !== false} onChange={event => onChange({ includeLogo: event.target.checked })} />
+        Include school logo
+      </label>
+      {suggestion && <DenseSectionPanel title="Suggested flyer" headingLevel="h4" contentStyle={stack} actions={
+        <Button size="sm" onClick={() => {
+          onChange({ flyerHeadline: suggestion.headline, flyerSupportingText: suggestion.supportingText, designId: suggestion.designId })
+          setSuggestion(null)
+        }}>Apply suggestion</Button>
+      }>
+        <strong>{suggestion.headline}</strong>
+        {suggestion.supportingText && <span>{suggestion.supportingText}</span>}
+        <span>{eventThemes.find(theme => theme.id === suggestion.designId)?.label}</span>
+      </DenseSectionPanel>}
+    </DenseSectionPanel>
+    <DenseSectionPanel title="Flyer photo" contentStyle={stack} actions={
+      <Button variant="secondary" disabled={!!busy || !!edit} onClick={onChoosePhoto}>
+        {draft.image ? 'Change photo' : 'Choose approved photo'}
+      </Button>
+    }>
+      {draft.image && <>
+        <div style={actions}>
+          {draft.imageFileName && <strong>{draft.imageFileName}</strong>}
+          {managedPhoto && !editing && <Button size="sm" variant="secondary" onClick={() => { onStatus(''); setEditing(true) }}>Edit photo</Button>}
+          <Button size="sm" variant="ghost" disabled={!!busy || !!edit} onClick={() => {
+            closeEdit()
+            onChange({ image: '', imageFileName: '', imageFileType: '', imageAlt: '' })
+          }}>Remove photo</Button>
+        </div>
+        <Input label="Image description" value={draft.imageAlt} onChange={event => onChange({ imageAlt: event.target.value })} />
+        <Select label="Photo placement" value={draft.imageLayout ?? 'separate'}
+          onChange={event => onChange({ imageLayout: event.target.value === 'overlay' ? 'overlay' : 'separate' })}>
+          <option value="separate">Separate from text</option>
+          <option value="overlay">Behind text</option>
+        </Select>
+        <FieldGrid>
+          <Input type="range" label="Horizontal photo position" min={0} max={100} value={draft.flyerPhotoX ?? 50}
+            onChange={event => onChange({ flyerPhotoX: Number(event.target.value) })} />
+          <Input type="range" label="Vertical photo position" min={0} max={100} value={draft.flyerPhotoY ?? 50}
+            onChange={event => onChange({ flyerPhotoY: Number(event.target.value) })} />
+        </FieldGrid>
+      </>}
+      {editing && <div style={stack}>
+        {!edit && <>
+          <Textarea label="How should the photo change?" rows={3} maxLength={600} value={description} disabled={!!busy}
+            placeholder="Extend the ceiling and clear clutter behind the students." onChange={event => setDescription(event.target.value)} />
+          <label style={{ display: 'flex', alignItems: 'flex-start', gap: spacing.sm }}>
+            <input type="checkbox" checked={permission} disabled={!!busy} onChange={event => setPermission(event.target.checked)} />
+            I have permission to send the selected library photo to OpenAI for this edit.
+          </label>
+          <div style={actions}>
+            <Button disabled={!!busy || !permission || !description.trim()} onClick={() => void editPhoto()}>{busy === 'edit' ? 'Editing photo…' : 'Preview photo edit'}</Button>
+            <Button variant="ghost" disabled={!!busy} onClick={closeEdit}>Cancel edit</Button>
+          </div>
+        </>}
+        {edit && <>
+          <div style={actions}>
+            <Button variant="ghost" aria-pressed={!showEdit} onClick={() => { setShowEdit(false); onPreview(null) }}>Show original</Button>
+            <Button variant="ghost" aria-pressed={showEdit} onClick={() => { setShowEdit(true); onPreview(edit.image) }}>Show photo edit</Button>
+          </div>
+          <Input label="Edited photo name" maxLength={120} value={title} onChange={event => setTitle(event.target.value)} />
+          <fieldset style={{ ...actions, border: 0, padding: 0, margin: 0 }}>
+            <legend style={{ ...typography.label, marginBottom: spacing.sm }}>Approval for this version</legend>
+            {photoUses.filter(use => edit.allowedUses.includes(use.value)).map(use => <label key={use.value} style={actions}>
+              <input type="checkbox" checked={uses.includes(use.value)}
+                onChange={event => setUses(event.target.checked ? [...uses, use.value] : uses.filter(value => value !== use.value))} />
+              {use.label}
+            </label>)}
+          </fieldset>
+          <Textarea label="Approval note (optional)" rows={2} maxLength={2000} value={note} onChange={event => setNote(event.target.value)} />
+          <div style={actions}>
+            <Button disabled={!!busy || !title.trim()} onClick={() => void savePhoto()}>{busy === 'save' ? 'Saving…' : uses.length ? 'Save and use edited photo' : 'Save edited photo for approval'}</Button>
+            <Button variant="ghost" disabled={!!busy} onClick={() => void discardEdit()}>Discard edit</Button>
+          </div>
+        </>}
+      </div>}
+    </DenseSectionPanel>
+    {error && <p role="alert" style={{ color: colors.error, margin: 0 }}>{error}</p>}
+  </div>
+}

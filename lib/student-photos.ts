@@ -20,6 +20,7 @@ export type StudentPhoto = {
   title: string
   tags: string[]
   approved_uses: PhotoUse[]
+  effective_uses?: PhotoUse[]
   approval_note: string
 }
 export type PhotoUsage = { id: string; title: string; kind: string; in_draft: boolean; published: boolean }

@@ -7,21 +7,30 @@ import { brandColorFields, brandFormats, brandPortalUrl, type BrandContext } fro
 import { colors, spacing } from '@/lib/tokens'
 import styles from './studio.module.css'
 
-export default function StudioBrandReferences({ tenant, kind }: { tenant: string; kind: string }) {
-  const [context, setContext] = useState<BrandContext | null>(null)
-  const [error, setError] = useState(false)
-
+export function useStudioBrand(tenant: string, kind?: string, draftId?: string) {
+  const [result, setResult] = useState<{ tenant: string; kind: string; draftId?: string; context?: BrandContext } | null>(null)
   useEffect(() => {
+    if (!tenant || !kind) return
     const controller = new AbortController()
     void fetch(brandPortalUrl(tenant, { kind }), { cache: 'no-store', signal: controller.signal })
       .then(async response => {
         if (!response.ok) throw new Error('Brand references could not be loaded.')
-        setContext(await response.json())
+        const context = await response.json()
+        if (!controller.signal.aborted) setResult({ tenant, kind, draftId, context })
       })
-      .catch(() => { if (!controller.signal.aborted) setError(true) })
+      .catch(() => { if (!controller.signal.aborted) setResult({ tenant, kind, draftId }) })
     return () => controller.abort()
-  }, [tenant, kind])
+  }, [tenant, kind, draftId])
+  const settled = !!result && result.tenant === tenant && result.kind === kind && result.draftId === draftId
+  return { context: settled ? result.context : undefined, error: settled && !result.context }
+}
 
+export default function StudioBrandReferences({ tenant, kind, context, error }: {
+  tenant: string
+  kind: string
+  context?: BrandContext
+  error: boolean
+}) {
   if (error) return <p role="status" style={{ color: colors.textSecondary, margin: 0 }}>Brand references could not be loaded.</p>
   if (!context) return <LoadingSkeleton label="Loading brand references" rows={1} />
   const { design, logos, references, voice, guidelines } = context

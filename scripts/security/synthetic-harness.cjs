@@ -167,7 +167,10 @@ function createHarness() {
       }
       throw new Error(`Blocked dependency: ${id}`)
     }
-    const blockedFetch = () => { throw new Error('Network blocked in synthetic tests') }
+    const blockedFetch = (...args) => {
+      if (scenario.syntheticFetch) return scenario.syntheticFetch(...args)
+      throw new Error('Network blocked in synthetic tests')
+    }
     const context = vm.createContext({
       require: localRequire, module: loadedModule, exports: loadedModule.exports,
       process: { env: { PULSE_SESSION_SECRET: 'synthetic-only-key', NEXT_PUBLIC_SUPABASE_URL: 'http://127.0.0.1:9', NEXT_PUBLIC_SUPABASE_ANON_KEY: 'synthetic-only', ANTHROPIC_API_KEY: 'synthetic-only', ...scenario.env } },
