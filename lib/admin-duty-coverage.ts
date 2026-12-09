@@ -37,12 +37,9 @@ export function freeWindows(available: Interval[], busy: Interval[]): Interval[]
   return windows.filter(item => item.to > item.from)
 }
 
-/** A duty called Opening starts when the location opens; Closing ends when it closes. Anything else
- * may use the whole open day. No name match, no guess: the caller passes the window it will book. */
-export function dutyWindow(name: string, hours: Interval | null, minutes = 60): Interval | null {
-  if (!hours) return null
-  if (/clos/i.test(name)) return { from: Math.max(hours.from, hours.to - minutes), to: hours.to }
-  if (/open/i.test(name)) return { from: hours.from, to: Math.min(hours.to, hours.from + minutes) }
+/** A duty has no slot of its own: the window is chosen when it is assigned, from the gaps in a
+ * staff member's day. Only the location's open hours constrain it. */
+export function dutyWindow(_name: string, hours: Interval | null): Interval | null {
   return hours
 }
 

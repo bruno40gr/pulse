@@ -20,12 +20,13 @@ test('free windows subtract teaching and other duties, and drop empty gaps', () 
   assert.deepEqual(plain(freeWindows(day, [{ from: 8 * 60, to: 9 * 60 }])), [{ from: 720, to: 1260 }])
 })
 
-test('opening and closing take their window from the location hours, not from a guess', () => {
+test('a duty has no slot of its own: only the open hours constrain it', () => {
   const { dutyWindow } = load()
   const hours = { from: 12 * 60, to: 21 * 60 }
-  assert.deepEqual(plain(dutyWindow('Opening', hours, 60)), { from: 720, to: 780 })
-  assert.deepEqual(plain(dutyWindow('Closing', hours, 60)), { from: 1200, to: 1260 })
-  assert.deepEqual(plain(dutyWindow('Front desk', hours, 60)), { from: 720, to: 1260 })
+  // The window comes from where it is dropped, not from what the duty is called.
+  assert.deepEqual(plain(dutyWindow('Opening', hours)), hours)
+  assert.deepEqual(plain(dutyWindow('Closing', hours)), hours)
+  assert.deepEqual(plain(dutyWindow('Gear/prep', hours)), hours)
   assert.equal(dutyWindow('Opening', null), null)
 })
 
