@@ -5,6 +5,9 @@ import { supabaseAdmin } from '@/lib/supabase/admin'
 import { loadDutyDay } from '@/lib/admin-duty-day'
 import { dutyRepeatSchedule, dutyScheduleError, occurrenceDates, parseAssignment, validDutyDate } from '@/lib/admin-duty-write'
 
+// Leave room for the edit RPC's 120-second database timeout and the reads before it.
+export const maxDuration = 150
+
 const headers = { 'Cache-Control': 'private, no-store', Vary: 'Cookie, Authorization' }
 const reply = (body: unknown, status = 200) => NextResponse.json(body, { status, headers })
 const today = () => new Date().toISOString().slice(0, 10)
