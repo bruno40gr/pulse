@@ -2986,11 +2986,18 @@ and Friend in the panel, or those saves are rejected by the installed function.
   using the school's saved Event types and rooms. Calendar display and staffing
   remain open. The existing writer supports a single day or a contiguous series
   of days; the preview's other scheduling and publishing options remain unwired.
-- Onboarding › ODE-84: the gated roster API adds existing students and returns
-  the saved roster. Capacity and duplicate protection are enforced while saving.
-  Student lookup returns up to 25 name matches from the same school and marks
-  students already enrolled. The dashboard experience is not connected yet.
+- Onboarding › ODE-84: the approved Participants model is Prospect, Interested,
+  Waitlisted, and Confirmed. Only Confirmed reserves a spot. Staff can confirm
+  directly, or explicitly waitlist when full and manually confirm when a spot
+  opens. The waitlist displays oldest first. No automatic promotion, check-in,
+  or messaging at launch.
+- The gated roster API saves one status per existing student per event and
+  reopens the saved roster. Existing enrollments carry forward as Confirmed.
+  Student lookup returns up to 25 same-school name matches with saved statuses.
+  School Setup currently configures Event types; the operational entry point
+  and the live adapter for the existing preview editor and Participants tab are
+  still open.
 - This batch is local. Release needs event migrations `202612080001`,
-  `202612090001` through `202612090003` available and the `ENABLE_OPERATIONAL_EVENTS`
+  `202612090001` through `202612090004` available and the `ENABLE_OPERATIONAL_EVENTS`
   flag. Standalone RSVP, paid camp registration, and external form prospects
   are separate and unchanged.
