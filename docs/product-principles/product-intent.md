@@ -26,6 +26,10 @@ implementation gaps live in `docs/odeon-delivery-control.md`.
   Connected enrollment and subscription actions use authoritative records and
   refresh the relevant Calendar/profile views. This is a production integration
   requirement, not a demand to wire every historical prototype.
+- **Event staffing can follow booking.** A booked room and its participant roster
+  remain available from Calendar while instructors are still to be assigned.
+  An event type sets the staffing target for new bookings. Display progress
+  against that target and check instructor availability when staff are assigned.
 - **Engineering failures are not owner design decisions.** Failed saves, lost
   drafts, invisible saved references and disconnected agreed actions are defects
   to investigate and correct within the established experience. Do not ask the

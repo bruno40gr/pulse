@@ -12,8 +12,10 @@ assert.equal(base.hostname, '127.0.0.1', 'Use an isolated local review host')
       const page = await browser.newPage({ viewport: { width, height: 900 } })
       const errors = []
       page.on('pageerror', error => errors.push(error.message))
-      let saved = null, denied = false, releaseEvents, assigned = null
+      let saved = null, denied = false, releaseEvents, revision = 0
+      const assigned = []
       const instructorId = '00000000-0000-0000-0000-000000000011'
+      const instructors = [{ id: instructorId, name: 'Test Instructor' }, { id: '00000000-0000-0000-0000-000000000012', name: 'Second Instructor' }]
       const gate = new Promise(resolve => { releaseEvents = resolve })
       const students = ['Ada', 'Maya'].map((first_name, index) => ({ student_id: String(index + 1), first_name, last_name: 'Student' }))
       const roster = new Map()
@@ -45,7 +47,7 @@ assert.equal(base.hostname, '127.0.0.1', 'Use an isolated local review host')
           assert.equal(proposal.event_type_name, 'School Workshop')
           assert.equal(proposal.room_id, 'studio')
           assert.equal(proposal.duration_minutes, 60)
-          saved = { ...proposal, status: 'scheduled' }
+          saved = { ...proposal, status: 'scheduled', minimum_staff: 2 }
           return { data: saved, error: null }
         },
       })
@@ -72,9 +74,10 @@ assert.equal(base.hostname, '127.0.0.1', 'Use an isolated local review host')
         if (url.pathname === '/api/academy/workspace') return serve(route, workspaceRoute[request.method()])
         if (!url.pathname.startsWith('/api/')) return route.continue()
         const json = (data, status = 200) => route.fulfill({ json: data, status })
-        if (url.pathname === '/api/academy/operational-calendar') return json({ tenant, canManageEvents: true, occurrences: assigned ? [{
+        if (url.pathname === '/api/academy/operational-calendar') return json({ tenant, canManageEvents: true, occurrences: saved ? [{
           id: `event:${saved.id}:2027-01-02`, eventId: saved.id, kind: 'event', title: saved.name, program: saved.event_type_name, serviceType: 'Event',
-          date: '2027-01-02', start: '10:00', end: '11:00', teacherId: instructorId, teacherIds: [instructorId], teacherName: 'Test Instructor',
+          date: '2027-01-02', start: '10:00', end: '11:00', teacherId: assigned[0]?.id, teacherIds: assigned.map(person => person.id), teacherNames: assigned.map(person => person.name),
+          teacherName: assigned.length < 2 ? `Staffing: ${assigned.length} of 2 assigned` : assigned.map(person => person.name).join(', '),
           status: 'Scheduled', studentIds: [], studentNames: [], room: 'Studio', roomId: 'studio',
         }] : [] })
         if (!url.pathname.startsWith('/api/academy/events')) return json({}, 404)
@@ -86,10 +89,17 @@ assert.equal(base.hostname, '127.0.0.1', 'Use an isolated local review host')
         assert.equal(url.searchParams.get('event_id'), saved?.id)
         if (url.pathname === '/api/academy/events/staffing') {
           if (request.method() === 'POST') {
-            assert.deepEqual(request.postDataJSON(), { instructor_id: instructorId, revision: -1 })
-            assigned = instructorId
+            const body = request.postDataJSON()
+            assert.equal(body.revision, revision++)
+            if (body.action === 'remove') assigned.splice(assigned.findIndex(person => person.id === body.instructor_id), 1)
+            else {
+              assert.equal(body.action, 'assign')
+              const person = instructors.find(person => person.id === body.instructor_id)
+              assert.ok(person)
+              assigned.push(person)
+            }
           }
-          return json({ event: saved, instructor_id: assigned, revision: assigned ? 0 : -1, instructors: [{ id: instructorId, name: 'Test Instructor' }] })
+          return json({ event: saved, assigned, revision, instructors })
         }
         if (denied) return json({ error: 'Student access is required.' }, 403)
         const entries = () => [...roster.values()].sort((a, b) => Number(b.status === 'waitlisted') - Number(a.status === 'waitlisted'))
@@ -111,6 +121,9 @@ assert.equal(base.hostname, '127.0.0.1', 'Use an isolated local review host')
       await page.getByRole('button', { name: 'Edit Workshop', exact: true }).click()
       await page.getByLabel('Name', { exact: true }).fill('School Workshop')
       await page.getByLabel('Available', { exact: true }).selectOption('Yes')
+      assert.equal(await page.getByLabel('Minimum staff').count(), 0)
+      await page.getByLabel('Requires staff?').selectOption('Yes')
+      await page.getByLabel('Minimum staff').fill('2')
       await page.getByRole('button', { name: 'Save changes', exact: true }).click()
       await page.getByRole('button', { name: 'Edit School Workshop', exact: true }).waitFor()
       assert.deepEqual(fixtures.academy_workspaces[0].state.setup.eventTypes.map(({ id, values }) => [id, values.name, values.enabled]), [
@@ -119,6 +132,7 @@ assert.equal(base.hostname, '127.0.0.1', 'Use an isolated local review host')
       await page.reload()
       await page.getByRole('button', { name: 'Edit School Workshop', exact: true }).click()
       assert.equal(await page.getByLabel('Available', { exact: true }).inputValue(), 'Yes')
+      assert.equal(await page.getByLabel('Minimum staff').inputValue(), '2')
       await page.getByRole('button', { name: 'Cancel', exact: true }).click()
       if (width === 390) await page.getByRole('button', { name: 'Open menu', exact: true }).click()
       await page.getByRole('button', { name: 'Events', exact: true }).click()
@@ -135,11 +149,29 @@ assert.equal(base.hostname, '127.0.0.1', 'Use an isolated local review host')
       await page.getByLabel('Start time').fill('10:00')
       await page.getByLabel('End time').fill('11:00')
       await page.getByLabel('Capacity').fill('1')
+      assert.equal(await page.getByLabel('Instructor', { exact: true }).inputValue(), 'To be assigned')
       await page.getByRole('button', { name: 'Save event', exact: true }).click()
       await page.getByRole('heading', { name: 'Winter Workshop' }).waitFor()
+      await page.getByLabel('Staffing', { exact: true }).waitFor()
+      assert.equal(await page.getByLabel('Staffing', { exact: true }).inputValue(), '0 of 2 assigned')
+      assert.equal(await page.getByLabel('Instructor', { exact: true }).inputValue(), '')
+      await page.goto(`${base.origin}/dashboard/calendar`)
+      await page.getByLabel('Calendar date').fill('2027-01-02')
+      await page.getByRole('button', { name: /Winter Workshop, Staffing: 0 of 2 assigned/ }).click()
+      await page.getByRole('button', { name: 'Booking actions' }).click()
+      await page.getByText('Open event', { exact: true }).click()
+      await page.getByLabel('Staffing', { exact: true }).waitFor()
       await page.getByLabel('Instructor', { exact: true }).selectOption(instructorId)
       await page.getByRole('button', { name: 'Save instructor' }).click()
-      await page.getByRole('button', { name: 'Save instructor' }).waitFor()
+      await page.getByRole('button', { name: 'Remove Test Instructor' }).waitFor()
+      assert.equal(await page.getByLabel('Staffing', { exact: true }).inputValue(), '1 of 2 assigned')
+      await page.getByLabel('Instructor', { exact: true }).selectOption(instructors[1].id)
+      await page.getByRole('button', { name: 'Save instructor' }).click()
+      await page.getByRole('button', { name: 'Remove Second Instructor' }).waitFor()
+      assert.equal(await page.getByLabel('Staffing', { exact: true }).inputValue(), '2 of 2 assigned')
+      if (process.env.EVENTS_SCREENSHOTS) await page.screenshot({ path: `${process.env.EVENTS_SCREENSHOTS}/staffing-${width}.png`, fullPage: true })
+      await page.getByRole('button', { name: 'Remove Second Instructor' }).click()
+      await page.getByRole('button', { name: 'Remove Second Instructor' }).waitFor({ state: 'hidden' })
       await page.getByRole('button', { name: 'Participants', exact: true }).click()
       const add = async name => {
         await page.getByRole('button', { name: 'Add student' }).click()
@@ -154,7 +186,7 @@ assert.equal(base.hostname, '127.0.0.1', 'Use an isolated local review host')
       await page.getByLabel('Registration status for Maya Student').waitFor()
       await page.goto(`${base.origin}/dashboard/calendar`)
       await page.getByLabel('Calendar date').fill('2027-01-02')
-      await page.getByRole('button', { name: /Winter Workshop, Test Instructor/ }).click()
+      await page.getByRole('button', { name: /Winter Workshop, Staffing: 1 of 2 assigned/ }).click()
       await page.getByRole('button', { name: 'Booking actions' }).click()
       await page.getByText('Open event', { exact: true }).click()
       await page.getByRole('button', { name: 'Participants', exact: true }).click()

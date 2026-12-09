@@ -22,11 +22,11 @@ async function staffing(request: Request, write: boolean) {
     if ((origin && origin !== new URL(request.url).origin) || request.headers.get('sec-fetch-site') === 'cross-site') return reply({ error: 'Cross-origin changes are not allowed.' }, 403)
     if (request.headers.get('content-type')?.split(';')[0].trim().toLowerCase() !== 'application/json') return reply({ error: 'Use JSON.' }, 415)
     const input = await request.json().catch(() => null)
-    if (!uuid(input?.instructor_id) || !Number.isSafeInteger(input?.revision) || input.revision < -1) return reply({ error: 'Choose an instructor and reload the event if needed.' }, 400)
-    change = { p_instructor: input.instructor_id, p_expected_revision: input.revision }
+    if (!uuid(input?.instructor_id) || !['assign', 'remove'].includes(input?.action) || !Number.isSafeInteger(input?.revision) || input.revision < 0) return reply({ error: 'Choose an instructor and reload the event if needed.' }, 400)
+    change = { p_instructor: input.instructor_id, p_action: input.action, p_expected_revision: input.revision }
   }
   try {
-    const { data, error } = await supabaseAdmin.rpc('operational_event_staffing', {
+    const { data, error } = await supabaseAdmin.rpc('manage_operational_event_staffing', {
       p_tenant: access.tenantId, p_actor: access.context.membershipId, p_auth_source: access.context.authSource, p_event: id, ...change,
     })
     if (!error && data) return reply(data)

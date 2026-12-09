@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server'
 import { date, uuid } from '@/lib/enrollment/native-enrollment'
 import { PERMISSIONS } from '@/lib/permissions'
-import type { SetupRecord } from '@/lib/school-setup-content'
+import { eventStaffMinimum, type SetupRecord } from '@/lib/school-setup-content'
 import { supabaseAdmin } from '@/lib/supabase/admin'
 import { authorizeTenantRequest } from '@/lib/tenant-request'
 
@@ -25,7 +25,7 @@ async function catalogue(tenant: string) {
   return {
     event_types: (setup?.eventTypes ?? [])
       .filter(record => record.values.enabled === 'Yes' && record.values.name.trim())
-      .map(record => ({ id: record.id, name: record.values.name, description: record.values.description ?? '' })),
+      .map(record => ({ id: record.id, name: record.values.name, description: record.values.description ?? '', minimum_staff: eventStaffMinimum(record.values) })),
     locations: (setup?.locations ?? []).map(record => ({
       id: record.id, name: record.values.name,
       rooms: (record.rooms ?? []).map(room => ({ id: room.id, name: room.name, capacity: room.capacity })),
@@ -81,9 +81,8 @@ export async function POST(request: Request) {
         event_type_id, event_type_name: type.name, location_id, room_id, starts_on, through_date: lastDate,
         starts_at, duration_minutes, capacity, notes: notes ?? '' },
     })
-    if (error?.message === 'That room already has an event on that day' || error?.code === '23505') {
-      return reply({ error: 'An event conflicts with this request. Reload the event list before retrying.' }, 409)
-    }
+    if (error?.code === '23P01' || error?.code === '23505') return reply({ error: 'That room is already booked for part of the event. Choose another room or time.' }, 409)
+    if (error?.code === 'P0004') return reply({ error: error.message }, 422)
     if (error || !data) throw new Error('Event save unavailable')
     return reply({ event: data }, 201)
   } catch {

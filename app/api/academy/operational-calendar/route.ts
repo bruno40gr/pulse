@@ -121,12 +121,15 @@ export async function GET(request: Request) {
       const locationId = String(row.location_id)
       const roomId = String(row.room_id)
       const place = locations.find(item => item.id === locationId)
-      const teacherId = row.instructor_id ? String(row.instructor_id) : undefined
+      const teacherIds = Array.isArray(row.instructor_ids) ? row.instructor_ids.map(String) : row.instructor_id ? [String(row.instructor_id)] : []
+      const teacherNames = Array.isArray(row.instructor_names) ? row.instructor_names.map(String) : row.instructor_name ? [String(row.instructor_name)] : []
+      const minimum = Number(row.minimum_staff) || 0
       occurrences.push({ id: `event:${eventId}:${date}`, eventId, kind: 'event', date, start,
         end: clock(Number(start.slice(0, 2)) * 60 + Number(start.slice(3)) + Number(row.duration_minutes)),
         title: String(row.name), program: String(row.event_type || 'Event'), serviceType: 'Event', status: 'Scheduled',
         locationId, location: place?.values.name, roomId, room: place?.rooms?.find(item => item.id === roomId)?.name || roomId,
-        teacherId, teacherIds: teacherId ? [teacherId] : undefined, teacherName: String(row.instructor_name || ''), studentIds: [], studentNames: [],
+        teacherId: teacherIds[0], teacherIds, teacherNames,
+        teacherName: minimum > teacherIds.length ? `Staffing: ${teacherIds.length} of ${minimum} assigned` : teacherNames.join(', ') || 'To be assigned', studentIds: [], studentNames: [],
       })
     }
     const canManageEvents = eventsEnabled && (context.roleKey === 'owner' || context.permissions.has(PERMISSIONS.schedulingManage))

@@ -50,31 +50,37 @@ function EventStaffing({ tenant, eventId, instructor }: { tenant: string; eventI
     eventRequest<Staffing>(tenant, { eventId, staffing: true, signal: controller.signal }).then(result => {
       if (controller.signal.aborted) return
       setData(result)
-      setChoice(result.instructors.find(item => item.id === instructor)?.id || result.instructor_id || '')
+      setChoice(result.instructors.find(item => item.id === instructor && !result.assigned.some(person => person.id === item.id))?.id || '')
     }).catch((failure: Error) => { if (!controller.signal.aborted) setError(failure.message) })
     return () => controller.abort()
   }, [tenant, eventId, instructor, retry])
-  async function save(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    if (!data || !choice || busy || choice === data.instructor_id) return
+  async function save(action: 'assign' | 'remove', instructorId: string) {
+    if (!data || !instructorId || busy) return
     setBusy(true)
     setError('')
     try {
-      const next = await eventRequest<Staffing>(tenant, { eventId, staffing: true, body: { instructor_id: choice, revision: data.revision } })
+      const next = await eventRequest<Staffing>(tenant, { eventId, staffing: true, body: { action, instructor_id: instructorId, revision: data.revision } })
       setData(next)
-      setChoice(next.instructor_id || '')
+      setChoice('')
     } catch (failure) { setError((failure as Error).message) }
     finally { setBusy(false) }
   }
   if (!data) return error ? <div><Notice variant="error">{error}</Notice><Button variant="secondary" onClick={() => { setError(''); setRetry(n => n + 1) }}>Try again</Button></div> : <LoadingSkeleton label="Loading event instructor" />
-  if (data.event.status === 'cancelled') return <Input label="Instructor" readOnly value={data.instructors.find(item => item.id === data.instructor_id)?.name || 'Unassigned'} />
-  return <form onSubmit={save} style={{ display: 'grid', gap: spacing.sm }}>
-    <Select label="Instructor" value={choice} disabled={busy || !data.instructors.length} onChange={event => setChoice(event.target.value)}>
-      <option value="">{data.instructors.length ? 'Unassigned' : 'No active instructors'}</option>
-      {data.instructors.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
-    </Select>
+  const minimum = data.event.minimum_staff || 0
+  const cancelled = data.event.status === 'cancelled'
+  const available = data.instructors.filter(item => !data.assigned.some(person => person.id === item.id))
+  return <form onSubmit={event => { event.preventDefault(); void save('assign', choice) }} style={{ display: 'grid', gap: spacing.sm }}>
+    <Input label="Staffing" readOnly value={minimum ? `${data.assigned.length} of ${minimum} assigned` : `${data.assigned.length} assigned`} />
+    {data.assigned.map(person => <FieldGrid key={person.id}>
+      <Input label="Assigned instructor" readOnly value={person.name} />
+      {!cancelled && <div><Button type="button" variant="secondary" aria-label={`Remove ${person.name}`} disabled={busy} onClick={() => void save('remove', person.id)}>Remove</Button></div>}
+    </FieldGrid>)}
+    {!cancelled && <Select label="Instructor" value={choice} disabled={busy} onChange={event => setChoice(event.target.value)}>
+      <option value="">To be assigned</option>
+      {available.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
+    </Select>}
     {error && <Notice variant="error">{error}</Notice>}
-    <div><Button type="submit" variant="secondary" disabled={busy || !choice || choice === data.instructor_id}>{busy ? 'Saving…' : 'Save instructor'}</Button></div>
+    {!cancelled && <div><Button type="submit" variant="secondary" disabled={busy || !choice}>{busy ? 'Saving…' : 'Save instructor'}</Button></div>}
   </form>
 }
 
@@ -128,6 +134,7 @@ function CreateEvent({ catalogue, tenant, onClose, onSaved }: { catalogue: Catal
       <FieldGrid><Input label="Start date" type="date" required value={draft.fromDate} onChange={event => change('fromDate', event.target.value)} /><Input label="End date" type="date" min={draft.fromDate || undefined} value={draft.toDate} onChange={event => change('toDate', event.target.value)} /></FieldGrid>
       <FieldGrid><Input label="Start time" type="time" step={1800} min="06:00" max="21:30" required value={draft.from} onChange={event => change('from', event.target.value)} /><Input label="End time" type="time" step={1800} min="06:30" max="22:00" required value={draft.to} onChange={event => change('to', event.target.value)} /></FieldGrid>
       <FieldGrid columns={1}><Input label="Capacity" type="number" min={1} max={5000} step={1} required value={draft.capacity} onChange={event => change('capacity', event.target.value)} /></FieldGrid>
+      <Input label="Instructor" readOnly value="To be assigned" />
     </fieldset></DenseSectionPanel>
   </form>
 }

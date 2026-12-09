@@ -94,7 +94,7 @@ export const setupAreas: SetupArea[] = [
     { id: 'ensemble', values: { name: 'Ensemble', description: 'A larger mixed-instrument group rehearsing together on a recurring schedule.', enabled: 'Yes' } },
     { id: 'practice-team', values: { name: 'Practice team', description: 'Students who train together around shared techniques on a recurring schedule.', enabled: 'Yes' } },
   ] },
-  { id: 'eventTypes', title: 'Event types', singular: 'event type', fields: [f('name', 'Name'), { key: 'description', label: 'What it is' }, f('enabled', 'Available', ['Yes', 'No'])], defaults: { name: '', description: '', enabled: 'Yes' }, records: [
+  { id: 'eventTypes', title: 'Event types', singular: 'event type', fields: [f('name', 'Name'), { key: 'description', label: 'What it is' }, f('enabled', 'Available', ['Yes', 'No']), f('requiresStaff', 'Requires staff?', ['Yes', 'No']), { key: 'minimumStaff', label: 'Minimum staff', type: 'number' }], defaults: { name: '', description: '', enabled: 'Yes', requiresStaff: 'No', minimumStaff: '1' }, records: [
     { id: 'performance', values: { name: 'Performance', description: 'A recital or showcase where students present what they prepared.', enabled: 'Yes' } },
     { id: 'camp', values: { name: 'Camp', description: 'A themed program with a start and end date, often during school breaks.', enabled: 'Yes' } },
     { id: 'workshop', values: { name: 'Workshop', description: 'A short event focused on one skill, without ongoing membership.', enabled: 'Yes' } },
@@ -391,8 +391,16 @@ export function evaluateDiscount(discount: SetupDiscount, facts: DiscountFacts):
   if (results.includes(null)) return 'missing-data'
   return discount.match === 'all' ? 'eligible' : 'not-eligible'
 }
-export function visibleFields(area: SetupArea, values: Record<string, string>) { return area.id === 'plans' ? pricingFields(values) : area.id === 'policies' ? area.fields.filter(field => !['closure', 'start', 'end'].includes(field.key)) : area.fields }
+export function eventStaffMinimum(values: Record<string, string>): number {
+  return values.requiresStaff === 'Yes' && /^[1-9]\d{0,2}$/.test(values.minimumStaff ?? '') ? Number(values.minimumStaff) : 0
+}
+
+export function visibleFields(area: SetupArea, values: Record<string, string>) {
+  if (area.id === 'eventTypes' && values.requiresStaff !== 'Yes') return area.fields.filter(field => field.key !== 'minimumStaff')
+  return area.id === 'plans' ? pricingFields(values) : area.id === 'policies' ? area.fields.filter(field => !['closure', 'start', 'end'].includes(field.key)) : area.fields
+}
 export function validateSetup(area: SetupArea, values: Record<string, string>): string | null {
+  if (area.id === 'eventTypes' && values.requiresStaff === 'Yes' && !eventStaffMinimum(values)) return 'Enter a minimum of 1 to 999 staff.'
   if (area.id === 'plans' && values.durationPrices && values.kind === 'Subscription' && values.basis === 'Per scheduled lesson') {
     const rates = durationRates(values)
     if (!rates.length || new Set(rates.map(rate => rate.minutes)).size !== rates.length || rates.some(rate => rate.minutes < 5 || rate.minutes > 480 || !/^\d+(\.\d{1,2})?$/.test(rate.price))) return 'Set a valid price for each lesson duration, with no duplicate durations.'

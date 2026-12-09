@@ -44,6 +44,7 @@ const theme = { '--setup-cream': colors.cream, '--setup-ink': colors.espresso, '
 type Editor = { id: string; values: Record<string, string>; rooms: SetupRoom[]; curriculum: SetupCurriculum; materials: SetupMaterial[]; fresh: boolean; title: string; initial: string }
 function createEditor(area: SetupArea, data: Record<string, SetupRecord[]>, record?: SetupRecord, lastServiceId?: string, materials: SetupMaterial[] = []): Editor {
   const values = area.id === 'policies' ? policyEditorValues(record?.values || { name: 'School defaults' }) : { ...(record?.values || area.defaults) }
+  if (area.id === 'eventTypes') Object.assign(values, { requiresStaff: values.requiresStaff || 'No', minimumStaff: values.minimumStaff || '1' })
   if (!record && area.id === 'services') Object.assign(values, serviceDefaults(data.services.find(item => item.id === lastServiceId) || data.services[data.services.length - 1]))
   if (area.id === 'school') Object.assign(values, { ...defaultLevelNames, ...values })
   if (area.id === 'teachers' && !values.levelIds) values.levelIds = JSON.stringify(levelIds)

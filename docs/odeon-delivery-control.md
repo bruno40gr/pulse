@@ -2982,6 +2982,43 @@ and Friend in the panel, or those saves are rejected by the installed function.
 
 ## Staff-managed Events — December 9, 2026
 
+### Booking before staffing — local follow-up, December 9
+
+- Owner-approved behavior: book and reserve the room while instructors are
+  **To be assigned**. Keep the event on Calendar and its roster/waitlist usable.
+  Event types expose **Requires staff?** and a conditional **Minimum staff**;
+  each new event retains its target. Staffing progress is advisory. Staff can
+  assign multiple instructors and remove/reassign them using the existing
+  Details screen. Full-event availability and collision checks still apply.
+- Local migration `202612090007` validates the room for every occurrence and
+  protects its reservation against later lessons/duties/settings validation.
+  It permits back-to-back events, retains staffing cancellation/audit history,
+  uses event-level staffing revisions, and seals the old single-instructor writer.
+- Production read-only preflight found zero events/assignments, six available
+  types, and the direct Admin validator (no freeze wrapper or freeze helper).
+  Both the direct and wrapped layouts passed the new migration and rollback-only
+  workflow fixture in disposable PostgreSQL. The fixture also covers unstaffed
+  rosters, waitlists, staffing permissions, foreign-school isolation, stale saves,
+  multiple instructors, removal/reassignment, unavailable staff, immutable targets,
+  multi-day overlaps, adjacent bookings, cancellation and lesson/event collisions
+  in both directions. Existing production migrations were not replayed.
+- Desktop 1440px and mobile 390px browser checks passed type save/reload,
+  booking with no instructor, Calendar reopen, two assignments, removal and
+  roster/waitlist reopen. Type-checking, changed-file lint and all 1,582 security
+  tests passed, including the Calendar identity regression. Screenshots were
+  reviewed separately; the synthetic school logo is intentionally unreachable.
+  The full-page mobile capture repeats the existing fixed navigation position;
+  no navigation or branding changes were made.
+- **Not deployed.** Apply only migration `202612090007` after explicit production
+  approval, then deploy the application batch. Do not use the old staffing API
+  after the migration; the old application needs Events disabled during a rollback.
+  Preserve tables, event records, assignments and audit history. Database recovery
+  is a rehearsed forward repair; never replay installed migrations or drop data.
+  Saved school staffing targets have not been changed, and no live event or
+  participant write test has been run. Exact production smoke records/actions
+  still require approval. This section supersedes the older no-go snapshot below
+  for the installed base Events schema; it does not claim owner acceptance.
+
 - Calendar › ODE-77: the gated Events API lists saved events and creates one
   using the school's saved Event types and rooms. Locally, staff can assign an
   instructor, see the event in Calendar and reopen the same saved record from it.

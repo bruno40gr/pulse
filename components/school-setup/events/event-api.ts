@@ -5,10 +5,10 @@ export type ParticipantStatus = keyof typeof participantLabels
 export type SavedEvent = {
   id: string; name: string; event_type_id: string; event_type_name: string; location_id: string; room_id: string;
   starts_on: string; through_date: string; starts_at: string; duration_minutes: number; capacity: number;
-  status: 'scheduled' | 'cancelled'; notes: string;
+  status: 'scheduled' | 'cancelled'; notes: string; minimum_staff: number;
 }
 export type Catalogue = {
-  event_types: { id: string; name: string; description: string }[];
+  event_types: { id: string; name: string; description: string; minimum_staff: number }[];
   locations: { id: string; name: string; rooms: { id: string; name: string }[] }[];
 }
 export type EventPage = Catalogue & { events: SavedEvent[]; next_offset: number | null }
@@ -16,7 +16,7 @@ export type Student = { student_id: string; first_name: string | null; last_name
 export type Participant = Student & { status: ParticipantStatus; waitlisted_at: string | null }
 export type Candidate = Student & { status: ParticipantStatus | null; enrolled: boolean }
 export type Roster = { event: SavedEvent; students: Participant[] }
-export type Staffing = { event: SavedEvent; instructor_id: string | null; revision: number; instructors: { id: string; name: string }[] }
+export type Staffing = { event: SavedEvent; assigned: { id: string; name: string }[]; revision: number; instructors: { id: string; name: string }[] }
 
 export const studentName = (student: Student) => [student.first_name, student.last_name].filter(Boolean).join(' ') || 'Unnamed student'
 
