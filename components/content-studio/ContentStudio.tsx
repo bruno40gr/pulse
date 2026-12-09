@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState, type ChangeEvent, type ReactNode, type CSSProperties } from 'react'
+import { useEffect, useRef, useState, type ChangeEvent, type ReactNode, type CSSProperties } from 'react'
 import { CalendarDays, Clock, Megaphone, Newspaper, Link as LinkIcon, ArrowLeft, Guitar, Drum, Mic, NotebookPen } from 'lucide-react'
 import { Button } from '@/components/ui/Button'
 import { ControlButton } from '@/components/ui/ControlButton'
@@ -20,6 +20,8 @@ import LocationField from './LocationField'
 import ArticlePolishField from './ArticlePolishField'
 import SuggestWithAi from './SuggestWithAi'
 import StudioBrandReferences from './StudioBrandReferences'
+import StudentPhotoPicker from './StudentPhotoPicker'
+import { photoCropId, photoPaths } from '@/lib/student-photos'
 import { pastedImage } from '@/lib/clipboard-image'
 import { getActiveTenantId } from '@/lib/tenant'
 import { websiteViews, type WebsiteViewKind } from '@/lib/work-area-navigation'
@@ -34,6 +36,8 @@ export default function ContentStudio({ connected = false, contentKind }: { conn
   const [step, setStep] = useState(0)
   const [ready, setReady] = useState(false)
   const [busy, setBusy] = useState(false)
+  const [choosingPhoto, setChoosingPhoto] = useState(false)
+  const printArtworkRef = useRef<HTMLDivElement>(null)
   const [publishedResult, setPublishedResult] = useState<StudioDraft | null>(null)
   const [revision, setRevision] = useState(0)
   const [tenant, setTenant] = useState('')
@@ -209,6 +213,29 @@ export default function ContentStudio({ connected = false, contentKind }: { conn
     setDraft({ ...newStudioDraft(kind), ...(connected && kind !== 'article' ? { artwork: 'upload' as const } : {}) })
     setStep(0); setErrors([]); setMessage('')
   }
+  const printCurrent = async () => {
+    if (!draft || busy) return
+    const printArtwork = printArtworkRef.current
+    const studentPhotos = [...new Set(photoPaths(draft).filter(path => photoCropId(path, tenant)))]
+    if (!studentPhotos.length) { window.print(); return }
+    if (!printArtwork) return
+    setBusy(true)
+    setErrors([])
+    try {
+      const checks = await Promise.all(studentPhotos.map(path => fetch(`${path}&use=print`, { method: 'HEAD', cache: 'no-store' })))
+      if (checks.some(check => check.status !== 204)) {
+        setErrors(['Every student photo must be approved for print. Review approvals in Settings → Brand.'])
+        return
+      }
+      printArtwork.dataset.photoPrintApproved = 'true'
+      window.addEventListener('afterprint', () => { delete printArtwork.dataset.photoPrintApproved }, { once: true })
+      window.print()
+    } catch {
+      setErrors(['Print approval could not be checked. Please try again.'])
+    } finally {
+      setBusy(false)
+    }
+  }
   const imageLayoutControls = draft?.image ? <fieldset className={styles.imageOptions}><legend>Photo placement</legend>{(['separate', 'overlay'] as const).map(value => <label key={value}><input type="radio" name="image-layout" value={value} checked={(draft.imageLayout || 'separate') === value} onChange={() => update({ imageLayout: value })} />{value === 'separate' ? 'Separate' : 'Overlay'}</label>)}</fieldset> : null
   const references = <div><label htmlFor="studio-references">Style references</label><div className={styles.upload}><span>Upload references</span><input id="studio-references" type="file" multiple accept="image/jpeg,image/png,image/webp" onChange={uploadReferences} /></div><div className={styles.referenceGrid}>{draft?.styleReferences?.map((reference, index) => <div key={`${reference.name}-${index}`}>
     {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -231,7 +258,7 @@ export default function ContentStudio({ connected = false, contentKind }: { conn
         <div className={styles.photoActions}>
           <Button variant="secondary" size="sm" type="button" onClick={() => document.getElementById('studio-image')?.click()}>{artwork ? 'Replace artwork' : 'Replace photo'}</Button>
           <Button variant="ghost" size="sm" type="button" onClick={remove}>{artwork ? 'Remove artwork' : 'Remove photo'}</Button>
-          {connected && <SuggestWithAi tenant={tenant} field="imageAlt" label="Describe photo" ariaLabel={`Describe the ${artwork ? 'artwork' : 'photo'} with AI`} asset={src.startsWith('/api/website-content/assets?') ? src : null} source={{ title: draft?.title, summary: draft?.summary, body: draft?.body }} onText={text => update(artwork ? { artworkAlt: text } : { imageAlt: text })} onStatus={setMessage} />}
+          {connected && !photoCropId(src, tenant) && <SuggestWithAi tenant={tenant} field="imageAlt" label="Describe photo" ariaLabel={`Describe the ${artwork ? 'artwork' : 'photo'} with AI`} asset={src.startsWith('/api/website-content/assets?') ? src : null} source={{ title: draft?.title, summary: draft?.summary, body: draft?.body }} onText={text => update(artwork ? { artworkAlt: text } : { imageAlt: text })} onStatus={setMessage} />}
         </div>
       </div>
       <input className={styles.hiddenFile} tabIndex={-1} id="studio-image" aria-label={label} type="file" accept="image/jpeg,image/png,image/webp" onChange={upload} />
@@ -303,16 +330,32 @@ export default function ContentStudio({ connected = false, contentKind }: { conn
             {imageFields}
             {banner && imageLayoutControls}
           </>}
+          {connected && <>
+            {banner && draft.image && photoCropId(draft.image, tenant) && <SurfacePanel appearance="flat">
+              <div className={styles.uploadedPhoto}>
+                {/* eslint-disable-next-line @next/next/no-img-element -- The private crop uses this session. */}
+                <img className={styles.thumbnail} src={draft.image} alt="" />
+                <span>{draft.imageFileName || 'Supporting photo'}</span>
+                <Button variant="ghost" size="sm" onClick={() => update({ image: '', imageFileName: '', imageFileType: '', imageAlt: '' })}>Remove supporting photo</Button>
+              </div>
+            </SurfacePanel>}
+            <div><Button variant="secondary" onClick={() => setChoosingPhoto(true)}>{banner ? 'Choose supporting photo' : 'Choose approved photo'}</Button></div>
+          </>}
           {connected ? <StudioBrandReferences key={`${tenant}:${draft.id}`} tenant={tenant} kind={draft.kind} /> : references}
         </section>
         <aside className={styles.preview} aria-label="Live preview"><h2>Preview</h2><ContentPreview draft={draft} mode={draft.kind === 'article' ? 'story' : 'digital'} /></aside>
       </div>}
-      {step === 2 && <section className={styles.final} aria-label="Final preview"><h2>Final Preview</h2><div className={styles.printArtwork}><ContentPreview draft={draft} mode={draft.kind === 'article' ? 'story' : 'digital'} /></div><div className={styles.actions}>{placements(draft).map(place => <span className={styles.eyebrow} key={place}>{place}</span>)}</div></section>}
+      {step === 2 && <section className={styles.final} aria-label="Final preview"><h2>Final Preview</h2><div className={styles.printArtwork} ref={printArtworkRef} data-student-photos={connected && photoPaths(draft).some(path => photoCropId(path, tenant)) ? 'true' : undefined}><ContentPreview draft={draft} mode={draft.kind === 'article' ? 'story' : 'digital'} /></div><div className={styles.actions}>{placements(draft).map(place => <span className={styles.eyebrow} key={place}>{place}</span>)}</div></section>}
       {!!errors.length && <ul role="alert" className={styles.errors}>{errors.map(error => <li key={error}>{error}</li>)}</ul>}
-      <footer className={styles.wizardFooter}><Button variant="secondary" onClick={() => { setErrors([]); if (step > 0) setStep(step - 1); else goHome() }}>Back</Button><div className={styles.footerForward}><Button variant="ghost" onClick={() => save('draft')}>Save draft</Button>{step === 2 ? <>{banner && <Button variant="secondary" onClick={() => window.print()}>Print</Button>}<ConfirmActionButton disabled={busy} loadingLabel="Publishing" onClick={() => save('published')}>Publish to Website</ConfirmActionButton></> : <Button onClick={() => { const problems = studioStepErrors(draft, step); if (problems.length) setErrors(problems); else { setErrors([]); setStep(step + 1) } }}>Next</Button>}</div></footer>
+      <footer className={styles.wizardFooter}><Button variant="secondary" onClick={() => { setErrors([]); if (step > 0) setStep(step - 1); else goHome() }}>Back</Button><div className={styles.footerForward}><Button variant="ghost" onClick={() => save('draft')}>Save draft</Button>{step === 2 ? <>{banner && <Button variant="secondary" onClick={() => void printCurrent()}>Print</Button>}<ConfirmActionButton disabled={busy} loadingLabel="Publishing" onClick={() => save('published')}>Publish to Website</ConfirmActionButton></> : <Button onClick={() => { const problems = studioStepErrors(draft, step); if (problems.length) setErrors(problems); else { setErrors([]); setStep(step + 1) } }}>Next</Button>}</div></footer>
     </div>}
 
-  </main></fieldset>{publishedResult && <ActionConfirmation message={connected ? `“${publishedResult.title}” published.` : `“${publishedResult.title}” published in this prototype only. Nothing was sent to the website.`} onClose={() => { setPublishedResult(null); setDraft(null); setStep(0); setMessage(''); setErrors([]) }} />}</div>
+  </main></fieldset>{choosingPhoto && draft && <StudentPhotoPicker key={draft.id} tenant={tenant} portrait={banner}
+    onClose={() => setChoosingPhoto(false)} onChoose={({ url, title }) => {
+      update({ image: url, imageFileName: title, imageFileType: 'image/jpeg', imageAlt: '',
+        ...(banner ? { artworkImage: draft.artworkImage ?? (photoCropId(draft.image, tenant) ? '' : draft.image) } : {}) })
+      setChoosingPhoto(false)
+    }} />}{publishedResult && <ActionConfirmation message={connected ? `“${publishedResult.title}” published.` : `“${publishedResult.title}” published in this prototype only. Nothing was sent to the website.`} onClose={() => { setPublishedResult(null); setDraft(null); setStep(0); setMessage(''); setErrors([]) }} />}</div>
 }
 
 function ContentPreview({ draft, mode }: { draft: StudioDraft; mode: string }) {

@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { supabaseAdmin } from '@/lib/supabase/admin'
 import { assetPath, uuidPattern } from '@/lib/website-content'
 import { contentAccess, contentJson, limitedBody } from '@/lib/website-content-server'
+import { readStudentPhotoCrop, studentPhotoResponse } from '@/lib/student-photo-server'
 import { cloudinaryConfiguration, downloadContentImage, uploadContentImage } from '@/lib/cloudinary-content'
 
 export async function POST(request: Request) {
@@ -33,7 +34,16 @@ export async function POST(request: Request) {
 export async function GET(request: Request) {
   const access = await contentAccess(request)
   if (!access.ok) return contentJson({ error: access.error }, access.status)
-  const id = new URL(request.url).searchParams.get('id') || ''
+  const params = new URL(request.url).searchParams
+  const crop = params.get('crop')
+  if (crop !== null) {
+    if (!uuidPattern.test(crop) || params.has('id')) return contentJson({ error: 'Image not found.' }, 404)
+    try {
+      const bytes = await readStudentPhotoCrop(access.tenantId, crop)
+      return bytes ? studentPhotoResponse(bytes) : contentJson({ error: 'This photo is no longer available for use.' }, 404)
+    } catch { return contentJson({ error: 'Image unavailable.' }, 503) }
+  }
+  const id = params.get('id') || ''
   if (!uuidPattern.test(id)) return contentJson({ error: 'Image not found.' }, 404)
   const { data, error } = await supabaseAdmin.from('website_content_assets').select('cloudinary_asset_id').eq('tenant_id', access.tenantId).eq('id', id).maybeSingle()
   if (error || !data) return contentJson({ error: 'Image not found.' }, 404)
@@ -41,4 +51,15 @@ export async function GET(request: Request) {
     const file = await downloadContentImage(data.cloudinary_asset_id)
     return new Response(file.body, { headers: { 'Content-Type': file.headers.get('content-type')!, 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff' } })
   } catch { return contentJson({ error: 'Image unavailable.' }, 503) }
+}
+export async function HEAD(request: Request) {
+  const access = await contentAccess(request)
+  if (!access.ok) return new Response(null, { status: access.status })
+  const params = new URL(request.url).searchParams
+  const crop = params.get('crop')
+  if (!crop || !uuidPattern.test(crop) || params.get('use') !== 'print') return new Response(null, { status: 404 })
+  try {
+    const bytes = await readStudentPhotoCrop(access.tenantId, crop, 'print')
+    return new Response(null, { status: bytes ? 204 : 404, headers: { 'Cache-Control': 'private, no-store' } })
+  } catch { return new Response(null, { status: 503 }) }
 }

@@ -2,6 +2,7 @@ import { timingSafeEqual } from 'node:crypto'
 import { supabaseAdmin } from '@/lib/supabase/admin'
 import { academyInstant, contentAssetId, uuidPattern } from './website-content'
 import type { StudioDraft } from './content-studio'
+import { photoCropId } from './student-photos'
 
 export function websiteReaderAuthorized(request: Request) {
   const token = process.env.WEBSITE_CONTENT_READ_TOKEN || ''
@@ -28,7 +29,9 @@ export function publicContentRecord(row: { id: string; slug: string; published: 
   const item = row.published
   const image = (value: string) => {
     const id = contentAssetId(value, tenant)
-    return id ? `${origin}/api/website-content/public/assets?id=${id}` : value
+    if (id) return `${origin}/api/website-content/public/assets?id=${id}`
+    const crop = photoCropId(value, tenant)
+    return crop ? `${origin}/api/website-content/public/assets?crop=${crop}` : value
   }
   if (item.kind === 'article') return {
     kind: 'article', id: row.id, slug: row.slug, title: item.title, excerpt: item.summary,

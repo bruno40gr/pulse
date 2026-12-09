@@ -1,4 +1,5 @@
 import { newStudioDraft, publishErrors, type StudioDraft } from './content-studio'
+import { photoCropId, photoPaths } from './student-photos'
 
 export const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 export const assetPath = (tenant: string, id: string) => `/api/website-content/assets?tenant=${tenant}&id=${id}`
@@ -45,9 +46,9 @@ export function contentCommand(body: unknown, tenant: string) {
       return { src: value.src, alt: value.alt, ...(value.caption ? { caption: value.caption } : {}) }
     })
   }
-  for (const image of [item.image, item.artworkImage || '', ...(item.bodyImages || []).map(image => image.src)]) {
+  for (const image of photoPaths(item)) {
     // Existing approved Cloudinary records may be imported; new uploads stay tenant-scoped.
-    if (image && !contentAssetId(image, tenant) && !/^https:\/\/res\.cloudinary\.com\/diy08lj9x\/image\/upload\/[A-Za-z0-9_.,/\-]+$/.test(image)) throw new Error('Choose an uploaded academy image.')
+    if (image && !contentAssetId(image, tenant) && !photoCropId(image, tenant) && !/^https:\/\/res\.cloudinary\.com\/diy08lj9x\/image\/upload\/[A-Za-z0-9_.,/\-]+$/.test(image)) throw new Error('Choose an uploaded academy image.')
   }
   if (item.expires && !validDate(item.expires)) throw new Error('Choose a valid expiration date.')
   if (input.action === 'publish') {

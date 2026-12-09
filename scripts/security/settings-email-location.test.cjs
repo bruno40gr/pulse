@@ -36,6 +36,7 @@ function render(tab, context = owner, runtime = {}) {
     '@/components/ui/ControlButton': { ControlButton: ({ children }) => React.createElement('button', null, children) },
     '@/components/ui/LoadingSkeleton': { LoadingSkeleton: ({ label }) => React.createElement('div', { role: 'status', 'aria-label': label, 'aria-busy': true }) },
     '@/components/access/AccessManagementClient': { default: panel('access') },
+    '@/components/settings/StudentPhotoLibrary': { default: () => React.createElement('section', null, 'Student photos') },
     '@/components/settings/BrandPortalPanels': { default: () => React.createElement('section', null, 'Reference designs') },
     '@/lib/brand-portal': { brandPortalUrl: () => '/api/brand-settings/portal' },
     '@/lib/supabase/client': { createClient: () => { throw new Error('No auth calls expected') } },

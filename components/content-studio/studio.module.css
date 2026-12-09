@@ -134,6 +134,7 @@
   .shell { padding: 0; }
   .shell > :not(.eventEditor), .eventEditor > :not(.final), .final > :not(.printArtwork) { display: none !important; }
   .final { max-width: none; margin: 0; }
+  .printArtwork[data-student-photos='true']:not([data-photo-print-approved='true']) { display: none !important; }
   .printArtwork .poster { min-height: 9.8in; border-radius: 0; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
   .printArtwork .artwork { max-height: 9.8in; object-fit: contain; border-radius: 0; }
   .printArtwork .eventPoster { max-width: none; border-radius: 0; print-color-adjust: exact; -webkit-print-color-adjust: exact; }

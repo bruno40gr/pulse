@@ -12,6 +12,7 @@ import OrganisationEmailSettings from '@/components/settings/OrganisationEmailSe
 import GmailConnections from '@/components/settings/GmailConnections'
 import EmailSignatureSettings from '@/components/settings/EmailSignatureSettings'
 import BrandPortalPanels from '@/components/settings/BrandPortalPanels'
+import StudentPhotoLibrary from '@/components/settings/StudentPhotoLibrary'
 import { brandPortalUrl, type BrandPortal } from '@/lib/brand-portal'
 import { interaction, colors, typography, radius, spacing } from '@/lib/tokens'
 import type { MediaAsset } from '@/lib/media-catalog'
@@ -435,6 +436,8 @@ function BrandTab({ tenantId, canAccessDesignSystem, inputS, labelS, hintS, card
       {portal
         ? <BrandPortalPanels tenant={tenantId} initial={portal} logo={logoUrl} />
         : <p role="alert" style={{ color: colors.error }}>The visual identity and reference designs could not be loaded.</p>}
+
+      <StudentPhotoLibrary tenant={tenantId} />
 
       <div style={cardS}>
         <h2 style={sectionTitleS}>Media library</h2>
