@@ -34,6 +34,7 @@ export default function StaffProfile({ tenantId, personId, onClose }: { tenantId
   const [editingQualifications, setEditingQualifications] = useState(false)
   const [dutyIds, setDutyIds] = useState<string[]>([])
   const [dutyStatus, setDutyStatus] = useState('')
+  const [breakStatus, setBreakStatus] = useState('')
 
   const url = `/api/staff/work-settings?tenant=${encodeURIComponent(tenantId)}&person=${encodeURIComponent(personId)}`
   useEffect(() => {
@@ -95,6 +96,27 @@ export default function StaffProfile({ tenantId, personId, onClose }: { tenantId
     }
     finally { setSaving(false) }
   }, [dutyIds, loaded, saving, url])
+
+  const saveBreaks = useCallback(async () => {
+    if (!loaded || saving) return
+    setSaving(true); setBreakStatus('Saving breaks…'); setError('')
+    const next = {
+      waivesRestBreaks: values.waivesRestBreaks === 'yes' ? 'yes' : 'no',
+      waivesMealBreaks: values.waivesMealBreaks === 'yes' ? 'yes' : 'no',
+    }
+    try {
+      const response = await fetch(url, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ revision: loaded.revision, values: next }) })
+      const body = await response.json().catch(() => null)
+      if (!response.ok) throw new Error(body?.error || 'Breaks could not be saved.')
+      setLoaded({ ...loaded, revision: body.revision, record: { ...loaded.record, values: { ...loaded.record.values, ...next } } })
+      setValues(current => ({ ...current, ...next }))
+      setBreakStatus('Breaks saved.')
+    } catch (cause) {
+      setError((cause as Error).message || 'Breaks could not be saved.')
+      setBreakStatus('')
+    }
+    finally { setSaving(false) }
+  }, [loaded, saving, url, values])
 
 
 
@@ -181,6 +203,12 @@ export default function StaffProfile({ tenantId, personId, onClose }: { tenantId
           {status && <p role="status" style={{ margin: 0 }}>{status}</p>}
           <TeacherSchedule values={values} timezone={timezone} onChange={next => setValues(next)}
             headerAction={<Button onClick={saveHours} disabled={saving}>{saving ? 'Saving…' : 'Save'}</Button>} />
+          <DenseSectionPanel title="Breaks" actions={<><span role="status">{breakStatus}</span><Button onClick={saveBreaks} disabled={saving}>{saving ? 'Saving…' : 'Save'}</Button></>}>
+            <div style={{ display: 'grid', gap: spacing.sm }}>
+              <Checkbox label="Takes 10-minute breaks" checked={values.waivesRestBreaks !== 'yes'} onChange={event => setValues(current => ({ ...current, waivesRestBreaks: event.target.checked ? 'no' : 'yes' }))} />
+              <Checkbox label="Takes lunch breaks" checked={values.waivesMealBreaks !== 'yes'} onChange={event => setValues(current => ({ ...current, waivesMealBreaks: event.target.checked ? 'no' : 'yes' }))} />
+            </div>
+          </DenseSectionPanel>
         </>}
       </div>
     </PageContainer>

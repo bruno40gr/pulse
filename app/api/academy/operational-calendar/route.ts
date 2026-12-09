@@ -23,9 +23,12 @@ export async function GET(request: Request) {
   if (!access.ok) return NextResponse.json({ error: access.error }, { status: access.status, headers })
   if (process.env.ENABLE_OPERATIONAL_CALENDAR_CORRECTIONS !== 'true') return NextResponse.json({ error: 'Not found.' }, { status: 404, headers })
   try {
-    const [{ data, error }, workspace] = await Promise.all([
+    const [{ data, error }, workspace, duties] = await Promise.all([
       supabaseAdmin.rpc('read_school_calendar_occurrences', { p_tenant: access.tenantId }),
       supabaseAdmin.from('academy_workspaces').select('state').eq('tenant_id', access.tenantId).maybeSingle(),
+      // Duties come from their own writer, so they are merged in read-only rather than copied into the
+      // calendar's editable bookings. One source of truth per duty.
+      supabaseAdmin.rpc('operational_admin_gateway', { p_tenant: access.tenantId, p_actor: access.context?.membershipId ?? null, p_auth_source: 'supabase', p_action: 'read' }),
     ])
     if (error) return NextResponse.json({ error: 'The school calendar could not be read.' }, { status: 503, headers })
     const services: SetupRecord[] = workspace.data?.state?.setup?.services || []
@@ -71,6 +74,39 @@ export async function GET(request: Request) {
         originalDate: String(row.date || wall.slice(0, 10)),
       }
     })
+    // A teacher on duty is not free for a lesson, so duties belong on the same calendar. They carry the
+    // note the school wrote in Opus ("Admin - Front Desk" and friends).
+    const teachers: SetupRecord[] = workspace.data?.state?.setup?.teachers || []
+    const dutyRows = Array.isArray(duties.data?.assignments) ? duties.data.assignments : []
+    for (const row of dutyRows as Record<string, unknown>[]) {
+      const start = String(row.starts_at || '').slice(0, 5)
+      if (!/^\d{2}:\d{2}$/.test(start)) continue
+      const duration = Number(row.duration_minutes) || 0
+      const kind = String(row.responsibility_id || '').includes('front') ? 'front-desk' : 'admin'
+      const teacherId = row.person_id ? String(row.person_id) : undefined
+      const teacherName = String(teachers.find(teacher => teacher.id === teacherId)?.values?.name || '')
+      for (const day of (row.occurrences as { date: string; status: string }[] | undefined) || []) {
+        if (day.status === 'cancelled' || !/^\d{4}-\d{2}-\d{2}$/.test(day.date)) continue
+        occurrences.push({
+          id: `${String(row.id)}:${day.date}`,
+          kind,
+          date: day.date,
+          start,
+          end: clock(Number(start.slice(0, 2)) * 60 + Number(start.slice(3)) + duration),
+          title: String(row.responsibility_name || 'Duty'),
+          program: String(row.responsibility_name || 'Duty'),
+          serviceType: kind,
+          teacherId,
+          teacherName,
+          room: '',
+          locationId: row.location_id ? String(row.location_id) : undefined,
+          studentIds: [],
+          studentNames: [],
+          notes: row.notes ? String(row.notes) : undefined,
+          status: 'Scheduled',
+        })
+      }
+    }
     return NextResponse.json({ revision: null, tenant: access.tenantId, occurrences }, { headers })
   } catch {
     return NextResponse.json({ error: 'The school calendar could not be read.' }, { status: 503, headers })

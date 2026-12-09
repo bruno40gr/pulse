@@ -1,9 +1,13 @@
 import { levelIds, validateTeacherExceptions, type SetupRecord } from '@/lib/school-setup-content'
 import { administrativeDutiesError } from '@/lib/administrative-time-duties'
 
-export const staffWorkFields = ['assignments', 'serviceIds', 'service', 'levelIds', 'location', 'locationIds', 'availability', 'availabilityWeeks', 'availabilityOverrides', 'timeOff', 'canPerformAdmin', 'adminResponsibilityIds'] as const
+export const staffWorkFields = ['assignments', 'serviceIds', 'service', 'levelIds', 'location', 'locationIds', 'availability', 'availabilityWeeks', 'availabilityOverrides', 'timeOff', 'canPerformAdmin', 'adminResponsibilityIds', 'waivesRestBreaks', 'waivesMealBreaks'] as const
 export function staffWorkSettingsError(values: Record<string, string>, setup: Record<string, SetupRecord[]>, previous: Record<string, string> = {}): string | null {
   if (values.canPerformAdmin !== undefined && !['yes', 'no'].includes(values.canPerformAdmin)) return 'Choose whether this staff member can be scheduled for administrative time.'
+  // A break preference is the teacher's own answer: they take the break, or they do not.
+  for (const key of ['waivesRestBreaks', 'waivesMealBreaks'] as const) {
+    if (values[key] !== undefined && !['yes', 'no'].includes(values[key])) return 'Choose whether this staff member takes their breaks.'
+  }
   const error = validateTeacherExceptions(values)
   if (error) return error
   try {

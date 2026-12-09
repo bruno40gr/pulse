@@ -22,7 +22,7 @@ import { CalendarFilter } from './CalendarFilters'
 import CalendarBookingModal, { type BookingPrefill } from './CalendarBookingModal'
 import { useCalendarEnrollment } from './CalendarEnrollmentContext'
 import { BookableSlot } from './BookableSlot'
-import { bookingReason, saveCalendarBooking, roomRecords, configuredBlocks, isStaffDuty, staffDutyLabel, teacherHours, type CalendarBooking } from '@/lib/academy/academy-calendar-booking'
+import { bookingReason, saveCalendarBooking, roomRecords, configuredBlocks, isStaffDuty, teacherHours, type CalendarBooking } from '@/lib/academy/academy-calendar-booking'
 import { Checkbox } from '@/components/ui/Checkbox'
 import { Input } from '@/components/ui/Input'
 import { Modal, ModalBody, ModalFooter, ModalHeader } from '@/components/ui/Modal'
@@ -774,7 +774,6 @@ return (
         {scopeSummary.teachers.length > 0 && <span>Teachers: <span style={{ color: colors.text }}>{scopeSummary.teachers.join(', ')}</span></span>}
         <button type="button" onClick={() => { setScope(null); const url = new URL(window.location.href); url.searchParams.delete('scope'); window.history.replaceState(window.history.state, '', url) }} style={{ border: 0, background: 'transparent', padding: 0, cursor: 'pointer', color: colors.teal, font: 'inherit' }}>clear {scope?.kind === 'family' ? 'family' : 'student'} view</button>
       </div>}
-      {!rescheduling && visible.some(item => isStaffDuty(item.kind)) && <div aria-label="Staff duty coverage" style={{ display: 'flex', flexWrap: 'wrap', gap: spacing.md, paddingBottom: spacing.md }}>{visible.filter(item => isStaffDuty(item.kind)).map(item => <span key={`${item.id}:${item.date}`}><strong>{staffDutyLabel(item.kind)}</strong> · {setup.locations.find(location => location.id === item.locationId)?.values.name} · {item.teacherName} · {item.date} {item.start}–{item.end}</span>)}</div>}
       <div style={{ display: 'flex', alignItems: 'flex-start', gap: rescheduling ? spacing.lg : 0, flexDirection: mobile && rescheduling ? 'column' : 'row', minWidth: 0 }}>
         {familyFocus && <aside style={{ width: mobile ? '100%' : 232, flexShrink: 0 }}>
           <FamilyRescheduleCards items={familyLessons} activeId={familyFocus.id} moves={moves} onFocus={item => setFocusedLesson(item.id)} onClear={id => {
