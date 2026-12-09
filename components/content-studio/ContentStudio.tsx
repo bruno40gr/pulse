@@ -19,6 +19,7 @@ import { contentKinds, newStudioDraft, placements, publishErrors, studioSteps, s
 import LocationField from './LocationField'
 import ArticlePolishField from './ArticlePolishField'
 import SuggestWithAi from './SuggestWithAi'
+import StudioBrandReferences from './StudioBrandReferences'
 import { pastedImage } from '@/lib/clipboard-image'
 import { getActiveTenantId } from '@/lib/tenant'
 import { websiteViews, type WebsiteViewKind } from '@/lib/work-area-navigation'
@@ -302,7 +303,7 @@ export default function ContentStudio({ connected = false, contentKind }: { conn
             {imageFields}
             {banner && imageLayoutControls}
           </>}
-          {!connected && references}
+          {connected ? <StudioBrandReferences key={`${tenant}:${draft.id}`} tenant={tenant} kind={draft.kind} /> : references}
         </section>
         <aside className={styles.preview} aria-label="Live preview"><h2>Preview</h2><ContentPreview draft={draft} mode={draft.kind === 'article' ? 'story' : 'digital'} /></aside>
       </div>}
