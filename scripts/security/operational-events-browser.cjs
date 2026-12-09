@@ -50,7 +50,8 @@ assert.equal(base.hostname, '127.0.0.1', 'Use an isolated local review host')
             return { data: { revision: ++row.revision }, error: null }
           }
           if (name === 'list_operational_events') return { data: saved ? [saved] : [], error: null }
-          if (name === 'manage_operational_event_draft' || name === 'book_operational_event_draft') {
+          if (name === 'check_operational_event_configuration') return { data: { available: true }, error: null }
+          if (name === 'manage_operational_event_draft' || name === 'book_operational_event_draft' || name === 'update_operational_event_configuration') {
             const previous = drafts.get(payload.p_id)
             if (payload.p_state) {
               if (failSave) return { data: null, error: { code: 'XX000' } }
@@ -58,7 +59,7 @@ assert.equal(base.hostname, '127.0.0.1', 'Use an isolated local review host')
               if (payload.p_revision !== (previous?.revision ?? 0)) return { data: null, error: { code: 'P0003' } }
               const next = { id: payload.p_id, revision: payload.p_revision + 1, state: structuredClone(payload.p_state) }
               drafts.set(next.id, next)
-               if (name === 'book_operational_event_draft') {
+               if (name === 'book_operational_event_draft' || name === 'update_operational_event_configuration') {
                  const state = next.state
                  saved = { id: next.id, name: state.name, event_type_id: state.typeId, event_type_name: 'School Workshop', location_id: 'school', room_id: 'studio',
                    starts_on: state.start, through_date: state.end, starts_at: state.dailySchedule.from, duration_minutes: 60,
@@ -266,6 +267,20 @@ assert.equal(base.hostname, '127.0.0.1', 'Use an isolated local review host')
       assert.equal(saved.capacity, 1)
       await page.goto(`${base.origin}/dashboard/events?tenant=${tenant}&event_id=${saved.id}`)
       await page.getByRole('heading', { name: 'Winter Workshop' }).waitFor()
+      await page.getByRole('button', { name: 'Edit event', exact: true }).click()
+      await page.getByRole('heading', { name: 'Edit event', exact: true }).waitFor()
+      assert.equal(await page.getByLabel('Event name').inputValue(), 'Winter Workshop')
+      await page.getByRole('button', { name: 'Continue', exact: true }).click()
+      await page.getByLabel('Room', { exact: true }).selectOption('')
+      await capture('edit-event-unassigned')
+      failSave = true
+      await page.getByRole('button', { name: 'Save & close', exact: true }).click()
+      await page.getByText('Event drafts could not be reached. Please try again.', { exact: true }).waitFor()
+      assert.equal(await page.getByLabel('Room', { exact: true }).inputValue(), '')
+      failSave = false
+      await page.getByLabel('Room', { exact: true }).selectOption('Studio')
+      await page.getByRole('button', { name: 'Save & close', exact: true }).click()
+      await page.getByRole('table', { name: 'Events', exact: true }).getByRole('button', { name: 'Winter Workshop', exact: true }).click()
       await page.getByRole('button', { name: 'Details', exact: true }).click()
       await page.getByLabel('Staffing', { exact: true }).waitFor()
       await page.getByRole('img', { name: 'Winter Workshop', exact: true }).waitFor()
@@ -328,7 +343,7 @@ assert.equal(base.hostname, '127.0.0.1', 'Use an isolated local review host')
       await page.getByText('Student access is required.').waitFor()
       assert.equal(await page.getByText('No participants yet.').count(), 0)
       assert.deepEqual(errors, [])
-      console.log(`PASS ${width}px: Onboarding, shared five-step Events save/reload/resume, atomic-booking request and failed-save retention; booked-event staffing, Calendar, roster, waitlist and denied access (synthetic RPC)`)
+      console.log(`PASS ${width}px: Onboarding, shared five-step Events save/reload/resume, saved-event editing, deferred room selection and failed-edit retention; booked-event staffing, Calendar, roster, waitlist and denied access (synthetic RPC)`)
       if (interactive) {
         denied = false
         await page.goto(`${base.origin}/dashboard/events?tenant=${tenant}`)

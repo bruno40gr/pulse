@@ -26,7 +26,7 @@ export function OperationalEvents({ tenant, initialEvent, instructor }: { tenant
   const [loadingMore, setLoadingMore] = useState(false)
   const [selected, setSelected] = useState<SavedEvent | null>(null)
   const [drafts, setDrafts] = useState<EventDraftSummary[] | null>(null)
-  const [activeDraft, setActiveDraft] = useState<{ record: EventWorkflowDraft; revision: number } | null>(null)
+  const [activeDraft, setActiveDraft] = useState<{ record: EventWorkflowDraft; revision: number; editing?: boolean } | null>(null)
   const [openingDraft, setOpeningDraft] = useState(false)
   const [tab, setTab] = useState<'details' | 'participants'>('participants')
   const [opening, setOpening] = useState(Boolean(initialEvent))
@@ -65,14 +65,15 @@ export function OperationalEvents({ tenant, initialEvent, instructor }: { tenant
   }
 
   function open(event: SavedEvent) { setSelected(event); setTab('participants') }
-  async function openDraft(id: string) {
+  async function openDraft(id: string, editing = false) {
     if (openingDraft) return
     setOpeningDraft(true)
     setError('')
     try {
       const saved = await eventRequest<StoredEventDraft>(tenant, { drafts: true, draftId: id })
       if (saved.id !== id) throw new Error('This event draft could not be opened. Please try again.')
-      setActiveDraft({ record: restoreEventDraft(saved), revision: saved.revision })
+      const record = restoreEventDraft(saved)
+      setActiveDraft({ record: editing ? { ...record, parentId: id, step: 0 } : record, revision: saved.revision, editing })
     } catch (failure) { setError((failure as Error).message) }
     finally { setOpeningDraft(false) }
   }
@@ -81,16 +82,17 @@ export function OperationalEvents({ tenant, initialEvent, instructor }: { tenant
     {error ? <><Notice variant="error">{error}</Notice><div><Button variant="secondary" onClick={() => { setError(''); setRetry(n => n + 1) }}>Try again</Button></div></> : <LoadingSkeleton label="Loading events" />}
   </div>
 
-  if (activeDraft) return <EventDraftEditor key={activeDraft.record.id} initial={activeDraft.record} revision={activeDraft.revision} tenant={tenant} catalogue={page} onSaved={() => {
+  if (activeDraft) return <EventDraftEditor key={activeDraft.record.id} initial={activeDraft.record} revision={activeDraft.revision} editing={activeDraft.editing} tenant={tenant} catalogue={page} onSaved={() => {
     setError('')
     setPage(null)
     setRetry(n => n + 1)
     setDrafts(null)
     setActiveDraft(null)
+    setSelected(null)
   }} />
 
   if (selected) return <div style={{ display: 'grid', gap: spacing.lg }}>
-    <PageHeader title={selected.name} onBack={() => setSelected(null)} backLabel="Back to events" />
+    <PageHeader title={selected.name} onBack={() => setSelected(null)} backLabel="Back to events" right={selected.status === 'scheduled' ? <Button variant="secondary" onClick={() => void openDraft(selected.id, true)}>Edit event</Button> : undefined} />
     <Tabs items={tabs} activeKey={tab} onChange={setTab} ariaLabel="Event sections" />
     {tab === 'details' ? <EventDetails catalogue={page} tenant={tenant} event={selected} instructor={instructor} /> : <EventParticipants key={selected.id} tenant={tenant} eventId={selected.id} />}
   </div>

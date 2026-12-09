@@ -11,7 +11,7 @@ export type Catalogue = {
   school_name?: string;
   staff?: { id: string; values: { name: string } }[];
   event_types: { id: string; name: string; description: string; minimum_staff: number }[];
-  locations: { id: string; name: string; rooms: { id: string; name: string }[] }[];
+  locations: { id: string; name: string; rooms: { id: string; name: string; capacity?: string }[] }[];
 }
 export type EventPage = Catalogue & { events: SavedEvent[]; next_offset: number | null }
 export type Student = { student_id: string; first_name: string | null; last_name: string | null }

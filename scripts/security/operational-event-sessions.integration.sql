@@ -197,5 +197,77 @@ BEGIN
 END;
 $$;
 RESET ROLE;
+-- Saved-event edits keep identity/roster and roll back every reservation on a
+-- failed change. Run this block after migration 011.
+DO $$
+DECLARE state jsonb; original jsonb; result jsonb;
+BEGIN
+  SELECT d.state INTO state FROM public.operational_event_drafts d WHERE id=pg_temp.fixture(70);
+  original:=state;
+  state:=jsonb_set(state,'{activities,0,rooms}','["Hall"]');
+  state:=jsonb_set(state,'{activities,0,room}','"Hall"');
+  result:=public.check_operational_event_configuration(pg_temp.fixture(1),pg_temp.fixture(30),'supabase',pg_temp.fixture(70),state,1,true);
+  ASSERT result->>'available'='true';
+  ASSERT NOT EXISTS (SELECT 1 FROM public.operational_event_room_slots WHERE id=pg_temp.fixture(70));
+  ASSERT (SELECT revision=1 FROM public.operational_event_drafts WHERE id=pg_temp.fixture(70));
+  ASSERT NOT EXISTS (SELECT 1 FROM public.operational_event_draft_changes WHERE draft_id=pg_temp.fixture(70) AND revision=2);
+  result:=public.update_operational_event_configuration(pg_temp.fixture(1),pg_temp.fixture(30),'supabase',pg_temp.fixture(70),state,1);
+  ASSERT result->>'revision'='2';
+  ASSERT result#>>'{event,room_id}'='hall';
+  ASSERT (SELECT count(*) FROM public.operational_event_room_slots WHERE id=pg_temp.fixture(70))=2;
+  PERFORM public.write_operational_event(pg_temp.fixture(1),pg_temp.fixture(30),'supabase',jsonb_build_object(
+    'action','create','reason','Edit conflict test','id',pg_temp.fixture(71),'name','Other camp','event_type_id','camp',
+    'location_id','location','room_id','room','starts_on',current_date,'starts_at','10:00','duration_minutes',60,'capacity',1));
+  BEGIN
+    PERFORM public.update_operational_event_configuration(pg_temp.fixture(1),pg_temp.fixture(30),'supabase',pg_temp.fixture(70),
+      jsonb_set(state,'{activities,0,rooms}','["Studio"]'),2);
+    RAISE EXCEPTION 'Conflicting room edit accepted';
+  EXCEPTION WHEN exclusion_violation THEN NULL; END;
+  ASSERT (SELECT count(*) FROM public.operational_event_room_slots WHERE id=pg_temp.fixture(70) AND room_id='hall')=2;
+  ASSERT (SELECT d.revision=2 AND d.state#>>'{activities,0,rooms,0}'='Hall' FROM public.operational_event_drafts d WHERE id=pg_temp.fixture(70));
+  BEGIN
+    PERFORM public.update_operational_event_configuration(pg_temp.fixture(1),pg_temp.fixture(30),'supabase',pg_temp.fixture(70),original,1);
+    RAISE EXCEPTION 'Stale event edit accepted';
+  EXCEPTION WHEN SQLSTATE 'P0003' THEN NULL; END;
+  BEGIN
+    PERFORM public.update_operational_event_configuration(pg_temp.fixture(1),pg_temp.fixture(32),'supabase',pg_temp.fixture(70),original,2);
+    RAISE EXCEPTION 'Reader edited event';
+  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  PERFORM public.manage_operational_event_staffing(pg_temp.fixture(1),pg_temp.fixture(30),'supabase',pg_temp.fixture(70),pg_temp.fixture(11),1,'assign');
+  original:=state;
+  state:=jsonb_set(state,'{dailySchedule,from}','"18:00"');
+  state:=jsonb_set(state,'{dailySchedule,to}','"19:00"');
+  BEGIN
+    PERFORM public.update_operational_event_configuration(pg_temp.fixture(1),pg_temp.fixture(30),'supabase',pg_temp.fixture(70),state,2);
+    RAISE EXCEPTION 'Unavailable assigned staff accepted';
+  EXCEPTION WHEN raise_exception THEN ASSERT SQLERRM='Outside staff availability',SQLERRM; END;
+  ASSERT (SELECT d.state=original AND d.revision=2 FROM public.operational_event_drafts d WHERE id=pg_temp.fixture(70));
+  ASSERT (SELECT starts_at=time '10:00' FROM public.operational_events WHERE id=pg_temp.fixture(70));
+  state:=jsonb_set(original,'{dailySchedule,from}','"11:00"');
+  state:=jsonb_set(state,'{dailySchedule,to}','"12:00"');
+  PERFORM public.update_operational_event_configuration(pg_temp.fixture(1),pg_temp.fixture(30),'supabase',pg_temp.fixture(70),state,2);
+  ASSERT (SELECT starts_at=time '11:00' FROM public.operational_admin_assignments WHERE event_id=pg_temp.fixture(70));
+  PERFORM public.operational_event_roster(pg_temp.fixture(1),pg_temp.fixture(30),'supabase',pg_temp.fixture(70),pg_temp.fixture(40),'confirmed');
+  PERFORM public.operational_event_roster(pg_temp.fixture(1),pg_temp.fixture(30),'supabase',pg_temp.fixture(70),pg_temp.fixture(41),'confirmed');
+  BEGIN
+    PERFORM public.update_operational_event_configuration(pg_temp.fixture(1),pg_temp.fixture(30),'supabase',pg_temp.fixture(70),
+      jsonb_set(state,'{activities,0,capacity}','1'),3);
+    RAISE EXCEPTION 'Confirmed participants lost capacity';
+  EXCEPTION WHEN SQLSTATE 'P0004' THEN ASSERT SQLERRM='Capacity cannot be lower than the confirmed participant count.',SQLERRM; END;
+  state:=jsonb_set(state,'{name}','"Edited camp"');
+  PERFORM public.update_operational_event_configuration(pg_temp.fixture(1),pg_temp.fixture(30),'supabase',pg_temp.fixture(70),state,3);
+  ASSERT (SELECT status='confirmed' FROM public.operational_event_students WHERE event_id=pg_temp.fixture(70) AND student_id=pg_temp.fixture(40));
+  ASSERT (SELECT count(*) FROM public.lead_intakes WHERE payload->>'event_id'=pg_temp.fixture(70)::text)=1;
+  -- A removed instructor retained in the saved editor data stays removed.
+  SELECT d.state INTO state FROM public.operational_event_drafts d WHERE id=pg_temp.fixture(70);
+  state:=jsonb_set(state,'{activities,0,teacher}','"Test 16"');
+  PERFORM public.update_operational_event_configuration(pg_temp.fixture(1),pg_temp.fixture(30),'supabase',pg_temp.fixture(70),state,4);
+  PERFORM public.manage_operational_event_staffing(pg_temp.fixture(1),pg_temp.fixture(30),'supabase',pg_temp.fixture(70),pg_temp.fixture(16),
+    (SELECT staffing_revision FROM public.operational_events WHERE id=pg_temp.fixture(70)),'remove');
+  PERFORM public.update_operational_event_configuration(pg_temp.fixture(1),pg_temp.fixture(30),'supabase',pg_temp.fixture(70),state,5);
+  ASSERT NOT EXISTS (SELECT 1 FROM public.operational_admin_assignments a JOIN public.operational_admin_occurrences o ON o.assignment_id=a.id
+    WHERE a.event_id=pg_temp.fixture(70) AND a.person_id=pg_temp.fixture(16) AND o.status='confirmed');
+END;
+$$;
 ROLLBACK;
 

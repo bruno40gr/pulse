@@ -5,6 +5,41 @@ Repository authority: `/Users/brunowong/pulse/docs/repository-map.md`.
 
 ## Current owner outcome and boundaries
 
+### Saved Events editing — December 9, 2026 (local implementation)
+
+- Staff can open **Edit event** from a saved scheduled event and use the same
+  five-step editor. Save & close and Save & return update the booked event;
+  failures retain entered values. Rooms may remain **To be assigned**, be assigned
+  later, or be changed through that editor. No replacement form was introduced.
+- Migration `202612090011_operational_event_editing.sql` adds revision-checked
+  updates under the existing scheduling locks. Room conflicts, closures and
+  assigned-staff availability are revalidated transactionally. A failed edit
+  retains the previous configuration, room reservations, staffing and audit state.
+  Participant identities, registrations, enrollment and prospect history remain.
+  Capacity cannot drop below the confirmed roster count. Existing staffing targets
+  remain the booking's saved target; changing catalogue defaults does not reset it.
+- Event-details edits trigger a debounced availability preflight using the same
+  writer in an always-rolled-back subtransaction. No preflight draft, reservation,
+  assignment or audit writes persist. The check takes scheduling locks briefly;
+  there is no recurring polling. Save always checks again. Configured combined
+  room capacity produces an early warning; it does not redefine roster capacity.
+- Staffing remains event-wide. Existing assignments follow schedule/location edits
+  and retain their identity. Removing staff uses the established staffing controls;
+  unchanged editor teacher values do not restore an instructor removed there.
+- Local checks: 1,609 security tests, TypeScript and changed-file lint passed.
+  Docker integration checks passed for deferred assignment, room-conflict rollback,
+  stale/unauthorized edits, preflight rollback, assigned-staff rescheduling and
+  unavailable-staff rejection, confirmed-capacity protection, roster/prospect
+  preservation and retained instructor removal. Synthetic browser flows passed at
+  1440px and 390px, including saved-event editing and failed-edit draft retention.
+  Screenshots were inspected at both sizes; the isolated host has a pre-existing
+  missing logo asset. These are local engineering checks, not owner acceptance.
+- No push, deployment, production migration or production write. Migration 011
+  follows 009/010 and is Docker-only so far. Contacts Prospects presentation and
+  full Bands menu workflow acceptance remain open; the earlier broad harness
+  blockers have not been resolved by this batch. Checkout stays gated under
+  **Billing › ODE-90**. Session-specific registration/staffing remain unfinished.
+
 ### School setup, and one design system — December 6–7, 2026
 
 Shipped to `main` across the day: the Services screen became a table grouped by lesson

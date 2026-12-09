@@ -21,6 +21,8 @@ async function draft(request: Request, write: boolean) {
   if ((id !== null && !uuid(id)) || params.getAll('draft_id').length > 1 || (write && !id)) return reply({ error: 'Choose an event draft.' }, 400)
   let change = {}
   let complete = false
+  let editing = false
+  let preflight = false
   if (write) {
     const origin = request.headers.get('origin')
     if ((origin && origin !== new URL(request.url).origin) || request.headers.get('sec-fetch-site') === 'cross-site') return reply({ error: 'Cross-origin changes are not allowed.' }, 403)
@@ -36,6 +38,12 @@ async function draft(request: Request, write: boolean) {
     change = { p_state: state, p_revision: input.revision }
     if (input.complete !== undefined && typeof input.complete !== 'boolean') return reply({ error: 'Choose whether to book this event.' }, 400)
     complete = input.complete === true
+    if (input.editing !== undefined && typeof input.editing !== 'boolean') return reply({ error: 'Choose a valid event action.' }, 400)
+    editing = input.editing === true
+    if (input.preflight !== undefined && typeof input.preflight !== 'boolean') return reply({ error: 'Choose a valid availability check.' }, 400)
+    preflight = input.preflight === true
+    if (preflight && !complete) return reply({ error: 'Check the complete event configuration.' }, 400)
+    if (editing && !complete) return reply({ error: 'Save the complete event configuration.' }, 400)
     if (complete) {
       try {
         restoreEventDraft({ id: state.id, revision: input.revision + 1, state })
@@ -48,9 +56,10 @@ async function draft(request: Request, write: boolean) {
     }
   }
   try {
-    const { data, error } = await supabaseAdmin.rpc(complete ? 'book_operational_event_draft' : 'manage_operational_event_draft', {
+    const { data, error } = await supabaseAdmin.rpc(preflight ? 'check_operational_event_configuration' : editing ? 'update_operational_event_configuration' : complete ? 'book_operational_event_draft' : 'manage_operational_event_draft', {
       p_tenant: access.tenantId, p_actor: access.context.membershipId, p_auth_source: access.context.authSource,
       ...(id ? { p_id: id } : {}), ...change,
+      ...(preflight ? { p_editing: editing } : {}),
     })
     if (!error && data) return reply(data)
     if (error?.code === 'P0002') return reply({ error: 'Event draft unavailable.' }, 404)
