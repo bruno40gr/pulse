@@ -397,39 +397,6 @@ function BrandTab({ tenantId, canAccessDesignSystem, inputS, labelS, hintS, card
         </div>
       </div>
 
-      <div style={cardS}>
-        <h2 style={sectionTitleS}>Media library</h2>
-        <p style={sectionSubS}>Brand-approved images that appear first in Compose. Use this library to keep media on-brand and easy to reuse across messages.</p>
-
-        <div style={{ marginTop: spacing.xl, display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: spacing.md }}>
-          {approvedImages === null && <p role="alert" style={{ color: colors.error }}>The media library could not be loaded.</p>}
-          {approvedImages?.map(asset => (
-            <div key={asset.id} style={{ border: `1px solid ${colors.border}`, borderRadius: radius.lg, padding: spacing.sm, background: colors.surfaceMuted }}>
-              <img src={asset.url} alt={asset.title} style={{ width: '100%', aspectRatio: '4 / 3', objectFit: 'cover', borderRadius: radius.md, background: colors.surface }} />
-              <div style={{ marginTop: spacing.sm }}>
-                <div style={{ fontSize: typography.sizeSm, fontWeight: typography.weightSemibold, color: colors.text }}>{asset.title}</div>
-                <div style={{ fontSize: typography.sizeXs, color: colors.textMuted, marginTop: 2 }}>{asset.category}</div>
-              </div>
-            </div>
-          ))}
-        </div>
-
-        <div style={{ marginTop: spacing.xl, padding: spacing.lg, border: `1px dashed ${colors.border}`, borderRadius: radius.lg, background: colors.surface }}>
-          <div style={{ fontSize: typography.sizeSm, fontWeight: typography.weightSemibold, color: colors.text }}>Manage your media</div>
-          <p style={{ fontSize: typography.sizeSm, color: colors.textSecondary, lineHeight: 1.6, margin: `${spacing.xs} 0 ${spacing.md}` }}>
-            Add, review, and retire approved images used across Compose.
-          </p>
-          <div style={{ display: 'flex', gap: spacing.sm, flexWrap: 'wrap' }}>
-            <Button variant="secondary" disabled>Add approved image</Button>
-            <Button variant="ghost" disabled>Manage image links</Button>
-          </div>
-        </div>
-      </div>
-
-      <div id="ai-highlights" style={{ scrollMarginTop: spacing['2xl'] }}>
-        <HighlightsSettings tenantId={tenantId} cardS={cardS} sectionTitleS={sectionTitleS} />
-      </div>
-
       {/* Brand voice */}
       <div style={cardS}>
         <h2 style={sectionTitleS}>Brand voice</h2>
@@ -468,6 +435,39 @@ function BrandTab({ tenantId, canAccessDesignSystem, inputS, labelS, hintS, card
       {portal
         ? <BrandPortalPanels tenant={tenantId} initial={portal} logo={logoUrl} />
         : <p role="alert" style={{ color: colors.error }}>The visual identity and reference designs could not be loaded.</p>}
+
+      <div style={cardS}>
+        <h2 style={sectionTitleS}>Media library</h2>
+        <p style={sectionSubS}>Brand-approved images that appear first in Compose. Use this library to keep media on-brand and easy to reuse across messages.</p>
+
+        <div style={{ marginTop: spacing.xl, display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: spacing.md }}>
+          {approvedImages === null && <p role="alert" style={{ color: colors.error }}>The media library could not be loaded.</p>}
+          {approvedImages?.map(asset => (
+            <div key={asset.id} style={{ border: `1px solid ${colors.border}`, borderRadius: radius.lg, padding: spacing.sm, background: colors.surfaceMuted }}>
+              <img src={asset.url} alt={asset.title} style={{ width: '100%', aspectRatio: '4 / 3', objectFit: 'cover', borderRadius: radius.md, background: colors.surface }} />
+              <div style={{ marginTop: spacing.sm }}>
+                <div style={{ fontSize: typography.sizeSm, fontWeight: typography.weightSemibold, color: colors.text }}>{asset.title}</div>
+                <div style={{ fontSize: typography.sizeXs, color: colors.textMuted, marginTop: 2 }}>{asset.category}</div>
+              </div>
+            </div>
+          ))}
+        </div>
+
+        <div style={{ marginTop: spacing.xl, padding: spacing.lg, border: `1px dashed ${colors.border}`, borderRadius: radius.lg, background: colors.surface }}>
+          <div style={{ fontSize: typography.sizeSm, fontWeight: typography.weightSemibold, color: colors.text }}>Manage your media</div>
+          <p style={{ fontSize: typography.sizeSm, color: colors.textSecondary, lineHeight: 1.6, margin: `${spacing.xs} 0 ${spacing.md}` }}>
+            Add, review, and retire approved images used across Compose.
+          </p>
+          <div style={{ display: 'flex', gap: spacing.sm, flexWrap: 'wrap' }}>
+            <Button variant="secondary" disabled>Add approved image</Button>
+            <Button variant="ghost" disabled>Manage image links</Button>
+          </div>
+        </div>
+      </div>
+
+      <div id="ai-highlights" style={{ scrollMarginTop: spacing['2xl'] }}>
+        <HighlightsSettings tenantId={tenantId} cardS={cardS} sectionTitleS={sectionTitleS} />
+      </div>
 
       {canAccessDesignSystem && (
         <p style={{ margin: `${spacing['2xl']} 0 0`, color: colors.textSecondary, fontSize: typography.sizeBase }}>
