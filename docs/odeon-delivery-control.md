@@ -2979,3 +2979,17 @@ file was then applied to an empty Postgres 16 with stub family tables: it create
 the function, and a save sending `grandchild` stores `Grandchild` while an
 unknown value is still refused. Run it before the deploy that offers Grandchild
 and Friend in the panel, or those saves are rejected by the installed function.
+
+## Staff-managed Events — December 9, 2026
+
+- Calendar › ODE-77: the gated Events API lists saved events and creates one
+  using the school's saved Event types and rooms. Calendar display and staffing
+  remain open. The existing writer supports a single day or a contiguous series
+  of days; the preview's other scheduling and publishing options remain unwired.
+- Onboarding › ODE-84: the gated roster API adds existing students and returns
+  the saved roster. Capacity and duplicate protection are enforced while saving.
+  The dashboard experience is not connected yet.
+- This batch is local. Release needs event migrations `202612080001`,
+  `202612090001` and `202612090002` available and the `ENABLE_OPERATIONAL_EVENTS`
+  flag. Standalone RSVP, paid camp registration, and external form prospects
+  are separate and unchanged.
