@@ -35,6 +35,10 @@ implementation gaps live in `docs/odeon-delivery-control.md`.
   and deliberate layout established by Services and Rooms. Create events, assign
   instructors and manage participants in the main app's Events experience. Calendar
   reopens events there. Operational Events do not belong in School onboarding.
+- **Preserve the complete Events editor.** The owner chose connecting the existing
+  Overview, Event details, Pricing, Policies & forms and Review experience,
+  extending persistence for its fields rather than reducing it to staff-booking
+  fields. Actual payments and public publishing remain gated until implemented.
 - **Engineering failures are not owner design decisions.** Failed saves, lost
   drafts, invisible saved references and disconnected agreed actions are defects
   to investigate and correct within the established experience. Do not ask the

@@ -1,0 +1,49 @@
+import { NextResponse } from 'next/server'
+import { uuid } from '@/lib/enrollment/native-enrollment'
+import { PERMISSIONS } from '@/lib/permissions'
+import { authorizeTenantRequest } from '@/lib/tenant-request'
+import { supabaseAdmin } from '@/lib/supabase/admin'
+
+const reply = (body: unknown, status = 200) => NextResponse.json(body, { status, headers: {
+  'Cache-Control': 'private, no-store', Vary: 'Cookie, Authorization',
+} })
+
+async function draft(request: Request, write: boolean) {
+  if (process.env.ENABLE_OPERATIONAL_EVENTS !== 'true') return reply({ error: 'Events are not enabled.' }, 404)
+  const access = await authorizeTenantRequest(request, { permission: PERMISSIONS.schedulingManage, allowDemo: false })
+  if (!access.ok) return reply({ error: access.error }, access.status)
+  if (!access.context) return reply({ error: 'A staff account is required.' }, 403)
+  const params = new URL(request.url).searchParams
+  const id = params.get('draft_id')
+  if ((id !== null && !uuid(id)) || params.getAll('draft_id').length > 1 || (write && !id)) return reply({ error: 'Choose an event draft.' }, 400)
+  let change = {}
+  if (write) {
+    const origin = request.headers.get('origin')
+    if ((origin && origin !== new URL(request.url).origin) || request.headers.get('sec-fetch-site') === 'cross-site') return reply({ error: 'Cross-origin changes are not allowed.' }, 403)
+    if (request.headers.get('content-type')?.split(';')[0].trim().toLowerCase() !== 'application/json') return reply({ error: 'Use JSON.' }, 415)
+    const raw = await request.text()
+    if (new TextEncoder().encode(raw).length > 3000000) return reply({ error: 'The event draft is too large.' }, 413)
+    let input
+    try { input = JSON.parse(raw) } catch { return reply({ error: 'Enter the event draft.' }, 400) }
+    const state = input?.state
+    if (!Number.isSafeInteger(input?.revision) || input.revision < 0 || !state || typeof state !== 'object' || Array.isArray(state)
+      || state.id !== id || state.published !== false || typeof state.name !== 'string' || state.name.length > 200
+      || !Array.isArray(state.activities)) return reply({ error: 'Enter a valid unpublished event draft.' }, 400)
+    change = { p_state: state, p_revision: input.revision }
+  }
+  try {
+    const { data, error } = await supabaseAdmin.rpc('manage_operational_event_draft', {
+      p_tenant: access.tenantId, p_actor: access.context.membershipId, p_auth_source: access.context.authSource,
+      ...(id ? { p_id: id } : {}), ...change,
+    })
+    if (!error && data) return reply(data)
+    if (error?.code === 'P0002') return reply({ error: 'Event draft unavailable.' }, 404)
+    if (error?.code === 'P0003') return reply({ error: 'This draft has changed. Reopen it before saving.' }, 409)
+    if (error?.code === '42501') return reply({ error: 'You do not have permission to manage this event draft.' }, 403)
+    if (error?.code === '22023') return reply({ error: 'Enter a valid unpublished event draft.' }, 400)
+  } catch { /* Do not expose database or transport details. */ }
+  return reply({ error: 'Event drafts could not be reached. Please try again.' }, 503)
+}
+
+export const GET = (request: Request) => draft(request, false)
+export const POST = (request: Request) => draft(request, true)

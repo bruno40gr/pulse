@@ -2872,6 +2872,26 @@ Deterministic browser-clock check on Bruno's December 2 band lesson:
   **Attendance needed**; the card did not turn red and there was no animation.
 - The student rows continued to show Present/No-show and Add note.
 
+### Events complete-experience integration — December 9, 2026
+
+- Owner chose connecting the complete existing Events experience, extending
+  persistence for its fields, with actual payments and publishing gated. This
+  supersedes the smaller staff-booking form as the intended delivery scope.
+- Local first increment: migration `202612090008` and `/api/academy/events/drafts`
+  preserve full unpublished editor state with school-scoped access, scheduling
+  permissions, revision conflicts and a database audit trail. Saving a draft
+  creates no room reservations, participants, invoices or public pages.
+- Checked: 1,587 security tests pass, changed-file lint and whitespace checks
+  pass. Migration 008 and draft integration assertions pass in the disposable
+  Docker database `event_draft_rehearsal_1209` on `pulse-rehearse-68613`.
+- The current UI has **not** been connected to this draft boundary. Weekday-aware
+  booking, multiple session/room reservations, persisted detail editing and
+  instructor/participant composition still need integration and browser review.
+  Draft storage alone does not establish field validation or booking correctness.
+- Release stays blocked. Neither 007 nor 008 was installed in production by this
+  work; re-plan the paired release after integration and owner review. Do not
+  replay already-installed migrations or push/deploy this incomplete increment.
+
 ### Teacher Day note placement and cancellation card
 
 Browser check against production `600ab174`:
