@@ -28,8 +28,7 @@ import type { SetupRecord } from '../school-setup/setup-content'
 import { completeEnrollmentDraft } from '@/lib/academy/academy-enrollment-drafts'
 import StaffEnrollment from '@/components/enrollment/StaffEnrollment'
 import { useCalendarEnrollment } from '@/components/academy/odeon-demo/CalendarEnrollmentContext'
-import EventFields from './EventFields'
-import EventReview from './EventReview'
+import EventWorkflowEditor from './EventWorkflowEditor'
 import ProgramFields, { type ProgramActions } from './ProgramFields'
 import { resumableWorkflowStep, workflowLabels, workflowName, workflowStepError, workflowSteps, type WorkflowContext, type WorkflowDraft } from '@/lib/academy/academy-workflow-drafts'
 import styles from './explorer.module.css'
@@ -61,6 +60,7 @@ export default function WorkflowEditor({ initial, context, staff, onSave, onUpda
     const next = { ...record, step, reviewedSteps, started: true, data: { ...record.data, draft, step, reviewedSteps, started: true, updatedAt: new Date().toISOString() } }
     onUpdate(next)
   }, [record, onUpdate])
+  if (initial.kind === 'event') return <EventWorkflowEditor initial={initial} context={context} staff={staff} locations={locations} onSave={onSave} onUpdate={onUpdate} onComplete={onComplete} persistenceBusy={persistenceBusy} />
   const patch = (next: WorkflowDraft) => {
     const updated = { ...next, started: true, updatedAt: new Date().toISOString() }
     setRecord(updated); onUpdate(updated); setError('')
@@ -107,12 +107,11 @@ export default function WorkflowEditor({ initial, context, staff, onSave, onUpda
     <SurfacePanel appearance="flat" padding={spacing.xl}>
     {error && <Notice variant="error" style={{ marginBottom: 24 }}>{error}</Notice>}
     <div className={styles.stack}>
-    {record.kind === 'program' ? <ProgramFields proposalId={record.id} plan={record.data} step={record.step} context={context} staff={staff} actions={programActions} onChange={data => patch({ ...record, data })} /> : record.kind === 'event' && record.step === lastStep ? <EventReview event={record.data} typeName={context.academy.eventTypes.find(type => type.id === record.data.typeId)?.name} onChange={change => patch({ ...record, data: { ...record.data, ...change } })} /> : record.step === lastStep ? <DenseSectionPanel headingLevel="h2" title="Review" style={{ border: 0, padding: 0 }}><div className={styles.stack}><strong>{workflowName(record, context)}</strong>
+    {record.kind === 'program' ? <ProgramFields proposalId={record.id} plan={record.data} step={record.step} context={context} staff={staff} actions={programActions} onChange={data => patch({ ...record, data })} /> : record.step === lastStep ? <DenseSectionPanel headingLevel="h2" title="Review" style={{ border: 0, padding: 0 }}><div className={styles.stack}><strong>{workflowName(record, context)}</strong>
       {formingBand && record.kind === 'group' ? <><p>{record.data.description ?? record.data.goals}</p>{record.data.leader && <p>{staff.find(person => person.id === record.data.leader)?.values.name}</p>}<p>{record.data.memberIds.map(id => context.people.find(person => person.id === id)?.name).join(', ') || 'No candidates selected'}</p></> : record.kind === 'group' && <><p>{staff.find(person => person.id === record.data.leader)?.values.name} · {record.data.schedule}</p><p>{record.data.memberIds.length} members · Capacity {record.data.capacity} · Trial limit {record.data.trialMax}</p></>}
       {record.kind === 'membership' && <><p>{record.data.memberIds.map(id => context.people.find(person => person.id === id)?.name).join(', ')}</p><p>{group?.schedule}</p><Notice>Prototype roster only. No subscriptions, invoices or payments are created.</Notice></>}
       {record.kind === 'registration' && <><p>{event?.name} · {event?.activities.find(activity => activity.id === record.data.activityId)?.name}</p>{event && <p>{eventPaymentTiming(event)}</p>}</>}
     </div></DenseSectionPanel> : <>
-      {record.kind === 'event' && <EventFields embedded event={record.data} academy={context.academy} staff={staff} locations={locations} section={['details', 'activities', 'registration', 'policies'][record.step]} updateEvent={change => patch({ ...record, data: { ...record.data, ...change } })} />}
       {record.kind === 'group' && <DenseSectionPanel title={steps[record.step]} actions={formingBand && record.step === 0 && !bandCandidatePicker ? <Button variant="secondary" onClick={() => setAddingStudent(true)}>Add external student</Button> : undefined} style={{ border: 0, padding: 0 }}><div className={styles.stack}>
         {record.step === 0 && <>
           <RadioOptionGroup label="Group type" value={record.data.typeId} options={context.academy.groupTypes.filter(type => type.enabled).map(type => ({ id: type.id, label: type.name, description: type.description }))} onChange={typeId => patch({ ...record, data: { ...record.data, typeId } })} />

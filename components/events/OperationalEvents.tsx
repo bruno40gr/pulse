@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react'
 import { Button } from '@/components/ui/Button'
 import { ResponsiveDataTable } from '@/components/ui/DataGridTable'
 import { EmptyState } from '@/components/ui/EmptyState'
+import { DenseSectionPanel } from '@/components/ui/DenseSectionPanel'
 import { LoadingSkeleton } from '@/components/ui/LoadingSkeleton'
 import { Notice } from '@/components/ui/Notice'
 import { PageHeader } from '@/components/ui/PageHeader'
@@ -13,6 +14,8 @@ import { spacing } from '@/lib/tokens'
 import { EventDetails } from './EventDetails'
 import { EventParticipants } from './EventParticipants'
 import { eventRequest, type EventPage, type SavedEvent } from './event-api'
+import { createEventDraft, restoreEventDraft, type EventDraftSummary, type EventWorkflowDraft, type StoredEventDraft } from '@/lib/events/event-drafts'
+import { EventDraftEditor } from './EventDraftEditor'
 
 const tabs: { key: 'details' | 'participants'; label: string }[] = [{ key: 'details', label: 'Details' }, { key: 'participants', label: 'Participants' }]
 
@@ -22,14 +25,19 @@ export function OperationalEvents({ tenant, initialEvent, instructor }: { tenant
   const [retry, setRetry] = useState(0)
   const [loadingMore, setLoadingMore] = useState(false)
   const [selected, setSelected] = useState<SavedEvent | null>(null)
-  const [creating, setCreating] = useState(false)
+  const [drafts, setDrafts] = useState<EventDraftSummary[] | null>(null)
+  const [activeDraft, setActiveDraft] = useState<{ record: EventWorkflowDraft; revision: number } | null>(null)
+  const [openingDraft, setOpeningDraft] = useState(false)
   const [tab, setTab] = useState<'details' | 'participants'>('details')
   const [opening, setOpening] = useState(Boolean(initialEvent))
 
   useEffect(() => {
     const controller = new AbortController()
-    eventRequest<EventPage>(tenant, { signal: controller.signal }).then(result => {
-      if (!controller.signal.aborted) setPage(result)
+    Promise.all([
+      eventRequest<EventPage>(tenant, { signal: controller.signal }),
+      eventRequest<{ drafts: EventDraftSummary[] }>(tenant, { drafts: true, signal: controller.signal }),
+    ]).then(([result, savedDrafts]) => {
+      if (!controller.signal.aborted) { setPage(result); setDrafts(savedDrafts.drafts) }
     }).catch((failure: Error) => { if (!controller.signal.aborted) setError(failure.message) })
     return () => controller.abort()
   }, [tenant, retry])
@@ -57,17 +65,28 @@ export function OperationalEvents({ tenant, initialEvent, instructor }: { tenant
   }
 
   function open(event: SavedEvent) { setSelected(event); setTab('details') }
-  if (!page || opening) return <div style={{ display: 'grid', gap: spacing.lg }}>
+  async function openDraft(id: string) {
+    if (openingDraft) return
+    setOpeningDraft(true)
+    setError('')
+    try {
+      const saved = await eventRequest<StoredEventDraft>(tenant, { drafts: true, draftId: id })
+      if (saved.id !== id) throw new Error('This event draft could not be opened. Please try again.')
+      setActiveDraft({ record: restoreEventDraft(saved), revision: saved.revision })
+    } catch (failure) { setError((failure as Error).message) }
+    finally { setOpeningDraft(false) }
+  }
+  if (!page || drafts === null || opening || openingDraft) return <div style={{ display: 'grid', gap: spacing.lg }}>
     <PageHeader title="Events" />
     {error ? <><Notice variant="error">{error}</Notice><div><Button variant="secondary" onClick={() => { setError(''); setRetry(n => n + 1) }}>Try again</Button></div></> : <LoadingSkeleton label="Loading events" />}
   </div>
 
-  if (creating) return <EventDetails tenant={tenant} catalogue={page} onClose={() => setCreating(false)} onSaved={event => {
+  if (activeDraft) return <EventDraftEditor key={activeDraft.record.id} initial={activeDraft.record} revision={activeDraft.revision} tenant={tenant} catalogue={page} onSaved={() => {
     setError('')
     setPage(null)
     setRetry(n => n + 1)
-    setCreating(false)
-    open(event)
+    setDrafts(null)
+    setActiveDraft(null)
   }} />
 
   if (selected) return <div style={{ display: 'grid', gap: spacing.lg }}>
@@ -78,9 +97,16 @@ export function OperationalEvents({ tenant, initialEvent, instructor }: { tenant
 
   const hasSetup = page.event_types.length > 0 && page.locations.some(location => location.rooms.length > 0)
   return <div style={{ display: 'grid', gap: spacing.lg }}>
-    <PageHeader title="Events" right={<Button onClick={() => setCreating(true)} disabled={!hasSetup || loadingMore}>Create event</Button>} />
+    <PageHeader title="Events" right={<Button onClick={() => setActiveDraft({ record: createEventDraft(page), revision: 0 })} disabled={!hasSetup || loadingMore}>Create event</Button>} />
     {!hasSetup && <Notice variant="warning">Add an enabled Event type and a room in School Setup to create events.</Notice>}
     {error && <Notice variant="error">{error}</Notice>}
+    {drafts.length > 0 && <DenseSectionPanel title="Event drafts" headingLevel="h2">
+      <ResponsiveDataTable ariaLabel="Event drafts" rows={drafts} getRowKey={row => row.id} emptyContent={<EmptyState title="No event drafts" />} columns={[
+        { id: 'name', header: 'Name', width: '2fr', render: row => <PersonName as="button" onClick={() => void openDraft(row.id)}>{row.name || 'Unnamed event'}</PersonName> },
+        { id: 'progress', header: 'Progress', width: '1fr', render: row => `${row.workflow?.completedSteps ?? 0} / 5 complete` },
+        { id: 'actions', header: 'Actions', width: '1fr', render: row => <Button variant="secondary" onClick={() => void openDraft(row.id)}>Continue</Button> },
+      ]} />
+    </DenseSectionPanel>}
     <ResponsiveDataTable ariaLabel="Events" rows={page.events} getRowKey={row => row.id} emptyContent={<EmptyState title="No events yet" />} columns={[
       { id: 'event', header: 'Event', width: '2fr', render: row => <PersonName as="button" onClick={() => open(row)}>{row.name}</PersonName> },
       { id: 'type', header: 'Type', width: '1.25fr', render: row => row.event_type_name },

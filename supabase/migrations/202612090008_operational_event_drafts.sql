@@ -6,7 +6,7 @@ CREATE TABLE public.operational_event_drafts (
   tenant_id uuid NOT NULL REFERENCES public.tenants(id),
   id uuid NOT NULL,
   revision bigint NOT NULL CHECK (revision >= 1),
-  state jsonb NOT NULL CHECK (jsonb_typeof(state)='object' AND octet_length(state::text)<=3000000),
+  state jsonb NOT NULL CHECK (jsonb_typeof(state)='object' AND octet_length(state::text)<=8000000),
   updated_at timestamptz NOT NULL DEFAULT now(),
   updated_by uuid NOT NULL REFERENCES public.tenant_memberships(id),
   PRIMARY KEY (tenant_id,id),
@@ -42,7 +42,7 @@ BEGIN
   IF p_state IS NULL THEN
     IF p_id IS NULL THEN
       RETURN jsonb_build_object('drafts',coalesce((SELECT jsonb_agg(jsonb_build_object(
-        'id',d.id,'name',d.state->>'name','revision',d.revision,'updated_at',d.updated_at) ORDER BY d.updated_at DESC,d.id)
+        'id',d.id,'name',d.state->>'name','revision',d.revision,'updated_at',d.updated_at,'workflow',d.state->'workflow') ORDER BY d.updated_at DESC,d.id)
         FROM public.operational_event_drafts d WHERE d.tenant_id=p_tenant),'[]'::jsonb));
     END IF;
     SELECT * INTO saved FROM public.operational_event_drafts WHERE tenant_id=p_tenant AND id=p_id;
@@ -51,7 +51,7 @@ BEGIN
   END IF;
   IF p_id IS NULL OR p_revision IS NULL OR p_revision<0 OR jsonb_typeof(p_state)<>'object'
     OR p_state->>'id' IS DISTINCT FROM p_id::text OR p_state->'published' IS DISTINCT FROM 'false'::jsonb
-    OR octet_length(p_state::text)>3000000
+    OR octet_length(p_state::text)>8000000
   THEN RAISE EXCEPTION USING ERRCODE='22023',MESSAGE='Invalid event draft'; END IF;
   -- Serialize first saves too; no last-writer-wins creation race.
   PERFORM pg_advisory_xact_lock(hashtextextended(p_tenant::text||':'||p_id::text,0));

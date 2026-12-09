@@ -16,7 +16,7 @@ import styles from './explorer.module.css'
 const dateLabel = (date: string) => date ? new Date(`${date}T12:00:00`).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' }) : 'Dates not selected'
 const money = (value: string) => new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 2 }).format(Number(value))
 
-export default function EventReview({ event, typeName, onChange }: { event: ExplorerEvent; typeName?: string; onChange: (change: Partial<ExplorerEvent>) => void }) {
+export default function EventReview({ event, typeName, onChange, publishingEnabled = true }: { event: ExplorerEvent; typeName?: string; onChange: (change: Partial<ExplorerEvent>) => void; publishingEnabled?: boolean }) {
   const paid = eventIsPaid(event)
   const [message, setMessage] = useState('')
   const [copyError, setCopyError] = useState('')
@@ -45,7 +45,7 @@ export default function EventReview({ event, typeName, onChange }: { event: Expl
         </div>
       </div>
     </article>
-    <section aria-label="Public listing" style={{ display: 'grid', gap: spacing.lg, borderTop: `1px solid ${colors.border}`, paddingTop: spacing['2xl'] }}>
+    {publishingEnabled && <section aria-label="Public listing" style={{ display: 'grid', gap: spacing.lg, borderTop: `1px solid ${colors.border}`, paddingTop: spacing['2xl'] }}>
       <Switch label="Enable public listing" checked={event.published} onChange={e => {
         onChange({ published: e.target.checked }); setMessage(''); setCopyError('')
       }} />
@@ -55,6 +55,6 @@ export default function EventReview({ event, typeName, onChange }: { event: Expl
         {message && <p role="status" style={{ ...typography.bodySmall, margin: 0 }}>{message}</p>}
         {copyError && <Notice variant="error">{copyError}</Notice>}
       </>}
-    </section>
+    </section>}
   </div>
 }

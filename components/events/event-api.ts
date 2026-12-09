@@ -8,6 +8,8 @@ export type SavedEvent = {
   status: 'scheduled' | 'cancelled'; notes: string; minimum_staff: number;
 }
 export type Catalogue = {
+  school_name?: string;
+  staff?: { id: string; values: { name: string } }[];
   event_types: { id: string; name: string; description: string; minimum_staff: number }[];
   locations: { id: string; name: string; rooms: { id: string; name: string }[] }[];
 }
@@ -24,13 +26,14 @@ export class EventRequestError extends Error {
   constructor(message: string, readonly code?: string) { super(message) }
 }
 
-export async function eventRequest<T>(tenant: string, options: { eventId?: string; staffing?: boolean; query?: string; offset?: number; body?: object; signal?: AbortSignal } = {}): Promise<T> {
+export async function eventRequest<T>(tenant: string, options: { eventId?: string; staffing?: boolean; drafts?: boolean; draftId?: string; query?: string; offset?: number; body?: object; signal?: AbortSignal } = {}): Promise<T> {
   const params = new URLSearchParams()
   if (tenant) params.set('tenant', tenant)
   if (options.eventId) params.set('event_id', options.eventId)
+  if (options.draftId) params.set('draft_id', options.draftId)
   if (options.query !== undefined) params.set('q', options.query)
   if (options.offset !== undefined) params.set('offset', String(options.offset))
-  const response = await fetch(`/api/academy/events${options.staffing ? '/staffing' : options.eventId ? '/roster' : ''}?${params}`, {
+  const response = await fetch(`/api/academy/events${options.drafts ? '/drafts' : options.staffing ? '/staffing' : options.eventId ? '/roster' : ''}?${params}`, {
     cache: 'no-store', signal: options.signal,
     ...(options.body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(options.body) } : {}),
   })

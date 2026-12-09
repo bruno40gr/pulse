@@ -22,7 +22,7 @@ async function draft(request: Request, write: boolean) {
     if ((origin && origin !== new URL(request.url).origin) || request.headers.get('sec-fetch-site') === 'cross-site') return reply({ error: 'Cross-origin changes are not allowed.' }, 403)
     if (request.headers.get('content-type')?.split(';')[0].trim().toLowerCase() !== 'application/json') return reply({ error: 'Use JSON.' }, 415)
     const raw = await request.text()
-    if (new TextEncoder().encode(raw).length > 3000000) return reply({ error: 'The event draft is too large.' }, 413)
+    if (new TextEncoder().encode(raw).length > 8000000) return reply({ error: 'The event draft is too large.' }, 413)
     let input
     try { input = JSON.parse(raw) } catch { return reply({ error: 'Enter the event draft.' }, 400) }
     const state = input?.state

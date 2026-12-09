@@ -2881,13 +2881,31 @@ Deterministic browser-clock check on Bruno's December 2 band lesson:
   preserve full unpublished editor state with school-scoped access, scheduling
   permissions, revision conflicts and a database audit trail. Saving a draft
   creates no room reservations, participants, invoices or public pages.
-- Checked: 1,587 security tests pass, changed-file lint and whitespace checks
-  pass. Migration 008 and draft integration assertions pass in the disposable
-  Docker database `event_draft_rehearsal_1209` on `pulse-rehearse-68613`.
-- The current UI has **not** been connected to this draft boundary. Weekday-aware
-  booking, multiple session/room reservations, persisted detail editing and
-  instructor/participant composition still need integration and browser review.
-  Draft storage alone does not establish field validation or booking correctness.
+- The existing five-step creation composition now has one shared owner,
+  `EventWorkflowEditor`, consumed by both WorkflowEditor and operational Events.
+  Create event opens this editor; Save & close / Save event persist unpublished
+  drafts and the existing Event drafts table resumes them. Operational Review
+  hides publishing via an opt-in prop; prototype defaults remain unchanged.
+  The smaller operational creation form has been removed. Booked-event details
+  still use the prior operational composition and await reconciliation.
+- Checked: 1,591 security tests, TypeScript, changed-file lint and whitespace
+  pass. Migration 008 and draft integration assertions pass in disposable Docker
+  database `event_editor_rehearsal_1209` on `pulse-rehearse-68613`. The uninstalled
+  migration now includes compact workflow progress and an 8 MB ceiling so the
+  established under-5-MB image uploader can save base64 images.
+- Synthetic browser flows pass at 1440/390: independently delayed draft/list
+  reads, configured type selection, uploaded image, multiple-day weekdays,
+  multiple sessions, price/deposit/approval, policies, save/reload/resume,
+  failed-save and stale-save draft retention, and gated publishing. Existing
+  booking fixtures exercise Calendar/staffing/roster/waitlist/denied access;
+  those bookings are explicitly seeded, not created by the new draft flow.
+  Real logo and synthetic account identity now render in the review fixture.
+  Screenshots live at `/tmp/pulse-events-editor-screens`; the uploaded red image
+  is a synthetic one-pixel fixture. No owner acceptance or full visual parity claimed.
+- Remaining: Save event currently retains a draft, without creating reservations.
+  Weekday-aware booking, multiple session/room reservations, full field validation,
+  persisted detail editing and instructor/participant composition still need
+  integration. This is a local WIP increment and must not be released as complete.
 - Release stays blocked. Neither 007 nor 008 was installed in production by this
   work; re-plan the paired release after integration and owner review. Do not
   replay already-installed migrations or push/deploy this incomplete increment.

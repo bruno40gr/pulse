@@ -2,6 +2,7 @@
 const assert = require('node:assert/strict')
 const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright')
 const { createHarness, HEAD: tenant } = require('./synthetic-harness.cjs')
+const fs = require('node:fs')
 const base = new URL(process.env.EVENTS_REVIEW_URL || 'http://127.0.0.1:3279')
 assert.equal(base.hostname, '127.0.0.1', 'Use an isolated local review host')
 
@@ -11,8 +12,15 @@ assert.equal(base.hostname, '127.0.0.1', 'Use an isolated local review host')
     for (const width of [1440, 390]) {
       const page = await browser.newPage({ viewport: { width, height: 900 } })
       const errors = []
+      async function capture(name) {
+        if (!process.env.EVENTS_SCREENSHOTS) return
+        await page.evaluate(() => window.scrollTo(0, 0))
+        await page.screenshot({ path: `${process.env.EVENTS_SCREENSHOTS}/${name}-${width}.png`, fullPage: true })
+      }
       page.on('pageerror', error => errors.push(error.message))
-      let saved = null, denied = false, releaseEvents, revision = 0
+      let saved = null, denied = false, releaseEvents, releaseDrafts, revision = 0, failSave = false, conflictSave = false
+      const drafts = new Map()
+      const draftGate = new Promise(resolve => { releaseDrafts = resolve })
       const assigned = []
       const instructorId = '00000000-0000-0000-0000-000000000011'
       const instructors = [{ id: instructorId, name: 'Test Instructor' }, { id: '00000000-0000-0000-0000-000000000012', name: 'Second Instructor' }]
@@ -41,6 +49,18 @@ assert.equal(base.hostname, '127.0.0.1', 'Use an isolated local review host')
             return { data: { revision: ++row.revision }, error: null }
           }
           if (name === 'list_operational_events') return { data: saved ? [saved] : [], error: null }
+          if (name === 'manage_operational_event_draft') {
+            const previous = drafts.get(payload.p_id)
+            if (payload.p_state) {
+              if (failSave) return { data: null, error: { code: 'XX000' } }
+              if (conflictSave) return { data: null, error: { code: 'P0003' } }
+              if (payload.p_revision !== (previous?.revision ?? 0)) return { data: null, error: { code: 'P0003' } }
+              const next = { id: payload.p_id, revision: payload.p_revision + 1, state: structuredClone(payload.p_state) }
+              drafts.set(next.id, next)
+              return { data: next, error: null }
+            }
+            return { data: payload.p_id ? previous : { drafts: [...drafts.values()].map(row => ({ id: row.id, name: row.state.name, revision: row.revision, workflow: row.state.workflow })) }, error: null }
+          }
           assert.equal(name, 'write_operational_event')
           const proposal = payload.p_proposal
           assert.equal(proposal.event_type_id, 'workshop')
@@ -61,6 +81,7 @@ assert.equal(base.hostname, '127.0.0.1', 'Use an isolated local review host')
       fixtures.academy_workspaces.push({ tenant_id: tenant, state, revision: 1 })
       const workspaceRoute = harness.load('app/api/academy/workspace/route.ts')
       const eventsRoute = harness.load('app/api/academy/events/route.ts')
+      const draftsRoute = harness.load('app/api/academy/events/drafts/route.ts')
       async function serve(route, handler) {
         const request = route.request()
         const response = await handler(new Request(request.url(), {
@@ -70,10 +91,16 @@ assert.equal(base.hostname, '127.0.0.1', 'Use an isolated local review host')
       }
       await page.route('**/*', async route => {
         const request = route.request(), url = new URL(request.url())
+        if (url.hostname === 'res.cloudinary.com' && process.env.EVENTS_LOGO_FIXTURE) return route.fulfill({ contentType: 'image/png', body: fs.readFileSync(process.env.EVENTS_LOGO_FIXTURE) })
         if (url.origin !== base.origin) return route.abort()
         if (url.pathname === '/api/academy/workspace') return serve(route, workspaceRoute[request.method()])
         if (!url.pathname.startsWith('/api/')) return route.continue()
         const json = (data, status = 200) => route.fulfill({ json: data, status })
+        if (url.pathname === '/api/account/identity') return json({ fullName: 'School Owner', firstName: 'School', avatarUrl: null, isDemo: false })
+        if (url.pathname === '/api/account/me') return json({ tenantId: tenant, membershipId: 'member', isOwner: true, canManageEvents: true })
+        if (url.pathname === '/api/leads' || url.pathname === '/api/inbox') return json({ count: 0 })
+        if (url.pathname.startsWith('/api/notifications')) return json({ notifications: [], unreadCount: 0 })
+        if (url.pathname === '/api/inbox/reconcile') return json({})
         if (url.pathname === '/api/academy/operational-calendar') return json({ tenant, canManageEvents: true, occurrences: saved ? [{
           id: `event:${saved.id}:2027-01-02`, eventId: saved.id, kind: 'event', title: saved.name, program: saved.event_type_name, serviceType: 'Event',
           date: '2027-01-02', start: '10:00', end: '11:00', teacherId: assigned[0]?.id, teacherIds: assigned.map(person => person.id), teacherNames: assigned.map(person => person.name),
@@ -85,6 +112,10 @@ assert.equal(base.hostname, '127.0.0.1', 'Use an isolated local review host')
         if (url.pathname === '/api/academy/events') {
           if (request.method() === 'GET') await gate
           return serve(route, eventsRoute[request.method()])
+        }
+        if (url.pathname === '/api/academy/events/drafts') {
+          if (request.method() === 'GET' && !url.searchParams.has('draft_id')) await draftGate
+          return serve(route, draftsRoute[request.method()])
         }
         assert.equal(url.searchParams.get('event_id'), saved?.id)
         if (url.pathname === '/api/academy/events/staffing') {
@@ -146,18 +177,81 @@ assert.equal(base.hostname, '127.0.0.1', 'Use an isolated local review host')
       await page.getByRole('status', { name: 'Loading events' }).waitFor()
       assert.equal(await page.getByText('No events yet').count(), 0)
       releaseEvents()
+      await page.waitForTimeout(150)
+      assert.equal(await page.getByRole('button', { name: 'Create event', exact: true }).count(), 0, 'Wait for drafts as well as bookings')
+      releaseDrafts()
       await page.getByRole('button', { name: 'Create event', exact: true }).click()
       await page.getByText('School Workshop', { exact: true }).click()
       assert.equal(await page.getByText('Camp', { exact: true }).count(), 0)
       await page.getByLabel('Event name').fill('Winter Workshop')
-      await page.getByLabel('Location', { exact: true }).selectOption('school')
-      await page.getByLabel('Room', { exact: true }).selectOption('studio')
-      await page.getByLabel('Start date').fill('2027-01-02')
+      assert.equal(await page.getByLabel('Location', { exact: true }).inputValue(), 'School')
+      await page.getByLabel('Event date', { exact: true }).fill('2027-01-02')
       await page.getByLabel('Start time').fill('10:00')
       await page.getByLabel('End time').fill('11:00')
+      await page.getByLabel('Description', { exact: true }).fill('A complete school workshop.')
+      await page.getByRole('switch', { name: 'Runs over multiple days', exact: true }).check()
+      await page.getByLabel('End date', { exact: true }).fill('2027-01-04')
+      const image = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScLbtAAAAABJRU5ErkJggg==', 'base64')
+      await page.locator('input[type="file"]').setInputFiles({ name: 'workshop.png', mimeType: 'image/png', buffer: image })
+      await page.getByRole('status').filter({ hasText: 'Uploaded: workshop.png' }).waitFor()
+      await capture('event-overview')
+      await page.getByRole('button', { name: 'Continue', exact: true }).click()
+      await page.getByLabel('Room', { exact: true }).selectOption('Studio')
       await page.getByLabel('Capacity').fill('1')
-      assert.equal(await page.getByLabel('Instructor', { exact: true }).inputValue(), 'To be assigned')
+      await page.getByRole('switch', { name: 'This event has multiple sessions', exact: true }).check()
+      await page.getByLabel('Session name').fill('Morning music')
+      await page.getByRole('button', { name: 'Add session', exact: true }).click()
+      await page.getByLabel('Session name').nth(1).fill('Afternoon music')
+      await page.getByLabel('Room', { exact: true }).nth(1).selectOption('Studio')
+      await page.getByRole('switch', { name: 'Use multiple rooms', exact: true }).nth(0).check()
+      await capture('event-details')
+      await page.getByRole('button', { name: 'Save & close', exact: true }).click()
+      await page.getByRole('table', { name: 'Event drafts', exact: true }).waitFor()
+      assert.equal(saved, null, 'Saving a draft does not book a room')
+      await page.reload()
+      await page.getByRole('table', { name: 'Event drafts', exact: true }).getByRole('button', { name: 'Continue', exact: true }).click()
+      assert.equal(await page.getByLabel('Session name').nth(1).inputValue(), 'Afternoon music')
+      await page.getByRole('button', { name: 'Continue', exact: true }).click()
+      await page.getByLabel('Price (USD)').fill('125')
+      await page.getByRole('radio', { name: 'Require a deposit', exact: true }).check()
+      await page.getByLabel('Deposit (USD)').fill('25')
+      await page.getByRole('switch', { name: 'Require staff approval before payment', exact: true }).check()
+      await page.getByRole('button', { name: 'Continue', exact: true }).click()
+      await page.getByLabel('Participation agreement', { exact: true }).fill('School workshop participation agreement.')
+      await page.getByRole('switch', { name: 'Emergency contact', exact: true }).uncheck()
+      await page.getByRole('button', { name: 'Continue', exact: true }).click()
+      await page.getByRole('article', { name: 'Event preview' }).waitFor()
+      assert.equal(await page.getByRole('switch', { name: 'Enable public listing' }).count(), 0)
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false)
+      await capture('event-review')
+      failSave = true
       await page.getByRole('button', { name: 'Save event', exact: true }).click()
+      await page.getByText('Event drafts could not be reached. Please try again.', { exact: true }).waitFor()
+      assert.equal(await page.getByRole('article', { name: 'Event preview' }).count(), 1)
+      failSave = false
+      conflictSave = true
+      await page.getByRole('button', { name: 'Save event', exact: true }).click()
+      await page.getByText('This draft has changed. Reopen it before saving.', { exact: true }).waitFor()
+      assert.equal(await page.getByRole('article', { name: 'Event preview' }).count(), 1)
+      conflictSave = false
+      await page.getByRole('button', { name: 'Save event', exact: true }).click()
+      await page.getByRole('table', { name: 'Event drafts', exact: true }).waitFor()
+      const draft = [...drafts.values()][0]
+      assert.equal(draft.state.activities.length, 2)
+      assert.equal(draft.state.price, '125')
+      assert.equal(draft.state.deposit, '25')
+      assert.equal(draft.state.approval, true)
+      assert.equal(draft.state.published, false)
+      assert.ok(draft.state.image.startsWith('data:image/png;base64,'))
+      assert.equal(draft.state.waiver, 'School workshop participation agreement.')
+      assert.ok(!draft.state.questionChoices.includes('Emergency contact'))
+      assert.deepEqual(draft.state.dailySchedule.days, ['Saturday'])
+      assert.equal(draft.state.end, '2027-01-04')
+      assert.equal(saved, null)
+      // The booking engine remains a separate increment. Seed an existing booking
+      // explicitly so the prior Calendar/staffing/roster regression stays covered.
+      saved = { id: draft.id, name: 'Winter Workshop', event_type_id: 'workshop', event_type_name: 'School Workshop', location_id: 'school', room_id: 'studio', starts_on: '2027-01-02', through_date: '2027-01-02', starts_at: '10:00', duration_minutes: 60, capacity: 1, notes: '', status: 'scheduled', minimum_staff: 2 }
+      await page.goto(`${base.origin}/dashboard/events?tenant=${tenant}&event_id=${saved.id}`)
       await page.getByRole('heading', { name: 'Winter Workshop' }).waitFor()
       await page.getByLabel('Staffing', { exact: true }).waitFor()
       assert.equal(await page.getByLabel('Staffing', { exact: true }).inputValue(), '0 of 2 assigned')
@@ -214,7 +308,7 @@ assert.equal(base.hostname, '127.0.0.1', 'Use an isolated local review host')
       await page.getByText('Student access is required.').waitFor()
       assert.equal(await page.getByText('No participants yet.').count(), 0)
       assert.deepEqual(errors, [])
-      console.log(`PASS ${width}px: Onboarding save/reload, create from saved type, staff, Calendar, roster, waitlist and denied access`)
+      console.log(`PASS ${width}px: Onboarding, shared five-step Events draft save/reload/resume and failed-save retention; existing-booking staffing, Calendar, roster, waitlist and denied access`)
       await page.close()
     }
   } finally { await browser.close() }
