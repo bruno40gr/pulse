@@ -10,7 +10,7 @@ import { TablePersonName } from './TablePersonName'
 import { colors, spacing, typography } from '@/lib/tokens'
 import styles from './RecipientPicker.module.css'
 
-export interface PickerRecipient { id: string; name: string; detail: string; disabled?: boolean; children?: { id: string; name: string }[] }
+export interface PickerRecipient { id: string; rowKey?: string; name: string; detail: string; disabled?: boolean; children?: { id: string; name: string; detail?: string; disabled?: boolean }[] }
 
 /** Shared SMS/email layout. The containing modal owns padding. */
 export function RecipientPicker({ label, people, selected, onChange, query, onQueryChange, loading = false, fill = false, controls, detailLabel = 'Email', selectionKey = person => person.id, onTogglePerson, compactColumns = false, inlineControls = false, groupedRows = false, selectedPlacement = 'below' }: {
@@ -51,8 +51,15 @@ export function RecipientPicker({ label, people, selected, onChange, query, onQu
     return () => observer.disconnect()
   }, [selected])
   const selectedIds = selected.map(person => person.id)
-  const eligible = people.filter(person => !person.disabled)
+  const eligible = people.flatMap(person => [person, ...(person.children || []).flatMap(child => child.detail === undefined ? [] : [{ ...child, detail: child.detail }])]).filter(person => !person.disabled)
   const allSelected = eligible.length > 0 && eligible.every(person => selectedIds.includes(selectionKey(person)))
+  const rowLabel = (person: PickerRecipient) => `${selectedIds.includes(selectionKey(person)) ? 'Remove' : 'Add'} ${person.name} ${selectedIds.includes(selectionKey(person)) ? 'from' : 'to'} ${label}`
+  const toggle = (person: PickerRecipient) => {
+    if (person.disabled) return
+    const key = selectionKey(person)
+    if (onTogglePerson) onTogglePerson(person)
+    else onChange(selectedIds.includes(key) ? selectedIds.filter(id => id !== key) : [...selectedIds, key])
+  }
   const selectedBlock = selected.length > 0 && <div style={{ position: 'relative', minWidth: 0, flexShrink: 0 }}>
     <div ref={measurement} aria-hidden="true" inert style={{ position: 'absolute', inset: '0 0 auto', visibility: 'hidden', pointerEvents: 'none', display: 'flex', flexWrap: 'wrap', gap: spacing.xs }}>
       {selected.slice(0, 10).map(person => <span data-chip-measure key={person.id} style={{ display: 'inline-flex', maxWidth: '100%' }}><RecipientChip name={person.name} removeLabel="Measure recipient" onRemove={() => {}} /></span>)}
@@ -75,16 +82,20 @@ export function RecipientPicker({ label, people, selected, onChange, query, onQu
     </>}
     {selectedPlacement === 'above' && selectedBlock}
     <div style={{ flex: fill ? 1 : undefined, minHeight: fill ? 0 : undefined, maxHeight: fill ? undefined : 320, overflow: 'auto' }}>
-      <ResponsiveDataTable rows={people} getRowKey={person => person.id} ariaLabel={`${label} search results`} minDesktopWidth={compactColumns ? 0 : 480} mobileBreakpoint={0} loading={loading} emptyContent="No matching contacts available."
+      <ResponsiveDataTable rows={people} getRowKey={person => person.rowKey || person.id} ariaLabel={`${label} search results`} minDesktopWidth={compactColumns ? 0 : 480} mobileBreakpoint={0} loading={loading} emptyContent="No matching contacts available."
         groupedRows={groupedRows}
         getRowStyle={groupedRows ? (person, index) => ({ background: selectedIds.includes(selectionKey(person)) ? colors.surfaceSelected : index % 2 === 0 ? colors.surface : colors.background }) : undefined}
-        getDetailRows={person => (person.children || []).map(child => ({ key: child.id, cells: [groupedRows ? <TablePersonName key={child.id} detail>{child.name}</TablePersonName> : <span key={child.id} style={{ paddingLeft: spacing.lg }}>{child.name}</span>, null] }))}
+        getDetailRows={person => (person.children || []).map(child => {
+          const option = child.detail === undefined ? null : { ...child, detail: child.detail }
+          return { key: child.id, cells: [groupedRows ? <TablePersonName key={child.id} detail>{child.name}</TablePersonName> : <span key={child.id} style={{ paddingLeft: spacing.lg }}>{child.name}</span>, child.detail],
+            selection: option ? { checked: selectedIds.includes(selectionKey(option)), disabled: option.disabled, label: rowLabel(option), onChange: () => toggle(option) } : undefined }
+        })}
         columns={[
           { id: 'name', header: 'Name', width: compactColumns ? 'minmax(0, 1.3fr)' : 'minmax(140px, 1fr)', render: person => groupedRows ? <TablePersonName>{person.name}</TablePersonName> : <PersonName>{person.name}</PersonName> },
           { id: 'detail', header: detailLabel, width: compactColumns ? 'minmax(0, 1fr)' : 'minmax(220px, 1.5fr)', render: person => <span style={{ overflowWrap: 'anywhere' }}>{person.detail}</span> },
         ]}
-        selection={{ selectedKeys: new Set(people.filter(person => selectedIds.includes(selectionKey(person))).map(person => person.id)), isSelectable: person => !person.disabled, allSelected, selectAllLabel: allSelected ? 'Deselect all' : 'Select all', getRowLabel: person => `${selectedIds.includes(selectionKey(person)) ? 'Remove' : 'Add'} ${person.name} ${selectedIds.includes(selectionKey(person)) ? 'from' : 'to'} ${label}`,
-          onToggle: person => onTogglePerson ? onTogglePerson(person) : onChange(selectedIds.includes(selectionKey(person)) ? selectedIds.filter(id => id !== selectionKey(person)) : [...selectedIds, selectionKey(person)]),
+        selection={{ selectedKeys: new Set(people.filter(person => selectedIds.includes(selectionKey(person))).map(person => person.rowKey || person.id)), isSelectable: person => !person.disabled, selectAllDisabled: eligible.length === 0, allSelected, selectAllLabel: allSelected ? 'Deselect all' : 'Select all', getRowLabel: rowLabel,
+          onToggle: toggle,
           onToggleAll: () => onChange(allSelected ? selectedIds.filter(id => !eligible.some(person => selectionKey(person) === id)) : [...new Set([...selectedIds, ...eligible.map(selectionKey)])]),
         }} />
     </div>

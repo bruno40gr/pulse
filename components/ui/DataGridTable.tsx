@@ -38,6 +38,7 @@ export type DataTableSelection<Row> = {
   allSelected: boolean
   someSelected?: boolean
   selectAllLabel: string
+  selectAllDisabled?: boolean
   getRowLabel: (row: Row) => string
 }
 
@@ -196,6 +197,7 @@ export function ResponsiveDataTable<Row, SortKey extends string>({
                 indeterminate={someSelected}
                 onChange={selection.onToggleAll}
                 aria-label={selection.selectAllLabel}
+                disabled={selection.selectAllDisabled}
                 style={checkboxStyle}
               />
             </div>

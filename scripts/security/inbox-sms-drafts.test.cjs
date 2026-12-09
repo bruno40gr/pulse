@@ -58,10 +58,15 @@ test('a corrupt or foreign stored value degrades to no drafts instead of throwin
 
 test('the inbox restores and saves those drafts in the browser', () => {
   const inbox = source('components/inbox/Conversations.tsx')
+  assert.match(inbox, /if \(embedded \|\| !tenantId\) return\s+const stored = readSmsDrafts/)
+  assert.match(inbox, /if \(embedded \|\| !tenantId \|\| restoredDraftTenant !== tenantId\) return/)
   assert.match(inbox, /readSmsDrafts\(draftStorage, tenantId\)/)
   assert.match(inbox, /readComposeDraft\(draftStorage, tenantId\)/)
   assert.match(inbox, /writeSmsDrafts\(draftStorage, tenantId, smsDrafts, newSms as StoredComposeDraft \| null\)/)
-  // The existing draft notices stay the way back to the message.
-  assert.match(inbox, /You have a message in draft/)
-  assert.match(inbox, />Continue draft</)
+  assert.match(inbox, /rows=\{tableRows\}/)
+  assert.match(inbox, /<FilePenLine/)
+  assert.match(inbox, /<strong>Draft<\/strong>/)
+  assert.match(inbox, /Continue draft for/)
+  assert.match(inbox, /label: 'Discard draft'/)
+  assert.doesNotMatch(inbox, /You have a message in draft/)
 })

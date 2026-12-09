@@ -230,6 +230,17 @@ Repaired on December 7: person `Alexandra Laustsen` (usher2015@yahoo.com, +19162
 `account_holders` on the Aguilar account as `Account holder`, not primary, so Rob Aguilar stays
 primary. Account `693e7c27` remains in place.
 
+**ODE-80 follow-up — phone attribution is unresolved in Pulse.** The September 25 Opus client
+export lists the number ending in 1078 for Rob, including on Trik's account-manager entry;
+Alexandra's personal and account-manager phone fields are blank. The October 2 and December 2
+transaction exports also list that number for Rob as payer. The pre-cleanup snapshot already
+shows the number on Alexandra's imported account, and the repair carried it onto her person
+record. A read-only check confirmed the single household and both holder links are intact,
+but both adult person records store Rob's number. Keep household membership intact and verify
+phone provenance for each adult before restoring or backfilling a number. A reachable household
+does not establish whose phone it is. The SMS picker should group by family account membership
+and deduplicate by phone only when resolving delivery.
+
 **Rule for every future cleanup:** a row is only removable when the same adult provably exists
 elsewhere, matched by email or person record. Empty of relationships is not duplicate. Where a
 named adult has no person record and no holder row, the repair is to attach them to the family

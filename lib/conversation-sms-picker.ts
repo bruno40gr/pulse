@@ -1,37 +1,47 @@
 import { smsDestination } from '@/lib/communication-recipients'
 import type { MockRecipient } from '@/lib/prototype-messaging'
 
-export type SmsPickerGroup = { id: string; name: string; phone: string; members: MockRecipient[] }
+export type SmsPickerIdentity = { name: string; phone: string; isStudent: boolean; families: { id: string; role: 'primary' | 'holder' | 'student' }[] }
+export type SmsPickerContact = MockRecipient & { profileId?: string | null; smsContactId?: string | null; smsPicker?: SmsPickerIdentity }
+export type SmsPickerGroup = { id: string; members: SmsPickerContact[] }
 
-/** Group destinations, never names; missing numbers must not combine unrelated people. */
-export function smsPickerGroups(people: MockRecipient[]): SmsPickerGroup[] {
+/** Household identity and destination eligibility are independent. */
+export function smsPickerGroups(people: SmsPickerContact[]): SmsPickerGroup[] {
   const groups = new Map<string, SmsPickerGroup>()
   for (const person of people) {
-    const key = smsDestination(person.phone) || `person:${person.id}`
-    const existing = groups.get(key)
-    if (existing) existing.members.push(person)
-    else groups.set(key, { id: person.id, name: person.name, phone: person.phone, members: [person] })
+    const keys = person.smsPicker?.families.map(family => `family:${family.id}`) || []
+    for (const key of keys.length ? keys : [`contact:${person.id}`]) {
+      const existing = groups.get(key)
+      if (existing) existing.members.push(person)
+      else groups.set(key, { id: key, members: [person] })
+    }
+  }
+  for (const group of groups.values()) {
+    const rank = (person: SmsPickerContact) => {
+      const role = person.smsPicker?.families.find(family => `family:${family.id}` === group.id)?.role
+      return role === 'primary' ? 0 : role === 'holder' ? 1 : 2
+    }
+    group.members.sort((a, b) => rank(a) - rank(b) || smsPickerName(a).localeCompare(smsPickerName(b)))
   }
   return [...groups.values()]
 }
 
-export function smsPickerMatches(person: MockRecipient, query: string) {
+export const smsPickerName = (person: SmsPickerContact) => person.smsPicker?.name || person.student || person.name
+export const smsPickerPhone = (person: SmsPickerContact) => person.smsPicker?.phone ?? person.phone
+
+export function smsPickerMatches(person: SmsPickerContact, query: string) {
   const normalize = (value: string) => value.normalize('NFKC').toLowerCase().replace(/\s+/g, ' ').trim()
   const term = normalize(query)
-  return [person.name, person.student, person.phone].some(value => normalize(value).includes(term))
+  return [smsPickerName(person), smsPickerPhone(person)].some(value => normalize(value).includes(term))
 }
 
-/** Preserve the chosen student's ID while counting/sending each destination once. */
-export function uniqueSmsPickerSelection(people: MockRecipient[], ids: string[]): string[] {
-  const selected = new Set(ids)
-  return smsPickerGroups(people).flatMap(group => {
-    const member = group.members.find(person => selected.has(person.id))
-    return member ? [member.id] : []
-  })
+/** Keep distinct recipient identities; server delivery resolves and deduplicates destinations. */
+export function eligibleSmsPickerSelection(people: SmsPickerContact[], ids: string[]): string[] {
+  const available = new Set(people.filter(person => smsDestination(smsPickerPhone(person))).map(person => person.id))
+  return [...new Set(ids)].filter(id => available.has(id))
 }
 
 export type SmsPickerBand = { members?: { person_id: string }[] }
-export type SmsPickerContact = MockRecipient & { profileId?: string | null; smsContactId?: string | null }
 
 /** Resolve band members through stable person IDs, never through display names. */
 export function bandRecipientIds(band: SmsPickerBand, people: SmsPickerContact[]): string[] {

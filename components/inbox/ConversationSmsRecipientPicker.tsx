@@ -4,19 +4,16 @@ import { useEffect, useState } from 'react'
 import { RecipientPicker } from '@/components/ui/RecipientPicker'
 import { Select } from '@/components/ui/Select'
 import { TablePersonViewToggle, type TablePersonView } from '@/components/ui/TablePersonViewToggle'
-import { bandRecipientIds, smsPickerGroups, smsPickerMatches, uniqueSmsPickerSelection } from '@/lib/conversation-sms-picker'
-import type { MockRecipient } from '@/lib/prototype-messaging'
+import { bandRecipientIds, eligibleSmsPickerSelection, smsPickerGroups, smsPickerMatches, smsPickerName, smsPickerPhone, type SmsPickerContact } from '@/lib/conversation-sms-picker'
 import { smsDestination } from '@/lib/communication-recipients'
 import { formatPhoneNumber } from '@/lib/phone'
 import { getActiveTenantId } from '@/lib/tenant'
 import { spacing } from '@/lib/tokens'
 
 type Band = { name: string; members?: { person_id: string }[] }
-type PickerPerson = MockRecipient & { profileId?: string | null; smsContactId?: string | null }
-
 /** Contacts identities stay intact; only the recipient presentation is grouped. */
 export default function ConversationSmsRecipientPicker({ people, selected, onChange, query, onQueryChange }: {
-  people: PickerPerson[]; selected: string[]; onChange: (ids: string[]) => void
+  people: SmsPickerContact[]; selected: string[]; onChange: (ids: string[]) => void
   query: string; onQueryChange: (query: string) => void
 }) {
   const [view, setView] = useState<TablePersonView>('family')
@@ -33,27 +30,25 @@ export default function ConversationSmsRecipientPicker({ people, selected, onCha
     return () => controller.abort()
   }, [])
   const groups = smsPickerGroups(people)
-  const selectedIds = uniqueSmsPickerSelection(people, selected)
-  const availableBands = bands.filter(band => bandRecipientIds(band, people).length > 0)
-  const familyOption = (group: typeof groups[number]) => ({
-    id: group.id, name: group.name, detail: formatPhoneNumber(group.phone) || 'No phone number', disabled: !smsDestination(group.phone),
-    children: group.members.filter(person => person.student).map(person => ({ id: person.id, name: person.student })),
-  })
-  const studentOption = (person: MockRecipient) => ({ id: person.id, name: person.student || person.name, detail: formatPhoneNumber(person.phone) || 'No phone number', disabled: !smsDestination(person.phone) })
-  // The list is destinations. A row with no number cannot receive a text, and it is what
-  // the duplicates were: a minor's row carries the account holder's name and number, so the
-  // holder also arrived on her own row with neither.
-  const deliverable = (phone: string) => Boolean(smsDestination(phone))
+  const selectedIds = eligibleSmsPickerSelection(people, selected)
+  const bandIds = (band: Band) => eligibleSmsPickerSelection(people, bandRecipientIds(band, people))
+  const availableBands = bands.filter(band => bandIds(band).length > 0)
+  const option = (person: SmsPickerContact) => {
+    const phone = smsDestination(smsPickerPhone(person))
+    return { id: person.id, name: smsPickerName(person), detail: phone ? formatPhoneNumber(phone) : 'No phone number', disabled: !phone }
+  }
   const options = view === 'family'
-    ? groups.filter(group => deliverable(group.phone) && group.members.some(person => smsPickerMatches(person, query))).map(familyOption)
-    : people.filter(person => smsPickerMatches(person, query) && deliverable(person.phone)).map(studentOption)
-  const selectedOptions = groups.filter(group => group.members.some(person => selectedIds.includes(person.id))).map(familyOption)
-  const groupFor = (id: string) => groups.find(group => group.members.some(person => person.id === id))
+    ? groups.filter(group => group.members.some(person => smsPickerMatches(person, query))).flatMap(group => {
+      const [head, ...members] = group.members
+      return head ? [{ ...option(head), rowKey: group.id, children: members.map(option) }] : []
+    })
+    : people.filter(person => (person.smsPicker?.isStudent || !person.smsPicker?.families.length) && smsPickerMatches(person, query)).map(option)
+  const selectedOptions = people.filter(person => selectedIds.includes(person.id)).map(option)
   return <RecipientPicker label="SMS recipients" detailLabel="Phone" fill compactColumns inlineControls groupedRows selectedPlacement="above" query={query} onQueryChange={onQueryChange}
     controls={<div style={{ display: 'flex', gap: spacing.sm, flexWrap: 'wrap', alignItems: 'center' }}>
       {availableBands.length > 0 && <Select aria-label="Add band" controlSize="compact" fullWidth={false} value={bandPick} onChange={event => {
         const band = availableBands.find(item => item.name === event.target.value)
-        if (band) onChange([...new Set([...selectedIds, ...bandRecipientIds(band, people)])])
+        if (band) onChange([...new Set([...selectedIds, ...bandIds(band)])])
         setBandPick('')
       }}>
         <option value="">Add a band…</option>
@@ -61,15 +56,5 @@ export default function ConversationSmsRecipientPicker({ people, selected, onCha
       </Select>}
       <TablePersonViewToggle variant="segmented" ariaLabel="Recipient view" value={view} onChange={setView} />
     </div>}
-    people={options} selected={selectedOptions} selectionKey={person => groupFor(person.id)?.id || person.id}
-    onTogglePerson={option => {
-      const group = groupFor(option.id)
-      if (!group) return
-      const chosen = group.members.find(person => selectedIds.includes(person.id))
-      onChange(chosen ? selectedIds.filter(id => id !== chosen.id) : [...selectedIds,
-        view === 'none' ? option.id : group.members.find(person => smsPickerMatches(person, query))?.id || group.id])
-    }} onChange={ids => {
-      onChange(groups.filter(group => ids.includes(group.id)).map(group => group.members.find(person => selectedIds.includes(person.id))?.id
-        || group.members.find(person => smsPickerMatches(person, query))?.id || group.id))
-    }} />
+    people={options} selected={selectedOptions} onChange={ids => onChange(eligibleSmsPickerSelection(people, ids))} />
 }

@@ -2,18 +2,34 @@ import { supabaseAdmin } from '@/lib/supabase/admin'
 import { crmSupabaseAdmin } from '@/lib/supabase/crm-admin'
 import { normalizePhoneNumber } from '@/lib/phone'
 import type { ConversationPerson } from '@/lib/conversations-live'
-import { recipientAccounts, routesToAccountHolder, type RecipientContact } from '@/lib/communication-recipients'
+import { recipientAccounts, routesToAccountHolder, type RecipientAccount, type RecipientContact } from '@/lib/communication-recipients'
+
+type DirectoryContact = RecipientContact & {
+  account_holders?: { account_id: string; is_primary: boolean }[]
+  students?: (NonNullable<RecipientContact['students']>[number] & {
+    account_id?: string | null
+    student_accounts?: { account_id?: string | null; communication_enabled?: boolean; accounts?: RecipientAccount | RecipientAccount[] | null }[] | null
+  })[] | null
+}
 
 /** Display the routed recipient, retaining student identity only as reference. */
-export function conversationContact(row: RecipientContact): ConversationPerson {
+export function conversationContact(row: DirectoryContact): ConversationPerson {
   const studentName = `${row.first_name || ''} ${row.last_name || ''}`.trim()
   const student = row.students?.find(routesToAccountHolder)
   const accounts = recipientAccounts(row.students || [])
   const account = student ? accounts.find(account => account.phone || account.email) || accounts[0] : undefined
+  const families = new Map<string, 'student' | 'holder' | 'primary'>()
+  for (const entry of row.students || []) {
+    if (entry.account_id) families.set(entry.account_id, 'student')
+    for (const link of entry.student_accounts || []) if (link.account_id) families.set(link.account_id, 'student')
+  }
+  for (const holder of row.account_holders || []) families.set(holder.account_id, holder.is_primary ? 'primary' : 'holder')
   return {
     id: `person:${row.id}`, name: (account?.name?.replace(/\s*\(account\)\s*$/i, '').trim() || studentName) || row.email || row.phone || 'Contact',
     email: student ? account?.email || '' : row.email || '', phone: student ? account?.phone || '' : row.phone || '',
     student: student ? studentName : '', stage: '', profileType: 'contact', profileId: row.id, smsContactId: row.id,
+    smsPicker: { name: studentName || row.email || 'Contact', phone: student ? account?.phone || '' : row.phone || '', isStudent: !!row.students?.length,
+      families: [...families].map(([id, role]) => ({ id, role })) },
   }
 }
 
@@ -22,7 +38,7 @@ export async function conversationDirectory(tenantId: string, includeContacts: b
   const people: ConversationPerson[] = []
   if (includeContacts) {
     for (let offset = 0; ; offset += 1000) {
-      const { data, error } = await supabaseAdmin.from('people').select('id,first_name,last_name,email,phone,students(is_minor,message_routing,accounts(name,email,phone),student_accounts(communication_enabled,accounts(name,email,phone)))')
+      const { data, error } = await supabaseAdmin.from('people').select('id,first_name,last_name,email,phone,account_holders(account_id,is_primary),students(account_id,is_minor,message_routing,accounts(name,email,phone),student_accounts(account_id,communication_enabled,accounts(name,email,phone)))')
         .eq('tenant_id', tenantId).order('id').range(offset, offset + 999)
       if (error) throw new Error('Contacts could not be loaded.')
       for (const row of data || []) people.push(conversationContact(row))

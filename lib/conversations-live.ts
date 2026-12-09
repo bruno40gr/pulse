@@ -12,6 +12,7 @@ export type ConversationPerson = {
   profileId: string | null
   intakeType?: string
   smsContactId: string | null
+  smsPicker?: import('@/lib/conversation-sms-picker').SmsPickerIdentity
 }
 export type Mailbox = { id: string; email: string }
 export type LiveThread = PrototypeThread & {

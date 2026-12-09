@@ -41,6 +41,10 @@ implementation gaps live in `docs/odeon-delivery-control.md`.
   Admin Break duty can use a 10- or 20-minute slot. Other admin duties need at
   least 30 minutes. Placement and editing distinguish this week's occurrence
   from weekly recurrence.
+- **SMS recipient search includes people without a usable number.** Keep
+  matching rows visible and disable their selection. In Families view a match
+  on any linked person shows the whole account, including co-holders and
+  students. A shared phone is a delivery destination, not a family identity.
 - **Keep knowledge current by superseding claims explicitly.** Record owner
   decisions separately from implementation, connection, test, release and acceptance
   evidence. Update the current index and affected proposals when a misunderstanding

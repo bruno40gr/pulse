@@ -6,26 +6,29 @@ import { Button, Modal, ModalBody, ModalFooter, ModalHeader } from '@/components
 import { PrototypeEmailRecipients } from '@/components/inbox/PrototypeRecipients'
 import { emptyEmailRecipients, validMockEmailRecipients, type MockEmailRecipients, type MockRecipient } from '@/lib/prototype-messaging'
 import type { PrototypeChannel } from '@/lib/conversations-prototype'
+import { eligibleSmsPickerSelection, type SmsPickerContact } from '@/lib/conversation-sms-picker'
 
-export default function PrototypeNewMessage({ open, onClose, people, preselected, onEmail, onSms, emailDisabled = false, initialChannel }: {
+export default function PrototypeNewMessage({ open, onClose, people, smsPeople = people, preselected, onEmail, onSms, emailDisabled = false, initialChannel }: {
   open: boolean; onClose: () => void; people: MockRecipient[]; preselected?: string; emailDisabled?: boolean; initialChannel?: PrototypeChannel
+  smsPeople?: SmsPickerContact[]
   onEmail: (recipients: MockEmailRecipients) => void; onSms: (ids: string[]) => void
 }) {
   const [channel, setChannel] = useState<PrototypeChannel>(initialChannel || 'sms')
   const [smsIds, setSmsIds] = useState<string[]>(preselected ? [preselected] : [])
   const [recipients, setRecipients] = useState(() => ({ ...emptyEmailRecipients(), to: preselected ? [preselected] : [] }))
   const [smsQuery, setSmsQuery] = useState('')
+  const eligibleSmsIds = eligibleSmsPickerSelection(smsPeople, smsIds)
   function reset() { setChannel(initialChannel || 'sms'); setSmsIds([]); setRecipients(emptyEmailRecipients()); setSmsQuery('') }
   function close() { reset(); onClose() }
   return <>
     <Modal isOpen={open} onClose={close} ariaLabel="New message" size="wide">
       <ModalHeader title={channel === 'sms' ? 'Select text message recipients' : 'Select email recipients'} onClose={close} compact />
       <ModalBody style={{ display: 'flex', flexDirection: 'column' }}>
-        {channel === 'sms' ? <div style={{ display: 'flex', flexDirection: 'column', minWidth: 0, flex: 1, minHeight: 0 }}><SmsRecipientPicker query={smsQuery} people={people} selected={smsIds} onQueryChange={setSmsQuery} onChange={setSmsIds} /></div> : <PrototypeEmailRecipients people={people} recipients={recipients} onChange={setRecipients} fill />}
+        {channel === 'sms' ? <div style={{ display: 'flex', flexDirection: 'column', minWidth: 0, flex: 1, minHeight: 0 }}><SmsRecipientPicker query={smsQuery} people={smsPeople} selected={eligibleSmsIds} onQueryChange={setSmsQuery} onChange={setSmsIds} /></div> : <PrototypeEmailRecipients people={people} recipients={recipients} onChange={setRecipients} fill />}
 
       </ModalBody>
       <ModalFooter>
-        <Button disabled={channel === 'sms' ? !smsIds.length : emailDisabled || !validMockEmailRecipients(recipients, people)} onClick={() => { if (channel === 'sms') onSms(smsIds); else onEmail(recipients); reset() }}>{channel === 'sms' ? `Send text message${smsIds.length ? ` (${smsIds.length})` : ''}` : 'Write email'}</Button>
+        <Button disabled={channel === 'sms' ? !eligibleSmsIds.length : emailDisabled || !validMockEmailRecipients(recipients, people)} onClick={() => { if (channel === 'sms') onSms(eligibleSmsIds); else onEmail(recipients); reset() }}>{channel === 'sms' ? `Send text message${eligibleSmsIds.length ? ` (${eligibleSmsIds.length})` : ''}` : 'Write email'}</Button>
       </ModalFooter>
     </Modal>
 

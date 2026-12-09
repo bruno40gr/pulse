@@ -1,6 +1,6 @@
 'use client'
 
-import { Pencil } from 'lucide-react'
+import { FilePenLine, Pencil } from 'lucide-react'
 import { Disclosure } from '@/components/ui/Disclosure'
 
 import { formatContactTiming } from '@/lib/contact-timing'
@@ -24,6 +24,7 @@ import type { SmsBroadcast } from '@/lib/inbox-broadcasts'
 import { useTablePreferences } from '@/components/ui/TableDisplayControls'
 import { CONVERSATION_TABLE_SCHEMA } from '@/lib/conversation-table-preferences'
 import { PersonName } from '@/components/ui/PersonName'
+import { OverflowMenu } from '@/components/ui/OverflowMenu'
 import { EmptyState } from '@/components/ui/EmptyState'
 import PrototypeEmailComposer, { type PrototypeEmailDraft } from '@/components/inbox/PrototypeEmailComposer'
 import PrototypeSmsConversation from '@/components/inbox/PrototypeSmsConversation'
@@ -54,7 +55,6 @@ import { conversationEmailStatus } from '@/lib/conversation-email-status'
 import { formatCommunicationTimestamp } from '@/lib/communication-time'
 import { startVisiblePolling } from '@/lib/visible-polling'
 
-const draftPreviewStyle: CSSProperties = { display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden', overflowWrap: 'anywhere', margin: `${spacing.sm} 0` }
 const draftPreview = (text: string) => { const compact = text.replace(/\s+/g, ' ').trim(); return compact.length > 200 ? `${compact.slice(0, 200).trimEnd()}…` : compact }
 
 const meta: CSSProperties = { ...typography.bodySmall, color: colors.textSecondary }
@@ -218,23 +218,22 @@ export default function Conversations({ emailPreview: previewEnabled = false, em
   // Drafts survive a reload or a trip to another screen. They stay in this browser: no send,
   // no server write, and a corrupt value degrades to "no drafts" rather than a broken inbox.
   const draftStorage = typeof window === 'undefined' ? null : window.localStorage
-  const draftsRestored = useRef(false)
+  const [restoredDraftTenant, setRestoredDraftTenant] = useState('')
   useEffect(() => {
-    if (draftsRestored.current || embedded) return
-    draftsRestored.current = true
+    if (embedded || !tenantId) return
     const stored = readSmsDrafts(draftStorage, tenantId)
-    if (Object.keys(stored).length) setSmsDrafts(current => ({ ...stored, ...current }))
-    const compose = readComposeDraft(draftStorage, tenantId)
-    if (compose) setNewSms(current => current ?? compose)
+    setSmsDrafts(stored)
+    setNewSms(readComposeDraft(draftStorage, tenantId))
+    setRestoredDraftTenant(tenantId)
   }, [draftStorage, embedded, tenantId])
   useEffect(() => {
-    if (embedded || !draftsRestored.current) return
+    if (embedded || !tenantId || restoredDraftTenant !== tenantId) return
     // Written on a short delay so typing does not touch storage on every keystroke.
     const timer = setTimeout(() => {
       writeSmsDrafts(draftStorage, tenantId, smsDrafts, newSms as StoredComposeDraft | null)
     }, 400)
     return () => clearTimeout(timer)
-  }, [draftStorage, embedded, tenantId, smsDrafts, newSms])
+  }, [draftStorage, embedded, tenantId, restoredDraftTenant, smsDrafts, newSms])
   const smsPoller = useRef<ReturnType<typeof startVisiblePolling> | null>(null)
   const refreshSms = useCallback(() => { smsPoller.current?.refresh() }, [])
   const loadSms = useCallback(async (signal: AbortSignal) => {
@@ -518,6 +517,8 @@ export default function Conversations({ emailPreview: previewEnabled = false, em
   const newerSummaries = emailSummaries.filter(summaryIsNewer)
   const contactHistories = [...threads.filter(thread => !newerSummaries.some(summary => summary.id === thread.id)), ...newerSummaries].map(scopeEmail).filter(thread => thread.channel !== 'email' || thread.messages.length || emailDrafts[thread.id]).map(markEmailLocallyRead)
   const contacts = groupPrototypeContacts(mergeConversationThreads(people, contactHistories)).sort((a, b) => compareConversations(a, b, sort, sortDirection))
+  const directoryById = new Map(people.map(person => [person.id, person]))
+  const smsPickerPeople = contacts.map(contact => directoryById.get(contact.id) || contact)
   const contact = contacts.find(item => item.id === location.contactId) || contacts[0] || { ...personThread({ id: '', name: 'Contact', email: '', phone: '', student: '', stage: '', profileType: null, profileId: null, smsContactId: null }), threads: [], newSms: 0, newEmails: 0 }
   const selectedPerson = people.find(person => person.id === contact.id)
   const selectedBulkContact = openBroadcast && location.recipientId ? contacts.find(item => item.id === location.recipientId) || null : null
@@ -539,7 +540,10 @@ export default function Conversations({ emailPreview: previewEnabled = false, em
       return ids
     })
   }, [active, desktop, location.channel, location.screen, location.view, mailboxId, tenantId])
-  const sms = threads.find(thread => thread.contactId === contact.id && thread.channel === 'sms') || { ...contact, id: `${contact.id}-sms-draft`, contactId: contact.id, channel: 'sms' as const, messages: [] }
+  const emptySms = { ...contact, id: `${contact.id}-sms-draft`, contactId: contact.id, channel: 'sms' as const, messages: [] }
+  const sms = location.activeId === emptySms.id && smsDrafts[emptySms.id]?.trim() ? emptySms
+    : threads.find(thread => thread.contactId === contact.id && thread.channel === 'sms' && thread.id === location.activeId)
+      || threads.find(thread => thread.contactId === contact.id && thread.channel === 'sms') || emptySms
   const draft = active ? emailDrafts[active.id] : undefined
   // Old Back/Forward entries must not recreate a sent or discarded draft.
   const contextThread = draft?.contextThreadId ? emails.find(thread => thread.id === draft.contextThreadId) : active
@@ -599,7 +603,34 @@ export default function Conversations({ emailPreview: previewEnabled = false, em
     const date = latestMessage(person)?.timestamp?.slice(0, 10) || ''
     return matches && (!dateFrom || date >= dateFrom) && (!dateTo || date <= dateTo)
   }).sort((a, b) => compareConversations(a, b, sort, sortDirection))
-  type CommunicationRow = { person?: typeof visibleContacts[number]; broadcast?: SmsBroadcast }
+  type DraftRow = { id: string; name: string; channel: PrototypeChannel; body: string; open: () => void; discard: () => void }
+  const draftRows: DraftRow[] = []
+  if (newSms?.body.trim()) {
+    const { id, body } = newSms
+    const names = smsRecipients.map(person => directoryById.get(person.id)?.smsPicker?.name || person.name)
+    draftRows.push({ id: `compose:${id}`, name: names.join(', ') || 'Text message', channel: 'sms', body,
+      open: () => navigate({ view: 'sms-compose', activeId: id, channel: 'sms' }), discard: () => setNewSms(null) })
+  }
+  for (const id of smsDraftIds) {
+    const thread = threads.find(item => item.id === id && item.channel === 'sms')
+    const person = contacts.find(item => item.id === thread?.contactId || `${item.id}-sms-draft` === id)
+    if (!person) continue
+    draftRows.push({ id: `sms:${id}`, name: person.name, channel: 'sms', body: smsDrafts[id],
+      open: () => navigate({ view: 'contact', contactId: person.id, activeId: id, channel: 'sms', screen: 'reader' }),
+      discard: () => setSmsDrafts(current => { const next = { ...current }; delete next[id]; return next }) })
+  }
+  for (const [id, saved] of Object.entries(emailDrafts)) {
+    const thread = threads.find(item => item.id === id)
+    if (!thread) continue
+    const recipient = contacts.find(person => person.id === thread.contactId)
+    draftRows.push({ id: `email:${id}`, name: recipient?.name || thread.name || 'Email', channel: 'email', body: saved.bodyText || prototypeHtmlText(saved.html) || saved.subject,
+      open: () => navigate({ view: 'compose', activeId: id, contactId: thread.contactId, channel: 'email', screen: 'reader' }),
+      discard: () => {
+        setEmailDrafts(current => { const next = { ...current }; delete next[id]; return next })
+        setThreads(current => current.filter(item => item.id !== id || item.messages.length))
+      } })
+  }
+  type CommunicationRow = { person?: typeof visibleContacts[number]; broadcast?: SmsBroadcast; draft?: DraftRow }
   const communicationRows: CommunicationRow[] = [
     ...visibleContacts.map(person => ({ person })),
     ...visibleBroadcasts.map(broadcast => ({ broadcast })),
@@ -614,6 +645,11 @@ export default function Conversations({ emailPreview: previewEnabled = false, em
     const rightTime = right.person ? lastContactTimestamp(right.person.threads) : broadcastLastActivity(right.broadcast!)
     return sortDirection === 'asc' ? leftTime.localeCompare(rightTime) : rightTime.localeCompare(leftTime)
   })
+  const tableRows: CommunicationRow[] = [
+    ...draftRows.filter(draft => (channelFilter === 'all' || channelFilter === draft.channel)
+      && `${draft.name} ${draft.body}`.toLowerCase().includes(search.trim().toLowerCase())).map(draft => ({ draft })),
+    ...visibleRows,
+  ]
   const showEmailList = desktop || (location.screen === 'list' && emails.length > 0)
   const showReader = desktop || location.screen === 'reader' || !emails.length
 
@@ -785,28 +821,35 @@ export default function Conversations({ emailPreview: previewEnabled = false, em
         <Input type="date" aria-label="From date" label="From date" value={dateFrom} max={dateTo || undefined} onChange={event => setDateFrom(event.target.value)} />
         <Input type="date" aria-label="To date" label="To date" value={dateTo} min={dateFrom || undefined} onChange={event => setDateTo(event.target.value)} />
       </section>
-      {newSms?.body.trim() && <Notice title="You have a message in draft" style={{ marginBottom: spacing.md }}><p style={{ ...meta, ...draftPreviewStyle }}>{draftPreview(newSms.body)}</p><div style={row}><Button variant="secondary" onClick={() => setNewSms(null)}>Discard draft</Button><Button onClick={() => navigate({ view: 'sms-compose', activeId: newSms.id, channel: 'sms' })}>Continue draft</Button></div></Notice>}
-      {Object.entries(smsDrafts).filter(([, body]) => body.trim()).map(([id]) => { const thread = threads.find(item => item.id === id); return thread ? <Notice key={id} title="You have a message in draft" style={{ marginBottom: spacing.md }}><p style={{ ...meta, ...draftPreviewStyle }}>{draftPreview(smsDrafts[id])}</p><div style={row}><Button variant="secondary" onClick={() => setSmsDrafts(current => { const next = { ...current }; delete next[id]; return next })}>Discard draft</Button><Button onClick={() => navigate({ view: 'contact', contactId: thread.contactId, channel: 'sms', activeId: thread.id, screen: 'reader' })}>Continue draft</Button></div></Notice> : null })}
-      {Object.entries(emailDrafts).map(([id, saved]) => <Notice key={id} title="You have a message in draft" style={{ marginBottom: spacing.md }}><p style={{ ...meta, ...draftPreviewStyle }}>{draftPreview(saved.bodyText || prototypeHtmlText(saved.html) || saved.subject || 'New email')}</p><div style={row}><Button variant="secondary" onClick={() => { setEmailDrafts(current => { const next = { ...current }; delete next[id]; return next }); setThreads(current => current.filter(thread => thread.id !== id || thread.messages.length)) }}>Discard draft</Button><Button onClick={() => { const thread = threads.find(item => item.id === id); if (thread) navigate({ view: 'compose', activeId: id, contactId: thread.contactId, channel: 'email', screen: 'reader' }) }}>Continue draft</Button></div></Notice>)}
-
       <section aria-label="Communications list">
-      <RichDataTable preferenceSchema={CONVERSATION_TABLE_SCHEMA} preferenceState={tablePreferences} rows={visibleRows}
+      <RichDataTable preferenceSchema={CONVERSATION_TABLE_SCHEMA} preferenceState={tablePreferences} rows={tableRows}
         displayToolbar={<div role="group" aria-label="Filter conversation channel" style={{ display: 'flex', gap: spacing.sm, flexShrink: 0 }}>
           {(['all', 'sms', 'email'] as const).map(channel => <ControlButton key={channel} kind="toggle" selected={channelFilter === channel} aria-pressed={channelFilter === channel} onClick={() => setChannelFilter(channel)}>{channel === 'all' ? 'All' : channel === 'sms' ? 'SMS' : 'Email'}</ControlButton>)}
-        </div>} getRowKey={row => row.broadcast ? broadcastRowId(row.broadcast.campaignId) : row.person!.id} ariaLabel="Communications" alignToSelectionInset stickyHeaderOffset={0}
-        loading={visibleRows.length === 0 && (summaryLoading || broadcastsLoading)} skeletonRows={8}
-        getRowStyle={row => !row.broadcast && conversationAttention(row.person!.threads).unread ? { background: '#F0F8FA' } : undefined}
+        </div>} getRowKey={row => row.draft ? `draft:${row.draft.id}` : row.broadcast ? broadcastRowId(row.broadcast.campaignId) : row.person!.id} ariaLabel="Communications" alignToSelectionInset stickyHeaderOffset={0}
+        loading={tableRows.length === 0 && (summaryLoading || broadcastsLoading)} skeletonRows={8}
+        getRowStyle={row => row.person && conversationAttention(row.person.threads).unread ? { background: '#F0F8FA' } : undefined}
         sort={{ key: sort, direction: sortDirection }} onSortChange={next => { setSort(next.key); setSortDirection(next.direction); tablePreferences.updatePreferences({ ...tablePreferences.preferences, sort: next }) }}
-        onRowClick={row => row.broadcast ? openBroadcastDetail(row.broadcast) : selectContact(row.person!.id)} emptyContent="No communications match your filters."
+        onRowClick={row => row.draft ? row.draft.open() : row.broadcast ? openBroadcastDetail(row.broadcast) : selectContact(row.person!.id)} emptyContent="No communications match your filters."
         columns={[
           { id: 'name', header: 'Name', width: 'minmax(220px, 2fr)', sortable: true, sortKey: 'name', render: row => {
+            if (row.draft) {
+              const { name, body, open, discard } = row.draft
+              return <div style={{ display: 'flex', alignItems: 'center', gap: spacing.sm, minWidth: 0 }}>
+                <FilePenLine size={20} aria-hidden="true" style={{ color: colors.textMuted, flexShrink: 0 }} />
+                <div style={{ minWidth: 0, flex: 1 }}>
+                  <PersonName as="button" aria-label={`Continue draft for ${name}`} onClick={open} style={{ textAlign: 'left', maxWidth: '100%', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{name}</PersonName>
+                  <div style={{ ...meta, marginTop: spacing.xs, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}><strong>Draft</strong>{body.trim() ? ` · ${draftPreview(body)}` : ''}</div>
+                </div>
+                <OverflowMenu label={`Draft actions for ${name}`} items={[{ label: 'Discard draft', onSelect: discard }]} />
+              </div>
+            }
             if (row.broadcast) {
               const waiting = broadcastMetaMeta(row.broadcast)
               return <div><div style={{ display: 'flex', alignItems: 'center', gap: spacing.sm }}><span role="img" aria-label="Message to several contacts" title={`Sent to ${row.broadcast.sentCount} contacts`} style={{ color: row.broadcast.awaitingCount > 0 ? colors.tealDark : colors.textMuted, display: 'inline-flex', flexShrink: 0 }}><Users size={20} aria-hidden="true" /></span><PersonName as="button" aria-label={`Open ${broadcastLabel(row.broadcast.sentCount)}`} onClick={() => openBroadcastDetail(row.broadcast!)} style={{ textAlign: 'left' }}>{broadcastLabel(row.broadcast.sentCount)}</PersonName></div><div style={{ ...meta, marginTop: spacing.xs, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{waiting && <span style={{ color: colors.tealDark }}>{waiting} · </span>}{broadcastQuote(row.broadcast.body)}</div></div>
             }
             const person = row.person!
             const attention = conversationAttention(person.threads); const latest = latestMessage(person); const sent = latest?.direction === 'outbound'; return <div><div style={{ display: 'flex', alignItems: 'center', gap: spacing.sm }}>{attention.unattended && <span role="img" aria-label={attention.unread ? 'Unread and unattended message' : 'Unattended message'} title={`Awaiting your reply · ${attention.channels.join(' and ')}${attention.unread ? ' · Unread' : ''}`} style={{ color: colors.tealDark, display: 'inline-flex', flexShrink: 0 }}>{attention.channels.includes('sms') && <ArrowDownLeft size={20} aria-hidden="true" />}{attention.channels.includes('email') && <Mail size={20} aria-hidden="true" />}</span>}{!attention.unattended && sent && <span role="img" aria-label="Last message sent" title="Last message sent" style={{ color: colors.textMuted, display: 'inline-flex', flexShrink: 0 }}><ArrowUpRight size={20} aria-hidden="true" /></span>}{!attention.unattended && !latest && <span aria-hidden="true" style={{ width: 20, height: 20, flexShrink: 0 }} />}<PersonName as="button" aria-label={`Open conversation with ${person.name}`} onClick={() => selectContact(person.id)} style={{ textAlign: 'left' }}>{person.name}</PersonName></div><div style={{ ...meta, marginTop: spacing.xs }}>{attention.unattended && <span style={{ color: colors.tealDark }}>{attention.unread ? 'Unread · Unattended' : 'Unattended'} · </span>}{channelFilter !== 'email' && `${person.newSms} new SMS`}{channelFilter !== 'sms' && (loadedEmailPeople.includes(person.id) || emailSummaries.some(thread => thread.contactId === person.id)) ? `${channelFilter === 'all' ? ' · ' : ''}${person.newEmails} unread emails` : ''}</div></div> } },
-          { id: 'time', header: 'Last contacted', width: 'minmax(180px, 1fr)', sortable: true, sortKey: 'time', defaultSortDirection: 'desc', render: row => row.broadcast ? formatContactTiming(broadcastLastActivity(row.broadcast)) : channelFilter === 'email' && !row.person!.threads.length && !loadedEmailPeople.includes(row.person!.id) ? 'Open to load email history' : formatContactTiming(lastContactTimestamp(row.person!.threads)) },
+          { id: 'time', header: 'Last contacted', width: 'minmax(180px, 1fr)', sortable: true, sortKey: 'time', defaultSortDirection: 'desc', render: row => row.draft ? '—' : row.broadcast ? formatContactTiming(broadcastLastActivity(row.broadcast)) : channelFilter === 'email' && !row.person!.threads.length && !loadedEmailPeople.includes(row.person!.id) ? 'Open to load email history' : formatContactTiming(lastContactTimestamp(row.person!.threads)) },
         ]} />
       </section>
       {broadcastsError && <div style={{ marginTop: spacing.md }}>
@@ -830,7 +873,7 @@ export default function Conversations({ emailPreview: previewEnabled = false, em
           draft={{ body: newSms.body, onChange: body => setNewSms(current => current ? { ...current, body } : current) }}
           onSent={() => { setNewSms(null); navigate({ view: 'contacts', activeId: '' }); refreshSms() }} />
       </SurfacePanel>
-      <Modal isOpen={editingSmsRecipients} onClose={() => setEditingSmsRecipients(false)} ariaLabel="Edit SMS recipients" size="wide"><ModalHeader compact title="Select text message recipients" onClose={() => setEditingSmsRecipients(false)} /><ModalBody style={{ display: 'flex', flexDirection: 'column' }}><div style={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0, minWidth: 0 }}><SmsRecipientPicker query={smsRecipientQuery} people={contacts} selected={newSms.ids} onQueryChange={setSmsRecipientQuery} onChange={ids => setNewSms(current => current ? { ...current, ids } : current)} /></div></ModalBody><ModalFooter><Button onClick={() => setEditingSmsRecipients(false)}>Done</Button></ModalFooter></Modal>
+      <Modal isOpen={editingSmsRecipients} onClose={() => setEditingSmsRecipients(false)} ariaLabel="Edit SMS recipients" size="wide"><ModalHeader compact title="Select text message recipients" onClose={() => setEditingSmsRecipients(false)} /><ModalBody style={{ display: 'flex', flexDirection: 'column' }}><div style={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0, minWidth: 0 }}><SmsRecipientPicker query={smsRecipientQuery} people={smsPickerPeople} selected={newSms.ids} onQueryChange={setSmsRecipientQuery} onChange={ids => setNewSms(current => current ? { ...current, ids } : current)} /></div></ModalBody><ModalFooter><Button onClick={() => setEditingSmsRecipients(false)}>Done</Button></ModalFooter></Modal>
       <Modal isOpen={discardOpen} onClose={() => setDiscardOpen(false)} ariaLabel="Discard text message" size="sm"><ModalHeader title="Discard this text message?" onClose={() => setDiscardOpen(false)} /><ModalBody>Your recipients and unsent text will be removed.</ModalBody><ModalFooter><Button variant="secondary" onClick={() => setDiscardOpen(false)}>Keep message</Button><Button variant="destructive" onClick={() => { setNewSms(null); navigate({ view: 'contacts', activeId: '' }) }}>Discard message</Button></ModalFooter></Modal>
     </section> : <p role="status">This text message is no longer available. Go back to Communications to start a new message.</p> : standalone && composing && active && draft ? <section aria-label="New email message" style={{ minWidth: 0, width: '100%' }}>
       {sendError && <Notice variant="error" style={{ marginBottom: spacing.md }}>{sendError}</Notice>}
@@ -893,7 +936,7 @@ export default function Conversations({ emailPreview: previewEnabled = false, em
       </section>
     </SurfacePanel></div>}
     </fieldset>
-    <PrototypeNewMessage key={newMessageChannel + String(newMessageOpen)} initialChannel={newMessageChannel} open={newMessageOpen} onClose={() => setNewMessageOpen(false)} people={contacts} preselected={location.view === 'contacts' ? undefined : contact.id} onEmail={newEmail} onSms={startNewSms} />
+    <PrototypeNewMessage key={newMessageChannel + String(newMessageOpen)} initialChannel={newMessageChannel} open={newMessageOpen} onClose={() => setNewMessageOpen(false)} people={contacts} smsPeople={smsPickerPeople} preselected={location.view === 'contacts' ? undefined : contact.id} onEmail={newEmail} onSms={startNewSms} />
     {profile && <ConversationProfilePanel key={profile.id} person={profile} tenantId={tenantId} onClose={() => setProfile(null)} onCompose={channel => {
       setProfile(null)
       if (channel === 'email') {

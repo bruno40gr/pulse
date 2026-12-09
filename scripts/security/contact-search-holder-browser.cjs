@@ -8,7 +8,7 @@ const rows = [
     account_id: 'family', account_holder_name: 'Valerie Sanchez', is_minor: true, message_routing: 'account_holder', account_holder_phone: '+12025550101', account_holder_email: 'valerie@example.invalid', custom_fields: {}, opted_out: false },
   { id: 'other', first_name: 'Jordan', last_name: 'Lee', tenant_id: HEAD, is_student: true, student_id: 'student-other', client_status: 'active', custom_fields: {}, opted_out: false },
 ]
-const people = rows.map(row => ({ ...row, email: null, phone: null, students: [{ is_minor: row.is_minor, message_routing: row.message_routing,
+const people = rows.map(row => ({ ...row, email: null, phone: null, students: [{ account_id: row.account_id, is_minor: row.is_minor, message_routing: row.message_routing,
   accounts: row.account_id ? { name: row.account_holder_name, email: row.account_holder_email, phone: row.account_holder_phone } : null,
   client_status: 'active', enrollments: [{ instrument: row.id === 'faith' ? 'Piano' : 'Drums', custom_fields: {} }] }] }))
 ;(async () => {
@@ -23,11 +23,15 @@ const people = rows.map(row => ({ ...row, email: null, phone: null, students: [{
   const directory = people.map(conversationContact)
   const linkedFamily = ['Alex', 'Taylor', 'Casey'].map((first_name, index) => ({
     id: `linked-${index}`, first_name, last_name: 'Example', phone: '+12025550999',
-    students: [{ is_minor: true, accounts: null, student_accounts: [{ accounts: {
+    students: [{ is_minor: true, accounts: null, student_accounts: [{ account_id: 'linked-family', accounts: {
       name: 'Morgan Example', phone: '+12025550102', email: 'morgan@example.invalid',
     } }] }],
   }))
-  directory.push(...linkedFamily.map(conversationContact))
+  const linkedHolders = [
+    { id: 'linked-primary', first_name: 'Morgan', last_name: 'Example', phone: '+12025550102', account_holders: [{ account_id: 'linked-family', is_primary: true }] },
+    { id: 'linked-coholder', first_name: 'Riley', last_name: 'Different', account_holders: [{ account_id: 'linked-family', is_primary: false }] },
+  ]
+  directory.push(...[...linkedFamily, ...linkedHolders].map(conversationContact))
   const browser = await chromium.launch()
   try {
     for (const width of [1440, 900, 390]) {
@@ -80,7 +84,9 @@ const people = rows.map(row => ({ ...row, email: null, phone: null, students: [{
       await recipientSearch.fill('morgan')
       const results = picker.getByRole('table', { name: 'SMS recipients search results', exact: true })
       assert.equal(await results.getByText('Morgan Example', { exact: true }).count(), 1)
-      assert.equal(await results.getByText('(202) 555-0102', { exact: true }).count(), 1)
+      await results.getByText('(202) 555-0102', { exact: true }).first().waitFor()
+      await results.getByText('Riley Different', { exact: true }).waitFor()
+      assert.equal(await results.getByRole('checkbox', { name: 'Add Riley Different to SMS recipients', exact: true }).isDisabled(), true)
       const searchBounds = await recipientSearch.boundingBox()
       const viewBounds = await picker.getByRole('group', { name: 'Recipient view', exact: true }).boundingBox()
       if (width >= 900) {
@@ -89,7 +95,6 @@ const people = rows.map(row => ({ ...row, email: null, phone: null, students: [{
       } else {
         assert.ok(viewBounds.y >= searchBounds.y + searchBounds.height, 'Mobile toolbar stacks without crowding')
       }
-      assert.equal(await results.getByRole('checkbox').count(), 2, 'Only parent and select-all checkboxes in family view')
       for (const name of ['Alex', 'Taylor', 'Casey']) {
         await recipientSearch.fill(name)
         await results.getByText('Morgan Example', { exact: true }).waitFor()
@@ -109,34 +114,34 @@ const people = rows.map(row => ({ ...row, email: null, phone: null, students: [{
       await picker.getByRole('button', { name: 'Remove Morgan Example from SMS recipients', exact: true }).click()
       await results.getByRole('checkbox', { name: 'Select Add Casey Example to SMS recipients', exact: true }).check()
       await picker.getByRole('button', { name: 'View families', exact: true }).click()
-      assert.equal(await results.getByRole('checkbox', { name: 'Select Remove Morgan Example from SMS recipients', exact: true }).isChecked(), true)
+      assert.equal(await results.getByRole('checkbox', { name: 'Remove Casey Example from SMS recipients', exact: true }).isChecked(), true)
       await picker.getByRole('button', { name: 'View students', exact: true }).click()
       assert.equal(await results.getByRole('checkbox', { name: 'Select Remove Casey Example from SMS recipients', exact: true }).isChecked(), true)
       await picker.screenshot({ path: `/private/tmp/family-picker-students-${width}.png` })
       await picker.getByRole('button', { name: 'Send text message (1)', exact: true }).click()
       await page.getByRole('heading', { name: 'Morgan Example', exact: true }).waitFor()
       await page.getByText('Student: Casey Example', { exact: false }).waitFor()
-      // Multiple students sharing a destination must still count as one recipient.
+      // Selected student identities stay separate; delivery deduplicates their shared destination.
       await page.goto(`${base}/dashboard/inbox`)
       await page.getByRole('button', { name: 'Send new text message', exact: true }).click()
-      await recipientSearch.fill('morgan')
+      await recipientSearch.fill('example')
       await picker.getByRole('button', { name: 'View students', exact: true }).click()
       await results.getByRole('checkbox', { name: 'Select all', exact: true }).check()
-      await picker.getByRole('button', { name: 'Send text message (1)', exact: true }).waitFor()
+      await picker.getByRole('button', { name: 'Send text message (3)', exact: true }).waitFor()
       await picker.getByRole('button', { name: 'View families', exact: true }).click()
       await recipientSearch.fill('')
-      await results.getByRole('checkbox', { name: 'Select Add Valerie Sanchez to SMS recipients', exact: true }).check()
+      await results.getByRole('checkbox', { name: 'Select Add Faith Sanchez to SMS recipients', exact: true }).check()
       await picker.screenshot({ path: `/private/tmp/family-picker-families-${width}.png` })
       assert.ok(await picker.evaluate(node => node.scrollWidth <= node.clientWidth), 'Modal must fit viewport')
       assert.ok(await results.evaluate(node => node.scrollWidth <= node.clientWidth), 'Recipient columns must fit without horizontal scrolling')
-      await picker.getByRole('button', { name: 'Send text message (2)', exact: true }).click()
+      await picker.getByRole('button', { name: 'Send text message (4)', exact: true }).click()
       await page.getByRole('button', { name: 'Edit recipients', exact: true }).click()
       const edit = page.getByRole('dialog', { name: 'Edit SMS recipients', exact: true })
       await edit.getByRole('textbox', { name: 'Search SMS recipients', exact: true }).fill('Casey')
       const editResults = edit.getByRole('table', { name: 'SMS recipients search results', exact: true })
       await editResults.getByText('Morgan Example', { exact: true }).waitFor()
       await editResults.getByText('Casey Example', { exact: true }).waitFor()
-      assert.equal(await editResults.getByRole('checkbox', { name: 'Select Remove Morgan Example from SMS recipients', exact: true }).isChecked(), true)
+      assert.equal(await editResults.getByRole('checkbox', { name: 'Remove Casey Example from SMS recipients', exact: true }).isChecked(), true)
       await edit.getByRole('button', { name: 'View students', exact: true }).click()
       await editResults.getByText('Casey Example', { exact: true }).waitFor()
       await edit.getByRole('button', { name: 'Done', exact: true }).click()

@@ -188,13 +188,11 @@ test('a thread joins the roster person instead of becoming a second recipient', 
   assert.match(source, /if \(person && !person\.phone && thread\.other_phone\) person\.phone = thread\.other_phone/)
 })
 
-test('the text message picker offers destinations, not people without a number', () => {
+test('the text message picker shows matches without a number but disables their selection', () => {
   const picker = fs.readFileSync(path.join(root, 'components/inbox/ConversationSmsRecipientPicker.tsx'), 'utf8')
-  // A minor's row carries the account holder's name and number, so the holder also arrived
-  // on her own row with neither: the same family twice, one of the rows unusable.
-  assert.match(picker, /const deliverable = \(phone: string\) => Boolean\(smsDestination\(phone\)\)/)
-  assert.match(picker, /groups\.filter\(group => deliverable\(group\.phone\) && group\.members\.some/)
-  assert.match(picker, /people\.filter\(person => smsPickerMatches\(person, query\) && deliverable\(person\.phone\)\)/)
+  assert.match(picker, /groups\.filter\(group => group\.members\.some/)
+  assert.match(picker, /'No phone number', disabled: !phone/)
+  assert.match(picker, /onChange=\{ids => onChange\(eligibleSmsPickerSelection\(people, ids\)\)\}/)
 })
 
 test('contact timing groups elapsed time by Pacific calendar day', () => {
