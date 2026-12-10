@@ -5,6 +5,36 @@ Repository authority: `/Users/brunowong/pulse/docs/repository-map.md`.
 
 ## Current owner outcome and boundaries
 
+### Event service-role and full-state rollback verification — December 9, 2026 (local only)
+
+- Added direct service-role saved-edit checks without granting the role direct
+  event/draft table updates. The test reads saved configuration through the real
+  draft authority and saves through the real editing authority; successful edits
+  retain both confirmed participants. Earlier owner-executed edit assertions stay
+  as additional checks, with this new role-specific coverage recorded separately.
+- Both booking and saved-edit availability checks leave every public application
+  table's rows unchanged, including timestamps, draft/event/staffing audit history,
+  reservations, participants and identity records. A temporary fixture-owner
+  snapshot helper supplies assertions only; writer calls execute as service_role.
+  No extra runtime grants or product changes were made.
+- Rejected staff-availability, capacity, stale-revision and reader-permission edits
+  preserve the same full application image. A successful edit preflight followed
+  by a separate intervening room booking is rejected on save, with full-state
+  equality against the post-intervention snapshot. Save independently revalidates;
+  preflight holds no reservation. This sequential interleaving check does not
+  claim coverage of simultaneous database sessions.
+- Reproducible command: `node scripts/security/check-event-editing-migration.cjs
+  pulse-rehearse-68613 event_actions_verified_1209`. Expanded integration passes
+  both before and after the existing function-only recovery/reinstall rehearsal.
+  Evidence: `/tmp/events-role-atomicity.log`. Existing Docker container uses bridge
+  networking; these checks use only docker exec against synthetic fixtures and
+  do not load environment credentials or connect to a hosted database.
+- Remaining visible Calendar chooser-verdict and Prospects changes need an
+  owner-approved interaction scope. This test-only batch does not implement
+  session-specific registration/staffing, change UI, enable checkout/publishing,
+  establish hosted compatibility or authorize release. No production access,
+  migration, write, deployment or push.
+
 ### Event migration safety and Calendar entry review — December 9, 2026 (local only)
 
 - Reproduced an installation defect in migration 011 using a changed synthetic

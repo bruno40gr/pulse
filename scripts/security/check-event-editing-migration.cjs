@@ -53,6 +53,7 @@ assert.equal(sql(`SELECT bool_and(has_function_privilege('service_role',oid,'EXE
 console.log('PASS canonical 009+010 install/reinstall, booking unchanged, security-definer search path and role grants')
 sql(read('scripts/security/operational-event-sessions.integration.sql'))
 console.log('PASS actual service-role booking/edit/roster/staffing/rollback integration')
+console.log('PASS service-role save; complete application-row equality after booking/edit preflight and rejected staffing/capacity/revision/permission edits; intervening room booking rejected on save')
 // Schema-only recovery while the app is held: retain all records and authorities
 // installed before 011. No CASCADE, table removal, or data restore.
 sql('BEGIN; DROP FUNCTION public.check_operational_event_configuration(uuid,uuid,text,uuid,jsonb,bigint,boolean); DROP FUNCTION public.update_operational_event_configuration(uuid,uuid,text,uuid,jsonb,bigint); COMMIT;')

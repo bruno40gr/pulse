@@ -269,5 +269,90 @@ BEGIN
     WHERE a.event_id=pg_temp.fixture(70) AND a.person_id=pg_temp.fixture(16) AND o.status='confirmed');
 END;
 $$;
+-- Compare every synthetic application row, including timestamps and all audit
+-- tables. Only this assertion helper reads as the fixture owner; writers below
+-- execute directly as service_role, with the production table grants intact.
+CREATE FUNCTION pg_temp.application_snapshot() RETURNS jsonb
+LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,public AS $$
+DECLARE relation record; rows jsonb; image jsonb:='{}';
+BEGIN
+  FOR relation IN SELECT c.relname FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
+    WHERE n.nspname='public' AND c.relkind IN ('r','p') ORDER BY c.relname LOOP
+    EXECUTE format('SELECT coalesce(jsonb_agg(to_jsonb(r) ORDER BY to_jsonb(r)::text),''[]''::jsonb) FROM public.%I r',relation.relname) INTO rows;
+    image:=image||jsonb_build_object(relation.relname,rows);
+  END LOOP;
+  RETURN image;
+END;
+$$;
+REVOKE ALL ON FUNCTION pg_temp.application_snapshot() FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION pg_temp.application_snapshot() TO service_role;
+SET LOCAL ROLE service_role;
+DO $$
+DECLARE saved jsonb; state jsonb; candidate jsonb; before_image jsonb; revision bigint;
+BEGIN
+  ASSERT current_user='service_role';
+  ASSERT NOT has_table_privilege(current_user,'public.operational_event_drafts','UPDATE');
+  ASSERT NOT has_table_privilege(current_user,'public.operational_events','UPDATE');
+  saved:=public.manage_operational_event_draft(pg_temp.fixture(1),pg_temp.fixture(30),'supabase',pg_temp.fixture(70));
+  state:=saved->'state'; revision:=(saved->>'revision')::bigint;
+  before_image:=pg_temp.application_snapshot();
+  candidate:=jsonb_set(jsonb_set(state,'{dailySchedule,from}','"12:00"'),'{dailySchedule,to}','"13:00"');
+  ASSERT public.check_operational_event_configuration(pg_temp.fixture(1),pg_temp.fixture(30),'supabase',pg_temp.fixture(70),candidate,revision,true)->>'available'='true';
+  ASSERT pg_temp.application_snapshot()=before_image,'Edit preflight changed application records';
+
+  candidate:=pg_temp.configuration(80,'Test 16');
+  candidate:=jsonb_set(jsonb_set(candidate,'{dailySchedule,from}','"14:00"'),'{dailySchedule,to}','"15:00"');
+  ASSERT public.check_operational_event_configuration(pg_temp.fixture(1),pg_temp.fixture(30),'supabase',pg_temp.fixture(80),candidate,0,false)->>'available'='true';
+  ASSERT pg_temp.application_snapshot()=before_image,'Booking preflight changed application records';
+
+  candidate:=jsonb_set(jsonb_set(state,'{dailySchedule,from}','"18:00"'),'{dailySchedule,to}','"19:00"');
+  BEGIN
+    PERFORM public.update_operational_event_configuration(pg_temp.fixture(1),pg_temp.fixture(30),'supabase',pg_temp.fixture(70),candidate,revision);
+    RAISE EXCEPTION 'Unavailable staff edit accepted';
+  EXCEPTION WHEN raise_exception THEN ASSERT SQLERRM='Outside staff availability',SQLERRM; END;
+  ASSERT pg_temp.application_snapshot()=before_image,'Rejected staffing edit changed application records';
+  BEGIN
+    PERFORM public.check_operational_event_configuration(pg_temp.fixture(1),pg_temp.fixture(30),'supabase',pg_temp.fixture(70),candidate,revision,true);
+    RAISE EXCEPTION 'Unavailable staff preflight accepted';
+  EXCEPTION WHEN raise_exception THEN ASSERT SQLERRM='Outside staff availability',SQLERRM; END;
+  ASSERT pg_temp.application_snapshot()=before_image,'Rejected preflight changed application records';
+  BEGIN
+    PERFORM public.update_operational_event_configuration(pg_temp.fixture(1),pg_temp.fixture(30),'supabase',pg_temp.fixture(70),jsonb_set(state,'{activities,0,capacity}','1'),revision);
+    RAISE EXCEPTION 'Capacity reduction accepted';
+  EXCEPTION WHEN SQLSTATE 'P0004' THEN ASSERT SQLERRM='Capacity cannot be lower than the confirmed participant count.',SQLERRM; END;
+  ASSERT pg_temp.application_snapshot()=before_image,'Rejected capacity edit changed application records';
+  BEGIN
+    PERFORM public.update_operational_event_configuration(pg_temp.fixture(1),pg_temp.fixture(30),'supabase',pg_temp.fixture(70),state,revision-1);
+    RAISE EXCEPTION 'Stale edit accepted';
+  EXCEPTION WHEN SQLSTATE 'P0003' THEN NULL; END;
+  ASSERT pg_temp.application_snapshot()=before_image,'Rejected stale edit changed application records';
+  BEGIN
+    PERFORM public.update_operational_event_configuration(pg_temp.fixture(1),pg_temp.fixture(32),'supabase',pg_temp.fixture(70),state,revision);
+    RAISE EXCEPTION 'Reader edit accepted';
+  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  ASSERT pg_temp.application_snapshot()=before_image,'Rejected reader edit changed application records';
+
+  -- Availability was true above. Another booking can take the room before save;
+  -- the real writer must check again and preserve the complete application state.
+  PERFORM public.write_operational_event(pg_temp.fixture(1),pg_temp.fixture(30),'supabase',jsonb_build_object(
+    'action','create','reason','Preflight race fixture','id',pg_temp.fixture(81),'name','Intervening booking','event_type_id','camp',
+    'location_id','location','room_id','hall','starts_on',current_date,'starts_at','12:00','duration_minutes',60,'capacity',1));
+  before_image:=pg_temp.application_snapshot();
+  candidate:=jsonb_set(jsonb_set(state,'{dailySchedule,from}','"12:00"'),'{dailySchedule,to}','"13:00"');
+  BEGIN
+    PERFORM public.update_operational_event_configuration(pg_temp.fixture(1),pg_temp.fixture(30),'supabase',pg_temp.fixture(70),candidate,revision);
+    RAISE EXCEPTION 'Save trusted outdated availability';
+  EXCEPTION WHEN exclusion_violation THEN NULL; END;
+  ASSERT pg_temp.application_snapshot()=before_image,'Rejected room edit changed application records';
+
+  candidate:=jsonb_set(state,'{name}','"Service-role saved edit"');
+  saved:=public.update_operational_event_configuration(pg_temp.fixture(1),pg_temp.fixture(30),'supabase',pg_temp.fixture(70),candidate,revision);
+  ASSERT saved->>'revision'=(revision+1)::text;
+  ASSERT saved#>>'{event,name}'='Service-role saved edit';
+  ASSERT public.manage_operational_event_draft(pg_temp.fixture(1),pg_temp.fixture(30),'supabase',pg_temp.fixture(70))->'state'=candidate;
+  ASSERT jsonb_array_length(public.operational_event_roster(pg_temp.fixture(1),pg_temp.fixture(30),'supabase',pg_temp.fixture(70))->'students')=2;
+END;
+$$;
+RESET ROLE;
 ROLLBACK;
 
