@@ -280,3 +280,32 @@ test('Studio saves editable design versions under separate IDs without changing 
   assert.throws(() => save({ ...second, designVersion: { originalId: second.id, number: 2 } }), /Invalid design version/)
   assert.equal(save({ ...second, kind: 'announcement' }).designVersion, undefined)
 })
+
+test('Studio templates store reusable styling while preserving each flyer’s content and output when applied', () => {
+  const { harness } = setup()
+  const { contentCommand } = harness.load('lib/website-content.ts')
+  const { designTemplateSettings, flyerTemplateSettings, newDesignTemplate } = harness.load('lib/flyer-templates.ts')
+  const save = item => contentCommand({ action: 'save', revision: 0, item }, HEAD).item
+  const flyer = save({ id: draftId, kind: 'design', title: 'Little Rockers', flyerHeadline: 'Join the class',
+    image: crop, flyerPhotoX: 30, flyerOutput: { platform: 'instagram', size: 'feed' },
+    ...flyerTemplateSettings('early-childhood'), includeLogo: false })
+  const template = newDesignTemplate(flyer, '  Early Childhood Portrait  ')
+  assert.notEqual(template.id, flyer.id)
+  assert.equal(template.image, '')
+  const saved = save({ ...flyer, ...template, image: crop, flyerHeadline: 'Private headline', flyerOutput: flyer.flyerOutput })
+  assert.equal(saved.title, 'Early Childhood Portrait')
+  assert.equal(saved.isDesignTemplate, true)
+  assert.equal(saved.image, '')
+  assert.equal(saved.flyerHeadline, undefined)
+  assert.equal(saved.flyerOutput, undefined)
+  assert.equal(saved.slug, `template-${template.id}`)
+  const restyled = save({ ...flyer, ...designTemplateSettings(saved), flyerTemplate: saved.id })
+  assert.equal(restyled.flyerTemplate, saved.id)
+  assert.equal(restyled.includeLogo, false)
+  assert.equal(restyled.image, flyer.image)
+  assert.equal(restyled.flyerHeadline, flyer.flyerHeadline)
+  assert.equal(restyled.flyerPhotoX, flyer.flyerPhotoX)
+  assert.deepEqual({ ...restyled.flyerOutput }, { ...flyer.flyerOutput })
+  assert.throws(() => save({ ...template, title: ' ' }), /Enter a template name/)
+  assert.throws(() => contentCommand({ action: 'publish', revision: 0, item: template }, HEAD), /Download your design/)
+})

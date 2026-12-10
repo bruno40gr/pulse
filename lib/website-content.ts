@@ -1,5 +1,5 @@
 import { eventThemes, newStudioDraft, publishErrors, supportsFlyer, type StudioDraft } from './content-studio'
-import { isFlyerTemplate } from './flyer-templates'
+import { isFlyerTemplate, maxDesignTemplateNameLength, newDesignTemplate } from './flyer-templates'
 import { parseFlyerDirection } from './flyer-direction'
 import { parseFlyerOutput } from './flyer-formats'
 import { photoCropId, photoPaths } from './student-photos'
@@ -50,7 +50,9 @@ export function contentCommand(body: unknown, tenant: string) {
     if (raw.flyerOutput !== undefined) item.flyerOutput = parseFlyerOutput(raw.flyerOutput)
     if (raw.flyerDirection !== undefined) item.flyerDirection = parseFlyerDirection(raw.flyerDirection)
     if (raw.flyerTemplate !== undefined) {
-      if (!isFlyerTemplate(raw.flyerTemplate)) throw new Error('Choose an available flyer template.')
+      if (!isFlyerTemplate(raw.flyerTemplate) && !(item.kind === 'design' && typeof raw.flyerTemplate === 'string' && uuidPattern.test(raw.flyerTemplate))) {
+        throw new Error('Choose an available flyer template.')
+      }
       item.flyerTemplate = raw.flyerTemplate
     }
     if (raw.designId !== undefined) {
@@ -72,6 +74,11 @@ export function contentCommand(body: unknown, tenant: string) {
       if (typeof value !== 'number' || !Number.isInteger(value) || value < 0 || value > 100) throw new Error('Choose a valid flyer crop position.')
       item[key] = value
     }
+  }
+  if (item.kind === 'design' && raw.isDesignTemplate === true) {
+    if (!item.title || item.title.length > maxDesignTemplateNameLength) throw new Error(`Enter a template name up to ${maxDesignTemplateNameLength} characters.`)
+    return { action: input.action as string, revision: input.revision as number,
+      item: { ...newDesignTemplate(item, item.title), id: item.id, slug: `template-${item.id}` } }
   }
   if (raw.publicationDate) {
     if (typeof raw.publicationDate !== 'string' || !validDate(raw.publicationDate)) throw new Error('Choose a valid publication date.')

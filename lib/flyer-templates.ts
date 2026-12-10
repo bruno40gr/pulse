@@ -1,5 +1,5 @@
-import type { EventTheme, StudioDraft } from './content-studio'
-import type { FlyerDirection } from './flyer-direction'
+import { eventTreatment, newStudioDraft, type EventTheme, type StudioDraft } from './content-studio'
+import { defaultFlyerDirection, type FlyerDirection } from './flyer-direction'
 
 type FlyerTemplate = {
   name: string
@@ -54,5 +54,25 @@ export function flyerTemplateSettings(id: FlyerTemplateId) {
     designId: template.designId,
     flyerDirection: { ...template.direction },
     imageLayout: template.imageLayout,
+  }
+}
+
+export const maxDesignTemplateNameLength = 60
+
+export function designTemplateSettings(draft: StudioDraft) {
+  return {
+    designId: eventTreatment(draft).id,
+    flyerDirection: { ...(draft.flyerDirection ?? defaultFlyerDirection) },
+    imageLayout: draft.imageLayout ?? ('separate' as const),
+    includeLogo: draft.includeLogo ?? true,
+  }
+}
+
+export function newDesignTemplate(draft: StudioDraft, name: string): StudioDraft {
+  return {
+    ...newStudioDraft('design'),
+    ...designTemplateSettings(draft),
+    title: name.trim(),
+    isDesignTemplate: true,
   }
 }

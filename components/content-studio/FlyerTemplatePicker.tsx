@@ -1,30 +1,40 @@
 'use client'
 
 import { ControlButton } from '@/components/ui/ControlButton'
+import { Button } from '@/components/ui/Button'
 import { DenseSectionPanel } from '@/components/ui/DenseSectionPanel'
 import type { BrandContext } from '@/lib/brand-portal'
 import type { StudioDraft } from '@/lib/content-studio'
 import { instagramFeedFlyerOutput } from '@/lib/flyer-formats'
-import { flyerTemplateIds, flyerTemplates, flyerTemplateSettings } from '@/lib/flyer-templates'
+import { designTemplateSettings, flyerTemplateIds, flyerTemplates, flyerTemplateSettings } from '@/lib/flyer-templates'
 import { spacing } from '@/lib/tokens'
 import FlyerCanvas from './FlyerCanvas'
 import styles from './studio.module.css'
 
-export default function FlyerTemplatePicker({ draft, brand, onChange }: {
+export default function FlyerTemplatePicker({ draft, brand, onChange, savedTemplates = [], onSaveTemplate }: {
   draft: StudioDraft
   brand?: BrandContext
   onChange: (patch: Partial<StudioDraft>) => void
+  savedTemplates?: StudioDraft[]
+  onSaveTemplate?: () => void
 }) {
-  return <DenseSectionPanel title="Templates" contentStyle={{ containerType: 'inline-size' }}>
+  const templates = [
+    ...flyerTemplateIds.map(id => ({ ...flyerTemplates[id], id, settings: flyerTemplateSettings(id) })),
+    ...savedTemplates.map(template => ({
+      id: template.id, name: template.title,
+      preview: { headline: template.title, text: '', cta: '' },
+      settings: { ...designTemplateSettings(template), flyerTemplate: template.id },
+    })),
+  ]
+  return <DenseSectionPanel title="Templates" contentStyle={{ containerType: 'inline-size' }}
+    actions={onSaveTemplate && <Button variant="secondary" size="sm" onClick={onSaveTemplate}>Save as template</Button>}>
     <div className={styles.flyerTemplateGrid}>
-      {flyerTemplateIds.map(id => {
-        const template = flyerTemplates[id]
-        const settings = flyerTemplateSettings(id)
+      {templates.map(({ id, name, settings, preview: sample }) => {
         const selected = draft.flyerTemplate === id
         const preview = {
           ...draft, ...settings, kind: 'announcement' as const, image: '', imageAlt: '', includeLogo: false,
-          flyerOutput: instagramFeedFlyerOutput, flyerHeadline: template.preview.headline,
-          flyerSupportingText: template.preview.text, ctaLabel: template.preview.cta, location: '',
+          flyerOutput: instagramFeedFlyerOutput, flyerHeadline: sample.headline,
+          flyerSupportingText: sample.text, ctaLabel: sample.cta, location: '',
         }
         return <ControlButton key={id} type="button" kind="card" selected={selected} aria-pressed={selected}
           onClick={() => onChange(settings)}
@@ -32,7 +42,7 @@ export default function FlyerTemplatePicker({ draft, brand, onChange }: {
           <div aria-hidden="true" className={styles.flyerTemplatePreview}>
             <FlyerCanvas draft={preview} brand={brand} thumbnail />
           </div>
-          <span>{template.name}</span>
+          <span style={{ overflowWrap: 'anywhere' }}>{name}</span>
         </ControlButton>
       })}
     </div>

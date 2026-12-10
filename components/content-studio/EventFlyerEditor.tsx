@@ -29,7 +29,7 @@ const directionLabels = {
 
 type PhotoEdit = { attempt: string; image: string; allowedUses: PhotoUse[] }
 
-export default function EventFlyerEditor({ draft, tenant, brand, onChange, onPreview, onChoosePhoto, onStatus }: {
+export default function EventFlyerEditor({ draft, tenant, brand, onChange, onPreview, onChoosePhoto, onStatus, savedTemplates, onSaveTemplate }: {
   draft: StudioDraft
   tenant: string
   brand?: BrandContext
@@ -37,6 +37,8 @@ export default function EventFlyerEditor({ draft, tenant, brand, onChange, onPre
   onPreview: (image: string | null) => void
   onChoosePhoto: () => void
   onStatus: (message: string) => void
+  savedTemplates?: StudioDraft[]
+  onSaveTemplate?: () => void
 }) {
   const [editing, setEditing] = useState(false)
   const [description, setDescription] = useState('')
@@ -139,7 +141,7 @@ export default function EventFlyerEditor({ draft, tenant, brand, onChange, onPre
   })
 
   return <div style={stack}>
-    <FlyerTemplatePicker draft={draft} brand={brand} onChange={onChange} />
+    <FlyerTemplatePicker draft={draft} brand={brand} onChange={onChange} savedTemplates={savedTemplates} onSaveTemplate={onSaveTemplate} />
     <DenseSectionPanel title={design ? "Design details" : "Flyer details"} contentStyle={stack}>
       <FieldGrid>
         <Select label="Platform" value={output.platform} onChange={event => changePlatform(event.target.value)}>
