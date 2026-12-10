@@ -91,48 +91,50 @@ export default function BrandPortalPanels({ tenant, initial, logo, writingExampl
       </Button>
     }>
       <form id={formId} onSubmit={save} style={stack}>
-        <fieldset disabled={saving} style={{ ...stack, border: 0, padding: 0, margin: 0 }}>
-          <BrandWebsiteImport tenant={tenant} website={design.website} onApply={source => {
-            const next: Partial<BrandDesign> = { website: source.url }
-            if (source.colors.length) {
-              brandColorFields.forEach(({ key }, index) => { if (source.colors[index]) next[key] = source.colors[index] })
-              next.extraColors = source.colors.slice(brandColorFields.length).map((hex, index) => ({ name: `Color ${index + 4}`, hex }))
-            }
-            if (source.heading) next.headingFont = source.heading
-            if (source.body) next.bodyFont = source.body
-            change(next)
-          }} />
-          {design.website && <a href={design.website} target="_blank" rel="noreferrer" style={{ overflowWrap: 'anywhere' }}>
-            Visual identity source · {design.website}
-          </a>}
-          <FieldGrid>
-            {brandColorFields.map(({ key, label }) => <ColorField key={key} label={label}
-              value={design[key]} onChange={value => change({ [key]: value })} />)}
-          </FieldGrid>
-          {design.extraColors.map((color, index) => {
-            const number = index + 4
-            const edit = (patch: Partial<typeof color>) => change({
-              extraColors: design.extraColors.map((item, position) => position === index ? { ...item, ...patch } : item),
-            })
-            return <div key={index} style={{ ...stack, gap: spacing.sm }}>
-              <FieldGrid>
-                <Input label={`Color ${number} name`} value={color.name} maxLength={40} onChange={event => edit({ name: event.target.value })} />
-                <ColorField label={`Color ${number} hex`} value={color.hex} onChange={hex => edit({ hex })} />
-              </FieldGrid>
-              <div><Button type="button" variant="ghost" size="sm" onClick={() => change({ extraColors: design.extraColors.filter((_, position) => position !== index) })}>
-                Remove {color.name || `color ${number}`}
-              </Button></div>
-            </div>
-          })}
-          {design.extraColors.length < maxExtraBrandColors && <div><Button type="button" variant="secondary" onClick={() => change({
-            extraColors: [...design.extraColors, { name: '', hex: '' }],
-          })}>Add color</Button></div>}
-          <FieldGrid>
-            <FontChoice label="Heading font" value={design.headingFont} onChange={headingFont => change({ headingFont })} />
-            <FontChoice label="Body font" value={design.bodyFont} onChange={bodyFont => change({ bodyFont })} />
-          </FieldGrid>
-          <Textarea label="Visual guidelines" hint="Optional layout rules Studio should follow, such as headline placement, spacing, and photo treatment."
-            rows={4} maxLength={10000} value={design.layoutRules} onChange={event => change({ layoutRules: event.target.value })} />
+        <fieldset disabled={saving} style={{ minWidth: 0, border: 0, padding: 0, margin: 0 }}>
+          <div style={stack}>
+            <BrandWebsiteImport tenant={tenant} website={design.website} onApply={source => {
+              const next: Partial<BrandDesign> = { website: source.url }
+              if (source.colors.length) {
+                brandColorFields.forEach(({ key }, index) => { if (source.colors[index]) next[key] = source.colors[index] })
+                next.extraColors = source.colors.slice(brandColorFields.length).map((hex, index) => ({ name: `Color ${index + 4}`, hex }))
+              }
+              if (source.heading) next.headingFont = source.heading
+              if (source.body) next.bodyFont = source.body
+              change(next)
+            }} />
+            {design.website && <a href={design.website} target="_blank" rel="noreferrer" style={{ overflowWrap: 'anywhere' }}>
+              Visual identity source · {design.website}
+            </a>}
+            <FieldGrid>
+              {brandColorFields.map(({ key, label }) => <ColorField key={key} label={label}
+                value={design[key]} onChange={value => change({ [key]: value })} />)}
+            </FieldGrid>
+            {design.extraColors.map((color, index) => {
+              const number = index + 4
+              const edit = (patch: Partial<typeof color>) => change({
+                extraColors: design.extraColors.map((item, position) => position === index ? { ...item, ...patch } : item),
+              })
+              return <div key={index} style={{ ...stack, gap: spacing.sm }}>
+                <FieldGrid>
+                  <Input label={`Color ${number} name`} value={color.name} maxLength={40} onChange={event => edit({ name: event.target.value })} />
+                  <ColorField label={`Color ${number} hex`} value={color.hex} onChange={hex => edit({ hex })} />
+                </FieldGrid>
+                <div><Button type="button" variant="ghost" size="sm" onClick={() => change({ extraColors: design.extraColors.filter((_, position) => position !== index) })}>
+                  Remove {color.name || `color ${number}`}
+                </Button></div>
+              </div>
+            })}
+            {design.extraColors.length < maxExtraBrandColors && <div><Button type="button" variant="secondary" onClick={() => change({
+              extraColors: [...design.extraColors, { name: '', hex: '' }],
+            })}>Add color</Button></div>}
+            <FieldGrid>
+              <FontChoice label="Heading font" value={design.headingFont} onChange={headingFont => change({ headingFont })} />
+              <FontChoice label="Body font" value={design.bodyFont} onChange={bodyFont => change({ bodyFont })} />
+            </FieldGrid>
+            <Textarea label="Visual guidelines" hint="Optional layout rules Studio should follow, such as headline placement, spacing, and photo treatment."
+              rows={4} maxLength={10000} value={design.layoutRules} onChange={event => change({ layoutRules: event.target.value })} />
+          </div>
         </fieldset>
         <div aria-label="Brand preview" style={{ ...stack, background: colors.surfaceMuted, padding: spacing.lg, borderRadius: radius.md, overflowWrap: 'anywhere' }}>
           {/* The school configures its own logo URL. */}

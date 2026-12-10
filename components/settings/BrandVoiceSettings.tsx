@@ -105,7 +105,7 @@ export default function BrandVoiceSettings({ tenant, initial, onSave }: {
 
   return <DenseSectionPanel title="Brand voice" headingLevel="h2" actions={
     <Button onClick={() => void save()} disabled={!canSave}>{work === 'save' ? 'Saving…' : 'Save brand voice'}</Button>
-  } contentStyle={{ ...stack, marginBottom: spacing.md }}>
+  } style={{ marginBottom: spacing.xl }} contentStyle={stack}>
     <fieldset disabled={!!work} style={{ ...stack, border: 0, padding: 0, margin: 0 }}>
       <Textarea label="Source material" hint="Paste your brand guide, upload a document, or import a file from GitHub."
         rows={4} maxLength={maxVoiceSourceLength} value={draft.text} onChange={event => change({ text: event.target.value, source: event.target.value ? 'Pasted text' : '' })} />
