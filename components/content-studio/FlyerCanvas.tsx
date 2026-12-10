@@ -108,8 +108,10 @@ export default function FlyerCanvas({ draft, brand }: { draft: StudioDraft; bran
         const headlineWeight = photoLed ? 800 : 700
         const [image, mark] = await Promise.all([
           loadImage(photo), loadImage(logo),
-          document.fonts.load(headlineWeight + ' 24px ' + headingFont),
-          document.fonts.load('500 18px ' + bodyFont),
+          Promise.allSettled([
+            document.fonts.load(headlineWeight + ' 24px ' + headingFont.split(',')[0]),
+            document.fonts.load('500 18px ' + bodyFont.split(',')[0]),
+          ]),
         ])
         if (!active) return
         const ctx = target.getContext('2d')
