@@ -19,7 +19,7 @@ function component(file, fetch) {
       return [values[index], next => { values[index] = typeof next === 'function' ? next(values[index]) : next }]
     } },
     'react/jsx-runtime': { jsx, jsxs: jsx },
-    '@/lib/tokens': { spacing: {}, colors: {}, interaction: {} },
+    '@/lib/tokens': { spacing: { md: 12, lg: 16 }, colors: {}, interaction: {} },
     '@/lib/tenant': { getActiveTenantId: () => 'test-tenant' },
   }
   const code = ts.transpileModule(fs.readFileSync(path.join(root, file), 'utf8'), {
@@ -142,6 +142,28 @@ test('new-contact fields are inline and do not discard selected contacts', () =>
   assert.equal(draft.firstName, 'New')
   assert.equal(find(tree, 'RadioOptionGroup').props.layout, undefined)
   assert.equal(find(tree, 'Button').props.disabled, true)
+})
+
+test('existing and new modes share heading spacing; student wording is explicitly scoped', () => {
+  const render = component('components/contacts/ParticipantPicker.tsx')
+  for (const mode of ['existing', 'new']) {
+    const tree = render({ ...base, mode })
+    const heading = find(tree, 'SectionTitle')
+    const section = nodes(tree).find(node => node.props?.style?.paddingTop === 16)
+    assert.equal(section.props.style.paddingTop, 16)
+    assert.equal(section.props.style.gap, 12)
+    assert.equal(heading.props.style.marginBottom, 0)
+  }
+  assert.equal(find(render({ ...base, mode: 'new' }), 'SectionTitle').props.children, 'Contact details')
+  assert.equal(find(render({ ...base, mode: 'new', newPersonHeading: 'Add student' }), 'SectionTitle').props.children, 'Add student')
+  const band = component('components/bands/BandStudentPicker.tsx')
+  const props = { ...base, state: 'ready', onCreated() {} }
+  let picker = find(band(props), 'ParticipantPicker')
+  assert.equal(picker.props.newPersonHeading, 'Add student')
+  picker.props.onContactIsStudentChange(false)
+  picker = find(band(props), 'ParticipantPicker')
+  assert.equal(picker.props.newPersonHeading, 'Contact details')
+  assert.equal(find(picker.props.studentPicker, 'ParticipantPicker').props.newPersonHeading, 'Add student')
 })
 
 test('production new-contact adapter retains errors inline and selects canonical API identity', async () => {

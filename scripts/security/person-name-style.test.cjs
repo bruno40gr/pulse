@@ -51,6 +51,16 @@ test('family name weights vary without changing the shared name size or color', 
   assert.equal(parent.props.weight, undefined)
 })
 
+test('poster instructor names opt into large body size without changing other names', () => {
+  const { PersonName } = load('components/ui/PersonName.tsx')
+  const { typography } = load('lib/tokens.ts')
+  const name = PersonName({ roleVariant: 'instructor', size: 'large', children: 'Alex Smith' })
+  assert.equal(name.props.style.fontSize, typography.sizeLg)
+  assert.equal(name.props.style.fontWeight, typography.weightNormal)
+  assert.equal(name.props.size, undefined)
+  assert.equal(PersonName({ children: 'Other names' }).props.style.fontSize, typography.size15)
+})
+
 test('all people table entry points use the same PersonName component, not link-styled names', () => {
   const files = [
     'app/dashboard/contacts/page.tsx', 'app/dashboard/staff/page.tsx',

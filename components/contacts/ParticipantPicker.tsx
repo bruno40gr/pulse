@@ -17,7 +17,7 @@ export type ParticipantOption = { id: string; name: string; relationship?: strin
 export type NewParticipant = ContactDetails
 
 /** Shared event/band contact selection. Persistence belongs to the caller. */
-export function ParticipantPicker({ options, selectedIds, onSelectionChange, multiple = false, mode, onModeChange, draft, onDraftChange, onCreate, creating = false, disabled = false, state = 'ready', error, label = 'Participants', existingOnly = false, serverSearch = false, onQueryChange, searchLabel = 'Search contacts', searchPlaceholder = 'Name, email or phone', searchMaxLength, contactIsStudent = true, onContactIsStudentChange, studentPicker }: {
+export function ParticipantPicker({ options, selectedIds, onSelectionChange, multiple = false, mode, onModeChange, draft, onDraftChange, onCreate, creating = false, disabled = false, state = 'ready', error, label = 'Participants', existingOnly = false, serverSearch = false, onQueryChange, searchLabel = 'Search contacts', searchPlaceholder = 'Name, email or phone', searchMaxLength, newPersonHeading = 'Contact details', contactIsStudent = true, onContactIsStudentChange, studentPicker }: {
   options: ParticipantOption[]
   selectedIds: string[]
   onSelectionChange: (ids: string[]) => void
@@ -40,6 +40,7 @@ export function ParticipantPicker({ options, selectedIds, onSelectionChange, mul
   searchLabel?: string
   searchPlaceholder?: string
   searchMaxLength?: number
+  newPersonHeading?: string
   /** Student-enrollment callers supply the separate student flow; relationship-only pickers omit it. */
   contactIsStudent?: boolean
   onContactIsStudentChange?: (checked: boolean) => void
@@ -61,12 +62,13 @@ export function ParticipantPicker({ options, selectedIds, onSelectionChange, mul
     {!existingOnly && <RadioOptionGroup label="Contact type" hideLabel value={mode}
       options={[{ id: 'existing', label: 'Existing contact' }, { id: 'new', label: 'New contact' }]}
       onChange={next => { if (!creating && !disabled) { changeQuery(''); onModeChange(next as 'existing' | 'new') } }} />}
-    {!existingOnly && mode === 'new' ? <div style={{ paddingTop: spacing.lg, minHeight: 240, display: 'grid', alignContent: 'start', gap: spacing.md }}>
-      <SectionTitle as="h2">Contact details</SectionTitle>
+    <div style={{ paddingTop: existingOnly ? 0 : spacing.lg, display: 'grid', alignContent: 'start', gap: spacing.md, minWidth: 0 }}>
+    {!existingOnly && mode === 'new' ? <>
+      <SectionTitle as="h2" style={{ marginBottom: 0 }}>{newPersonHeading}</SectionTitle>
       <ContactDetailsFields value={draft} disabled={creating || disabled} onChange={(field, value) => onDraftChange({ ...draft, [field]: value })} />
       {onCreate && <div><Button variant="secondary" disabled={creating || disabled || !`${draft.firstName} ${draft.lastName}`.trim()} onClick={onCreate}>{creating ? 'Adding…' : 'Add and select'}</Button></div>}
-    </div> : <>
-      <SectionTitle as="h2">{searchLabel}</SectionTitle>
+    </> : <>
+      <SectionTitle as="h2" style={{ marginBottom: 0 }}>{searchLabel}</SectionTitle>
       <Input aria-label={searchLabel} type="search" placeholder={searchPlaceholder} maxLength={searchMaxLength} value={query} disabled={disabled || creating} onChange={event => changeQuery(event.target.value)} />
       <div role="region" aria-label={label} aria-busy={state === 'loading'} tabIndex={0}
         style={{ maxHeight: 'clamp(160px, 28dvh, 280px)', overflow: 'auto', overscrollBehavior: 'contain', minWidth: 0 }}>
@@ -91,6 +93,7 @@ export function ParticipantPicker({ options, selectedIds, onSelectionChange, mul
       </div>
       <p role="status" style={{ margin: 0 }}>{selectedIds.length} selected</p>
     </>}
+    </div>
     {error && (state !== 'error' || mode === 'new') && <Notice variant="error">{error}</Notice>}
     {!existingOnly && onContactIsStudentChange && <Switch inline label="Classes are for this person" checked={contactIsStudent}
       disabled={creating || disabled} onChange={event => onContactIsStudentChange(event.target.checked)} />}

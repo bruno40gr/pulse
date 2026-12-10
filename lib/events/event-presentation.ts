@@ -24,3 +24,16 @@ export function eventTimeRange(start: string, duration: number) {
 export function eventWhere(school: string | undefined, location: string | undefined, rooms: string[]) {
   return [...new Set([school, location, ...rooms].filter(value => value?.trim()))].join(' · ') || 'To be assigned'
 }
+
+/** Preserve distinct session restrictions rather than inventing a combined age range. */
+export function eventAgeRange(sessions: { name: string; ages: string }[]) {
+  const labels = sessions.map(session => session.ages.trim() || 'All ages')
+  return new Set(labels).size <= 1 ? labels[0] || 'All ages'
+    : sessions.map((session, index) => `${session.name.trim() || `Session ${index + 1}`}: ${labels[index]}`).join(' · ')
+}
+
+export function eventCapacity(sessions: { name: string; capacity: number }[], fallback: number) {
+  const label = (capacity: number) => `${capacity} ${capacity === 1 ? 'participant' : 'participants'}`
+  return new Set(sessions.map(session => session.capacity)).size <= 1 ? label(sessions[0]?.capacity ?? fallback)
+    : sessions.map((session, index) => `${session.name.trim() || `Session ${index + 1}`}: ${label(session.capacity)}`).join(' · ')
+}

@@ -79,6 +79,7 @@ export function BandStudentPicker({ options, selectedIds, onSelectionChange, onC
       multiple
       mode={mode} onModeChange={next => { setMode(next); setCreateError('') }} draft={draft} onDraftChange={setDraft}
       onCreate={() => void create()} creating={creating} disabled={busy} state={state} error={createError || error} label="Band candidates"
+      newPersonHeading={contactIsStudent ? 'Add student' : 'Contact details'}
       contactIsStudent={contactIsStudent} onContactIsStudentChange={self => {
         if (contactIsStudent) { setSelfIds(selectedIds); setContact(options.find(option => option.id === selectedIds[0]) ?? contact) }
         setContactIsStudent(self)
@@ -91,7 +92,7 @@ export function BandStudentPicker({ options, selectedIds, onSelectionChange, onC
         onSelectionChange={ids => { setStudentIds(ids); onSelectionChange(ids) }}
         multiple mode={studentMode} onModeChange={next => { setStudentMode(next); setStudentError('') }}
         draft={studentDraft} onDraftChange={setStudentDraft} onCreate={() => void createStudent()} creating={creatingStudent}
-        disabled={busy} state={state} error={studentError} label="Students" />
+        disabled={busy} state={state} error={studentError} label="Students" newPersonHeading="Add student" />
       </div>} />
   </>
 }

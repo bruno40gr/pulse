@@ -165,16 +165,17 @@ function AddStudent({ tenant, eventId, roster, full, busy, failure, onClose, onS
   const close = () => { if (!creatingRef.current) onClose() }
   return <Modal isOpen onClose={close} ariaLabel="Add participant" layout="fixed" size="lg">
     <ModalHeader title="Add participant" onClose={close} />
-    <ModalBody><div style={stack}>
+    <ModalBody><div style={{ ...stack, paddingBottom: spacing.xl }}>
       <ParticipantPicker label={contactIsStudent ? 'Students' : 'Contacts'} serverSearch
         options={contactIsStudent ? options : [...new Map([...createdContacts, ...(currentContacts?.items ?? [])].map(person => [person.id, person])).values()]}
         selectedIds={contactIsStudent ? ids : contactIds} onSelectionChange={contactIsStudent ? setIds : setContactIds}
         mode={mode} draft={draft} onModeChange={next => { setMode(next); setCreateError('') }} onDraftChange={setDraft} disabled={busy || creating}
         onCreate={() => void create()} creating={creating} error={createError || (contactIsStudent ? current?.error : currentContacts?.error)}
+        newPersonHeading={contactIsStudent ? 'Add student' : 'Contact details'}
         contactIsStudent={contactIsStudent} onContactIsStudentChange={setContactIsStudent}
         studentPicker={<ParticipantPicker label="Students to enroll" serverSearch options={options} selectedIds={studentIds} onSelectionChange={setStudentIds}
           mode={studentMode} onModeChange={next => { setStudentMode(next); setCreateError('') }} draft={studentDraft} onDraftChange={setStudentDraft}
-          onCreate={() => void create(true)} creating={creating} disabled={busy || creating}
+          onCreate={() => void create(true)} creating={creating} disabled={busy || creating} newPersonHeading="Add student"
           onQueryChange={value => { setQuery(value); setResult(null) }} searchLabel="Search students" searchPlaceholder="Student name" searchMaxLength={100}
           state={current?.error ? 'error' : searching && !current ? 'loading' : 'ready'} />}
         onQueryChange={value => { if (contactIsStudent) { setQuery(value); if (value.trim() !== term) setResult(null) } else setContactQuery(value) }}
