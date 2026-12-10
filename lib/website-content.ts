@@ -1,5 +1,5 @@
 import { eventThemes, newStudioDraft, publishErrors, supportsFlyer, type StudioDraft } from './content-studio'
-import { isFlyerTemplate, maxDesignTemplateNameLength, newDesignTemplate } from './flyer-templates'
+import { isFlyerTemplate, maxDesignTemplateNameLength, newDesignTemplate, parseTemplateCategories } from './flyer-templates'
 import { parseFlyerDirection, parseFlyerTypography } from './flyer-direction'
 import { brandColorPattern } from './brand-portal'
 import { parseFlyerOutput } from './flyer-formats'
@@ -85,8 +85,21 @@ export function contentCommand(body: unknown, tenant: string) {
   }
   if (item.kind === 'design' && raw.isDesignTemplate === true) {
     if (!item.title || item.title.length > maxDesignTemplateNameLength) throw new Error(`Enter a template name up to ${maxDesignTemplateNameLength} characters.`)
+    const template = newDesignTemplate(item, item.title)
+    if (raw.templateCategories !== undefined) template.templateCategories = parseTemplateCategories(raw.templateCategories)
+    if (raw.templateApproval === 'draft') template.templateApproval = 'draft'
+    if (raw.templateReference !== undefined) {
+      const reference = raw.templateReference as Partial<NonNullable<StudioDraft['templateReference']>> | null
+      if (!reference || typeof reference.id !== 'string' || !uuidPattern.test(reference.id) ||
+          typeof reference.revision !== 'string' || !uuidPattern.test(reference.revision) ||
+          typeof reference.title !== 'string' || reference.title.length > 120 ||
+          typeof reference.observations !== 'string' || reference.observations.length > 4000 ||
+          typeof reference.prompt !== 'string' || reference.prompt.length > 4000) throw new Error('Choose a valid template reference.')
+      template.templateReference = { id: reference.id, revision: reference.revision,
+        title: reference.title, observations: reference.observations, prompt: reference.prompt }
+    }
     return { action: input.action as string, revision: input.revision as number,
-      item: { ...newDesignTemplate(item, item.title), id: item.id, slug: `template-${item.id}` } }
+      item: { ...template, id: item.id, slug: `template-${item.id}` } }
   }
   if (raw.publicationDate) {
     if (typeof raw.publicationDate !== 'string' || !validDate(raw.publicationDate)) throw new Error('Choose a valid publication date.')

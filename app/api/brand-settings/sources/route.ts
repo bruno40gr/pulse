@@ -2,7 +2,7 @@ import sharp from 'sharp'
 import { loadGithubBrandFile } from '@/lib/brand-github-server'
 import { brandImageTypes, maxBrandImageBytes, maxVoiceSourceLength } from '@/lib/brand-portal'
 import { inspectBrandWebsite } from '@/lib/brand-website-server'
-import { parseReferenceLayout } from '@/lib/flyer-templates'
+import { parseReferenceLayout, parseTemplateCategories } from '@/lib/flyer-templates'
 import { flyerTypeControls, parseFlyerTypography, type FlyerTypography } from '@/lib/flyer-direction'
 import { PERMISSIONS } from '@/lib/permissions'
 import { supabaseAdmin } from '@/lib/supabase/admin'
@@ -69,8 +69,10 @@ async function analysisRequest(request: Request, tenant: string) {
       const image = await visionImage(form.get('image'), form.get('id'), form.get('revision'), tenant)
       fields = ['observations', 'prompt']
       layoutMode = kind === 'template-layout' ? 'template' : undefined
+      const categoryInput = form.get('categories')
+      const categories = typeof categoryInput === 'string' && layoutMode ? parseTemplateCategories(JSON.parse(categoryInput)) : []
       providerRequest = openAiSuggestionRequest({ system: layoutMode ? templatePrompt : designPrompt,
-        user: 'Review this design as one example. Match the rhythm of its headline and supporting text.', image,
+        user: 'Review this design as one example. Match the rhythm of its headline and supporting text.' + (categories.length ? ` Intended template categories: ${categories.join(', ')}.` : ''), image,
         maxTokens: layoutMode ? 900 : 700 })
     } else if (kind === 'design-layouts') {
       const brief = form.get('brief')

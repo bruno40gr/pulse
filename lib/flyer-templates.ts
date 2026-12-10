@@ -62,6 +62,21 @@ export function flyerTemplateSettings(id: FlyerTemplateId) {
 }
 
 export const maxDesignTemplateNameLength = 60
+export const templateCategories = [
+  { id: 'banners', label: 'Banners' }, { id: 'social', label: 'Social Media' },
+  { id: 'events', label: 'Events & Posters' }, { id: 'ads', label: 'Ads' },
+] as const
+export type TemplateCategory = typeof templateCategories[number]['id']
+export type TemplateReference = { id: string; revision: string; title: string; observations: string; prompt: string }
+export const builtInTemplateCategories: Record<FlyerTemplateId, TemplateCategory[]> = {
+  'early-childhood': ['social', 'ads'], events: ['banners', 'events'], performances: ['events', 'social'], 'teacher-spotlight': ['social'],
+}
+
+export function parseTemplateCategories(input: unknown): TemplateCategory[] {
+  if (!Array.isArray(input) || input.length < 1 || input.length > templateCategories.length ||
+      input.some(value => !templateCategories.some(category => category.id === value))) throw new Error('Choose one or more template categories.')
+  return [...new Set(input as TemplateCategory[])]
+}
 
 const accentKeys = ['primaryColor', 'secondaryColor', 'accentColor'] as const
 type TemplateAccent = typeof accentKeys[number]
@@ -92,6 +107,13 @@ export function referenceLayoutSettings(layout: ReferenceLayout, brand?: BrandCo
   return { designId: layout.designId, flyerDirection: layout.direction, imageLayout: layout.imageLayout,
     flyerTypography: layout.typography, flyerAccentColor: brand?.design[layout.accent] || undefined,
     flyerBackgroundColor: undefined, flyerTemplate: undefined }
+}
+
+export function layoutFromTemplate(template: StudioDraft, brand?: BrandContext): ReferenceLayout {
+  const settings = designTemplateSettings(template)
+  return { name: template.title, designId: settings.designId, direction: settings.flyerDirection, imageLayout: settings.imageLayout,
+    accent: accentKeys.find(key => !!settings.flyerAccentColor && brand?.design[key] === settings.flyerAccentColor) ?? 'accentColor',
+    typography: { lineSpacing: 100, letterSpacing: 0, textGap: 100, ...settings.flyerTypography } }
 }
 
 export function designTemplateSettings(draft: StudioDraft) {

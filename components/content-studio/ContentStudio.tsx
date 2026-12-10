@@ -27,11 +27,12 @@ import StudioBrandReferences, { useStudioBrand } from './StudioBrandReferences'
 import EventFlyerEditor from './EventFlyerEditor'
 import FlyerTemplatePicker from './FlyerTemplatePicker'
 import ReferenceTemplateEditor, { type StudioLayoutBatch } from './ReferenceTemplateEditor'
+import StudioTemplateReferences, { TemplateCategoryChoices, type TemplateSource } from './StudioTemplateReferences'
 import FlyerCanvas from './FlyerCanvas'
 import { flyerUsageUrl } from '@/lib/headliner-flyer'
 import { flyerFormat, instagramFeedFlyerOutput } from '@/lib/flyer-formats'
-import { maxDesignTemplateNameLength, newDesignTemplate } from '@/lib/flyer-templates'
-import type { BrandContext } from '@/lib/brand-portal'
+import { layoutFromTemplate, maxDesignTemplateNameLength, newDesignTemplate } from '@/lib/flyer-templates'
+import { brandPortalUrl, type BrandContext } from '@/lib/brand-portal'
 import StudentPhotoPicker from './StudentPhotoPicker'
 import { maxPhotoBytes, photoCropId, photoLibraryUrl, photoPaths, photoTypes, photoUses, type PhotoUse } from '@/lib/student-photos'
 import { pastedImage } from '@/lib/clipboard-image'
@@ -41,23 +42,30 @@ import styles from './studio.module.css'
 
 const icons = [CalendarDays, Clock, Megaphone, Newspaper, LinkIcon]
 const storageKey = 'pulse-content-studio-prototype-v1'
-type StudioSection = 'editor' | 'designs' | 'templates'
-const studioSections: TabItem<StudioSection>[] = [
-  { key: 'editor', label: 'Editor' }, { key: 'designs', label: 'Saved designs' }, { key: 'templates', label: 'Templates' },
+type StudioTab = 'editor' | 'designs' | 'templates'
+type StudioSection = StudioTab | 'references'
+const studioSections: TabItem<StudioTab>[] = [
+  { key: 'designs', label: 'Designs' }, { key: 'templates', label: 'Templates' }, { key: 'editor', label: 'Editor' },
 ]
+type TemplateSave = { template: StudioDraft; source?: TemplateSource; review?: StudioLayoutBatch; approve: boolean }
 
 export default function ContentStudio({ connected = false, contentKind }: { connected?: boolean; contentKind?: WebsiteViewKind }) {
   const [items, setItems] = useState<StudioDraft[]>([])
   const [draft, setDraft] = useState<StudioDraft | null>(null)
-  const [studioSection, setStudioSection] = useState<StudioSection>('editor')
+  const [studioSection, setStudioSection] = useState<StudioSection>('designs')
+  const [designOpened, setDesignOpened] = useState(false)
   const [step, setStep] = useState(0)
   const [ready, setReady] = useState(false)
   const [busy, setBusy] = useState(false)
   const [choosingPhoto, setChoosingPhoto] = useState(false)
-  const [templateName, setTemplateName] = useState<string | null>(null)
+  const [templateSave, setTemplateSave] = useState<TemplateSave | null>(null)
+  const [savingReference, setSavingReference] = useState(false)
+  const [choosingTemplateSource, setChoosingTemplateSource] = useState(false)
+  const [openedReferences, setOpenedReferences] = useState(false)
+  const [templateSource, setTemplateSource] = useState<TemplateSource | undefined>()
+  const [editingTemplate, setEditingTemplate] = useState<StudioDraft | null>(null)
   const [layoutMode, setLayoutMode] = useState<'design' | 'template' | null>(null)
   const [designOptions, setDesignOptions] = useState<Record<string, StudioLayoutBatch>>({})
-  const [templateDraft, setTemplateDraft] = useState<StudioDraft | null>(null)
   const [flyerPhotoPreview, setFlyerPhotoPreview] = useState<string | null>(null)
   const printArtworkRef = useRef<HTMLDivElement>(null)
   const newDesignBaseline = useRef<StudioDraft | null>(null)
@@ -71,7 +79,8 @@ export default function ContentStudio({ connected = false, contentKind }: { conn
   const activeView = websiteViews.find(view => view.kind === contentKind)
   const visibleItems = items.filter(item => contentKind ? item.kind === contentKind : item.kind !== 'design')
   const savedDesigns = directEditor ? visibleItems.filter(item => item.status !== 'archived' && !item.isDesignTemplate) : []
-  const savedTemplates = directEditor ? visibleItems.filter(item => item.status !== 'archived' && item.isDesignTemplate) : []
+  const savedTemplates = directEditor ? visibleItems.filter(item => item.status !== 'archived' && item.isDesignTemplate && !item.templateApproval) : []
+  const templateDrafts = directEditor ? visibleItems.filter(item => item.status !== 'archived' && item.isDesignTemplate && item.templateApproval === 'draft') : []
   const designsWithVersions = new Set(savedDesigns.map(item => item.designVersion?.originalId))
   const savedDesignOpen = !!draft && savedDesigns.some(item => item.id === draft.id)
   const recoveryKey = `pulse:website-editor:${tenant}:${contentKind || 'all'}`
@@ -136,6 +145,7 @@ export default function ContentStudio({ connected = false, contentKind }: { conn
             setDraft(newDesignBaseline.current)
           } else if (recoveredDraft) {
             setDraft(recoveredDraft)
+            if (directEditor) setDesignOpened(true)
           }
           setReady(true)
         }
@@ -171,7 +181,7 @@ export default function ContentStudio({ connected = false, contentKind }: { conn
       setDraft(current => openVersion || current?.id === item.id ? saved : current)
       setErrors([])
       if (action === 'publish') setPublishedResult(result.items.find((row: StudioDraft) => row.id === item.id) || item)
-      setMessage(openVersion ? `Version ${item.designVersion?.number} saved.` : item.isDesignTemplate ? 'Template saved.' : item.kind === 'design' && action === 'save' ? 'Design saved.' :
+      setMessage(openVersion ? `Version ${item.designVersion?.number} saved.` : item.isDesignTemplate ? (item.templateApproval ? 'Template draft saved.' : 'Template saved.') : item.kind === 'design' && action === 'save' ? 'Design saved.' :
         action === 'publish' ? '' : action === 'unpublish' || action === 'archive' ? 'Removed from the live website.' : 'Draft saved. Any previously published version is unchanged.')
       return true
     } catch (error) { setErrors([error instanceof Error ? error.message : 'Content could not be saved.']); return false }
@@ -269,9 +279,49 @@ export default function ContentStudio({ connected = false, contentKind }: { conn
     newDesignBaseline.current = saved ? null : next
     setFlyerPhotoPreview(null)
     setDraft(template ? { ...next, ...template } : next)
+    setDesignOpened(true)
     setStudioSection('editor')
     setMessage('')
     setErrors([])
+  }
+  const editTemplate = (template: StudioDraft) => {
+    setTemplateSource(undefined)
+    setEditingTemplate(template)
+    setLayoutMode('template')
+  }
+  const saveTemplate = async () => {
+    if (!templateSave || busy || savingReference) return
+    const { template, source, review, approve } = templateSave
+    if (!template.title.trim()) { setErrors(['Enter a template name.']); return }
+    if (!template.templateCategories?.length) { setErrors(['Choose at least one category.']); return }
+    let reference = source?.reference
+    if (!reference && source?.file && review) {
+      const form = new FormData()
+      form.set('image', source.file)
+      form.set('title', source.title)
+      form.set('notes', review.prompt)
+      form.set('observations', review.observations)
+      form.set('retired', 'true')
+      form.append('formats', template.templateCategories.includes('banners') ? 'banner' : 'flyer')
+      setSavingReference(true)
+      try {
+        const response = await fetch(brandPortalUrl(tenant), { method: 'POST', body: form })
+        const result = await response.json()
+        if (!response.ok) throw new Error(result.error || 'The reference could not be saved.')
+        reference = { id: result.id, revision: result.revision, title: result.title }
+        setTemplateSave({ ...templateSave, source: { ...source, file: undefined, reference } })
+        setTemplateSource({ ...source, file: undefined, reference })
+      } catch (failure) {
+        setErrors([failure instanceof Error ? failure.message : 'The reference could not be saved.'])
+        return
+      } finally { setSavingReference(false) }
+    }
+    const templateReference = reference && review ? { ...reference, observations: review.observations, prompt: review.prompt } : template.templateReference
+    if (await command({ ...template, templateReference, templateApproval: approve ? undefined : 'draft' }, 'save')) {
+      setTemplateSave(null)
+      setLayoutMode(null)
+      setStudioSection('templates')
+    }
   }
   const uploadStudioPhoto = async (file: File, use: PhotoUse) => {
     if (!draft || busy) return
@@ -389,7 +439,7 @@ export default function ContentStudio({ connected = false, contentKind }: { conn
     {draft?.kind === 'article' && field('credit', 'Photo / contributor credit (optional)')}
   </>
 
-  return <div className={styles.light}><fieldset disabled={busy} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}><main className={styles.shell}>
+  return <div className={styles.light}><fieldset disabled={busy || savingReference} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}><main className={styles.shell}>
     {!directEditor && <div className={styles.notice}>{connected ? <><strong>Website Content</strong> · Drafts are private. Publishing updates the public website. Design a flyer or upload finished artwork.</> : <><strong>Prototype</strong> · Publishing is simulated.</>}</div>}
     <PageHeader title={directEditor ? 'Studio' : draft ? contentKinds.find(item => item.kind === draft.kind)?.label || 'Content' :
       connected ? activeView?.label || 'All content' : 'Content Studio'}
@@ -402,18 +452,18 @@ export default function ContentStudio({ connected = false, contentKind }: { conn
           onClick={() => void command(nextDesignVersion(draft, visibleItems), 'save', true)}>Save as new version</Button>}
         <Button variant="secondary" onClick={() => {
           setErrors([])
-          setTemplateDraft(null)
-          setTemplateName(draft.title.slice(0, maxDesignTemplateNameLength))
+          setTemplateSave({ template: { ...newDesignTemplate(draft, draft.title.slice(0, maxDesignTemplateNameLength)), templateCategories: ['social'] }, approve: true })
         }}>Save as template</Button>
         {flyerSize?.use === 'print' && <Button variant="secondary" disabled={!!flyerPhotoPreview} onClick={() => void exportFlyer()}>Print or save PDF</Button>}
         <Button disabled={!flyerSize || !!flyerPhotoPreview} onClick={() => void exportFlyer(true)}>Download PNG</Button>
       </div> : connected && !draft && activeView && !directEditor ?
         <Button disabled={!ready || busy} onClick={() => startDraft(activeView.kind)}>Create {activeView.singular}</Button> : undefined} />
-    {directEditor && <Tabs items={studioSections} activeKey={studioSection} onChange={setStudioSection} ariaLabel="Studio sections" compact />}
-    <div role="status" aria-live="polite">{busy ? 'Saving…' : message}</div>
-    {connected && templateName === null && (directEditor || !draft) && !!errors.length && <ul role="alert" className={styles.errors}>{errors.map(error => <li key={error}>{error}</li>)}</ul>}
-    {directEditor && ready && studioSection === 'designs' && <DenseSectionPanel title="Saved designs"
-      actions={<Button onClick={() => void openDesign()}>New design</Button>}>
+    {directEditor && <Tabs items={studioSections.filter(tab => tab.key !== 'editor' || designOpened)}
+      activeKey={studioSection === 'references' ? 'templates' : studioSection} onChange={setStudioSection} ariaLabel="Studio sections" compact />}
+    <div role="status" aria-live="polite">{busy || savingReference ? 'Saving…' : message}</div>
+    {connected && !templateSave && (directEditor || !draft) && !!errors.length && <ul role="alert" className={styles.errors}>{errors.map(error => <li key={error}>{error}</li>)}</ul>}
+    {directEditor && ready && studioSection === 'designs' && <DenseSectionPanel title="Designs"
+      actions={<Button onClick={() => setStudioSection('templates')}>New design</Button>}>
       {savedDesigns.length ? <ul className={styles.list}>{savedDesigns.map(item => {
         const size = flyerFormat(item.flyerOutput)
         return <li key={item.id}><DenseSectionPanel title={item.title || 'Untitled design'}
@@ -425,13 +475,28 @@ export default function ContentStudio({ connected = false, contentKind }: { conn
       })}</ul> : <p className={styles.small}>No saved designs yet.</p>}
     </DenseSectionPanel>}
     {directEditor && draft && studioSection === 'templates' && <>
+      <SectionTitle as="h2">Pick a template</SectionTitle>
       <div className={styles.actions}>
-        <Button onClick={() => setLayoutMode('template')}>Create from reference</Button>
-        <Link href="/dashboard/settings/brand#reference-designs">Manage inspiration and mood boards</Link>
+        <Button onClick={() => setChoosingTemplateSource(true)}>Create template</Button>
+        <Button variant="secondary" onClick={() => void openDesign()}>Blank design</Button>
       </div>
       <FlyerTemplatePicker draft={{ ...draft, flyerTemplate: undefined }} brand={brand.context} savedTemplates={savedTemplates}
-        onChange={settings => void openDesign(undefined, settings)} />
+        onEdit={editTemplate} onChange={settings => void openDesign(undefined, settings)} />
+      {!!templateDrafts.length && <DenseSectionPanel title="Template drafts" headingLevel="h2">
+        <ul className={styles.list}>{templateDrafts.map(item => <li key={item.id}><DenseSectionPanel title={item.title}
+          actions={<Button variant="secondary" size="sm" onClick={() => editTemplate(item)}>Continue editing</Button>} />
+        </li>)}</ul>
+      </DenseSectionPanel>}
     </>}
+    {directEditor && draft && openedReferences && <div hidden={studioSection !== 'references'}>
+      <div className={styles.actions}><Button variant="ghost" onClick={() => setStudioSection('templates')}><ArrowLeft size={16} />Templates</Button>
+        <Link href="/dashboard/settings/brand#reference-designs">Manage brand references</Link></div>
+      <StudioTemplateReferences tenant={tenant} references={brand.context?.references ?? []} onTemplatize={source => {
+        setTemplateSource(source)
+        setEditingTemplate(null)
+        setLayoutMode('template')
+      }} />
+    </div>}
     {!draft ? directEditor ? (!ready && !errors.length && <LoadingSkeleton label="Loading Studio" variant="cards" rows={2} />) : <>
       {/* Choosing what to make belongs on All content, where there is no single type to
           Create yet. It used to render only in the unconnected prototype, so the connected
@@ -527,31 +592,41 @@ export default function ContentStudio({ connected = false, contentKind }: { conn
       {!directEditor && <footer className={styles.wizardFooter}><Button variant="secondary" onClick={() => { setErrors([]); if (step > 0) setStep(step - 1); else goHome() }}>Back</Button><div className={styles.footerForward}><Button variant="ghost" onClick={() => save('draft')}>Save draft</Button>{step === 2 ? <>{studioFlyer && <Button onClick={() => void exportFlyer(true)}>Download PNG</Button>}{banner && (!studioFlyer || flyerSize?.use === 'print') && <Button variant="secondary" onClick={() => void exportFlyer()}>{studioFlyer ? 'Print or save PDF' : 'Print'}</Button>}{!studioFlyer && <ConfirmActionButton disabled={busy} loadingLabel="Publishing" onClick={() => save('published')}>Publish to Website</ConfirmActionButton>}</> : <Button onClick={() => { const problems = studioFlyer && step === 1 && !flyerSize ? ['Choose a valid flyer size.'] : studioStepErrors(draft, step); if (problems.length) setErrors(problems); else { setErrors([]); setStep(step + 1) } }}>Next</Button>}</div></footer>}
     </div>}
 
-  </main></fieldset>{layoutMode && draft && <ReferenceTemplateEditor tenant={tenant} brand={brand.context} draft={draft} mode={layoutMode}
-    initialReview={layoutMode === 'design' ? designOptions[draft.id] : undefined}
+  </main></fieldset>{choosingTemplateSource && <Modal isOpen size="sm" onClose={() => setChoosingTemplateSource(false)}>
+    <ModalHeader title="Create new template" onClose={() => setChoosingTemplateSource(false)} />
+    <ModalBody><Button onClick={() => { setChoosingTemplateSource(false); setOpenedReferences(true); setStudioSection('references') }}>From mood board</Button></ModalBody>
+  </Modal>}{layoutMode && draft && <ReferenceTemplateEditor tenant={tenant} brand={brand.context} draft={layoutMode === 'template' && editingTemplate ? editingTemplate : draft} mode={layoutMode}
+    source={layoutMode === 'template' ? templateSource ?? (editingTemplate?.templateReference && {
+      title: editingTemplate.templateReference.title, categories: editingTemplate.templateCategories ?? ['social'], reference: editingTemplate.templateReference,
+    }) : undefined}
+    initialReview={layoutMode === 'design' ? designOptions[draft.id] : editingTemplate ? { observations: editingTemplate.templateReference?.observations ?? '',
+      prompt: editingTemplate.templateReference?.prompt ?? '', layouts: [layoutFromTemplate(editingTemplate, brand.context)] } : undefined}
     onReview={layoutMode === 'design' ? review => setDesignOptions(current => ({ ...current, [draft.id]: review })) : undefined}
-    onClose={() => setLayoutMode(null)} onUse={(settings, name) => {
-      if (layoutMode === 'design') update(settings)
+    onClose={() => setLayoutMode(null)} onUse={(settings, name, review, saveDraft) => {
+      if (layoutMode === 'design') { update(settings); setLayoutMode(null) }
       else {
-        setTemplateDraft({ ...draft, ...settings })
-        setTemplateName(name)
+        const template = editingTemplate ? { ...editingTemplate, ...settings } : newDesignTemplate({ ...draft, ...settings }, name)
+        setErrors([])
+        setTemplateSave({ template: { ...template, templateCategories: editingTemplate?.templateCategories ?? templateSource?.categories ?? ['social'] },
+          source: templateSource, review, approve: !saveDraft })
       }
-      setLayoutMode(null)
-    }} />}{templateName !== null && draft && <Modal isOpen size="sm" onClose={busy ? undefined : () => setTemplateName(null)}>
-    <ModalHeader title="Save as template" onClose={busy ? undefined : () => setTemplateName(null)} />
+    }} />}{templateSave && <Modal isOpen size="sm" onClose={busy || savingReference ? undefined : () => setTemplateSave(null)}>
+    <ModalHeader title={templateSave.approve ? 'Save as template' : 'Save template draft'} onClose={busy || savingReference ? undefined : () => setTemplateSave(null)} />
     <ModalBody>
       <form id="save-studio-template" onSubmit={async event => {
         event.preventDefault()
-        if (!templateName.trim()) { setErrors(['Enter a template name.']); return }
-        if (await command(newDesignTemplate(templateDraft ?? draft, templateName), 'save')) setTemplateName(null)
+        await saveTemplate()
       }}>
-        <Input label="Template name" value={templateName} maxLength={maxDesignTemplateNameLength} disabled={busy}
-          onChange={event => { setTemplateName(event.target.value); setErrors([]) }} error={errors[0]} />
+        <Input label="Template name" value={templateSave.template.title} maxLength={maxDesignTemplateNameLength} disabled={busy || savingReference}
+          onChange={event => { setTemplateSave({ ...templateSave, template: { ...templateSave.template, title: event.target.value } }); setErrors([]) }} />
+        <TemplateCategoryChoices value={templateSave.template.templateCategories ?? []} disabled={busy || savingReference}
+          onChange={categories => { setTemplateSave({ ...templateSave, template: { ...templateSave.template, templateCategories: categories } }); setErrors([]) }} />
+        {!!errors.length && <p style={{ color: colors.error }} role="alert">{errors[0]}</p>}
       </form>
     </ModalBody>
     <ModalFooter>
-      <Button variant="secondary" disabled={busy} onClick={() => { setTemplateName(null); setErrors([]) }}>Cancel</Button>
-      <Button type="submit" form="save-studio-template" disabled={busy}>{busy ? 'Saving…' : 'Save template'}</Button>
+      <Button variant="secondary" disabled={busy || savingReference} onClick={() => { setTemplateSave(null); setErrors([]) }}>Cancel</Button>
+      <Button type="submit" form="save-studio-template" disabled={busy || savingReference}>{busy || savingReference ? 'Saving…' : !templateSave.approve ? 'Save draft' : templateSave.review ? 'Approve & add to library' : 'Save template'}</Button>
     </ModalFooter>
   </Modal>}{choosingPhoto && draft && <StudentPhotoPicker key={draft.id} tenant={tenant} portrait={banner} keepFullFrame={studioFlyer} requestedUse={studioFlyer ? flyerSize?.use : undefined}
     onClose={() => setChoosingPhoto(false)} onChoose={({ url, title }) => {

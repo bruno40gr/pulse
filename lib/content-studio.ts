@@ -1,5 +1,6 @@
 import type { FlyerOutput } from './flyer-formats'
 import type { FlyerDirection, FlyerTypography } from './flyer-direction'
+import type { TemplateCategory, TemplateReference } from './flyer-templates'
 import { canonicalCommunityUrl } from './community-posts'
 
 export type ContentKind = 'event' | 'deadline' | 'announcement' | 'article' | 'social' | 'design'
@@ -58,6 +59,9 @@ export type StudioDraft = {
   styleReferences?: { name: string; image: string }[]
   designVersion?: { originalId: string; number: number }
   isDesignTemplate?: true
+  templateCategories?: TemplateCategory[]
+  templateApproval?: 'draft'
+  templateReference?: TemplateReference
 }
 
 export type EventTheme = 'showcase' | 'camp' | 'open-mic' | 'concert' | 'songwriting'
