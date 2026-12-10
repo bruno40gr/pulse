@@ -5,6 +5,10 @@ import { DenseSectionPanel } from '@/components/ui/DenseSectionPanel'
 import { Input } from '@/components/ui/Input'
 import { Select } from '@/components/ui/Select'
 import { MultiSelect } from '@/components/ui/MultiSelect'
+import { NumberStepper } from '@/components/ui/NumberStepper'
+import { Avatar } from '@/components/ui/Avatar'
+import { DetailField } from '@/components/ui/DetailField'
+import { PersonName } from '@/components/ui/PersonName'
 import { Textarea } from '@/components/ui/Textarea'
 import { FieldGrid } from '@/components/ui/FieldGrid'
 import { Switch } from '@/components/ui/Switch'
@@ -17,7 +21,7 @@ import { eventParticipantQuestions, eventQuestions, eventHasMultipleSessions, ev
 import type { SetupRecord } from '../school-setup/setup-content'
 import ServiceImageSection from '../school-setup/ServiceImageSection'
 
-export default function EventFields({ event, academy, section, updateEvent, embedded = false, staff = [], locations = [] }: { event: ExplorerEvent; academy: AcademySettings; section: string; embedded?: boolean; staff?: SetupRecord[]; locations?: SetupRecord[]; updateEvent: (change: Partial<ExplorerEvent>) => void }) {
+export default function EventFields({ event, academy, section, updateEvent, embedded = false, staff = [], locations = [], minimumStaff }: { event: ExplorerEvent; academy: AcademySettings; section: string; embedded?: boolean; staff?: SetupRecord[]; locations?: SetupRecord[]; minimumStaff?: number; updateEvent: (change: Partial<ExplorerEvent>) => void }) {
   const paidPrice = useRef(event.price && Number(event.price) > 0 ? event.price : '')
   const fieldStack = { display: 'grid', gap: spacing['3xl'] }
   const panelStyle = embedded ? { border: 0, padding: 0 } : undefined
@@ -68,15 +72,22 @@ export default function EventFields({ event, academy, section, updateEvent, embe
           updateEvent({ activities: remaining.map(item => remaining.length === 1 && !item.name.trim() ? { ...item, name: 'Whole event' } : item) })
         }}>Remove</Button>}><div style={fieldStack}>
           {multipleSessions && <Input label="Session name" value={activity.name} onChange={e => change({ name: e.target.value })} />}
-          <FieldGrid><Input label="Minimum age" inputMode="numeric" pattern="[0-9]*" placeholder="No minimum" value={ages.minimum} onChange={e => { if (/^\d*$/.test(e.target.value)) change({ ages: eventAges(e.target.value, ages.maximum) }) }} /><Input label="Maximum age" inputMode="numeric" pattern="[0-9]*" placeholder="No maximum" value={ages.maximum} onChange={e => { if (/^\d*$/.test(e.target.value)) change({ ages: eventAges(ages.minimum, e.target.value) }) }} /></FieldGrid>
-          <div style={{ display: 'flex', alignItems: 'flex-end', gap: spacing.sm }}>
-            <Button variant="secondary" aria-label={`Decrease capacity for session ${index + 1}`} disabled={activity.capacity <= 1} onClick={() => change({ capacity: Math.max(1, activity.capacity - 1) })}>−</Button>
-            <div style={{ flex: 1, minWidth: 0 }}><Input label="Capacity" inputMode="numeric" pattern="[0-9]*" value={activity.capacity || ''} onChange={e => { if (/^\d*$/.test(e.target.value)) change({ capacity: Number(e.target.value) }) }} /></div>
-            <Button variant="secondary" aria-label={`Increase capacity for session ${index + 1}`} onClick={() => change({ capacity: activity.capacity + 1 })}>+</Button>
-          </div>
-          <MultiSelect label="Teacher or staff" ariaLabel={`Teacher or staff for session ${index + 1}`} value={activity.teacher ? [activity.teacher] : []}
+          <FieldGrid>
+            <NumberStepper label="Minimum age" value={ages.minimum} placeholder="3" defaultValue={3} actionLabel={`minimum age for session ${index + 1}`} onChange={value => change({ ages: eventAges(value, ages.maximum) })} />
+            <NumberStepper label="Maximum age" value={ages.maximum} placeholder="10" defaultValue={10} actionLabel={`maximum age for session ${index + 1}`} onChange={value => change({ ages: eventAges(ages.minimum, value) })} />
+          </FieldGrid>
+          <NumberStepper label="Capacity" value={activity.capacity ? String(activity.capacity) : ''} minimum={1} actionLabel={`capacity for session ${index + 1}`} onChange={value => change({ capacity: Number(value) })} />
+          <section style={{ display: 'grid', gap: spacing.xl }}>
+          <DetailField label="Staffing target" value={minimumStaff === undefined ? '—' : `${minimumStaff} ${minimumStaff === 1 ? 'instructor' : 'instructors'}`} />
+          {activity.teacher && <div style={{ display: 'flex', alignItems: 'center', gap: spacing.md }}>
+            <Avatar firstName={activity.teacher.split(' ')[0]} lastName={activity.teacher.split(' ').slice(1).join(' ')} />
+            <PersonName roleVariant="instructor">{activity.teacher}</PersonName>
+            <Button variant="ghost" style={{ marginLeft: 'auto' }} aria-label={`Remove instructor from session ${index + 1}`} onClick={() => change({ teacher: '' })}>Remove</Button>
+          </div>}
+          <MultiSelect label="Instructor" ariaLabel={`Instructor for session ${index + 1}`} value={activity.teacher ? [activity.teacher] : []}
             options={staff.map(person => ({ value: person.values.name, label: person.values.name }))}
             onChange={names => change({ teacher: names.find(name => name !== activity.teacher) || '' })} />
+          </section>
           <Switch label="Use multiple rooms" checked={!!activity.multipleRooms} onChange={e => change({ multipleRooms: e.target.checked, rooms: e.target.checked ? activity.rooms?.length ? activity.rooms : [activity.room] : [activity.rooms?.[0] || activity.room], room: activity.rooms?.[0] || activity.room })} />
           {(activity.multipleRooms ? activity.rooms?.length ? activity.rooms : [activity.room] : [activity.room]).map((roomName, roomIndex, assigned) => <div key={roomIndex} style={{ display: 'flex', alignItems: 'flex-end', gap: spacing.sm, minWidth: 0 }}>
             <div style={{ flex: 1, minWidth: 0 }}>

@@ -5,6 +5,7 @@ import { eventBookingProposal } from '@/lib/events/event-booking-proposal'
 import EventWorkflowEditor from '@/components/academy/content-studio-prototype/event-explorer/EventWorkflowEditor'
 import { eventAcademy, eventDraftState, restoreEventDraft, type EventWorkflowDraft, type StoredEventDraft } from '@/lib/events/event-drafts'
 import { useSchoolNavigationGuard } from '@/lib/use-school-navigation-guard'
+import { FocusedWorkspace } from '@/components/ui/FocusedWorkspace'
 import { eventRequest, type Catalogue, type SavedEvent } from './event-api'
 
 export function EventDraftEditor({ initial, revision, catalogue, tenant, onSaved, editing = false }: {
@@ -63,8 +64,9 @@ export function EventDraftEditor({ initial, revision, catalogue, tenant, onSaved
     } finally { saving.current = false }
   }
   const academy = eventAcademy(catalogue)
-  return <>{guard}<EventWorkflowEditor initial={initial} context={{ academy, people: [], staffIds: (catalogue.staff ?? []).map(person => person.id), events: [] }}
+  return <FocusedWorkspace>{guard}<EventWorkflowEditor initial={initial} context={{ academy, people: [], staffIds: (catalogue.staff ?? []).map(person => person.id), events: [] }}
     staff={catalogue.staff ?? []} locations={catalogue.locations.map(location => ({ id: location.id, values: { name: location.name },
       rooms: location.rooms.map(room => ({ id: room.id, name: room.name, capacity: room.capacity ?? '', serviceIds: [] })) }))}
-    publishingEnabled={false} title={editing ? 'Edit event' : undefined} roomFeedback={roomFeedback} onUpdate={record => { setDirty(true); setChecking(record) }} onSave={save} onComplete={complete} /></>
+    staffingTargets={Object.fromEntries(catalogue.event_types.map(type => [type.id, type.minimum_staff]))}
+    publishingEnabled={false} title={editing ? 'Edit event' : undefined} roomFeedback={roomFeedback} onUpdate={record => { setDirty(true); setChecking(record) }} onSave={save} onComplete={complete} /></FocusedWorkspace>
 }

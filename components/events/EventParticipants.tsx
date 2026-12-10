@@ -53,9 +53,11 @@ export function EventParticipants({ tenant, eventId }: { tenant: string; eventId
   const row = roster.students.find(student => student.student_id === failure?.waitlistId)
   const close = () => { if (!saving.current) { setPicking(false); setFailure(null) } }
   return <div style={stack}>
-    <div style={{ display: 'flex', justifyContent: 'flex-end' }}><Button disabled={busy || cancelled} onClick={() => { setFailure(null); setPicking(true) }}>Add student</Button></div>
-    <div style={stack}>
+    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: spacing.md }}>
       <p role="status" style={{ margin: 0 }}>{confirmed} of {roster.event.capacity} confirmed · {roster.students.filter(student => student.status === 'waitlisted').length} waitlisted</p>
+      <Button disabled={busy || cancelled} onClick={() => { setFailure(null); setPicking(true) }}>Add participant</Button>
+    </div>
+    <div style={stack}>
       {!picking && failure && <Notice variant="error">{failure.text}{failure.waitlistId && row?.status !== 'waitlisted' && <div><Button variant="secondary" disabled={busy} onClick={() => { if (failure.waitlistId) void save(failure.waitlistId, 'waitlisted') }}>Add to waitlist</Button></div>}</Notice>}
       <ResponsiveDataTable ariaLabel="Participants" minDesktopWidth={0} rows={roster.students} getRowKey={student => student.student_id} emptyContent="No participants yet." columns={[
         { id: 'name', header: 'Participant', width: '1.5fr', render: student => <PersonName>{studentName(student)}</PersonName> },
@@ -100,8 +102,8 @@ function AddStudent({ tenant, eventId, roster, full, busy, failure, onClose, onS
   })
   const chosen = options.find(option => option.id === ids[0] && !option.disabled)
   const canWaitlist = (full && failure?.text !== 'A spot is available') || Boolean(chosen && failure?.waitlistId === chosen.id)
-  return <Modal isOpen onClose={onClose} ariaLabel="Add student" layout="fixed" size="lg">
-    <ModalHeader title="Add student" onClose={onClose} />
+  return <Modal isOpen onClose={onClose} ariaLabel="Add participant" layout="fixed" size="lg">
+    <ModalHeader title="Add participant" onClose={onClose} />
     <ModalBody><div style={stack}>
       <ParticipantPicker label="Students" existingOnly serverSearch options={options} selectedIds={ids} onSelectionChange={setIds}
         mode="existing" draft={emptyContact} onModeChange={() => {}} onDraftChange={() => {}} disabled={busy}

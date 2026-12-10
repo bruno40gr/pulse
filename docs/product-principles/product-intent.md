@@ -51,6 +51,11 @@ implementation gaps live in `docs/odeon-delivery-control.md`.
   Overview, Event details, Pricing, Policies & forms and Review experience,
   extending persistence for its fields rather than reducing it to staff-booking
   fields. Actual payments and public publishing remain gated until implemented.
+- **Events editing is a focused task.** Create/edit uses the shared enrollment
+  workspace without dashboard navigation. Keep the five steps and unsaved-change
+  protection; save an existing event back to its details and a draft back to the
+  Events list. The list, details and participants retain ordinary navigation.
+  Drafts and saved events share one table with status and Continue/Open actions.
 - **Engineering failures are not owner design decisions.** Failed saves, lost
   drafts, invisible saved references and disconnected agreed actions are defects
   to investigate and correct within the established experience. Do not ask the

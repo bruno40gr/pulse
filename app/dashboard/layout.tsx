@@ -22,13 +22,15 @@ import { loadAccountContext } from '@/lib/account-context-client'
 import { LEAD_COUNT_EVENT } from '@/lib/lead-count'
 import { startVisiblePolling } from '@/lib/visible-polling'
 import { isEnrollmentEditorPath } from '@/lib/enrollment/enrollment-routes'
+import { FocusedWorkspaceContext } from '@/components/ui/FocusedWorkspace'
 import { useDialogLayer } from '@/lib/useDialogLayer'
 
 const CONVERSATION_COUNT_EVENT = 'pulse:conversation-count-changed'
 
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
   const pathname = usePathname()
-  const hideNavigation = isEnrollmentEditorPath(pathname)
+  const [focusedWorkspace, setFocusedWorkspace] = useState(false)
+  const hideNavigation = isEnrollmentEditorPath(pathname) || focusedWorkspace
   const isMobile = useIsMobile()
   const [menuOpen, setMenuOpen] = useState(false)
   const closeMenu = () => setMenuOpen(false)
@@ -54,7 +56,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   }, [])
 
   return (
-    <IdentityProvider>
+    <FocusedWorkspaceContext.Provider value={setFocusedWorkspace}><IdentityProvider>
     <div style={{ display: 'flex', width: '100%', minWidth: 0, minHeight: '100vh', fontFamily: typography.fontSans }}>
       {/* Desktop sidebar */}
       {!hideNavigation && !isMobile && (
@@ -95,7 +97,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
       </main>
       {!hideNavigation && <ClaimReminderModal />}
     </div>
-    </IdentityProvider>
+    </IdentityProvider></FocusedWorkspaceContext.Provider>
   )
 }
 

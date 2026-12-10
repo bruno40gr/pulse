@@ -5,6 +5,38 @@ Repository authority: `/Users/brunowong/pulse/docs/repository-map.md`.
 
 ## Current owner outcome and boundaries
 
+### Owner Events unified list and focused editing — December 10, 2026 (local only)
+
+- Owner approved navigation-free create/edit, reusing EnrollmentLayout and the
+  existing dashboard navigation suppression. Five steps, Save & close, validation,
+  failed-save retention and unsaved-navigation guard remain. Existing-event saves
+  reopen refreshed Details; draft saves return to the list.
+- One Events table contains saved events and drafts with clickable names and
+  Open/Continue. Current stored lifecycle is Scheduled/Cancelled plus Draft;
+  Live/Enrolling requires separate lifecycle semantics and is not fabricated.
+  Draft summary API currently omits type/dates, so those cells remain blank.
+- Readable ordinal date ranges and 12-hour schedule summaries preserve selected
+  weekdays. Saved overview uses rounded image corners, larger medium-weight
+  description and responsive two-column metadata. Owner review description has
+  three sentences. Counts align with Add participant, with responsive wrapping.
+- Ages/capacity reuse NumberStepper; blank age limits remain unrestricted until
+  edited, with suggested 3/10 placeholders and first-click values. Opening or
+  saving an old event does not silently add age restrictions.
+- Instructor selector labels now target their buttons. Editor shows configured
+  event staffing target and selected instructor avatar/removal; it preserves one
+  instructor per session in the saved configuration. Existing database behavior
+  validates named staff against event availability and uses event-wide assignment.
+  Multiple-per-session editing and session-specific staffing are not implemented.
+- Calendar event reopening and teacher-slot Event entry are within the local
+  review harness; other booking APIs fail closed. A missing tenant in an unsupported
+  review request now returns an error instead of crashing the browser adapter.
+  This is synthetic event-booking evidence, not general lesson/payment integration.
+- Working-tree suite: 1,616 passing tests; TypeScript and changed-file lint pass.
+  Initial 1440/390px browser workflows and owner fixtures pass. Final and committed
+  evidence follows separately. Logs: `/tmp/events-unified-{suite,types,browser}.log`;
+  screenshots: `/tmp/events-unified-screens`. Existing missing review logo remains.
+  No hosted access, migration, production writes, deployment or push authorized.
+
 ### Owner Events layout review — December 10, 2026 (local only)
 
 - Owner requested breathing room throughout saved details and the five-step

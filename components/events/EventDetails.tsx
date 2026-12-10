@@ -12,14 +12,13 @@ import { MultiSelect } from '@/components/ui/MultiSelect'
 import { Notice } from '@/components/ui/Notice'
 import { SectionTitle } from '@/components/ui/SectionTitle'
 import { getStaffAvatarUrl } from '@/lib/staff-avatars'
-import { spacing } from '@/lib/tokens'
+import { radius, spacing, typography } from '@/lib/tokens'
+import { eventDateRange, eventTimeRange } from '@/lib/events/event-presentation'
 import { LoadingSkeleton } from '@/components/ui/LoadingSkeleton'
 import { eventRequest, type Catalogue, type SavedEvent, type Staffing } from './event-api'
 import { restoreEventDraft, type StoredEventDraft, type EventDraftState } from '@/lib/events/event-drafts'
 
 const stack = { display: 'grid', gap: spacing['3xl'] }
-const minutes = (time: string) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3, 5))
-const clock = (value: number) => `${String(Math.floor(value / 60)).padStart(2, '0')}:${String(value % 60).padStart(2, '0')}`
 
 export function EventDetails({ event, catalogue, tenant, instructor }: { event: SavedEvent; catalogue: Catalogue; tenant: string; instructor?: string }) {
   const [configuration, setConfiguration] = useState<EventDraftState | null>(null)
@@ -39,17 +38,20 @@ export function EventDetails({ event, catalogue, tenant, instructor }: { event: 
   if (!loaded) return <LoadingSkeleton label="Loading event details" />
   return <DenseSectionPanel title="Overview" headingLevel="h2"><div style={stack}>
     {error && <Notice variant="error">{error}</Notice>}
-    {configuration?.image && <Image src={configuration.image} alt={event.name} width={960} height={540} unoptimized style={{ width: '100%', height: 'auto' }} />}
-    {(configuration?.description || event.notes) && <p style={{ margin: 0, whiteSpace: 'pre-wrap' }}>{configuration?.description || event.notes}</p>}
-    <div style={stack}>
+    {configuration?.image && <Image src={configuration.image} alt={event.name} width={960} height={540} unoptimized style={{ width: '100%', height: 'auto', borderRadius: radius.lg }} />}
+    {(configuration?.description || event.notes) && <p style={{ ...typography.body, fontSize: typography.sizeLg, fontWeight: typography.weightMedium, margin: 0, whiteSpace: 'pre-wrap' }}>{configuration?.description || event.notes}</p>}
+    <FieldGrid>
       <DetailField label="Event type" value={event.event_type_name} />
       <DetailField label="Event name" value={event.name} />
       <DetailField label="Location" value={location?.name ?? event.location_id} />
       <DetailField label="Room" value={configuration ? [...new Set(configuration.activities.flatMap(activity => activity.multipleRooms ? activity.rooms || [activity.room] : [activity.room]).filter(Boolean))].join(', ') || 'To be assigned' : room?.name || event.room_id || 'To be assigned'} />
-    </div>
-    <SectionTitle as="h3" variant="card">Event schedule</SectionTitle>
-    <FieldGrid><DetailField label="Start date" value={event.starts_on} /><DetailField label="End date" value={event.through_date} /></FieldGrid>
-    <FieldGrid><DetailField label="Start time" value={event.starts_at.slice(0, 5)} /><DetailField label="End time" value={clock(minutes(event.starts_at) + event.duration_minutes)} /></FieldGrid>
+    </FieldGrid>
+    <section style={{ display: 'grid', gap: spacing.md }}>
+      <SectionTitle as="h3" variant="card">Event schedule</SectionTitle>
+      <p style={{ ...typography.body, margin: 0 }}>{eventDateRange(event.starts_on, event.through_date)}</p>
+      <p style={{ ...typography.body, margin: 0 }}>{eventTimeRange(event.starts_at, event.duration_minutes)}</p>
+      {configuration?.dailySchedule?.days.length ? <p style={{ ...typography.bodySmall, margin: 0 }}>{configuration.dailySchedule.days.join(', ')}</p> : null}
+    </section>
     <DetailField label="Capacity" value={String(event.capacity)} />
     <EventStaffing key={event.id} tenant={tenant} eventId={event.id} instructor={instructor} />
   </div></DenseSectionPanel>

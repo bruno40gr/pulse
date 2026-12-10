@@ -17,7 +17,7 @@ import styles from './explorer.module.css'
 export type EventWorkflowDraft = Extract<WorkflowDraft, { kind: 'event' }>
 
 /** The Events creation composition, shared by simulated and operational adapters. */
-export default function EventWorkflowEditor({ initial, context, staff, locations = [], onUpdate, onSave, onComplete, persistenceBusy = false, publishingEnabled = true, title = workflowLabels.event, roomFeedback = '' }: {
+export default function EventWorkflowEditor({ initial, context, staff, locations = [], onUpdate, onSave, onComplete, persistenceBusy = false, publishingEnabled = true, title = workflowLabels.event, roomFeedback = '', staffingTargets }: {
   initial: EventWorkflowDraft
   context: WorkflowContext
   staff: SetupRecord[]
@@ -29,6 +29,7 @@ export default function EventWorkflowEditor({ initial, context, staff, locations
   publishingEnabled?: boolean
   title?: string
   roomFeedback?: string
+  staffingTargets?: Record<string, number>
 }) {
   const [record, setRecord] = useState<EventWorkflowDraft>(() => ({ ...initial, step: resumableWorkflowStep(initial, context) }))
   const [error, setError] = useState('')
@@ -73,7 +74,7 @@ export default function EventWorkflowEditor({ initial, context, staff, locations
           <div className={styles.stack} style={{ gap: spacing['3xl'] }}>
             {record.step === lastStep
               ? <EventReview event={record.data} typeName={context.academy.eventTypes.find(type => type.id === record.data.typeId)?.name} publishingEnabled={publishingEnabled} onChange={change => patch({ ...record, data: { ...record.data, ...change } })} />
-              : <EventFields embedded event={record.data} academy={context.academy} staff={staff} locations={locations} section={['details', 'activities', 'registration', 'policies'][record.step]} updateEvent={change => patch({ ...record, data: { ...record.data, ...change } })} />}
+              : <EventFields embedded event={record.data} academy={context.academy} staff={staff} locations={locations} minimumStaff={staffingTargets?.[record.data.typeId || '']} section={['details', 'activities', 'registration', 'policies'][record.step]} updateEvent={change => patch({ ...record, data: { ...record.data, ...change } })} />}
           </div>
           {record.step === 1 && roomFeedback && <div role="status"><Notice variant="warning">{roomFeedback}</Notice></div>}
           <div className={enrollmentStyles.formFooter}>
