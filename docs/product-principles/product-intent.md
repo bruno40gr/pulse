@@ -1,5 +1,7 @@
 # Product intent before implementation history
 
+- **Choose the contact and the learner explicitly.** The shared People Picker owns **Classes are for this person** for student-enrollment flows. Turning it off selects a separate student; toggling preserves both drafts. Existing-contact search and Contact details have matching heading treatment. Event **Prospect** and **Interested** represent one **Interested** state; legacy records remain readable without a destructive rewrite.
+
 These principles capture the owner's clarifications during the onboarding,
 Staff, subscription and Calendar review. Specific current decisions and remaining
 implementation gaps live in `docs/odeon-delivery-control.md`.

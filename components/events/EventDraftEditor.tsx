@@ -6,17 +6,32 @@ import EventWorkflowEditor from '@/components/academy/content-studio-prototype/e
 import { eventAcademy, eventDraftState, restoreEventDraft, type EventWorkflowDraft, type StoredEventDraft } from '@/lib/events/event-drafts'
 import { useSchoolNavigationGuard } from '@/lib/use-school-navigation-guard'
 import { FocusedWorkspace } from '@/components/ui/FocusedWorkspace'
-import { eventRequest, type Catalogue, type SavedEvent } from './event-api'
+import { LoadingSkeleton } from '@/components/ui/LoadingSkeleton'
+import { Notice } from '@/components/ui/Notice'
+import { eventRequest, type Catalogue, type SavedEvent, type Staffing } from './event-api'
+import { EventPoster } from './EventPoster'
+import { EventStaffing } from './EventStaffing'
+import { eventDateRange, eventTimeRange, eventWhere } from '@/lib/events/event-presentation'
 
-export function EventDraftEditor({ initial, revision, catalogue, tenant, onSaved, editing = false }: {
-  initial: EventWorkflowDraft; revision: number; catalogue: Catalogue; tenant: string; onSaved: () => void; editing?: boolean
+export function EventDraftEditor({ initial, revision, catalogue, tenant, onSaved, editing = false, instructor }: {
+  initial: EventWorkflowDraft; revision: number; catalogue: Catalogue; tenant: string; onSaved: () => void; editing?: boolean; instructor?: string
 }) {
   const [dirty, setDirty] = useState(false)
   const [checking, setChecking] = useState(initial)
   const [roomFeedback, setRoomFeedback] = useState('')
+  const [staffing, setStaffing] = useState<Staffing | null>(null)
+  const [staffingError, setStaffingError] = useState('')
   const currentRevision = useRef(revision)
   const saving = useRef(false)
   const guard = useSchoolNavigationGuard(dirty, false, 'Discard unsaved event changes?')
+  useEffect(() => {
+    if (!editing) return
+    const controller = new AbortController()
+    eventRequest<Staffing>(tenant, { eventId: initial.id, staffing: true, signal: controller.signal })
+      .then(data => { if (!controller.signal.aborted) setStaffing(data) })
+      .catch(error => { if (!controller.signal.aborted) setStaffingError(error.message) })
+    return () => controller.abort()
+  }, [tenant, initial.id, editing])
   useEffect(() => {
     setRoomFeedback('')
     if (checking.step !== 1) return
@@ -56,7 +71,8 @@ export function EventDraftEditor({ initial, revision, catalogue, tenant, onSaved
     saving.current = true
     try {
       const result = await eventRequest<{ event: SavedEvent; revision: number }>(tenant, { drafts: true, draftId: record.id,
-        body: { state: eventDraftState(record), revision: currentRevision.current, complete: true, ...(editing ? { editing: true } : {}) } })
+        body: { state: eventDraftState(editing && staffing ? { ...record, data: { ...record.data,
+          activities: record.data.activities.map(activity => ({ ...activity, teacher: staffing.assigned.some(person => person.name === activity.teacher) ? activity.teacher : '' })) } } : record), revision: currentRevision.current, complete: true, ...(editing ? { editing: true } : {}) } })
       if (result.event?.id !== record.id || result.revision !== currentRevision.current + 1) throw new Error('The event booking could not be confirmed. Reopen it before saving again.')
       currentRevision.current = result.revision
       setDirty(false)
@@ -64,9 +80,18 @@ export function EventDraftEditor({ initial, revision, catalogue, tenant, onSaved
     } finally { saving.current = false }
   }
   const academy = eventAcademy(catalogue)
+  const event = checking.data
+  const schedule = event.dailySchedule
+  const minutes = (time: string) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3, 5))
+  const when = `${eventDateRange(event.start, event.end)}${schedule ? `, ${eventTimeRange(schedule.from, minutes(schedule.to) - minutes(schedule.from))} · ${schedule.days.join(', ')}` : ''}`
+  const instructors = editing ? staffing?.assigned ?? [] : [...new Set(event.activities.map(activity => activity.teacher).filter(Boolean))].map(name => ({ id: name, name }))
+  if (editing && !staffing) return <FocusedWorkspace>{staffingError ? <Notice variant="error">{staffingError}</Notice> : <LoadingSkeleton label="Loading event editor" />}</FocusedWorkspace>
   return <FocusedWorkspace>{guard}<EventWorkflowEditor initial={initial} context={{ academy, people: [], staffIds: (catalogue.staff ?? []).map(person => person.id), events: [] }}
     staff={catalogue.staff ?? []} locations={catalogue.locations.map(location => ({ id: location.id, values: { name: location.name },
       rooms: location.rooms.map(room => ({ id: room.id, name: room.name, capacity: room.capacity ?? '', serviceIds: [] })) }))}
     staffingTargets={Object.fromEntries(catalogue.event_types.map(type => [type.id, type.minimum_staff]))}
+    editing={editing} staffingEditor={editing ? <EventStaffing tenant={tenant} eventId={initial.id} instructor={instructor} onChange={setStaffing} /> : undefined}
+    review={<EventPoster label="Event preview" name={event.name} typeName={catalogue.event_types.find(type => type.id === event.typeId)?.name} image={event.image} description={event.description}
+      where={eventWhere(catalogue.school_name, event.location, event.activities.flatMap(activity => activity.multipleRooms ? activity.rooms || [activity.room] : [activity.room]))} when={when} instructors={instructors} tenant={tenant} />}
     publishingEnabled={false} title={editing ? 'Edit event' : undefined} roomFeedback={roomFeedback} onUpdate={record => { setDirty(true); setChecking(record) }} onSave={save} onComplete={complete} /></FocusedWorkspace>
 }

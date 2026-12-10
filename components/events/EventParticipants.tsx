@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
-import { ParticipantPicker } from '@/components/contacts/ParticipantPicker'
+import { ParticipantPicker, type NewParticipant, type ParticipantOption } from '@/components/contacts/ParticipantPicker'
 import { Button } from '@/components/ui/Button'
 import { ResponsiveDataTable } from '@/components/ui/DataGridTable'
 import { LoadingSkeleton } from '@/components/ui/LoadingSkeleton'
@@ -15,7 +15,7 @@ import { eventRequest, EventRequestError, participantLabels, studentName, type C
 
 const stack = { display: 'grid', gap: spacing.lg }
 const emptyContact = { firstName: '', lastName: '', email: '', phone: '', birthday: '' }
-const statuses = Object.keys(participantLabels) as ParticipantStatus[]
+const statuses: ParticipantStatus[] = ['interested', 'waitlisted', 'confirmed']
 
 export function EventParticipants({ tenant, eventId }: { tenant: string; eventId: string }) {
   const [roster, setRoster] = useState<Roster | null>(null)
@@ -61,7 +61,7 @@ export function EventParticipants({ tenant, eventId }: { tenant: string; eventId
       {!picking && failure && <Notice variant="error">{failure.text}{failure.waitlistId && row?.status !== 'waitlisted' && <div><Button variant="secondary" disabled={busy} onClick={() => { if (failure.waitlistId) void save(failure.waitlistId, 'waitlisted') }}>Add to waitlist</Button></div>}</Notice>}
       <ResponsiveDataTable ariaLabel="Participants" minDesktopWidth={0} rows={roster.students} getRowKey={student => student.student_id} emptyContent="No participants yet." columns={[
         { id: 'name', header: 'Participant', width: '1.5fr', render: student => <PersonName>{studentName(student)}</PersonName> },
-        { id: 'registration', header: 'Registration', width: '1.5fr', render: student => <Select aria-label={`Registration status for ${studentName(student)}`} value={student.status} disabled={busy || cancelled} onChange={event => void save(student.student_id, event.target.value as ParticipantStatus)}>
+        { id: 'registration', header: 'Registration', width: '1.5fr', render: student => <Select aria-label={`Registration status for ${studentName(student)}`} value={student.status === 'prospect' ? 'interested' : student.status} disabled={busy || cancelled} onChange={event => void save(student.student_id, event.target.value as ParticipantStatus)}>
           {statuses.map(status => <option key={status} value={status} disabled={status === 'waitlisted' && status !== student.status && (!full || student.status === 'confirmed')}>{participantLabels[status]}</option>)}
         </Select> },
         { id: 'actions', header: '', width: '48px', render: student => !cancelled && !busy && <OverflowMenu label={`Actions for ${studentName(student)}`} items={[
@@ -81,6 +81,20 @@ function AddStudent({ tenant, eventId, roster, full, busy, failure, onClose, onS
   const [result, setResult] = useState<{ query: string; items: Candidate[]; error?: string } | null>(null)
   const [ids, setIds] = useState<string[]>([])
   const [status, setStatus] = useState<ParticipantStatus>(full ? 'waitlisted' : 'confirmed')
+  const [mode, setMode] = useState<'existing' | 'new'>('existing')
+  const [draft, setDraft] = useState<NewParticipant>(emptyContact)
+  const [contactIsStudent, setContactIsStudent] = useState(true)
+  const [studentIds, setStudentIds] = useState<string[]>([])
+  const [studentMode, setStudentMode] = useState<'existing' | 'new'>('existing')
+  const [studentDraft, setStudentDraft] = useState<NewParticipant>(emptyContact)
+  const [contactIds, setContactIds] = useState<string[]>([])
+  const [contactQuery, setContactQuery] = useState('')
+  const [contacts, setContacts] = useState<{ query: string; items: ParticipantOption[]; error?: string } | null>(null)
+  const [createdContacts, setCreatedContacts] = useState<ParticipantOption[]>([])
+  const [created, setCreated] = useState<Candidate[]>([])
+  const [creating, setCreating] = useState(false)
+  const creatingRef = useRef(false)
+  const [createError, setCreateError] = useState('')
   const term = query.trim()
   const searching = term.length >= 2 && term.length <= 100
 
@@ -96,29 +110,86 @@ function AddStudent({ tenant, eventId, roster, full, busy, failure, onClose, onS
   }, [tenant, eventId, term, searching])
 
   const current = searching && result?.query === term ? result : null
-  const options = (current?.items ?? []).map(student => {
+  const contactTerm = contactQuery.trim()
+  useEffect(() => {
+    if (contactIsStudent || contactTerm.length < 2) return
+    const controller = new AbortController()
+    const timer = window.setTimeout(async () => {
+      try {
+        const params = new URLSearchParams({ tenant, q: contactTerm })
+        const response = await fetch(`/api/contacts/search?${params}`, { signal: controller.signal })
+        const data = await response.json()
+        if (!response.ok) throw new Error(data.error || 'Contacts could not be searched.')
+        if (!controller.signal.aborted) setContacts({ query: contactTerm, items: data.contacts.map((person: { id: string; first_name: string; last_name: string }) => ({ id: person.id, name: [person.first_name, person.last_name].filter(Boolean).join(' ') })) })
+      } catch (error) {
+        if (!controller.signal.aborted) setContacts({ query: contactTerm, items: [], error: (error as Error).message })
+      }
+    }, 200)
+    return () => { window.clearTimeout(timer); controller.abort() }
+  }, [tenant, contactTerm, contactIsStudent])
+  const currentContacts = contactTerm.length >= 2 && contacts?.query === contactTerm ? contacts : null
+  async function create(forStudent = false) {
+    if (creatingRef.current || busy) return
+    creatingRef.current = true
+    setCreating(true)
+    setCreateError('')
+    const personDraft = forStudent ? studentDraft : draft
+    const asStudent = forStudent || contactIsStudent
+    try {
+      const response = await fetch('/api/contacts/person', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ tenant_id: tenant, first_name: personDraft.firstName, last_name: personDraft.lastName, email: personDraft.email, phone: personDraft.phone, date_of_birth: personDraft.birthday, as_student: asStudent }),
+      })
+      const data = await response.json().catch(() => null)
+      if (!response.ok || !data?.person?.id || (asStudent && !data?.student?.id)) throw new Error(data?.error || 'Could not add that contact.')
+      if (!asStudent) {
+        setCreatedContacts(previous => [...previous, { id: data.person.id, name: data.person.name }])
+        setContactIds([data.person.id]); setMode('existing')
+        return
+      }
+      const student: Candidate = { student_id: data.student.id, first_name: personDraft.firstName.trim(), last_name: personDraft.lastName.trim(), status: null, enrolled: false }
+      setCreated(previous => [...previous, student])
+      if (forStudent) { setStudentIds([student.student_id]); setStudentMode('existing') }
+      else { setIds([student.student_id]); setMode('existing') }
+    } catch (error) { setCreateError((error as Error).message) }
+    finally { creatingRef.current = false; setCreating(false) }
+  }
+  const options = [...new Map([...created, ...(current?.items ?? [])].map(student => [student.student_id, student])).values()].map(student => {
     const status = roster.students.find(row => row.student_id === student.student_id)?.status ?? student.status
     return { id: student.student_id, name: studentName(student), status: status ? participantLabels[status] : undefined, disabled: status === 'confirmed' }
   })
-  const chosen = options.find(option => option.id === ids[0] && !option.disabled)
+  const activeIds = contactIsStudent ? ids : studentIds
+  const activeMode = contactIsStudent ? mode : studentMode
+  const chosen = options.find(option => option.id === activeIds[0] && !option.disabled)
   const canWaitlist = (full && failure?.text !== 'A spot is available') || Boolean(chosen && failure?.waitlistId === chosen.id)
-  return <Modal isOpen onClose={onClose} ariaLabel="Add participant" layout="fixed" size="lg">
-    <ModalHeader title="Add participant" onClose={onClose} />
+  const close = () => { if (!creatingRef.current) onClose() }
+  return <Modal isOpen onClose={close} ariaLabel="Add participant" layout="fixed" size="lg">
+    <ModalHeader title="Add participant" onClose={close} />
     <ModalBody><div style={stack}>
-      <ParticipantPicker label="Students" existingOnly serverSearch options={options} selectedIds={ids} onSelectionChange={setIds}
-        mode="existing" draft={emptyContact} onModeChange={() => {}} onDraftChange={() => {}} disabled={busy}
-        onQueryChange={value => { setIds([]); setQuery(value); if (value.trim() !== term) setResult(null) }}
-        searchLabel="Search students" searchPlaceholder="Student name" searchMaxLength={100}
-        state={current?.error ? 'error' : searching && !current ? 'loading' : 'ready'} error={current?.error} />
-      <Select label="Registration status" value={status} disabled={busy} onChange={event => setStatus(event.target.value as ParticipantStatus)}>
+      <ParticipantPicker label={contactIsStudent ? 'Students' : 'Contacts'} serverSearch
+        options={contactIsStudent ? options : [...new Map([...createdContacts, ...(currentContacts?.items ?? [])].map(person => [person.id, person])).values()]}
+        selectedIds={contactIsStudent ? ids : contactIds} onSelectionChange={contactIsStudent ? setIds : setContactIds}
+        mode={mode} draft={draft} onModeChange={next => { setMode(next); setCreateError('') }} onDraftChange={setDraft} disabled={busy || creating}
+        onCreate={() => void create()} creating={creating} error={createError || (contactIsStudent ? current?.error : currentContacts?.error)}
+        contactIsStudent={contactIsStudent} onContactIsStudentChange={setContactIsStudent}
+        studentPicker={<ParticipantPicker label="Students to enroll" serverSearch options={options} selectedIds={studentIds} onSelectionChange={setStudentIds}
+          mode={studentMode} onModeChange={next => { setStudentMode(next); setCreateError('') }} draft={studentDraft} onDraftChange={setStudentDraft}
+          onCreate={() => void create(true)} creating={creating} disabled={busy || creating}
+          onQueryChange={value => { setQuery(value); setResult(null) }} searchLabel="Search students" searchPlaceholder="Student name" searchMaxLength={100}
+          state={current?.error ? 'error' : searching && !current ? 'loading' : 'ready'} />}
+        onQueryChange={value => { if (contactIsStudent) { setQuery(value); if (value.trim() !== term) setResult(null) } else setContactQuery(value) }}
+        searchLabel={contactIsStudent ? 'Search students' : 'Search contacts'} searchPlaceholder={contactIsStudent ? 'Student name' : 'Name, email or phone'} searchMaxLength={100}
+        state={contactIsStudent ? current?.error ? 'error' : searching && !current ? 'loading' : 'ready'
+          : currentContacts?.error ? 'error' : contactTerm.length >= 2 && !currentContacts ? 'loading' : 'ready'} />
+      <Select label="Registration status" value={status} disabled={busy || creating} onChange={event => setStatus(event.target.value as ParticipantStatus)}>
         {statuses.map(item => <option key={item} value={item} disabled={item === 'waitlisted' && !canWaitlist && item !== status}>{participantLabels[item]}</option>)}
       </Select>
       {failure && <Notice variant="error">{failure.text}</Notice>}
     </div></ModalBody>
-    <ModalFooter><Button variant="secondary" disabled={busy} onClick={onClose}>Cancel</Button>
+    <ModalFooter><Button variant="secondary" disabled={busy || creating} onClick={close}>Cancel</Button>
       {chosen && failure?.waitlistId === chosen.id && status === 'confirmed'
-        ? <Button disabled={busy} onClick={() => void onSave(chosen.id, 'waitlisted')}>Add to waitlist</Button>
-        : <Button disabled={!chosen || busy} onClick={() => { if (chosen) void onSave(chosen.id, status) }}>{busy ? 'Saving…' : status === 'waitlisted' ? 'Add to waitlist' : status === 'confirmed' ? 'Enroll student' : 'Save participant'}</Button>}
+        ? <Button disabled={busy || creating || activeMode !== 'existing'} onClick={() => void onSave(chosen.id, 'waitlisted')}>Add to waitlist</Button>
+        : <Button disabled={!chosen || busy || creating || activeMode !== 'existing'} onClick={() => { if (chosen) void onSave(chosen.id, status) }}>{busy ? 'Saving…' : status === 'waitlisted' ? 'Add to waitlist' : status === 'confirmed' ? 'Enroll student' : 'Save participant'}</Button>}
     </ModalFooter>
   </Modal>
 }

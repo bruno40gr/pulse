@@ -24,6 +24,14 @@ test('participant removal dispatches to the authoritative roster transaction', a
   assert.equal(writes[0].payload.p_status, 'removed')
   assert.equal(writes[0].payload.p_student, student)
 })
+
+test('legacy prospect changes and interested changes save the same event interest status', async () => {
+  for (const status of ['prospect', 'interested']) {
+    const { h, route } = setup()
+    assert.equal((await route.POST(request(status))).status, 200)
+    assert.equal(h.getQueries().find(query => query.operation === 'rpc').payload.p_status, 'interested')
+  }
+})
 test('participant changes reject cross-origin and invalid actions without writes', async () => {
   const { h, route } = setup()
   assert.equal((await route.POST(request('removed', { origin: 'https://other.invalid' }))).status, 403)

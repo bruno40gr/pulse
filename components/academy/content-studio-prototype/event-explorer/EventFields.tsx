@@ -21,7 +21,7 @@ import { eventParticipantQuestions, eventQuestions, eventHasMultipleSessions, ev
 import type { SetupRecord } from '../school-setup/setup-content'
 import ServiceImageSection from '../school-setup/ServiceImageSection'
 
-export default function EventFields({ event, academy, section, updateEvent, embedded = false, staff = [], locations = [], minimumStaff }: { event: ExplorerEvent; academy: AcademySettings; section: string; embedded?: boolean; staff?: SetupRecord[]; locations?: SetupRecord[]; minimumStaff?: number; updateEvent: (change: Partial<ExplorerEvent>) => void }) {
+export default function EventFields({ event, academy, section, updateEvent, embedded = false, staff = [], locations = [], minimumStaff, showSessionStaffing = true }: { event: ExplorerEvent; academy: AcademySettings; section: string; embedded?: boolean; staff?: SetupRecord[]; locations?: SetupRecord[]; minimumStaff?: number; showSessionStaffing?: boolean; updateEvent: (change: Partial<ExplorerEvent>) => void }) {
   const paidPrice = useRef(event.price && Number(event.price) > 0 ? event.price : '')
   const fieldStack = { display: 'grid', gap: spacing['3xl'] }
   const panelStyle = embedded ? { border: 0, padding: 0 } : undefined
@@ -77,7 +77,7 @@ export default function EventFields({ event, academy, section, updateEvent, embe
             <NumberStepper label="Maximum age" value={ages.maximum} placeholder="10" defaultValue={10} actionLabel={`maximum age for session ${index + 1}`} onChange={value => change({ ages: eventAges(ages.minimum, value) })} />
           </FieldGrid>
           <NumberStepper label="Capacity" value={activity.capacity ? String(activity.capacity) : ''} minimum={1} actionLabel={`capacity for session ${index + 1}`} onChange={value => change({ capacity: Number(value) })} />
-          <section style={{ display: 'grid', gap: spacing.xl }}>
+          {showSessionStaffing && <section style={{ display: 'grid', gap: spacing.xl }}>
           <DetailField label="Staffing target" value={minimumStaff === undefined ? '—' : `${minimumStaff} ${minimumStaff === 1 ? 'instructor' : 'instructors'}`} />
           {activity.teacher && <div style={{ display: 'flex', alignItems: 'center', gap: spacing.md }}>
             <Avatar firstName={activity.teacher.split(' ')[0]} lastName={activity.teacher.split(' ').slice(1).join(' ')} />
@@ -87,7 +87,7 @@ export default function EventFields({ event, academy, section, updateEvent, embe
           <MultiSelect label="Instructor" ariaLabel={`Instructor for session ${index + 1}`} value={activity.teacher ? [activity.teacher] : []}
             options={staff.map(person => ({ value: person.values.name, label: person.values.name }))}
             onChange={names => change({ teacher: names.find(name => name !== activity.teacher) || '' })} />
-          </section>
+          </section>}
           <Switch label="Use multiple rooms" checked={!!activity.multipleRooms} onChange={e => change({ multipleRooms: e.target.checked, rooms: e.target.checked ? activity.rooms?.length ? activity.rooms : [activity.room] : [activity.rooms?.[0] || activity.room], room: activity.rooms?.[0] || activity.room })} />
           {(activity.multipleRooms ? activity.rooms?.length ? activity.rooms : [activity.room] : [activity.room]).map((roomName, roomIndex, assigned) => <div key={roomIndex} style={{ display: 'flex', alignItems: 'flex-end', gap: spacing.sm, minWidth: 0 }}>
             <div style={{ flex: 1, minWidth: 0 }}>

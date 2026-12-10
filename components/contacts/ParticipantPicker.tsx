@@ -1,7 +1,8 @@
 'use client'
 
 import { LoadingSkeleton } from '@/components/ui/LoadingSkeleton'
-import { useId, useState } from 'react'
+import { useId, useState, type ReactNode } from 'react'
+import { Switch } from '@/components/ui/Switch'
 import { RadioOptionGroup } from '@/components/ui/RadioOptionGroup'
 import { Input } from '@/components/ui/Input'
 import { ContactDetailsFields, type ContactDetails } from '@/components/contacts/ContactDetailsFields'
@@ -16,7 +17,7 @@ export type ParticipantOption = { id: string; name: string; relationship?: strin
 export type NewParticipant = ContactDetails
 
 /** Shared event/band contact selection. Persistence belongs to the caller. */
-export function ParticipantPicker({ options, selectedIds, onSelectionChange, multiple = false, mode, onModeChange, draft, onDraftChange, onCreate, creating = false, disabled = false, state = 'ready', error, label = 'Participants', existingOnly = false, serverSearch = false, onQueryChange, searchLabel = 'Search contacts', searchPlaceholder = 'Name, email or phone', searchMaxLength }: {
+export function ParticipantPicker({ options, selectedIds, onSelectionChange, multiple = false, mode, onModeChange, draft, onDraftChange, onCreate, creating = false, disabled = false, state = 'ready', error, label = 'Participants', existingOnly = false, serverSearch = false, onQueryChange, searchLabel = 'Search contacts', searchPlaceholder = 'Name, email or phone', searchMaxLength, contactIsStudent = true, onContactIsStudentChange, studentPicker }: {
   options: ParticipantOption[]
   selectedIds: string[]
   onSelectionChange: (ids: string[]) => void
@@ -39,6 +40,10 @@ export function ParticipantPicker({ options, selectedIds, onSelectionChange, mul
   searchLabel?: string
   searchPlaceholder?: string
   searchMaxLength?: number
+  /** Student-enrollment callers supply the separate student flow; relationship-only pickers omit it. */
+  contactIsStudent?: boolean
+  onContactIsStudentChange?: (checked: boolean) => void
+  studentPicker?: ReactNode
 }) {
   const [query, setQuery] = useState('')
   const name = useId()
@@ -61,7 +66,8 @@ export function ParticipantPicker({ options, selectedIds, onSelectionChange, mul
       <ContactDetailsFields value={draft} disabled={creating || disabled} onChange={(field, value) => onDraftChange({ ...draft, [field]: value })} />
       {onCreate && <div><Button variant="secondary" disabled={creating || disabled || !`${draft.firstName} ${draft.lastName}`.trim()} onClick={onCreate}>{creating ? 'Adding…' : 'Add and select'}</Button></div>}
     </div> : <>
-      <Input label={searchLabel} type="search" placeholder={searchPlaceholder} maxLength={searchMaxLength} value={query} disabled={disabled} onChange={event => changeQuery(event.target.value)} />
+      <SectionTitle as="h2">{searchLabel}</SectionTitle>
+      <Input aria-label={searchLabel} type="search" placeholder={searchPlaceholder} maxLength={searchMaxLength} value={query} disabled={disabled || creating} onChange={event => changeQuery(event.target.value)} />
       <div role="region" aria-label={label} aria-busy={state === 'loading'} tabIndex={0}
         style={{ maxHeight: 'clamp(160px, 28dvh, 280px)', overflow: 'auto', overscrollBehavior: 'contain', minWidth: 0 }}>
         {state === 'loading' ? <LoadingSkeleton label="Loading contacts" />
@@ -86,5 +92,8 @@ export function ParticipantPicker({ options, selectedIds, onSelectionChange, mul
       <p role="status" style={{ margin: 0 }}>{selectedIds.length} selected</p>
     </>}
     {error && (state !== 'error' || mode === 'new') && <Notice variant="error">{error}</Notice>}
+    {!existingOnly && onContactIsStudentChange && <Switch inline label="Classes are for this person" checked={contactIsStudent}
+      disabled={creating || disabled} onChange={event => onContactIsStudentChange(event.target.checked)} />}
+    {!contactIsStudent && studentPicker}
   </div>
 }

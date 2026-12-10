@@ -30,7 +30,7 @@ function component(file, fetch) {
 }
 function nodes(tree) {
   if (!tree || typeof tree !== 'object') return []
-  return [tree, ...[tree.props?.children].flat(Infinity).flatMap(nodes)]
+  return [tree, ...[tree.props?.children, tree.props?.studentPicker].flat(Infinity).flatMap(nodes)]
 }
 const find = (tree, type) => nodes(tree).find(node => node.type === type)
 const people = [{ id: 'a', name: 'Ada', detail: 'ada@example.test' }, { id: 'b', name: 'Bo', disabled: true }, { id: 'c', name: 'Cy', group: 'Seeking a band' }]
@@ -197,7 +197,7 @@ test('a contact added for a child enrols the student, never the contact', async 
   const props = { ...base, state: 'ready', onCreated: person => created.push(person) }
   const pickers = tree => nodes(tree).filter(node => typeof node.props?.onCreate === 'function' && typeof node.props?.onModeChange === 'function')
   let tree = render(props)
-  find(tree, 'Switch').props.onChange({ target: { checked: false } })
+  pickers(tree)[0].props.onContactIsStudentChange(false)
   tree = render(props)
   pickers(tree)[0].props.onModeChange('new')
   pickers(tree)[0].props.onDraftChange({ firstName: 'Lorena', lastName: 'Rudha', email: 'l@example.test', phone: '5550001111', birthday: '' })
@@ -207,6 +207,7 @@ test('a contact added for a child enrols the student, never the contact', async 
   // The guardian is recorded as a contact only: the band must not gain a parent as a member.
   assert.equal(created.length, 0)
   assert.equal(calls[0].body.last_name, 'Rudha')
+  assert.equal(calls[0].body.as_student, false)
   tree = render(props)
   const student = pickers(tree)[1]
   assert.ok(student, 'a student picker appears once the contact is a guardian')
@@ -218,6 +219,44 @@ test('a contact added for a child enrols the student, never the contact', async 
   assert.equal(created.length, 1)
   assert.equal(created[0].id, 'person-2')
   assert.equal(calls[1].body.first_name, 'Mia')
+  assert.equal(calls[1].body.as_student, true)
+})
+
+test('shared picker owns the self/student switch and matches search and contact headings', () => {
+  const render = component('components/contacts/ParticipantPicker.tsx')
+  let self
+  const props = { ...base, searchLabel: 'Search students', contactIsStudent: true, onContactIsStudentChange: value => { self = value }, studentPicker: { type: 'SeparateStudent', props: {} } }
+  const tree = render(props)
+  assert.equal(find(tree, 'SectionTitle').props.as, 'h2')
+  assert.equal(find(tree, 'SectionTitle').props.children, 'Search students')
+  assert.equal(find(tree, 'Input').props['aria-label'], 'Search students')
+  assert.equal(find(tree, 'Switch').props.label, 'Classes are for this person')
+  find(tree, 'Switch').props.onChange({ target: { checked: false } })
+  assert.equal(self, false)
+  assert.equal(find(tree, 'SeparateStudent'), undefined)
+  assert.ok(find(render({ ...props, contactIsStudent: false }), 'SeparateStudent'))
+  assert.equal(find(render({ ...props, existingOnly: true }), 'Switch'), undefined)
+  assert.equal(find(render({ ...props, mode: 'new' }), 'SectionTitle').props.as, 'h2')
+  assert.equal(find(render({ ...props, disabled: true }), 'Switch').props.disabled, true)
+})
+
+test('band self/student toggles restore separate student selections and drafts', () => {
+  const render = component('components/bands/BandStudentPicker.tsx')
+  let selected = ['a']
+  const props = () => ({ ...base, state: 'ready', selectedIds: selected, onSelectionChange: ids => { selected = Array.from(ids) }, onCreated() {} })
+  let picker = find(render(props()), 'ParticipantPicker')
+  picker.props.onContactIsStudentChange(false)
+  picker = find(render(props()), 'ParticipantPicker')
+  const student = find(picker.props.studentPicker, 'ParticipantPicker')
+  student.props.onSelectionChange(['c'])
+  student.props.onDraftChange({ ...base.draft, firstName: 'Child' })
+  picker = find(render(props()), 'ParticipantPicker')
+  picker.props.onContactIsStudentChange(true)
+  assert.deepEqual(selected, ['a'])
+  find(render(props()), 'ParticipantPicker').props.onContactIsStudentChange(false)
+  picker = find(render(props()), 'ParticipantPicker')
+  assert.deepEqual(selected, ['c'])
+  assert.equal(find(picker.props.studentPicker, 'ParticipantPicker').props.draft.firstName, 'Child')
 })
 
 test('shared contact details preserve the reference field order, types and changes', () => {

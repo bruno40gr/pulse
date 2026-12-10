@@ -2,7 +2,6 @@
 
 import { useState } from 'react'
 import { ParticipantPicker, type NewParticipant, type ParticipantOption } from '@/components/contacts/ParticipantPicker'
-import { Switch } from '@/components/ui/Switch'
 import { getActiveTenantId } from '@/lib/tenant'
 
 const blankPerson: NewParticipant = { firstName: '', lastName: '', email: '', phone: '', birthday: '' }
@@ -26,6 +25,7 @@ export function BandStudentPicker({ options, selectedIds, onSelectionChange, onC
   // someone else is the student who joins the band. On by default: the common path is
   // unchanged, and the band member is still the person you typed.
   const [contactIsStudent, setContactIsStudent] = useState(true)
+  const [selfIds, setSelfIds] = useState<string[]>([])
   const [contact, setContact] = useState<ParticipantOption | null>(null)
   const [studentIds, setStudentIds] = useState<string[]>([])
   const [studentMode, setStudentMode] = useState<'existing' | 'new'>('existing')
@@ -33,10 +33,10 @@ export function BandStudentPicker({ options, selectedIds, onSelectionChange, onC
   const [creatingStudent, setCreatingStudent] = useState(false)
   const [studentError, setStudentError] = useState('')
 
-  const postPerson = async (person: NewParticipant, failure: string) => {
+  const postPerson = async (person: NewParticipant, failure: string, asStudent = true) => {
     const response = await fetch('/api/contacts/person', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ tenant_id: getActiveTenantId(), first_name: person.firstName, last_name: person.lastName, email: person.email, phone: person.phone, date_of_birth: person.birthday }),
+      body: JSON.stringify({ tenant_id: getActiveTenantId(), first_name: person.firstName, last_name: person.lastName, email: person.email, phone: person.phone, date_of_birth: person.birthday, as_student: asStudent }),
     })
     const data = await response.json().catch(() => null)
     if (!response.ok || !data?.person?.id) throw new Error(data?.error || failure)
@@ -46,8 +46,8 @@ export function BandStudentPicker({ options, selectedIds, onSelectionChange, onC
   const create = async () => {
     setCreating(true); onBusyChange?.(true); setCreateError('')
     try {
-      const person = await postPerson(draft, 'Could not add that contact.')
-      setDraft(blankPerson); setMode('existing')
+      const person = await postPerson(draft, 'Could not add that contact.', contactIsStudent)
+      setMode('existing')
       if (contactIsStudent) { onCreated(person); return }
       setContact(person)
     } catch (cause) { setCreateError(cause instanceof Error ? cause.message : 'Could not add that contact.') }
@@ -58,7 +58,8 @@ export function BandStudentPicker({ options, selectedIds, onSelectionChange, onC
     setCreatingStudent(true); onBusyChange?.(true); setStudentError('')
     try {
       const person = await postPerson(studentDraft, 'Could not add that student.')
-      setStudentDraft(blankPerson); setStudentMode('existing')
+      setStudentMode('existing')
+      setStudentIds(previous => [...previous, person.id])
       onCreated(person)
     } catch (cause) { setStudentError(cause instanceof Error ? cause.message : 'Could not add that student.') }
     finally { setCreatingStudent(false); onBusyChange?.(false) }
@@ -77,26 +78,20 @@ export function BandStudentPicker({ options, selectedIds, onSelectionChange, onC
       }}
       multiple
       mode={mode} onModeChange={next => { setMode(next); setCreateError('') }} draft={draft} onDraftChange={setDraft}
-      onCreate={() => void create()} creating={creating} disabled={disabled} state={state} error={createError || error} label="Band candidates" />
-    {/* The same switch the enrollment form uses: off means the contact entered above is the
-        account holder, and the students chosen below are who join the band. */}
-    <div style={{ marginTop: 12 }}>
-      <Switch inline label="Classes are for this person" checked={contactIsStudent} disabled={busy} onChange={event => {
-        const self = event.target.checked
+      onCreate={() => void create()} creating={creating} disabled={busy} state={state} error={createError || error} label="Band candidates"
+      contactIsStudent={contactIsStudent} onContactIsStudentChange={self => {
+        if (contactIsStudent) { setSelfIds(selectedIds); setContact(options.find(option => option.id === selectedIds[0]) ?? contact) }
         setContactIsStudent(self)
         setStudentError('')
-        setStudentIds([])
-        if (self) setContact(null)
-        onSelectionChange([])
-      }} />
-    </div>
-    {!contactIsStudent && <div style={{ marginTop: 12 }}>
+        onSelectionChange(self ? selfIds : studentIds)
+      }}
+      studentPicker={<div>
       {contact && <p role="status" style={{ margin: '0 0 8px', fontSize: 13 }}>Contact: <strong>{contact.name}</strong> · add the student who joins the band</p>}
       <ParticipantPicker options={options} selectedIds={studentIds}
         onSelectionChange={ids => { setStudentIds(ids); onSelectionChange(ids) }}
         multiple mode={studentMode} onModeChange={next => { setStudentMode(next); setStudentError('') }}
         draft={studentDraft} onDraftChange={setStudentDraft} onCreate={() => void createStudent()} creating={creatingStudent}
-        disabled={disabled} state={state} error={studentError} label="Students" />
-    </div>}
+        disabled={busy} state={state} error={studentError} label="Students" />
+      </div>} />
   </>
 }

@@ -85,7 +85,7 @@ export function OperationalEvents({ tenant, initialEvent, instructor }: { tenant
     {error ? <><Notice variant="error">{error}</Notice><div><Button variant="secondary" onClick={() => { setError(''); setRetry(n => n + 1) }}>Try again</Button></div></> : <LoadingSkeleton label="Loading events" />}
   </div>
 
-  if (activeDraft) return <EventDraftEditor key={activeDraft.record.id} initial={activeDraft.record} revision={activeDraft.revision} editing={activeDraft.editing} tenant={tenant} catalogue={page} onSaved={() => {
+  if (activeDraft) return <EventDraftEditor key={activeDraft.record.id} initial={activeDraft.record} revision={activeDraft.revision} editing={activeDraft.editing} instructor={instructor} tenant={tenant} catalogue={page} onSaved={() => {
     const editedEvent = activeDraft.editing ? selected : null
     setError('')
     setPage(null)
@@ -99,7 +99,7 @@ export function OperationalEvents({ tenant, initialEvent, instructor }: { tenant
   if (selected) return <div style={{ display: 'grid', gap: spacing.lg }}>
     <PageHeader title={selected.name} onBack={() => setSelected(null)} backLabel="Back to events" right={selected.status === 'scheduled' ? <Button variant="secondary" onClick={() => void openDraft(selected.id, true)}>Edit event</Button> : undefined} />
     <Tabs items={tabs} activeKey={tab} onChange={setTab} ariaLabel="Event sections" />
-    {tab === 'details' ? <EventDetails catalogue={page} tenant={tenant} event={selected} instructor={instructor} /> : <EventParticipants key={selected.id} tenant={tenant} eventId={selected.id} />}
+    {tab === 'details' ? <EventDetails key={selected.id} catalogue={page} tenant={tenant} event={selected} /> : <EventParticipants key={selected.id} tenant={tenant} eventId={selected.id} />}
   </div>
 
   const hasSetup = page.event_types.length > 0 && page.locations.length > 0

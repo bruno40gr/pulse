@@ -8,6 +8,8 @@ Use this convention for event participants, band members and future person-to-en
 - Keep drafts and selections while changing mode. Destination-specific validation remains in the adapter/workflow; do not silently drop phone or birthday. Persist canonical identity before associating a new operational contact.
 - Use `ParticipantPicker` for event/band selection, `BandStudentPicker` for the operational contact API adapter, and `ContactDetailsFields` for enrollment's existing person editor. The surrounding workflow owns its Continue/Add action and any required consent or relationship fields. New contact creation must not bypass destination-specific review.
 - These are shared fields/compositions, not a claim that all enrollment lookup and participant-table behaviors are identical.
+- Existing search uses the same `SectionTitle` h2 treatment as **Contact details**, retaining an accessible search-input name.
+- Student-enrollment callers provide **Classes are for this person** through `ParticipantPicker`. It defaults on; off selects the contact separately from the student who joins. Preserve both selections and drafts when toggling. Relationship-only family pickers omit the switch. A separate contact is saved without creating a student record; adding the selected student to an event remains a separate, retryable operation. This flow does not establish a family/account relationship.
 
 ## Menus within tables
 

@@ -29,7 +29,7 @@ test('an external student becomes a person and a student in the same account', a
   const h = setup({ queryResult: ({ table, operation }) => table === 'people' && operation === 'insert' ? { data: { id: 'new-person' }, error: null } : table === 'students' && operation === 'insert' ? { data: { id: 'new-student' }, error: null } : undefined })
   const response = await h.load(route).POST(request({ first_name: 'Ada', last_name: 'Lovelace', email: 'ADA@example.com', phone: '5551234567', date_of_birth: '2012-03-04' }))
   assert.equal(response.status, 201)
-  assert.deepEqual(await response.json(), { person: { id: 'new-person', name: 'Ada Lovelace' } })
+  assert.deepEqual(await response.json(), { person: { id: 'new-person', name: 'Ada Lovelace' }, student: { id: 'new-student' } })
   const person = h.getWrites().find(query => query.table === 'people' && query.operation === 'insert')
   assert.equal(person.payload.tenant_id, HEAD)
   assert.equal(person.payload.email, 'ada@example.com')
@@ -46,6 +46,20 @@ test('a name is required and a malformed email is refused', async () => {
   assert.equal(blank.status, 400)
   const bad = await h.load(route).POST(request({ first_name: 'Ada', email: 'not-an-email' }))
   assert.equal(bad.status, 400)
+  assert.equal(h.getWrites().length, 0)
+})
+
+test('a separate contact is created without manufacturing a student record', async () => {
+  const h = setup({ queryResult: ({ table, operation }) => table === 'people' && operation === 'insert' ? { data: { id: 'guardian' }, error: null } : undefined })
+  const response = await h.load(route).POST(request({ first_name: 'Sam', last_name: 'Guardian', as_student: false }))
+  assert.equal(response.status, 201)
+  assert.deepEqual(await response.json(), { person: { id: 'guardian', name: 'Sam Guardian' } })
+  assert.equal(h.getWrites().filter(query => query.table === 'students').length, 0)
+})
+
+test('invalid student designation is refused before creating a contact', async () => {
+  const h = setup()
+  assert.equal((await h.load(route).POST(request({ first_name: 'Sam', as_student: 'false' }))).status, 400)
   assert.equal(h.getWrites().length, 0)
 })
 

@@ -46,7 +46,7 @@ async function roster(request: Request, enroll: boolean) {
       if (typeof body.status !== 'string' || !participantStatuses.includes(body.status)) {
         return reply({ error: 'Choose a participant status.' }, 400)
       }
-      status = body.status
+      status = body.status === 'prospect' ? 'interested' : body.status
     }
   }
 

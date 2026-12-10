@@ -8,13 +8,15 @@ function text(value: unknown, max = 120) {
   return typeof value === 'string' ? value.trim().slice(0, max) : ''
 }
 
-/** One student, created outside the CSV import: a band's external member. */
+/** Canonical person creation; student-enrollment callers retain the default student record. */
 export async function POST(request: Request) {
   let body: unknown
   try { body = await request.json() } catch { return Response.json({ error: 'Invalid request.' }, { status: 400, headers }) }
   if (!body || typeof body !== 'object' || Array.isArray(body)) return Response.json({ error: 'Invalid request.' }, { status: 400, headers })
   const access = await authorizeTenantRequest(request, { permission: PERMISSIONS.contactsManage, allowDemo: false, body })
   if (!access.ok) return Response.json({ error: access.error }, { status: access.status, headers })
+  const asStudent = (body as Record<string, unknown>).as_student
+  if (asStudent !== undefined && typeof asStudent !== 'boolean') return Response.json({ error: 'Choose a valid contact type.' }, { status: 400, headers })
 
   const firstName = text((body as Record<string, unknown>).first_name, 80)
   const lastName = text((body as Record<string, unknown>).last_name, 80)
@@ -44,17 +46,19 @@ export async function POST(request: Request) {
       .single()
     if (person.error || !person.data) throw person.error || new Error('Could not create the student')
 
+    if (asStudent === false) return Response.json({ person: { id: person.data.id, name: `${firstName} ${lastName}`.trim() } }, { status: 201, headers })
+
     const student = await supabaseAdmin.from('students')
       .insert({ tenant_id: access.tenantId, person_id: person.data.id, account_id: null, client_status: 'active' })
       .select('id')
       .single()
-    if (student.error) {
+    if (student.error || !student.data?.id) {
       // Never leave a person who is not a student behind.
       await supabaseAdmin.from('people').delete().eq('tenant_id', access.tenantId).eq('id', person.data.id)
-      throw student.error
+      throw student.error || new Error('Could not confirm the student')
     }
 
-    return Response.json({ person: { id: person.data.id, name: `${firstName} ${lastName}`.trim() } }, { status: 201, headers })
+    return Response.json({ person: { id: person.data.id, name: `${firstName} ${lastName}`.trim() }, student: { id: student.data.id } }, { status: 201, headers })
   } catch {
     return Response.json({ error: 'Could not add that student.' }, { status: 503, headers })
   }

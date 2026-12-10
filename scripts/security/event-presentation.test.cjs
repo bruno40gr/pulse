@@ -2,10 +2,10 @@
 const test = require('node:test')
 const assert = require('node:assert/strict')
 const { createHarness } = require('./synthetic-harness.cjs')
-const { eventDateRange, eventTimeRange } = createHarness().load('lib/events/event-presentation.ts')
+const { eventDateRange, eventTimeRange, eventWhere } = createHarness().load('lib/events/event-presentation.ts')
 
 test('event dates use readable ordinal dates, preserve years and never shift time zones', () => {
-  assert.equal(eventDateRange('2027-01-02', '2027-01-04'), 'January 2nd, 2027 through January 4th, 2027')
+  assert.equal(eventDateRange('2027-01-02', '2027-01-04'), 'January 2nd through January 4th, 2027')
   for (const [day, suffix] of [[1, 'st'], [3, 'rd'], [11, 'th'], [12, 'th'], [13, 'th'], [21, 'st'], [22, 'nd'], [23, 'rd']]) {
     assert.equal(eventDateRange(`2027-01-${String(day).padStart(2, '0')}`), `January ${day}${suffix}, 2027`)
   }
@@ -14,7 +14,12 @@ test('event dates use readable ordinal dates, preserve years and never shift tim
 })
 
 test('event schedules distinguish morning, noon, midnight and overnight end times', () => {
-  assert.equal(eventTimeRange('10:00:00', 60), '10:00 a.m. until 11:00 a.m.')
-  assert.equal(eventTimeRange('11:30', 60), '11:30 a.m. until 12:30 p.m.')
-  assert.equal(eventTimeRange('23:30', 60), '11:30 p.m. until 12:30 a.m.')
+  assert.equal(eventTimeRange('10:00:00', 60), '10 AM until 11 AM')
+  assert.equal(eventTimeRange('11:30', 60), '11:30 AM until 12:30 PM')
+  assert.equal(eventTimeRange('23:30', 60), '11:30 PM until 12:30 AM')
+})
+
+test('poster location includes the real school and distinct selected rooms', () => {
+  assert.equal(eventWhere('Hey Learner Music Academy', 'Hey Learner Music Academy', ['Room 5', 'Room 5']), 'Hey Learner Music Academy · Room 5')
+  assert.equal(eventWhere('', '', []), 'To be assigned')
 })

@@ -1,5 +1,15 @@
 # Odeon delivery control
 
+## Events poster and shared People Picker — December 10, 2026
+
+- Local implementation: Details and edit Review share the read-only poster (title/type, image, description, Where, When, Taught by). Staffing controls live in Edit event. Final edit Review uses Save & close without Continue.
+- The shared `ParticipantPicker` now owns the optional Classes are for this person switch, adopted by Events and Bands. Off chooses a separate student. Drafts/selections survive toggles; contact-only creation does not manufacture a student. Search uses the same h2 treatment as Contact details. Relationship-only family pickers retain their existing behavior.
+- Events exposes one Interested option alongside Waitlisted and Confirmed. Legacy Prospect rows display Interested, and legacy status writes normalize to interested. No data migration is required or applied.
+- Contact creation and roster enrollment remain separate operations; roster failures retain the canonical student for retry. This flow does not establish family/account relationships. Staffing assignments continue saving immediately through the existing staffing API, independently of configuration Save & close.
+- Verification: 1,622 security tests pass; TypeScript, changed-file lint and whitespace checks pass. Synthetic desktop/mobile (1440/390) checks exercise poster controls, staffing edits, final save exit, Calendar reopening, tenant/access restrictions, contact/student toggles and draft retention, contact-create failure and roster retry without duplicate identity creation. Screenshots reviewed in `/tmp/events-picker-screens`; browser/suite/type/lint logs use `/tmp/events-picker-*`.
+- The original final-step loop was not reproduced before or after these changes; no causal fix is claimed. Database booking behavior is covered by existing transaction contracts and synthetic API/browser tests here, not a new production booking rehearsal.
+- This remains local, unpushed implementation pending owner review. No deployment, migration or production writes are authorized by this pass. The isolated host is `/tmp/pulse-book-staff.M18KMc`, loopback port 3289. Its inherited shell has a missing logo asset; this pass preserves shell branding and does not claim that asset is repaired.
+
 Canonical current index — December 7, 2026 (Pacific).
 Repository authority: `/Users/brunowong/pulse/docs/repository-map.md`.
 

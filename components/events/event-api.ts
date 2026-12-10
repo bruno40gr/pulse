@@ -1,5 +1,5 @@
 export const participantLabels = {
-  prospect: 'Prospect', interested: 'Interested', waitlisted: 'Waitlisted', confirmed: 'Confirmed',
+  prospect: 'Interested', interested: 'Interested', waitlisted: 'Waitlisted', confirmed: 'Confirmed',
 } as const
 export type ParticipantStatus = keyof typeof participantLabels
 export type SavedEvent = {
