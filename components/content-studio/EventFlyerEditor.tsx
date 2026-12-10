@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
+import type { BrandContext } from '@/lib/brand-portal'
 import { Button } from '@/components/ui/Button'
 import { DenseSectionPanel } from '@/components/ui/DenseSectionPanel'
 import { Disclosure } from '@/components/ui/Disclosure'
@@ -10,9 +11,9 @@ import { Select } from '@/components/ui/Select'
 import { Textarea } from '@/components/ui/Textarea'
 import { eventThemes, eventTreatment, type EventTheme, type StudioDraft } from '@/lib/content-studio'
 import { defaultFlyerOutput, flyerFormat, flyerPlatforms, minFlyerEdge, maxFlyerEdge } from '@/lib/flyer-formats'
-import type { HeadlinerAiOperation } from '@/lib/headliner-ai-usage'
 import { defaultFlyerDirection, type FlyerDirection } from '@/lib/flyer-direction'
-import { flyerRequestUrl, type FlyerSuggestion } from '@/lib/headliner-flyer'
+import { flyerRequestUrl } from '@/lib/headliner-flyer'
+import FlyerTemplatePicker from './FlyerTemplatePicker'
 import { photoCropId, photoUses, type PhotoUse } from '@/lib/student-photos'
 import { colors, spacing, typography } from '@/lib/tokens'
 
@@ -20,7 +21,7 @@ const stack = { display: 'grid', gap: spacing.md, minWidth: 0 }
 const actions = { display: 'flex', flexWrap: 'wrap', gap: spacing.sm } as const
 
 const directionLabels = {
-  composition: { standard: 'Current layout', 'photo-led': 'Photo-led' },
+  composition: { standard: 'Standard', 'photo-led': 'Photo-led' },
   panel: { brand: 'Brand primary color', light: 'Light brand color', dark: 'Dark brand color' },
   headline: { plain: 'Single color', 'accent-last-line': 'Accent the last line' },
   cta: { inline: 'Inline text', band: 'CTA band' },
@@ -28,15 +29,15 @@ const directionLabels = {
 
 type PhotoEdit = { attempt: string; image: string; allowedUses: PhotoUse[] }
 
-export default function EventFlyerEditor({ draft, tenant, onChange, onPreview, onChoosePhoto, onStatus }: {
+export default function EventFlyerEditor({ draft, tenant, brand, onChange, onPreview, onChoosePhoto, onStatus }: {
   draft: StudioDraft
   tenant: string
+  brand?: BrandContext
   onChange: (changes: Partial<StudioDraft>) => void
   onPreview: (image: string | null) => void
   onChoosePhoto: () => void
   onStatus: (message: string) => void
 }) {
-  const [suggestion, setSuggestion] = useState<FlyerSuggestion | null>(null)
   const [editing, setEditing] = useState(false)
   const [description, setDescription] = useState('')
   const [permission, setPermission] = useState(false)
@@ -45,10 +46,10 @@ export default function EventFlyerEditor({ draft, tenant, onChange, onPreview, o
   const [title, setTitle] = useState('')
   const [uses, setUses] = useState<PhotoUse[]>([])
   const [note, setNote] = useState('')
-  const [busy, setBusy] = useState<'suggest' | 'edit' | 'save' | 'discard' | null>(null)
+  const [busy, setBusy] = useState<'edit' | 'save' | 'discard' | null>(null)
   const [error, setError] = useState('')
   const mounted = useRef(false)
-  const aiRequests = useRef<Partial<Record<HeadlinerAiOperation, { requestId?: string; retryOf?: string }>>>({})
+  const editRequest = useRef<{ requestId?: string; retryOf?: string }>({})
   const direction = draft.flyerDirection ?? defaultFlyerDirection
   function changeDirection<Key extends keyof FlyerDirection>(key: Key, value: FlyerDirection[Key]) {
     onChange({
@@ -73,21 +74,17 @@ export default function EventFlyerEditor({ draft, tenant, onChange, onPreview, o
   }, [onPreview])
 
   const send = async (body: Record<string, unknown>) => {
-    const operation = body.action === 'suggest' || body.action === 'edit' ? body.action : null
-    let requestIdentity
-    if (operation) {
-      const existing = aiRequests.current[operation]
-      requestIdentity = { requestId: existing?.requestId ?? crypto.randomUUID(), retryOf: existing?.retryOf }
-      aiRequests.current[operation] = requestIdentity
-    }
+    const editing = body.action === 'edit'
+    const identity = editing ? { requestId: editRequest.current.requestId ?? crypto.randomUUID(), retryOf: editRequest.current.retryOf } : undefined
+    if (identity) editRequest.current = identity
     const response = await fetch(flyerRequestUrl(tenant), {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ ...body, ...requestIdentity, draftId: draft.id, kind: draft.kind }),
+      body: JSON.stringify({ ...body, ...identity, draftId: draft.id, kind: draft.kind }),
     })
     const data = await response.json()
-    if (operation) {
-      if ((data.result === 'failed' || data.result === 'unknown') && typeof data.attemptId === 'string') aiRequests.current[operation] = { retryOf: data.attemptId }
-      else if (data.result !== 'pending' && response.status < 500) delete aiRequests.current[operation]
+    if (editing) {
+      if ((data.result === 'failed' || data.result === 'unknown') && typeof data.attemptId === 'string') editRequest.current = { retryOf: data.attemptId }
+      else if (data.result !== 'pending' && response.status < 500) editRequest.current = {}
     }
     if (!mounted.current) throw new Error('The flyer editor has closed.')
     if (!response.ok) throw new Error(data.error)
@@ -103,12 +100,6 @@ export default function EventFlyerEditor({ draft, tenant, onChange, onPreview, o
     catch (failure) { if (mounted.current) setError(failure instanceof Error ? failure.message : 'The flyer request could not finish.') }
     finally { if (mounted.current) setBusy(null) }
   }
-
-  const startSuggestion = () => run('suggest', async () => {
-    const result = await send({ action: 'suggest', title: draft.title, supportingText: draft.summary,
-      date: draft.date, time: draft.time, location: draft.location, output })
-    setSuggestion(result.suggestion)
-  })
 
   const editPhoto = () => run('edit', async () => {
     const result = await send({ action: 'edit', photo: draft.image, prompt: description, permission, overlay: draft.imageLayout === 'overlay', output })
@@ -147,9 +138,8 @@ export default function EventFlyerEditor({ draft, tenant, onChange, onPreview, o
   })
 
   return <div style={stack}>
-    <DenseSectionPanel title="Flyer" contentStyle={stack} actions={<Button variant="secondary" disabled={!!busy} onClick={() => void startSuggestion()}>
-      {busy === 'suggest' ? 'Suggesting…' : 'Suggest copy and layout'}
-    </Button>}>
+    <FlyerTemplatePicker draft={draft} brand={brand} onChange={onChange} />
+    <DenseSectionPanel title="Flyer details" contentStyle={stack}>
       <FieldGrid>
         <Select label="Platform" value={output.platform} onChange={event => changePlatform(event.target.value)}>
           {flyerPlatforms.map(platform => <option key={platform.id} value={platform.id}>{platform.label}</option>)}
@@ -173,11 +163,11 @@ export default function EventFlyerEditor({ draft, tenant, onChange, onPreview, o
           onChange={event => onChange({ flyerOutput: { ...output, height: Number(event.target.value) } })} />
       </FieldGrid>}
       {!format && <p role="status" style={{ margin: 0 }}>Use 128 to 4,096 pixels per side, up to 16 million pixels.</p>}
-      <Select label="Layout" value={eventTreatment(draft).id} onChange={event => onChange({ designId: event.target.value as EventTheme })}>
-        {eventThemes.map(theme => <option key={theme.id} value={theme.id}>{theme.label}</option>)}
-      </Select>
-      <Disclosure summary="Visual treatment">
+      <Disclosure summary="Customize styling">
         <div style={{ ...stack, paddingBlock: spacing.sm }}>
+          <Select label="Layout" value={eventTreatment(draft).id} onChange={event => onChange({ designId: event.target.value as EventTheme })}>
+            {eventThemes.map(theme => <option key={theme.id} value={theme.id}>{theme.label}</option>)}
+          </Select>
           <FieldGrid>
             <Select label="Composition" value={direction.composition}
               onChange={event => changeDirection('composition', event.target.value as FlyerDirection['composition'])}>
@@ -210,26 +200,6 @@ export default function EventFlyerEditor({ draft, tenant, onChange, onPreview, o
         <input type="checkbox" checked={draft.includeLogo !== false} onChange={event => onChange({ includeLogo: event.target.checked })} />
         Include school logo
       </label>
-      {suggestion && <DenseSectionPanel title="Suggested flyer" headingLevel="h4" contentStyle={stack} actions={
-        <Button size="sm" onClick={() => {
-          onChange({
-            flyerHeadline: suggestion.headline, flyerSupportingText: suggestion.supportingText, designId: suggestion.designId,
-            ...(suggestion.direction ? { flyerDirection: suggestion.direction } : {}),
-            ...(suggestion.direction?.composition === 'photo-led' ? { imageLayout: 'separate' } : {}),
-          })
-          setSuggestion(null)
-        }}>Apply suggestion</Button>
-      }>
-        <strong>{suggestion.headline}</strong>
-        {suggestion.supportingText && <span>{suggestion.supportingText}</span>}
-        <span>{eventThemes.find(theme => theme.id === suggestion.designId)?.label}</span>
-        {suggestion.direction && <span>{[
-          directionLabels.composition[suggestion.direction.composition],
-          directionLabels.panel[suggestion.direction.panel],
-          directionLabels.headline[suggestion.direction.headline],
-          directionLabels.cta[suggestion.direction.cta],
-        ].join(' · ')}</span>}
-      </DenseSectionPanel>}
     </DenseSectionPanel>
     <DenseSectionPanel title="Flyer photo" contentStyle={stack} actions={
       <Button variant="secondary" disabled={!!busy || !!edit} onClick={onChoosePhoto}>

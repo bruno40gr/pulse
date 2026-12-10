@@ -195,7 +195,7 @@ export default function ContentStudio({ connected = false, contentKind }: { conn
   const titleField = (label: string, hint?: string) => <div>
     <div className={styles.fieldHeader}>
       <label htmlFor="studio-title">{label}</label>
-      {connected && <div className={styles.fieldActions}><SuggestWithAi tenant={tenant} field="title" label="Suggest title" source={{ summary: draft?.summary, body: draft?.body }} onText={title => update({ title })} onStatus={setMessage} /></div>}
+      {connected && draft && !supportsFlyer(draft.kind) && <div className={styles.fieldActions}><SuggestWithAi tenant={tenant} field="title" label="Suggest title" source={{ summary: draft?.summary, body: draft?.body }} onText={title => update({ title })} onStatus={setMessage} /></div>}
     </div>
     <Input id="studio-title" type="text" value={String(draft?.title ?? '')} onChange={event => update({ title: event.target.value })} hint={hint} />
   </div>
@@ -367,7 +367,7 @@ export default function ContentStudio({ connected = false, contentKind }: { conn
             <Button variant={draft.artwork === 'upload' ? 'primary' : 'secondary'} aria-pressed={draft.artwork === 'upload'} onClick={() => update({ artwork: 'upload' })}>Upload artwork</Button>
           </div>}
           {banner && !connected && <div className={styles.actions}>{(['template', 'upload'] as const).map(value => <Button key={value} variant={draft.artwork === value ? 'primary' : 'secondary'} aria-pressed={draft.artwork === value} onClick={() => update({ artwork: value })}>{value === 'template' ? 'Use Template' : 'Upload artwork'}</Button>)}</div>}
-          {studioFlyer ? <EventFlyerEditor key={`${draft.id}:${draft.image}`} draft={draft} tenant={tenant} onChange={update}
+          {studioFlyer ? <EventFlyerEditor key={`${draft.id}:${draft.image}`} draft={draft} tenant={tenant} brand={brand.context} onChange={update}
             onPreview={setFlyerPhotoPreview} onStatus={setMessage} onChoosePhoto={() => setChoosingPhoto(true)} />
             : banner && draft.artwork === 'upload' ? <>{imageUpload(true)}{(draft.artworkImage ?? draft.image) && <div><label htmlFor="studio-artworkAlt">Image description</label><Input id="studio-artworkAlt" value={draft.artworkAlt ?? draft.imageAlt} onChange={event => update({ artworkAlt: event.target.value })} /></div>}</> : <>
             {banner && <><label><input type="checkbox" checked={draft.includeLogo !== false} onChange={event => update({ includeLogo: event.target.checked })} /> Include Logo</label><div><label>Design</label><div className={styles.designPicker}>{eventThemes.map(theme => <ControlButton type="button" kind="toggle" key={theme.id} aria-label={`Choose ${theme.label} design`} aria-pressed={eventTreatment(draft).id === theme.id} selected={eventTreatment(draft).id === theme.id} onClick={() => update({ designId: theme.id, posterLayout: undefined })}><div className={styles.designThumbnail} style={{ background: theme.background, color: theme.foreground }}><strong>{theme.label}</strong>{theme.layout === 'workshop' ? <NotebookPen /> : theme.layout === 'portrait' ? <Mic /> : <Guitar />}</div><span>{theme.label}</span></ControlButton>)}</div></div></>}

@@ -147,3 +147,15 @@
   .light:has(.printArtwork .flyerCanvas) { min-height: 0; }
   @page { size: letter portrait; margin: .5in; }
 }
+.flyerTemplateGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+@container (min-width: 500px) {
+  .flyerTemplateGrid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+.flyerTemplatePreview {
+  aspect-ratio: 4 / 5;
+  overflow: hidden;
+}

@@ -196,3 +196,26 @@ test('approved visual guidance flows from reference notes into editable and pers
     ...item, flyerDirection: { ...direction, headline: 'unsupported' },
   } }, HEAD), /valid flyer styling/)
 })
+
+test('flyer templates apply distinct styling without replacing content, photo, or output size', () => {
+  const { harness } = setup()
+  const { flyerTemplateIds, flyerTemplateSettings } = harness.load('lib/flyer-templates.ts')
+  const { contentCommand } = harness.load('lib/website-content.ts')
+  const base = {
+    id: draftId, kind: 'announcement', title: 'Little Rockers', flyerHeadline: 'Little Rockers',
+    summary: 'Group music classes for ages 3–5', ctaLabel: 'Explore Little Rockers',
+    image: crop, imageAlt: 'Preschool group in a class', flyerPhotoX: 20,
+    flyerOutput: { platform: 'instagram', size: 'square' },
+  }
+  assert.equal(JSON.stringify(flyerTemplateIds), '["early-childhood","events","performances","teacher-spotlight"]')
+  assert.equal(new Set(flyerTemplateIds.map(id => JSON.stringify(flyerTemplateSettings(id).flyerDirection))).size, 4)
+  for (const id of flyerTemplateIds) {
+    const draft = contentCommand({ action: 'save', revision: 0, item: { ...base, ...flyerTemplateSettings(id) } }, HEAD).item
+    assert.equal(draft.flyerTemplate, id)
+    for (const key of ['title', 'flyerHeadline', 'summary', 'ctaLabel', 'image', 'imageAlt', 'flyerPhotoX']) {
+      assert.equal(draft[key], base[key])
+    }
+    assert.deepEqual({ ...draft.flyerOutput }, base.flyerOutput)
+  }
+  assert.throws(() => contentCommand({ action: 'save', revision: 0, item: { ...base, flyerTemplate: 'other' } }, HEAD), /available flyer template/)
+})
