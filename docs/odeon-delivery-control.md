@@ -5,6 +5,40 @@ Repository authority: `/Users/brunowong/pulse/docs/repository-map.md`.
 
 ## Current owner outcome and boundaries
 
+### Events follow-up verification — December 9, 2026 (local only)
+
+- Contacts › Prospects displays an enrolled student's event interest under
+  Service inquiries with the existing Enrolled badge. The actual list/detail
+  handlers resolve the canonical person; opening the opportunity preserves
+  lesson enrollment and performs no write. Existing-student event interests
+  contribute to inquiry totals without creating a net-new-contact notification.
+  New regressions cover separate event scopes, foreign-tenant exclusion, closed
+  opportunities and unavailable identity verification. Creation deduplication
+  remains covered separately by the event SQL integration checks; the new browser
+  test starts from saved opportunities and does not prove creation persistence.
+- The complete sample Bands membership workflow passes at 1440px and 390px:
+  band formation, participant Actions menu, enrollment, simulated subscription,
+  confirmed membership and student record projection. The previous blockers were
+  stale browser selectors: the final action is Form a band, and lesson scheduling
+  now uses the shared bookable-slot surface and inline teacher selector.
+  Paid and pay-later lesson bookings also reach the sample family portal at both
+  widths. No product UI was changed to repair the harness.
+- Saved-event edit/deferred-room browser checks were rerun at both widths.
+  Screenshots are in `/tmp/pulse-events-followup-screens`; event-editor and
+  Prospects screenshots were inspected. Prospects retains presentation gaps:
+  the active shared detail panel has no canonical Contacts link or enrolled-record
+  attribution, source attribution displays the raw source-form value, and mobile
+  shows duplicate Previous/Next footer controls. These are recorded for owner
+  review; this verification batch does not approve or change that UI. The isolated
+  review host also retains its missing logo asset.
+- Evidence: `/tmp/events-followup-{suite,full-v3,events,prospects-v2}.log`.
+  New reproducible checks: `operational-event-prospects.test.cjs` and
+  `operational-event-prospects-browser.cjs`. Synthetic data and local checks are
+  engineering evidence; owner acceptance and production compatibility remain open.
+  No push, deployment, production migration or production write. Checkout stays
+  gated under **Billing › ODE-90**; session-specific registration/staffing and
+  migration 011 predecessor/release review remain outstanding.
+
 ### Saved Events editing — December 9, 2026 (local implementation)
 
 - Staff can open **Edit event** from a saved scheduled event and use the same
