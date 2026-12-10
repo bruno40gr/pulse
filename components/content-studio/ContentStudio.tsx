@@ -31,7 +31,7 @@ import StudioTemplateReferences, { TemplateCategoryChoices, type TemplateSource 
 import FlyerCanvas from './FlyerCanvas'
 import { flyerUsageUrl } from '@/lib/headliner-flyer'
 import { flyerFormat, instagramFeedFlyerOutput } from '@/lib/flyer-formats'
-import { layoutFromTemplate, maxDesignTemplateNameLength, newDesignTemplate } from '@/lib/flyer-templates'
+import { layoutFromTemplate, maxDesignTemplateNameLength, newDesignTemplate, templateCategories } from '@/lib/flyer-templates'
 import { brandPortalUrl, type BrandContext } from '@/lib/brand-portal'
 import StudentPhotoPicker from './StudentPhotoPicker'
 import { maxPhotoBytes, photoCropId, photoLibraryUrl, photoPaths, photoTypes, photoUses, type PhotoUse } from '@/lib/student-photos'
@@ -484,7 +484,10 @@ export default function ContentStudio({ connected = false, contentKind }: { conn
         onEdit={editTemplate} onChange={settings => void openDesign(undefined, settings)} />
       {!!templateDrafts.length && <DenseSectionPanel title="Template drafts" headingLevel="h2">
         <ul className={styles.list}>{templateDrafts.map(item => <li key={item.id}><DenseSectionPanel title={item.title}
-          actions={<Button variant="secondary" size="sm" onClick={() => editTemplate(item)}>Continue editing</Button>} />
+          actions={<Button variant="secondary" size="sm" onClick={() => editTemplate(item)}>Continue editing</Button>}>
+          <div className={styles.contentActions}>{templateCategories.filter(category => item.templateCategories?.includes(category.id))
+            .map(category => <Badge key={category.id} size="sm">{category.label}</Badge>)}</div>
+        </DenseSectionPanel>
         </li>)}</ul>
       </DenseSectionPanel>}
     </>}
