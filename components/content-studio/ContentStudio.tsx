@@ -8,6 +8,7 @@ import { ConfirmActionButton } from '@/components/ui/ConfirmActionButton'
 import { ActionConfirmation } from '@/components/ui/ActionConfirmation'
 import { SectionTitle } from '@/components/ui/SectionTitle'
 import { DenseSectionPanel } from '@/components/ui/DenseSectionPanel'
+import { EmptyState } from '@/components/ui/EmptyState'
 import { SurfacePanel } from '@/components/ui/SurfacePanel'
 import { Badge } from '@/components/ui/Badge'
 import { LoadingSkeleton } from '@/components/ui/LoadingSkeleton'
@@ -433,6 +434,7 @@ export default function ContentStudio({ connected = false, contentKind }: { conn
   </>
   const backTo: StudioSection = studioSection === 'templateEditor' ? templateSession?.returnTo ?? 'templates' :
     studioSection === 'references' ? 'templates' : 'designs'
+  const newDesignAction = <Button onClick={() => setStudioSection('templates')}>New design</Button>
 
   return <div className={styles.light}><fieldset disabled={busy || savingReference} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}><main className={styles.shell}>
     {!directEditor && <div className={styles.notice}>{connected ? <><strong>Website Content</strong> · Drafts are private. Publishing updates the public website. Design a flyer or upload finished artwork.</> : <><strong>Prototype</strong> · Publishing is simulated.</>}</div>}
@@ -456,8 +458,8 @@ export default function ContentStudio({ connected = false, contentKind }: { conn
         } })}>Save as template</Button>
         {flyerSize?.use === 'print' && <Button variant="secondary" disabled={!!flyerPhotoPreview} onClick={() => void exportFlyer()}>Print or save PDF</Button>}
         <Button disabled={!flyerSize || !!flyerPhotoPreview} onClick={() => void exportFlyer(true)}>Download PNG</Button>
-      </div> : directEditor && ready && studioSection === 'designs' ?
-        <Button onClick={() => setStudioSection('templates')}>New design</Button> : connected && !draft && activeView && !directEditor ?
+      </div> : directEditor && ready && studioSection === 'designs' && savedDesigns.length ?
+        newDesignAction : connected && !draft && activeView && !directEditor ?
         <Button disabled={!ready || busy} onClick={() => startDraft(activeView.kind)}>Create {activeView.singular}</Button> : undefined} />
     <div role="status" aria-live="polite">{busy || savingReference ? 'Saving…' : message}</div>
     {connected && studioSection !== 'templateEditor' && (directEditor || !draft) && !!errors.length && <ul role="alert" className={styles.errors}>{errors.map(error => <li key={error}>{error}</li>)}</ul>}
@@ -470,7 +472,7 @@ export default function ContentStudio({ connected = false, contentKind }: { conn
           {designsWithVersions.has(item.id) && <Badge size="sm">Original</Badge>}
           {size && <p className={styles.small}>{size.label} · {size.width} × {size.height}</p>}
         </DenseSectionPanel></li>
-      })}</ul> : <p className={styles.small}>No saved designs yet.</p>}
+      })}</ul> : <EmptyState density="compact" title="No saved designs yet." action={newDesignAction} />}
     </>}
     {directEditor && draft && studioSection === 'templates' && <>
       <div className={styles.actions}>
