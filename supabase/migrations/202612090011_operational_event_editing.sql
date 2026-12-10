@@ -7,9 +7,25 @@ DECLARE definition text:=pg_get_functiondef('public.book_operational_event_draft
   first_marker text:='  IF previous.booked_event_id IS NOT NULL THEN';
   last_marker text:='  IF p_revision IS NULL';
   save_marker text:='  saved:=public.manage_operational_event_draft(p_tenant,p_actor,p_auth_source,p_id,p_state,p_revision);';
+  marker text;
 BEGIN
-  IF strpos(definition,first_marker)=0 OR strpos(definition,last_marker)=0 OR strpos(definition,save_marker)=0 THEN
-    RAISE EXCEPTION 'Unexpected event booking predecessor';
+  -- Every replacement is mandatory and unique. A changed predecessor must stop
+  -- installation rather than silently omit capacity, staffing or audit safety.
+  FOREACH marker IN ARRAY ARRAY[
+    'FUNCTION public.book_operational_event_draft(',first_marker,last_marker,save_marker,
+    '  INSERT INTO public.operational_events(id,tenant_id,name,event_type_id,event_type_name,location_id,room_id,',
+    'CASE WHEN saved_type->>''requiresStaff''=''Yes'' THEN (saved_type->>''minimumStaff'')::int ELSE 0 END);',
+    '  FOR activity IN SELECT a FROM jsonb_array_elements(p_state->''activities'') a WHERE nullif(a->>''teacher'','''') IS NOT NULL LOOP',
+    '''Event booked from complete editor'',to_jsonb(event)',
+    'FOR room_name IN SELECT value FROM jsonb_array_elements_text(room_names) WHERE value<>'''' LOOP',
+    'SET room_id=coalesce((SELECT min(room_id) FROM public.operational_event_session_rooms WHERE tenant_id=p_tenant AND event_id=p_id),'''')'
+  ] LOOP
+    IF (length(definition)-length(replace(definition,marker,'')))/length(marker)<>1 THEN
+      RAISE EXCEPTION 'Unexpected event booking predecessor: required fragment missing or repeated';
+    END IF;
+  END LOOP;
+  IF strpos(definition,first_marker)>=strpos(definition,last_marker) THEN
+    RAISE EXCEPTION 'Unexpected event booking predecessor: invalid marker order';
   END IF;
   definition:=replace(definition,'FUNCTION public.book_operational_event_draft(', 'FUNCTION public.update_operational_event_configuration(');
   definition:=substr(definition,1,strpos(definition,first_marker)-1)||$body$

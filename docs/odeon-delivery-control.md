@@ -5,6 +5,57 @@ Repository authority: `/Users/brunowong/pulse/docs/repository-map.md`.
 
 ## Current owner outcome and boundaries
 
+### Event migration safety and Calendar entry review — December 9, 2026 (local only)
+
+- Reproduced an installation defect in migration 011 using a changed synthetic
+  booking predecessor: its INSERT fragment drifted, the migration succeeded, and
+  the generated edit function lacked the confirmed-roster capacity guard.
+  Migration 011 now requires every replacement fragment exactly once, correct
+  boundary order, and both deferred-room fragments supplied by migration 010.
+  This is a changed migration artifact; previous hashes/approvals do not apply.
+- Docker-only runner: `node scripts/security/check-event-editing-migration.cjs
+  pulse-rehearse-68613 event_actions_verified_1209`. It clones the synthetic
+  template and reconstructs the actual 009 booking function plus 010 changes.
+  Missing 010, nine changed fragments and a repeated fragment reject atomically;
+  installed function definitions/grants remain unchanged after rejection.
+  Canonical install/reinstall, unchanged booking authority, restricted execution,
+  pinned search path, and the complete service-role event integration pass.
+  Evidence: `/tmp/events-safety-migration.log`.
+- Instructor-column Calendar entry passes at 1440px and 390px: open an available
+  teacher slot with the keyboard, choose Event, retain tenant/instructor context
+  in main-app Events, select the saved event and see that instructor preselected
+  in staffing. Existing Calendar reopening and save/remove staffing checks still
+  pass. This proves navigation/selection, not automatic assignment or prefilled
+  event dates/times, and does not close the broader chooser-verdict criterion in
+  Calendar › ODE-77. Product UI is unchanged. Evidence:
+  `/tmp/events-safety-calendar-browser.log`. All 1,614 security tests and changed
+  script lint/syntax checks pass (`/tmp/events-safety-suite.log`).
+- **Migration-specific recovery:** before a separately authorized installation,
+  capture exact installed booking/update/check definitions, owners and grants,
+  migration-ledger state and fresh recovery evidence. Apply only reviewed
+  prerequisites and this exact artifact inside the approved transaction. A
+  predecessor rejection requires rollback and review; never bypass the guard or
+  rewrite an installed predecessor merely to satisfy it.
+- **After commit:** hold event-edit/availability callers before recovery. Prefer a
+  reviewed forward correction. If 011 was newly installed and removal is required,
+  the rehearsed schema-only path drops check then update by exact signature,
+  without CASCADE; preserve all event/draft/roster/staffing/session/audit tables,
+  the booking authority and earlier migrations. If functions predated installation,
+  restore their captured definitions/owners/grants instead of dropping them.
+  Reconcile any ledger entry explicitly. Docker removal/reinstall and integration
+  rerun passed. This does not undo successful event edits or prove hosted recovery;
+  recover affected records only under a separately reviewed plan. Application
+  rollback must retain 010 deferred-room compatibility and must not replay bookings
+  or discard saved configurations.
+- Owner-review batch: saved-event edits and failed-save retention; deferred room
+  assignment and conflict rejection; Calendar instructor-column entry and saved
+  event reopening; identity-preserving event opportunities. Existing Prospects
+  presentation gaps below remain disclosed, without UI changes. Event-wide
+  registration/staffing remains the supported scope; session-specific operations,
+  checkout and public publishing remain excluded. Production compatibility,
+  approved recovery scope, deployment/migration approval and owner acceptance
+  remain open. No push, deployment or production access/write in this batch.
+
 ### Events follow-up verification — December 9, 2026 (local only)
 
 - Contacts › Prospects displays an enrolled student's event interest under

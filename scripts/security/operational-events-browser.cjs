@@ -71,6 +71,7 @@ assert.equal(base.hostname, '127.0.0.1', 'Use an isolated local review host')
             }
             return { data: payload.p_id ? previous : { drafts: [...drafts.values()].filter(row => !row.booked_event_id).map(row => ({ id: row.id, name: row.state.name, revision: row.revision, workflow: row.state.workflow })) }, error: null }
           }
+          if (name === 'operational_onboarding_gateway') return { data: { instructors: [] }, error: null }
           assert.equal(name, 'write_operational_event')
           const proposal = payload.p_proposal
           assert.equal(proposal.event_type_id, 'workshop')
@@ -88,6 +89,7 @@ assert.equal(base.hostname, '127.0.0.1', 'Use an isolated local review host')
         { id: 'camp', values: { name: 'Camp', description: 'A school camp', enabled: 'No' } },
       ]
       state.setup.locations = [{ id: 'school', values: { name: 'School' }, rooms: [{ id: 'studio', name: 'Studio', capacity: '8', serviceIds: [] }] }]
+      state.setup.teachers = [{ id: instructorId, values: { name: 'Test Instructor', location: 'school', availability: JSON.stringify(Array.from({ length: 7 }, (_, day) => ({ day, from: 480, to: 1020 }))) } }]
       fixtures.academy_workspaces.push({ tenant_id: tenant, state, revision: 1 })
       const workspaceRoute = harness.load('app/api/academy/workspace/route.ts')
       const eventsRoute = harness.load('app/api/academy/events/route.ts')
@@ -287,6 +289,19 @@ assert.equal(base.hostname, '127.0.0.1', 'Use an isolated local review host')
       assert.equal(await page.getByLabel('Event name', { exact: true }).count(), 0)
       assert.equal(await page.getByLabel('Staffing', { exact: true }).inputValue(), '0 of 2 assigned')
       assert.equal(await page.getByLabel('Instructor', { exact: true }).inputValue(), '')
+      await page.goto(`${base.origin}/dashboard/calendar`)
+      await page.getByLabel('Calendar date').fill('2027-01-02')
+      await page.getByRole('group', { name: 'View by', exact: true }).getByRole('button', { name: 'Teacher', exact: true }).click()
+      await page.getByRole('group', { name: 'Calendar range', exact: true }).getByRole('button', { name: 'Day', exact: true }).click()
+      const teacherSlot = page.locator(`[data-resource-column="${instructorId}"] button[aria-label^="Book "]`).first()
+      await teacherSlot.focus()
+      await page.keyboard.press('Enter')
+      await page.getByRole('dialog').getByRole('button', { name: 'Choose Event', exact: true }).click()
+      await page.waitForURL(url => url.pathname === '/dashboard/events' && url.searchParams.get('instructor_id') === instructorId)
+      assert.equal(new URL(page.url()).searchParams.get('tenant'), tenant)
+      await page.getByRole('table', { name: 'Events', exact: true }).getByRole('button', { name: 'Winter Workshop', exact: true }).click()
+      await page.getByRole('button', { name: 'Details', exact: true }).click()
+      assert.equal(await page.getByLabel('Instructor', { exact: true }).inputValue(), instructorId)
       await page.goto(`${base.origin}/dashboard/calendar`)
       await page.getByLabel('Calendar date').fill('2027-01-02')
       await page.getByRole('button', { name: /Winter Workshop, Staffing: 0 of 2 assigned/ }).click()
