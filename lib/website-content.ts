@@ -1,4 +1,5 @@
 import { eventThemes, newStudioDraft, publishErrors, supportsFlyer, type StudioDraft } from './content-studio'
+import { parseFlyerDirection } from './flyer-direction'
 import { parseFlyerOutput } from './flyer-formats'
 import { photoCropId, photoPaths } from './student-photos'
 
@@ -38,6 +39,7 @@ export function contentCommand(body: unknown, tenant: string) {
   }
   if (supportsFlyer(item.kind)) {
     if (raw.flyerOutput !== undefined) item.flyerOutput = parseFlyerOutput(raw.flyerOutput)
+    if (raw.flyerDirection !== undefined) item.flyerDirection = parseFlyerDirection(raw.flyerDirection)
     if (raw.designId !== undefined) {
       const theme = eventThemes.find(theme => theme.id === raw.designId)
       if (!theme) throw new Error('Choose an available flyer layout.')

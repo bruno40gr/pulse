@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Button } from '@/components/ui/Button'
 import { DenseSectionPanel } from '@/components/ui/DenseSectionPanel'
+import { Disclosure } from '@/components/ui/Disclosure'
 import { FieldGrid } from '@/components/ui/FieldGrid'
 import { Input } from '@/components/ui/Input'
 import { Select } from '@/components/ui/Select'
@@ -10,12 +11,20 @@ import { Textarea } from '@/components/ui/Textarea'
 import { eventThemes, eventTreatment, type EventTheme, type StudioDraft } from '@/lib/content-studio'
 import { defaultFlyerOutput, flyerFormat, flyerPlatforms, minFlyerEdge, maxFlyerEdge } from '@/lib/flyer-formats'
 import type { HeadlinerAiOperation } from '@/lib/headliner-ai-usage'
+import { defaultFlyerDirection, type FlyerDirection } from '@/lib/flyer-direction'
 import { flyerRequestUrl, type FlyerSuggestion } from '@/lib/headliner-flyer'
 import { photoCropId, photoUses, type PhotoUse } from '@/lib/student-photos'
 import { colors, spacing, typography } from '@/lib/tokens'
 
 const stack = { display: 'grid', gap: spacing.md, minWidth: 0 }
 const actions = { display: 'flex', flexWrap: 'wrap', gap: spacing.sm } as const
+
+const directionLabels = {
+  composition: { standard: 'Current layout', 'photo-led': 'Photo-led' },
+  panel: { brand: 'Brand primary color', light: 'Light brand color', dark: 'Dark brand color' },
+  headline: { plain: 'Single color', 'accent-last-line': 'Accent the last line' },
+  cta: { inline: 'Inline text', band: 'CTA band' },
+} satisfies { [Key in keyof FlyerDirection]: Record<FlyerDirection[Key], string> }
 
 type PhotoEdit = { attempt: string; image: string; allowedUses: PhotoUse[] }
 
@@ -40,6 +49,13 @@ export default function EventFlyerEditor({ draft, tenant, onChange, onPreview, o
   const [error, setError] = useState('')
   const mounted = useRef(false)
   const aiRequests = useRef<Partial<Record<HeadlinerAiOperation, { requestId?: string; retryOf?: string }>>>({})
+  const direction = draft.flyerDirection ?? defaultFlyerDirection
+  function changeDirection<Key extends keyof FlyerDirection>(key: Key, value: FlyerDirection[Key]) {
+    onChange({
+      flyerDirection: { ...direction, [key]: value },
+      ...(key === 'composition' && value === 'photo-led' ? { imageLayout: 'separate' } : {}),
+    })
+  }
   const managedPhoto = photoCropId(draft.image, tenant)
   const output = draft.flyerOutput ?? defaultFlyerOutput
   const format = flyerFormat(output)
@@ -160,23 +176,59 @@ export default function EventFlyerEditor({ draft, tenant, onChange, onPreview, o
       <Select label="Layout" value={eventTreatment(draft).id} onChange={event => onChange({ designId: event.target.value as EventTheme })}>
         {eventThemes.map(theme => <option key={theme.id} value={theme.id}>{theme.label}</option>)}
       </Select>
-      <Input label="Flyer headline" maxLength={100} value={draft.flyerHeadline ?? draft.title.slice(0, 100)}
+      <Disclosure summary="Visual treatment">
+        <div style={{ ...stack, paddingBlock: spacing.sm }}>
+          <FieldGrid>
+            <Select label="Composition" value={direction.composition}
+              onChange={event => changeDirection('composition', event.target.value as FlyerDirection['composition'])}>
+              {Object.entries(directionLabels.composition).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+            </Select>
+            <Select label="Text panel" value={direction.panel}
+              onChange={event => changeDirection('panel', event.target.value as FlyerDirection['panel'])}>
+              {Object.entries(directionLabels.panel).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+            </Select>
+          </FieldGrid>
+          <FieldGrid>
+            <Select label="Headline emphasis" value={direction.headline}
+              onChange={event => changeDirection('headline', event.target.value as FlyerDirection['headline'])}>
+              {Object.entries(directionLabels.headline).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+            </Select>
+            <Select label="Call-to-action styling" value={direction.cta}
+              onChange={event => changeDirection('cta', event.target.value as FlyerDirection['cta'])}>
+              {Object.entries(directionLabels.cta).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+            </Select>
+          </FieldGrid>
+        </div>
+      </Disclosure>
+      <Textarea label="Flyer headline" rows={2} maxLength={100} value={draft.flyerHeadline ?? draft.title.slice(0, 100)}
         onChange={event => onChange({ flyerHeadline: event.target.value })} />
       <Textarea label="Flyer supporting text" rows={3} maxLength={240} value={draft.flyerSupportingText ?? draft.summary.slice(0, 240)}
         onChange={event => onChange({ flyerSupportingText: event.target.value })} />
+      {draft.kind === 'announcement' && <Input label="Flyer footer text" maxLength={140} value={draft.location}
+        onChange={event => onChange({ location: event.target.value })} />}
       <label style={actions}>
         <input type="checkbox" checked={draft.includeLogo !== false} onChange={event => onChange({ includeLogo: event.target.checked })} />
         Include school logo
       </label>
       {suggestion && <DenseSectionPanel title="Suggested flyer" headingLevel="h4" contentStyle={stack} actions={
         <Button size="sm" onClick={() => {
-          onChange({ flyerHeadline: suggestion.headline, flyerSupportingText: suggestion.supportingText, designId: suggestion.designId })
+          onChange({
+            flyerHeadline: suggestion.headline, flyerSupportingText: suggestion.supportingText, designId: suggestion.designId,
+            ...(suggestion.direction ? { flyerDirection: suggestion.direction } : {}),
+            ...(suggestion.direction?.composition === 'photo-led' ? { imageLayout: 'separate' } : {}),
+          })
           setSuggestion(null)
         }}>Apply suggestion</Button>
       }>
         <strong>{suggestion.headline}</strong>
         {suggestion.supportingText && <span>{suggestion.supportingText}</span>}
         <span>{eventThemes.find(theme => theme.id === suggestion.designId)?.label}</span>
+        {suggestion.direction && <span>{[
+          directionLabels.composition[suggestion.direction.composition],
+          directionLabels.panel[suggestion.direction.panel],
+          directionLabels.headline[suggestion.direction.headline],
+          directionLabels.cta[suggestion.direction.cta],
+        ].join(' · ')}</span>}
       </DenseSectionPanel>}
     </DenseSectionPanel>
     <DenseSectionPanel title="Flyer photo" contentStyle={stack} actions={

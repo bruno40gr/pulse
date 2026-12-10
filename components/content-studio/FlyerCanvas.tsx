@@ -4,7 +4,8 @@ import { useEffect, useRef, useState } from 'react'
 import { brandColorPattern, brandFontStack, type BrandContext } from '@/lib/brand-portal'
 import { eventTreatment, type StudioDraft } from '@/lib/content-studio'
 import { flyerFormat } from '@/lib/flyer-formats'
-import { flyerContrast } from '@/lib/headliner-flyer'
+import { defaultFlyerDirection } from '@/lib/flyer-direction'
+import { contrastRatio, flyerContrast } from '@/lib/headliner-flyer'
 import styles from './studio.module.css'
 
 type Box = { x: number; y: number; width: number; height: number }
@@ -69,16 +70,23 @@ export default function FlyerCanvas({ draft, brand }: { draft: StudioDraft; bran
   const width = format?.width ?? 0
   const height = format?.height ?? 0
   const theme = eventTreatment(draft)
-  const primary = brand?.design.primaryColor || ''
-  const background = brandColorPattern.test(primary) ? primary : theme.background
+  const { composition, panel, headline, cta } = draft.flyerDirection ?? defaultFlyerDirection
+  const photoLed = composition === 'photo-led'
+  const palette = [brand?.design.primaryColor ?? '', brand?.design.secondaryColor ?? '', ...(brand?.design.extraColors ?? []).map(color => color.hex)]
+    .filter(color => brandColorPattern.test(color))
+  const paletteKey = JSON.stringify(palette)
+  const primary = brand?.design.primaryColor ?? ''
+  const base = brandColorPattern.test(primary) ? primary : theme.background
+  const background = panel === 'brand' ? base : palette.find(color => flyerContrast(color) === (panel === 'light' ? '#000000' : '#FFFFFF'))
+    ?? (panel === 'light' ? '#FFFFFF' : '#171717')
   const accents = brand?.design.accentColor || ''
   const accent = brandColorPattern.test(accents) ? accents : theme.foreground
   const overlay = draft.imageLayout === 'overlay' && !!draft.image
   const foreground = overlay ? '#FFFFFF' : flyerContrast(background)
   const logo = draft.includeLogo === false ? '' : foreground === '#FFFFFF'
     ? brand?.logos.onDark || brand?.logos.onWhite : brand?.logos.onWhite || brand?.logos.onDark
-  const headingFont = brandFontStack(brand?.design.headingFont ?? '', 'sans-serif')
-  const bodyFont = brandFontStack(brand?.design.bodyFont ?? '', 'sans-serif')
+  const headingFontName = brand?.design.headingFont ?? ''
+  const bodyFontName = brand?.design.bodyFont ?? ''
   const contentKey = JSON.stringify(flyerText(draft))
   const photo = draft.image
   const photoX = draft.flyerPhotoX ?? 50
@@ -93,67 +101,127 @@ export default function FlyerCanvas({ draft, brand }: { draft: StudioDraft; bran
     if (!target || !width || !height) return
     async function draw() {
       try {
-        const [image, mark] = await Promise.all([loadImage(photo), loadImage(logo), document.fonts.ready])
-        if (!active || !target) return
+        if (!target) return
+        const css = getComputedStyle(target)
+        const headingFont = brandFontStack(headingFontName, 'sans-serif', css)
+        const bodyFont = brandFontStack(bodyFontName, 'sans-serif', css)
+        const headlineWeight = photoLed ? 800 : 700
+        const [image, mark] = await Promise.all([
+          loadImage(photo), loadImage(logo),
+          document.fonts.load(headlineWeight + ' 24px ' + headingFont),
+          document.fonts.load('500 18px ' + bodyFont),
+        ])
+        if (!active) return
         const ctx = target.getContext('2d')
         if (!ctx) throw new Error('This browser could not draw the flyer.')
         ctx.fillStyle = background
         ctx.fillRect(0, 0, width, height)
         const edge = Math.min(width, height)
         const pad = Math.round(edge * 0.078)
+        const values = JSON.parse(contentKey) as string[]
+        const ctaText = values[4]
+        const location = values[3]
+        const band = cta === 'band' && !!(ctaText || location)
+        const footerHeight = band ? height * 0.14 : 0
+        const artworkBottom = height - footerHeight
         const landscape = width > height
-        const side = !!image && !overlay && (landscape || layout === 'portrait')
-        const photoOnTop = !!image && !overlay && !side && layout === 'workshop'
-        const photoBox: Box = overlay ? { x: 0, y: 0, width, height } :
-          side ? { x: width * 0.56, y: 0, width: width * 0.44, height } :
-            { x: 0, y: photoOnTop ? 0 : height * 0.59, width, height: height * 0.41 }
+        const side = !!image && !overlay && (landscape || (!photoLed && layout === 'portrait'))
+        const photoOnTop = !!image && !overlay && !side && !photoLed && layout === 'workshop'
+        const split = side ? width * (photoLed ? 0.51 : 0.56) : artworkBottom * (photoLed ? 0.42 : 0.59)
+        const photoBox: Box = overlay ? { x: 0, y: 0, width, height: artworkBottom } :
+          side ? { x: split, y: 0, width: width - split, height: artworkBottom } :
+            { x: 0, y: photoOnTop ? 0 : split, width, height: artworkBottom - split }
         if (image) fillPhoto(ctx, image, photoBox, photoX, photoY)
+        if (image && photoLed && !side && !overlay) {
+          const curve = edge * 0.045
+          ctx.fillStyle = background
+          ctx.beginPath()
+          ctx.moveTo(0, 0)
+          ctx.lineTo(width, 0)
+          ctx.lineTo(width, split)
+          ctx.quadraticCurveTo(width / 2, split + curve * 2, 0, split)
+          ctx.fill()
+        }
         if (overlay) {
-          const gradient = ctx.createLinearGradient(0, 0, 0, height)
+          const gradient = ctx.createLinearGradient(0, 0, 0, artworkBottom)
           gradient.addColorStop(0, '#000D')
           gradient.addColorStop(0.6, '#0009')
           gradient.addColorStop(1, '#000D')
           ctx.fillStyle = gradient
-          ctx.fillRect(0, 0, width, height)
+          ctx.fillRect(0, 0, width, artworkBottom)
         }
-        ctx.fillStyle = accent
-        ctx.fillRect(0, 0, width, Math.max(3, edge * 0.009))
+        if (!photoLed) {
+          ctx.fillStyle = accent
+          ctx.fillRect(0, 0, width, Math.max(3, edge * 0.009))
+        }
         const textWidth = (side ? photoBox.x : width) - pad * 2
         const contentTop = photoOnTop ? photoBox.height + pad : pad
-        const contentBottom = image && !overlay && !side && !photoOnTop ? photoBox.y - pad : height - pad
-        const centered = !side && ['instruments', 'ensemble'].includes(layout)
+        const contentBottom = image && !overlay && !side && !photoOnTop ? photoBox.y - pad : artworkBottom - pad
+        const centered = !photoLed && !side && ['instruments', 'ensemble'].includes(layout)
         const markWidth = mark ? Math.min(textWidth * 0.56, edge * 0.38) : 0
         const markHeight = mark ? Math.min(edge * 0.11, mark.height / mark.width * markWidth) : 0
-        const values = JSON.parse(contentKey) as string[]
-        const ratios = [0.103, 0.042, 0.036, 0.034, 0.034]
+        const logoSpacing = markHeight ? markHeight + pad * 0.5 : 0
+
+        if (headline === 'accent-last-line') {
+          const title = values[0].toUpperCase()
+          values[0] = /\r?\n/.test(title) ? title : title.replace(/\s+(\S+)$/, '\n$1')
+        }
+        const ratios = [photoLed ? 0.138 : 0.103, 0.042, 0.036, 0.034, 0.034]
         const textBlocks = (scale: number) => values.flatMap((value, index) => {
-          if (!value) return []
+          if (!value || (band && index >= 3)) return []
           const size = Math.max(5, ratios[index] * edge * scale)
-          const font = `${index < 2 ? 700 : 500} ${size}px ${index < 2 ? headingFont : bodyFont}`
+          const font = `${index === 0 ? headlineWeight : index === 1 ? 700 : 500} ${size}px ${index < 2 ? headingFont : bodyFont}`
           ctx.font = font
-          return [{ font, lines: wrap(ctx, value, textWidth), lineHeight: size * (index === 0 ? 1.08 : 1.32), gap: edge * (index === 0 ? 0.038 : 0.022) * scale }]
+          return [{ index, font, lines: wrap(ctx, value, textWidth), lineHeight: size * (index === 0 ? (photoLed ? 1.04 : 1.08) : 1.32),
+            gap: edge * (index === 0 ? (photoLed ? 0.026 : 0.038) : 0.022) * scale }]
         })
-        const available = contentBottom - contentTop - (markHeight ? markHeight + pad * 0.5 : 0)
+        const available = contentBottom - contentTop - logoSpacing
         let scale = 1
         let blocks = textBlocks(scale)
         const sizeOf = () => blocks.reduce((height, block) => height + block.lineHeight * block.lines.length + block.gap, 0)
         while (scale > 0.18 && sizeOf() > available) { scale *= 0.9; blocks = textBlocks(scale) }
         if (sizeOf() > available) throw new Error('The flyer text does not fit. Shorten it or choose a larger aspect ratio.')
-        let y = contentTop
+        const accentInk = !overlay && contrastRatio(accent, background) >= 3 ? accent : foreground
+        let y = contentTop + (photoLed ? logoSpacing : 0)
         ctx.textAlign = centered ? 'center' : 'left'
         ctx.textBaseline = 'top'
-        ctx.fillStyle = foreground
         for (const block of blocks) {
           ctx.font = block.font
-          for (const line of block.lines) {
+          block.lines.forEach((line, index) => {
+            ctx.fillStyle = headline === 'accent-last-line' && block.index === 0 && index === block.lines.length - 1 ? accentInk : foreground
             ctx.fillText(line, centered ? pad + textWidth / 2 : pad, y)
             y += block.lineHeight
-          }
+          })
           y += block.gap
         }
         if (mark) {
           const fittedWidth = Math.min(markWidth, mark.width / mark.height * markHeight)
-          ctx.drawImage(mark, centered ? pad + (textWidth - fittedWidth) / 2 : pad, contentBottom - markHeight, fittedWidth, markHeight)
+          ctx.drawImage(mark, centered ? pad + (textWidth - fittedWidth) / 2 : pad,
+            photoLed ? contentTop : contentBottom - markHeight, fittedWidth, markHeight)
+        }
+        if (band) {
+          const footer = (JSON.parse(paletteKey) as string[]).find(color => flyerContrast(color) === '#FFFFFF') ?? '#171717'
+          ctx.fillStyle = footer
+          ctx.fillRect(0, artworkBottom, width, footerHeight)
+          ctx.textAlign = 'center'
+          ctx.textBaseline = 'middle'
+          if (ctaText) {
+            const pillHeight = footerHeight * (location ? 0.61 : 0.72)
+            const pillTop = artworkBottom + (footerHeight - pillHeight) * (location ? 0.16 : 0.5)
+            ctx.fillStyle = contrastRatio(accent, footer) >= 1.3 ? accent : '#FFFFFF'
+            const pillBackground = ctx.fillStyle
+            ctx.beginPath()
+            ctx.roundRect(pad, pillTop, width - 2 * pad, pillHeight, pillHeight / 2)
+            ctx.fill()
+            ctx.font = `800 ${Math.min(edge * 0.046, pillHeight * 0.57)}px ${headingFont}`
+            ctx.fillStyle = contrastRatio('#FFFFFF', pillBackground) >= 3 ? '#FFFFFF' : flyerContrast(pillBackground)
+            ctx.fillText(ctaText.toUpperCase(), width / 2, pillTop + pillHeight / 2, width - 3 * pad)
+          }
+          if (location) {
+            ctx.font = `600 ${Math.min(edge * 0.03, footerHeight * 0.2)}px ${bodyFont}`
+            ctx.fillStyle = flyerContrast(footer)
+            ctx.fillText(location, width / 2, artworkBottom + footerHeight * (ctaText ? 0.81 : 0.5), width - 2 * pad)
+          }
         }
         setReady(true)
       } catch (failure) {
@@ -162,7 +230,7 @@ export default function FlyerCanvas({ draft, brand }: { draft: StudioDraft; bran
     }
     void draw()
     return () => { active = false }
-  }, [width, height, layout, background, accent, foreground, overlay, logo, headingFont, bodyFont, contentKey, photo, photoX, photoY])
+  }, [width, height, layout, background, accent, foreground, overlay, logo, headingFontName, bodyFontName, contentKey, photo, photoX, photoY, photoLed, headline, cta, paletteKey])
 
   if (!format) return <p role="status">Enter valid flyer dimensions to see the preview.</p>
   return <>

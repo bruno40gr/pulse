@@ -168,3 +168,31 @@ test('promotion copy uses flyer references without inventing a time or requiring
   const references = harness.getQueries().find(query => query.table === 'tenant_brand_references')
   assert.equal(JSON.stringify(references.filters.find(([method]) => method === 'overlaps')), '["overlaps","formats",["flyer","banner"]]')
 })
+
+test('approved visual guidance flows from reference notes into editable and persistable flyer direction', async () => {
+  const direction = { composition: 'photo-led', panel: 'light', headline: 'accent-last-line', cta: 'band' }
+  const { route, harness } = setup({ syntheticFetch: async (_target, options) => {
+    const payload = JSON.parse(options.body)
+    const source = JSON.parse(payload.messages[1].content)
+    assert.match(payload.messages[0].content, /photo-led/)
+    assert.match(payload.messages[1].content, /A short headline/)
+    assert.ok(source.directionOptions.headline.includes('accent-last-line'))
+    assert.ok(!JSON.stringify(source).includes('image_base64'))
+    return Response.json({ choices: [{ message: { content: JSON.stringify({
+      headline: 'Little\nRockers', supportingText: 'Classes for ages 3–5', designId: 'showcase', direction,
+    }) } }] })
+  } })
+  const response = await route.POST(request({ action: 'suggest', kind: 'announcement', title: 'Little Rockers', supportingText: 'Group music classes' }))
+  assert.equal(response.status, 200)
+  const result = (await response.json()).suggestion
+  assert.equal(result.headline, 'Little\nRockers')
+  assert.deepEqual(result.direction, direction)
+
+  const { contentCommand } = harness.load('lib/website-content.ts')
+  const item = { id: draftId, kind: 'announcement', title: 'Little Rockers', flyerDirection: direction }
+  const saved = contentCommand({ action: 'save', revision: 0, item }, HEAD).item
+  assert.deepEqual({ ...saved.flyerDirection }, direction)
+  assert.throws(() => contentCommand({ action: 'save', revision: 0, item: {
+    ...item, flyerDirection: { ...direction, headline: 'unsupported' },
+  } }, HEAD), /valid flyer styling/)
+})
