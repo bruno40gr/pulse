@@ -2,6 +2,10 @@ import type { FlyerOutput } from './flyer-formats'
 import { canonicalCommunityUrl } from './community-posts'
 
 export type ContentKind = 'event' | 'deadline' | 'announcement' | 'article' | 'social'
+export function supportsFlyer(kind: unknown): kind is 'event' | 'announcement' {
+  return kind === 'event' || kind === 'announcement'
+}
+
 export type StudioDraft = {
   id: string
   kind: ContentKind

@@ -136,3 +136,35 @@ test('social and paid ad exports check their own approval', async () => {
   }
   assert.deepEqual(harness.getQueries().filter(query => query.table === 'read_student_photo_crop').map(query => query.payload.p_use), ['social', 'advertising'])
 })
+
+test('announcements can save an Instagram flyer with no event schedule', () => {
+  const { harness } = setup()
+  const studio = harness.load('lib/website-content.ts')
+  const { flyerFormat } = harness.load('lib/flyer-formats.ts')
+  const save = item => studio.contentCommand({ action: 'save', revision: 0, item }, HEAD).item
+  const item = { id: draftId, kind: 'announcement', title: 'Little Rockers', summary: 'Group music for ages 3–5' }
+  assert.equal(save(item).flyerOutput, undefined)
+  const flyer = save({ ...item, flyerOutput: { platform: 'instagram', size: 'feed' }, flyerHeadline: 'LITTLE ROCKERS', imageLayout: 'separate' })
+  assert.equal(flyer.flyerHeadline, 'LITTLE ROCKERS')
+  assert.equal(flyer.date, '')
+  assert.deepEqual({ ...flyerFormat(flyer.flyerOutput) }, { width: 1080, height: 1350, use: 'social', label: 'Portrait feed' })
+  assert.throws(() => studio.contentCommand({ action: 'publish', revision: 0, item: flyer }, HEAD), /preview-only/)
+})
+
+test('promotion copy uses flyer references without inventing a time or requiring event details', async () => {
+  let called = 0
+  const { route, harness } = setup({ syntheticFetch: async (_target, options) => {
+    called++
+    const payload = JSON.parse(options.body)
+    assert.match(payload.messages[0].content, /Keep it evergreen/)
+    assert.deepEqual(JSON.parse(payload.messages[1].content).content, { title: 'Little Rockers', supportingText: 'Group music for ages 3–5' })
+    return Response.json({ choices: [{ message: { content: '{"headline":"Little Rockers","supportingText":"Play together","designId":"concert"}' } }] })
+  } })
+  const input = { action: 'suggest', kind: 'announcement', title: 'Little Rockers', supportingText: 'Group music for ages 3–5' }
+  assert.equal((await route.POST(request({ ...input, kind: 'article' }))).status, 400)
+  assert.equal(called, 0)
+  assert.equal((await route.POST(request(input))).status, 200)
+  assert.equal(called, 1)
+  const references = harness.getQueries().find(query => query.table === 'tenant_brand_references')
+  assert.equal(JSON.stringify(references.filters.find(([method]) => method === 'overlaps')), '["overlaps","formats",["flyer","banner"]]')
+})

@@ -66,7 +66,7 @@ export default function EventFlyerEditor({ draft, tenant, onChange, onPreview, o
     }
     const response = await fetch(flyerRequestUrl(tenant), {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ ...body, ...requestIdentity, draftId: draft.id }),
+      body: JSON.stringify({ ...body, ...requestIdentity, draftId: draft.id, kind: draft.kind }),
     })
     const data = await response.json()
     if (operation) {

@@ -1,4 +1,4 @@
-import { eventThemes, newStudioDraft, publishErrors, type StudioDraft } from './content-studio'
+import { eventThemes, newStudioDraft, publishErrors, supportsFlyer, type StudioDraft } from './content-studio'
 import { parseFlyerOutput } from './flyer-formats'
 import { photoCropId, photoPaths } from './student-photos'
 
@@ -36,7 +36,7 @@ export function contentCommand(body: unknown, tenant: string) {
     if (key.endsWith('Type') && raw[key] && !['image/jpeg', 'image/png', 'image/webp'].includes(raw[key])) throw new Error(`Invalid ${key}.`)
     item[key] = raw[key].trim()
   }
-  if (item.kind === 'event') {
+  if (supportsFlyer(item.kind)) {
     if (raw.flyerOutput !== undefined) item.flyerOutput = parseFlyerOutput(raw.flyerOutput)
     if (raw.designId !== undefined) {
       const theme = eventThemes.find(theme => theme.id === raw.designId)

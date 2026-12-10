@@ -17,6 +17,7 @@ export type FlyerOutput =
   | { platform: 'custom'; width: number; height: number; use: PhotoUse }
 
 export const defaultFlyerOutput: FlyerOutput = { platform: 'print', size: 'letter' }
+export const instagramFeedFlyerOutput: FlyerOutput = { platform: 'instagram', size: 'feed' }
 export const minFlyerEdge = 128
 export const maxFlyerEdge = 4096
 const maxFlyerArea = 16_000_000

@@ -48,9 +48,9 @@ function wrap(ctx: CanvasRenderingContext2D, value: string, width: number) {
 }
 
 function flyerText(draft: StudioDraft) {
-  const date = /^\d{4}-\d{2}-\d{2}$/.test(draft.date)
+  const date = draft.kind === 'event' && /^\d{4}-\d{2}-\d{2}$/.test(draft.date)
     ? new Date(`${draft.date}T12:00:00Z`).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' }) : ''
-  const time = /^\d{2}:\d{2}$/.test(draft.time)
+  const time = draft.kind === 'event' && /^\d{2}:\d{2}$/.test(draft.time)
     ? new Date(`2000-01-01T${draft.time}:00Z`).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', timeZone: 'UTC' }) : ''
   return [
     draft.flyerHeadline?.trim() || draft.title.slice(0, 100) || 'Your headline',
