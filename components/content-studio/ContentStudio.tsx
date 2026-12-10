@@ -325,7 +325,7 @@ export default function ContentStudio({ connected = false, contentKind }: { conn
         return
       } finally { setSavingReference(false) }
     }
-    const templateReference = reference ? { ...reference, observations: review.observations, prompt: review.prompt } : template.templateReference
+    const templateReference = reference ? { ...reference, observations: review.observations, prompt: review.prompt, suggestedUses: review.suggestedUses } : template.templateReference
     if (await command({ ...template, ...settings, title: name, templateCategories: categories,
       templateReference, templateApproval: approve ? undefined : 'draft' }, 'save')) {
       setTemplateSession(null)

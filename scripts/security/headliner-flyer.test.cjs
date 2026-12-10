@@ -331,7 +331,8 @@ test('Studio saves text spacing and independent brand colors with a design and i
 test('template approval and categories round-trip independently of source artwork and flyer publication', () => {
   const { harness } = setup()
   const { contentCommand } = harness.load('lib/website-content.ts')
-  const reference = { id: photoId, revision: attempt, title: 'Source poster', observations: 'Tight headline', prompt: 'Use the spaced footer' }
+  const reference = { id: photoId, revision: attempt, title: 'Source poster', observations: 'Tight headline', prompt: 'Use the spaced footer',
+    suggestedUses: 'This template can be used for lesson promotions and recital posters.' }
   const item = { id: draftId, kind: 'design', isDesignTemplate: true, title: 'Photo-led lessons', image: crop,
     templateApproval: 'draft', templateCategories: ['social', 'banners', 'social'], templateReference: reference }
   const save = value => contentCommand({ action: 'save', revision: 0, item: value }, HEAD).item
@@ -343,6 +344,9 @@ test('template approval and categories round-trip independently of source artwor
   const approved = save({ ...draft, templateApproval: undefined })
   assert.equal(approved.id, draft.id)
   assert.equal(approved.templateApproval, undefined)
+  assert.equal(approved.templateReference.suggestedUses, reference.suggestedUses)
+  assert.equal(save({ ...item, templateReference: { ...reference, suggestedUses: undefined } }).templateReference.suggestedUses, undefined)
+  assert.throws(() => save({ ...item, templateReference: { ...reference, suggestedUses: 'x'.repeat(301) } }), /Choose a valid template reference/)
   assert.throws(() => save({ ...item, templateCategories: ['unknown'] }), /Choose one or more template categories/)
   assert.throws(() => save({ ...item, templateReference: { ...reference, id: 'https://example.com/' } }), /Choose a valid template reference/)
   assert.throws(() => contentCommand({ action: 'publish', revision: 0, item: approved }, HEAD), /Download your design/)

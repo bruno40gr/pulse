@@ -1,5 +1,5 @@
 import { eventThemes, newStudioDraft, publishErrors, supportsFlyer, type StudioDraft } from './content-studio'
-import { isFlyerTemplate, maxDesignTemplateNameLength, newDesignTemplate, parseTemplateCategories } from './flyer-templates'
+import { isFlyerTemplate, maxDesignTemplateNameLength, maxTemplateSuggestedUsesLength, newDesignTemplate, parseTemplateCategories } from './flyer-templates'
 import { parseFlyerDirection, parseFlyerTypography } from './flyer-direction'
 import { brandColorPattern } from './brand-portal'
 import { parseFlyerOutput } from './flyer-formats'
@@ -94,9 +94,11 @@ export function contentCommand(body: unknown, tenant: string) {
           typeof reference.revision !== 'string' || !uuidPattern.test(reference.revision) ||
           typeof reference.title !== 'string' || reference.title.length > 120 ||
           typeof reference.observations !== 'string' || reference.observations.length > 4000 ||
-          typeof reference.prompt !== 'string' || reference.prompt.length > 4000) throw new Error('Choose a valid template reference.')
+          typeof reference.prompt !== 'string' || reference.prompt.length > 4000 ||
+          (reference.suggestedUses !== undefined && (typeof reference.suggestedUses !== 'string' || reference.suggestedUses.length > maxTemplateSuggestedUsesLength))) throw new Error('Choose a valid template reference.')
       template.templateReference = { id: reference.id, revision: reference.revision,
-        title: reference.title, observations: reference.observations, prompt: reference.prompt }
+        title: reference.title, observations: reference.observations, prompt: reference.prompt,
+        ...(reference.suggestedUses?.trim() ? { suggestedUses: reference.suggestedUses.trim() } : {}) }
     }
     return { action: input.action as string, revision: input.revision as number,
       item: { ...template, id: item.id, slug: `template-${item.id}` } }

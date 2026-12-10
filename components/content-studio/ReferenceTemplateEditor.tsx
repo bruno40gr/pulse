@@ -8,18 +8,19 @@ import { Input } from '@/components/ui/Input'
 import { Modal, ModalBody, ModalFooter, ModalHeader } from '@/components/ui/Modal'
 import { LoadingSkeleton } from '@/components/ui/LoadingSkeleton'
 import { MultiSelect } from '@/components/ui/MultiSelect'
+import { SectionTitle } from '@/components/ui/SectionTitle'
 import { Textarea } from '@/components/ui/Textarea'
 import { brandPortalUrl, requestBrandSource, type BrandContext } from '@/lib/brand-portal'
 import type { StudioDraft } from '@/lib/content-studio'
 import { layoutFromTemplate, maxDesignTemplateNameLength, referenceLayoutSettings, templateCategories, type ReferenceLayout, type TemplateCategory } from '@/lib/flyer-templates'
 import { instagramFeedFlyerOutput } from '@/lib/flyer-formats'
-import { colors, spacing } from '@/lib/tokens'
+import { colors, spacing, typography } from '@/lib/tokens'
 import FlyerCanvas from './FlyerCanvas'
 import type { TemplateSource } from './StudioTemplateReferences'
 import styles from './studio.module.css'
 
 const stack = { display: 'grid', gap: spacing.md }
-export type StudioLayoutBatch = { observations: string; prompt: string; layouts: ReferenceLayout[] }
+export type StudioLayoutBatch = { observations: string; prompt: string; suggestedUses?: string; layouts: ReferenceLayout[] }
 export type TemplateEditorSave = {
   name: string
   categories: TemplateCategory[]
@@ -162,11 +163,12 @@ export default function ReferenceTemplateEditor({ tenant, brand, draft, source, 
   const initialLayout = layoutFromTemplate(draft, brand)
   const [editedReview, setReview] = useState<StudioLayoutBatch | null>(null)
   const review = editedReview ?? initialReview ?? (!source ? {
-    observations: draft.templateReference?.observations ?? '', prompt: draft.templateReference?.prompt ?? '', layouts: [initialLayout],
+    observations: draft.templateReference?.observations ?? '', prompt: draft.templateReference?.prompt ?? '',
+    suggestedUses: draft.templateReference?.suggestedUses, layouts: [initialLayout],
   } : null)
-  const [name, setName] = useState(draft.title)
+  const [nameOverride, setName] = useState<string | null>(null)
+  const name = nameOverride ?? (source ? (initialReview ?? editedReview)?.layouts[0]?.name ?? '' : draft.title)
   const [categories, setCategories] = useState(draft.templateCategories ?? [])
-  const [refinement, setRefinement] = useState<ReferenceLayout | null>(null)
   const [prompt, setPrompt] = useState('')
   const [thumbnailUnavailable, setThumbnailUnavailable] = useState(false)
   const [working, setWorking] = useState(false)
@@ -176,7 +178,7 @@ export default function ReferenceTemplateEditor({ tenant, brand, draft, source, 
   const existingTemplate = draft.isDesignTemplate && !draft.templateApproval
 
   async function request() {
-    if (busy || refinement || (review && !prompt.trim())) return
+    if (busy || (review && !prompt.trim())) return
     setError('')
     setWorking(true)
     onBusyChange(true)
@@ -184,7 +186,9 @@ export default function ReferenceTemplateEditor({ tenant, brand, draft, source, 
       if (review) {
         const result = await requestLayoutChange(tenant, current, prompt)
         if (!result.layout) throw new Error('The change could not be generated.')
-        setRefinement(result.layout)
+        setName(override => override ?? name)
+        setReview({ ...review, layouts: [result.layout] })
+        setPrompt('')
       } else if (source) {
         setReview(await generateReferenceTemplate(tenant, source.file, categories))
       }
@@ -197,7 +201,7 @@ export default function ReferenceTemplateEditor({ tenant, brand, draft, source, 
     ...(!source && initialLayout.accent === layout.accent ? { flyerAccentColor: draft.flyerAccentColor } : {}),
   })
   const submit = (approve: boolean) => {
-    if (busy || !review || refinement) return
+    if (busy || !review) return
     if (!name.trim()) { setError('Enter a template name.'); return }
     if (!categories.length) { setError('Choose at least one category.'); return }
     setError('')
@@ -209,9 +213,20 @@ export default function ReferenceTemplateEditor({ tenant, brand, draft, source, 
   return <div className={styles.templateEditorWorkspace}>
     <div className={styles.templateEditorName}>
       <Input label="Template name" value={name} maxLength={maxDesignTemplateNameLength} disabled={saving}
+        style={{ fontSize: typography.sizeLg, fontWeight: typography.weightSemibold }}
         onChange={event => { setName(event.target.value); setError('') }} />
     </div>
     <section aria-label="Template controls" style={{ ...stack, gap: spacing.lg }}>
+      {(review?.observations || review?.suggestedUses || review?.prompt) && <section aria-label="About this template"
+        style={{ display: 'grid', gap: spacing.sm, maxWidth: '58ch', ...typography.body, color: colors.textSecondary }}>
+        <SectionTitle style={{ margin: 0 }}>About this template</SectionTitle>
+        {review.observations && <p style={{ margin: 0 }}>{review.observations}</p>}
+        {review.suggestedUses && <p style={{ margin: 0 }}>{review.suggestedUses}</p>}
+        {review.prompt && <div style={{ display: 'grid', gap: spacing.xs, marginTop: spacing.sm }}>
+          <SectionTitle as="h3" style={{ margin: 0 }}>Design guidance</SectionTitle>
+          <p style={{ margin: 0 }}>{review.prompt}</p>
+        </div>}
+      </section>}
       <MultiSelect label="Categories" ariaLabel="Categories" value={categories} options={categoryOptions}
         disabled={saving} onChange={value => { setCategories(value as TemplateCategory[]); setError('') }} />
       {thumbnail && !thumbnailUnavailable && <figure style={{ margin: 0 }}>
@@ -219,31 +234,24 @@ export default function ReferenceTemplateEditor({ tenant, brand, draft, source, 
         {/* eslint-disable-next-line @next/next/no-img-element -- Local or authenticated reference. */}
         <img className={styles.referenceThumbnail} src={thumbnail} alt={source?.title ?? draft.templateReference?.title ?? ''} onError={() => setThumbnailUnavailable(true)} />
       </figure>}
-      {review && <Textarea label="What should change in this layout?" rows={3} maxLength={600} disabled={busy || !!refinement}
+      {review && <Textarea label="What should change in this layout?" rows={3} maxLength={600} disabled={busy}
         value={prompt} onChange={event => setPrompt(event.target.value)} />}
       <div className={styles.contentActions}>
-        {refinement && review ? <>
-          <Button onClick={() => { setReview({ ...review, layouts: [refinement] }); setRefinement(null); setPrompt('') }}>Apply change</Button>
-          <Button variant="secondary" onClick={() => setRefinement(null)}>Discard change</Button>
-        </> : <Button variant="secondary" disabled={busy || (!!review && !prompt.trim())} onClick={() => void request()}>
-          {generating || working ? 'Generating…' : 'Retry'}
-        </Button>}
+        <Button variant="secondary" disabled={busy || (!!review && !prompt.trim())} onClick={() => void request()}>
+          {generating || working ? 'Generating…' : review ? 'Regenerate' : 'Retry'}
+        </Button>
       </div>
       {(error || saveError) && <p role="alert" style={{ margin: 0, color: colors.error }}>{error || saveError}</p>}
       <div className={styles.contentActions}>
-        {!existingTemplate && <Button variant="secondary" disabled={!review || busy || !!refinement} onClick={() => submit(false)}>Save draft</Button>}
-        <Button disabled={!review || busy || !!refinement} onClick={() => submit(true)}>{saving ? 'Saving…' : existingTemplate ? 'Save changes' : 'Approve & add to library'}</Button>
+        {!existingTemplate && <Button variant="secondary" disabled={!review || busy} onClick={() => submit(false)}>Save draft</Button>}
+        <Button disabled={!review || busy} onClick={() => submit(true)}>{saving ? 'Saving…' : existingTemplate ? 'Save changes' : 'Approve & add to library'}</Button>
       </div>
     </section>
-    <section aria-label="Template preview">
-      <h2>{refinement ? 'Proposed layout' : 'Preview'}</h2>
+    <section aria-label="Template preview" aria-busy={working || generating}>
+      <SectionTitle>Preview</SectionTitle>
       {(generating || (working && !review)) && <LoadingSkeleton label="Generating template" variant="cards" rows={1} />}
-      {review && <>
-        <FlyerCanvas draft={{ ...draft, ...layoutSettings(refinement ?? current), flyerOutput: draft.flyerOutput ?? instagramFeedFlyerOutput, image: '', imageAlt: '',
-          flyerHeadline: 'Your headline', flyerSupportingText: 'Supporting text', ctaLabel: 'Call to action' }} brand={brand} scaledPreview placeholderPhoto />
-        {review.observations && <p>{review.observations}</p>}
-        {review.prompt && <div><h3>Design guidance</h3><p>{review.prompt}</p></div>}
-      </>}
+      {review && <FlyerCanvas draft={{ ...draft, ...layoutSettings(current), flyerOutput: draft.flyerOutput ?? instagramFeedFlyerOutput, image: '', imageAlt: '',
+          flyerHeadline: 'Your headline', flyerSupportingText: 'Supporting text', ctaLabel: 'Call to action' }} brand={brand} scaledPreview placeholderPhoto />}
     </section>
   </div>
 }

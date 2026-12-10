@@ -67,7 +67,8 @@ export const templateCategories = [
   { id: 'events', label: 'Events & Posters' }, { id: 'ads', label: 'Ads' },
 ] as const
 export type TemplateCategory = typeof templateCategories[number]['id']
-export type TemplateReference = { id: string; revision: string; title: string; observations: string; prompt: string }
+export const maxTemplateSuggestedUsesLength = 300
+export type TemplateReference = { id: string; revision: string; title: string; observations: string; prompt: string; suggestedUses?: string }
 export const builtInTemplateCategories: Record<FlyerTemplateId, TemplateCategory[]> = {
   'early-childhood': ['social', 'ads'], events: ['banners', 'events'], performances: ['events', 'social'], 'teacher-spotlight': ['social'],
 }

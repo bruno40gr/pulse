@@ -71,7 +71,7 @@ test('template authoring produces one draft, and design options keep the design 
       calls++
       const change = { ...layout, accent: 'primaryColor', typography: { lineSpacing: 130, letterSpacing: 10, textGap: 140 } }
       assert.equal(photos.length, calls === 1 ? 1 : 0)
-      const commentary = { observations: 'Tight headline, separated supporting copy.', prompt: 'Preserve the vertical rhythm.' }
+      const commentary = { observations: 'Tight headline, separated supporting copy.', prompt: 'Preserve the vertical rhythm.', suggestedUses: 'This template can be used for lesson promotions and recital posters.' }
       const layouts = [layout, change, { ...layout, designId: 'camp' }, { ...layout, designId: 'concert' }]
       const output = calls === 1 ? { ...commentary, layouts: [layout] } : calls === 2 ? { ...commentary, layouts } : { layout: change }
       return Response.json({ choices: [{ message: { content: JSON.stringify(output) } }] })
@@ -88,7 +88,10 @@ test('template authoring produces one draft, and design options keep the design 
   assert.equal(calls, 0)
   const response = await route.POST(request({ ...source, permission: 'true' }))
   assert.equal(response.status, 200)
-  assert.equal((await response.json()).layouts.length, 1)
+  const template = await response.json()
+  assert.equal(template.layouts.length, 1)
+  assert.equal(template.layouts[0].name, layout.name)
+  assert.equal(template.suggestedUses, 'This template can be used for lesson promotions and recital posters.')
   assert.equal(calls, 1)
   const design = await route.POST(request({ kind: 'design-layouts', permission: 'true', brief: 'Little Rockers, Instagram portrait', typography: '{"letterSpacing":-3}' }))
   assert.equal(design.status, 200)

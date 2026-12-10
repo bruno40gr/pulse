@@ -2,7 +2,6 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { Button } from '@/components/ui/Button'
-import { SurfacePanel } from '@/components/ui/SurfacePanel'
 import { DenseSectionPanel } from '@/components/ui/DenseSectionPanel'
 import { brandImageTypes, maxBrandImageBytes } from '@/lib/brand-portal'
 import { pastedImage } from '@/lib/clipboard-image'
@@ -37,7 +36,7 @@ export default function StudioTemplateReferences({ onGenerate }: {
     setError(invalid ? 'Choose JPG, PNG, or WebP images up to 4 MB.' : '')
   }
 
-  return <SurfacePanel appearance="flat" style={{ display: 'grid', gap: spacing.lg }}>
+  return <div style={{ display: 'grid', gap: spacing.lg }}>
     {!rows.length && <div className={styles.referenceDrop} tabIndex={0} aria-label="Drop or paste design images" onDragOver={event => event.preventDefault()}
       onDrop={event => { event.preventDefault(); addFiles(event.dataTransfer.files) }}
       onPaste={event => {
@@ -67,5 +66,5 @@ export default function StudioTemplateReferences({ onGenerate }: {
         </DenseSectionPanel>
       </li>)}</ul>
     </>}
-  </SurfacePanel>
+  </div>
 }
