@@ -24,7 +24,7 @@ import SuggestWithAi from './SuggestWithAi'
 import StudioBrandReferences, { useStudioBrand } from './StudioBrandReferences'
 import EventFlyerEditor from './EventFlyerEditor'
 import FlyerTemplatePicker from './FlyerTemplatePicker'
-import ReferenceTemplateEditor, { DesignLayoutOptions, type StudioLayoutBatch, type TemplateEditorSave } from './ReferenceTemplateEditor'
+import ReferenceTemplateEditor, { DesignLayoutOptions, generateReferenceTemplate, type StudioLayoutBatch, type TemplateEditorSave } from './ReferenceTemplateEditor'
 import StudioTemplateReferences, { type TemplateSource } from './StudioTemplateReferences'
 import FlyerCanvas from './FlyerCanvas'
 import { flyerUsageUrl } from '@/lib/headliner-flyer'
@@ -41,7 +41,7 @@ import styles from './studio.module.css'
 const icons = [CalendarDays, Clock, Megaphone, Newspaper, LinkIcon]
 const storageKey = 'pulse-content-studio-prototype-v1'
 type StudioSection = 'designs' | 'templates' | 'references' | 'editor' | 'templateEditor'
-type TemplateSession = { template: StudioDraft; source?: TemplateSource; returnTo: 'templates' | 'references' | 'editor' }
+type TemplateSession = { template: StudioDraft; source?: TemplateSource; reference?: StudioDraft['templateReference']; review?: StudioLayoutBatch; returnTo: 'templates' | 'references' | 'editor' }
 const studioTitles: Record<StudioSection, string> = { designs: 'Designs', templates: 'Pick a template', references: 'Reference designs', editor: 'Design Editor', templateEditor: 'Template Editor' }
 
 export default function ContentStudio({ connected = false, contentKind }: { connected?: boolean; contentKind?: WebsiteViewKind }) {
@@ -54,6 +54,7 @@ export default function ContentStudio({ connected = false, contentKind }: { conn
   const [choosingPhoto, setChoosingPhoto] = useState(false)
   const [templateSession, setTemplateSession] = useState<TemplateSession | null>(null)
   const [templateWorking, setTemplateWorking] = useState(false)
+  const [generatingTemplate, setGeneratingTemplate] = useState(false)
   const [savingReference, setSavingReference] = useState(false)
   const [openedReferences, setOpenedReferences] = useState(false)
   const [showDesignOptions, setShowDesignOptions] = useState(false)
@@ -285,12 +286,26 @@ export default function ContentStudio({ connected = false, contentKind }: { conn
     setTemplateSession(session)
     setStudioSection('templateEditor')
   }
+  const openReferenceTemplate = async (source: TemplateSource) => {
+    const session: TemplateSession = { source, returnTo: 'references', template: {
+      ...newDesignTemplate(newStudioDraft('design'), source.title.slice(0, maxDesignTemplateNameLength)),
+      templateApproval: 'draft',
+    } }
+    editTemplate(session)
+    setGeneratingTemplate(true)
+    try {
+      const review = await generateReferenceTemplate(tenant, source.file)
+      setTemplateSession({ ...session, review })
+    } catch (failure) {
+      setErrors([failure instanceof Error ? failure.message : 'The template could not be generated.'])
+    } finally { setGeneratingTemplate(false) }
+  }
   const saveTemplate = async ({ name, categories, settings, review, approve }: TemplateEditorSave) => {
     if (!templateSession || busy || savingReference || templateWorking) return
     const { template, source } = templateSession
     setErrors([])
-    let reference = source?.reference
-    if (!reference && source?.file) {
+    let reference = templateSession.reference
+    if (!reference && source) {
       const form = new FormData()
       form.set('image', source.file)
       form.set('title', source.title)
@@ -303,8 +318,8 @@ export default function ContentStudio({ connected = false, contentKind }: { conn
         const response = await fetch(brandPortalUrl(tenant), { method: 'POST', body: form })
         const result = await response.json()
         if (!response.ok) throw new Error(result.error || 'The reference could not be saved.')
-        reference = { id: result.id, revision: result.revision, title: result.title }
-        setTemplateSession({ ...templateSession, source: { ...source, file: undefined, reference } })
+        reference = { id: result.id, revision: result.revision, title: result.title, observations: review.observations, prompt: review.prompt }
+        setTemplateSession({ ...templateSession, reference })
       } catch (failure) {
         setErrors([failure instanceof Error ? failure.message : 'The reference could not be saved.'])
         return
@@ -440,7 +455,7 @@ export default function ContentStudio({ connected = false, contentKind }: { conn
     {!directEditor && <div className={styles.notice}>{connected ? <><strong>Website Content</strong> · Drafts are private. Publishing updates the public website. Design a flyer or upload finished artwork.</> : <><strong>Prototype</strong> · Publishing is simulated.</>}</div>}
     <PageHeader title={directEditor ? studioTitles[studioSection] : draft ? contentKinds.find(item => item.kind === draft.kind)?.label || 'Content' :
       connected ? activeView?.label || 'All content' : 'Content Studio'}
-      onBack={directEditor && studioSection !== 'designs' && !templateWorking && !busy && !savingReference ? () => {
+      onBack={directEditor && studioSection !== 'designs' && !templateWorking && !generatingTemplate && !busy && !savingReference ? () => {
         setTemplateSession(null)
         setErrors([])
         setStudioSection(backTo)
@@ -491,14 +506,11 @@ export default function ContentStudio({ connected = false, contentKind }: { conn
       </DenseSectionPanel>}
     </>}
     {directEditor && draft && openedReferences && <div hidden={studioSection !== 'references'}>
-      <StudioTemplateReferences onEdit={source => editTemplate({ source, returnTo: 'references', template: {
-        ...newDesignTemplate(newStudioDraft('design'), source.title.slice(0, maxDesignTemplateNameLength)),
-        templateCategories: source.categories, templateApproval: 'draft',
-      } })} />
+      <StudioTemplateReferences onGenerate={source => void openReferenceTemplate(source)} />
     </div>}
     {directEditor && studioSection === 'templateEditor' && templateSession && <ReferenceTemplateEditor key={templateSession.template.id}
       tenant={tenant} brand={brand.context} draft={templateSession.template} source={templateSession.source}
-      saving={busy || savingReference} saveError={errors[0]} onBusyChange={setTemplateWorking} onSave={input => void saveTemplate(input)} />}
+      initialReview={templateSession.review} generating={generatingTemplate} saving={busy || savingReference} saveError={errors[0]} onBusyChange={working => { setTemplateWorking(working); if (working) setErrors([]) }} onSave={input => void saveTemplate(input)} />}
     {!draft ? directEditor ? (!ready && !errors.length && <LoadingSkeleton label="Loading Studio" variant="cards" rows={2} />) : <>
       {/* Choosing what to make belongs on All content, where there is no single type to
           Create yet. It used to render only in the unconnected prototype, so the connected
