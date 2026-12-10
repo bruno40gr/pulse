@@ -39,6 +39,19 @@ Repository authority: `/Users/brunowong/pulse/docs/repository-map.md`.
   `/tmp/events-ui-screens`. Owner acceptance and release authorization remain open.
   No push, deployment, hosted access, production migration or production writes.
 
+- Exact implementation commit `23fa5d27`: clean detached checkout at
+  `/tmp/events-ui-committed-check` passed all 1,614 tests and TypeScript (both
+  recorded exit 0). Changed-file lint and diff whitespace checks pass. Browser
+  runner from that commit passed 1440/390px workflows and owner-fixture checks
+  against the isolated host with the same changed components. Desktop/mobile
+  screenshots inspected for overview, sessions, staffing and participants.
+  Evidence: `/tmp/events-ui-committed-{suite,types,browser}.log` and `.exit` files.
+  Review Chrome relaunched successfully; `/tmp/events-ui-owner-localhost.log`
+  records LOCAL REVIEW READY. File requirements wrap on narrow mobile screens;
+  they stay beside Replace image where width permits. Existing isolated-host
+  missing logo remains outside this batch. Session check confirms the commit is
+  local and unpublished; no issue is closed or owner acceptance claimed.
+
 ### Event service-role and full-state rollback verification — December 9, 2026 (local only)
 
 - Added direct service-role saved-edit checks without granting the role direct
