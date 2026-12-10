@@ -10,6 +10,7 @@ import { LoadingSkeleton } from '@/components/ui/LoadingSkeleton'
 import { Notice } from '@/components/ui/Notice'
 import { eventRequest, type Catalogue, type SavedEvent, type Staffing } from './event-api'
 import { EventPoster } from './EventPoster'
+import { EventSummary } from './EventSummary'
 import { EventStaffing } from './EventStaffing'
 import { eventAgeRange, eventCapacity, eventDateRange, eventTimeRange, eventWhere } from '@/lib/events/event-presentation'
 
@@ -91,8 +92,8 @@ export function EventDraftEditor({ initial, revision, catalogue, tenant, onSaved
       rooms: location.rooms.map(room => ({ id: room.id, name: room.name, capacity: room.capacity ?? '', serviceIds: [] })) }))}
     staffingTargets={Object.fromEntries(catalogue.event_types.map(type => [type.id, type.minimum_staff]))}
     editing={editing} staffingEditor={editing ? <EventStaffing tenant={tenant} eventId={initial.id} instructor={instructor} onChange={setStaffing} /> : undefined}
-    review={<EventPoster label="Event preview" name={event.name} typeName={catalogue.event_types.find(type => type.id === event.typeId)?.name} image={event.image} description={event.description}
+    review={<EventSummary framePoster={false} event={event} when={when} instructorNames={instructors.map(person => person.name)} poster={<EventPoster label="Event preview" name={event.name} typeName={catalogue.event_types.find(type => type.id === event.typeId)?.name} image={event.image} description={event.description}
       where={eventWhere(catalogue.school_name, event.location, event.activities.flatMap(activity => activity.multipleRooms ? activity.rooms || [activity.room] : [activity.room]))} when={when} instructors={instructors}
-      capacity={eventCapacity(event.activities, 0)} ageRange={eventAgeRange(event.activities)} tenant={tenant} />}
+      capacity={eventCapacity(event.activities, 0)} ageRange={eventAgeRange(event.activities)} tenant={tenant} />} />}
     publishingEnabled={false} title={editing ? 'Edit event' : undefined} roomFeedback={roomFeedback} onUpdate={record => { setDirty(true); setChecking(record) }} onSave={save} onComplete={complete} /></FocusedWorkspace>
 }

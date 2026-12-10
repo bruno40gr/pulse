@@ -280,6 +280,10 @@ assert.equal(base.hostname, '127.0.0.1', 'Use an isolated local review host')
       await page.getByRole('switch', { name: 'Emergency contact', exact: true }).uncheck()
       await page.getByRole('button', { name: 'Continue', exact: true }).click()
       await page.getByRole('article', { name: 'Event preview' }).waitFor()
+      const previewSettings = page.getByRole('region', { name: 'Event settings', exact: true })
+      await previewSettings.getByText('$25.00', { exact: true }).waitFor()
+      await previewSettings.getByText('School workshop participation agreement.', { exact: true }).waitFor()
+      assert.equal(await previewSettings.locator('input, select, textarea, button').count(), 0)
       assert.equal(await page.getByRole('switch', { name: 'Enable public listing' }).count(), 0)
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false)
       await capture('event-review')
@@ -532,15 +536,35 @@ assert.equal(base.hostname, '127.0.0.1', 'Use an isolated local review host')
           const description = article.querySelector(':scope > p')
           const image = article.querySelector('img')
           return { titleSize: parseFloat(getComputedStyle(title).fontSize), descriptionSize: getComputedStyle(description).fontSize,
-            factSizes: [...article.querySelectorAll(':scope > div > p')].map(fact => getComputedStyle(fact).fontSize),
+            factSizes: [...article.querySelectorAll('[data-event-facts] p')].map(fact => getComputedStyle(fact).fontSize),
             imageBeforeDescription: image.getBoundingClientRect().bottom <= description.getBoundingClientRect().top,
             badgeRight: badge.getBoundingClientRect().right, headerRight: header.getBoundingClientRect().right }
         })
         assert.ok(presentation.titleSize > parseFloat(presentation.descriptionSize))
+        assert.ok(presentation.factSizes.length > 0)
         assert.ok(presentation.factSizes.every(size => size === presentation.descriptionSize))
         assert.ok(presentation.imageBeforeDescription)
         assert.ok(Math.abs(presentation.badgeRight - presentation.headerRight) < 2)
         assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false)
+        const settings = page.getByRole('region', { name: 'Event settings', exact: true })
+        await settings.getByText('$25.00', { exact: true }).waitFor()
+        await settings.getByText('$125.00', { exact: true }).waitFor()
+        await settings.getByText('School workshop participation agreement.', { exact: true }).waitFor()
+        await settings.getByRole('heading', { name: 'Forms', exact: true }).waitFor()
+        assert.equal(await settings.getByText('Emergency contact', { exact: true }).count(), 0)
+        assert.equal(await settings.locator('input, select, textarea, button').count(), 0)
+        const geometry = await page.locator('[data-event-summary]').evaluate(summary => {
+          const poster = summary.querySelector('[data-event-poster-column]').getBoundingClientRect()
+          const settings = summary.querySelector('[data-event-settings]').getBoundingClientRect()
+          return { poster: { x: poster.x, y: poster.y, width: poster.width, bottom: poster.bottom }, settings: { x: settings.x, y: settings.y, width: settings.width } }
+        })
+        if (width === 1440) {
+          assert.ok(Math.abs(geometry.poster.width / geometry.settings.width - 3) < 0.05)
+          assert.ok(Math.abs(geometry.poster.y - geometry.settings.y) < 2)
+        } else {
+          assert.ok(geometry.settings.y >= geometry.poster.bottom)
+          assert.ok(Math.abs(geometry.poster.width - geometry.settings.width) < 2)
+        }
         await page.getByText('When January 2nd through January 4th, 2027, 10 AM until 11 AM · Saturday', { exact: true }).waitFor()
         await capture('owner-details')
         await page.getByRole('button', { name: 'Edit event', exact: true }).click()

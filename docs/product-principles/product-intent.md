@@ -2,6 +2,8 @@
 
 - **Choose the contact and the learner explicitly.** The shared People Picker owns **Classes are for this person** for student-enrollment flows. Turning it off selects a separate student; toggling preserves both drafts. Existing-contact search and Contact details have matching heading treatment. Event **Prospect** and **Interested** represent one **Interested** state; legacy records remain readable without a destructive rewrite.
 
+- **Saved events answer operational questions without editing.** Details and final Review expose the saved price, deposit, participation agreement, registration questions and session configuration. Keep the poster primary; on wide screens its column may use three quarters of the content width, with a one-quarter read-only settings column. Stack at narrower widths. Use shared read-only fields, neutral flat panels and existing type roles. Showing configuration does not establish checkout, policy acceptance or public publishing support.
+
 These principles capture the owner's clarifications during the onboarding,
 Staff, subscription and Calendar review. Specific current decisions and remaining
 implementation gaps live in `docs/odeon-delivery-control.md`.

@@ -1,0 +1,6 @@
+.container { container-type: inline-size; min-width: 0; }
+.layout { display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; min-width: 0; }
+.layout > * { min-width: 0; }
+@container (min-width: 1000px) {
+  .layout { grid-template-columns: minmax(0, 3fr) minmax(0, 1fr); }
+}

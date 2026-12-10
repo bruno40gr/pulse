@@ -1,5 +1,19 @@
 # Events poster and People Picker — local review, December 10, 2026
 
+## Follow-up: complete read-only event summary
+
+Owner approved readable pricing, policies/forms and session information in both Details and final Review, plus a quieter poster inspired by the grand-opening RSVP composition. Wide Details uses a measured 3:1 poster/settings split; widths below 1000px of available content stack. The focused editor retains its existing 800px workspace and stacks the same information.
+
+- Reuses `DenseSectionPanel`, `DetailField`, `FieldValue`, `FieldGrid` and `ParticipationPolicies` without edit or acceptance callbacks. Session entities retain distinct limits, rooms and confirmed instructor names; all use the event's authoritative shared schedule.
+- Poster image is contained with a 24rem maximum height; description follows it, and facts use the shared responsive two-column grid. Existing type, palette, branding, navigation and save actions remain unchanged.
+- Pricing includes exact deposit values, free/upfront states, conditional session price and payment methods. Policies expose the entire saved agreement and cancellation value. Forms expose only selected questions. Registration displays saved signup/access/hold/allocation values and a saved message when present.
+- These are saved configuration values. Current direct roster confirmation still does not enforce checkout, policy agreement, space holds or payment. There is no new attachment model or public publishing.
+- Browser checks passed at 1440/390: deposit and agreement appear in Review and saved Details, read-only surfaces contain no controls, 3:1 geometry and mobile stacking are asserted, and save/reopen/roster regressions remain green. Logs: `/tmp/events-summary-browser-final.log` and `.exit`. Screenshots inspected in `/tmp/events-summary-screens/`.
+- TypeScript and scoped ESLint passed: `/tmp/events-summary-types.log`, `/tmp/events-summary-lint.log` and matching `.exit` files. Added unit checks cover free/upfront/deposit states, missing values, exact long agreement preservation, derived session pricing, selected questions, session limits, unassigned rooms/instructors and shared composition.
+- Visual acceptance remains pending. Missing isolated-shell logo and the editor fixture's synthetic red image remain review-host limitations; no source asset changes were made.
+
+The earlier implementation record below describes the first correction pass; its statement that policy/session placement remained exploratory is superseded by this approval and follow-up.
+
 ## Approved corrections
 
 - Shared saved-event/editor poster: prominent event name without `Title:`, event type right-aligned, image before description, `Instructor`, and facts at description size.
