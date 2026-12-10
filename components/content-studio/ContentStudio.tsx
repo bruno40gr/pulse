@@ -26,6 +26,7 @@ import SuggestWithAi from './SuggestWithAi'
 import StudioBrandReferences, { useStudioBrand } from './StudioBrandReferences'
 import EventFlyerEditor from './EventFlyerEditor'
 import FlyerTemplatePicker from './FlyerTemplatePicker'
+import ReferenceTemplateEditor from './ReferenceTemplateEditor'
 import FlyerCanvas from './FlyerCanvas'
 import { flyerUsageUrl } from '@/lib/headliner-flyer'
 import { flyerFormat, instagramFeedFlyerOutput } from '@/lib/flyer-formats'
@@ -54,6 +55,7 @@ export default function ContentStudio({ connected = false, contentKind }: { conn
   const [busy, setBusy] = useState(false)
   const [choosingPhoto, setChoosingPhoto] = useState(false)
   const [templateName, setTemplateName] = useState<string | null>(null)
+  const [creatingReferenceTemplate, setCreatingReferenceTemplate] = useState(false)
   const [flyerPhotoPreview, setFlyerPhotoPreview] = useState<string | null>(null)
   const printArtworkRef = useRef<HTMLDivElement>(null)
   const newDesignBaseline = useRef<StudioDraft | null>(null)
@@ -419,7 +421,10 @@ export default function ContentStudio({ connected = false, contentKind }: { conn
       })}</ul> : <p className={styles.small}>No saved designs yet.</p>}
     </DenseSectionPanel>}
     {directEditor && draft && studioSection === 'templates' && <>
-      <Link href="/dashboard/settings/brand#reference-designs">Manage inspiration and mood boards</Link>
+      <div className={styles.actions}>
+        <Button onClick={() => setCreatingReferenceTemplate(true)}>Create from reference</Button>
+        <Link href="/dashboard/settings/brand#reference-designs">Manage inspiration and mood boards</Link>
+      </div>
       <FlyerTemplatePicker draft={{ ...draft, flyerTemplate: undefined }} brand={brand.context} savedTemplates={savedTemplates}
         onChange={settings => void openDesign(undefined, settings)} />
     </>}
@@ -518,7 +523,12 @@ export default function ContentStudio({ connected = false, contentKind }: { conn
       {!directEditor && <footer className={styles.wizardFooter}><Button variant="secondary" onClick={() => { setErrors([]); if (step > 0) setStep(step - 1); else goHome() }}>Back</Button><div className={styles.footerForward}><Button variant="ghost" onClick={() => save('draft')}>Save draft</Button>{step === 2 ? <>{studioFlyer && <Button onClick={() => void exportFlyer(true)}>Download PNG</Button>}{banner && (!studioFlyer || flyerSize?.use === 'print') && <Button variant="secondary" onClick={() => void exportFlyer()}>{studioFlyer ? 'Print or save PDF' : 'Print'}</Button>}{!studioFlyer && <ConfirmActionButton disabled={busy} loadingLabel="Publishing" onClick={() => save('published')}>Publish to Website</ConfirmActionButton>}</> : <Button onClick={() => { const problems = studioFlyer && step === 1 && !flyerSize ? ['Choose a valid flyer size.'] : studioStepErrors(draft, step); if (problems.length) setErrors(problems); else { setErrors([]); setStep(step + 1) } }}>Next</Button>}</div></footer>}
     </div>}
 
-  </main></fieldset>{templateName !== null && draft && <Modal isOpen size="sm" onClose={busy ? undefined : () => setTemplateName(null)}>
+  </main></fieldset>{creatingReferenceTemplate && draft && <ReferenceTemplateEditor tenant={tenant} brand={brand.context} draft={draft}
+    onClose={() => setCreatingReferenceTemplate(false)} onUse={settings => {
+      update(settings)
+      setCreatingReferenceTemplate(false)
+      setStudioSection('editor')
+    }} />}{templateName !== null && draft && <Modal isOpen size="sm" onClose={busy ? undefined : () => setTemplateName(null)}>
     <ModalHeader title="Save as template" onClose={busy ? undefined : () => setTemplateName(null)} />
     <ModalBody>
       <form id="save-studio-template" onSubmit={async event => {

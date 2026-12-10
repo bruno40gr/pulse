@@ -51,6 +51,55 @@ test('brand guidelines use the existing settings permission and a tenant-scoped 
   assert.equal((await setup({ role: 'staff' }).route.PUT(designRequest({ design, revision: null }))).status, 403)
 })
 
+test('one reference request produces four editable layouts with the same spacing, and color refinements keep it', async () => {
+  const harness = createHarness()
+  const image = await sharp({ create: { width: 32, height: 40, channels: 3, background: '#faf6f0' } }).png().toBuffer()
+  const layout = { name: 'Cream', designId: 'showcase', direction: { composition: 'photo-led', panel: 'light', headline: 'accent-last-line', cta: 'band' },
+    imageLayout: 'separate', accent: 'accentColor', typography: { lineSpacing: 89, letterSpacing: -2, textGap: 120 } }
+  let calls = 0
+  harness.setScenario({
+    authUser: { id: 'auth' }, env: { HEADLINER_BRAND_AI_ENABLED: '1', OPENAI_API_KEY: 'synthetic-key' },
+    rpcResults: { reserve_brand_analysis: true },
+    fixtures: {
+      tenant_memberships: [{ id: 'mine', tenant_id: HEAD, auth_user_id: 'auth', role_id: 'owner', status: 'active' }],
+      roles: [{ id: 'owner', tenant_id: HEAD, key: 'owner' }],
+      tenant_brand_references: [{ id: referenceId, revision, tenant_id: HEAD, image_base64: image.toString('base64'), content_type: 'image/png' }],
+    },
+    syntheticFetch: async (_url, options) => {
+      const payload = JSON.parse(options.body)
+      const photos = payload.messages[1].content.filter?.(value => value.type === 'image_url') ?? []
+      calls++
+      const change = { ...layout, accent: 'primaryColor', typography: { lineSpacing: 130, letterSpacing: 10, textGap: 140 } }
+      if (calls === 1) assert.equal(photos.length, 1)
+      else assert.equal(photos.length, 0)
+      const output = calls === 1 ? { observations: 'Tight headline, separated supporting copy.', prompt: 'Preserve the vertical rhythm.', layouts: [
+        layout, change, { ...layout, designId: 'camp' }, { ...layout, designId: 'concert' },
+      ] } : { layout: change }
+      return Response.json({ choices: [{ message: { content: JSON.stringify(output) } }] })
+    },
+  })
+  const route = harness.load('app/api/brand-settings/sources/route.ts')
+  const request = fields => {
+    const form = new FormData()
+    for (const [name, value] of Object.entries(fields)) form.set(name, value)
+    return new Request(`${origin}/api/brand-settings/sources?tenant=${HEAD}&action=analyze`, { method: 'POST', headers: { Origin: origin }, body: form })
+  }
+  const source = { kind: 'template-layouts', id: referenceId, revision }
+  assert.equal((await route.POST(request(source))).status, 400)
+  assert.equal(calls, 0)
+  const response = await route.POST(request({ ...source, permission: 'true' }))
+  assert.equal(response.status, 200)
+  const review = await response.json()
+  assert.equal(review.layouts.length, 4)
+  assert.equal(calls, 1)
+  for (const variant of review.layouts) assert.deepEqual(variant.typography, layout.typography)
+  const refine = await route.POST(request({ kind: 'refine-template-layout', permission: 'true', layout: JSON.stringify(layout), prompt: 'Use the primary brand color for the accent' }))
+  assert.equal(refine.status, 200)
+  const changed = (await refine.json()).layout
+  assert.equal(changed.accent, 'primaryColor')
+  assert.deepEqual(changed.typography, layout.typography)
+})
+
 test('composer reads brand guidance with active references restricted by tenant and format', async () => {
   const { route, harness } = setup()
   const response = await route.GET(new Request(`${url}&kind=event`))

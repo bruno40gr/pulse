@@ -1,5 +1,6 @@
-import { eventTreatment, newStudioDraft, type EventTheme, type StudioDraft } from './content-studio'
-import { defaultFlyerDirection, type FlyerDirection } from './flyer-direction'
+import { eventThemes, eventTreatment, newStudioDraft, type EventTheme, type StudioDraft } from './content-studio'
+import { defaultFlyerDirection, parseFlyerDirection, parseFlyerTypography, type FlyerDirection, type FlyerTypography } from './flyer-direction'
+import type { BrandContext } from './brand-portal'
 
 type FlyerTemplate = {
   name: string
@@ -61,6 +62,37 @@ export function flyerTemplateSettings(id: FlyerTemplateId) {
 }
 
 export const maxDesignTemplateNameLength = 60
+
+const accentKeys = ['primaryColor', 'secondaryColor', 'accentColor'] as const
+type TemplateAccent = typeof accentKeys[number]
+export type ReferenceLayout = {
+  name: string
+  designId: EventTheme
+  direction: FlyerDirection
+  imageLayout: NonNullable<StudioDraft['imageLayout']>
+  accent: TemplateAccent
+  typography: Required<FlyerTypography>
+}
+
+export function parseReferenceLayout(value: unknown): ReferenceLayout {
+  if (!value || typeof value !== 'object') throw new Error('Invalid template layout')
+  const { name, designId, direction, imageLayout, accent, typography } = value as Record<string, unknown>
+  const theme = eventThemes.find(option => option.id === designId)
+  const accentKey = accentKeys.find(option => option === accent)
+  const { lineSpacing, letterSpacing, textGap } = parseFlyerTypography(typography)
+  if (typeof name !== 'string' || !name.trim() || name.length > maxDesignTemplateNameLength || !theme || !accentKey ||
+      (imageLayout !== 'overlay' && imageLayout !== 'separate') || lineSpacing === undefined || letterSpacing === undefined || textGap === undefined) {
+    throw new Error('Invalid template layout')
+  }
+  return { name: name.trim(), designId: theme.id, direction: parseFlyerDirection(direction), imageLayout,
+    accent: accentKey, typography: { lineSpacing, letterSpacing, textGap } }
+}
+
+export function referenceLayoutSettings(layout: ReferenceLayout, brand?: BrandContext): Partial<StudioDraft> {
+  return { designId: layout.designId, flyerDirection: layout.direction, imageLayout: layout.imageLayout,
+    flyerTypography: layout.typography, flyerAccentColor: brand?.design[layout.accent] || undefined,
+    flyerBackgroundColor: undefined, flyerTemplate: undefined }
+}
 
 export function designTemplateSettings(draft: StudioDraft) {
   return {
