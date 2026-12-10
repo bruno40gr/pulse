@@ -1,8 +1,10 @@
+import { useRef } from 'react'
 import { ParticipationPolicies } from '@/components/ui/ParticipationPolicies'
 import { Button } from '@/components/ui/Button'
 import { DenseSectionPanel } from '@/components/ui/DenseSectionPanel'
 import { Input } from '@/components/ui/Input'
 import { Select } from '@/components/ui/Select'
+import { MultiSelect } from '@/components/ui/MultiSelect'
 import { Textarea } from '@/components/ui/Textarea'
 import { FieldGrid } from '@/components/ui/FieldGrid'
 import { Switch } from '@/components/ui/Switch'
@@ -14,9 +16,10 @@ import type { AcademySettings } from '@/lib/academy/academy-explorer'
 import { eventParticipantQuestions, eventQuestions, eventHasMultipleSessions, eventAgeBounds, eventAges, eventIsPaid, eventSessionPrice, eventScheduleMode, eventTypeScheduleMode, updateEventSchedule, type ExplorerEvent } from '@/lib/academy/event-explorer'
 import type { SetupRecord } from '../school-setup/setup-content'
 import ServiceImageSection from '../school-setup/ServiceImageSection'
-import styles from './explorer.module.css'
 
 export default function EventFields({ event, academy, section, updateEvent, embedded = false, staff = [], locations = [] }: { event: ExplorerEvent; academy: AcademySettings; section: string; embedded?: boolean; staff?: SetupRecord[]; locations?: SetupRecord[]; updateEvent: (change: Partial<ExplorerEvent>) => void }) {
+  const paidPrice = useRef(event.price && Number(event.price) > 0 ? event.price : '')
+  const fieldStack = { display: 'grid', gap: spacing['3xl'] }
   const panelStyle = embedded ? { border: 0, padding: 0 } : undefined
   const schedule = event.dailySchedule || { days: [], from: '', to: '' }
   const type = academy.eventTypes.find(type => type.id === event.typeId)
@@ -32,14 +35,14 @@ export default function EventFields({ event, academy, section, updateEvent, embe
   const paid = eventIsPaid(event)
   return <>
     {section === 'details' && <>
+      <Input label="Event name" value={event.name} onChange={e => updateEvent({ name: e.target.value })} />
       <ServiceImageSection embedded={embedded} eventImage name={event.name} value={event.image} onChange={image => updateEvent({ image })} />
-      <DenseSectionPanel style={panelStyle} title="Overview" headingLevel="h2"><div className={styles.stack}>
+      <Textarea label="Description" value={event.description} onChange={e => updateEvent({ description: e.target.value })} />
+      <DenseSectionPanel style={panelStyle} title="Overview" headingLevel="h2"><div style={fieldStack}>
         <RadioOptionGroup label="Event type" value={event.typeId || ''} options={academy.eventTypes.filter(type => type.enabled || type.id === event.typeId).map(type => ({ id: type.id, label: type.name, description: type.id === 'event-type-0' && academy.kind === 'music' ? 'A themed program over one or more days, often during a school break.' : type.description }))} onChange={typeId => {
           const selected = academy.eventTypes.find(type => type.id === typeId)
           changeEventSchedule({ typeId, scheduleMode: eventTypeScheduleMode(selected?.name || '') })
         }} />
-        <Input label="Event name" value={event.name} onChange={e => updateEvent({ name: e.target.value })} />
-        <Textarea label="Description" value={event.description} onChange={e => updateEvent({ description: e.target.value })} />
         <Select label="Location" value={event.location} disabled={locations.length === 1} onChange={e => updateEvent({ location: e.target.value, activities: event.activities.map(activity => ({ ...activity, room: '', rooms: [], multipleRooms: false })) })}><option value="">Choose a location</option>{!locations.some(location => location.values.name === event.location) && event.location && <option>{event.location}</option>}{locations.map(location => <option key={location.id} value={location.values.name}>{location.values.name}</option>)}</Select>
         {type && <section aria-labelledby={`event-schedule-${event.id}`} style={{ display: 'grid', gap: spacing.lg, marginTop: spacing.sm }}>
           <div id={`event-schedule-${event.id}`}><SectionTitle as="h3" variant="card" style={{ marginBottom: 0 }}>Event schedule</SectionTitle></div>
@@ -63,25 +66,40 @@ export default function EventFields({ event, academy, section, updateEvent, embe
         return <DenseSectionPanel headingLevel="h3" style={{ ...panelStyle, ...(multipleSessions && index > 0 ? { borderTop: `1px solid ${colors.border}`, paddingTop: spacing.lg } : {}) }} key={activity.id} title={multipleSessions ? `Session ${index + 1}` : undefined} actions={multipleSessions && event.activities.length > 1 && <Button variant="ghost" onClick={() => {
           const remaining = event.activities.filter(item => item.id !== activity.id)
           updateEvent({ activities: remaining.map(item => remaining.length === 1 && !item.name.trim() ? { ...item, name: 'Whole event' } : item) })
-        }}>Remove session</Button>}><div className={styles.stack}>
+        }}>Remove</Button>}><div style={fieldStack}>
           {multipleSessions && <Input label="Session name" value={activity.name} onChange={e => change({ name: e.target.value })} />}
           <FieldGrid><Input label="Minimum age" inputMode="numeric" pattern="[0-9]*" placeholder="No minimum" value={ages.minimum} onChange={e => { if (/^\d*$/.test(e.target.value)) change({ ages: eventAges(e.target.value, ages.maximum) }) }} /><Input label="Maximum age" inputMode="numeric" pattern="[0-9]*" placeholder="No maximum" value={ages.maximum} onChange={e => { if (/^\d*$/.test(e.target.value)) change({ ages: eventAges(ages.minimum, e.target.value) }) }} /></FieldGrid>
-          <Input label="Capacity" inputMode="numeric" pattern="[0-9]*" value={activity.capacity || ''} onChange={e => { if (/^\d*$/.test(e.target.value)) change({ capacity: Number(e.target.value) }) }} />
-          <Select label="Teacher or staff" value={activity.teacher} onChange={e => change({ teacher: e.target.value })}><option value="">Choose teacher or staff</option>{activity.teacher && !staff.some(person => person.values.name === activity.teacher) && <option>{activity.teacher}</option>}{staff.map(person => <option key={person.id} value={person.values.name}>{person.values.name}</option>)}</Select>
+          <div style={{ display: 'flex', alignItems: 'flex-end', gap: spacing.sm }}>
+            <Button variant="secondary" aria-label={`Decrease capacity for session ${index + 1}`} disabled={activity.capacity <= 1} onClick={() => change({ capacity: Math.max(1, activity.capacity - 1) })}>−</Button>
+            <div style={{ flex: 1, minWidth: 0 }}><Input label="Capacity" inputMode="numeric" pattern="[0-9]*" value={activity.capacity || ''} onChange={e => { if (/^\d*$/.test(e.target.value)) change({ capacity: Number(e.target.value) }) }} /></div>
+            <Button variant="secondary" aria-label={`Increase capacity for session ${index + 1}`} onClick={() => change({ capacity: activity.capacity + 1 })}>+</Button>
+          </div>
+          <MultiSelect label="Teacher or staff" ariaLabel={`Teacher or staff for session ${index + 1}`} value={activity.teacher ? [activity.teacher] : []}
+            options={staff.map(person => ({ value: person.values.name, label: person.values.name }))}
+            onChange={names => change({ teacher: names.find(name => name !== activity.teacher) || '' })} />
           <Switch label="Use multiple rooms" checked={!!activity.multipleRooms} onChange={e => change({ multipleRooms: e.target.checked, rooms: e.target.checked ? activity.rooms?.length ? activity.rooms : [activity.room] : [activity.rooms?.[0] || activity.room], room: activity.rooms?.[0] || activity.room })} />
-          {(activity.multipleRooms ? activity.rooms?.length ? activity.rooms : [activity.room] : [activity.room]).map((roomName, roomIndex, assigned) => <div key={roomIndex} className={styles.selectorAction}>
+          {(activity.multipleRooms ? activity.rooms?.length ? activity.rooms : [activity.room] : [activity.room]).map((roomName, roomIndex, assigned) => <div key={roomIndex} style={{ display: 'flex', alignItems: 'flex-end', gap: spacing.sm, minWidth: 0 }}>
+            <div style={{ flex: 1, minWidth: 0 }}>
             <Select label={activity.multipleRooms ? `Room ${roomIndex + 1}` : 'Room'} value={roomName} onChange={e => { const next = [...assigned]; next[roomIndex] = e.target.value; change({ rooms: next, room: next[0] }) }}><option value="">To be assigned</option>{roomName && !rooms.some(room => room.name === roomName) && <option>{roomName}</option>}{rooms.map(room => <option key={room.id} value={room.name} disabled={assigned.includes(room.name) && room.name !== roomName}>{room.name}</option>)}</Select>
-            {activity.multipleRooms && assigned.length > 1 && <Button variant="ghost" aria-label={`Remove room ${roomIndex + 1}`} onClick={() => { const next = assigned.filter((_, i) => i !== roomIndex); change({ rooms: next, room: next[0] }) }}>Remove room</Button>}
+            </div>
+            {activity.multipleRooms && <div style={{ display: 'grid', gap: spacing.sm }}>
+              {assigned.length > 1 && <Button variant="ghost" aria-label={`Remove room ${roomIndex + 1}`} onClick={() => { const next = assigned.filter((_, i) => i !== roomIndex); change({ rooms: next, room: next[0] }) }}>Remove</Button>}
+              {roomIndex === assigned.length - 1 && <Button variant="secondary" onClick={() => change({ rooms: [...assigned, ''] })}>Add room</Button>}
+            </div>}
           </div>)}
-          {activity.multipleRooms && <Button variant="secondary" onClick={() => change({ rooms: [...(activity.rooms?.length ? activity.rooms : [activity.room]), ''] })}>Add room</Button>}
         </div></DenseSectionPanel>
       })}
     </>}
-    {section === 'registration' && <DenseSectionPanel style={panelStyle} title="Pricing" headingLevel="h2"><div className={styles.stack}>
-      <div style={{ width: '100%', maxWidth: 220 }}><Input label="Price (USD)" hint="Total per student; enter 0 for a free event." type="number" min={0} value={event.price} onChange={e => updateEvent({ price: e.target.value })} /></div>
-      <div style={{ maxWidth: 620, display: 'grid', gap: spacing.lg }}>
+    {section === 'registration' && <DenseSectionPanel style={panelStyle} title="Pricing" headingLevel="h2"><div style={fieldStack}>
+      <Switch label="This event is free" checked={event.price.trim() !== '' && Number(event.price) === 0} onChange={e => {
+        if (e.target.checked) { paidPrice.current = event.price; updateEvent({ price: '0' }) }
+        else updateEvent({ price: paidPrice.current })
+      }} />
+      <div style={{ width: '100%', maxWidth: 220 }}><Input label="Price (USD)" hint="Total per student." type="number" min={0} disabled={event.price.trim() !== '' && Number(event.price) === 0} value={event.price} onChange={e => updateEvent({ price: e.target.value })} /></div>
+      <div style={fieldStack}>
         {paid && <>
-          <div>
+          <div style={fieldStack}>
+            <SectionTitle as="h2" variant="card">Payment options</SectionTitle>
             <RadioOptionGroup label="Payment option" value={event.payment === 'Deposit' ? 'Deposit' : 'Full payment'} options={[{ id: 'Full payment', label: 'Pay upfront' }, { id: 'Deposit', label: 'Require a deposit', description: 'Applied toward the total, not an additional charge.' }]} onChange={payment => updateEvent({ payment })} />
             {event.payment === 'Deposit' && <div style={{ maxWidth: 220, marginTop: spacing.sm }}><Input label="Deposit (USD)" type="number" min={0} value={event.deposit} onChange={e => updateEvent({ deposit: e.target.value })} /></div>}
           </div>
@@ -91,14 +109,15 @@ export default function EventFields({ event, academy, section, updateEvent, embe
           </div>
         </>}
         {paid ? <div style={{ ...typography.bodySmall, color: colors.textSecondary }}>
-          <span style={{ ...typography.label, color: colors.text }}>Payment methods</span>
+          <SectionTitle as="h2" variant="card">Payment methods</SectionTitle>
           <p style={{ margin: `${spacing.xs} 0 0` }}>{(event.paymentMethods || ['Card']).join(', ') || 'No payment methods enabled'}</p>
         </div> : <p style={{ ...typography.bodySmall, color: colors.textSecondary, margin: 0 }}>No payment is due.</p>}
       </div>
     </div></DenseSectionPanel>}
-    {section === 'policies' && <DenseSectionPanel style={panelStyle} title="Policies & forms" headingLevel="h2"><div className={styles.stack}>
+    {section === 'policies' && <DenseSectionPanel style={panelStyle} title="Policies" headingLevel="h2"><div style={fieldStack}>
       <ParticipationPolicies agreements={[{ id: event.id, title: 'Participation agreement', content: event.waiver }]} onChange={(_id, waiver) => updateEvent({ waiver })} />
-      <fieldset style={{ border: 0, margin: 0, padding: 0, maxWidth: 480 }}><legend style={{ ...typography.label, padding: 0, marginBottom: spacing.sm }}>Ask participants for</legend><div style={{ display: 'grid', gap: spacing.sm }}>{questions.map(question => <Switch key={question} label={question} checked={eventQuestions(event).includes(question)} onChange={e => {
+      <SectionTitle as="h2" variant="card">Forms</SectionTitle>
+      <fieldset style={{ border: 0, margin: 0, padding: 0, maxWidth: 480 }}><legend style={{ ...typography.label, padding: 0, marginBottom: spacing.xl }}>Ask participants for</legend><div style={{ display: 'grid', gap: spacing.xl }}>{questions.map(question => <Switch key={question} label={question} checked={eventQuestions(event).includes(question)} onChange={e => {
         const selected = eventQuestions(event)
         const next = e.target.checked ? [...selected, question] : selected.filter(value => value !== question)
         updateEvent({ questionChoices: next, questions: next.join('; ') })

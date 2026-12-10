@@ -70,7 +70,7 @@ export default function EventWorkflowEditor({ initial, context, staff, locations
       <div className={styles.workflowSingle}>
         <SurfacePanel appearance="flat" padding={spacing.xl}>
           {error && <Notice variant="error" style={{ marginBottom: spacing.xl }}>{error}</Notice>}
-          <div className={styles.stack}>
+          <div className={styles.stack} style={{ gap: spacing['3xl'] }}>
             {record.step === lastStep
               ? <EventReview event={record.data} typeName={context.academy.eventTypes.find(type => type.id === record.data.typeId)?.name} publishingEnabled={publishingEnabled} onChange={change => patch({ ...record, data: { ...record.data, ...change } })} />
               : <EventFields embedded event={record.data} academy={context.academy} staff={staff} locations={locations} section={['details', 'activities', 'registration', 'policies'][record.step]} updateEvent={change => patch({ ...record, data: { ...record.data, ...change } })} />}

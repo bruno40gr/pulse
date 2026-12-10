@@ -4,7 +4,6 @@ import { useEffect, useRef, useState } from 'react'
 import { ParticipantPicker } from '@/components/contacts/ParticipantPicker'
 import { Button } from '@/components/ui/Button'
 import { ResponsiveDataTable } from '@/components/ui/DataGridTable'
-import { DenseSectionPanel } from '@/components/ui/DenseSectionPanel'
 import { LoadingSkeleton } from '@/components/ui/LoadingSkeleton'
 import { Modal, ModalBody, ModalFooter, ModalHeader } from '@/components/ui/Modal'
 import { Notice } from '@/components/ui/Notice'
@@ -53,7 +52,8 @@ export function EventParticipants({ tenant, eventId }: { tenant: string; eventId
   const cancelled = roster.event.status === 'cancelled'
   const row = roster.students.find(student => student.student_id === failure?.waitlistId)
   const close = () => { if (!saving.current) { setPicking(false); setFailure(null) } }
-  return <DenseSectionPanel title="Participants" headingLevel="h2" actions={<Button variant="secondary" disabled={busy || cancelled} onClick={() => { setFailure(null); setPicking(true) }}>Add student</Button>}>
+  return <div style={stack}>
+    <div style={{ display: 'flex', justifyContent: 'flex-end' }}><Button disabled={busy || cancelled} onClick={() => { setFailure(null); setPicking(true) }}>Add student</Button></div>
     <div style={stack}>
       <p role="status" style={{ margin: 0 }}>{confirmed} of {roster.event.capacity} confirmed · {roster.students.filter(student => student.status === 'waitlisted').length} waitlisted</p>
       {!picking && failure && <Notice variant="error">{failure.text}{failure.waitlistId && row?.status !== 'waitlisted' && <div><Button variant="secondary" disabled={busy} onClick={() => { if (failure.waitlistId) void save(failure.waitlistId, 'waitlisted') }}>Add to waitlist</Button></div>}</Notice>}
@@ -68,7 +68,7 @@ export function EventParticipants({ tenant, eventId }: { tenant: string; eventId
       ]} />
     </div>
     {picking && <AddStudent tenant={tenant} eventId={eventId} roster={roster} full={full} busy={busy} failure={failure} onClose={close} onSave={save} />}
-  </DenseSectionPanel>
+  </div>
 }
 
 function AddStudent({ tenant, eventId, roster, full, busy, failure, onClose, onSave }: {

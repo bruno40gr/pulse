@@ -5,6 +5,40 @@ Repository authority: `/Users/brunowong/pulse/docs/repository-map.md`.
 
 ## Current owner outcome and boundaries
 
+### Owner Events layout review — December 10, 2026 (local only)
+
+- Owner requested breathing room throughout saved details and the five-step
+  editor; image/description together, event name first, Replace image with inline
+  file requirements, shared staff dropdown, aligned instructor avatar/removal
+  rows, capacity increment/decrement, inline room additions, free-event toggle,
+  stronger payment and policies/forms hierarchy, and an unboxed Participants tab.
+- Operational editor field stacks depended on a prototype-shell CSS variable
+  absent from the operational host. Editor sections now use spacing tokens
+  directly. Existing schedule, validation, save/resume and failed-save behavior
+  remain; no schema or booking-authority changes are part of this pass.
+- Saved-event staffing uses the canonical MultiSelect and Avatar. Multiple
+  assignments save sequentially using each returned revision. Successful earlier
+  assignments stay visible if a later assignment fails; unsaved choices remain
+  selected. Session configuration still stores one teacher and the selector
+  preserves that limitation; session-specific staffing remains unfinished.
+- Bands and Events share ParticipantPicker. Events remains existing-student,
+  single-select; Bands additionally supports new contacts and multiple selection.
+  This pass does not claim complete parity between those adapters.
+- Owner fixture adds three event types, confirmed/waitlisted/prospect/interested
+  participants, a real local image and a resumable draft only in its intercepted
+  window. Production catalogues and identities remain unchanged.
+- Draft saving/resuming already exists. Owner also requested event deletion;
+  cancellation/reservation release, roster/payment consequences and audit-history
+  retention need a bounded decision before a destructive action is implemented.
+  Payments and public publishing remain gated. The proposed separate schedule
+  card is deferred; existing schedule structure is preserved.
+- Working-tree checks: 1,614 security tests, TypeScript and changed-file lint
+  passed. Desktop/mobile browser workflow passed at 1440/390px; final adjusted
+  owner fixture and committed-tree checks are recorded separately below when run.
+  Evidence: `/tmp/events-ui-{suite,types,lint,browser}.log`; screenshots:
+  `/tmp/events-ui-screens`. Owner acceptance and release authorization remain open.
+  No push, deployment, hosted access, production migration or production writes.
+
 ### Event service-role and full-state rollback verification — December 9, 2026 (local only)
 
 - Added direct service-role saved-edit checks without granting the role direct
