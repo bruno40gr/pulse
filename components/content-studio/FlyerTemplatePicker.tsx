@@ -1,7 +1,6 @@
 'use client'
 
 import { ControlButton } from '@/components/ui/ControlButton'
-import { Button } from '@/components/ui/Button'
 import { DenseSectionPanel } from '@/components/ui/DenseSectionPanel'
 import type { BrandContext } from '@/lib/brand-portal'
 import type { StudioDraft } from '@/lib/content-studio'
@@ -11,12 +10,11 @@ import { spacing } from '@/lib/tokens'
 import FlyerCanvas from './FlyerCanvas'
 import styles from './studio.module.css'
 
-export default function FlyerTemplatePicker({ draft, brand, onChange, savedTemplates = [], onSaveTemplate }: {
+export default function FlyerTemplatePicker({ draft, brand, onChange, savedTemplates = [] }: {
   draft: StudioDraft
   brand?: BrandContext
   onChange: (patch: Partial<StudioDraft>) => void
   savedTemplates?: StudioDraft[]
-  onSaveTemplate?: () => void
 }) {
   const templates = [
     ...flyerTemplateIds.map(id => ({ ...flyerTemplates[id], id, settings: flyerTemplateSettings(id) })),
@@ -26,8 +24,7 @@ export default function FlyerTemplatePicker({ draft, brand, onChange, savedTempl
       settings: { ...designTemplateSettings(template), flyerTemplate: template.id },
     })),
   ]
-  return <DenseSectionPanel title="Templates" contentStyle={{ containerType: 'inline-size' }}
-    actions={onSaveTemplate && <Button variant="secondary" size="sm" onClick={onSaveTemplate}>Save as template</Button>}>
+  return <DenseSectionPanel title="Templates" contentStyle={{ containerType: 'inline-size' }}>
     <div className={styles.flyerTemplateGrid}>
       {templates.map(({ id, name, settings, preview: sample }) => {
         const selected = draft.flyerTemplate === id

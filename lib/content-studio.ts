@@ -1,5 +1,5 @@
 import type { FlyerOutput } from './flyer-formats'
-import type { FlyerDirection } from './flyer-direction'
+import type { FlyerDirection, FlyerTypography } from './flyer-direction'
 import { canonicalCommunityUrl } from './community-posts'
 
 export type ContentKind = 'event' | 'deadline' | 'announcement' | 'article' | 'social' | 'design'
@@ -48,6 +48,9 @@ export type StudioDraft = {
   flyerOutput?: FlyerOutput
   flyerDirection?: FlyerDirection
   flyerTemplate?: string
+  flyerTypography?: FlyerTypography
+  flyerBackgroundColor?: string
+  flyerAccentColor?: string
   flyerHeadline?: string
   flyerSupportingText?: string
   flyerPhotoX?: number

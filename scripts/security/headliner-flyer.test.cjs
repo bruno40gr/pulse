@@ -309,3 +309,21 @@ test('Studio templates store reusable styling while preserving each flyer’s co
   assert.throws(() => save({ ...template, title: ' ' }), /Enter a template name/)
   assert.throws(() => contentCommand({ action: 'publish', revision: 0, item: template }, HEAD), /Download your design/)
 })
+
+test('Studio saves text spacing and independent brand colors with a design and its template', () => {
+  const { harness } = setup()
+  const { contentCommand } = harness.load('lib/website-content.ts')
+  const { designTemplateSettings, flyerTemplateSettings, newDesignTemplate } = harness.load('lib/flyer-templates.ts')
+  const save = item => contentCommand({ action: 'save', revision: 0, item }, HEAD).item
+  const item = { id: draftId, kind: 'design', title: 'Little Rockers', flyerBackgroundColor: '#faef16',
+    flyerAccentColor: '#123456', flyerTypography: { lineSpacing: 90, letterSpacing: -3, textGap: 130 } }
+  const saved = save(item)
+  assert.equal(saved.flyerBackgroundColor, '#FAEF16')
+  const style = designTemplateSettings(save(newDesignTemplate(saved, 'Music poster')))
+  assert.deepEqual({ ...style.flyerTypography }, item.flyerTypography)
+  assert.equal(style.flyerBackgroundColor, '#FAEF16')
+  assert.equal(style.flyerAccentColor, '#123456')
+  assert.equal(save({ ...saved, ...flyerTemplateSettings('events') }).flyerTypography, undefined)
+  assert.throws(() => save({ ...item, flyerBackgroundColor: 'white' }), /six-digit hex color/)
+  assert.throws(() => save({ ...item, flyerTypography: { letterSpacing: 999 } }), /valid text spacing/)
+})

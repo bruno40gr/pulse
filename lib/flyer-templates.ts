@@ -54,6 +54,9 @@ export function flyerTemplateSettings(id: FlyerTemplateId) {
     designId: template.designId,
     flyerDirection: { ...template.direction },
     imageLayout: template.imageLayout,
+    flyerTypography: undefined,
+    flyerBackgroundColor: undefined,
+    flyerAccentColor: undefined,
   }
 }
 
@@ -65,6 +68,9 @@ export function designTemplateSettings(draft: StudioDraft) {
     flyerDirection: { ...(draft.flyerDirection ?? defaultFlyerDirection) },
     imageLayout: draft.imageLayout ?? ('separate' as const),
     includeLogo: draft.includeLogo ?? true,
+    flyerTypography: draft.flyerTypography && { ...draft.flyerTypography },
+    flyerBackgroundColor: draft.flyerBackgroundColor,
+    flyerAccentColor: draft.flyerAccentColor,
   }
 }
 

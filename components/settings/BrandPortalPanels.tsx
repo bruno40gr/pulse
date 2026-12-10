@@ -150,7 +150,7 @@ export default function BrandPortalPanels({ tenant, initial, logo, writingExampl
         {status && <p role="status" style={{ color: colors.success, margin: 0 }}>{status}</p>}
       </form>
     </DenseSectionPanel>
-    <DenseSectionPanel title="Reference designs" headingLevel="h2" actions={<Button type="button" variant="secondary" onClick={() => setEditing('new')}>Add design</Button>}>
+    <div id="reference-designs"><DenseSectionPanel title="Reference designs" headingLevel="h2" actions={<Button type="button" variant="secondary" onClick={() => setEditing('new')}>Add design</Button>}>
       {!references.length && <p style={{ color: colors.textSecondary, margin: 0 }}>No reference designs yet.</p>}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 15rem), 1fr))', gap: spacing.lg }}>
         {references.map(reference => <DenseSectionPanel key={reference.id} title={reference.title}
@@ -169,7 +169,7 @@ export default function BrandPortalPanels({ tenant, initial, logo, writingExampl
           </div>}
         </DenseSectionPanel>)}
       </div>
-    </DenseSectionPanel>
+    </DenseSectionPanel></div>
     {editing && <ReferenceEditor tenant={tenant} reference={editing === 'new' ? undefined : editing} onClose={() => setEditing(null)} onSave={saveReference} />}
   </div>
 }

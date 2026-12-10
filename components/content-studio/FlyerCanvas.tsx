@@ -81,12 +81,13 @@ export default function FlyerCanvas({ draft, brand, thumbnail = false }: {
   const paletteKey = JSON.stringify(palette)
   const primary = brand?.design.primaryColor ?? ''
   const base = brandColorPattern.test(primary) ? primary : theme.background
-  const background = panel === 'brand' ? base : palette.find(color => flyerContrast(color) === (panel === 'light' ? '#000000' : '#FFFFFF'))
-    ?? (panel === 'light' ? '#FFFFFF' : '#171717')
-  const accents = brand?.design.accentColor || ''
+  const customBackground = draft.flyerBackgroundColor && brandColorPattern.test(draft.flyerBackgroundColor) ? draft.flyerBackgroundColor : undefined
+  const background = customBackground ?? (panel === 'brand' ? base : palette.find(color => flyerContrast(color) === (panel === 'light' ? '#000000' : '#FFFFFF'))
+    ?? (panel === 'light' ? '#FFFFFF' : '#171717'))
+  const accents = draft.flyerAccentColor ?? brand?.design.accentColor ?? ''
   const accent = brandColorPattern.test(accents) ? accents : theme.foreground
   const overlay = draft.imageLayout === 'overlay' && (!!draft.image || thumbnail)
-  const foreground = overlay ? '#FFFFFF' : flyerContrast(background)
+  const foreground = overlay && !customBackground ? '#FFFFFF' : flyerContrast(background)
   const logo = draft.includeLogo === false ? '' : foreground === '#FFFFFF'
     ? brand?.logos.onDark || brand?.logos.onWhite : brand?.logos.onWhite || brand?.logos.onDark
   const headingFontName = brand?.design.headingFont ?? ''
@@ -96,6 +97,9 @@ export default function FlyerCanvas({ draft, brand, thumbnail = false }: {
   const photoX = draft.flyerPhotoX ?? 50
   const photoY = draft.flyerPhotoY ?? 50
   const layout = theme.layout
+  const lineSpacing = (draft.flyerTypography?.lineSpacing ?? 100) / 100
+  const letterSpacing = (draft.flyerTypography?.letterSpacing ?? 0) / 100
+  const textGap = (draft.flyerTypography?.textGap ?? 100) / 100
 
   useEffect(() => {
     let active = true
@@ -158,9 +162,10 @@ export default function FlyerCanvas({ draft, brand, thumbnail = false }: {
         }
         if (overlay) {
           const gradient = ctx.createLinearGradient(0, 0, 0, artworkBottom)
-          gradient.addColorStop(0, '#000D')
-          gradient.addColorStop(0.6, '#0009')
-          gradient.addColorStop(1, '#000D')
+          const tint = customBackground ?? '#000000'
+          gradient.addColorStop(0, `${tint}DD`)
+          gradient.addColorStop(0.6, `${tint}${customBackground ? 'AA' : '99'}`)
+          gradient.addColorStop(1, `${tint}DD`)
           ctx.fillStyle = gradient
           ctx.fillRect(0, 0, width, artworkBottom)
         }
@@ -181,13 +186,16 @@ export default function FlyerCanvas({ draft, brand, thumbnail = false }: {
           values[0] = /\r?\n/.test(title) ? title : title.replace(/\s+(\S+)$/, '\n$1')
         }
         const ratios = [photoLed ? 0.138 : 0.103, 0.042, 0.036, 0.034, 0.034]
+        const setLetterSpacing = (value: number) => { if ('letterSpacing' in ctx) ctx.letterSpacing = `${value}px` }
         const textBlocks = (scale: number) => values.flatMap((value, index) => {
           if (!value || (band && index >= 3)) return []
           const size = Math.max(5, ratios[index] * edge * scale)
           const font = `${index === 0 ? headlineWeight : index === 1 ? 700 : 500} ${size}px ${index < 2 ? headingFont : bodyFont}`
           ctx.font = font
-          return [{ index, font, lines: wrap(ctx, value, textWidth), lineHeight: size * (index === 0 ? (photoLed ? 1.04 : 1.08) : 1.32),
-            gap: edge * (index === 0 ? (photoLed ? 0.026 : 0.038) : 0.022) * scale }]
+          const tracking = index === 0 ? size * letterSpacing : 0
+          setLetterSpacing(tracking)
+          return [{ index, font, tracking, lines: wrap(ctx, value, textWidth), lineHeight: size * (index === 0 ? (photoLed ? 1.04 : 1.08) * lineSpacing : 1.32),
+            gap: edge * (index === 0 ? (photoLed ? 0.026 : 0.038) : 0.022) * scale * textGap }]
         })
         const available = contentBottom - contentTop - logoSpacing
         let scale = 1
@@ -201,6 +209,7 @@ export default function FlyerCanvas({ draft, brand, thumbnail = false }: {
         ctx.textBaseline = 'top'
         for (const block of blocks) {
           ctx.font = block.font
+          setLetterSpacing(block.tracking)
           block.lines.forEach((line, index) => {
             ctx.fillStyle = headline === 'accent-last-line' && block.index === 0 && index === block.lines.length - 1 ? accentInk : foreground
             ctx.fillText(line, centered ? pad + textWidth / 2 : pad, y)
@@ -208,6 +217,7 @@ export default function FlyerCanvas({ draft, brand, thumbnail = false }: {
           })
           y += block.gap
         }
+        setLetterSpacing(0)
         if (mark) {
           const fittedWidth = Math.min(markWidth, mark.width / mark.height * markHeight)
           ctx.drawImage(mark, centered ? pad + (textWidth - fittedWidth) / 2 : pad,
@@ -244,7 +254,7 @@ export default function FlyerCanvas({ draft, brand, thumbnail = false }: {
     }
     void draw()
     return () => { active = false }
-  }, [width, height, layout, background, accent, foreground, overlay, logo, headingFontName, bodyFontName, contentKey, photo, photoX, photoY, photoLed, headline, cta, paletteKey, thumbnail])
+  }, [width, height, layout, background, customBackground, accent, foreground, overlay, logo, headingFontName, bodyFontName, contentKey, photo, photoX, photoY, photoLed, headline, cta, paletteKey, thumbnail, lineSpacing, letterSpacing, textGap])
 
   if (!format) return <p role="status">Enter valid flyer dimensions to see the preview.</p>
   return <>

@@ -1,6 +1,7 @@
 import { eventThemes, newStudioDraft, publishErrors, supportsFlyer, type StudioDraft } from './content-studio'
 import { isFlyerTemplate, maxDesignTemplateNameLength, newDesignTemplate } from './flyer-templates'
-import { parseFlyerDirection } from './flyer-direction'
+import { parseFlyerDirection, parseFlyerTypography } from './flyer-direction'
+import { brandColorPattern } from './brand-portal'
 import { parseFlyerOutput } from './flyer-formats'
 import { photoCropId, photoPaths } from './student-photos'
 
@@ -49,6 +50,13 @@ export function contentCommand(body: unknown, tenant: string) {
   if (supportsFlyer(item.kind)) {
     if (raw.flyerOutput !== undefined) item.flyerOutput = parseFlyerOutput(raw.flyerOutput)
     if (raw.flyerDirection !== undefined) item.flyerDirection = parseFlyerDirection(raw.flyerDirection)
+    if (raw.flyerTypography !== undefined) item.flyerTypography = parseFlyerTypography(raw.flyerTypography)
+    for (const key of ['flyerBackgroundColor', 'flyerAccentColor'] as const) {
+      const color = raw[key]
+      if (color === undefined) continue
+      if (typeof color !== 'string' || !brandColorPattern.test(color)) throw new Error('Choose a six-digit hex color.')
+      item[key] = color.toUpperCase()
+    }
     if (raw.flyerTemplate !== undefined) {
       if (!isFlyerTemplate(raw.flyerTemplate) && !(item.kind === 'design' && typeof raw.flyerTemplate === 'string' && uuidPattern.test(raw.flyerTemplate))) {
         throw new Error('Choose an available flyer template.')
