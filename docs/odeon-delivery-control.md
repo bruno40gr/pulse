@@ -37,6 +37,19 @@ Repository authority: `/Users/brunowong/pulse/docs/repository-map.md`.
   screenshots: `/tmp/events-unified-screens`. Existing missing review logo remains.
   No hosted access, migration, production writes, deployment or push authorized.
 
+- Implementation `733d48a3` verified in clean detached checkout
+  `/tmp/events-unified-committed`: all 1,616 tests and TypeScript exit 0.
+  Changed-file lint and whitespace checks pass. Committed browser runner records
+  both 1440/390px workflow and owner-fixture PASS, including draft-name editor
+  entry, focused layout, saved-event return, readable schedule and Calendar entry.
+  Desktop/mobile overview, session, unified-list and participant screenshots
+  inspected separately; `/tmp/events-unified-final-browser.log` also exits 0.
+  Evidence: `/tmp/events-unified-committed-{suite,types,browser}.log` and available
+  `.exit` files. Review Chrome ready in `/tmp/events-unified-owner.log`.
+  Session check confirms this commit is unpublished. No acceptance or release
+  claimed. Draft type/dates remain unavailable in list summaries; session staff
+  selection is one person per session and does not replace the event-wide roster.
+
 ### Owner Events layout review — December 10, 2026 (local only)
 
 - Owner requested breathing room throughout saved details and the five-step
