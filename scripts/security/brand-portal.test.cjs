@@ -51,7 +51,7 @@ test('brand guidelines use the existing settings permission and a tenant-scoped 
   assert.equal((await setup({ role: 'staff' }).route.PUT(designRequest({ design, revision: null }))).status, 403)
 })
 
-test('one reference request produces four editable layouts with the same spacing, and color refinements keep it', async () => {
+test('template authoring produces one draft, and design options keep the design spacing without sending its photo', async () => {
   const harness = createHarness()
   const image = await sharp({ create: { width: 32, height: 40, channels: 3, background: '#faf6f0' } }).png().toBuffer()
   const layout = { name: 'Cream', designId: 'showcase', direction: { composition: 'photo-led', panel: 'light', headline: 'accent-last-line', cta: 'band' },
@@ -70,11 +70,10 @@ test('one reference request produces four editable layouts with the same spacing
       const photos = payload.messages[1].content.filter?.(value => value.type === 'image_url') ?? []
       calls++
       const change = { ...layout, accent: 'primaryColor', typography: { lineSpacing: 130, letterSpacing: 10, textGap: 140 } }
-      if (calls === 1) assert.equal(photos.length, 1)
-      else assert.equal(photos.length, 0)
-      const output = calls === 1 ? { observations: 'Tight headline, separated supporting copy.', prompt: 'Preserve the vertical rhythm.', layouts: [
-        layout, change, { ...layout, designId: 'camp' }, { ...layout, designId: 'concert' },
-      ] } : { layout: change }
+      assert.equal(photos.length, calls === 1 ? 1 : 0)
+      const commentary = { observations: 'Tight headline, separated supporting copy.', prompt: 'Preserve the vertical rhythm.' }
+      const layouts = [layout, change, { ...layout, designId: 'camp' }, { ...layout, designId: 'concert' }]
+      const output = calls === 1 ? { ...commentary, layouts: [layout] } : calls === 2 ? { ...commentary, layouts } : { layout: change }
       return Response.json({ choices: [{ message: { content: JSON.stringify(output) } }] })
     },
   })
@@ -84,15 +83,18 @@ test('one reference request produces four editable layouts with the same spacing
     for (const [name, value] of Object.entries(fields)) form.set(name, value)
     return new Request(`${origin}/api/brand-settings/sources?tenant=${HEAD}&action=analyze`, { method: 'POST', headers: { Origin: origin }, body: form })
   }
-  const source = { kind: 'template-layouts', id: referenceId, revision }
+  const source = { kind: 'template-layout', id: referenceId, revision }
   assert.equal((await route.POST(request(source))).status, 400)
   assert.equal(calls, 0)
   const response = await route.POST(request({ ...source, permission: 'true' }))
   assert.equal(response.status, 200)
-  const review = await response.json()
-  assert.equal(review.layouts.length, 4)
+  assert.equal((await response.json()).layouts.length, 1)
   assert.equal(calls, 1)
-  for (const variant of review.layouts) assert.deepEqual(variant.typography, layout.typography)
+  const design = await route.POST(request({ kind: 'design-layouts', permission: 'true', brief: 'Little Rockers, Instagram portrait', typography: '{"letterSpacing":-3}' }))
+  assert.equal(design.status, 200)
+  const review = await design.json()
+  assert.equal(review.layouts.length, 4)
+  for (const variant of review.layouts) assert.deepEqual(variant.typography, { ...layout.typography, letterSpacing: -3 })
   const refine = await route.POST(request({ kind: 'refine-template-layout', permission: 'true', layout: JSON.stringify(layout), prompt: 'Use the primary brand color for the accent' }))
   assert.equal(refine.status, 200)
   const changed = (await refine.json()).layout

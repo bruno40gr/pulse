@@ -62,17 +62,19 @@ function flyerText(draft: StudioDraft) {
   ]
 }
 
-export default function FlyerCanvas({ draft, brand, thumbnail = false }: {
+export default function FlyerCanvas({ draft, brand, thumbnail = false, scaledPreview = false }: {
   draft: StudioDraft
   brand?: BrandContext
   thumbnail?: boolean
+  scaledPreview?: boolean
 }) {
   const canvas = useRef<HTMLCanvasElement>(null)
   const [ready, setReady] = useState(false)
   const [error, setError] = useState('')
   const format = flyerFormat(draft.flyerOutput)
-  const width = thumbnail ? 160 : format?.width ?? 0
-  const height = thumbnail ? 200 : format?.height ?? 0
+  const previewScale = scaledPreview && format ? Math.min(1, 420 / Math.max(format.width, format.height)) : 1
+  const width = thumbnail ? 160 : Math.round((format?.width ?? 0) * previewScale)
+  const height = thumbnail ? 200 : Math.round((format?.height ?? 0) * previewScale)
   const theme = eventTreatment(draft)
   const { composition, panel, headline, cta } = draft.flyerDirection ?? defaultFlyerDirection
   const photoLed = composition === 'photo-led'
@@ -261,7 +263,7 @@ export default function FlyerCanvas({ draft, brand, thumbnail = false }: {
     {!thumbnail && error && <p role="alert">{error}</p>}
     <canvas ref={canvas} width={width} height={height} className={styles.flyerCanvas}
       style={{ aspectRatio: `${width} / ${height}`, visibility: ready ? 'visible' : 'hidden' }}
-      data-event-flyer={!thumbnail ? (ready ? 'ready' : 'loading') : undefined}
+      data-event-flyer={!thumbnail && !scaledPreview ? (ready ? 'ready' : 'loading') : undefined}
       role={!thumbnail ? 'img' : undefined}
       aria-label={!thumbnail ? [...flyerText(draft), draft.imageAlt].filter(Boolean).join('. ') : undefined} />
   </>

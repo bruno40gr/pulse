@@ -26,7 +26,7 @@ import SuggestWithAi from './SuggestWithAi'
 import StudioBrandReferences, { useStudioBrand } from './StudioBrandReferences'
 import EventFlyerEditor from './EventFlyerEditor'
 import FlyerTemplatePicker from './FlyerTemplatePicker'
-import ReferenceTemplateEditor from './ReferenceTemplateEditor'
+import ReferenceTemplateEditor, { type StudioLayoutBatch } from './ReferenceTemplateEditor'
 import FlyerCanvas from './FlyerCanvas'
 import { flyerUsageUrl } from '@/lib/headliner-flyer'
 import { flyerFormat, instagramFeedFlyerOutput } from '@/lib/flyer-formats'
@@ -55,7 +55,9 @@ export default function ContentStudio({ connected = false, contentKind }: { conn
   const [busy, setBusy] = useState(false)
   const [choosingPhoto, setChoosingPhoto] = useState(false)
   const [templateName, setTemplateName] = useState<string | null>(null)
-  const [creatingReferenceTemplate, setCreatingReferenceTemplate] = useState(false)
+  const [layoutMode, setLayoutMode] = useState<'design' | 'template' | null>(null)
+  const [designOptions, setDesignOptions] = useState<Record<string, StudioLayoutBatch>>({})
+  const [templateDraft, setTemplateDraft] = useState<StudioDraft | null>(null)
   const [flyerPhotoPreview, setFlyerPhotoPreview] = useState<string | null>(null)
   const printArtworkRef = useRef<HTMLDivElement>(null)
   const newDesignBaseline = useRef<StudioDraft | null>(null)
@@ -394,11 +396,13 @@ export default function ContentStudio({ connected = false, contentKind }: { conn
       subtitle={draft || directEditor ? undefined : connected ? activeView ? `Manage your website ${activeView.label.toLowerCase()}. Drafts stay private until you publish.` :
         'All your website content in one place. Choose a content type in the sidebar to create something new.' : 'What are you updating at Headliner?'}
       right={directEditor && draft && studioSection === 'editor' ? <div className={styles.actions}>
+        <Button variant="secondary" disabled={!flyerSize || !!flyerPhotoPreview} onClick={() => setLayoutMode('design')}>Design options</Button>
         <Button variant="secondary" disabled={!dirty && savedDesignOpen} onClick={() => void save('draft')}>Save design</Button>
         {savedDesignOpen && <Button variant="secondary" disabled={!!flyerPhotoPreview}
           onClick={() => void command(nextDesignVersion(draft, visibleItems), 'save', true)}>Save as new version</Button>}
         <Button variant="secondary" onClick={() => {
           setErrors([])
+          setTemplateDraft(null)
           setTemplateName(draft.title.slice(0, maxDesignTemplateNameLength))
         }}>Save as template</Button>
         {flyerSize?.use === 'print' && <Button variant="secondary" disabled={!!flyerPhotoPreview} onClick={() => void exportFlyer()}>Print or save PDF</Button>}
@@ -422,7 +426,7 @@ export default function ContentStudio({ connected = false, contentKind }: { conn
     </DenseSectionPanel>}
     {directEditor && draft && studioSection === 'templates' && <>
       <div className={styles.actions}>
-        <Button onClick={() => setCreatingReferenceTemplate(true)}>Create from reference</Button>
+        <Button onClick={() => setLayoutMode('template')}>Create from reference</Button>
         <Link href="/dashboard/settings/brand#reference-designs">Manage inspiration and mood boards</Link>
       </div>
       <FlyerTemplatePicker draft={{ ...draft, flyerTemplate: undefined }} brand={brand.context} savedTemplates={savedTemplates}
@@ -523,18 +527,23 @@ export default function ContentStudio({ connected = false, contentKind }: { conn
       {!directEditor && <footer className={styles.wizardFooter}><Button variant="secondary" onClick={() => { setErrors([]); if (step > 0) setStep(step - 1); else goHome() }}>Back</Button><div className={styles.footerForward}><Button variant="ghost" onClick={() => save('draft')}>Save draft</Button>{step === 2 ? <>{studioFlyer && <Button onClick={() => void exportFlyer(true)}>Download PNG</Button>}{banner && (!studioFlyer || flyerSize?.use === 'print') && <Button variant="secondary" onClick={() => void exportFlyer()}>{studioFlyer ? 'Print or save PDF' : 'Print'}</Button>}{!studioFlyer && <ConfirmActionButton disabled={busy} loadingLabel="Publishing" onClick={() => save('published')}>Publish to Website</ConfirmActionButton>}</> : <Button onClick={() => { const problems = studioFlyer && step === 1 && !flyerSize ? ['Choose a valid flyer size.'] : studioStepErrors(draft, step); if (problems.length) setErrors(problems); else { setErrors([]); setStep(step + 1) } }}>Next</Button>}</div></footer>}
     </div>}
 
-  </main></fieldset>{creatingReferenceTemplate && draft && <ReferenceTemplateEditor tenant={tenant} brand={brand.context} draft={draft}
-    onClose={() => setCreatingReferenceTemplate(false)} onUse={settings => {
-      update(settings)
-      setCreatingReferenceTemplate(false)
-      setStudioSection('editor')
+  </main></fieldset>{layoutMode && draft && <ReferenceTemplateEditor tenant={tenant} brand={brand.context} draft={draft} mode={layoutMode}
+    initialReview={layoutMode === 'design' ? designOptions[draft.id] : undefined}
+    onReview={layoutMode === 'design' ? review => setDesignOptions(current => ({ ...current, [draft.id]: review })) : undefined}
+    onClose={() => setLayoutMode(null)} onUse={(settings, name) => {
+      if (layoutMode === 'design') update(settings)
+      else {
+        setTemplateDraft({ ...draft, ...settings })
+        setTemplateName(name)
+      }
+      setLayoutMode(null)
     }} />}{templateName !== null && draft && <Modal isOpen size="sm" onClose={busy ? undefined : () => setTemplateName(null)}>
     <ModalHeader title="Save as template" onClose={busy ? undefined : () => setTemplateName(null)} />
     <ModalBody>
       <form id="save-studio-template" onSubmit={async event => {
         event.preventDefault()
         if (!templateName.trim()) { setErrors(['Enter a template name.']); return }
-        if (await command(newDesignTemplate(draft, templateName), 'save')) setTemplateName(null)
+        if (await command(newDesignTemplate(templateDraft ?? draft, templateName), 'save')) setTemplateName(null)
       }}>
         <Input label="Template name" value={templateName} maxLength={maxDesignTemplateNameLength} disabled={busy}
           onChange={event => { setTemplateName(event.target.value); setErrors([]) }} error={errors[0]} />
