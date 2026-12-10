@@ -122,6 +122,9 @@ function createHarness() {
     }).outputText
     const localRequire = id => {
       if (id === 'node:crypto' || id === 'node:buffer') return require(id)
+      if (id === 'node:net') return { BlockList: require('node:net').BlockList }
+      if (id === 'node:dns/promises') return { Resolver: class { resolve4() { throw new Error('Network is unavailable in synthetic tests') } } }
+      if (id === 'node:https') return { get() { throw new Error('Network is unavailable in synthetic tests') } }
       if (id === 'node:path') return require('node:path')
       if (id === 'node:fs/promises') return { readFile: async file => {
         const content = scenario.syntheticFiles?.[path.basename(file)]

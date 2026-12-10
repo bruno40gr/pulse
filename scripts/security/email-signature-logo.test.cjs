@@ -5,8 +5,10 @@ const fs = require('node:fs')
 const path = require('node:path')
 const vm = require('node:vm')
 const ts = require('typescript')
+const sharp = require('sharp')
+const { createHarness } = require('./synthetic-harness.cjs')
 
-function setup({ authorized = true, uploadError = false, missing = false } = {}) {
+function setup({ authorized = true, uploadError = false, missing = false, canManageBrand = true } = {}) {
   const calls = []
   const storage = {
     getBucket: async () => { calls.push(['bucket']); return missing ? { error: { statusCode: 404 } } : { data: { public: true } } },
@@ -19,14 +21,17 @@ function setup({ authorized = true, uploadError = false, missing = false } = {})
   const loaded = { exports: {} }
   const dependencies = {
     'node:crypto': require('node:crypto'),
+    sharp: { default: sharp },
+    '@/lib/permissions': { PERMISSIONS: { tenantSettingsManage: 'manage-brand' } },
+    '@/lib/website-content-server': createHarness().load('lib/website-content-server.ts'),
     'next/server': { NextResponse: { json: (body, options = {}) => ({ body, status: options.status || 200 }) } },
     '@/lib/demo-environment': { demoEnvironmentActive: () => false },
-    '@/lib/tenant-request': { authorizeTenantRequest: async () => authorized ? { ok: true, tenantId: 'tenant', context: { membershipId: 'mine' } } : { ok: false, status: 401, error: 'Sign in' } },
+    '@/lib/tenant-request': { authorizeTenantRequest: async (_request, options) => authorized && (!options.permission || canManageBrand) ? { ok: true, tenantId: 'tenant', context: { membershipId: 'mine' } } : { ok: false, status: 401, error: 'Sign in' } },
     '@/lib/supabase/admin': { supabaseAdmin: { storage } },
   }
   const source = fs.readFileSync(path.resolve(__dirname, '../../app/api/account/email-signoff/logo/route.ts'), 'utf8')
   const code = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText
-  new vm.Script(code).runInNewContext({ Buffer, File, module: loaded, exports: loaded.exports, require: id => {
+  new vm.Script(code).runInNewContext({ Buffer, File, Response, URL, module: loaded, exports: loaded.exports, require: id => {
     if (!(id in dependencies)) throw new Error(`Unexpected dependency: ${id}`)
     return dependencies[id]
   } })
@@ -67,4 +72,22 @@ test('storage failure never reports a successful logo upload', async () => {
   const response = await route.POST(request())
   assert.equal(response.status, 503)
   assert.equal(response.body.url, undefined)
+})
+
+test('school logo uploads require brand management and use the school logo location', async () => {
+  const bytes = await sharp({ create: { width: 3, height: 3, channels: 4, background: '#16334B' } }).png().toBuffer()
+  const form = new FormData()
+  form.set('file', new File([bytes], 'school.png', { type: 'image/png' }))
+  const upload = origin => new Request('https://example.com/api/account/email-signoff/logo?tenant=tenant&scope=brand', {
+    method: 'POST', headers: { Origin: origin }, body: form,
+  })
+  const blocked = setup({ canManageBrand: false })
+  assert.equal((await blocked.route.POST(upload('https://example.com'))).status, 401)
+  assert.equal(blocked.calls.length, 0)
+  const { route, calls } = setup()
+  assert.equal((await route.POST(upload('https://other.example'))).status, 403)
+  assert.equal(calls.length, 0)
+  const saved = await route.POST(upload('https://example.com'))
+  assert.equal(saved.status, 200)
+  assert.match(saved.body.url, /tenant\/brand\/[a-f0-9]{64}\.png$/)
 })

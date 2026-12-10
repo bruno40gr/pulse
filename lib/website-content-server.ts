@@ -15,7 +15,7 @@ export function contentJson(data: unknown, status = 200) {
   return NextResponse.json(data, { status, headers: { 'Cache-Control': 'private, no-store' } })
 }
 
-export async function limitedBody(request: Request, max: number) {
+export async function limitedBody(request: Pick<Request, 'headers' | 'body'>, max: number) {
   if (Number(request.headers.get('content-length')) > max) throw new Error('Upload is too large.')
   const reader = request.body?.getReader()
   const chunks: Uint8Array[] = []

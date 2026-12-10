@@ -93,3 +93,56 @@ test('brand reference uploads validate image bytes and save the image and metada
   assert.equal(write.payload.title, 'Recital flyer')
   assert.equal(write.payload.image_base64, image.toString('base64'))
 })
+
+test('existing visual identities load with room for five additional named colors', () => {
+  const { lib } = setup()
+  const { extraColors, website, ...legacy } = lib.emptyBrandDesign
+  assert.equal(lib.parseBrandDesign(legacy).extraColors.length, 0)
+  const palette = Array.from({ length: 5 }, (_, index) => ({ name: `Tone ${index + 1}`, hex: '#abcdef' }))
+  const saved = lib.parseBrandDesign({ ...legacy, extraColors: palette, website: 'https://academy.example.com/' })
+  assert.equal(saved.extraColors.length, 5)
+  assert.equal(saved.extraColors[0].hex, '#ABCDEF')
+  assert.throws(() => lib.parseBrandDesign({ ...legacy, extraColors: [...palette, palette[0]] }), /eight/)
+  assert.throws(() => lib.parseBrandDesign({ ...legacy, extraColors: [{ name: '', hex: 'red' }] }))
+  for (const invalid of ['http://studio.com', 'https://127.0.0.1', 'https://[::1]', 'https://test.local', 'https://you:password@studio.com']) {
+    assert.equal(lib.brandWebsiteUrl(invalid), null)
+  }
+})
+
+test('reference analysis is saved beside the approved prompt and image', async () => {
+  const { route, harness } = setup()
+  const image = await sharp({ create: { width: 2, height: 2, channels: 3, background: '#193ba1' } }).png().toBuffer()
+  const form = new FormData()
+  form.set('title', 'Recital flyer')
+  form.set('observations', 'Large title. No visible price.')
+  form.set('notes', 'Use a large title.')
+  form.append('formats', 'flyer')
+  form.set('retired', 'false')
+  form.set('image', new Blob([image], { type: 'image/png' }), 'flyer.png')
+  assert.equal((await route.POST(new Request(url, { method: 'POST', headers: { Origin: origin }, body: form }))).status, 201)
+  const write = harness.getWrites().find(record => record.table === 'tenant_brand_references')
+  assert.equal(write.payload.observations, 'Large title. No visible price.')
+  assert.equal(write.payload.notes, 'Use a large title.')
+})
+
+test('website suggestions combine inline and linked CSS, without taking colors from asset URLs', () => {
+  const { harness } = setup()
+  const { extractWebsiteIdentity } = harness.load('lib/brand-website-server.ts')
+  const identity = extractWebsiteIdentity(
+    '<meta content="#123" name="theme-color"><style>h1 { font-family: "Georgia", serif; color: #123 } body { font-family: Arial; }</style>',
+    ['.card { background-color: rgb(160, 32, 16); background-image: url("/#AABBCC"); border-color: #FFEEDD; }'],
+  )
+  assert.deepEqual([...identity.colors], ['#112233', '#A02010', '#FFEEDD'])
+  assert.equal(identity.heading, 'Georgia')
+  assert.equal(identity.body, 'Arial')
+})
+
+test('GitHub imports only browser file links from github.com and requests the exact ref', () => {
+  const { harness } = setup()
+  const { githubBrandFile } = harness.load('lib/brand-github-server.ts')
+  const link = githubBrandFile('https://github.com/academy/branding/blob/review/docs/Voice%20Guide.md#L3')
+  assert.equal(link.url.href, 'https://github.com/academy/branding/blob/review/docs/Voice%20Guide.md')
+  assert.equal(link.api.href, 'https://api.github.com/repos/academy/branding/contents/docs/Voice%20Guide.md?ref=review')
+  assert.throws(() => githubBrandFile('https://github.com.acme.com/academy/branding/blob/main/voice.md'))
+  assert.throws(() => githubBrandFile('https://github.com/academy/branding/blob/main/voice.html'))
+})

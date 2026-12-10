@@ -34,7 +34,8 @@ export default function StudioBrandReferences({ tenant, kind, context, error }: 
   if (error) return <p role="status" style={{ color: colors.textSecondary, margin: 0 }}>Brand references could not be loaded.</p>
   if (!context) return <LoadingSkeleton label="Loading brand references" rows={1} />
   const { design, logos, references, voice, guidelines } = context
-  const palette = brandColorFields.filter(({ key }) => !!design[key])
+  const palette = [...brandColorFields.map(({ key, label }) => ({ name: label, hex: design[key] })), ...(design.extraColors ?? [])]
+    .filter(color => !!color.hex)
   const hasBrand = !!(palette.length || logos.onWhite || logos.onDark || design.headingFont || design.bodyFont ||
     design.layoutRules || voice || guidelines || design.voiceExamples)
   if (!hasBrand && !references.length) return null
@@ -51,10 +52,10 @@ export default function StudioBrandReferences({ tenant, kind, context, error }: 
         )}
       </div>}
       {hasBrand && <dl style={{ display: 'grid', gap: spacing.sm, margin: 0, overflowWrap: 'anywhere' }}>
-        {palette.map(({ key, label }) => <div key={key}><dt><strong>{label}</strong></dt><dd style={{ margin: 0 }}>{design[key]}</dd></div>)}
+        {palette.map(({ name, hex }, index) => <div key={index}><dt><strong>{name}</strong></dt><dd style={{ margin: 0 }}>{hex}</dd></div>)}
         {([
           ['Heading font', design.headingFont], ['Body font', design.bodyFont], ['Visual guidelines', design.layoutRules],
-          ['Brand voice', voice], ['Brand guidelines', guidelines], ['Writing examples', design.voiceExamples],
+          ['Brand voice', voice], ['Brand guidelines', guidelines], ['Writing examples', context.writingExamples ?? design.voiceExamples],
         ]).filter(([, value]) => !!value).map(([label, value]) =>
           <div key={label}><dt><strong>{label}</strong></dt><dd style={{ margin: 0, whiteSpace: 'pre-wrap' }}>{value}</dd></div>)}
       </dl>}

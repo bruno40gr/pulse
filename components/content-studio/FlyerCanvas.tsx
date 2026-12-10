@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
-import { brandColorPattern, type BrandContext } from '@/lib/brand-portal'
+import { brandColorPattern, brandFontStack, type BrandContext } from '@/lib/brand-portal'
 import { eventTreatment, type StudioDraft } from '@/lib/content-studio'
 import { flyerFormat } from '@/lib/flyer-formats'
 import { flyerContrast } from '@/lib/headliner-flyer'
@@ -77,8 +77,8 @@ export default function FlyerCanvas({ draft, brand }: { draft: StudioDraft; bran
   const foreground = overlay ? '#FFFFFF' : flyerContrast(background)
   const logo = draft.includeLogo === false ? '' : foreground === '#FFFFFF'
     ? brand?.logos.onDark || brand?.logos.onWhite : brand?.logos.onWhite || brand?.logos.onDark
-  const headingFont = brand?.design.headingFont ? `${JSON.stringify(brand.design.headingFont)}, sans-serif` : 'sans-serif'
-  const bodyFont = brand?.design.bodyFont ? `${JSON.stringify(brand.design.bodyFont)}, sans-serif` : 'sans-serif'
+  const headingFont = brandFontStack(brand?.design.headingFont ?? '', 'sans-serif')
+  const bodyFont = brandFontStack(brand?.design.bodyFont ?? '', 'sans-serif')
   const contentKey = JSON.stringify(flyerText(draft))
   const photo = draft.image
   const photoX = draft.flyerPhotoX ?? 50

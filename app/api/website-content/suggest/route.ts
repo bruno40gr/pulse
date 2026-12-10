@@ -67,10 +67,10 @@ export async function POST(request: Request) {
 
   const provider = polishProvider(process.env)
   if (!provider) return contentJson({ error: 'AI isn’t set up yet. Ask your technical administrator to connect the AI writing service (OpenAI or Anthropic). You can still write this yourself.' }, 503)
-  const { data: settings, error } = await supabaseAdmin.from('tenant_settings').select('brand_voice, brand_markdown').eq('tenant_id', access.tenantId).maybeSingle()
+  const { data: settings, error } = await supabaseAdmin.from('tenant_settings').select('brand_voice, brand_markdown, brand_source, brand_writing_examples').eq('tenant_id', access.tenantId).maybeSingle()
   if (error) return contentJson({ error: 'We couldn’t load your academy’s writing style. Try again shortly. Nothing has changed.' }, 503)
   // Style guidance only: a school with no saved voice can still get a plain description.
-  const voice = [settings?.brand_voice, settings?.brand_markdown].filter(value => typeof value === 'string' && value.trim()).join('\n\n').slice(0, 30000)
+  const voice = [settings?.brand_voice, settings?.brand_writing_examples, settings?.brand_source ? null : settings?.brand_markdown].filter(value => typeof value === 'string' && value.trim()).join('\n\n').slice(0, 30000)
 
   const now = Date.now()
   for (const [key, time] of attempts) if (now - time >= 60000) attempts.delete(key)

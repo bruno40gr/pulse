@@ -9,7 +9,7 @@ import { authorizeTenantRequest } from '@/lib/tenant-request'
 import { uuidPattern } from '@/lib/website-content'
 import { contentAccess, contentJson, limitedBody } from '@/lib/website-content-server'
 
-const referenceFields = 'id, revision, title, formats, notes, retired'
+const referenceFields = 'id, revision, title, formats, notes, retired, observations'
 const portalError = 'The brand portal could not be loaded. Please try again.'
 const staleError = 'Someone changed this item. Reload the page before trying again.'
 
@@ -49,7 +49,7 @@ export async function GET(request: Request) {
       supabaseAdmin.from('tenant_brand_design').select('design, revision').eq('tenant_id', access.tenantId).maybeSingle(),
       references,
       formats ? supabaseAdmin.from('tenant_settings')
-        .select('logo_on_white_url, logo_on_dark_url, brand_voice, brand_markdown').eq('tenant_id', access.tenantId).maybeSingle() : null,
+        .select('logo_on_white_url, logo_on_dark_url, brand_voice, brand_markdown, brand_source, brand_writing_examples').eq('tenant_id', access.tenantId).maybeSingle() : null,
     ])
     if (design.error || artwork.error || settings?.error) return contentJson({ error: portalError }, 503)
     const brand = settings?.data
@@ -57,7 +57,7 @@ export async function GET(request: Request) {
       design: { ...emptyBrandDesign, ...design.data?.design },
       revision: design.data?.revision ?? null,
       references: artwork.data ?? [],
-      ...(formats ? { voice: brand?.brand_voice ?? '', guidelines: brand?.brand_markdown ?? '', logos: brandLogos(brand) } : {}),
+      ...(formats ? { voice: brand?.brand_voice ?? '', guidelines: brand?.brand_source ? '' : brand?.brand_markdown ?? '', writingExamples: brand?.brand_writing_examples ?? design.data?.design?.voiceExamples ?? '', logos: brandLogos(brand) } : {}),
     })
   } catch {
     return contentJson({ error: portalError }, 503)
@@ -128,7 +128,8 @@ export async function POST(request: Request) {
   }
   try {
     const form = await new Response(new Uint8Array(bytes), { headers: { 'Content-Type': type } }).formData()
-    fields = parseBrandReference(form)
+    const { observations, ...details } = parseBrandReference(form)
+    fields = { ...details, ...(id === null || form.has('observations') || form.has('image') ? { observations } : {}) }
     const file = form.get('image')
     if (file !== null) {
       if (typeof file === 'string' || file.size > maxBrandImageBytes || !brandImageTypes.includes(file.type)) {

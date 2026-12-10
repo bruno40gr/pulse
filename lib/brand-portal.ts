@@ -13,6 +13,16 @@ export const brandColorFields = [
   { key: 'accentColor', label: 'Accent color' },
 ] as const
 
+export const brandFonts = ['Arial', 'Arial Black', 'Courier New', 'Georgia', 'Helvetica', 'Tahoma', 'Times New Roman', 'Trebuchet MS', 'Verdana', 'system-ui', 'sans-serif', 'serif', 'monospace']
+export function brandFontStack(name: string, fallback: string) {
+  if (['system-ui', 'sans-serif', 'serif', 'monospace'].includes(name)) return name
+  return name ? `${JSON.stringify(name)}, ${fallback}` : fallback
+}
+
+export const maxExtraBrandColors = 5
+export type BrandPaletteColor = { name: string; hex: string }
+export const maxVoiceSourceLength = 50000
+
 export const emptyBrandDesign = {
   primaryColor: '',
   secondaryColor: '',
@@ -21,6 +31,8 @@ export const emptyBrandDesign = {
   bodyFont: '',
   layoutRules: '',
   voiceExamples: '',
+  extraColors: [] as BrandPaletteColor[],
+  website: '',
 }
 
 export type BrandDesign = typeof emptyBrandDesign
@@ -31,6 +43,7 @@ export type BrandReference = {
   title: string
   formats: string[]
   notes: string
+  observations?: string
   retired: boolean
 }
 
@@ -43,6 +56,7 @@ export type BrandPortal = {
 export type BrandContext = BrandPortal & {
   voice: string
   guidelines: string
+  writingExamples?: string
   logos: { onWhite: string; onDark: string }
 }
 
@@ -57,6 +71,17 @@ export function brandFormatsForContent(kind: string): string[] | null {
 }
 
 export const brandColorPattern = /^#[0-9a-f]{6}$/i
+
+export function brandWebsiteUrl(value: string): URL | null {
+  try {
+    const url = new URL(value)
+    if (url.protocol !== 'https:' || url.username || url.password || url.port ||
+      !url.hostname.includes('.') || !/[a-z]/i.test(url.hostname) || url.hostname.endsWith('.') ||
+      /(?:^|\.)(?:localhost|local|internal|home|lan|test|invalid)$/.test(url.hostname)) return null
+    url.hash = ''
+    return url
+  } catch { return null }
+}
 
 function textField(value: unknown, limit: number, label: string) {
   if (typeof value !== 'string' || value.length > limit) throw new Error(`${label} must be ${limit.toLocaleString('en-US')} characters or fewer.`)
@@ -76,6 +101,18 @@ export function parseBrandDesign(value: unknown): BrandDesign {
   design.bodyFont = textField(input.bodyFont, 100, 'Body font')
   design.layoutRules = textField(input.layoutRules, 10000, 'Visual guidelines')
   design.voiceExamples = textField(input.voiceExamples, 10000, 'Writing examples')
+  const extras = input.extraColors ?? []
+  if (!Array.isArray(extras) || extras.length > maxExtraBrandColors) throw new Error('Use up to eight palette colors.')
+  design.extraColors = extras.map((item: unknown) => {
+    const entry = item as Partial<BrandPaletteColor> | null
+    const name = textField(entry?.name, 40, 'Color name')
+    const hex = textField(entry?.hex, 7, 'Color').toUpperCase()
+    if (!name || !brandColorPattern.test(hex)) throw new Error('Give each additional color a name and a six-digit hex code.')
+    return { name, hex }
+  })
+  const website = textField(input.website ?? '', 2048, 'Website')
+  if (website && !brandWebsiteUrl(website)) throw new Error('Use a public HTTPS website URL.')
+  design.website = website
   return design
 }
 
@@ -91,6 +128,7 @@ export function parseBrandReference(form: FormData) {
   return {
     title, formats: [...new Set(formats.map(String))], notes: textField(form.get('notes'), 4000, 'Design notes'),
     retired: retired === 'true',
+    observations: textField(form.get('observations') ?? '', 4000, 'Design observations'),
   }
 }
 
@@ -100,4 +138,17 @@ export function brandPortalUrl(tenant: string, options: { kind?: string; id?: st
   if (options.id) query.set('id', options.id)
   if (options.revision) query.set('revision', options.revision)
   return `/api/brand-settings/portal?${query}`
+}
+
+export async function requestBrandSource<T>(tenant: string, action: 'website' | 'github' | 'analyze', body: FormData | Record<string, string>): Promise<T> {
+  const query = new URLSearchParams({ tenant, action })
+  const multipart = body instanceof FormData
+  const response = await fetch(`/api/brand-settings/sources?${query}`, {
+    method: 'POST',
+    ...(multipart ? {} : { headers: { 'Content-Type': 'application/json' } }),
+    body: multipart ? body : JSON.stringify(body),
+  })
+  const result = await response.json()
+  if (!response.ok) throw new Error(typeof result?.error === 'string' ? result.error : 'Studio could not open the brand source.')
+  return result
 }
