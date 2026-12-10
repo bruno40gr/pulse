@@ -54,6 +54,7 @@ export type StudioDraft = {
   flyerPhotoX?: number
   flyerPhotoY?: number
   styleReferences?: { name: string; image: string }[]
+  designVersion?: { originalId: string; number: number }
 }
 
 export type EventTheme = 'showcase' | 'camp' | 'open-mic' | 'concert' | 'songwriting'
@@ -99,6 +100,24 @@ export const contentKinds: { kind: ContentKind; label: string; description: stri
 
 export function newStudioDraft(kind: ContentKind): StudioDraft {
   return { id: crypto.randomUUID(), kind, status: 'draft', title: '', summary: '', body: '', date: '', time: '', location: '', expires: '', category: '', credit: '', image: '', imageAlt: '', artwork: 'template', output: 'digital', template: 'crimson', ctaLabel: '', ctaUrl: '', socialUrl: '', permission: false, featured: false, publishedAt: '', includeLogo: true, imageLayout: 'separate' }
+}
+
+export function nextDesignVersion(draft: StudioDraft, designs: StudioDraft[]) {
+  const originalId = draft.designVersion?.originalId ?? draft.id
+  const latestNumber = designs.reduce((latest, design) => {
+    const version = design.designVersion
+    return version?.originalId === originalId ? Math.max(latest, version.number) : latest
+  }, draft.designVersion?.number ?? 1)
+
+  return {
+    ...draft,
+    id: crypto.randomUUID(),
+    status: 'draft' as const,
+    hasPublishedVersion: false,
+    publishedAt: '',
+    slug: undefined,
+    designVersion: { originalId, number: latestNumber + 1 },
+  }
 }
 
 export function websiteStatus(item: Pick<StudioDraft, 'status' | 'hasPublishedVersion'>) {

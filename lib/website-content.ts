@@ -26,6 +26,13 @@ export function contentCommand(body: unknown, tenant: string) {
   if (raw.slug !== undefined && !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(String(raw.slug))) throw new Error('Use a lowercase, hyphenated article URL.')
   item.id = String(raw.id)
   if (item.kind === 'design' && input.action === 'publish') throw new Error('Download your design from Studio.')
+  if (item.kind === 'design' && raw.designVersion !== undefined) {
+    const version = raw.designVersion as Partial<NonNullable<StudioDraft['designVersion']>> | null
+    if (typeof version?.originalId !== 'string' || !uuidPattern.test(version.originalId) ||
+      version.originalId.toLowerCase() === item.id.toLowerCase() || typeof version.number !== 'number' ||
+      !Number.isSafeInteger(version.number) || version.number < 2) throw new Error('Invalid design version.')
+    item.designVersion = { originalId: version.originalId, number: version.number }
+  }
   for (const key of ['title', 'summary', 'body', 'date', 'time', 'location', 'expires', 'category', 'credit', 'image', 'imageAlt', 'artworkImage', 'artworkAlt', 'ctaLabel', 'ctaUrl'] as const) {
     if (raw[key] !== undefined && typeof raw[key] !== 'string') throw new Error(`Invalid ${key}.`)
     const value = String(raw[key] ?? '').trim()

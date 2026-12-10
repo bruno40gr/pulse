@@ -253,3 +253,30 @@ test('Studio designs and their assets stay out of the public reader even if a le
   const visible = await publishedContent(HEAD)
   assert.deepEqual(Array.from(visible, row => row.id), [cropId])
 })
+
+test('Studio saves editable design versions under separate IDs without changing the original', () => {
+  const { harness } = setup()
+  const { nextDesignVersion } = harness.load('lib/content-studio.ts')
+  const { contentCommand } = harness.load('lib/website-content.ts')
+  const save = item => contentCommand({ action: 'save', revision: 0, item }, HEAD).item
+  const original = save({ id: draftId, kind: 'design', title: 'Little Rockers', image: crop,
+    flyerPhotoX: 30, flyerOutput: { platform: 'instagram', size: 'feed' }, flyerTemplate: 'early-childhood' })
+  const second = save(nextDesignVersion({ ...original, flyerTemplate: 'events' }, [original]))
+  const third = save(nextDesignVersion(original, [original, second]))
+  const fourth = save(nextDesignVersion(second, [original, second, third]))
+
+  assert.equal(new Set([original.id, second.id, third.id, fourth.id]).size, 4)
+  assert.equal(new Set([original.slug, second.slug, third.slug, fourth.slug]).size, 4)
+  assert.equal(original.flyerTemplate, 'early-childhood')
+  assert.equal(original.designVersion, undefined)
+  assert.equal(second.flyerTemplate, 'events')
+  assert.equal(second.title, original.title)
+  assert.equal(second.image, crop)
+  assert.equal(second.flyerPhotoX, 30)
+  assert.deepEqual({ ...second.flyerOutput }, { platform: 'instagram', size: 'feed' })
+  for (const [index, version] of [second, third, fourth].entries()) {
+    assert.deepEqual({ ...version.designVersion }, { originalId: original.id, number: index + 2 })
+  }
+  assert.throws(() => save({ ...second, designVersion: { originalId: second.id, number: 2 } }), /Invalid design version/)
+  assert.equal(save({ ...second, kind: 'announcement' }).designVersion, undefined)
+})

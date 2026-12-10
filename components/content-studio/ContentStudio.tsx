@@ -17,7 +17,7 @@ import { Textarea } from '@/components/ui/Textarea'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { colors } from '@/lib/tokens'
 import { canonicalCommunityUrl } from '@/lib/community-posts'
-import { contentKinds, newStudioDraft, placements, publishErrors, studioSteps, studioStepErrors, safeCta, eventThemes, eventTreatment, eventTimes, posterLogoFilter, websiteStatus, supportsFlyer, type StudioDraft } from '@/lib/content-studio'
+import { contentKinds, newStudioDraft, nextDesignVersion, placements, publishErrors, studioSteps, studioStepErrors, safeCta, eventThemes, eventTreatment, eventTimes, posterLogoFilter, websiteStatus, supportsFlyer, type StudioDraft } from '@/lib/content-studio'
 import LocationField from './LocationField'
 import ArticlePolishField from './ArticlePolishField'
 import SuggestWithAi from './SuggestWithAi'
@@ -57,6 +57,7 @@ export default function ContentStudio({ connected = false, contentKind }: { conn
   const activeView = websiteViews.find(view => view.kind === contentKind)
   const visibleItems = items.filter(item => contentKind ? item.kind === contentKind : item.kind !== 'design')
   const savedDesigns = directEditor ? visibleItems.filter(item => item.status !== 'archived') : []
+  const designsWithVersions = new Set(savedDesigns.map(item => item.designVersion?.originalId))
   const savedDesignOpen = !!draft && savedDesigns.some(item => item.id === draft.id)
   const recoveryKey = `pulse:website-editor:${tenant}:${contentKind || 'all'}`
   const studioFlyer = connected && !!draft && draft.artwork === 'template' &&
@@ -143,7 +144,7 @@ export default function ContentStudio({ connected = false, contentKind }: { conn
     try { sessionStorage.setItem(storageKey, JSON.stringify(next)) }
     catch { setMessage('Saved in memory only: browser storage is full or unavailable. Keep this tab open.') }
   }
-  const command = async (item: StudioDraft, action: string) => {
+  const command = async (item: StudioDraft, action: string, openVersion = false) => {
     if (busy) return false
     setBusy(true)
     try {
@@ -151,10 +152,11 @@ export default function ContentStudio({ connected = false, contentKind }: { conn
       const result = await response.json()
       if (!response.ok) throw new Error(result.error || 'Content could not be saved.')
       setItems(result.items); setRevision(result.revision)
-      setDraft(current => current?.id === item.id ? result.items.find((row: StudioDraft) => row.id === item.id) : current)
+      const saved = result.items.find((row: StudioDraft) => row.id === item.id)
+      setDraft(current => openVersion || current?.id === item.id ? saved : current)
       setErrors([])
       if (action === 'publish') setPublishedResult(result.items.find((row: StudioDraft) => row.id === item.id) || item)
-      setMessage(item.kind === 'design' && action === 'save' ? 'Design saved.' :
+      setMessage(openVersion ? `Version ${item.designVersion?.number} saved.` : item.kind === 'design' && action === 'save' ? 'Design saved.' :
         action === 'publish' ? '' : action === 'unpublish' || action === 'archive' ? 'Removed from the live website.' : 'Draft saved. Any previously published version is unchanged.')
       return true
     } catch (error) { setErrors([error instanceof Error ? error.message : 'Content could not be saved.']); return false }
@@ -348,16 +350,20 @@ export default function ContentStudio({ connected = false, contentKind }: { conn
           value={savedDesignOpen ? draft.id : ''}
           onChange={event => { if (event.target.value) void openDesign(event.target.value) }}>
           <option value="" disabled>Saved designs</option>
-          {savedDesigns.map(item => <option key={item.id} value={item.id}>{item.title || 'Untitled design'}</option>)}
+          {savedDesigns.map(item => <option key={item.id} value={item.id}>
+            {item.title || 'Untitled design'}{item.designVersion ? ` · Version ${item.designVersion.number}` : designsWithVersions.has(item.id) ? ' · Original' : ''}
+          </option>)}
         </Select>}
         <Button variant="secondary" onClick={() => void openDesign()}>New design</Button>
         <Button variant="secondary" disabled={!dirty && savedDesignOpen} onClick={() => void save('draft')}>Save design</Button>
+        {savedDesignOpen && <Button variant="secondary" disabled={!!flyerPhotoPreview}
+          onClick={() => void command(nextDesignVersion(draft, visibleItems), 'save', true)}>Save as new version</Button>}
         {flyerSize?.use === 'print' && <Button variant="secondary" disabled={!!flyerPhotoPreview} onClick={() => void exportFlyer()}>Print or save PDF</Button>}
         <Button disabled={!flyerSize || !!flyerPhotoPreview} onClick={() => void exportFlyer(true)}>Download PNG</Button>
       </div> : connected && !draft && activeView && !directEditor ?
         <Button disabled={!ready || busy} onClick={() => startDraft(activeView.kind)}>Create {activeView.singular}</Button> : undefined} />
     <div role="status" aria-live="polite">{busy ? 'Saving…' : message}</div>
-    {connected && !draft && !!errors.length && <ul role="alert" className={styles.errors}>{errors.map(error => <li key={error}>{error}</li>)}</ul>}
+    {connected && (directEditor || !draft) && !!errors.length && <ul role="alert" className={styles.errors}>{errors.map(error => <li key={error}>{error}</li>)}</ul>}
     {!draft ? directEditor ? (!ready && !errors.length && <LoadingSkeleton label="Loading Studio" variant="cards" rows={2} />) : <>
       {/* Choosing what to make belongs on All content, where there is no single type to
           Create yet. It used to render only in the unconnected prototype, so the connected
@@ -448,7 +454,7 @@ export default function ContentStudio({ connected = false, contentKind }: { conn
         </aside>
       </div>}
       {!directEditor && step === 2 && <section className={styles.final} aria-label="Final preview"><h2>Final Preview</h2><div className={styles.printArtwork} ref={printArtworkRef} data-student-photos={connected && photoPaths(draft).some(path => photoCropId(path, tenant)) ? 'true' : undefined}><ContentPreview draft={draft} mode={draft.kind === 'article' ? 'story' : 'digital'} studioFlyer={studioFlyer} brand={brand.context} /></div><div className={styles.actions}>{!studioFlyer && placements(draft).map(place => <span className={styles.eyebrow} key={place}>{place}</span>)}</div></section>}
-      {!!errors.length && <ul role="alert" className={styles.errors}>{errors.map(error => <li key={error}>{error}</li>)}</ul>}
+      {!directEditor && !!errors.length && <ul role="alert" className={styles.errors}>{errors.map(error => <li key={error}>{error}</li>)}</ul>}
       {!directEditor && <footer className={styles.wizardFooter}><Button variant="secondary" onClick={() => { setErrors([]); if (step > 0) setStep(step - 1); else goHome() }}>Back</Button><div className={styles.footerForward}><Button variant="ghost" onClick={() => save('draft')}>Save draft</Button>{step === 2 ? <>{studioFlyer && <Button onClick={() => void exportFlyer(true)}>Download PNG</Button>}{banner && (!studioFlyer || flyerSize?.use === 'print') && <Button variant="secondary" onClick={() => void exportFlyer()}>{studioFlyer ? 'Print or save PDF' : 'Print'}</Button>}{!studioFlyer && <ConfirmActionButton disabled={busy} loadingLabel="Publishing" onClick={() => save('published')}>Publish to Website</ConfirmActionButton>}</> : <Button onClick={() => { const problems = studioFlyer && step === 1 && !flyerSize ? ['Choose a valid flyer size.'] : studioStepErrors(draft, step); if (problems.length) setErrors(problems); else { setErrors([]); setStep(step + 1) } }}>Next</Button>}</div></footer>}
     </div>}
 
