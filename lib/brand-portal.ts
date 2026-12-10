@@ -68,7 +68,8 @@ export type BrandContext = BrandPortal & {
 export function brandFormatsForContent(kind: string): string[] | null {
   switch (kind) {
     case 'event':
-    case 'announcement': return ['flyer', 'banner']
+    case 'announcement':
+    case 'design': return ['flyer', 'banner']
     case 'deadline': return ['banner']
     case 'article': return ['article-cover']
     default: return null

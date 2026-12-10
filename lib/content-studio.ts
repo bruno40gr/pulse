@@ -3,9 +3,9 @@ import type { FlyerDirection } from './flyer-direction'
 import type { FlyerTemplateId } from './flyer-templates'
 import { canonicalCommunityUrl } from './community-posts'
 
-export type ContentKind = 'event' | 'deadline' | 'announcement' | 'article' | 'social'
-export function supportsFlyer(kind: unknown): kind is 'event' | 'announcement' {
-  return kind === 'event' || kind === 'announcement'
+export type ContentKind = 'event' | 'deadline' | 'announcement' | 'article' | 'social' | 'design'
+export function supportsFlyer(kind: unknown): kind is 'event' | 'announcement' | 'design' {
+  return kind === 'event' || kind === 'announcement' || kind === 'design'
 }
 
 export type StudioDraft = {

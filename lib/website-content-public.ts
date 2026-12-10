@@ -21,6 +21,7 @@ export async function publishedContent(tenant: string) {
   if (error) throw new Error('Published content is unavailable.')
   return (data || []).filter(row => {
     const item = row.published as StudioDraft
+    if (item.kind === 'design') return false
     return !item.expires || Date.now() < Date.parse(academyInstant(item.expires, '23:59')) + 60000
   })
 }

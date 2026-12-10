@@ -32,9 +32,9 @@ export async function POST(request: Request) {
       !uuidPattern.test(body.draftId)) throw new Error()
     input = body
     draftId = body.draftId
-  } catch { return contentJson({ error: 'Open an event or announcement draft to use the flyer editor.' }, 400) }
+  } catch { return contentJson({ error: 'Open a draft to use the design editor.' }, 400) }
   const kind = input.kind === undefined ? 'event' : input.kind
-  if (!supportsFlyer(kind)) return contentJson({ error: 'Choose a flyer for an event or announcement.' }, 400)
+  if (!supportsFlyer(kind)) return contentJson({ error: 'Choose an event, announcement, or Studio design.' }, 400)
   const { tenantId, context: { membershipId } } = access
 
   if (input.action === 'discard-photo') {

@@ -219,3 +219,37 @@ test('flyer templates apply distinct styling without replacing content, photo, o
   }
   assert.throws(() => contentCommand({ action: 'save', revision: 0, item: { ...base, flyerTemplate: 'other' } }, HEAD), /available flyer template/)
 })
+
+test('Studio can save a private design with an approved photo, size, and template without creating website content', () => {
+  const { harness } = setup()
+  const { contentCommand } = harness.load('lib/website-content.ts')
+  const { flyerTemplateSettings } = harness.load('lib/flyer-templates.ts')
+  const { brandFormatsForContent } = harness.load('lib/brand-portal.ts')
+  const item = {
+    id: draftId, kind: 'design', title: 'Little Rockers', flyerHeadline: 'Little Rockers',
+    flyerSupportingText: 'Group classes for ages 3–5', ctaLabel: 'Learn more', image: crop, imageAlt: 'Music class',
+    flyerOutput: { platform: 'instagram', size: 'feed' }, ...flyerTemplateSettings('early-childhood'),
+  }
+  const saved = contentCommand({ action: 'save', revision: 0, item }, HEAD).item
+  assert.equal(saved.kind, 'design')
+  assert.equal(saved.date, '')
+  assert.equal(saved.flyerTemplate, item.flyerTemplate)
+  assert.equal(saved.flyerSupportingText, item.flyerSupportingText)
+  assert.equal(saved.ctaLabel, item.ctaLabel)
+  assert.equal(saved.image, item.image)
+  assert.equal(JSON.stringify(brandFormatsForContent('design')), '["flyer","banner"]')
+  assert.throws(() => contentCommand({ action: 'publish', revision: 0, item: { ...item, artwork: 'upload' } }, HEAD), /Download your design/)
+})
+
+test('Studio designs and their assets stay out of the public reader even if a legacy row has a published snapshot', async () => {
+  const harness = createHarness()
+  harness.setScenario({
+    fixtures: { website_content: [
+      { tenant_id: HEAD, id: draftId, published: { kind: 'design', title: 'Private design' } },
+      { tenant_id: HEAD, id: cropId, published: { kind: 'announcement', title: 'Public announcement' } },
+    ] },
+  })
+  const { publishedContent } = harness.load('lib/website-content-public.ts')
+  const visible = await publishedContent(HEAD)
+  assert.deepEqual(Array.from(visible, row => row.id), [cropId])
+})

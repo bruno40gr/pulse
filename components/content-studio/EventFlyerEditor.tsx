@@ -50,6 +50,7 @@ export default function EventFlyerEditor({ draft, tenant, brand, onChange, onPre
   const [error, setError] = useState('')
   const mounted = useRef(false)
   const editRequest = useRef<{ requestId?: string; retryOf?: string }>({})
+  const design = draft.kind === 'design'
   const direction = draft.flyerDirection ?? defaultFlyerDirection
   function changeDirection<Key extends keyof FlyerDirection>(key: Key, value: FlyerDirection[Key]) {
     onChange({
@@ -139,7 +140,7 @@ export default function EventFlyerEditor({ draft, tenant, brand, onChange, onPre
 
   return <div style={stack}>
     <FlyerTemplatePicker draft={draft} brand={brand} onChange={onChange} />
-    <DenseSectionPanel title="Flyer details" contentStyle={stack}>
+    <DenseSectionPanel title={design ? "Design details" : "Flyer details"} contentStyle={stack}>
       <FieldGrid>
         <Select label="Platform" value={output.platform} onChange={event => changePlatform(event.target.value)}>
           {flyerPlatforms.map(platform => <option key={platform.id} value={platform.id}>{platform.label}</option>)}
@@ -190,18 +191,20 @@ export default function EventFlyerEditor({ draft, tenant, brand, onChange, onPre
           </FieldGrid>
         </div>
       </Disclosure>
-      <Textarea label="Flyer headline" rows={2} maxLength={100} value={draft.flyerHeadline ?? draft.title.slice(0, 100)}
-        onChange={event => onChange({ flyerHeadline: event.target.value })} />
-      <Textarea label="Flyer supporting text" rows={3} maxLength={240} value={draft.flyerSupportingText ?? draft.summary.slice(0, 240)}
+      <Textarea label={design ? "Headline" : "Flyer headline"} rows={2} maxLength={100} value={draft.flyerHeadline ?? draft.title.slice(0, 100)}
+        onChange={event => onChange(design ? { title: event.target.value, flyerHeadline: event.target.value } : { flyerHeadline: event.target.value })} />
+      <Textarea label={design ? "Supporting text" : "Flyer supporting text"} rows={3} maxLength={240} value={draft.flyerSupportingText ?? draft.summary.slice(0, 240)}
         onChange={event => onChange({ flyerSupportingText: event.target.value })} />
-      {draft.kind === 'announcement' && <Input label="Flyer footer text" maxLength={140} value={draft.location}
+      {design && <Input label="Call to action" maxLength={140} value={draft.ctaLabel}
+        onChange={event => onChange({ ctaLabel: event.target.value })} />}
+      {(draft.kind === 'announcement' || design) && <Input label={design ? "Footer text" : "Flyer footer text"} maxLength={140} value={draft.location}
         onChange={event => onChange({ location: event.target.value })} />}
       <label style={actions}>
         <input type="checkbox" checked={draft.includeLogo !== false} onChange={event => onChange({ includeLogo: event.target.checked })} />
         Include school logo
       </label>
     </DenseSectionPanel>
-    <DenseSectionPanel title="Flyer photo" contentStyle={stack} actions={
+    <DenseSectionPanel title={design ? "Photo" : "Flyer photo"} contentStyle={stack} actions={
       <Button variant="secondary" disabled={!!busy || !!edit} onClick={onChoosePhoto}>
         {draft.image ? 'Change photo' : 'Choose approved photo'}
       </Button>

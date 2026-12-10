@@ -10,6 +10,8 @@ import { SectionTitle } from '@/components/ui/SectionTitle'
 import { DenseSectionPanel } from '@/components/ui/DenseSectionPanel'
 import { SurfacePanel } from '@/components/ui/SurfacePanel'
 import { Badge } from '@/components/ui/Badge'
+import { LoadingSkeleton } from '@/components/ui/LoadingSkeleton'
+import { Select } from '@/components/ui/Select'
 import { Input } from '@/components/ui/Input'
 import { Textarea } from '@/components/ui/Textarea'
 import { PageHeader } from '@/components/ui/PageHeader'
@@ -44,6 +46,8 @@ export default function ContentStudio({ connected = false, contentKind }: { conn
   const [choosingPhoto, setChoosingPhoto] = useState(false)
   const [flyerPhotoPreview, setFlyerPhotoPreview] = useState<string | null>(null)
   const printArtworkRef = useRef<HTMLDivElement>(null)
+  const newDesignBaseline = useRef<StudioDraft | null>(null)
+  const directEditor = connected && contentKind === 'design'
   const [publishedResult, setPublishedResult] = useState<StudioDraft | null>(null)
   const [revision, setRevision] = useState(0)
   const [tenant, setTenant] = useState('')
@@ -51,22 +55,26 @@ export default function ContentStudio({ connected = false, contentKind }: { conn
   const [message, setMessage] = useState('')
   const [errors, setErrors] = useState<string[]>([])
   const activeView = websiteViews.find(view => view.kind === contentKind)
-  const visibleItems = contentKind ? items.filter(item => item.kind === contentKind) : items
+  const visibleItems = items.filter(item => contentKind ? item.kind === contentKind : item.kind !== 'design')
+  const savedDesigns = directEditor ? visibleItems.filter(item => item.status !== 'archived') : []
+  const savedDesignOpen = !!draft && savedDesigns.some(item => item.id === draft.id)
   const recoveryKey = `pulse:website-editor:${tenant}:${contentKind || 'all'}`
   const studioFlyer = connected && !!draft && draft.artwork === 'template' &&
-    (draft.kind === 'event' || (draft.kind === 'announcement' && !!draft.flyerOutput))
+    (draft.kind === 'event' || draft.kind === 'design' || (draft.kind === 'announcement' && !!draft.flyerOutput))
   const flyerSize = studioFlyer ? flyerFormat(draft.flyerOutput) : null
   const brand = useStudioBrand(tenant, connected && (step === 1 || studioFlyer) ? draft?.kind : undefined, draft?.id)
-  const dirty = !!draft && JSON.stringify(draft) !== JSON.stringify(items.find(item => item.id === draft.id))
+  const persisted = draft && (items.find(item => item.id === draft.id) ??
+    (newDesignBaseline.current?.id === draft.id ? newDesignBaseline.current : undefined))
+  const dirty = !!draft && JSON.stringify(draft) !== JSON.stringify(persisted)
 
   // Keep an interrupted editor recoverable when sidebar routes unmount it.
   useEffect(() => {
     if (!connected || !ready || !tenant) return
     try {
-      if (draft) sessionStorage.setItem(recoveryKey, JSON.stringify({ draft, step }))
+      if (draft && (!directEditor || dirty || savedDesignOpen)) sessionStorage.setItem(recoveryKey, JSON.stringify({ draft, step }))
       else sessionStorage.removeItem(recoveryKey)
     } catch { /* The navigation guard still protects unsaved edits when storage is unavailable. */ }
-  }, [connected, ready, tenant, recoveryKey, draft, step])
+  }, [connected, ready, tenant, recoveryKey, draft, step, directEditor, dirty, savedDesignOpen])
 
   useEffect(() => {
     if (!connected || !dirty) return
@@ -77,7 +85,7 @@ export default function ContentStudio({ connected = false, contentKind }: { conn
       if (!anchor || anchor.getAttribute('target') === '_blank') return
       const href = (anchor as HTMLAnchorElement).href
       if (href === window.location.href) return
-      if (!window.confirm('Leave this editor? Your changes have not been saved to the website. A recovery copy is kept in this tab when browser storage is available.')) {
+      if (!window.confirm('Leave this editor? Your changes are unsaved. A recovery copy is kept in this tab when browser storage is available.')) {
         event.preventDefault(); event.stopPropagation()
       }
     }
@@ -95,13 +103,24 @@ export default function ContentStudio({ connected = false, contentKind }: { conn
         if (!response.ok) throw new Error(result.error || 'Content could not be loaded.')
         if (!cancelled) {
           setItems(result.items); setRevision(result.revision)
+          let recoveredDraft: StudioDraft | undefined
           try {
             const recovered = JSON.parse(sessionStorage.getItem(`pulse:website-editor:${selected}:${contentKind || 'all'}`) || 'null')
-            if (recovered?.draft && typeof recovered.draft.id === 'string' && contentKinds.some(type => type.kind === recovered.draft.kind && type.kind !== 'social') && (!contentKind || recovered.draft.kind === contentKind)) {
-              setDraft(recovered.draft); setStep(Number.isInteger(recovered.step) && recovered.step >= 0 && recovered.step <= 2 ? recovered.step : 0)
-              setMessage('Restored your editor from this tab. Review it before saving or publishing.')
+            const candidate = recovered?.draft
+            const supported = directEditor ? candidate?.kind === 'design' :
+              contentKinds.some(type => type.kind === candidate?.kind && type.kind !== 'social')
+            if (supported && typeof candidate?.id === 'string' && (!contentKind || candidate.kind === contentKind)) {
+              recoveredDraft = candidate
+              setStep(Number.isInteger(recovered.step) && recovered.step >= 0 && recovered.step <= 2 ? recovered.step : 0)
+              setMessage('Restored your editor from this tab.')
             }
           } catch { /* Ignore invalid or unavailable recovery data. */ }
+          if (directEditor && !recoveredDraft) {
+            newDesignBaseline.current = { ...newStudioDraft('design'), flyerOutput: instagramFeedFlyerOutput }
+            setDraft(newDesignBaseline.current)
+          } else if (recoveredDraft) {
+            setDraft(recoveredDraft)
+          }
           setReady(true)
         }
       }).catch(error => { if (!cancelled) setErrors([error.message]) })
@@ -112,7 +131,7 @@ export default function ContentStudio({ connected = false, contentKind }: { conn
       if (Array.isArray(saved)) setItems(saved.filter(item => item && typeof item.id === 'string' && contentKinds.some(type => type.kind === item.kind)))
     } catch { /* An unavailable browser store starts an empty session. */ }
     setReady(true)
-  }, [connected, contentKind])
+  }, [connected, contentKind, directEditor])
 
   const update = (changes: Partial<StudioDraft>) => {
     setDraft(current => current ? { ...current, ...changes } : null)
@@ -135,7 +154,8 @@ export default function ContentStudio({ connected = false, contentKind }: { conn
       setDraft(current => current?.id === item.id ? result.items.find((row: StudioDraft) => row.id === item.id) : current)
       setErrors([])
       if (action === 'publish') setPublishedResult(result.items.find((row: StudioDraft) => row.id === item.id) || item)
-      setMessage(action === 'publish' ? '' : action === 'unpublish' || action === 'archive' ? 'Removed from the live website.' : 'Draft saved. Any previously published version is unchanged.')
+      setMessage(item.kind === 'design' && action === 'save' ? 'Design saved.' :
+        action === 'publish' ? '' : action === 'unpublish' || action === 'archive' ? 'Removed from the live website.' : 'Draft saved. Any previously published version is unchanged.')
       return true
     } catch (error) { setErrors([error instanceof Error ? error.message : 'Content could not be saved.']); return false }
     finally { setBusy(false) }
@@ -223,6 +243,17 @@ export default function ContentStudio({ connected = false, contentKind }: { conn
     setDraft({ ...newStudioDraft(kind), ...(connected && kind !== 'article' ? { artwork: 'upload' as const } : {}) })
     setStep(0); setErrors([]); setMessage('')
   }
+  const openDesign = async (id?: string) => {
+    if (!ready || busy || id === draft?.id) return
+    if (draft && dirty && !await command(draft, 'save')) return
+    const saved = id ? savedDesigns.find(item => item.id === id) : undefined
+    const next = saved ?? { ...newStudioDraft('design'), flyerOutput: instagramFeedFlyerOutput }
+    newDesignBaseline.current = saved ? null : next
+    setFlyerPhotoPreview(null)
+    setDraft(next)
+    setMessage('')
+    setErrors([])
+  }
   const approveOutput = async (paths: string[], use: PhotoUse) => {
     const cropPaths = [...new Set(paths.filter(path => photoCropId(path, tenant)))]
     const checks = await Promise.all(cropPaths.map(path => fetch(`${path}&use=${use}`, { method: 'HEAD', cache: 'no-store' })))
@@ -239,6 +270,8 @@ export default function ContentStudio({ connected = false, contentKind }: { conn
     setBusy(true)
     setErrors([])
     try {
+      if (directEditor && flyerPhotoPreview) throw new Error('Save or discard the photo edit before exporting.')
+      if (directEditor && draft.image && !draft.imageAlt.trim()) throw new Error('Describe the image for accessibility.')
       const rendered = artwork.querySelector<HTMLCanvasElement>('canvas[data-event-flyer="ready"]')
       if (studioFlyer && (!flyerSize || !rendered)) throw new Error('Wait for the flyer to finish rendering.')
       const include = studioFlyer ? [draft.image] : photoPaths(draft)
@@ -305,11 +338,27 @@ export default function ContentStudio({ connected = false, contentKind }: { conn
   </>
 
   return <div className={styles.light}><fieldset disabled={busy} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}><main className={styles.shell}>
-    <div className={styles.notice}>{connected ? <><strong>Website Content</strong> · Drafts are private. Publishing updates the public website. Design a flyer or upload finished artwork.</> : <><strong>Prototype</strong> · Publishing is simulated.</>}</div>
-    <PageHeader title={draft ? contentKinds.find(item => item.kind === draft.kind)!.label : connected ? activeView?.label || 'All content' : 'Content Studio'} subtitle={draft ? undefined : connected ? activeView ? `Manage your website ${activeView.label.toLowerCase()}. Drafts stay private until you publish.` : 'All your website content in one place. Choose a content type in the sidebar to create something new.' : 'What are you updating at Headliner?'} right={connected && !draft && activeView ? <Button disabled={!ready || busy} onClick={() => startDraft(activeView.kind)}>Create {activeView.singular}</Button> : undefined} />
+    {!directEditor && <div className={styles.notice}>{connected ? <><strong>Website Content</strong> · Drafts are private. Publishing updates the public website. Design a flyer or upload finished artwork.</> : <><strong>Prototype</strong> · Publishing is simulated.</>}</div>}
+    <PageHeader title={directEditor ? 'Studio' : draft ? contentKinds.find(item => item.kind === draft.kind)?.label || 'Content' :
+      connected ? activeView?.label || 'All content' : 'Content Studio'}
+      subtitle={draft || directEditor ? undefined : connected ? activeView ? `Manage your website ${activeView.label.toLowerCase()}. Drafts stay private until you publish.` :
+        'All your website content in one place. Choose a content type in the sidebar to create something new.' : 'What are you updating at Headliner?'}
+      right={directEditor && draft ? <div className={styles.actions}>
+        {savedDesigns.length > 0 && <Select aria-label="Saved designs" fullWidth={false}
+          value={savedDesignOpen ? draft.id : ''}
+          onChange={event => { if (event.target.value) void openDesign(event.target.value) }}>
+          <option value="" disabled>Saved designs</option>
+          {savedDesigns.map(item => <option key={item.id} value={item.id}>{item.title || 'Untitled design'}</option>)}
+        </Select>}
+        <Button variant="secondary" onClick={() => void openDesign()}>New design</Button>
+        <Button variant="secondary" disabled={!dirty && savedDesignOpen} onClick={() => void save('draft')}>Save design</Button>
+        {flyerSize?.use === 'print' && <Button variant="secondary" disabled={!!flyerPhotoPreview} onClick={() => void exportFlyer()}>Print or save PDF</Button>}
+        <Button disabled={!flyerSize || !!flyerPhotoPreview} onClick={() => void exportFlyer(true)}>Download PNG</Button>
+      </div> : connected && !draft && activeView && !directEditor ?
+        <Button disabled={!ready || busy} onClick={() => startDraft(activeView.kind)}>Create {activeView.singular}</Button> : undefined} />
     <div role="status" aria-live="polite">{busy ? 'Saving…' : message}</div>
     {connected && !draft && !!errors.length && <ul role="alert" className={styles.errors}>{errors.map(error => <li key={error}>{error}</li>)}</ul>}
-    {!draft ? <>
+    {!draft ? directEditor ? (!ready && !errors.length && <LoadingSkeleton label="Loading Studio" variant="cards" rows={2} />) : <>
       {/* Choosing what to make belongs on All content, where there is no single type to
           Create yet. It used to render only in the unconnected prototype, so the connected
           All-content screen offered nothing to click at all. */}
@@ -330,10 +379,12 @@ export default function ContentStudio({ connected = false, contentKind }: { conn
       })}</ul>
       {!connected && !!items.length && <Button variant="ghost" onClick={() => { if (window.confirm('Clear all prototype drafts in this tab?')) persist([]) }}>Reset prototype workspace</Button>}
     </> : <div className={styles.eventEditor}>
+      {!directEditor && <>
       <Button variant="ghost" size="sm" onClick={goHome}><ArrowLeft size={16} />{connected ? 'Back to Website Content' : 'Content Studio'}</Button>
       <ol className={styles.wizardSteps} aria-label="Content creation steps">{studioSteps(draft.kind).map((label, index) => <li key={label} aria-current={step === index ? 'step' : undefined} data-active={step === index}><span>{index + 1}</span>{studioFlyer && index === 2 ? 'Preview and export' : label}</li>)}</ol>
       {connected && <p className={styles.small}>{websiteStatus(draft)}</p>}
-      {step === 0 && <section className={`${styles.panel} ${styles.fields} ${styles.details}`} aria-label="Content details">
+      </>}
+      {!directEditor && step === 0 && <section className={`${styles.panel} ${styles.fields} ${styles.details}`} aria-label="Content details">
         {titleField(draft.kind === 'social' ? 'Internal post title' : 'Headline', draft.kind === 'article' ? 'The title readers will see on the website and at the top of this article.' : undefined)}
         {draft.kind === 'article' && connected ? <ArticlePolishField key={`${draft.id}-summary`} tenant={tenant} field="summary" label="Short introduction" rows={3} value={draft.summary} onChange={summary => update({ summary })} hint="One or two sentences that help readers decide to open the story. This appears on the homepage article card." actions={<SuggestWithAi tenant={tenant} field="summary" label="Suggest introduction" source={{ title: draft.title, body: draft.body }} onText={summary => update({ summary })} onStatus={setMessage} />} /> : draft.kind !== 'social' && text('summary', draft.kind === 'article' ? 'Short introduction' : 'Supporting text')}
         {draft.kind === 'event' && <><div className={styles.pair}>{field('date', 'Event date', 'date')}<div><label htmlFor="studio-time">Event time</label><select id="studio-time" className={styles.select} value={draft.time} onChange={event => update({ time: event.target.value })}><option value="">Select time</option>{draft.time && !eventTimes.some(option => option.value === draft.time) && <option value={draft.time} disabled>{draft.time} — choose a new time</option>}{eventTimes.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}</select></div></div><LocationField value={draft.location} onChange={location => update({ location })} /></>}
@@ -354,9 +405,9 @@ export default function ContentStudio({ connected = false, contentKind }: { conn
         {banner && field('ctaLabel', 'Banner CTA (optional)')}
         {draft.kind === 'social' && <>{field('socialUrl', 'Original Instagram / TikTok post URL', 'url')}<label><input type="checkbox" checked={draft.permission} onChange={event => update({ permission: event.target.checked })} /> Permission confirmed</label><label><input type="checkbox" checked={draft.featured} onChange={event => update({ featured: event.target.checked })} /> Feature on homepage</label></>}
       </section>}
-      {step === 1 && <div className={styles.workspace}>
+      {(directEditor || step === 1) && <div className={directEditor ? `${styles.workspace} ${styles.designWorkspace}` : styles.workspace}>
         <section className={`${styles.panel} ${styles.fields}`} aria-label="Content design">
-          {connected && supportsFlyer(draft.kind) && <div className={styles.actions}>
+          {!directEditor && connected && supportsFlyer(draft.kind) && <div className={styles.actions}>
             <Button variant={studioFlyer ? 'primary' : 'secondary'} aria-pressed={studioFlyer} onClick={() => {
               if (studioFlyer) return
               const wasLegacyArtwork = draft.artworkImage === undefined && !!draft.image && !photoCropId(draft.image, tenant)
@@ -387,12 +438,18 @@ export default function ContentStudio({ connected = false, contentKind }: { conn
           </>}
           {connected ? <StudioBrandReferences tenant={tenant} kind={draft.kind} {...brand} /> : references}
         </section>
-        <aside id="studio-live-preview" className={styles.preview} aria-label="Live preview"><h2>Preview</h2><ContentPreview draft={studioFlyer && flyerPhotoPreview ? { ...draft, image: flyerPhotoPreview } : draft}
-          mode={draft.kind === 'article' ? 'story' : 'digital'} studioFlyer={studioFlyer} brand={brand.context} /></aside>
+        <aside id="studio-live-preview" className={styles.preview} aria-label="Live preview">
+          <h2>Preview</h2>
+          <div className={directEditor ? styles.printArtwork : undefined} ref={directEditor ? printArtworkRef : undefined}
+            data-student-photos={directEditor && photoCropId(draft.image, tenant) ? 'true' : undefined}>
+            <ContentPreview draft={studioFlyer && flyerPhotoPreview ? { ...draft, image: flyerPhotoPreview } : draft}
+              mode={draft.kind === 'article' ? 'story' : 'digital'} studioFlyer={studioFlyer} brand={brand.context} />
+          </div>
+        </aside>
       </div>}
-      {step === 2 && <section className={styles.final} aria-label="Final preview"><h2>Final Preview</h2><div className={styles.printArtwork} ref={printArtworkRef} data-student-photos={connected && photoPaths(draft).some(path => photoCropId(path, tenant)) ? 'true' : undefined}><ContentPreview draft={draft} mode={draft.kind === 'article' ? 'story' : 'digital'} studioFlyer={studioFlyer} brand={brand.context} /></div><div className={styles.actions}>{!studioFlyer && placements(draft).map(place => <span className={styles.eyebrow} key={place}>{place}</span>)}</div></section>}
+      {!directEditor && step === 2 && <section className={styles.final} aria-label="Final preview"><h2>Final Preview</h2><div className={styles.printArtwork} ref={printArtworkRef} data-student-photos={connected && photoPaths(draft).some(path => photoCropId(path, tenant)) ? 'true' : undefined}><ContentPreview draft={draft} mode={draft.kind === 'article' ? 'story' : 'digital'} studioFlyer={studioFlyer} brand={brand.context} /></div><div className={styles.actions}>{!studioFlyer && placements(draft).map(place => <span className={styles.eyebrow} key={place}>{place}</span>)}</div></section>}
       {!!errors.length && <ul role="alert" className={styles.errors}>{errors.map(error => <li key={error}>{error}</li>)}</ul>}
-      <footer className={styles.wizardFooter}><Button variant="secondary" onClick={() => { setErrors([]); if (step > 0) setStep(step - 1); else goHome() }}>Back</Button><div className={styles.footerForward}><Button variant="ghost" onClick={() => save('draft')}>Save draft</Button>{step === 2 ? <>{studioFlyer && <Button onClick={() => void exportFlyer(true)}>Download PNG</Button>}{banner && (!studioFlyer || flyerSize?.use === 'print') && <Button variant="secondary" onClick={() => void exportFlyer()}>{studioFlyer ? 'Print or save PDF' : 'Print'}</Button>}{!studioFlyer && <ConfirmActionButton disabled={busy} loadingLabel="Publishing" onClick={() => save('published')}>Publish to Website</ConfirmActionButton>}</> : <Button onClick={() => { const problems = studioFlyer && step === 1 && !flyerSize ? ['Choose a valid flyer size.'] : studioStepErrors(draft, step); if (problems.length) setErrors(problems); else { setErrors([]); setStep(step + 1) } }}>Next</Button>}</div></footer>
+      {!directEditor && <footer className={styles.wizardFooter}><Button variant="secondary" onClick={() => { setErrors([]); if (step > 0) setStep(step - 1); else goHome() }}>Back</Button><div className={styles.footerForward}><Button variant="ghost" onClick={() => save('draft')}>Save draft</Button>{step === 2 ? <>{studioFlyer && <Button onClick={() => void exportFlyer(true)}>Download PNG</Button>}{banner && (!studioFlyer || flyerSize?.use === 'print') && <Button variant="secondary" onClick={() => void exportFlyer()}>{studioFlyer ? 'Print or save PDF' : 'Print'}</Button>}{!studioFlyer && <ConfirmActionButton disabled={busy} loadingLabel="Publishing" onClick={() => save('published')}>Publish to Website</ConfirmActionButton>}</> : <Button onClick={() => { const problems = studioFlyer && step === 1 && !flyerSize ? ['Choose a valid flyer size.'] : studioStepErrors(draft, step); if (problems.length) setErrors(problems); else { setErrors([]); setStep(step + 1) } }}>Next</Button>}</div></footer>}
     </div>}
 
   </main></fieldset>{choosingPhoto && draft && <StudentPhotoPicker key={draft.id} tenant={tenant} portrait={banner} keepFullFrame={studioFlyer} requestedUse={studioFlyer ? flyerSize?.use : undefined}

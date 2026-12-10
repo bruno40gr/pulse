@@ -21,17 +21,18 @@ export function contentCommand(body: unknown, tenant: string) {
   if (!['save', 'publish', 'unpublish', 'archive'].includes(String(input.action))) throw new Error('Invalid content action.')
   const raw = input.item as Record<string, unknown> | undefined
   if (!raw || !uuidPattern.test(String(raw.id))) throw new Error('Invalid content identifier.')
-  if (!['event', 'deadline', 'announcement', 'article'].includes(String(raw.kind))) throw new Error('This content type is not enabled for website publishing yet.')
+  if (!['event', 'deadline', 'announcement', 'article', 'design'].includes(String(raw.kind))) throw new Error('This content type is not enabled for website publishing yet.')
   const item = newStudioDraft(raw.kind as StudioDraft['kind'])
   if (raw.slug !== undefined && !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(String(raw.slug))) throw new Error('Use a lowercase, hyphenated article URL.')
   item.id = String(raw.id)
+  if (item.kind === 'design' && input.action === 'publish') throw new Error('Download your design from Studio.')
   for (const key of ['title', 'summary', 'body', 'date', 'time', 'location', 'expires', 'category', 'credit', 'image', 'imageAlt', 'artworkImage', 'artworkAlt', 'ctaLabel', 'ctaUrl'] as const) {
     if (raw[key] !== undefined && typeof raw[key] !== 'string') throw new Error(`Invalid ${key}.`)
     const value = String(raw[key] ?? '').trim()
     if (value.length > (key === 'body' ? 40000 : key === 'summary' ? 4000 : 1000)) throw new Error(`${key} is too long.`)
     item[key] = value
   }
-  item.artwork = raw.artwork === 'upload' ? 'upload' : 'template'
+  item.artwork = raw.artwork === 'upload' && item.kind !== 'design' ? 'upload' : 'template'
   for (const key of ['imageFileName', 'artworkFileName', 'imageFileType', 'artworkFileType'] as const) {
     if (raw[key] === undefined) continue
     if (typeof raw[key] !== 'string' || raw[key].length > 255) throw new Error(`Invalid ${key}.`)
