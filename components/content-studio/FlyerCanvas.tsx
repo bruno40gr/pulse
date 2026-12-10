@@ -62,11 +62,12 @@ function flyerText(draft: StudioDraft) {
   ]
 }
 
-export default function FlyerCanvas({ draft, brand, thumbnail = false, scaledPreview = false }: {
+export default function FlyerCanvas({ draft, brand, thumbnail = false, scaledPreview = false, placeholderPhoto = thumbnail }: {
   draft: StudioDraft
   brand?: BrandContext
   thumbnail?: boolean
   scaledPreview?: boolean
+  placeholderPhoto?: boolean
 }) {
   const canvas = useRef<HTMLCanvasElement>(null)
   const [ready, setReady] = useState(false)
@@ -88,7 +89,7 @@ export default function FlyerCanvas({ draft, brand, thumbnail = false, scaledPre
     ?? (panel === 'light' ? '#FFFFFF' : '#171717'))
   const accents = draft.flyerAccentColor ?? brand?.design.accentColor ?? ''
   const accent = brandColorPattern.test(accents) ? accents : theme.foreground
-  const overlay = draft.imageLayout === 'overlay' && (!!draft.image || thumbnail)
+  const overlay = draft.imageLayout === 'overlay' && (!!draft.image || placeholderPhoto)
   const foreground = overlay && !customBackground ? '#FFFFFF' : flyerContrast(background)
   const logo = draft.includeLogo === false ? '' : foreground === '#FFFFFF'
     ? brand?.logos.onDark || brand?.logos.onWhite : brand?.logos.onWhite || brand?.logos.onDark
@@ -137,7 +138,7 @@ export default function FlyerCanvas({ draft, brand, thumbnail = false, scaledPre
         const footerHeight = band ? height * 0.14 : 0
         const artworkBottom = height - footerHeight
         const landscape = width > height
-        const hasPhoto = !!image || thumbnail
+        const hasPhoto = !!image || placeholderPhoto
         const side = hasPhoto && !overlay && (landscape || (!photoLed && layout === 'portrait'))
         const photoOnTop = hasPhoto && !overlay && !side && !photoLed && layout === 'workshop'
         const split = side ? width * (photoLed ? 0.51 : 0.56) : artworkBottom * (photoLed ? 0.42 : 0.59)
@@ -145,7 +146,7 @@ export default function FlyerCanvas({ draft, brand, thumbnail = false, scaledPre
           side ? { x: split, y: 0, width: width - split, height: artworkBottom } :
             { x: 0, y: photoOnTop ? 0 : split, width, height: artworkBottom - split }
         if (image) fillPhoto(ctx, image, photoBox, photoX, photoY)
-        else if (thumbnail) {
+        else if (placeholderPhoto) {
           ctx.save()
           ctx.fillStyle = flyerContrast(background)
           ctx.globalAlpha = overlay ? 0.2 : 0.12
@@ -256,7 +257,7 @@ export default function FlyerCanvas({ draft, brand, thumbnail = false, scaledPre
     }
     void draw()
     return () => { active = false }
-  }, [width, height, layout, background, customBackground, accent, foreground, overlay, logo, headingFontName, bodyFontName, contentKey, photo, photoX, photoY, photoLed, headline, cta, paletteKey, thumbnail, lineSpacing, letterSpacing, textGap])
+  }, [width, height, layout, background, customBackground, accent, foreground, overlay, logo, headingFontName, bodyFontName, contentKey, photo, photoX, photoY, photoLed, headline, cta, paletteKey, placeholderPhoto, lineSpacing, letterSpacing, textGap])
 
   if (!format) return <p role="status">Enter valid flyer dimensions to see the preview.</p>
   return <>

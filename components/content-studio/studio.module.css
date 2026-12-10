@@ -163,9 +163,15 @@
 }
 .templateCard { display: grid; align-content: start; min-width: 0; }
 .templateCardMenu { justify-self: end; }
-.templateCategoryChoices { display: flex; flex-wrap: wrap; border: 0; margin: 0; padding: 0; gap: 10px; }
+.templateCategoryChoices { display: grid; justify-items: start; border: 0; margin: 0; padding: 0; gap: 10px; }
 .templateCategoryChoices legend { margin-bottom: 6px; font-weight: 600; }
 .referenceDrop { display: grid; justify-items: center; gap: 8px; border: 1px dashed currentColor; border-radius: 8px; padding: 24px 12px; }
 .referenceDrop p { margin: 0; text-align: center; }
 .referenceUploadRow { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .referenceUploadRow img { width: 76px; height: 76px; object-fit: contain; }
+.templateEditorWorkspace { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: 32px; align-items: start; }
+.templateEditorWorkspace > section { min-width: 0; }
+.templateEditorWorkspace h2 { margin-top: 0; }
+.templateStylingControls { display: grid; gap: 12px; padding: 0; margin: 0; border: 0; }
+.templateStylingControls legend { margin-bottom: 8px; font-weight: 600; }
+@media (max-width: 760px) { .templateEditorWorkspace { grid-template-columns: minmax(0, 1fr); gap: 20px; } }

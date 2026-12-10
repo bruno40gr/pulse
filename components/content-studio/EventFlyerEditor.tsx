@@ -1,7 +1,6 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
-import Link from 'next/link'
 import { brandColorFields, brandColorPattern, type BrandContext } from '@/lib/brand-portal'
 import { Button } from '@/components/ui/Button'
 import { DenseSectionPanel } from '@/components/ui/DenseSectionPanel'
@@ -216,7 +215,6 @@ export default function EventFlyerEditor({ draft, tenant, brand, onChange, onPre
           {colorOptions(draft.flyerAccentColor)}
         </Select>
       </FieldGrid>}
-      {design && <Link href="/dashboard/settings/brand">Manage brand colors</Link>}
       <Textarea label={design ? "Headline" : "Flyer headline"} rows={2} maxLength={100} value={draft.flyerHeadline ?? draft.title.slice(0, 100)}
         onChange={event => onChange(design ? { title: event.target.value, flyerHeadline: event.target.value } : { flyerHeadline: event.target.value })} />
       {design && <>

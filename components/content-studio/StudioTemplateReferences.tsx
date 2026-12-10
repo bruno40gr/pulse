@@ -2,9 +2,9 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { Button } from '@/components/ui/Button'
+import { SurfacePanel } from '@/components/ui/SurfacePanel'
 import { DenseSectionPanel } from '@/components/ui/DenseSectionPanel'
-import { Select } from '@/components/ui/Select'
-import { brandImageTypes, brandPortalUrl, maxBrandImageBytes, type BrandReference } from '@/lib/brand-portal'
+import { brandImageTypes, maxBrandImageBytes, type BrandReference } from '@/lib/brand-portal'
 import { pastedImage } from '@/lib/clipboard-image'
 import { templateCategories, type TemplateCategory } from '@/lib/flyer-templates'
 import { colors, spacing } from '@/lib/tokens'
@@ -24,8 +24,8 @@ export function TemplateCategoryChoices({ value, onChange, disabled }: {
   </fieldset>
 }
 
-export default function StudioTemplateReferences({ tenant, references, onTemplatize }: {
-  tenant: string; references: BrandReference[]; onTemplatize: (source: TemplateSource) => void
+export default function StudioTemplateReferences({ onEdit }: {
+  onEdit: (source: TemplateSource) => void
 }) {
   const [rows, setRows] = useState<ReferenceRow[]>([])
   const [error, setError] = useState('')
@@ -49,7 +49,7 @@ export default function StudioTemplateReferences({ tenant, references, onTemplat
     setError(invalid ? 'Choose JPG, PNG, or WebP images up to 4 MB.' : '')
   }
 
-  return <DenseSectionPanel title="Reference designs" contentStyle={{ display: 'grid', gap: spacing.lg }}>
+  return <SurfacePanel appearance="flat" style={{ display: 'grid', gap: spacing.lg }}>
     <div className={styles.referenceDrop} tabIndex={0} aria-label="Drop or paste design images" onDragOver={event => event.preventDefault()}
       onDrop={event => { event.preventDefault(); addFiles(event.dataTransfer.files) }}
       onPaste={event => {
@@ -63,17 +63,9 @@ export default function StudioTemplateReferences({ tenant, references, onTemplat
         event.target.value = ''
       }} />
     </div>
-    {references.length > 0 && <Select label="Add a saved brand reference" value="" onChange={event => {
-      const reference = references.find(item => item.id === event.target.value)
-      if (reference) setRows(previous => [...previous, { key: reference.id, reference, title: reference.title,
-        preview: brandPortalUrl(tenant, reference), categories: [] }])
-    }}>
-      <option value="">Choose a reference</option>
-      {references.filter(reference => !rows.some(row => row.reference?.id === reference.id)).map(reference => <option key={reference.id} value={reference.id}>{reference.title}</option>)}
-    </Select>}
     {error && <p role="alert" style={{ margin: 0, color: colors.error }}>{error}</p>}
     {!!rows.length && <ul className={styles.list}>{rows.map(row => <li key={row.key}>
-      <DenseSectionPanel title={row.title} actions={<Button size="sm" disabled={!row.categories.length} onClick={() => onTemplatize(row)}>Templatize</Button>}>
+      <DenseSectionPanel title={row.title} actions={<Button size="sm" onClick={() => onEdit(row)}>Edit template</Button>}>
         <div className={styles.referenceUploadRow}>
           {/* eslint-disable-next-line @next/next/no-img-element -- Local or authenticated reference. */}
           <img src={row.preview} alt="" />
@@ -85,5 +77,5 @@ export default function StudioTemplateReferences({ tenant, references, onTemplat
         </div>
       </DenseSectionPanel>
     </li>)}</ul>}
-  </DenseSectionPanel>
+  </SurfacePanel>
 }

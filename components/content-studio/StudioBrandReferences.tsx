@@ -1,7 +1,6 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import Link from 'next/link'
 import { Disclosure } from '@/components/ui/Disclosure'
 import { LoadingSkeleton } from '@/components/ui/LoadingSkeleton'
 import { brandColorFields, brandFormats, brandPortalUrl, type BrandContext } from '@/lib/brand-portal'
@@ -39,11 +38,10 @@ export default function StudioBrandReferences({ tenant, kind, context, error }: 
     .filter(color => !!color.hex)
   const hasBrand = !!(palette.length || logos.onWhite || logos.onDark || design.headingFont || design.bodyFont ||
     design.layoutRules || voice || guidelines || design.voiceExamples)
-  if (!hasBrand && !references.length && kind !== 'design') return null
+  if (!hasBrand && !references.length) return null
 
   return <Disclosure summary="Brand references">
     <div style={{ display: 'grid', gap: spacing.md, paddingBlock: spacing.md }}>
-      {kind === 'design' && <Link href="/dashboard/settings/brand#reference-designs">Manage inspiration and mood boards</Link>}
       {(logos.onWhite || logos.onDark) && <div style={{ display: 'flex', flexWrap: 'wrap', gap: spacing.sm }}>
         {[
           { src: logos.onWhite, alt: 'Logo on white', background: colors.surface },
