@@ -182,7 +182,8 @@ export default function EventFlyerEditor({ draft, tenant, brand, onChange, onPre
     if (busy) return
     const effective = { ...draft, ...options.changes }
     const request = [designPrompt.trim(), ...stylingRequests(effective), options.instruction ?? ''].filter(Boolean).join(' ')
-    if (!request) {
+    // A first Generate always composes; only a regenerate needs something to act on.
+    if (!request && generated) {
       setError('Describe a change or adjust the manual styling, then regenerate.')
       return
     }
