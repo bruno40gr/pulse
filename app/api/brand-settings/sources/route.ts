@@ -1,4 +1,5 @@
 import sharp from 'sharp'
+import { brandAnalysisSchema } from '@/lib/brand-analysis-schema'
 import { loadGithubBrandFile } from '@/lib/brand-github-server'
 import { brandColorFields, brandFormatsForContent, brandImageTypes, maxBrandImageBytes, maxVoiceSourceLength, type BrandDesign } from '@/lib/brand-portal'
 import { inspectBrandWebsite } from '@/lib/brand-website-server'
@@ -155,16 +156,20 @@ async function analysisRequest(request: Request, tenant: string) {
   }
 
   try {
+    const providerBody = JSON.parse(providerRequest.body)
+    providerBody.response_format = { type: 'json_schema', json_schema: brandAnalysisSchema(fields, layoutMode) }
     const reserved = await supabaseAdmin.rpc('reserve_brand_analysis', { p_tenant: tenant })
     if (reserved.error) throw new Error('Allowance unavailable')
     if (!reserved.data) return contentJson({ error: 'The daily brand analysis allowance has been reached. You can still save manually.' }, 429)
     const response = await fetch(providerRequest.url, {
       method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${key}` },
-      body: providerRequest.body, signal: AbortSignal.timeout(25000),
+      body: JSON.stringify(providerBody), signal: AbortSignal.timeout(25000),
     })
     if (!response.ok) throw new Error('Provider error')
     const payload = JSON.parse((await limitedBody(response, 65536)).toString())
-    const result = JSON.parse(payload?.choices?.[0]?.message?.content ?? 'null')
+    const choice = payload?.choices?.[0]
+    if (choice?.message?.refusal || (choice?.finish_reason && choice.finish_reason !== 'stop')) throw new Error('Incomplete analysis')
+    const result = JSON.parse(choice?.message?.content ?? 'null')
     const analysis: Record<string, string> = {}
     for (const field of fields) {
       if (typeof result?.[field] !== 'string' || !result[field].trim() || result[field].length > (field === 'suggestedUses' ? maxTemplateSuggestedUsesLength : 4000)) throw new Error('Invalid analysis')

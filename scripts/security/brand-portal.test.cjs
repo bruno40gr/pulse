@@ -77,6 +77,14 @@ test('template authoring uses the school brand, and design options keep spacing 
     },
     syntheticFetch: async (_url, options) => {
       const payload = JSON.parse(options.body)
+      assert.equal(payload.response_format.type, 'json_schema')
+      assert.equal(payload.response_format.json_schema.strict, true)
+      const schema = payload.response_format.json_schema.schema
+      assert.equal(schema.additionalProperties, false)
+      const layoutSchema = calls < 3 ? schema.properties.layouts.items : schema.properties.layout
+      assert.ok(layoutSchema.properties.designId.enum.includes('showcase'))
+      assert.ok(!layoutSchema.properties.designId.enum.includes('workshop'))
+      if (calls !== 3) assert.equal(schema.properties.observations.type, 'string')
       const photos = payload.messages[1].content.filter?.(value => value.type === 'image_url') ?? []
       calls++
       const change = { ...layout, accent: 'primaryColor', typography: { lineSpacing: 130, letterSpacing: 10, textGap: 140 } }
@@ -151,6 +159,47 @@ test('template authoring uses the school brand, and design options keep spacing 
   assert.equal(revisionResult.observations, 'The primary brand color highlights the action.')
   assert.equal(revisionResult.suggestedUses, template.suggestedUses)
   assert.deepEqual(revisionResult.layout, changed)
+})
+
+test('brand analysis rejects invalid provider layouts, refusals and truncated responses without saving them', async () => {
+  const layout = { name: 'Workshop', designId: 'showcase', direction: { composition: 'standard', panel: 'light', headline: 'plain', cta: 'band' },
+    imageLayout: 'separate', accent: 'accentColor', typography: { lineSpacing: 100, letterSpacing: 0, textGap: 100 } }
+  const result = { observations: 'A clear headline.', prompt: 'Keep the photo prominent.', suggestedUses: 'Workshops', layouts: [layout] }
+  for (const choice of [
+    { message: { content: JSON.stringify({ ...result, observations: { headline: 'Large' } }) } },
+    { message: { content: JSON.stringify({ ...result, layouts: [{ ...layout, designId: 'workshop' }] }) } },
+    { message: { content: JSON.stringify(result), refusal: 'Unable to analyze this.' }, finish_reason: 'stop' },
+    { message: { content: JSON.stringify(result) }, finish_reason: 'length' },
+  ]) {
+    const { harness } = setup()
+    harness.setScenario({
+      authUser: { id: 'auth' },
+      fixtures: {
+        tenant_memberships: [{ id: 'mine', tenant_id: HEAD, auth_user_id: 'auth', role_id: 'owner', status: 'active' }],
+        roles: [{ id: 'owner', tenant_id: HEAD, key: 'owner' }],
+      },
+      env: { HEADLINER_BRAND_AI_ENABLED: '1', OPENAI_API_KEY: 'synthetic-key' },
+      rpcResults: { reserve_brand_analysis: true },
+      syntheticFetch: async () => Response.json({ choices: [choice] }),
+    })
+    const route = harness.load('app/api/brand-settings/sources/route.ts')
+    const form = new FormData()
+    form.set('kind', 'regenerate-template-layout')
+    form.set('permission', 'true')
+    form.set('layout', JSON.stringify(layout))
+    form.set('prompt', 'Use a light panel')
+    // Include a layout in each response so refusal/truncation cannot pass validation by accident.
+    if (choice.message.content) {
+      const decoded = JSON.parse(choice.message.content)
+      decoded.layout = decoded.layouts[0]
+      choice.message.content = JSON.stringify(decoded)
+    }
+    const response = await route.POST(new Request(`${origin}/api/brand-settings/sources?tenant=${HEAD}&action=analyze`, {
+      method: 'POST', headers: { Origin: origin }, body: form,
+    }))
+    assert.equal(response.status, 503)
+    assert.ok(!harness.getWrites().some(write => write.operation === 'insert' || write.operation === 'update'))
+  }
 })
 
 test('composer reads brand guidance with active references restricted by tenant and format', async () => {

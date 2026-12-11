@@ -38,8 +38,8 @@ test('OpenAI estimates normalize tokens, keep precision, and retain the reserve 
   assert.equal(meter.measureHeadlinerUsage('suggest', { prompt_tokens: 1000, completion_tokens: 150, total_tokens: 1150 }).estimatedMicros, 240)
   assert.equal(meter.measureHeadlinerUsage('edit', {
     input_tokens: 2000, output_tokens: 1000, total_tokens: 3000, input_tokens_details: { text_tokens: 800, image_tokens: 1200 },
-  }).estimatedMicros, 56000)
-  assert.equal(meter.measureHeadlinerUsage('edit', { input_tokens: 2000, output_tokens: 1000, total_tokens: 3000 }).estimatedMicros, 60000)
+  }).estimatedMicros, 43600)
+  assert.equal(meter.measureHeadlinerUsage('edit', { input_tokens: 2000, output_tokens: 1000, total_tokens: 3000 }).estimatedMicros, 46000)
   assert.equal(meter.measureHeadlinerUsage('edit', { total_tokens: 7 }).estimatedMicros, null)
   assert.equal(meter.measureHeadlinerUsage('suggest', { prompt_tokens: 100, completion_tokens: 20, total_tokens: 100 }).estimatedMicros, null)
   assert.equal(meter.formatHeadlinerMicros(240), '$0.00024')

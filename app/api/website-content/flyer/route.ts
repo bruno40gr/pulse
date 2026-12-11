@@ -100,7 +100,6 @@ export async function POST(request: Request) {
       const form = new FormData()
       form.set('model', headlinerImageModel)
       form.set('image', new Blob([new Uint8Array(original)], { type: 'image/jpeg' }), 'school-photo.jpg')
-      form.set('input_fidelity', 'high')
       const ratio = format ? format.width / format.height : 1
       form.set('size', input.overlay !== true && ratio > 0.9 ? '1536x1024' :
         ratio < 0.85 ? '1024x1536' : ratio > 1.2 ? '1536x1024' : '1024x1024')

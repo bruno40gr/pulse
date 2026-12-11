@@ -1,16 +1,16 @@
 export type HeadlinerAiOperation = 'suggest' | 'edit'
 
 export const headlinerAiProvider = 'openai'
-export const headlinerImageModel = 'gpt-image-1'
-export const headlinerRateCard = 'openai-standard-2026-12-09'
+export const headlinerImageModel = 'gpt-image-2.6-sunburst'
+export const headlinerRateCard = 'openai-standard-2026-12-11'
 export const headlinerImageReservationMicros = 300_000
 
 const rates = {
   textInput: 0.15,
   textOutput: 0.60,
   imageTextInput: 5,
-  imageInput: 10,
-  imageOutput: 40,
+  imageInput: 8,
+  imageOutput: 30,
 }
 
 export function suggestionReservationMicros(request: string, maxOutputTokens: number) {

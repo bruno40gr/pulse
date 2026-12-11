@@ -43,7 +43,8 @@ test('a flyer photo leaves the school only with explicit permission and an eligi
   const { route, harness } = setup({ image, syntheticFetch: async (target, options) => {
     providerRequests++
     assert.equal(target, 'https://api.openai.com/v1/images/edits')
-    assert.equal(options.body.get('input_fidelity'), 'high')
+    assert.equal(options.body.get('model'), 'gpt-image-2.6-sunburst')
+    assert.equal(options.body.has('input_fidelity'), false)
     assert.equal(options.body.get('size'), '1024x1536')
     assert.match(options.body.get('prompt'), /Preserve the same people, faces/)
     assert.ok(options.body.get('image').size > 0)
