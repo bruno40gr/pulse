@@ -192,7 +192,10 @@ test('the text message picker shows matches without a number but disables their 
   const picker = fs.readFileSync(path.join(root, 'components/inbox/ConversationSmsRecipientPicker.tsx'), 'utf8')
   assert.match(picker, /groups\.filter\(group => group\.members\.some/)
   assert.match(picker, /'No phone number', disabled: !phone/)
-  assert.match(picker, /onChange=\{ids => onChange\(eligibleSmsPickerSelection\(people, ids\)\)\}/)
+  // R1/R2: selecting a family selects its holders, so one household destination
+  // receives one text while a member without a number stays unselectable.
+  assert.match(picker, /smsPickerFamilySelection\(groups, people, ids\)/)
+  assert.match(picker, /option\(head, familyPhones\.get\(group\.id\)\)/)
 })
 
 test('contact timing groups elapsed time by Pacific calendar day', () => {

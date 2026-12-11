@@ -28,7 +28,9 @@ export function conversationContact(row: DirectoryContact): ConversationPerson {
     id: `person:${row.id}`, name: (account?.name?.replace(/\s*\(account\)\s*$/i, '').trim() || studentName) || row.email || row.phone || 'Contact',
     email: student ? account?.email || '' : row.email || '', phone: student ? account?.phone || '' : row.phone || '',
     student: student ? studentName : '', stage: '', profileType: 'contact', profileId: row.id, smsContactId: row.id,
-    smsPicker: { name: studentName || row.email || 'Contact', phone: student ? account?.phone || '' : row.phone || '', isStudent: !!row.students?.length,
+    // R2: a member row shows only that person's own number. The household number
+    // belongs to the family row; it is never copied onto a member.
+    smsPicker: { name: studentName || row.email || 'Contact', phone: row.phone || '', isStudent: !!row.students?.length,
       families: [...families].map(([id, role]) => ({ id, role })) },
   }
 }

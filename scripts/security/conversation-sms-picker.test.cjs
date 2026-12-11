@@ -2,7 +2,7 @@
 const { test } = require('node:test')
 const assert = require('node:assert/strict')
 const { createHarness } = require('./synthetic-harness.cjs')
-const { bandRecipientIds, eligibleSmsPickerSelection, smsPickerGroups, smsPickerMatches } = createHarness().load('lib/conversation-sms-picker.ts')
+const { bandRecipientIds, eligibleSmsPickerSelection, smsPickerFamilyPhones, smsPickerFamilySelection, smsPickerGroups, smsPickerMatches } = createHarness().load('lib/conversation-sms-picker.ts')
 const person = (id, name, phone, role, family = 'example') => ({ id, name, phone, email: '', student: '',
   smsPicker: { name, phone, isStudent: role === 'student', families: [{ id: family, role }] } })
 const people = [person('co-holder', 'Riley Other', '', 'holder'), person('child', 'Casey Example', '', 'student'),
@@ -36,4 +36,24 @@ test('a band resolves its members through stable person IDs and removes duplicat
   ] }, contacts)), ['person:student-a', 'person:student-b'])
   assert.deepEqual(Array.from(bandRecipientIds({ members: [{ person_id: 'student-c' }] }, contacts)), ['person:student-c'])
   assert.deepEqual(Array.from(bandRecipientIds({ members: [{ person_id: 'not-in-directory' }] }, contacts)), [])
+})
+test('R1: selecting a family selects its holders, never its students', () => {
+  const entries = [person('primary', 'Morgan Example', '+12025550102', 'primary'),
+    person('co-holder', 'Riley Other', '+12025550188', 'holder'),
+    person('child', 'Casey Example', '', 'student')]
+  const groups = smsPickerGroups(entries)
+  assert.deepEqual(Array.from(smsPickerFamilySelection(groups, entries, ['primary'])), ['primary', 'co-holder'])
+  // A family without a co-holder produces exactly one destination.
+  const single = entries.filter(entry => entry.id !== 'co-holder')
+  assert.deepEqual(Array.from(smsPickerFamilySelection(smsPickerGroups(single), single, ['primary'])), ['primary'])
+})
+
+test('R2: the family row carries the household number, a member row only its own', () => {
+  const entries = [person('primary', 'Morgan Example', '', 'primary'),
+    person('co-holder', 'Riley Other', '+12025550188', 'holder'),
+    person('child', 'Casey Example', '', 'student')]
+  const phones = smsPickerFamilyPhones(smsPickerGroups(entries))
+  assert.equal(phones.get('family:example'), '+12025550188')
+  // The student owns no number, so they can never be selected as a destination.
+  assert.deepEqual(Array.from(eligibleSmsPickerSelection(entries, ['child'])), [])
 })

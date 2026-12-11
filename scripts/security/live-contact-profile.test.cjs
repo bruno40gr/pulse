@@ -52,7 +52,13 @@ test('authorized student and holder edits return saved values and touch only eac
   assert.equal(people.find(row => row.id === student).email, null)
   assert.equal(people.find(row => row.id === holder).email, 'original@example.test')
   assert.equal(people.find(row => row.id === sibling).first_name, 'Original')
-  assert.ok(h.getWrites().every(write => write.table === 'people' && write.filters.some(filter => filter[1] === 'tenant_id' && filter[2] === HEAD)))
+  // R3: the profile write is tenant-scoped, and the manual change is recorded in
+  // the audit table so it can be proven later. No other table may be written.
+  const writes = h.getWrites()
+  assert.ok(writes.every(write => ['people', 'account_audit_events'].includes(write.table)))
+  assert.ok(writes.filter(write => write.table === 'people').every(write => write.filters.some(filter => filter[1] === 'tenant_id' && filter[2] === HEAD)))
+  // The audit row carries the tenant on its payload, so a change is provable.
+  assert.ok(writes.filter(write => write.table === 'account_audit_events').every(write => JSON.stringify(write.payload ?? write).includes(HEAD)))
 })
 
 test('view-only and foreign sessions cannot write, demo labs keep editing, summary IDs have no write target', async () => {
@@ -67,7 +73,7 @@ test('view-only and foreign sessions cannot write, demo labs keep editing, summa
   assert.equal((await setup().patch(summary, { email: null })).status, 404)
   const demo = setup(undefined, { actor: { access: { kind: 'demo', tenantId: HEAD } } })
   assert.equal((await demo.patch(student, { email: null })).status, 200)
-  assert.deepEqual(demo.h.getWrites().map(write => write.table), ['people'])
+  assert.deepEqual(demo.h.getWrites().map(write => write.table), ['people', 'account_audit_events'])
 })
 
 test('invalid fields never reach the database and rejected writes return an error', async () => {

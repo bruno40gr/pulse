@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react'
 import { RecipientPicker } from '@/components/ui/RecipientPicker'
 import { Select } from '@/components/ui/Select'
 import { TablePersonViewToggle, type TablePersonView } from '@/components/ui/TablePersonViewToggle'
-import { bandRecipientIds, eligibleSmsPickerSelection, smsPickerGroups, smsPickerMatches, smsPickerName, smsPickerPhone, type SmsPickerContact } from '@/lib/conversation-sms-picker'
+import { bandRecipientIds, eligibleSmsPickerSelection, smsPickerFamilyPhones, smsPickerFamilySelection, smsPickerGroups, smsPickerMatches, smsPickerName, smsPickerPhone, type SmsPickerContact } from '@/lib/conversation-sms-picker'
 import { smsDestination } from '@/lib/communication-recipients'
 import { formatPhoneNumber } from '@/lib/phone'
 import { getActiveTenantId } from '@/lib/tenant'
@@ -33,17 +33,20 @@ export default function ConversationSmsRecipientPicker({ people, selected, onCha
   const selectedIds = eligibleSmsPickerSelection(people, selected)
   const bandIds = (band: Band) => eligibleSmsPickerSelection(people, bandRecipientIds(band, people))
   const availableBands = bands.filter(band => bandIds(band).length > 0)
-  const option = (person: SmsPickerContact) => {
-    const phone = smsDestination(smsPickerPhone(person))
+  const option = (person: SmsPickerContact, phoneOverride?: string) => {
+    const own = smsPickerPhone(person)
+    const phone = smsDestination(phoneOverride ?? own)
     return { id: person.id, name: smsPickerName(person), detail: phone ? formatPhoneNumber(phone) : 'No phone number', disabled: !phone }
   }
+  const familyPhones = smsPickerFamilyPhones(groups)
   const options = view === 'family'
     ? groups.filter(group => group.members.some(person => smsPickerMatches(person, query))).flatMap(group => {
       const [head, ...members] = group.members
-      return head ? [{ ...option(head), rowKey: group.id, children: members.map(option) }] : []
+      // R2: the family row carries the household number; a member row carries only its own.
+      return head ? [{ ...option(head, familyPhones.get(group.id)), rowKey: group.id, children: members.map(person => option(person)) }] : []
     })
-    : people.filter(person => (person.smsPicker?.isStudent || !person.smsPicker?.families.length) && smsPickerMatches(person, query)).map(option)
-  const selectedOptions = people.filter(person => selectedIds.includes(person.id)).map(option)
+    : people.filter(person => (person.smsPicker?.isStudent || !person.smsPicker?.families.length) && smsPickerMatches(person, query)).map(person => option(person))
+  const selectedOptions = people.filter(person => selectedIds.includes(person.id)).map(person => option(person))
   return <RecipientPicker label="SMS recipients" detailLabel="Phone" fill compactColumns inlineControls groupedRows selectedPlacement="above" query={query} onQueryChange={onQueryChange}
     controls={<div style={{ display: 'flex', gap: spacing.sm, flexWrap: 'wrap', alignItems: 'center' }}>
       {availableBands.length > 0 && <Select aria-label="Add band" controlSize="compact" fullWidth={false} value={bandPick} onChange={event => {
@@ -56,5 +59,5 @@ export default function ConversationSmsRecipientPicker({ people, selected, onCha
       </Select>}
       <TablePersonViewToggle variant="segmented" ariaLabel="Recipient view" value={view} onChange={setView} />
     </div>}
-    people={options} selected={selectedOptions} onChange={ids => onChange(eligibleSmsPickerSelection(people, ids))} />
+    people={options} selected={selectedOptions} onChange={ids => onChange(eligibleSmsPickerSelection(people, smsPickerFamilySelection(groups, people, ids)))} />
 }

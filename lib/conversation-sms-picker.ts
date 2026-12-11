@@ -29,6 +29,36 @@ export function smsPickerGroups(people: SmsPickerContact[]): SmsPickerGroup[] {
 export const smsPickerName = (person: SmsPickerContact) => person.smsPicker?.name || person.student || person.name
 export const smsPickerPhone = (person: SmsPickerContact) => person.smsPicker?.phone ?? person.phone
 
+/** R2: the family row speaks for the household; member rows keep only their own number. */
+export function smsPickerFamilyPhones(groups: SmsPickerGroup[]): Map<string, string> {
+  const phones = new Map<string, string>()
+  for (const group of groups) {
+    const household = group.members.map(smsPickerPhone).find(phone => smsDestination(phone))
+    if (household) phones.set(group.id, household)
+  }
+  return phones
+}
+
+/**
+ * R1: a family is one recipient. Selecting its row selects the account holders,
+ * so one text goes to the household and a second only when a second holder has
+ * their own number. Students never become their own destination.
+ */
+export function smsPickerFamilySelection(groups: SmsPickerGroup[], people: SmsPickerContact[], ids: string[]): string[] {
+  const selected = new Set(ids)
+  const byId = new Map(people.map(person => [person.id, person]))
+  for (const group of groups) {
+    const head = group.members[0]
+    if (!head) continue
+    if (!selected.has(head.id)) continue
+    for (const member of group.members) {
+      const role = member.smsPicker?.families.find(family => `family:${family.id}` === group.id)?.role
+      if (role === 'primary' || role === 'holder') { if (byId.has(member.id)) selected.add(member.id) }
+    }
+  }
+  return [...selected]
+}
+
 export function smsPickerMatches(person: SmsPickerContact, query: string) {
   const normalize = (value: string) => value.normalize('NFKC').toLowerCase().replace(/\s+/g, ' ').trim()
   const term = normalize(query)
