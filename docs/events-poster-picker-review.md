@@ -213,6 +213,24 @@ The earlier implementation record below describes the first correction pass; its
 
 ## Still open
 
+### December 11 cross-tab tracks and messaging shortcuts
+
+- Participants, Waitlist and Prospects use shared seat/name/status/age/email/
+  phone/enrollment/action widths so common fields do not shift between tabs.
+  Unused contextual tracks remain reserved. Attendance names share the desktop
+  person axis while retaining existing warnings and joined controls.
+- Existing participant/waitlist/prospect overflow menus offer Send SMS and Send
+  email through the same Communications recipient resolution and composer.
+  Shortcuts switch to Communications; browser Back returns to recipients.
+- Verified 1,690 security tests, TypeScript, scoped ESLint without warnings or
+  errors, and desktop/mobile browser regressions. Populated owner fixtures assert
+  cross-tab column geometry, attendance name alignment and both menu shortcuts.
+  Screenshots inspected in `/tmp/events-tabs-screens/`; logs are
+  `/tmp/events-tabs-browser.log`, `/tmp/events-tabs-interactive.log` and
+  `/tmp/events-tabs-suite.log`.
+- Isolated review window reopened on port 3289. Local only; no deployment,
+  messages or production writes. Owner visual acceptance remains pending.
+
 ### December 11 alignment and navigation correction
 
 - Participants and Waitlist now consume one identical column definition,

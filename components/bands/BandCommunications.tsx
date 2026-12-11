@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Mail, MessageSquare } from 'lucide-react'
 import { Button, DenseSectionPanel, Notice, Select, SlidePanel, SlidePanelHeader } from '@/components/ui'
 import { Checkbox } from '@/components/ui/Checkbox'
@@ -15,9 +15,10 @@ import { useIsMobile } from '@/lib/useMediaQuery'
 import { PROFILE_PANEL_WIDTH } from '@/lib/conversation-display'
 
 export type BandCommunicationMember = { person_id: string; name: string }
+export type CommunicationComposeRequest = { key: number; contactIds: string[]; channel: 'sms' | 'email' }
 
-export default function BandCommunications({ bandName, members, initialChannel, tenantId, audience = 'band', inlineComposer = false, onComposeChange }: {
-  bandName: string; members: BandCommunicationMember[]; initialChannel?: 'sms' | 'email'; tenantId?: string; audience?: 'band' | 'event'; inlineComposer?: boolean; onComposeChange?: (active: boolean) => void
+export default function BandCommunications({ bandName, members, initialChannel, tenantId, audience = 'band', inlineComposer = false, onComposeChange, composeRequest }: {
+  bandName: string; members: BandCommunicationMember[]; initialChannel?: 'sms' | 'email'; tenantId?: string; audience?: 'band' | 'event'; inlineComposer?: boolean; onComposeChange?: (active: boolean) => void; composeRequest?: CommunicationComposeRequest
 }) {
   const mobile = useIsMobile()
   const [selected, setSelected] = useState<string[]>([])
@@ -40,12 +41,18 @@ export default function BandCommunications({ bandName, members, initialChannel, 
   }, [eventHistory, bandName])
   const ids = [...new Set(members.map(member => member.person_id))]
   const selectedIds = ids.filter(id => selected.includes(id))
-  const open = (contactIds: string[], selectedChannel = channel) => {
+  const open = useCallback((contactIds: string[], selectedChannel = channel) => {
     const next = { ids: contactIds, channel: selectedChannel, shared: selectedChannel === 'email' && emailMode === 'shared' }
     if (eventHistory) window.history.pushState({ ...window.history.state, eventComposer: { bandName, compose: next } }, '', window.location.href)
     setCompose(next)
-    onComposeChange?.(true)
-  }
+    composeChange.current?.(true)
+  }, [channel, emailMode, eventHistory, bandName])
+  const handledRequest = useRef<number | null>(null)
+  useEffect(() => {
+    if (!composeRequest || handledRequest.current === composeRequest.key) return
+    handledRequest.current = composeRequest.key
+    open(composeRequest.contactIds, composeRequest.channel)
+  }, [composeRequest, open])
   const close = () => {
     if (eventHistory && window.history.state?.eventComposer?.bandName === bandName) {
       window.history.back()

@@ -10,11 +10,14 @@ import { colors, spacing, typography } from '@/lib/tokens'
 import { attendanceNeeded } from '@/lib/events/event-seats'
 import { studentName, type EventAttendance as AttendanceRecord, type Roster } from './event-api'
 import styles from './EventAttendance.module.css'
+import { eventTableWidths } from '@/lib/events/event-table-layout'
+import { useIsMobile } from '@/lib/useMediaQuery'
 
 export function EventAttendance({ roster, disabled, onOpen, onSave }: {
   roster: Roster; disabled: boolean; onOpen: (studentId: string) => void;
   onSave: (record: AttendanceRecord) => void
 }) {
+  const mobile = useIsMobile()
   const start = roster.event.starts_at.slice(0, 5)
   const [hour, minute] = start.split(':').map(Number)
   const clock = (total: number) => `${Math.floor(total / 60) % 12 || 12}${total % 60 ? `:${String(total % 60).padStart(2, '0')}` : ''}${total % 1440 >= 720 ? 'pm' : 'am'}`
@@ -29,7 +32,7 @@ export function EventAttendance({ roster, disabled, onOpen, onSave }: {
           {!people.length && <GroupedListRow><FieldValue style={{ ...typography.bodySmall, color: colors.textSecondary }}>No confirmed participants.</FieldValue></GroupedListRow>}
           {people.map(person => {
             const record = roster.attendance?.find(row => row.student_id === person.student_id && row.session_id === session.id && row.date === date)
-            return <GroupedListRow key={person.student_id} className={styles.row}>
+            return <GroupedListRow key={person.student_id} className={styles.row} style={mobile ? undefined : { paddingLeft: `calc(${spacing.md} + ${eventTableWidths.seat} + ${spacing.md})` }}>
               <PersonName as="button" onClick={() => onOpen(person.student_id)}>{studentName(person)}</PersonName>
               <div>{attendanceNeeded(date, record?.status, roster.timezone) && <LessonStatus status="Attendance needed" />}</div>
               <div className={styles.controls}>

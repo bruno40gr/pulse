@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import type { CSSProperties, ReactNode } from 'react'
 import { colors, radius, spacing, typography } from '@/lib/tokens'
 
 /** A shared list surface with a contextual header and consistently inset rows. */
@@ -9,6 +9,6 @@ export function GroupedList({ header, children, label, flushHeader = false }: { 
   </section>
 }
 
-export function GroupedListRow({ children, className }: { children: ReactNode; className?: string }) {
-  return <div className={className} style={{ display: className ? undefined : 'flex', alignItems: 'center', justifyContent: 'space-between', gap: spacing.lg, flexWrap: 'wrap', padding: `${spacing.lg} ${spacing.xl}`, borderBottom: `1px solid ${colors.borderLight}`, minWidth: 0 }}>{children}</div>
+export function GroupedListRow({ children, className, style }: { children: ReactNode; className?: string; style?: CSSProperties }) {
+  return <div className={className} style={{ display: className ? undefined : 'flex', alignItems: 'center', justifyContent: 'space-between', gap: spacing.lg, flexWrap: 'wrap', padding: `${spacing.lg} ${spacing.xl}`, borderBottom: `1px solid ${colors.borderLight}`, minWidth: 0, ...style }}>{children}</div>
 }

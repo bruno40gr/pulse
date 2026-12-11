@@ -13,19 +13,20 @@ import { OverflowMenu } from '@/components/ui/OverflowMenu'
 import { PersonName } from '@/components/ui/PersonName'
 import { Select } from '@/components/ui/Select'
 import { DenseSectionPanel } from '@/components/ui/DenseSectionPanel'
-import BandCommunications from '@/components/bands/BandCommunications'
+import BandCommunications, { type CommunicationComposeRequest } from '@/components/bands/BandCommunications'
 import { EventSessionSeats } from './EventSessionSeats'
 import { EventAttendance } from './EventAttendance'
 import { birthdayAge } from '@/lib/lead-birthday'
 import { formatPhoneNumber } from '@/lib/phone'
 import { spacing } from '@/lib/tokens'
+import { eventTableWidths as widths } from '@/lib/events/event-table-layout'
 import { eventRequest, participantLabels, studentName, type Candidate, type ParticipantStatus, type Roster } from './event-api'
 
 const stack = { display: 'grid', gap: spacing.lg }
 const emptyContact = { firstName: '', lastName: '', email: '', phone: '', birthday: '' }
 export type ParticipantView = 'participants' | 'prospects' | 'attendance' | 'communications'
 
-export function EventParticipants({ tenant, eventId, view = 'participants', onComposeChange }: { tenant: string; eventId: string; view?: ParticipantView; onComposeChange?: (active: boolean) => void }) {
+export function EventParticipants({ tenant, eventId, view = 'participants', onComposeChange, onViewChange }: { tenant: string; eventId: string; view?: ParticipantView; onComposeChange?: (active: boolean) => void; onViewChange?: (view: ParticipantView) => void }) {
   const router = useRouter()
   const [roster, setRoster] = useState<Roster | null>(null)
   const [retry, setRetry] = useState(0)
@@ -35,6 +36,8 @@ export function EventParticipants({ tenant, eventId, view = 'participants', onCo
   const [communicationSession, setCommunicationSession] = useState('')
   const [communicationGroup, setCommunicationGroup] = useState('all')
   const [composing, setComposing] = useState(false)
+  const [composeRequest, setComposeRequest] = useState<CommunicationComposeRequest>()
+  const messageSequence = useRef(0)
   const saving = useRef(false)
 
   useEffect(() => {
@@ -71,6 +74,14 @@ export function EventParticipants({ tenant, eventId, view = 'participants', onCo
     const person = roster.students.find(student => student.student_id === id)
     if (person?.person_id) router.push(`/dashboard/contacts?tenant=${encodeURIComponent(tenant)}&contact=${encodeURIComponent(person.person_id)}`)
   }
+  const messagePerson = (id: string, channel: 'sms' | 'email') => {
+    const person = roster.students.find(student => student.student_id === id)
+    if (!person?.person_id || !onViewChange) return
+    setCommunicationSession('')
+    setCommunicationGroup('all')
+    setComposeRequest({ key: ++messageSequence.current, contactIds: [person.person_id], channel })
+    onViewChange('communications')
+  }
   const people = roster.students.map(student => ({ id: student.student_id, name: studentName(student), status: student.status,
     sessionId: student.session_id ?? null, waitlistedAt: student.waitlisted_at,
     email: student.email, phone: student.phone, dateOfBirth: student.date_of_birth, enrollments: student.enrollments }))
@@ -79,18 +90,25 @@ export function EventParticipants({ tenant, eventId, view = 'participants', onCo
     {!picking && failure && <Notice variant="error">{failure.text}</Notice>}
     {view === 'participants' && <EventSessionSeats sessions={sessions} people={people} disabled={busy || cancelled}
       onAdd={sessionId => { setFailure(null); setPicking({ sessionId: sessionId || null, prospect: false }) }}
-      onRemove={id => void save(id, 'removed')} onOpen={openPerson} onEnroll={id => void save(id, 'confirmed')} />}
+      onRemove={id => void save(id, 'removed')} onOpen={openPerson} onEnroll={id => void save(id, 'confirmed')} onMessage={onViewChange ? messagePerson : undefined} />}
     {view === 'prospects' && <DenseSectionPanel unframed title="Prospect students" headingLevel="h2" headerAlignment="center" actions={<Button disabled={busy || cancelled}
       onClick={() => { setFailure(null); setPicking({ sessionId: null, prospect: true }) }}>Add prospect</Button>}>
       <ResponsiveDataTable style={{ fontVariantNumeric: 'tabular-nums' }} rowAlignment="center" ariaLabel="Prospects" minDesktopWidth={960} rows={prospects} getRowKey={student => student.student_id} emptyContent="No prospects." columns={[
-        { id: 'name', header: 'Name', width: '2fr', render: student => <PersonName as="button" onClick={() => openPerson(student.student_id)}>{studentName(student)}</PersonName> },
-        { id: 'status', header: 'Status', width: '1.3fr', render: student => <Badge size="sm" variant={student.status === 'cancelled' ? 'inactive' : student.status === 'awaiting_approval' || student.status === 'awaiting_payment' ? 'warning' : 'info'}>{participantLabels[student.status]}</Badge> },
-        { id: 'age', header: 'Age', width: '.5fr', render: student => student.date_of_birth ? birthdayAge(student.date_of_birth) : null },
-        { id: 'email', header: 'Email', width: '1.5fr', render: student => student.email },
-        { id: 'phone', header: 'Phone', width: '1fr', render: student => student.phone ? formatPhoneNumber(student.phone) : null },
-        { id: 'enroll', header: '', width: '1fr', render: student => student.status !== 'cancelled' && <Button size="sm" variant="secondary" disabled={busy || cancelled}
+        { id: 'seat', header: '', width: widths.seat, render: () => null },
+        { id: 'name', header: 'Name', width: widths.person, render: student => <PersonName as="button" onClick={() => openPerson(student.student_id)}>{studentName(student)}</PersonName> },
+        { id: 'status', header: 'Status', width: widths.status, render: student => <Badge size="sm" variant={student.status === 'cancelled' ? 'inactive' : student.status === 'awaiting_approval' || student.status === 'awaiting_payment' ? 'warning' : 'info'}>{participantLabels[student.status]}</Badge> },
+        { id: 'age', header: 'Age', width: widths.age, render: student => student.date_of_birth ? birthdayAge(student.date_of_birth) : null },
+        { id: 'email', header: 'Email', width: widths.email, render: student => student.email },
+        { id: 'phone', header: 'Phone', width: widths.phone, render: student => student.phone ? formatPhoneNumber(student.phone) : null },
+        { id: 'enroll', header: '', width: widths.enroll, render: student => student.status !== 'cancelled' && <Button size="sm" variant="secondary" disabled={busy || cancelled}
           onClick={() => void save(student.student_id, 'confirmed')}>{(roster.sessions?.length ? roster.sessions.some(session => (!student.session_id || session.id === student.session_id) && session.confirmed >= session.capacity) : full) ? 'Join waitlist' : 'Enroll'}</Button> },
-        { id: 'actions', header: '', width: '48px', render: student => !busy && !cancelled && <OverflowMenu label={`Actions for ${studentName(student)}`} items={[{ label: 'Remove', onSelect: () => void save(student.student_id, 'removed') }]} /> },
+        { id: 'actions', header: '', width: widths.actions, render: student => !busy && !cancelled && <OverflowMenu label={`Actions for ${studentName(student)}`} items={[
+          ...(student.person_id && onViewChange ? [
+            { label: 'Send SMS', onSelect: () => messagePerson(student.student_id, 'sms') },
+            { label: 'Send email', onSelect: () => messagePerson(student.student_id, 'email') },
+          ] : []),
+          { label: 'Remove', onSelect: () => void save(student.student_id, 'removed') },
+        ]} /> },
       ]} />
     </DenseSectionPanel>}
     {view === 'attendance' && <EventAttendance roster={roster} disabled={busy || cancelled} onOpen={openPerson}
@@ -106,7 +124,8 @@ export function EventParticipants({ tenant, eventId, view = 'participants', onCo
       </Select>
       </div>}
       <BandCommunications key={`${communicationSession}:${communicationGroup}`} bandName={roster.event.name} tenantId={tenant} audience="event" inlineComposer
-        onComposeChange={active => { setComposing(active); onComposeChange?.(active) }}
+        composeRequest={composeRequest}
+        onComposeChange={active => { if (active) setComposeRequest(undefined); setComposing(active); onComposeChange?.(active) }}
         members={roster.students.filter(student => student.status !== 'cancelled' && student.person_id
           && (!communicationSession || !student.session_id || student.session_id === communicationSession)
           && (communicationGroup === 'all' || (communicationGroup === 'prospects'

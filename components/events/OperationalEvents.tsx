@@ -102,7 +102,7 @@ export function OperationalEvents({ tenant, initialEvent, instructor }: { tenant
     <PageHeader title={composing ? 'Compose message' : selected.name} breadcrumbs={[{ label: 'Events', onClick: () => { setComposing(false); setSelected(null) } }, ...(composing ? [{ label: selected.name, onClick: () => window.history.back() }] : [])]} right={!composing && selected.status === 'scheduled' ? <Button variant="secondary" onClick={() => void openDraft(selected.id, true)}>Edit event</Button> : undefined} />
     {!composing && <Tabs scrollable items={tabs} activeKey={tab} onChange={setTab} ariaLabel="Event sections" />}
     </div>
-    {tab === 'details' ? <EventDetails key={selected.id} catalogue={page} tenant={tenant} event={selected} /> : <EventParticipants key={selected.id} tenant={tenant} eventId={selected.id} view={tab} onComposeChange={setComposing} />}
+    {tab === 'details' ? <EventDetails key={selected.id} catalogue={page} tenant={tenant} event={selected} /> : <EventParticipants key={selected.id} tenant={tenant} eventId={selected.id} view={tab} onViewChange={setTab} onComposeChange={setComposing} />}
   </div>
 
   const hasSetup = page.event_types.length > 0 && page.locations.length > 0

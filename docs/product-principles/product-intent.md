@@ -93,6 +93,11 @@ implementation gaps live in `docs/odeon-delivery-control.md`.
   the event breadcrumb return to Communications with the draft retained.
   Participants and Waitlist share identical table columns and alignment, with
   only their row data differing. Prospect statuses use shared status labels.
+  Shared name, age, email, phone and action columns keep the same tracks across
+  Participants and Prospects, reserving seat/status/enrollment space instead of
+  shifting fields between tabs. Attendance names share the same desktop axis.
+  Existing row menus offer Send SMS and Send email shortcuts into the shared
+  Communications composer; they do not introduce another messaging workflow.
 - **Event setup and event operations have separate homes.** School onboarding
   configures Event types and their staffing requirements, using the shared controls
   and deliberate layout established by Services and Rooms. Create events, assign

@@ -88,3 +88,19 @@ test('event composer participates in browser history and adds a breadcrumb level
   assert.match(communication, /composeChange.current\?\.\(!!next\)/)
   assert.match(read('components/events/OperationalEvents.tsx'), /title=\{composing \? 'Compose message' : selected.name\}/)
 })
+
+test('Events tabs share contact tracks and row shortcuts reuse Communications', () => {
+  const seats = read('components/events/EventSessionSeats.tsx')
+  const prospects = read('components/events/EventParticipants.tsx')
+  for (const track of ['seat', 'person', 'status', 'age', 'email', 'phone', 'enroll', 'actions']) {
+    assert.ok(seats.includes(`width: widths.${track}`))
+    assert.ok(prospects.includes(`width: widths.${track}`))
+  }
+  for (const source of [seats, prospects]) {
+    assert.match(source, /label: 'Send SMS'/)
+    assert.match(source, /label: 'Send email'/)
+  }
+  assert.match(prospects, /onViewChange\('communications'\)/)
+  assert.match(prospects, /composeRequest=\{composeRequest\}/)
+  assert.match(read('components/events/EventAttendance.tsx'), /eventTableWidths.seat/)
+})
