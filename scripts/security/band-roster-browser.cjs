@@ -2,9 +2,10 @@
 const assert = require('node:assert/strict')
 const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright')
 ;(async () => {
-  const browser = await chromium.launch({ channel: 'chrome', headless: true })
+  const interactive = process.env.BAND_INTERACTIVE === 'true'
+  const browser = await chromium.launch({ channel: 'chrome', headless: !interactive })
   try {
-    for (const width of [1440, 390]) {
+    for (const width of interactive ? [1440] : [1440, 390]) {
       const page = await browser.newPage({ viewport: { width, height: 1000 } })
       const errors = [], patches = [], drafts = []
       let includeSavedDraft = true
@@ -106,6 +107,10 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright')
       assert.equal(await page.getByText('No unfinished wizard drafts.', { exact: true }).count(), 0)
       assert.deepEqual(errors, [])
       console.log(`PASS ${width}px: single saved draft listing, no empty draft container/search, creation save/resume, correct empty copy, five-person roster, shared multi-select save/reload, Escape, no page overflow, page breadcrumbs, row messaging shortcut and in-place selection bar`)
+      if (interactive) {
+        console.log('LOCAL REVIEW READY: this Chrome window keeps synthetic API adapters active; no production connection. Close the window to end the review.')
+        await page.waitForEvent('close', { timeout: 0 })
+      }
       await page.close()
     }
   } finally { await browser.close() }
