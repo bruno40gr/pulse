@@ -15,7 +15,8 @@ import { LoadingSkeleton } from '@/components/ui/LoadingSkeleton'
 import { Input } from '@/components/ui/Input'
 import { Textarea } from '@/components/ui/Textarea'
 import { PageHeader } from '@/components/ui/PageHeader'
-import { colors } from '@/lib/tokens'
+import { WorkspaceBreadcrumbs } from '@/components/ui/WorkspaceHeader'
+import { colors, spacing } from '@/lib/tokens'
 import { canonicalCommunityUrl } from '@/lib/community-posts'
 import { contentKinds, newStudioDraft, nextDesignVersion, placements, publishErrors, studioSteps, studioStepErrors, safeCta, eventThemes, eventTreatment, eventTimes, posterLogoFilter, websiteStatus, supportsFlyer, type StudioDraft } from '@/lib/content-studio'
 import LocationField from './LocationField'
@@ -447,20 +448,30 @@ export default function ContentStudio({ connected = false, contentKind }: { conn
     {draft?.image && field('imageAlt', 'Image description')}
     {draft?.kind === 'article' && field('credit', 'Photo / contributor credit (optional)')}
   </>
-  const backTo: StudioSection = studioSection === 'templateEditor' ? templateSession?.returnTo ?? 'templates' :
-    studioSection === 'references' ? 'templates' : 'designs'
+  const templateParent = templateSession?.returnTo ?? 'templates'
+  const studioAncestors: StudioSection[] = studioSection === 'designs' ? [] : ['designs']
+  if (studioSection === 'references' || (studioSection === 'templateEditor' && templateParent === 'references')) {
+    studioAncestors.push('templates')
+  }
+  if (studioSection === 'templateEditor') studioAncestors.push(templateParent)
+  const navigateStudio = (destination: StudioSection) => {
+    setTemplateSession(null)
+    setErrors([])
+    setStudioSection(destination)
+  }
   const newDesignAction = <Button onClick={() => setStudioSection('templates')}>New design</Button>
 
   return <div className={styles.light}><fieldset disabled={busy || savingReference} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}><main className={styles.shell}>
     {!directEditor && <div className={styles.notice}>{connected ? <><strong>Website Content</strong> · Drafts are private. Publishing updates the public website. Design a flyer or upload finished artwork.</> : <><strong>Prototype</strong> · Publishing is simulated.</>}</div>}
-    <PageHeader title={directEditor ? studioTitles[studioSection] : draft ? contentKinds.find(item => item.kind === draft.kind)?.label || 'Content' :
+    {directEditor && studioAncestors.length > 0 && <div style={{ marginBottom: spacing.md }}>
+      <WorkspaceBreadcrumbs items={[
+        ...studioAncestors.map(section => ({ label: studioTitles[section], disabled: templateWorking || generatingTemplate || busy || savingReference,
+          onClick: () => navigateStudio(section) })),
+        { label: studioTitles[studioSection] },
+      ]} />
+    </div>}
+    {studioSection !== 'templateEditor' && <PageHeader title={directEditor ? studioTitles[studioSection] : draft ? contentKinds.find(item => item.kind === draft.kind)?.label || 'Content' :
       connected ? activeView?.label || 'All content' : 'Content Studio'}
-      onBack={directEditor && studioSection !== 'designs' && !templateWorking && !generatingTemplate && !busy && !savingReference ? () => {
-        setTemplateSession(null)
-        setErrors([])
-        setStudioSection(backTo)
-      } : undefined}
-      backLabel={`Back to ${studioTitles[backTo]}`}
       subtitle={draft || directEditor ? undefined : connected ? activeView ? `Manage your website ${activeView.label.toLowerCase()}. Drafts stay private until you publish.` :
         'All your website content in one place. Choose a content type in the sidebar to create something new.' : 'What are you updating at Headliner?'}
       right={directEditor && draft && studioSection === 'editor' ? <div className={styles.actions}>
@@ -475,7 +486,7 @@ export default function ContentStudio({ connected = false, contentKind }: { conn
         <Button disabled={!flyerSize || !!flyerPhotoPreview} onClick={() => void exportFlyer(true)}>Download PNG</Button>
       </div> : directEditor && ready && studioSection === 'designs' && savedDesigns.length ?
         newDesignAction : connected && !draft && activeView && !directEditor ?
-        <Button disabled={!ready || busy} onClick={() => startDraft(activeView.kind)}>Create {activeView.singular}</Button> : undefined} />
+        <Button disabled={!ready || busy} onClick={() => startDraft(activeView.kind)}>Create {activeView.singular}</Button> : undefined} />}
     <div role="status" aria-live="polite">{busy || savingReference ? 'Saving…' : message}</div>
     {connected && studioSection !== 'templateEditor' && (directEditor || !draft) && !!errors.length && <ul role="alert" className={styles.errors}>{errors.map(error => <li key={error}>{error}</li>)}</ul>}
     {directEditor && ready && studioSection === 'designs' && <>
@@ -492,7 +503,6 @@ export default function ContentStudio({ connected = false, contentKind }: { conn
     {directEditor && draft && studioSection === 'templates' && <>
       <div className={styles.actions}>
         <Button onClick={() => { setOpenedReferences(true); setStudioSection('references') }}>Create template</Button>
-        <Button variant="secondary" onClick={() => void openDesign()}>Blank design</Button>
       </div>
       <FlyerTemplatePicker draft={{ ...draft, flyerTemplate: undefined }} brand={brand.context} savedTemplates={savedTemplates}
         onEdit={template => editTemplate({ template, returnTo: 'templates' })} onChange={settings => void openDesign(undefined, settings)} />
@@ -510,7 +520,8 @@ export default function ContentStudio({ connected = false, contentKind }: { conn
     </div>}
     {directEditor && studioSection === 'templateEditor' && templateSession && <ReferenceTemplateEditor key={templateSession.template.id}
       tenant={tenant} brand={brand.context} draft={templateSession.template} source={templateSession.source}
-      initialReview={templateSession.review} generating={generatingTemplate} saving={busy || savingReference} saveError={errors[0]} onBusyChange={working => { setTemplateWorking(working); if (working) setErrors([]) }} onSave={input => void saveTemplate(input)} />}
+      initialReview={templateSession.review} generating={generatingTemplate}
+      onReplace={source => setTemplateSession(current => current ? { ...current, source, reference: undefined } : current)} saving={busy || savingReference} saveError={errors[0]} onBusyChange={working => { setTemplateWorking(working); if (working) setErrors([]) }} onSave={input => void saveTemplate(input)} />}
     {!draft ? directEditor ? (!ready && !errors.length && <LoadingSkeleton label="Loading Studio" variant="cards" rows={2} />) : <>
       {/* Choosing what to make belongs on All content, where there is no single type to
           Create yet. It used to render only in the unconnected prototype, so the connected

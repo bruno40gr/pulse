@@ -165,9 +165,12 @@
 .templateCardMenu { justify-self: end; }
 .referenceDrop { display: grid; justify-items: center; gap: 8px; border: 1px dashed currentColor; border-radius: 8px; padding: 24px 12px; }
 .referenceDrop p { margin: 0; text-align: center; }
+.referenceCards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 19rem), 1fr)); list-style: none; padding: 0; margin: 0; }
+.referenceCardImage { display: block; width: 100%; max-width: 18rem; aspect-ratio: 4 / 3; object-fit: contain; }
+.referenceCardActions { display: flex; align-items: center; justify-content: center; }
 .referenceThumbnail { display: block; width: 76px; height: 76px; object-fit: contain; }
 .templateEditorName { grid-column: 1 / -1; }
-.templateEditorWorkspace { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr); gap: 32px; align-items: start; }
+.templateEditorWorkspace { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: 32px; align-items: start; }
 .templateEditorWorkspace > section { min-width: 0; }
 .templateEditorWorkspace h2 { margin-top: 0; }
 @media (max-width: 760px) { .templateEditorWorkspace { grid-template-columns: minmax(0, 1fr); gap: 20px; } }

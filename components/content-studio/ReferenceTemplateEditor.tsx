@@ -1,22 +1,23 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Button } from '@/components/ui/Button'
 import { ControlButton } from '@/components/ui/ControlButton'
 import { Disclosure } from '@/components/ui/Disclosure'
 import { Input } from '@/components/ui/Input'
 import { Modal, ModalBody, ModalFooter, ModalHeader } from '@/components/ui/Modal'
 import { LoadingSkeleton } from '@/components/ui/LoadingSkeleton'
+import { PageHeader } from '@/components/ui/PageHeader'
 import { MultiSelect } from '@/components/ui/MultiSelect'
 import { SectionTitle } from '@/components/ui/SectionTitle'
 import { Textarea } from '@/components/ui/Textarea'
-import { brandPortalUrl, requestBrandSource, type BrandContext } from '@/lib/brand-portal'
+import { brandImageTypes, brandPortalUrl, requestBrandSource, type BrandContext } from '@/lib/brand-portal'
 import type { StudioDraft } from '@/lib/content-studio'
 import { layoutFromTemplate, maxDesignTemplateNameLength, referenceLayoutSettings, templateCategories, type ReferenceLayout, type TemplateCategory } from '@/lib/flyer-templates'
 import { instagramFeedFlyerOutput } from '@/lib/flyer-formats'
 import { colors, spacing, typography } from '@/lib/tokens'
 import FlyerCanvas from './FlyerCanvas'
-import type { TemplateSource } from './StudioTemplateReferences'
+import { isTemplateReferenceImage, templateReferenceTitle, type TemplateSource } from './StudioTemplateReferences'
 import styles from './studio.module.css'
 
 const stack = { display: 'grid', gap: spacing.md }
@@ -148,7 +149,7 @@ export async function generateReferenceTemplate(tenant: string, image: File, cat
 
 const categoryOptions = templateCategories.map(({ id, label }) => ({ value: id, label }))
 
-export default function ReferenceTemplateEditor({ tenant, brand, draft, source, initialReview, generating, saving, saveError, onSave, onBusyChange }: {
+export default function ReferenceTemplateEditor({ tenant, brand, draft, source, initialReview, generating, saving, saveError, onSave, onBusyChange, onReplace }: {
   tenant: string
   brand?: BrandContext
   draft: StudioDraft
@@ -158,6 +159,7 @@ export default function ReferenceTemplateEditor({ tenant, brand, draft, source, 
   saving: boolean
   saveError?: string
   onSave: (input: TemplateEditorSave) => void
+  onReplace: (source: TemplateSource) => void
   onBusyChange: (busy: boolean) => void
 }) {
   const initialLayout = layoutFromTemplate(draft, brand)
@@ -167,9 +169,13 @@ export default function ReferenceTemplateEditor({ tenant, brand, draft, source, 
     suggestedUses: draft.templateReference?.suggestedUses, layouts: [initialLayout],
   } : null)
   const [nameOverride, setName] = useState<string | null>(null)
-  const name = nameOverride ?? (source ? (initialReview ?? editedReview)?.layouts[0]?.name ?? '' : draft.title)
+  const name = nameOverride ?? (source ? review?.layouts[0]?.name ?? '' : draft.title)
   const [categories, setCategories] = useState(draft.templateCategories ?? [])
   const [prompt, setPrompt] = useState('')
+  const [showPrompt, setShowPrompt] = useState(false)
+  const replacementInput = useRef<HTMLInputElement>(null)
+  const replacementPreview = useRef<string | null>(null)
+  useEffect(() => () => { if (replacementPreview.current) URL.revokeObjectURL(replacementPreview.current) }, [])
   const [thumbnailUnavailable, setThumbnailUnavailable] = useState(false)
   const [working, setWorking] = useState(false)
   const [error, setError] = useState('')
@@ -177,21 +183,30 @@ export default function ReferenceTemplateEditor({ tenant, brand, draft, source, 
   const busy = saving || working || generating
   const existingTemplate = draft.isDesignTemplate && !draft.templateApproval
 
-  async function request() {
-    if (busy || (review && !prompt.trim())) return
+  async function request(replacement?: File) {
+    if (busy || (!replacement && review && !prompt.trim())) return
     setError('')
     setWorking(true)
     onBusyChange(true)
     try {
-      if (review) {
+      if (replacement) {
+        const nextReview = await generateReferenceTemplate(tenant, replacement, categories)
+        const preview = URL.createObjectURL(replacement)
+        if (replacementPreview.current) URL.revokeObjectURL(replacementPreview.current)
+        replacementPreview.current = preview
+        if (!source) setName(override => override ?? name)
+        setThumbnailUnavailable(false)
+        onReplace({ file: replacement, title: templateReferenceTitle(replacement), preview })
+        setReview(nextReview)
+      } else if (review) {
         const result = await requestLayoutChange(tenant, current, prompt)
         if (!result.layout) throw new Error('The change could not be generated.')
-        setName(override => override ?? name)
-        setReview({ ...review, layouts: [result.layout] })
-        setPrompt('')
+        setReview({ ...review, layouts: [{ ...result.layout, name: current.name }] })
       } else if (source) {
         setReview(await generateReferenceTemplate(tenant, source.file, categories))
       }
+      setPrompt('')
+      setShowPrompt(false)
     } catch (failure) { setError(failure instanceof Error ? failure.message : 'The template could not be generated.') }
     finally { setWorking(false); onBusyChange(false) }
   }
@@ -210,48 +225,60 @@ export default function ReferenceTemplateEditor({ tenant, brand, draft, source, 
 
   const thumbnail = source?.preview ?? (draft.templateReference && brandPortalUrl(tenant, draft.templateReference))
 
-  return <div className={styles.templateEditorWorkspace}>
-    <div className={styles.templateEditorName}>
-      <Input label="Template name" value={name} maxLength={maxDesignTemplateNameLength} disabled={saving}
-        style={{ fontSize: typography.sizeLg, fontWeight: typography.weightSemibold }}
-        onChange={event => { setName(event.target.value); setError('') }} />
-    </div>
-    <section aria-label="Template controls" style={{ ...stack, gap: spacing.lg }}>
-      {(review?.observations || review?.suggestedUses || review?.prompt) && <section aria-label="About this template"
-        style={{ display: 'grid', gap: spacing.sm, maxWidth: '58ch', ...typography.body, color: colors.textSecondary }}>
-        <SectionTitle style={{ margin: 0 }}>About this template</SectionTitle>
-        {review.observations && <p style={{ margin: 0 }}>{review.observations}</p>}
-        {review.suggestedUses && <p style={{ margin: 0 }}>{review.suggestedUses}</p>}
-        {review.prompt && <div style={{ display: 'grid', gap: spacing.xs, marginTop: spacing.sm }}>
-          <SectionTitle as="h3" style={{ margin: 0 }}>Design guidance</SectionTitle>
-          <p style={{ margin: 0 }}>{review.prompt}</p>
+  return <>
+    <PageHeader title="Template Editor" right={<div className={styles.contentActions}>
+      {!existingTemplate && <Button variant="secondary" disabled={!review || busy} onClick={() => submit(false)}>Save draft</Button>}
+      <Button disabled={!review || busy} onClick={() => submit(true)}>{saving ? 'Saving…' : existingTemplate ? 'Save changes' : 'Approve & add to library'}</Button>
+    </div>} />
+    {(error || saveError) && <p role="alert" style={{ margin: `0 0 ${spacing.md}`, color: colors.error }}>{error || saveError}</p>}
+    <div className={styles.templateEditorWorkspace}>
+      <div className={styles.templateEditorName}>
+        <Input label="Template name" value={name} maxLength={maxDesignTemplateNameLength} disabled={saving}
+          style={{ fontSize: typography.sizeLg, fontWeight: typography.weightSemibold }}
+          onChange={event => { setName(event.target.value); setError('') }} />
+      </div>
+      <section aria-label="Template preview" aria-busy={working || generating}>
+        <SectionTitle>Preview</SectionTitle>
+        {(generating || (working && !review)) && <LoadingSkeleton label="Generating template" variant="cards" rows={1} />}
+        {review && <FlyerCanvas draft={{ ...draft, ...layoutSettings(current), flyerOutput: draft.flyerOutput ?? instagramFeedFlyerOutput, image: '', imageAlt: '',
+            flyerHeadline: 'Your headline', flyerSupportingText: 'Supporting text', ctaLabel: 'Call to action' }} brand={brand} scaledPreview placeholderPhoto />}
+      </section>
+      <section aria-label="Template controls" style={{ ...stack, gap: spacing.lg }}>
+        {(review?.observations || review?.suggestedUses) && <section aria-label="About this template"
+          style={{ display: 'grid', gap: spacing.sm, maxWidth: '58ch', ...typography.body, color: colors.textSecondary }}>
+          <SectionTitle style={{ margin: 0 }}>About this template</SectionTitle>
+          {review.observations && <p style={{ margin: 0 }}>{review.observations}</p>}
+          {review.suggestedUses && <p style={{ margin: 0 }}>{review.suggestedUses}</p>}
+        </section>}
+        <section aria-label="Template categories">
+          <SectionTitle style={{ marginBottom: spacing.sm }}>Categories</SectionTitle>
+          <MultiSelect label="" ariaLabel="Categories" value={categories} options={categoryOptions}
+            disabled={saving} onChange={value => { setCategories(value as TemplateCategory[]); setError('') }} />
+        </section>
+        {thumbnail && <div className={styles.contentActions}>
+          {!thumbnailUnavailable && <figure style={{ margin: 0 }}>
+            <figcaption className={styles.small}>Reference image</figcaption>
+            {/* eslint-disable-next-line @next/next/no-img-element -- Local or authenticated reference. */}
+            <img className={styles.referenceThumbnail} src={thumbnail} alt={source?.title ?? draft.templateReference?.title ?? ''} onError={() => setThumbnailUnavailable(true)} />
+          </figure>}
+          <Button variant="secondary" size="sm" disabled={busy} onClick={() => replacementInput.current?.click()}>Replace image</Button>
+          <input type="file" ref={replacementInput} accept={brandImageTypes.join(',')} aria-label="Replace reference image" hidden onChange={event => {
+            const file = event.target.files?.[0]
+            event.target.value = ''
+            if (!file) return
+            if (!isTemplateReferenceImage(file)) { setError('Choose a JPG, PNG, or WebP image up to 4 MB.'); return }
+            void request(file)
+          }} />
         </div>}
-      </section>}
-      <MultiSelect label="Categories" ariaLabel="Categories" value={categories} options={categoryOptions}
-        disabled={saving} onChange={value => { setCategories(value as TemplateCategory[]); setError('') }} />
-      {thumbnail && !thumbnailUnavailable && <figure style={{ margin: 0 }}>
-        <figcaption className={styles.small}>Reference image</figcaption>
-        {/* eslint-disable-next-line @next/next/no-img-element -- Local or authenticated reference. */}
-        <img className={styles.referenceThumbnail} src={thumbnail} alt={source?.title ?? draft.templateReference?.title ?? ''} onError={() => setThumbnailUnavailable(true)} />
-      </figure>}
-      {review && <Textarea label="What should change in this layout?" rows={3} maxLength={600} disabled={busy}
-        value={prompt} onChange={event => setPrompt(event.target.value)} />}
-      <div className={styles.contentActions}>
-        <Button variant="secondary" disabled={busy || (!!review && !prompt.trim())} onClick={() => void request()}>
-          {generating || working ? 'Generating…' : review ? 'Regenerate' : 'Retry'}
-        </Button>
-      </div>
-      {(error || saveError) && <p role="alert" style={{ margin: 0, color: colors.error }}>{error || saveError}</p>}
-      <div className={styles.contentActions}>
-        {!existingTemplate && <Button variant="secondary" disabled={!review || busy} onClick={() => submit(false)}>Save draft</Button>}
-        <Button disabled={!review || busy} onClick={() => submit(true)}>{saving ? 'Saving…' : existingTemplate ? 'Save changes' : 'Approve & add to library'}</Button>
-      </div>
-    </section>
-    <section aria-label="Template preview" aria-busy={working || generating}>
-      <SectionTitle>Preview</SectionTitle>
-      {(generating || (working && !review)) && <LoadingSkeleton label="Generating template" variant="cards" rows={1} />}
-      {review && <FlyerCanvas draft={{ ...draft, ...layoutSettings(current), flyerOutput: draft.flyerOutput ?? instagramFeedFlyerOutput, image: '', imageAlt: '',
-          flyerHeadline: 'Your headline', flyerSupportingText: 'Supporting text', ctaLabel: 'Call to action' }} brand={brand} scaledPreview placeholderPhoto />}
-    </section>
-  </div>
+        {review && showPrompt && <Textarea label="Refine this template (optional)" placeholder="For example, use a darker background." rows={3} maxLength={600} disabled={busy}
+          autoFocus value={prompt} onChange={event => setPrompt(event.target.value)} />}
+        <div className={styles.contentActions}>
+          <Button variant="secondary" disabled={busy || (!!review && showPrompt && !prompt.trim())}
+            onClick={() => { if (review && !showPrompt) setShowPrompt(true); else void request() }}>
+            {generating || working ? 'Generating…' : review ? 'Regenerate' : 'Retry'}
+          </Button>
+        </div>
+      </section>
+    </div>
+  </>
 }

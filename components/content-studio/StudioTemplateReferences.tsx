@@ -1,6 +1,8 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
+import { X } from 'lucide-react'
+import { ControlButton } from '@/components/ui/ControlButton'
 import { Button } from '@/components/ui/Button'
 import { DenseSectionPanel } from '@/components/ui/DenseSectionPanel'
 import { brandImageTypes, maxBrandImageBytes } from '@/lib/brand-portal'
@@ -10,6 +12,14 @@ import styles from './studio.module.css'
 
 export type TemplateSource = { title: string; file: File; preview: string }
 type ReferenceRow = TemplateSource & { key: string }
+
+export function isTemplateReferenceImage(file: File) {
+  return brandImageTypes.includes(file.type) && file.size > 0 && file.size <= maxBrandImageBytes
+}
+
+export function templateReferenceTitle(file: File) {
+  return file.name.replace(/\.[^.]+$/, '').trim().slice(0, 120) || 'Reference design'
+}
 
 export default function StudioTemplateReferences({ onGenerate }: {
   onGenerate: (source: TemplateSource) => void
@@ -27,10 +37,10 @@ export default function StudioTemplateReferences({ onGenerate }: {
     const next: ReferenceRow[] = []
     let invalid = false
     for (const file of files) {
-      if (!brandImageTypes.includes(file.type) || file.size === 0 || file.size > maxBrandImageBytes) { invalid = true; continue }
+      if (!isTemplateReferenceImage(file)) { invalid = true; continue }
       const preview = URL.createObjectURL(file)
       localUrls.current.add(preview)
-      next.push({ key: crypto.randomUUID(), file, preview, title: file.name.replace(/\.[^.]+$/, '').trim().slice(0, 120) || 'Reference design' })
+      next.push({ key: crypto.randomUUID(), file, preview, title: templateReferenceTitle(file) })
     }
     setRows(previous => [...previous, ...next])
     setError(invalid ? 'Choose JPG, PNG, or WebP images up to 4 MB.' : '')
@@ -53,16 +63,17 @@ export default function StudioTemplateReferences({ onGenerate }: {
     {error && <p role="alert" style={{ margin: 0, color: colors.error }}>{error}</p>}
     {!!rows.length && <>
       <p className={styles.small} style={{ margin: 0 }}>Only use references you have permission to share with an AI provider.</p>
-      <ul className={styles.list} style={{ margin: 0 }}>{rows.map(row => <li key={row.key}>
-        <DenseSectionPanel title={row.title} actions={<div className={styles.contentActions}>
-          <Button size="sm" variant="ghost" onClick={() => {
-            if (localUrls.current.delete(row.preview)) URL.revokeObjectURL(row.preview)
-            setRows(previous => previous.filter(item => item.key !== row.key))
-          }}>Remove reference</Button>
-          <Button size="sm" onClick={() => onGenerate(row)}>Generate template</Button>
-        </div>}>
+      <ul className={styles.referenceCards} style={{ gap: spacing.lg }}>{rows.map(row => <li key={row.key}>
+        <DenseSectionPanel contentStyle={{ display: 'grid', gap: spacing.lg, justifyItems: 'center' }}>
           {/* eslint-disable-next-line @next/next/no-img-element -- Local reference. */}
-          <img className={styles.referenceThumbnail} src={row.preview} alt="" />
+          <img className={styles.referenceCardImage} src={row.preview} alt={row.title} />
+          <div className={styles.referenceCardActions} style={{ gap: spacing.sm }}>
+            <Button size="sm" onClick={() => onGenerate(row)}>Generate template</Button>
+            <ControlButton type="button" kind="icon" aria-label={`Remove reference ${row.title}`} onClick={() => {
+              if (localUrls.current.delete(row.preview)) URL.revokeObjectURL(row.preview)
+              setRows(previous => previous.filter(item => item.key !== row.key))
+            }}><X size={16} aria-hidden="true" /></ControlButton>
+          </div>
         </DenseSectionPanel>
       </li>)}</ul>
     </>}
