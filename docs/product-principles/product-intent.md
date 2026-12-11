@@ -83,11 +83,16 @@ implementation gaps live in `docs/odeon-delivery-control.md`.
   overlays Select all without moving participant rows. Keep the Events canvas
   continuous rather than inserting a white header over an inset gray section.
   The Events SMS composer follows the owner reference: bordered recipient rows
-  and a joined editor/tools surface on the left, phone preview on the right,
+  and a joined editor/tools surface on the left, phone preview on the right in
+  equal-width desktop columns,
   and one bottom action row spanning both. Mobile stacks without the preview.
   Events Send email opens individual delivery without a delivery-mode selector;
   other shared-email entry points remain unchanged. Contextual SMS/email send
   actions belong opposite Back to recipients in the bottom action row.
+  Composing adds Compose message after the event breadcrumb; browser Back and
+  the event breadcrumb return to Communications with the draft retained.
+  Participants and Waitlist share identical table columns and alignment, with
+  only their row data differing. Prospect statuses use shared status labels.
 - **Event setup and event operations have separate homes.** School onboarding
   configures Event types and their staffing requirements, using the shared controls
   and deliberate layout established by Services and Rooms. Create events, assign

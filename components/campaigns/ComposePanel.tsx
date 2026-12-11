@@ -554,7 +554,7 @@ export default function ComposePanel({
       <div style={{
         display: cancelProfileCompose ? 'grid' : isMobile ? 'flex' : 'grid',
         flexDirection: isMobile ? 'column' : undefined,
-        gridTemplateColumns: isMobile || cancelProfileCompose ? undefined : compact ? 'minmax(0, 1.35fr) minmax(320px, 1fr)' : 'minmax(0, 1fr) minmax(280px, 1fr)',
+        gridTemplateColumns: isMobile || cancelProfileCompose ? undefined : compact ? 'minmax(0, 1fr) minmax(0, 1fr)' : 'minmax(0, 1fr) minmax(280px, 1fr)',
         flex: 1,
         minHeight: 0,
         overflow: cancelProfileCompose ? 'auto' : 'hidden',

@@ -69,4 +69,22 @@ test('Events keeps the page canvas continuous and SMS reuses the reference compo
   assert.match(sms, /compact \? styles.messageEditor/)
   assert.match(sms, /height: compact \? '200px' : '120px'/)
   assert.match(sms, /width: compact \? 'min\(320px, 100%\)' : '240px'/)
+  assert.match(sms, /compact \? 'minmax\(0, 1fr\) minmax\(0, 1fr\)'/)
+})
+
+test('seat and waitlist tables use the same complete column definition', () => {
+  const seats = read('components/events/EventSessionSeats.tsx')
+  assert.equal((seats.match(/columns=\{columns\}/g) || []).length, 2)
+  assert.equal((seats.match(/minDesktopWidth=\{960\}/g) || []).length, 2)
+  assert.match(seats, /waiting.map\(\(person, index\) => \(\{ id: person.id, number: index \+ 1, person \}\)\)/)
+  for (const id of ['seat', 'person', 'age', 'email', 'phone', 'actions']) assert.match(seats, new RegExp(`id: '${id}'`))
+  assert.match(read('components/events/EventParticipants.tsx'), /<Badge[^>]*>\{participantLabels\[student.status\]\}<\/Badge>/)
+})
+
+test('event composer participates in browser history and adds a breadcrumb level', () => {
+  const communication = read('components/bands/BandCommunications.tsx')
+  assert.match(communication, /window.history.pushState/)
+  assert.match(communication, /window.addEventListener\('popstate', restore\)/)
+  assert.match(communication, /composeChange.current\?\.\(!!next\)/)
+  assert.match(read('components/events/OperationalEvents.tsx'), /title=\{composing \? 'Compose message' : selected.name\}/)
 })

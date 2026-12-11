@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Mail, MessageSquare } from 'lucide-react'
 import { Button, DenseSectionPanel, Notice, Select, SlidePanel, SlidePanelHeader } from '@/components/ui'
 import { Checkbox } from '@/components/ui/Checkbox'
@@ -24,13 +24,35 @@ export default function BandCommunications({ bandName, members, initialChannel, 
   const [channel, setChannel] = useState<'sms' | 'email'>(initialChannel || 'sms')
   const [emailMode, setEmailMode] = useState<'individual' | 'shared'>('individual')
   const [compose, setCompose] = useState<{ ids: string[]; channel: 'sms' | 'email'; shared: boolean } | null>(null)
+  const composeChange = useRef(onComposeChange)
+  composeChange.current = onComposeChange
+  const eventHistory = audience === 'event' && inlineComposer
+  useEffect(() => {
+    if (!eventHistory) return
+    const restore = () => {
+      const entry = window.history.state?.eventComposer
+      const next = entry?.bandName === bandName ? entry.compose : null
+      setCompose(next)
+      composeChange.current?.(!!next)
+    }
+    window.addEventListener('popstate', restore)
+    return () => window.removeEventListener('popstate', restore)
+  }, [eventHistory, bandName])
   const ids = [...new Set(members.map(member => member.person_id))]
   const selectedIds = ids.filter(id => selected.includes(id))
   const open = (contactIds: string[], selectedChannel = channel) => {
-    setCompose({ ids: contactIds, channel: selectedChannel, shared: selectedChannel === 'email' && emailMode === 'shared' })
+    const next = { ids: contactIds, channel: selectedChannel, shared: selectedChannel === 'email' && emailMode === 'shared' }
+    if (eventHistory) window.history.pushState({ ...window.history.state, eventComposer: { bandName, compose: next } }, '', window.location.href)
+    setCompose(next)
     onComposeChange?.(true)
   }
-  const close = () => { setCompose(null); onComposeChange?.(false) }
+  const close = () => {
+    if (eventHistory && window.history.state?.eventComposer?.bandName === bandName) {
+      window.history.back()
+      return
+    }
+    setCompose(null); onComposeChange?.(false)
+  }
   const composer = compose && (compose.shared
     ? <ContactGroupEmailComposer tenantId={tenantId ?? getActiveTenantId()} contactIds={compose.ids} compact={audience === 'event'} onClose={close} />
     : <ContactBulkComposer tenantId={tenantId ?? getActiveTenantId()} contactIds={compose.ids} channel={compose.channel} compact={audience === 'event'} onClose={close} />)

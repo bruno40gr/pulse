@@ -213,6 +213,25 @@ The earlier implementation record below describes the first correction pass; its
 
 ## Still open
 
+### December 11 alignment and navigation correction
+
+- Participants and Waitlist now consume one identical column definition,
+  including Seat, Participant, Age, Email, Phone and actions. Waitlist rows retain
+  their order and existing conditional Enroll action.
+- Events SMS uses equal-width desktop columns. Prospect statuses use shared Badge
+  labels without changing stored status values.
+- Composing adds `Events / event name / Compose message`. Browser Back returns
+  to Communications, Forward reopens the draft, and the event breadcrumb returns
+  to Communications. Existing footer Back uses the same history entry.
+- Verified 1,689 security tests, TypeScript and scoped ESLint (zero errors; 12
+  existing ComposePanel warnings). Browser checks passed at 1440px and 390px,
+  including browser Back/Forward and draft retention. Populated owner fixtures
+  passed identical-column geometry and prospect-label checks. Screenshots were
+  inspected in `/tmp/events-alignment-screens-v2/`; browser logs are
+  `/tmp/events-alignment-browser.log` and `/tmp/events-alignment-interactive.log`.
+- The isolated review window is open on port 3289. This is local implementation,
+  not deployment or owner acceptance; no messages or production writes occurred.
+
 Owner acceptance remains pending. ASAP typography, policy/session section placement, Beta sharing and full-page enrollment remain exploratory. `Enroll student` still confirms the roster directly; it does not collect registration answers, policy agreement or payment. Beta sharing remains browser-local/example behavior. No new navigation, publishing endpoints or enrollment screens were added.
 
 The original final-step loop remains unreproduced. Passing save/reopen checks do not establish its cause or resolution. No push, deployment, migration or production write is authorized by this pass.

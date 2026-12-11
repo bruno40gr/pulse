@@ -1,6 +1,6 @@
 import { Button } from '@/components/ui/Button'
 import { DenseSectionPanel } from '@/components/ui/DenseSectionPanel'
-import { ResponsiveDataTable } from '@/components/ui/DataGridTable'
+import { ResponsiveDataTable, type DataTableColumn } from '@/components/ui/DataGridTable'
 import { PersonName } from '@/components/ui/PersonName'
 import { OverflowMenu } from '@/components/ui/OverflowMenu'
 import { birthdayAge } from '@/lib/lead-birthday'
@@ -19,10 +19,7 @@ export function EventSessionSeats({ sessions, people, disabled = false, onAdd, o
     const seats = sessionSeats(session, people)
     const filled = seats.filter(seat => seat.person).length
     const waiting = orderedWaitlist(sessionParticipants(people, session.id))
-    return <DenseSectionPanel unframed key={session.id} title={<div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: spacing.lg }}><h2 style={{ ...typography.h2, margin: 0 }}>{session.name}</h2><span style={{ ...typography.bodySmall, color: colors.textSecondary, fontVariantNumeric: 'tabular-nums' }}>{filled} of {session.capacity} seats filled</span></div>} headingLevel="h2" headerAlignment="center"
-      actions={<Button disabled={disabled} onClick={() => onAdd(session.id)}>{filled >= session.capacity ? 'Add to waitlist' : 'Add participant'}</Button>}>
-      <div style={{ display: 'grid', gap: spacing.md, minWidth: 0 }}>
-        <ResponsiveDataTable style={{ fontVariantNumeric: 'tabular-nums' }} rowAlignment="center" ariaLabel={`${session.name} seats`} rows={seats} getRowKey={seat => seat.id} minDesktopWidth={960} emptyContent="No seats configured." columns={[
+    const columns: DataTableColumn<(typeof seats)[number], string>[] = [
           { id: 'seat', header: 'Seat', width: '.4fr', render: seat => seat.number },
           { id: 'person', header: 'Participant', width: '2fr', render: seat => seat.person
             ? <PersonName as="button" onClick={() => { if (seat.person) onOpen(seat.person.id) }}>{seat.person.name}</PersonName>
@@ -31,18 +28,16 @@ export function EventSessionSeats({ sessions, people, disabled = false, onAdd, o
           { id: 'email', header: 'Email', width: '1.5fr', render: seat => seat.person?.email },
           { id: 'phone', header: 'Phone', width: '1fr', render: seat => seat.person?.phone ? formatPhoneNumber(seat.person.phone) : null },
           { id: 'actions', header: '', width: '48px', render: seat => seat.person && !disabled && <OverflowMenu label={`Actions for ${seat.person.name}`} items={[
+            ...(seat.person.status === 'waitlisted' && onEnroll && filled < session.capacity ? [{ label: 'Enroll', onSelect: () => { if (seat.person) onEnroll(seat.person.id) } }] : []),
             { label: 'Remove', onSelect: () => { if (seat.person) onRemove(seat.person.id) } },
           ]} /> },
-        ]} />
+    ]
+    return <DenseSectionPanel unframed key={session.id} title={<div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: spacing.lg }}><h2 style={{ ...typography.h2, margin: 0 }}>{session.name}</h2><span style={{ ...typography.bodySmall, color: colors.textSecondary, fontVariantNumeric: 'tabular-nums' }}>{filled} of {session.capacity} seats filled</span></div>} headingLevel="h2" headerAlignment="center"
+      actions={<Button disabled={disabled} onClick={() => onAdd(session.id)}>{filled >= session.capacity ? 'Add to waitlist' : 'Add participant'}</Button>}>
+      <div style={{ display: 'grid', gap: spacing.md, minWidth: 0 }}>
+        <ResponsiveDataTable style={{ fontVariantNumeric: 'tabular-nums' }} rowAlignment="center" ariaLabel={`${session.name} seats`} rows={seats} getRowKey={seat => seat.id} minDesktopWidth={960} emptyContent="No seats configured." columns={columns} />
         {!!waiting.length && <DenseSectionPanel unframed title="Waitlist" headingLevel="h3">
-          <ResponsiveDataTable rowAlignment="center" ariaLabel={`${session.name} waitlist`} rows={waiting} getRowKey={person => person.id} minDesktopWidth={360} emptyContent="No waitlist." columns={[
-            { id: 'position', header: 'Position', width: '.4fr', render: (_, index) => index + 1 },
-            { id: 'name', header: 'Participant', width: '2fr', render: person => <PersonName as="button" onClick={() => onOpen(person.id)}>{person.name}</PersonName> },
-            { id: 'actions', header: '', width: '48px', render: person => !disabled && <OverflowMenu label={`Actions for ${person.name}`} items={[
-              ...(onEnroll && filled < session.capacity ? [{ label: 'Enroll', onSelect: () => onEnroll(person.id) }] : []),
-              { label: 'Remove', onSelect: () => onRemove(person.id) },
-            ]} /> },
-          ]} />
+          <ResponsiveDataTable style={{ fontVariantNumeric: 'tabular-nums' }} rowAlignment="center" ariaLabel={`${session.name} waitlist`} rows={waiting.map((person, index) => ({ id: person.id, number: index + 1, person }))} getRowKey={seat => seat.id} minDesktopWidth={960} emptyContent="No waitlist." columns={columns} />
         </DenseSectionPanel>}
       </div>
     </DenseSectionPanel>

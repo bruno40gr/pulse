@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { ParticipantPicker, type NewParticipant, type ParticipantOption } from '@/components/contacts/ParticipantPicker'
 import { Button } from '@/components/ui/Button'
+import { Badge } from '@/components/ui/Badge'
 import { ResponsiveDataTable } from '@/components/ui/DataGridTable'
 import { LoadingSkeleton } from '@/components/ui/LoadingSkeleton'
 import { Modal, ModalBody, ModalFooter, ModalHeader } from '@/components/ui/Modal'
@@ -83,7 +84,7 @@ export function EventParticipants({ tenant, eventId, view = 'participants', onCo
       onClick={() => { setFailure(null); setPicking({ sessionId: null, prospect: true }) }}>Add prospect</Button>}>
       <ResponsiveDataTable style={{ fontVariantNumeric: 'tabular-nums' }} rowAlignment="center" ariaLabel="Prospects" minDesktopWidth={960} rows={prospects} getRowKey={student => student.student_id} emptyContent="No prospects." columns={[
         { id: 'name', header: 'Name', width: '2fr', render: student => <PersonName as="button" onClick={() => openPerson(student.student_id)}>{studentName(student)}</PersonName> },
-        { id: 'status', header: 'Status', width: '1.3fr', render: student => participantLabels[student.status] },
+        { id: 'status', header: 'Status', width: '1.3fr', render: student => <Badge size="sm" variant={student.status === 'cancelled' ? 'inactive' : student.status === 'awaiting_approval' || student.status === 'awaiting_payment' ? 'warning' : 'info'}>{participantLabels[student.status]}</Badge> },
         { id: 'age', header: 'Age', width: '.5fr', render: student => student.date_of_birth ? birthdayAge(student.date_of_birth) : null },
         { id: 'email', header: 'Email', width: '1.5fr', render: student => student.email },
         { id: 'phone', header: 'Phone', width: '1fr', render: student => student.phone ? formatPhoneNumber(student.phone) : null },
