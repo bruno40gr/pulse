@@ -15,6 +15,47 @@ Repository authority: `/Users/brunowong/pulse/docs/repository-map.md`.
 
 ## Current owner outcome and boundaries
 
+### Studio: manual styling as instructions — December 13, 2026 (local only)
+
+Owner direction: manual styling is not an instant style edit, it is "the prompts
+given to the regeneration". Regenerate must apply the prompt, the presets and
+the photo change together, and the screen must say what it did.
+
+- Manual styling now holds pending values. Choosing art style, spacing, a
+  background or an accent colour changes nothing on the canvas until Regenerate;
+  the panel says "Applied when you regenerate." Those pending values are sent as
+  plain instructions beside the prompt, and only the values the user changed are
+  forced on the returned design, so AI keeps the rest.
+- Regenerate requires something to act on. With no prompt and no changed
+  styling it explains that instead of spending a request. After a successful
+  run it reports what changed, or that AI kept the design.
+- The photo joins the same regenerate. The composition schema gained a
+  `photoChange` instruction that never lands on the draft: when the model decides
+  the request changes what the photo shows, the editor runs the existing
+  image-edit path and saves the result under the source photo's existing
+  approvals. The per-edit consent checkbox, photo naming, before/after previews
+  and approval note are gone, so a photo now reaches OpenAI under the approval
+  recorded at upload.
+- Template: Change template stays available after generating and triggers a
+  regenerate. Details/Platform sits directly below Template. The call-to-action
+  footer-band checkbox is gone; placement is the model's choice. The headline
+  option now reads "Uppercase headline with the last line in the accent colour",
+  which is what the renderer does.
+- Alt text is written by AI from the flyer copy after a successful regenerate
+  (new `flyerAlt` field, 160 characters); the photo pixels are still not sent.
+- Commit `aec3832e` is local. 1,699 security tests, TypeScript and changed-file
+  lint pass. Browser review at that commit: the pending presets do not move the
+  preview, "Applied when you regenerate." shows, Edit photo and the CTA band
+  checkbox are gone, and an empty regenerate explains itself instead of calling
+  AI.
+- Not verified: a real regenerate, photo change or alt prefill on this build.
+  The staging tenant's daily flyer AI allowance is spent, so the compose route
+  answers `429 This school has reached its daily flyer AI allowance`. That
+  message is what the owner saw as "nothing happened" on the earlier build.
+- Open: owner confirmation that photo edits may run under the upload approval;
+  whether manual styling should only appear after the flyer is approved; moving
+  platform sizes into an export step with several platforms.
+
 ### Studio generate flow follow-up — December 13, 2026 (owner-directed, local only)
 
 Supersedes parts of the section below: setup layout, photo actions, alt text,
