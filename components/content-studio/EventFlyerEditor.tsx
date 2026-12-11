@@ -164,20 +164,6 @@ export default function EventFlyerEditor({ draft, tenant, brand, onChange, onPre
     }
   }
 
-  const writeAltText = async (effective: StudioDraft) => {
-    if (effective.imageAlt.trim() || !effective.image) return
-    try {
-      const response = await fetch(`/api/website-content/generate?tenant=${encodeURIComponent(tenant)}`, {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ field: 'flyerAlt', headline: effective.flyerHeadline ?? effective.title,
-          supportingText: effective.flyerSupportingText ?? effective.summary }),
-      })
-      if (!response.ok) return
-      const result = await response.json()
-      if (typeof result.text === 'string' && result.text.trim()) onChange({ imageAlt: result.text.trim() })
-    } catch { /* Alt text stays editable when AI is unavailable. */ }
-  }
-
   const compose = async (options: { changes?: Partial<StudioDraft>; instruction?: string } = {}) => {
     if (busy) return
     const initial = !generated
@@ -195,7 +181,7 @@ export default function EventFlyerEditor({ draft, tenant, brand, onChange, onPre
     onStatus('')
     try {
       const result = await send({ action: 'compose', current: compositionState(effective), prompt: request,
-        photo: effective.image || undefined,
+        photo: effective.image || undefined, canvas: { width: format?.width ?? 0, height: format?.height ?? 0 },
         title: effective.flyerHeadline ?? effective.title, supportingText: effective.flyerSupportingText ?? effective.summary,
         location: effective.location, date: effective.date, time: effective.time, output, hasPhoto: !!effective.image })
       const changes = compositionChanges(result.composition, effective)
@@ -205,7 +191,6 @@ export default function EventFlyerEditor({ draft, tenant, brand, onChange, onPre
       setChoosingTemplate(false)
       const photoChange = typeof result.composition?.photoChange === 'string' ? result.composition.photoChange.trim() : ''
       if (photoChange && effective.image) await changePhoto(photoChange)
-      void writeAltText({ ...effective, ...changes })
     } catch (failure) {
       if (mounted.current) setError(failure instanceof Error ? failure.message : 'The design could not be regenerated.')
     } finally {
@@ -413,7 +398,6 @@ export default function EventFlyerEditor({ draft, tenant, brand, onChange, onPre
     <DenseSectionPanel title="Content" headingLevel="h2" contentStyle={cardContent}>
       {copyFields}
       <Input label="Footer text (optional)" maxLength={140} value={draft.location} onChange={event => onChange({ location: event.target.value })} />
-      <Input label="Alt text" maxLength={1000} value={draft.imageAlt} onChange={event => onChange({ imageAlt: event.target.value })} />
       <FlyerCopyPolish tenant={tenant} copy={{ headline, supportingText, ctaLabel: draft.ctaLabel }} disabled={!!busy}
         onApply={copy => onChange({ title: copy.headline, flyerHeadline: copy.headline, summary: copy.supportingText,
           flyerSupportingText: copy.supportingText, ctaLabel: copy.ctaLabel })} />

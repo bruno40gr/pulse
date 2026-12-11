@@ -56,6 +56,10 @@ export function contentCommand(body: unknown, tenant: string) {
     if (raw.flyerDirection !== undefined) item.flyerDirection = parseFlyerDirection(raw.flyerDirection)
     if (raw.flyerTypography !== undefined) item.flyerTypography = parseFlyerTypography(raw.flyerTypography)
     if (raw.flyerStyle !== undefined) item.flyerStyle = parseFlyerStyle(raw.flyerStyle)
+    if (raw.flyerPhotoShare !== undefined) {
+      if (typeof raw.flyerPhotoShare !== 'number' || !Number.isInteger(raw.flyerPhotoShare) || raw.flyerPhotoShare < 25 || raw.flyerPhotoShare > 65) throw new Error('Choose a valid photo share.')
+      item.flyerPhotoShare = raw.flyerPhotoShare
+    }
     for (const key of ['flyerBackgroundColor', 'flyerAccentColor'] as const) {
       const color = raw[key]
       if (color === undefined) continue

@@ -106,6 +106,7 @@ export default function FlyerCanvas({ draft, brand, thumbnail = false, scaledPre
   const photo = draft.image
   const photoX = draft.flyerPhotoX ?? 50
   const photoY = draft.flyerPhotoY ?? 50
+  const photoShare = draft.flyerPhotoShare
   const layout = theme.layout
   const lineSpacing = (draft.flyerTypography?.lineSpacing ?? 100) / 100
   const letterSpacing = (draft.flyerTypography?.letterSpacing ?? 0) / 100
@@ -149,7 +150,9 @@ export default function FlyerCanvas({ draft, brand, thumbnail = false, scaledPre
         const hasPhoto = !!image || placeholderPhoto
         const side = hasPhoto && !overlay && (landscape || (!photoLed && layout === 'portrait'))
         const photoOnTop = hasPhoto && !overlay && !side && !photoLed && layout === 'workshop'
-        const split = side ? width * (photoLed ? 0.51 : 0.56) : artworkBottom * (photoLed ? 0.42 : 0.59)
+        // The photo's share of the artwork is adjustable, so the layout can follow the picture.
+        const share = Math.min(65, Math.max(25, photoShare ?? (side ? (photoLed ? 49 : 44) : photoLed ? 58 : 41)))
+        const split = side ? width * (1 - share / 100) : artworkBottom * (1 - share / 100)
         const photoBox: Box = overlay ? { x: 0, y: 0, width, height: artworkBottom } :
           side ? { x: split, y: 0, width: width - split, height: artworkBottom } :
             { x: 0, y: photoOnTop ? 0 : split, width, height: artworkBottom - split }
@@ -276,7 +279,7 @@ export default function FlyerCanvas({ draft, brand, thumbnail = false, scaledPre
     }
     void draw()
     return () => { active = false }
-  }, [width, height, layout, background, customBackground, accent, foreground, overlay, logo, headingFontName, bodyFontName, contentKey, photo, photoX, photoY, photoLed, headline, cta, paletteKey, placeholderPhoto, lineSpacing, letterSpacing, textGap, artStyle])
+  }, [width, height, layout, background, customBackground, accent, foreground, overlay, logo, headingFontName, bodyFontName, contentKey, photo, photoX, photoY, photoShare, photoLed, headline, cta, paletteKey, placeholderPhoto, lineSpacing, letterSpacing, textGap, artStyle])
 
   if (!format) return <p role="status">Enter valid flyer dimensions to see the preview.</p>
   return <>

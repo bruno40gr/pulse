@@ -414,7 +414,6 @@ export default function ContentStudio({ connected = false, contentKind }: { conn
     setErrors([])
     try {
       if (!savedDesign && flyerPhotoPreview) throw new Error('Save or discard the photo edit before exporting.')
-      if (directEditor && item.image && !item.imageAlt.trim()) throw new Error('Describe the image for accessibility.')
       const rendered = artwork.querySelector<HTMLCanvasElement>('canvas[data-event-flyer="ready"]')
       if (usesFlyer && (!size || !rendered)) throw new Error('Wait for the flyer to finish rendering.')
       const include = usesFlyer ? [item.image] : photoPaths(item)

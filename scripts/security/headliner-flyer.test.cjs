@@ -93,7 +93,7 @@ test('composition uses budgeted structured output and rejects refusals, truncati
   let photoProposal
   const withPhoto = setup({ syntheticFetch: async (target, options) => {
     const payload = JSON.parse(options.body)
-    assert.match(payload.messages[0].content, /Set photoChange only when the request asks to change what the photo shows/)
+    assert.match(payload.messages[0].content, /Set photoChange when the request asks to change what the photo shows/)
     assert.match(payload.messages[0].content, /art style, text spacing or colors in plain language/)
     photoProposal = { ...proposal, photoChange: 'Reduce the confetti around the call to action.' }
     return new Response(JSON.stringify({ choices: [{ finish_reason: 'stop', message: { content: JSON.stringify(photoProposal) } }] }), { status: 200 })

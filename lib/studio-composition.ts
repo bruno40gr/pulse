@@ -12,6 +12,8 @@ const properties: Record<string, Record<string, unknown>> = {
   flyerPhotoX: { type: ['integer', 'null'], minimum: 0, maximum: 100 },
   flyerPhotoY: { type: ['integer', 'null'], minimum: 0, maximum: 100 },
   flyerStyle: { type: ['integer', 'null'], minimum: 0, maximum: 100 },
+  // Share of the artwork given to the photo, so the layout can follow the picture.
+  flyerPhotoShare: { type: ['integer', 'null'], minimum: 25, maximum: 65 },
   // An instruction for the photo, not a design setting: it never lands on the draft.
   photoChange: { type: ['string', 'null'], maxLength: 400 },
   ...Object.fromEntries(Object.entries(flyerDirectionOptions).map(([key, options]) =>
