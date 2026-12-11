@@ -268,10 +268,7 @@ export default function EventFlyerEditor({ draft, tenant, brand, onChange, onPre
   </>
   const cardContent = design ? { ...stack, gap: spacing.xl } : stack
   return <div style={cardContent}>
-    {design ? <>
-      <DenseSectionPanel title="Details" headingLevel="h2" contentStyle={cardContent}>{details}</DenseSectionPanel>
-      <DenseSectionPanel title="Content" headingLevel="h2" contentStyle={cardContent}>{content}</DenseSectionPanel>
-    </> : <>
+    {design ? <DenseSectionPanel title="Details" headingLevel="h2" contentStyle={cardContent}>{details}</DenseSectionPanel> : <>
       <FlyerTemplatePicker draft={draft} brand={brand} onChange={onChange} savedTemplates={savedTemplates} />
       <DenseSectionPanel title="Flyer details" contentStyle={stack}>{details}{content}</DenseSectionPanel>
     </>}
@@ -348,5 +345,6 @@ export default function EventFlyerEditor({ draft, tenant, brand, onChange, onPre
       </div>}
     </DenseSectionPanel>
     {error && <p role="alert" style={{ color: colors.error, margin: 0 }}>{error}</p>}
+    {design && <DenseSectionPanel title="Content" headingLevel="h2" contentStyle={cardContent}>{content}</DenseSectionPanel>}
   </div>
 }
