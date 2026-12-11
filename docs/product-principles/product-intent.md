@@ -1,5 +1,15 @@
 # Product intent before implementation history
 
+- **Studio composes from a template, photo and copy.** Keep the existing editor,
+  brand fonts, saved designs and export workflow. AI composition and prompted
+  refinement are primary; manual styling stays secondary. Show named palette
+  combinations as actual selectable swatches beside the prompt. Layout requests
+  crop and scale photos without changing their contents. Photo-content edits are
+  explicit and saved separately, preserving originals. Explicit face replacement,
+  including children's faces, is allowed; it does not establish anonymity or
+  remove photo-use consent obligations. External-processing consent remains a
+  separate unresolved product decision.
+
 - **Choose the contact and the learner explicitly.** The shared People Picker owns **Classes are for this person** for student-enrollment flows. Turning it off selects a separate student; toggling preserves both drafts. Existing-contact search and Contact details have matching heading treatment. Event **Prospect** and **Interested** represent one **Interested** state; legacy records remain readable without a destructive rewrite.
 
 - **Events participants use the Beta operational composition.** Keep Confirmed, Needs action and Waitlisted counts, session registration, check-in and a saved participant-message draft. Staff-managed awaiting-payment/approval states do not establish payment or approval automation. Confirmed registrations consume selected-session capacity; whole-event registrations consume every session. Messages remain unsent drafts.

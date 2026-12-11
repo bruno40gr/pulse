@@ -153,13 +153,7 @@ export default function FlyerCanvas({ draft, brand, thumbnail = false, scaledPre
         const photoBox: Box = overlay ? { x: 0, y: 0, width, height: artworkBottom } :
           side ? { x: split, y: 0, width: width - split, height: artworkBottom } :
             { x: 0, y: photoOnTop ? 0 : split, width, height: artworkBottom - split }
-        const playful = Math.max(0, 2 * artStyle - 1)
         ctx.save()
-        if (playful > 0 && !overlay && hasPhoto) {
-          ctx.beginPath()
-          ctx.roundRect(photoBox.x, photoBox.y, photoBox.width, photoBox.height, edge * 0.1 * playful)
-          ctx.clip()
-        }
         if (image) fillPhoto(ctx, image, photoBox, photoX, photoY)
         else if (placeholderPhoto) {
           ctx.save()

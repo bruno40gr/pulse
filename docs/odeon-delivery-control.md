@@ -3460,6 +3460,31 @@ and Friend in the panel, or those saves are rejected by the installed function.
 
 ## Headliner Studio AI blocker follow-up — December 11, 2026
 
+### AI-first local slice — December 11, 2026
+
+The owner approved proceeding with template + photo + copy composition, prompted
+refinement, visible palette combinations and explicitly requested face replacement.
+The existing editor now calls a budgeted, schema-constrained composition action;
+its allowlist cannot replace photos, change approvals or publish. Null model fields
+preserve current settings. Saved brand colors provide named background/accent
+combinations beside the prompt; requested early-childhood/earth/dark palette concepts
+have not been invented as school brand definitions. Manual controls remain under
+disclosures, Details is Platform details, filenames are quieter, and Art style no
+longer rounds/clips the photo region. Save/export/publication paths are unchanged.
+
+Photo-content editing now permits explicit face replacement, including children's
+faces, and otherwise preserves appearance. Originals and separate version saving
+remain unchanged. The external-processing consent checkbox is retained. Composition
+sends copy, design settings and a photo-present flag; photo pixels are not sent.
+Template geometry and existing automatic scaling/cropping determine placement.
+Subject-aware image analysis and direct drag/keyboard crop adjustment remain future
+work; existing secondary position sliders remain accessible.
+
+Working-tree checks: 1,692 security tests pass; TypeScript and changed-file lint
+pass. Exact-commit and browser evidence will be recorded after verification. No
+push/deployment, production configuration write or migration-history repair is
+authorized. Real-photo quality and owner UX acceptance remain outstanding.
+
 Local implementation `72f3c408` restores schema-constrained template analysis and
 replaces the retired image model with `gpt-image-2.6-sunburst`. The existing UI,
 permissions, separate-photo save workflow and production configuration are unchanged.

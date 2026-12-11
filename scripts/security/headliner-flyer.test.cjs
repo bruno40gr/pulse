@@ -37,6 +37,59 @@ function request(body, source = origin) {
   return new Request(url, { method: 'POST', headers: { Origin: source }, body: JSON.stringify({ ...body, draftId }) })
 }
 
+test('composition validates sparse changes and preserves all unrelated draft content', () => {
+  const { harness } = setup()
+  const { compositionSchema, compositionState, compositionChanges, parseComposition, studioPalettes, photoEditPrompt } = harness.load('lib/studio-composition.ts')
+  const { newStudioDraft } = harness.load('lib/content-studio.ts')
+  const draft = { ...newStudioDraft('design'), title: 'Music day', image: crop, flyerBackgroundColor: '#123456', flyerPhotoX: 37,
+    flyerDirection: { composition: 'photo-led', panel: 'dark', headline: 'plain', cta: 'band' } }
+  const unchanged = Object.fromEntries(Object.keys(compositionSchema.schema.properties).map(key => [key, null]))
+  assert.doesNotThrow(() => parseComposition(compositionState(draft)))
+  const updated = { ...draft, ...compositionChanges({ ...unchanged, textGap: 110 }, draft) }
+  for (const key of ['title', 'image', 'flyerBackgroundColor', 'flyerPhotoX', 'flyerDirection', 'flyerOutput', 'id', 'status']) assert.equal(JSON.stringify(updated[key]), JSON.stringify(draft[key]))
+  assert.equal(updated.flyerTypography.textGap, 110)
+  for (const bad of [{ ...unchanged, image: 'replacement' }, { ...unchanged, flyerPhotoX: 101 },
+    { ...unchanged, flyerBackgroundColor: 'red' }, { ...unchanged, composition: 'imaginary' }, {}]) {
+    assert.throws(() => parseComposition(bad))
+  }
+  assert.deepEqual(JSON.parse(JSON.stringify(studioPalettes({ design: { primaryColor: '#112233', accentColor: '#FFFFFF', extraColors: [{ name: 'Earth', hex: '#AABBCC' }] } }))), [
+    { name: 'Brand', background: '#112233', accent: '#FFFFFF' }, { name: 'Earth', background: '#AABBCC', accent: '#FFFFFF' },
+  ])
+  assert.match(photoEditPrompt('Replace the faces'), /Explicitly requested face replacement is allowed, including children/)
+  assert.match(photoEditPrompt('Clear clutter'), /Never infer face replacement/)
+})
+
+test('composition uses budgeted structured output and rejects refusals, truncation and invalid fields', async () => {
+  const { harness: helpers } = setup()
+  const { compositionSchema, compositionState } = helpers.load('lib/studio-composition.ts')
+  const { newStudioDraft } = helpers.load('lib/content-studio.ts')
+  const current = compositionState(newStudioDraft('design'))
+  const proposal = Object.fromEntries(Object.keys(compositionSchema.schema.properties).map(key => [key, null]))
+  const body = { action: 'compose', kind: 'design', title: 'Music day', supportingText: 'Join us', prompt: 'Use this palette', current, hasPhoto: true }
+  for (const [choice, expected] of [
+    [{ finish_reason: 'stop', message: { content: JSON.stringify(proposal) } }, 200],
+    [{ finish_reason: 'length', message: { content: JSON.stringify(proposal) } }, 503],
+    [{ finish_reason: 'stop', message: { refusal: 'Refused', content: JSON.stringify(proposal) } }, 503],
+    [{ finish_reason: 'stop', message: { content: JSON.stringify({ ...proposal, flyerPhotoX: 999 }) } }, 503],
+  ]) {
+    let calls = 0
+    const { harness, route } = setup({ syntheticFetch: async (target, options) => {
+      calls++
+      const payload = JSON.parse(options.body)
+      assert.deepEqual(payload.response_format.json_schema, JSON.parse(JSON.stringify(compositionSchema)))
+      assert.match(payload.messages[0].content, /Preserve all unrequested content and settings/)
+      assert.equal(JSON.parse(payload.messages[1].content).current.flyerPhotoX, null)
+      return new Response(JSON.stringify({ choices: [choice], usage: { prompt_tokens: 100, completion_tokens: 30 } }), { status: 200 })
+    } })
+    const response = await route.POST(request(body))
+    assert.equal(response.status, expected)
+    assert.equal(calls, 1)
+    assert.ok(!harness.getWrites().some(write => ['website_content', 'tenant_student_photos'].includes(write.table)))
+  }
+  assert.equal((await setup().route.POST(request({ ...body, current: { image: 'bad' } }))).status, 400)
+  assert.equal((await setup().route.POST(request({ ...body, prompt: 'x'.repeat(1001) }))).status, 400)
+})
+
 test('a flyer photo leaves the school only with explicit permission and an eligible source', async () => {
   const image = await makePhoto()
   let providerRequests = 0
