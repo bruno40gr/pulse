@@ -15,6 +15,24 @@ Repository authority: `/Users/brunowong/pulse/docs/repository-map.md`.
 
 ## Current owner outcome and boundaries
 
+### Studio: the layout follows the photo — December 13, 2026 (local only)
+
+- The template is no longer fixed: the composer can set `flyerPhotoShare` (25–65)
+  to give the photo more or less of the artwork, and the canvas reflows the text
+  around it. Stored designs validate the same range.
+- The composer may ask for the photo itself to be extended when the subject does
+  not fit its area; that request runs the existing image edit, and the extended
+  photo replaces the current one.
+- Alt text is gone from the design flow, including the export check and the AI
+  field that wrote it.
+- Commit `4b261e51` is local; the full suite, TypeScript and changed-file lint
+  pass. Live at that commit, "Give the photo more space and keep the whole person
+  in view." returned `flyerPhotoShare: 45` with `flyerPhotoY: 30` and the preview
+  reflowed.
+- Still missing: a subject cut-out, so a head cannot sit over the coloured panel;
+  `imageLayout: overlay` puts the whole photo behind the text instead. There is
+  also no free zoom — showing more of a photo means generating an extended one.
+
 ### Studio composition sees the photo — December 13, 2026 (local only)
 
 - The compose request now carries the selected photo crop. The route resolves it
