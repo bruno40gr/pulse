@@ -40,15 +40,13 @@ export default function BandCommunications({ bandName, members, initialChannel, 
     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: spacing.sm }}>
       <Checkbox label="Select all participants" disabled={!ids.length} checked={!!ids.length && selectedIds.length === ids.length}
         onChange={event => setSelected(event.target.checked ? ids : [])} />
-      <div role="group" aria-label="Message channel" style={{ display: 'flex', alignItems: 'center', gap: spacing.xs }}>
-        {(['sms', 'email'] as const).map(value => <ControlButton key={value} kind="toggle" aria-pressed={channel === value} selected={channel === value} onClick={() => setChannel(value)}>{value === 'sms' ? 'SMS' : 'Email'}</ControlButton>)}
-      </div>
     </div>
-    {channel === 'email' && <Select aria-label="Email delivery" controlSize="toolbar" fullWidth={false} wrapperStyle={{ alignSelf: 'start', justifySelf: 'start' }} value={emailMode} onChange={event => setEmailMode(event.target.value as 'individual' | 'shared')}>
+    <Select aria-label="Email delivery" controlSize="toolbar" fullWidth={false} wrapperStyle={{ alignSelf: 'start', justifySelf: 'start' }} value={emailMode} onChange={event => setEmailMode(event.target.value as 'individual' | 'shared')}>
       <option value="individual">Individual emails</option><option value="shared">One email with CC / BCC</option>
-    </Select>}
+    </Select>
     {!!selectedIds.length && <TableContextActionBar selectedCount={selectedIds.length} onClear={() => setSelected([])} actions={[
-      { id: 'compose', label: channel === 'sms' ? 'Send SMS' : 'Send email', onClick: () => open(selectedIds) },
+      { id: 'sms', label: 'Send SMS', onClick: () => open(selectedIds, 'sms') },
+      { id: 'email', label: 'Send email', onClick: () => open(selectedIds, 'email') },
     ]} />}
     <div role="group" aria-label="Event communication recipients">
       {members.map(member => <div key={member.person_id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: spacing.sm, paddingBlock: spacing.sm, borderTop: `1px solid ${colors.borderLight}` }}>

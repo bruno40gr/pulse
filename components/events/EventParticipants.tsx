@@ -79,9 +79,9 @@ export function EventParticipants({ tenant, eventId, view = 'participants', onCo
     {view === 'participants' && <EventSessionSeats sessions={sessions} people={people} disabled={busy || cancelled}
       onAdd={sessionId => { setFailure(null); setPicking({ sessionId: sessionId || null, prospect: false }) }}
       onRemove={id => void save(id, 'removed')} onOpen={openPerson} onEnroll={id => void save(id, 'confirmed')} />}
-    {view === 'prospects' && <DenseSectionPanel unframed title="Prospect students" headingLevel="h2" actions={<Button disabled={busy || cancelled}
+    {view === 'prospects' && <DenseSectionPanel unframed title="Prospect students" headingLevel="h2" headerAlignment="center" actions={<Button disabled={busy || cancelled}
       onClick={() => { setFailure(null); setPicking({ sessionId: null, prospect: true }) }}>Add prospect</Button>}>
-      <ResponsiveDataTable ariaLabel="Prospects" minDesktopWidth={960} rows={prospects} getRowKey={student => student.student_id} emptyContent="No prospects." columns={[
+      <ResponsiveDataTable rowAlignment="center" ariaLabel="Prospects" minDesktopWidth={960} rows={prospects} getRowKey={student => student.student_id} emptyContent="No prospects." columns={[
         { id: 'name', header: 'Name', width: '2fr', render: student => <PersonName as="button" onClick={() => openPerson(student.student_id)}>{studentName(student)}</PersonName> },
         { id: 'status', header: 'Status', width: '1.3fr', render: student => participantLabels[student.status] },
         { id: 'age', header: 'Age', width: '.5fr', render: student => student.date_of_birth ? birthdayAge(student.date_of_birth) : null },

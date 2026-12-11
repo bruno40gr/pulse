@@ -59,6 +59,7 @@ export interface ResponsiveDataTableProps<Row, SortKey extends string> {
   stickyHeaderOffset?: number
   onRowClick?: (row: Row, index: number, event: MouseEvent<HTMLElement>) => void
   getRowStyle?: (row: Row, index: number) => CSSProperties | undefined
+  rowAlignment?: 'start' | 'center'
   getDetailRows?: (row: Row, index: number) => { key: string; cells: ReactNode[]; style?: CSSProperties; selection?: {
     checked: boolean; disabled?: boolean; label: string; onChange: (event: ChangeEvent<HTMLInputElement>) => void
   } }[]
@@ -135,6 +136,7 @@ export function ResponsiveDataTable<Row, SortKey extends string>({
   stickyHeaderOffset,
   onRowClick,
   getRowStyle,
+  rowAlignment = 'start',
   getDetailRows,
   groupedRows = false,
   density = 'compact',
@@ -279,6 +281,7 @@ export function ResponsiveDataTable<Row, SortKey extends string>({
                 }}
                 style={{
                   ...desktopRowStyle,
+                  alignItems: rowAlignment,
                   ...(!groupedRows ? { minHeight: density === 'comfortable' ? 60 : 44, paddingTop: density === 'comfortable' ? spacing.lg : spacing.sm, paddingBottom: density === 'comfortable' ? spacing.lg : spacing.sm } : undefined),
                   ...selectionInset,
                   gridTemplateColumns: columnTemplate,

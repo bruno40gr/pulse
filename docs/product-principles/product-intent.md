@@ -72,9 +72,11 @@ implementation gaps live in `docs/odeon-delivery-control.md`.
 - **Event attendance reminders start the following day.** Show Attendance needed
   beside the student's name only for unmarked past dates in the saved school
   timezone. Keep date, session and person typography distinct. Communications uses
-  compact audience filters, existing SMS/Email toggles and paired row icons;
-  selected recipients expose the bulk action. Opening a composer hides event
-  headings, tabs and filters until returning to recipients, preserving drafts.
+  compact audience filters and paired row icons; selected recipients expose both
+  Send SMS and Send email bulk actions without channel toggles. Opening a composer
+  keeps the event header and hides tabs and filters until returning to recipients,
+  preserving drafts. Session names and times share a header line; row identities
+  and their action buttons align horizontally.
 - **Event setup and event operations have separate homes.** School onboarding
   configures Event types and their staffing requirements, using the shared controls
   and deliberate layout established by Services and Rooms. Create events, assign

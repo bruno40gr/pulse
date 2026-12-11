@@ -98,8 +98,8 @@ export function OperationalEvents({ tenant, initialEvent, instructor }: { tenant
   }} />
 
   if (selected) return <div style={{ display: 'grid', gap: spacing.lg, minWidth: 0 }}>
-    {!composing && <><PageHeader title={selected.name} onBack={() => setSelected(null)} backLabel="Back to events" right={selected.status === 'scheduled' ? <Button variant="secondary" onClick={() => void openDraft(selected.id, true)}>Edit event</Button> : undefined} />
-    <Tabs scrollable items={tabs} activeKey={tab} onChange={setTab} ariaLabel="Event sections" /></>}
+    <PageHeader title={selected.name} onBack={() => { setComposing(false); setSelected(null) }} backLabel="Back to events" right={!composing && selected.status === 'scheduled' ? <Button variant="secondary" onClick={() => void openDraft(selected.id, true)}>Edit event</Button> : undefined} />
+    {!composing && <Tabs scrollable items={tabs} activeKey={tab} onChange={setTab} ariaLabel="Event sections" />}
     {tab === 'details' ? <EventDetails key={selected.id} catalogue={page} tenant={tenant} event={selected} /> : <EventParticipants key={selected.id} tenant={tenant} eventId={selected.id} view={tab} onComposeChange={setComposing} />}
   </div>
 

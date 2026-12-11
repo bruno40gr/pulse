@@ -24,17 +24,17 @@ export function EventAttendance({ roster, disabled, onOpen, onSave }: {
       <SectionTitle as="h2" variant="metadata">{new Date(`${date}T12:00:00Z`).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' })}</SectionTitle>
       {sessions.map(session => {
         const people = roster.students.filter(person => person.status === 'confirmed' && (!person.session_id || person.session_id === session.id))
-        return <LessonCard key={session.id} titleSize="compact" title={`${clock(minutes)}–${clock(minutes + roster.event.duration_minutes)}`}
-          subtitle={session.name} metadata={!people.length ? <FieldValue>No confirmed participants.</FieldValue> : undefined}
+        return <LessonCard key={session.id} titleSize="compact" inlineIdentity title={session.name}
+          subtitle={`${clock(minutes)}–${clock(minutes + roster.event.duration_minutes)}`} metadata={!people.length ? <FieldValue>No confirmed participants.</FieldValue> : undefined}
           details={<div style={{ display: 'grid', gap: spacing.md }}>{people.map(person => {
             const record = roster.attendance?.find(row => row.student_id === person.student_id && row.session_id === session.id && row.date === date)
-            return <div key={person.student_id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: spacing.sm, flexWrap: 'wrap' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: spacing.sm, flexWrap: 'wrap' }}>
+            return <div key={person.student_id} style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) auto', alignItems: 'center', gap: spacing.xs }}>
+              <div style={{ minWidth: 0 }}>
                 <PersonName as="button" onClick={() => onOpen(person.student_id)}>{studentName(person)}</PersonName>
-                {attendanceNeeded(date, record?.status, roster.timezone) && <LessonStatus status="Attendance needed" />}
               </div>
               <AttendanceChoices label={`Attendance for ${studentName(person)} in ${session.name} on ${date}`} value={record?.status ?? ''} disabled={disabled}
                 onChange={status => onSave({ student_id: person.student_id, session_id: session.id, date, status })} />
+              {attendanceNeeded(date, record?.status, roster.timezone) && <div style={{ gridColumn: '1 / -1' }}><LessonStatus status="Attendance needed" /></div>}
             </div>
           })}</div>} />
       })}

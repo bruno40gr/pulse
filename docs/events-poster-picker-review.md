@@ -1,3 +1,14 @@
+## Event heading, messaging actions and alignment — December 11, 2026
+
+Follow-up supersedes the toggle/header details below: retain the event PageHeader
+while composing, hide only tabs/audience filters, and expose both Send SMS and
+Send email in selection actions without SMS/Email toggles. Email delivery choices
+remain available. Attendance session names and times share one header line; row
+identities align centrally with action controls, including seat/prospect tables.
+Attendance reminders occupy a separate line below the name/actions so the name
+and attendance buttons remain centered together on mobile. Shared layout options
+are opt-in; other table, panel and lesson-card consumers retain their defaults.
+
 ## Owner craft review — December 10, 2026
 
 Supersedes relationship badges and the audience controls retained above the composer
