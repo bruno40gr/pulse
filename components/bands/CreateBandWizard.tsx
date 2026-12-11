@@ -56,8 +56,24 @@ export function CreateBandWizard({ initialName = '', initialDraft, onClose, onCr
     }).catch(cause => { if (!controller.signal.aborted) setError(cause instanceof Error ? cause.message : 'Could not load band creation.') })
     return () => controller.abort()
   }, [tenantId])
+  // A draft that has not been touched is clutter: closing an empty form must not
+  // create a row people then have to clean up.
+  const shape = (record: WorkflowDraft) => {
+    const data = record.data as Partial<{ name: string; typeId: string; description: string; goals: string
+      schedule: string; leader: string; memberIds: string[]; capacity: number; trialMax: number }>
+    return JSON.stringify({
+      name: (data.name || '').trim(), typeId: data.typeId || '',
+      description: data.description || '', goals: data.goals || '',
+      schedule: data.schedule || '', leader: data.leader || '',
+      members: [...(data.memberIds || [])].sort(), capacity: data.capacity || 0,
+      trialMax: data.trialMax || 0, step: record.step, reviewed: record.reviewedSteps,
+    })
+  }
+  const untouched = (record: WorkflowDraft) => shape(record) === shape(draft)
+
   async function save(record: WorkflowDraft, complete: boolean) {
     if (inFlight.current) return
+    if (!complete && untouched(record)) { onClose(); return }
     inFlight.current = true; setBusy(true); setError('')
     try {
       const response = await fetch(`/api/bands/drafts?tenant=${encodeURIComponent(tenantId)}`, { method: 'PUT',

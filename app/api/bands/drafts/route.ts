@@ -40,3 +40,17 @@ export async function PUT(request: Request) {
   if (result.data?.conflict) return Response.json({ error: 'Another staff member changed this draft. Reload before saving.' }, { status: 409, headers })
   return Response.json(result.data, { headers })
 }
+/** Discard a forming band the owner no longer needs. Only unfinished drafts move. */
+export async function DELETE(request: Request) {
+  if (!bandWritesEnabled()) return Response.json({ error: 'Band writes are disabled.' }, { status: 404, headers })
+  const access = await authorizeTenantRequest(request, { permission: PERMISSIONS.contactsManage, allowDemo: false })
+  if (!access.ok) return Response.json({ error: access.error }, { status: access.status, headers })
+  const body = await request.json().catch(() => null)
+  const id = typeof body?.id === 'string' ? body.id : ''
+  if (!/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(id)) return Response.json({ error: 'Choose a band to delete.' }, { status: 400, headers })
+  const result = await supabaseAdmin.from('band_creation_drafts').delete()
+    .eq('tenant_id', access.tenantId).eq('id', id).is('completed_at', null).select('id')
+  if (result.error) return Response.json({ error: 'That forming band could not be deleted. Refresh and try again.' }, { status: 503, headers })
+  if (!(result.data || []).length) return Response.json({ error: 'That forming band is no longer available.' }, { status: 404, headers })
+  return Response.json({ deleted: true }, { headers })
+}

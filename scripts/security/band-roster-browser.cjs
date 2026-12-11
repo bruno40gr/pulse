@@ -27,6 +27,11 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright')
           const saved = route.request().postDataJSON()
           drafts.splice(0, drafts.length, { id: saved.draft.id, revision: saved.revision + 1, state: saved.draft })
           body = { revision: saved.revision + 1, completed: false }
+        } else if (url.pathname === '/api/bands/drafts' && route.request().method() === 'DELETE') {
+          const target = route.request().postDataJSON()
+          const index = drafts.findIndex(row => row.id === target.id)
+          if (index >= 0) drafts.splice(index, 1)
+          body = { deleted: index >= 0 }
         } else if (url.pathname === '/api/bands/drafts') body = { drafts }
         else if (url.pathname === '/api/contacts' || url.pathname === '/api/staff') body = []
         else if (url.pathname === '/api/communications/recipients') {
@@ -100,6 +105,22 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright')
       await page.getByRole('region', { name: 'Table results and actions' }).getByRole('button', { name: 'Clear selection', exact: true }).click()
       await page.getByLabel('Select all band members', { exact: true }).waitFor()
       await page.screenshot({ path: `/tmp/band-communications-${width}.png` })
+      // Back to the list before exercising the form and the forming-band actions.
+      await page.getByRole('navigation', { name: 'Breadcrumb' }).getByRole('button', { name: 'BandOS', exact: true }).click()
+      await page.getByRole('button', { name: 'Form a band', exact: true }).waitFor()
+      // Opening the form and closing it untouched must not create a draft.
+      await page.getByRole('button', { name: 'Form a band', exact: true }).click()
+      await page.getByRole('heading', { name: 'Form a band', exact: true }).waitFor()
+      const draftsBefore = drafts.length
+      await page.getByRole('button', { name: 'Save & close', exact: true }).click()
+      await page.getByRole('button', { name: 'Form a band', exact: true }).waitFor()
+      assert.equal(drafts.length, draftsBefore, 'an untouched form must not save a draft')
+      // A forming band can be deleted.
+      await page.getByRole('button', { name: 'Actions for Resumable review draft', exact: true }).click()
+      await page.getByRole('menuitem', { name: 'Delete forming band', exact: true }).click()
+      await page.getByRole('button', { name: 'Delete', exact: true }).click()
+      await page.getByRole('button', { name: 'Resumable review draft', exact: true }).waitFor({ state: 'detached' })
+      assert.equal(await page.getByRole('button', { name: 'Resumable review draft', exact: true }).count(), 0)
       drafts.length = 0
       includeSavedDraft = false
       await page.reload()
@@ -109,7 +130,7 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright')
       assert.equal(await page.getByRole('heading', { name: 'Band drafts', exact: true }).count(), 0)
       assert.equal(await page.getByText('No unfinished wizard drafts.', { exact: true }).count(), 0)
       assert.deepEqual(errors, [])
-      console.log(`PASS ${width}px: single saved draft listing, no empty draft container/search, creation save/resume, correct empty copy, five-person roster, shared multi-select save/reload, Escape, no page overflow, page breadcrumbs, row messaging shortcut and in-place selection bar`)
+      console.log(`PASS ${width}px: single saved draft listing, no empty draft container/search, creation save/resume, correct empty copy, five-person roster, shared multi-select save/reload, Escape, no page overflow, page breadcrumbs, row messaging shortcut, in-place selection bar, untouched form not saved and forming band deleted`)
       if (interactive) {
         console.log('LOCAL REVIEW READY: this Chrome window keeps synthetic API adapters active; no production connection. Close the window to end the review.')
         await page.waitForEvent('close', { timeout: 0 })

@@ -58,6 +58,7 @@ export default function ProductionBandsWorkspace() {
   const [creationDrafts, setCreationDrafts] = useState<{ id: string; revision: number; state: BandCreationDraft }[]>([])
   const [draftState, setDraftState] = useState<LoadState>('loading')
   const [resumeDraft, setResumeDraft] = useState<{ revision: number; state: BandCreationDraft } | undefined>()
+  const [removingDraft, setRemovingDraft] = useState<{ id: string; revision: number; state: BandCreationDraft } | null>(null)
   const [bands, setBands] = useState<Band[]>([])
   const [tentative, setTentative] = useState<TentativeGroup[]>([])
   const [bandsState, setBandsState] = useState<LoadState>('loading')
@@ -367,12 +368,16 @@ export default function ProductionBandsWorkspace() {
     {view === 'matching' ? <LeadsView matching /> : <>
       {draftState === 'loading' || tentativeState === 'loading' || bandsState === 'loading' ? <LoadingSkeleton label="Loading bands and drafts" rows={5} /> : <>
       {draftState === 'error' && <Notice variant="error">Band drafts could not be loaded. Check the band drafts migration before creating a band.</Notice>}
-      {draftState === 'ready' && creationDrafts.length > 0 && <section aria-label="Band drafts" style={{ marginBottom: spacing.lg }}>
-        <SectionTitle>Band drafts</SectionTitle>
-        <ResponsiveDataTable rows={creationDrafts} getRowKey={row => row.id} ariaLabel="Band drafts" minDesktopWidth={500} emptyContent="No drafts" columns={[
+      {draftState === 'ready' && creationDrafts.length > 0 && <section aria-label="Bands forming" style={{ marginBottom: spacing.lg }}>
+        <SectionTitle>Bands forming</SectionTitle>
+        <ResponsiveDataTable rows={creationDrafts} getRowKey={row => row.id} ariaLabel="Bands forming" minDesktopWidth={500} emptyContent="No bands forming" columns={[
           { id: 'name', header: 'Name', width: '2fr', render: row => <PersonName as="button" onClick={() => { setResumeDraft(row); setCreating(true) }}>{row.state.data.name || 'Unnamed group'}</PersonName> },
           { id: 'progress', header: 'Progress', width: '1fr', render: row => `${row.state.reviewedSteps.length} / 2 complete` },
-          { id: 'actions', header: 'Actions', width: '1fr', render: row => <Button variant="secondary" onClick={() => { setResumeDraft(row); setCreating(true) }}>Continue</Button> },
+          { id: 'actions', header: '', width: '56px', render: row => (
+            <OverflowMenu label={`Actions for ${row.state.data.name || 'this forming band'}`} items={[
+              { label: 'Continue forming', onSelect: () => { setResumeDraft(row); setCreating(true) } },
+              { label: 'Delete forming band', onSelect: () => setRemovingDraft(row) },
+            ]} />) },
         ]} />
       </section>}
       {bandsState === 'error' ? <Notice variant="error">Could not load the band roster. Reload before making changes.</Notice>
@@ -390,5 +395,26 @@ export default function ProductionBandsWorkspace() {
         </>}
     </>}
     </>}
+    {removingDraft && <Modal isOpen onClose={() => { if (!saving) setRemovingDraft(null) }} ariaLabel="Delete forming band">
+      <ModalHeader title="Delete forming band" onClose={() => { if (!saving) setRemovingDraft(null) }} />
+      <ModalBody>
+        <p>Delete {removingDraft.state.data.name || 'this forming band'}? The form and its selections are discarded. No band, students or enrollments are changed.</p>
+        {error && <Notice variant="error">{error}</Notice>}
+      </ModalBody>
+      <ModalFooter>
+        <Button variant="secondary" disabled={saving} onClick={() => setRemovingDraft(null)}>Cancel</Button>
+        <Button disabled={saving} onClick={async () => {
+          setSaving(true); setError('')
+          try {
+            const response = await fetch(`/api/bands/drafts?${tenantQuery()}`, { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: removingDraft.id }) })
+            const result = await response.json().catch(() => null)
+            if (!response.ok) throw new Error(result?.error || 'That forming band could not be deleted.')
+            setRemovingDraft(null); reload()
+          } catch (cause) { setError(cause instanceof Error ? cause.message : 'That forming band could not be deleted.') }
+          finally { setSaving(false) }
+        }}>{saving ? 'Deleting…' : 'Delete'}</Button>
+      </ModalFooter>
+    </Modal>}
+
   </PageContainer>
 }

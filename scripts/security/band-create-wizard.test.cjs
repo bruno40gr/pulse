@@ -44,7 +44,7 @@ test('the wizard uses shared layout and spacing tokens', () => {
 test('draft profiles remain Draft and discoverable alongside resumable wizard drafts', () => {
   const workspace = source('components/bands/ProductionBandsWorkspace.tsx')
   assert.match(workspace, /row.status === 'draft' \? 'Draft'/)
-  assert.match(workspace, /<SectionTitle>Band drafts<\/SectionTitle>/)
+  assert.match(workspace, /<SectionTitle>Bands forming<\/SectionTitle>/)
   assert.match(workspace, /creationDrafts.length > 0 && <section/)
   assert.doesNotMatch(workspace, /ariaLabel="Saved band drafts"/)
   assert.match(workspace, /setResumeDraft\(row\); setCreating\(true\)/)
@@ -70,4 +70,16 @@ test('band messaging uses concise recipient copy without the individual email al
   assert.match(communications, /emailMode === 'shared' && <Notice>/)
   assert.match(communications, /<ContactGroupEmailComposer/)
   assert.match(communications, /<ContactBulkComposer/)
+})
+
+
+test('an untouched forming band is never saved and any forming band can be deleted', () => {
+  const wizard = source('components/bands/CreateBandWizard.tsx')
+  assert.match(wizard, /if \(!complete && untouched\(record\)\) \{ onClose\(\); return \}/)
+  const workspace = source('components/bands/ProductionBandsWorkspace.tsx')
+  assert.match(workspace, /Delete forming band/)
+  assert.match(workspace, /method: 'DELETE', headers: \{ 'Content-Type': 'application\/json' \}, body: JSON.stringify\(\{ id: removingDraft.id \}\)/)
+  const route = source('app/api/bands/drafts/route.ts')
+  assert.match(route, /export async function DELETE/)
+  assert.match(route, /\.is\('completed_at', null\)/)
 })
