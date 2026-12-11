@@ -24,12 +24,13 @@ function templateUseLine(template: StudioDraft) {
     : categoryUses[template.templateCategories?.[0] ?? 'social']
 }
 
-export default function FlyerTemplatePicker({ draft, brand, onChange, savedTemplates = [], onEdit }: {
+export default function FlyerTemplatePicker({ draft, brand, onChange, savedTemplates = [], onEdit, grouped = !!onEdit }: {
   draft: StudioDraft
   brand?: BrandContext
   onChange: (patch: Partial<StudioDraft>) => void
   savedTemplates?: StudioDraft[]
   onEdit?: (template: StudioDraft) => void
+  grouped?: boolean
 }) {
   const pickerId = useId()
   const templates: { id: string; name: string; suggestedUses: string; preview: { headline: string; text: string; cta: string }; settings: Partial<StudioDraft>; categories: TemplateCategory[]; saved?: StudioDraft }[] = [
@@ -67,7 +68,7 @@ export default function FlyerTemplatePicker({ draft, brand, onChange, savedTempl
       })}
     </div>
   )
-  if (!onEdit) return <DenseSectionPanel title="Templates" contentStyle={{ containerType: 'inline-size' }}>{cards(templates, 'all')}</DenseSectionPanel>
+  if (!grouped) return <DenseSectionPanel title="Templates" contentStyle={{ containerType: 'inline-size' }}>{cards(templates, 'all')}</DenseSectionPanel>
   return <div style={{ display: 'grid', gap: spacing.lg }}>
     {templateCategories.map(category => {
       const matching = templates.filter(template => template.categories.includes(category.id))
