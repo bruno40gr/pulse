@@ -44,7 +44,7 @@ test('the wizard uses shared layout and spacing tokens', () => {
 test('draft profiles remain Draft and discoverable alongside resumable wizard drafts', () => {
   const workspace = source('components/bands/ProductionBandsWorkspace.tsx')
   assert.match(workspace, /row.status === 'draft' \? 'Draft'/)
-  assert.match(workspace, /<SectionTitle>Bands forming<\/SectionTitle>/)
+  assert.match(workspace, /<SectionTitle as="h2"[^>]*>Bands forming<\/SectionTitle>/)
   assert.match(workspace, /creationDrafts.length > 0 && <section/)
   assert.doesNotMatch(workspace, /ariaLabel="Saved band drafts"/)
   assert.match(workspace, /setResumeDraft\(row\); setCreating\(true\)/)

@@ -11,7 +11,7 @@ import { ResponsiveDataTable } from '@/components/ui/DataGridTable'
 import { PersonName } from '@/components/ui/PersonName'
 import { Notice } from '@/components/ui/Notice'
 import { Button } from '@/components/ui/Button'
-import { spacing, colors, interaction } from '@/lib/tokens'
+import { spacing, colors, interaction, typography } from '@/lib/tokens'
 
 export type ParticipantOption = { id: string; name: string; relationship?: string; status?: string; statusReason?: string; searchText?: string; detail?: string; group?: string; disabled?: boolean }
 export type NewParticipant = ContactDetails
@@ -68,7 +68,7 @@ export function ParticipantPicker({ options, selectedIds, onSelectionChange, mul
       <ContactDetailsFields value={draft} disabled={creating || disabled} onChange={(field, value) => onDraftChange({ ...draft, [field]: value })} />
       {onCreate && <div><Button variant="secondary" disabled={creating || disabled || !`${draft.firstName} ${draft.lastName}`.trim()} onClick={onCreate}>{creating ? 'Adding…' : 'Add and select'}</Button></div>}
     </> : <>
-      <SectionTitle as="h2" style={{ marginBottom: 0 }}>{searchLabel}</SectionTitle>
+      <span style={{ ...typography.label, color: colors.textSecondary }}>{searchLabel}</span>
       <Input aria-label={searchLabel} type="search" placeholder={searchPlaceholder} maxLength={searchMaxLength} value={query} disabled={disabled || creating} onChange={event => changeQuery(event.target.value)} />
       <div role="region" aria-label={label} aria-busy={state === 'loading'} tabIndex={0}
         style={{ maxHeight: 'clamp(160px, 28dvh, 280px)', overflow: 'auto', overscrollBehavior: 'contain', minWidth: 0 }}>

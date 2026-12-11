@@ -6,6 +6,7 @@ import { ParticipationPolicies } from '@/components/ui/ParticipationPolicies'
 import { useCallback, useState } from 'react'
 import { EnrollmentLayout } from '@/components/ui/EnrollmentLayout'
 import { spacing } from '@/lib/tokens'
+import { SectionTitle } from '@/components/ui/SectionTitle'
 import { Button } from '@/components/ui/Button'
 import { ArrowLeft, ArrowRight, Plus } from 'lucide-react'
 import { SurfacePanel } from '@/components/ui/SurfacePanel'
@@ -117,10 +118,10 @@ export default function WorkflowEditor({ initial, context, staff, onSave, onUpda
           {!formingBand && <RadioOptionGroup label="Group type" value={record.data.typeId} options={context.academy.groupTypes.filter(type => type.enabled).map(type => ({ id: type.id, label: type.name, description: type.description }))} onChange={typeId => patch({ ...record, data: { ...record.data, typeId } })} />}
           <Input label={formingBand ? "Band name" : "Group name"} value={record.data.name} onChange={event => patch({ ...record, data: { ...record.data, name: event.target.value } })} />
           {formingBand && <Textarea label="Band description" value={record.data.description ?? record.data.goals ?? ''} onChange={event => patch({ ...record, data: { ...record.data, description: event.target.value } })} />}
-          {formingBand && <FieldGrid>{['imageUrl', 'logoUrl'].map(key => <Input key={key} label={key === 'imageUrl' ? 'Band picture link' : 'Band logo link'} type="url" placeholder="https://"
+          {formingBand && <div style={{ display: 'grid', gap: spacing.lg }}><FieldGrid>{['imageUrl', 'logoUrl'].map(key => <Input key={key} label={key === 'imageUrl' ? 'Band picture link' : 'Band logo link'} type="url" placeholder="https://"
             value={(record.data as unknown as Record<string, string>)[key] || ''}
-            onChange={event => patch({ ...record, data: { ...record.data, [key]: event.target.value } })} />)}</FieldGrid>}
-          {(formingBand || record.data.typeId) && <Select label={formingBand ? 'Staff' : 'Teacher / staff'} value={record.data.leader} onChange={event => patch({ ...record, data: { ...record.data, leader: event.target.value } })}><option value="">{formingBand ? 'Assign later' : 'Choose teacher or staff'}</option>{staff.map(person => <option key={person.id} value={person.id}>{person.values.name}</option>)}</Select>}
+            onChange={event => patch({ ...record, data: { ...record.data, [key]: event.target.value } })} />)}</FieldGrid>
+          {(formingBand || record.data.typeId) && <Select label={formingBand ? 'Staff' : 'Teacher / staff'} value={record.data.leader} onChange={event => patch({ ...record, data: { ...record.data, leader: event.target.value } })}><option value="">{formingBand ? 'Assign later' : 'Choose teacher or staff'}</option>{staff.map(person => <option key={person.id} value={person.id}>{person.values.name}</option>)}</Select>}</div>}
         </>}
         {!formingBand && record.step === 1 && (record.data.dailySchedule ? <>
           <WeekdayToggleGroup value={record.data.dailySchedule.days} onChange={days => {
@@ -138,7 +139,7 @@ export default function WorkflowEditor({ initial, context, staff, onSave, onUpda
           {record.data.trialMax > 0 && <div style={{ maxWidth: 220 }}><Input label="Trial limit per session" type="number" min={1} max={record.data.capacity} step={1} value={record.data.trialMax} onChange={event => patch({ ...record, data: { ...record.data, trialMax: Number(event.target.value) } })} /></div>}
         </>}
         {(formingBand ? record.step === 0 : record.step === 3) && <>
-          {formingBand && <h3 style={{ margin: 0 }}>Add band members</h3>}
+          {formingBand && <SectionTitle as="h2" style={{ marginTop: spacing.xl }}>Add band members</SectionTitle>}
           {formingBand && !bandCandidatePicker && <Input label="Find candidates (optional)" value={memberSearch} onChange={event => setMemberSearch(event.target.value)} />}
           {formingBand && bandCandidatePicker ? bandCandidatePicker(selectedIds, updateMembers) : members}
         </>}

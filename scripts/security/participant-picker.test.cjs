@@ -19,7 +19,7 @@ function component(file, fetch) {
       return [values[index], next => { values[index] = typeof next === 'function' ? next(values[index]) : next }]
     } },
     'react/jsx-runtime': { jsx, jsxs: jsx },
-    '@/lib/tokens': { spacing: { md: 12, lg: 16 }, colors: {}, interaction: {} },
+    '@/lib/tokens': { spacing: { md: 12, lg: 16 }, colors: {}, interaction: {}, typography: { label: {}, sizeSm: 13 } },
     '@/lib/tenant': { getActiveTenantId: () => 'test-tenant' },
   }
   const code = ts.transpileModule(fs.readFileSync(path.join(root, file), 'utf8'), {
@@ -148,11 +148,16 @@ test('existing and new modes share heading spacing; student wording is explicitl
   const render = component('components/contacts/ParticipantPicker.tsx')
   for (const mode of ['existing', 'new']) {
     const tree = render({ ...base, mode })
-    const heading = find(tree, 'SectionTitle')
     const section = nodes(tree).find(node => node.props?.style?.paddingTop === 16)
     assert.equal(section.props.style.paddingTop, 16)
     assert.equal(section.props.style.gap, 12)
-    assert.equal(heading.props.style.marginBottom, 0)
+    // Searching is a field label; only the new-contact form keeps a section heading.
+    if (mode === 'existing') {
+      assert.equal(nodes(tree).some(node => node.props?.children === 'Search contacts' && node.type === 'span'), true)
+      assert.equal(find(tree, 'SectionTitle'), undefined)
+    } else {
+      assert.equal(find(tree, 'SectionTitle').props.children, 'Contact details')
+    }
   }
   assert.equal(find(render({ ...base, mode: 'new' }), 'SectionTitle').props.children, 'Contact details')
   assert.equal(find(render({ ...base, mode: 'new', newPersonHeading: 'Add student' }), 'SectionTitle').props.children, 'Add student')
@@ -252,8 +257,7 @@ test('shared picker owns the self/student switch and matches search and contact 
   let self
   const props = { ...base, searchLabel: 'Search students', contactIsStudent: true, onContactIsStudentChange: value => { self = value }, studentPicker: { type: 'SeparateStudent', props: {} } }
   const tree = render(props)
-  assert.equal(find(tree, 'SectionTitle').props.as, 'h2')
-  assert.equal(find(tree, 'SectionTitle').props.children, 'Search students')
+  assert.equal(nodes(tree).some(node => node.props?.children === 'Search students' && node.type === 'span'), true)
   assert.equal(find(tree, 'Input').props['aria-label'], 'Search students')
   assert.equal(find(tree, 'Switch').props.label, 'Classes are for this person')
   find(tree, 'Switch').props.onChange({ target: { checked: false } })
