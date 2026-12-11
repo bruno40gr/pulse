@@ -3457,3 +3457,44 @@ and Friend in the panel, or those saves are rejected by the installed function.
   an enforced read-only check confirmed the function body matches the committed
   SQL and the Admin trigger remains enabled. Live save/reopen is still unverified;
   no school settings were written during the repair.
+
+## Headliner Studio AI blocker follow-up — December 11, 2026
+
+Local implementation `72f3c408` restores schema-constrained template analysis and
+replaces the retired image model with `gpt-image-2.6-sunburst`. The existing UI,
+permissions, separate-photo save workflow and production configuration are unchanged.
+No push or deployment was performed.
+
+- Real staging requests on the isolated loopback review at port 3292 returned 200
+  for template generation, regeneration and synthetic-photo editing. Generated and
+  regenerated template settings survived save/reopen. The edited synthetic photo
+  saved separately and reopened; source metadata and existing content records were
+  unchanged. This does not establish preservation of real people's appearance or
+  owner acceptance of image quality.
+- Image request drops unsupported `input_fidelity`; medium quality and existing
+  dimensions remain. Token estimates use $5/M text input, $8/M image input and
+  $30/M output, retaining the $0.30 reservation. The live attempt recorded 2,037
+  tokens and estimated $0.040885. Provider behavior and pricing are dated evidence.
+- Strict JSON Schema uses existing layout IDs, direction choices and typography
+  bounds. Existing validation remains; refusals and incomplete completions fail
+  safely. Regression coverage includes object observations and unsupported layouts.
+- Exact implementation commit passes 1,683 security tests and TypeScript in
+  `/private/tmp/pulse-headliner-ai-72f3c408`. Changed-file lint has zero errors and
+  two existing unused-variable warnings. No UI files changed.
+- Read-only staging history inspection found only six older entries, none of the
+  Studio migrations. Relevant Studio tables exist. Five Studio numeric identifiers
+  collide with Events migrations, with two additional older duplicate identifiers.
+  No history repair or blanket migration push was run. Reconcile actual effects,
+  dependencies and identifiers in Docker before any approved history write.
+- Private evidence: `/tmp/headliner-ai-fixed-live.log`,
+  `/tmp/headliner-ai-save-reopen.log`, `/tmp/headliner-ai-committed-suite.log`,
+  `/tmp/headliner-ai-committed-types.log`, and
+  `/Users/brunowong/odeon-private/headliner-ai-save-results.json`.
+- Review artifacts remain unpublished: template
+  `d57d2089-6710-427b-87d6-5c711ccd9f71` and synthetic edit attempt
+  `fa5d7610-b11a-407f-baf3-0ba049b73459`. Original review on port 3291 remains
+  pinned to its previous merge; use port 3292 for this fix.
+
+Production promotion requires separate owner approval. Headliner Studio remains
+In Progress; real-photo quality acceptance, migration-history reconciliation and
+release approval remain outstanding. ODE-96 was not advanced.
