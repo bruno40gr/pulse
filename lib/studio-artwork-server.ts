@@ -165,23 +165,31 @@ export async function placeBrandLogo(artwork: Buffer, format: { width: number; h
   if (!candidates.length) return artwork
   const margin = Math.round(format.width * 0.055)
   const width = Math.round(format.width * 0.2)
-  let best: { input: Buffer; left: number; top: number } | null = null
+  const backdrop = await sharp(artwork).extract({ left: margin, top: margin, width, height: Math.round(width * 0.4) })
+    .greyscale().stats().then(s => s.channels[0].mean)
+  let best: { input: Buffer; left: number; top: number; contrast: number } | null = null
   for (const url of candidates) {
     try {
       const resized = await sharp(await (await fetch(url)).arrayBuffer())
         .resize({ width, withoutEnlargement: true }).png().toBuffer()
       const meta = await sharp(resized).metadata()
-      const top = margin
-      const lum = await sharp(artwork).extract({ left: margin, top, width, height: Math.max(1, meta.height ?? width) })
-        .greyscale().stats().then(s => s.channels[0].mean)
-      const wantsDark = lum > 128 // light backdrop needs the dark-lettered logo
-      const isOnWhite = /on_white|onwhite|logo_on_white/i.test(url)
-      const matches = wantsDark ? isOnWhite : !isOnWhite
-      const placed = { input: resized, left: margin, top }
-      if (matches || !best) best = placed
-      if (matches) break
+      // Judge the logo by its own ink, so a filename or URL convention is never assumed.
+      const ink = await sharp(resized).greyscale().stats().then(s => s.channels[0].mean)
+      const contrast = Math.abs(ink - backdrop)
+      const candidate = { input: resized, left: margin, top: margin, contrast }
+      if (!best || contrast > best.contrast) best = candidate
     } catch { /* A missing logo never blocks the artwork. */ }
   }
   if (!best) return artwork
-  return sharp(artwork).composite([best]).jpeg({ quality: 90 }).toBuffer()
+  // Above roughly 30 levels the two variants are equally safe; prefer the darker ink on light grounds.
+  if (best.contrast < 30 && backdrop > 128) {
+    const darker = await Promise.all(candidates.map(async url => {
+      const bytes = await sharp(await (await fetch(url)).arrayBuffer()).resize({ width, withoutEnlargement: true }).png().toBuffer()
+      return { bytes, ink: await sharp(bytes).greyscale().stats().then(s => s.channels[0].mean) }
+    }))
+    const pick = darker.sort((a, b) => a.ink - b.ink)[0]
+    if (pick) best = { input: pick.bytes, left: margin, top: margin, contrast: best.contrast }
+  }
+  const { input, left, top } = best
+  return sharp(artwork).composite([{ input, left, top }]).jpeg({ quality: 90 }).toBuffer()
 }
