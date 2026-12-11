@@ -87,13 +87,13 @@ test('provider failure leaves saved designs and source photos untouched', async 
 test('an artwork brief survives saving and reopening, and changed copy requires regeneration', async () => {
   const { draft, harness } = await setup()
   const { studioArtworkBrief, studioArtworkNeedsRegeneration } = harness.load('lib/studio-composition.ts')
-  const complete = { ...draft, artworkImage: `/api/website-content/assets?tenant=${HEAD}&id=${ids.attempt}`, flyerGenerated: true }
+  const complete = { ...draft, title: ' Little Rockers ', flyerHeadline: ' Little Rockers ', flyerBackgroundColor: '#aabbcc', artworkImage: `/api/website-content/assets?tenant=${HEAD}&id=${ids.attempt}`, flyerGenerated: true }
   complete.artworkBrief = studioArtworkBrief(complete)
   assert.equal(studioArtworkNeedsRegeneration(complete), false)
   const saved = harness.load('lib/website-content.ts').contentCommand({ item: complete, action: 'save', revision: 0 }, HEAD).item
   assert.equal(saved.artworkBrief, complete.artworkBrief)
   assert.equal(studioArtworkNeedsRegeneration(saved), false)
-  assert.equal(studioArtworkNeedsRegeneration({ ...saved, title: 'New headline' }), true)
+  assert.equal(studioArtworkNeedsRegeneration({ ...saved, flyerHeadline: 'New headline' }), true)
   assert.equal(studioArtworkNeedsRegeneration({ ...saved, location: 'New venue' }), true)
   assert.equal(studioArtworkNeedsRegeneration({ ...saved, includeLogo: false }), false)
 })
