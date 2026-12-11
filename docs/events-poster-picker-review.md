@@ -5,9 +5,12 @@ while composing, hide only tabs/audience filters, and expose both Send SMS and
 Send email in selection actions without SMS/Email toggles. Email delivery choices
 remain available. Attendance session names and times share one header line; row
 identities align centrally with action controls, including seat/prospect tables.
-Attendance reminders occupy a separate line below the name/actions so the name
-and attendance buttons remain centered together on mobile. Shared layout options
-are opt-in; other table, panel and lesson-card consumers retain their defaults.
+The subsequent owner spacing review supersedes the separate reminder line:
+attendance warnings stay inline beside the attendee. Dates are the stronger
+grouping labels; session names/times are quieter metadata separated from the
+roster by a rule and spacing. Narrow layouts wrap the attendance button pair
+below the identity/warning group when needed. Shared layout options are opt-in;
+other table, panel and lesson-card consumers retain their defaults.
 
 ## Owner craft review — December 10, 2026
 

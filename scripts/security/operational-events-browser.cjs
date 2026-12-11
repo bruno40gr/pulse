@@ -476,10 +476,12 @@ assert.equal(base.hostname, '127.0.0.1', 'Use an isolated local review host')
       const alignment = await page.getByRole('button', { name: 'Maya Student', exact: true }).first().evaluate(name => {
         const row = name.parentElement.parentElement
         const controls = row.querySelector('[role="group"]')
-        const n = name.getBoundingClientRect(), c = controls.getBoundingClientRect()
-        return { delta: Math.abs((n.top + n.bottom) / 2 - (c.top + c.bottom) / 2), controlsRight: c.right <= innerWidth }
+        const warning = name.parentElement.querySelector('span')
+        const n = name.getBoundingClientRect(), c = controls.getBoundingClientRect(), w = warning.getBoundingClientRect()
+        return { delta: Math.abs((n.top + n.bottom) / 2 - (c.top + c.bottom) / 2), warningDelta: Math.abs((n.top + n.bottom) / 2 - (w.top + w.bottom) / 2), controlsRight: c.right <= innerWidth }
       })
-      assert.ok(alignment.delta < 2, 'Name and attendance controls stay horizontally aligned')
+      if (width >= 768) assert.ok(alignment.delta < 2, 'Name and attendance controls stay horizontally aligned on desktop')
+      assert.ok(alignment.warningDelta < 2, 'Attendance warning stays inline with the attendee name')
       assert.equal(alignment.controlsRight, true)
       await capture('attendance-needed')
       const firstAttendance = page.getByRole('group', { name: 'Attendance for Maya Student in Morning music on 2027-01-02', exact: true })
