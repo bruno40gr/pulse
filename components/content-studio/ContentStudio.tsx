@@ -550,9 +550,9 @@ export default function ContentStudio({ connected = false, contentKind }: { conn
       subtitle={draft || directEditor ? currentTemplate : connected ? activeView ? `Manage your website ${activeView.label.toLowerCase()}. Drafts stay private until you publish.` :
         'All your website content in one place. Choose a content type in the sidebar to create something new.' : 'What are you updating at Headliner?'}
       right={directEditor && draft && studioSection === 'editor' ? <div className={styles.contentActions}>
-        {canSwitchTemplate && <Button variant="secondary" aria-haspopup="dialog" disabled={!!flyerPhotoPreview}
+        {canSwitchTemplate && !designSetup && <Button variant="secondary" aria-haspopup="dialog" disabled={!!flyerPhotoPreview}
           onClick={() => setTemplateSwitch({ draftId: draft.id })}>Change template</Button>}
-        {canSwitchTemplate && templateUndo?.draftId === draft.id && <Button variant="ghost" aria-label="Undo template change"
+        {canSwitchTemplate && !designSetup && templateUndo?.draftId === draft.id && <Button variant="ghost" aria-label="Undo template change"
           disabled={!!flyerPhotoPreview} onClick={() => { update(templateUndo.style); setTemplateUndo(null) }}>Undo</Button>}
         <Button variant="secondary" disabled={(!dirty && savedDesignOpen) || !!flyerPhotoPreview} onClick={() => void save('draft')}>Save as draft</Button>
         <Button disabled={!!flyerPhotoPreview} onClick={async () => {

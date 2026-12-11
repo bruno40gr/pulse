@@ -275,7 +275,7 @@ export default function EventFlyerEditor({ draft, tenant, brand, onChange, onPre
       <Textarea label="Refine design" rows={3} maxLength={1000} value={designPrompt} disabled={!!busy || !!edit}
         onChange={event => setDesignPrompt(event.target.value)} />
     </DenseSectionPanel>}
-    {design && <DenseSectionPanel title="Colors" headingLevel="h2" contentStyle={stack}>
+    {design && !!studioPalettes(brand).length && <DenseSectionPanel title="Colors" headingLevel="h2" contentStyle={stack}>
       <div style={actions} role="group" aria-label="Palette combinations">
         {studioPalettes(brand).map(palette => {
           const selected = colorPreview.background.toUpperCase() === palette.background.toUpperCase() && colorPreview.accent.toUpperCase() === palette.accent.toUpperCase()
