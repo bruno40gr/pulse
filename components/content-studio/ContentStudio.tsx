@@ -386,26 +386,13 @@ export default function ContentStudio({ connected = false, contentKind }: { conn
       if (!placement.ok || !photoCropId(result.url ?? '', tenant)) {
         throw new Error('The photo was uploaded. Open the library to place it in this design.')
       }
-      setDraft(current => current?.id === targetId ? { ...current, image: result.url, imageAlt: '', imageFileName: title,
+      // Student photos stay out of AI reading, so the alt text starts from the flyer's own headline.
+      setDraft(current => current?.id === targetId ? { ...current, image: result.url,
+        imageAlt: (draft.flyerHeadline ?? draft.title).trim().slice(0, 1000), imageFileName: title,
         imageFileType: 'image/jpeg', flyerPhotoX: 50, flyerPhotoY: 50 } : current)
       setMessage('Photo added.')
-      void describeStudioPhoto(result.url, targetId, draft.flyerHeadline ?? draft.title, draft.flyerSupportingText ?? draft.summary)
     } catch (error) { setErrors([error instanceof Error ? error.message : 'The photo could not be uploaded.']) }
     finally { setBusy(false); setUploadingPhoto(false) }
-  }
-  // A screen-reader description written from the flyer copy. Student photos are not sent to AI here.
-  const describeStudioPhoto = async (photo: string, targetDraftId: string, headline: string, supporting: string) => {
-    try {
-      const response = await fetch(`/api/website-content/suggest?tenant=${encodeURIComponent(tenant)}`, {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ field: 'imageAlt', title: headline, summary: supporting }),
-      })
-      if (!response.ok) return
-      const result = await response.json()
-      if (typeof result.text !== 'string' || !result.text.trim()) return
-      setDraft(current => current && current.id === targetDraftId && current.image === photo && !current.imageAlt.trim()
-        ? { ...current, imageAlt: result.text.trim() } : current)
-    } catch { /* The alt text stays editable when AI is unavailable. */ }
   }
   const approveOutput = async (paths: string[], use: PhotoUse) => {
     const cropPaths = [...new Set(paths.filter(path => photoCropId(path, tenant)))]
