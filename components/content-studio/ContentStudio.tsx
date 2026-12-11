@@ -386,9 +386,9 @@ export default function ContentStudio({ connected = false, contentKind }: { conn
       if (!placement.ok || !photoCropId(result.url ?? '', tenant)) {
         throw new Error('The photo was uploaded. Open the library to place it in this design.')
       }
-      // Student photos stay out of AI reading, so the alt text starts from the flyer's own headline.
+      // Alt text belongs to the finished flyer, so uploading a photo does not set it.
       setDraft(current => current?.id === targetId ? { ...current, image: result.url,
-        imageAlt: (draft.flyerHeadline ?? draft.title).trim().slice(0, 1000), imageFileName: title,
+        imageAlt: '', imageFileName: title,
         imageFileType: 'image/jpeg', flyerPhotoX: 50, flyerPhotoY: 50 } : current)
       setMessage('Photo added.')
     } catch (error) { setErrors([error instanceof Error ? error.message : 'The photo could not be uploaded.']) }

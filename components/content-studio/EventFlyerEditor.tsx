@@ -222,7 +222,7 @@ export default function EventFlyerEditor({ draft, tenant, brand, onChange, onPre
       {/* eslint-disable-next-line @next/next/no-img-element -- Authenticated photo thumbnail. */}
       <img className={styles.thumbnail} src={draft.image} alt={draft.imageAlt || ''} />
       {draft.imageFileName && <span style={{ ...typography.bodySmall, color: colors.textSecondary }}>{draft.imageFileName}</span>}
-      <Input label="Alt text" maxLength={1000} value={draft.imageAlt} onChange={event => onChange({ imageAlt: event.target.value })} />
+      {!design && <Input label="Image description" maxLength={1000} value={draft.imageAlt} onChange={event => onChange({ imageAlt: event.target.value })} />}
     </>}
     {editing && <div style={stack}>
       {!edit && <>
@@ -422,6 +422,7 @@ export default function EventFlyerEditor({ draft, tenant, brand, onChange, onPre
     <DenseSectionPanel title="Content" headingLevel="h2" contentStyle={cardContent}>
       {copyFields}
       <Input label="Footer text (optional)" maxLength={140} value={draft.location} onChange={event => onChange({ location: event.target.value })} />
+      <Input label="Alt text" maxLength={1000} value={draft.imageAlt} onChange={event => onChange({ imageAlt: event.target.value })} />
       <FlyerCopyPolish tenant={tenant} copy={{ headline, supportingText, ctaLabel: draft.ctaLabel }} disabled={!!busy || !!edit}
         onApply={copy => onChange({ title: copy.headline, flyerHeadline: copy.headline, summary: copy.supportingText,
           flyerSupportingText: copy.supportingText, ctaLabel: copy.ctaLabel })} />
