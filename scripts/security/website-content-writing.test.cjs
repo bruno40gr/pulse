@@ -114,6 +114,8 @@ test('one flyer polish reads the headline, supporting text and call to action to
   const data = JSON.parse(captured.messages[0].content)
   assert.deepEqual(data.copy, { headline: body.headline, supportingText: body.supportingText, ctaLabel: body.ctaLabel })
   assert.match(captured.system, /three string fields: headline, supportingText, cta/)
+  assert.match(captured.system, /sentence case/)
+  assert.match(captured.system, /no exclamation points/)
   assert.match(data.brandGuidance, /Warm and specific/)
   assert.equal(h.getWrites().length, 0)
   // Missing copy and overlong parts are rejected before any provider call.
