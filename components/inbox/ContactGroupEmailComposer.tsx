@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { LoadingSkeleton } from '@/components/ui/LoadingSkeleton'
+import { ComposerFooter } from '@/components/ui/ComposerFooter'
 import { Button, Notice, Select } from '@/components/ui'
 import PrototypeEmailComposer, { type PrototypeEmailDraft } from './PrototypeEmailComposer'
 import ExcludedRecipientsNotice from './ExcludedRecipientsNotice'
@@ -19,8 +20,8 @@ async function json(url: string, init?: RequestInit) {
 }
 
 /** The Contacts composer and recipient picker, with an explicitly shared CC/BCC transport. */
-export default function ContactGroupEmailComposer({ tenantId, contactIds, onClose }: {
-  tenantId: string; contactIds: string[]; onClose: () => void
+export default function ContactGroupEmailComposer({ tenantId, contactIds, onClose, compact = false }: {
+  tenantId: string; contactIds: string[]; onClose: () => void; compact?: boolean
 }) {
   const [audience, setAudience] = useState<(RecipientResolution & { version: string }) | null>(null)
   const [senders, setSenders] = useState<OrganisationSender[]>([])
@@ -69,10 +70,10 @@ export default function ContactGroupEmailComposer({ tenantId, contactIds, onClos
       setError(`${error instanceof Error ? error.message : 'Delivery could not be confirmed.'} This composer is locked to prevent duplicate sends. Check Sent before starting another email.`)
     } finally { inFlight.current = false; setSending(false) }
   }
-  if (!audience) return error ? <Notice variant="error">{error}</Notice> : <div style={{ padding: spacing.lg }}><LoadingSkeleton label="Loading email composer" rows={4} /></div>
+  if (!audience) return error ? <Notice variant="error">{error}{compact && <Button variant="secondary" onClick={onClose}>Back to recipients</Button>}</Notice> : <div style={{ padding: spacing.lg }}><LoadingSkeleton label="Loading email composer" rows={4} /></div>
   if (sent) return <Notice><div role="status">Email sent.</div><Button variant="secondary" onClick={onClose}>Back to recipients</Button></Notice>
   return <>
-    <Notice style={{ margin: spacing.lg }}>BCC hides account-holder addresses. CC and To make addresses visible to the other recipients. With no To recipients, the organisation sender is used as To.</Notice>
+    {!compact && <Notice style={{ margin: spacing.lg }}>BCC hides account-holder addresses. CC and To make addresses visible to the other recipients. With no To recipients, the organisation sender is used as To.</Notice>}
     {error && <Notice variant="error" style={{ margin: spacing.lg }}>{error}</Notice>}
     {count > 50 && <Notice variant="warning">CC/BCC emails support up to 50 recipients. Choose fewer or use individual emails.</Notice>}
     <ExcludedRecipientsNotice contacts={audience.excluded} channel="email" />
@@ -84,5 +85,6 @@ export default function ContactGroupEmailComposer({ tenantId, contactIds, onClos
       fromControl={<Select aria-label="Send email from" value={senderEmail} disabled={sending || locked} onChange={event => setSenderEmail(event.target.value)}>
         {!sender && <option value="">No authorised sender</option>}{senders.map(item => <option key={item.email} value={item.email}>{item.name} — {item.email}</option>)}
       </Select>} />
+    {compact && <ComposerFooter leading={<Button variant="secondary" onClick={onClose}>Back to recipients</Button>}>{null}</ComposerFooter>}
   </>
 }

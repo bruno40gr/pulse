@@ -1,3 +1,24 @@
+## Owner craft review — December 10, 2026
+
+Supersedes relationship badges and the audience controls retained above the composer
+in the earlier refinement notes. Local work; no release or hosted writes.
+
+- Removed relationship columns from participant and prospect rosters. Existing versus
+  net-new registration origin is a separate proposed fact; it is not retained by the
+  current registration writer and no replacement badge is inferred.
+- Attendance needed appears beside the name only after the booked date in the saved
+  school timezone. Missing/invalid zones suppress the reminder. Attendance outcomes
+  remain independent per date/session; recording remains available as before.
+- Dates use metadata styling and session times use the shared lesson card's compact
+  title option. Shared lesson cards no longer reserve an empty metadata row.
+- Communications uses compact, wrapping audience filters, the existing SMS/Email
+  toggles, paired per-person message icons and a selection-only bulk action. The
+  event heading/tabs/filters disappear while composing. Existing composers retain
+  routing and drafts; Back to recipients is in the composer footer. No SMS explainer
+  or disabled Write action is shown. Bands retain their existing presentation.
+- The embedded SMS composer uses a shared compact option, omitting its redundant
+  context header and padding so recipients start at the content top.
+
 ## Flat rosters and dated attendance — December 10, 2026
 
 This section supersedes the event-wide attendance checkbox described below.

@@ -15,6 +15,18 @@ function setup() {
 const request = (status, headers = {}) => new Request(`http://synthetic.invalid/api/academy/events/roster?tenant=${HEAD}&event_id=${event}`, {
   method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify({ student_id: student, status }),
 })
+test('roster returns the saved school timezone for attendance reminders', async () => {
+  const h = createHarness()
+  h.setScenario({ authUser: { id: 'auth' }, env: { ENABLE_OPERATIONAL_EVENTS: 'true' }, fixtures: {
+    tenant_memberships: [{ id: 'member', tenant_id: HEAD, auth_user_id: 'auth', role_id: 'owner', status: 'active' }],
+    roles: [{ id: 'owner', tenant_id: HEAD, key: 'owner' }],
+    academy_workspaces: [{ tenant_id: HEAD, revision: 1, state: { snapshot: { data: { demoSchool: false } }, setup: { school: [{ id: 'school', values: { timezone: 'America/New_York' } }] } } }],
+  }, rpcResults: { manage_operational_event_roster: { event: { id: event }, students: [] } } })
+  const route = h.load('app/api/academy/events/roster/route.ts')
+  const response = await route.GET(new Request(`http://synthetic.invalid/api/academy/events/roster?tenant=${HEAD}&event_id=${event}`))
+  assert.equal(response.status, 200)
+  assert.equal((await response.json()).timezone, 'America/New_York')
+})
 test('participant removal dispatches to the authoritative roster transaction', async () => {
   const { h, route } = setup()
   assert.equal((await route.POST(request('removed'))).status, 200)

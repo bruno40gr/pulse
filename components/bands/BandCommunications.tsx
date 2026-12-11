@@ -4,6 +4,8 @@ import { useState } from 'react'
 import { Mail, MessageSquare } from 'lucide-react'
 import { Button, DenseSectionPanel, Notice, Select, SlidePanel, SlidePanelHeader } from '@/components/ui'
 import { Checkbox } from '@/components/ui/Checkbox'
+import { ControlButton } from '@/components/ui/ControlButton'
+import { TableContextActionBar } from '@/components/ui/TableWorkspaceControls'
 import ContactBulkComposer from '@/components/inbox/ContactBulkComposer'
 import ContactGroupEmailComposer from '@/components/inbox/ContactGroupEmailComposer'
 import { colors, spacing, typography } from '@/lib/tokens'
@@ -13,8 +15,8 @@ import { PROFILE_PANEL_WIDTH } from '@/lib/conversation-display'
 
 export type BandCommunicationMember = { person_id: string; name: string }
 
-export default function BandCommunications({ bandName, members, initialChannel, tenantId, audience = 'band', inlineComposer = false }: {
-  bandName: string; members: BandCommunicationMember[]; initialChannel?: 'sms' | 'email'; tenantId?: string; audience?: 'band' | 'event'; inlineComposer?: boolean
+export default function BandCommunications({ bandName, members, initialChannel, tenantId, audience = 'band', inlineComposer = false, onComposeChange }: {
+  bandName: string; members: BandCommunicationMember[]; initialChannel?: 'sms' | 'email'; tenantId?: string; audience?: 'band' | 'event'; inlineComposer?: boolean; onComposeChange?: (active: boolean) => void
 }) {
   const mobile = useIsMobile()
   const [selected, setSelected] = useState<string[]>([])
@@ -23,12 +25,41 @@ export default function BandCommunications({ bandName, members, initialChannel, 
   const [compose, setCompose] = useState<{ ids: string[]; channel: 'sms' | 'email'; shared: boolean } | null>(null)
   const ids = [...new Set(members.map(member => member.person_id))]
   const selectedIds = ids.filter(id => selected.includes(id))
-  const open = (contactIds: string[]) => setCompose({ ids: contactIds, channel, shared: channel === 'email' && emailMode === 'shared' })
+  const open = (contactIds: string[], selectedChannel = channel) => {
+    setCompose({ ids: contactIds, channel: selectedChannel, shared: selectedChannel === 'email' && emailMode === 'shared' })
+    onComposeChange?.(true)
+  }
+  const close = () => { setCompose(null); onComposeChange?.(false) }
   const composer = compose && (compose.shared
-    ? <ContactGroupEmailComposer tenantId={tenantId ?? getActiveTenantId()} contactIds={compose.ids} onClose={() => setCompose(null)} />
-    : <ContactBulkComposer tenantId={tenantId ?? getActiveTenantId()} contactIds={compose.ids} channel={compose.channel} onClose={() => setCompose(null)} />)
-  if (inlineComposer && compose) return <DenseSectionPanel unframed actions={<Button variant="secondary" onClick={() => setCompose(null)}>Back to recipients</Button>}>
+    ? <ContactGroupEmailComposer tenantId={tenantId ?? getActiveTenantId()} contactIds={compose.ids} compact={audience === 'event'} onClose={close} />
+    : <ContactBulkComposer tenantId={tenantId ?? getActiveTenantId()} contactIds={compose.ids} channel={compose.channel} compact={audience === 'event'} onClose={close} />)
+  if (inlineComposer && compose) return <div style={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}>
     {composer}
+  </div>
+  if (audience === 'event' && inlineComposer) return <DenseSectionPanel unframed contentStyle={{ display: 'grid', gap: spacing.md }}>
+    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: spacing.sm }}>
+      <Checkbox label="Select all participants" disabled={!ids.length} checked={!!ids.length && selectedIds.length === ids.length}
+        onChange={event => setSelected(event.target.checked ? ids : [])} />
+      <div role="group" aria-label="Message channel" style={{ display: 'flex', alignItems: 'center', gap: spacing.xs }}>
+        {(['sms', 'email'] as const).map(value => <ControlButton key={value} kind="toggle" aria-pressed={channel === value} selected={channel === value} onClick={() => setChannel(value)}>{value === 'sms' ? 'SMS' : 'Email'}</ControlButton>)}
+      </div>
+    </div>
+    {channel === 'email' && <Select aria-label="Email delivery" controlSize="toolbar" fullWidth={false} wrapperStyle={{ alignSelf: 'start', justifySelf: 'start' }} value={emailMode} onChange={event => setEmailMode(event.target.value as 'individual' | 'shared')}>
+      <option value="individual">Individual emails</option><option value="shared">One email with CC / BCC</option>
+    </Select>}
+    {!!selectedIds.length && <TableContextActionBar selectedCount={selectedIds.length} onClear={() => setSelected([])} actions={[
+      { id: 'compose', label: channel === 'sms' ? 'Send SMS' : 'Send email', onClick: () => open(selectedIds) },
+    ]} />}
+    <div role="group" aria-label="Event communication recipients">
+      {members.map(member => <div key={member.person_id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: spacing.sm, paddingBlock: spacing.sm, borderTop: `1px solid ${colors.borderLight}` }}>
+        <Checkbox label={member.name} checked={selectedIds.includes(member.person_id)} onChange={event => setSelected(current => event.target.checked ? [...current, member.person_id] : current.filter(id => id !== member.person_id))} />
+        <div role="group" aria-label={`Message ${member.name}`} style={{ display: 'flex', gap: spacing.xs }}>
+          <ControlButton kind="icon" aria-label={`Send SMS to ${member.name}`} title="SMS" onClick={() => open([member.person_id], 'sms')}><MessageSquare size={16} /></ControlButton>
+          <ControlButton kind="icon" aria-label={`Send email to ${member.name}`} title="Email" onClick={() => open([member.person_id], 'email')}><Mail size={16} /></ControlButton>
+        </div>
+      </div>)}
+      {!members.length && <div style={{ ...typography.bodySmall, color: colors.textSecondary }}>Add participants before sending messages.</div>}
+    </div>
   </DenseSectionPanel>
   return <>
     <DenseSectionPanel title="Communications" actions={<Button style={mobile ? { width: '100%' } : undefined} disabled={!selectedIds.length} onClick={() => open(selectedIds)}>

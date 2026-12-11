@@ -2,8 +2,18 @@
 const test = require('node:test')
 const assert = require('node:assert/strict')
 const { createHarness } = require('./synthetic-harness.cjs')
-const { sessionSeats, orderedWaitlist, sessionParticipants } = createHarness().load('lib/events/event-seats.ts')
+const { sessionSeats, orderedWaitlist, sessionParticipants, attendanceNeeded } = createHarness().load('lib/events/event-seats.ts')
 const person = (id, status, sessionId = 'music') => ({ id, name: id, status, sessionId })
+
+test('attendance is due only after the booked date in the school timezone', () => {
+  const midnight = new Date('2027-01-03T08:00:00Z')
+  assert.equal(attendanceNeeded('2027-01-02', undefined, 'America/Los_Angeles', new Date(midnight.getTime() - 1)), false)
+  assert.equal(attendanceNeeded('2027-01-02', undefined, 'America/Los_Angeles', midnight), true)
+  assert.equal(attendanceNeeded('2027-01-03', undefined, 'America/Los_Angeles', midnight), false)
+  assert.equal(attendanceNeeded('2027-01-04', undefined, 'America/Los_Angeles', midnight), false)
+  for (const status of ['Present', 'No-show']) assert.equal(attendanceNeeded('2027-01-02', status, 'America/Los_Angeles', midnight), false)
+  for (const zone of [null, undefined, 'invalid']) assert.equal(attendanceNeeded('2027-01-02', undefined, zone, midnight), false)
+})
 
 test('three confirmed, five vacant seats, prospects and no waitlist coexist', () => {
   const people = [person('a', 'confirmed'), person('b', 'confirmed'), person('c', 'confirmed'), person('d', 'interested')]

@@ -15,7 +15,6 @@ import { DenseSectionPanel } from '@/components/ui/DenseSectionPanel'
 import BandCommunications from '@/components/bands/BandCommunications'
 import { EventSessionSeats } from './EventSessionSeats'
 import { EventAttendance } from './EventAttendance'
-import { ContactRelationshipBadges } from '@/components/contacts/ContactRelationshipBadges'
 import { birthdayAge } from '@/lib/lead-birthday'
 import { formatPhoneNumber } from '@/lib/phone'
 import { spacing } from '@/lib/tokens'
@@ -25,7 +24,7 @@ const stack = { display: 'grid', gap: spacing.lg }
 const emptyContact = { firstName: '', lastName: '', email: '', phone: '', birthday: '' }
 export type ParticipantView = 'participants' | 'prospects' | 'attendance' | 'communications'
 
-export function EventParticipants({ tenant, eventId, view = 'participants' }: { tenant: string; eventId: string; view?: ParticipantView }) {
+export function EventParticipants({ tenant, eventId, view = 'participants', onComposeChange }: { tenant: string; eventId: string; view?: ParticipantView; onComposeChange?: (active: boolean) => void }) {
   const router = useRouter()
   const [roster, setRoster] = useState<Roster | null>(null)
   const [retry, setRetry] = useState(0)
@@ -34,6 +33,7 @@ export function EventParticipants({ tenant, eventId, view = 'participants' }: { 
   const [busy, setBusy] = useState(false)
   const [communicationSession, setCommunicationSession] = useState('')
   const [communicationGroup, setCommunicationGroup] = useState('all')
+  const [composing, setComposing] = useState(false)
   const saving = useRef(false)
 
   useEffect(() => {
@@ -84,7 +84,6 @@ export function EventParticipants({ tenant, eventId, view = 'participants' }: { 
       <ResponsiveDataTable ariaLabel="Prospects" minDesktopWidth={960} rows={prospects} getRowKey={student => student.student_id} emptyContent="No prospects." columns={[
         { id: 'name', header: 'Name', width: '2fr', render: student => <PersonName as="button" onClick={() => openPerson(student.student_id)}>{studentName(student)}</PersonName> },
         { id: 'status', header: 'Status', width: '1.3fr', render: student => participantLabels[student.status] },
-        { id: 'relationship', header: 'Relationship', width: '1fr', render: student => <ContactRelationshipBadges contact={student} /> },
         { id: 'age', header: 'Age', width: '.5fr', render: student => student.date_of_birth ? birthdayAge(student.date_of_birth) : null },
         { id: 'email', header: 'Email', width: '1.5fr', render: student => student.email },
         { id: 'phone', header: 'Phone', width: '1fr', render: student => student.phone ? formatPhoneNumber(student.phone) : null },
@@ -96,14 +95,17 @@ export function EventParticipants({ tenant, eventId, view = 'participants' }: { 
     {view === 'attendance' && <EventAttendance roster={roster} disabled={busy || cancelled} onOpen={openPerson}
       onSave={record => void save(record.student_id, undefined, { action: 'attendance', session_id: record.session_id, date: record.date, attendanceStatus: record.status })} />}
     {view === 'communications' && <>
-      <Select label="Session" value={communicationSession} onChange={event => setCommunicationSession(event.target.value)}>
+      {!composing && <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: spacing.sm }}>
+      <Select aria-label="Session" controlSize="toolbar" fullWidth={false} value={communicationSession} onChange={event => setCommunicationSession(event.target.value)}>
         <option value="">Whole event</option>{sessions.map(session => <option key={session.id} value={session.id}>{session.name}</option>)}
       </Select>
-      <Select label="Recipients" value={communicationGroup} onChange={event => setCommunicationGroup(event.target.value)}>
+      <Select aria-label="Recipients" controlSize="toolbar" fullWidth={false} value={communicationGroup} onChange={event => setCommunicationGroup(event.target.value)}>
         <option value="all">All participants and prospects</option><option value="confirmed">Confirmed participants</option>
         <option value="waitlisted">Waitlist</option><option value="prospects">Prospects</option>
       </Select>
+      </div>}
       <BandCommunications key={`${communicationSession}:${communicationGroup}`} bandName={roster.event.name} tenantId={tenant} audience="event" inlineComposer
+        onComposeChange={active => { setComposing(active); onComposeChange?.(active) }}
         members={roster.students.filter(student => student.status !== 'cancelled' && student.person_id
           && (!communicationSession || !student.session_id || student.session_id === communicationSession)
           && (communicationGroup === 'all' || (communicationGroup === 'prospects'

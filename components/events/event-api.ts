@@ -22,7 +22,7 @@ export type Participant = Student & { status: ParticipantStatus; waitlisted_at: 
 export type Candidate = Student & { status: ParticipantStatus | null; enrolled: boolean }
 export type EventAttendance = { student_id: string; session_id: string; date: string; status: 'Present' | 'No-show' }
 export type Roster = { event: SavedEvent; students: Participant[]; sessions?: { id: string; name: string; capacity: number; confirmed: number }[];
-  dates?: string[]; attendance?: EventAttendance[]; message?: string; message_revision?: number }
+  dates?: string[]; timezone?: string | null; attendance?: EventAttendance[]; message?: string; message_revision?: number }
 export type Staffing = { event: SavedEvent; assigned: { id: string; name: string }[]; revision: number; instructors: { id: string; name: string }[] }
 
 export const studentName = (student: Student) => [student.first_name, student.last_name].filter(Boolean).join(' ') || 'Unnamed student'

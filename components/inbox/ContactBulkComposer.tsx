@@ -5,6 +5,7 @@ import { LoadingSkeleton } from '@/components/ui/LoadingSkeleton'
 import { Button, Modal, ModalBody, ModalFooter, ModalHeader, Notice, Select } from '@/components/ui'
 import { PrototypeRecipientSearch } from './PrototypeRecipients'
 import ComposePanel from '@/components/campaigns/ComposePanel'
+import { ComposerFooter } from '@/components/ui/ComposerFooter'
 import PrototypeEmailComposer, { type PrototypeEmailDraft } from '@/components/inbox/PrototypeEmailComposer'
 import { conversationSignatureHtml, type ConversationSignature } from '@/lib/conversation-signature'
 import { sanitizePrototypeHtml } from '@/lib/conversations-prototype-html'
@@ -26,8 +27,8 @@ async function json(url: string, init?: RequestInit) {
 }
 
 
-export default function ContactBulkComposer({ tenantId, contactIds, channel, recoveryOf, onClose }: {
-  tenantId: string; contactIds: string[]; channel: 'sms' | 'email'; recoveryOf?: string; onClose: () => void
+export default function ContactBulkComposer({ tenantId, contactIds, channel, recoveryOf, onClose, compact = false }: {
+  tenantId: string; contactIds: string[]; channel: 'sms' | 'email'; recoveryOf?: string; onClose: () => void; compact?: boolean
 }) {
   const [audience, setAudience] = useState<Audience | null>(null)
   const [senders, setSenders] = useState<OrganisationSender[]>([])
@@ -124,10 +125,10 @@ export default function ContactBulkComposer({ tenantId, contactIds, channel, rec
     } catch (error) { setError(error instanceof Error ? error.message : 'Check Sent before trying again.') } finally { setSending(false) }
   }
 
-  if (recipientError) return <Notice variant="error">{recipientError}</Notice>
+  if (recipientError) return <Notice variant="error">{recipientError}{compact && <Button variant="secondary" onClick={onClose}>Back to recipients</Button>}</Notice>
   if (!audience || senderLoading || !restored) return <div style={{ padding: spacing.lg }}><LoadingSkeleton label={channel === 'email' ? 'Loading email composer' : 'Loading text message composer'} rows={4} /></div>
-  if (channel === 'email' && senderError) return <Notice variant="error">{senderError}</Notice>
-  if (channel === 'sms') return <ComposePanel recipientIds={contactIds} recipientCount={audience.recipients.length} filterExplanation="" channel="sms" composeSource="scratch" draft={{ body: smsBody, onChange: updateSmsBody }} onClose={onClose} onSent={() => { try { sessionStorage.removeItem(smsStorageKey) } catch { /* Delivery already completed. */ } onClose() }} resolvedAudience={{ count: audience.recipients.length, version: audience.version, recipients: audience.recipients }} excludedRecipients={audience.excluded} />
+  if (channel === 'email' && senderError) return <Notice variant="error">{senderError}{compact && <Button variant="secondary" onClick={onClose}>Back to recipients</Button>}</Notice>
+  if (channel === 'sms') return <ComposePanel compact={compact} footerLeadingAction={compact ? <Button variant="secondary" onClick={onClose}>Back to recipients</Button> : undefined} recipientIds={contactIds} recipientCount={audience.recipients.length} filterExplanation="" channel="sms" composeSource="scratch" draft={{ body: smsBody, onChange: updateSmsBody }} onClose={onClose} onSent={() => { try { sessionStorage.removeItem(smsStorageKey) } catch { /* Delivery already completed. */ } onClose() }} resolvedAudience={{ count: audience.recipients.length, version: audience.version, recipients: audience.recipients }} excludedRecipients={audience.excluded} />
   const count = recoveryOf ? destinations.length : audience.recipients.length
   return <>
     {recoveryOf && <Notice style={{ margin: spacing.lg }}>Only selected recipients will get this email. Unchecked addresses stay in Not sent. The draft already has a closing; remove it if you add your own signature.</Notice>}
@@ -142,6 +143,7 @@ export default function ContactBulkComposer({ tenantId, contactIds, channel, rec
       disabled={sending || locked || !sender || !count} sendLabel={sending ? 'Sending…' : `Send ${count} ${count === 1 ? 'email' : 'emails'}`}
       fromControl={<Select aria-label="Send email from" value={sender?.email || ''} disabled={sending || locked || !senders.length} onChange={event => setDraft({ ...draft, senderEmail: event.target.value })}>{!sender && <option value="">{senders.length ? 'Select a sender' : 'Set up organisation email in Settings'}</option>}{senders.map(item => <option key={item.email} value={item.email}>{item.mine ? 'Me — ' : ''}{item.name} — {item.email}</option>)}</Select>}
       recipientSummary={<div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: spacing.sm }}><span>{recoveryOf && locked ? `${payload?.destinations?.length ?? 0} selected for this send` : recoveryOf ? `${count} of ${available.length} selected` : `${count} ${count === 1 ? 'recipient' : 'recipients'}`}</span>{recoveryOf && <Button variant="secondary" size="sm" disabled={locked || sending || !available.length} onClick={() => setEditingRecipients(true)}>Manage recipients</Button>}</div>} />
+    {compact && <ComposerFooter leading={<Button variant="secondary" onClick={onClose}>Back to recipients</Button>}>{null}</ComposerFooter>}
     {recoveryOf && editingRecipients && <Modal isOpen onClose={() => setEditingRecipients(false)} ariaLabel="Select email recipients" size="lg">
       <ModalHeader title="Select email recipients" onClose={() => setEditingRecipients(false)} compact />
       <ModalBody style={{ display: 'flex', flexDirection: 'column' }}>

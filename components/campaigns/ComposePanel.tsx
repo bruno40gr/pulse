@@ -24,6 +24,7 @@ const COBRA_KAI = '00000000-0000-0000-0000-000000000002'
 const KUMON = '00000000-0000-0000-0000-000000000003'
 
 interface ComposePanelProps {
+  compact?: boolean
   recipientCount: number
   recipientDestination?: string
   recipientNameControl?: React.ReactNode
@@ -81,6 +82,7 @@ interface ResolvedPreviewRecipient {
 const EMPTY_RECIPIENT_PREVIEW: ResolvedPreviewRecipient[] = []
 
 export default function ComposePanel({
+  compact = false,
   recipientCount, recipientDestination, recipientNameControl, recipientContent, sendLabel, messageLabel, filterExplanation, recipientIds, initialMessage = '', channel = 'sms', onClose, onSent,
   mode = 'bulk', contactContext, composeSource = 'scratch', composeIntent = 'neutral', internalComms = false, internalCommsLabel = 'Internal comms', internalCommsDescription = 'Use for coordination, coaching, and team follow-up.', recipientPreview = EMPTY_RECIPIENT_PREVIEW, footerLeadingAction, leadId, conversation, draft, resolvedAudience: providedAudience, excludedRecipients = []
 }: ComposePanelProps) {
@@ -562,7 +564,7 @@ export default function ComposePanel({
         display: 'flex',
         flexDirection: 'column',
         gap: spacing.lg,
-        padding: isMobile ? '16px' : spacing['3xl'],
+        padding: compact ? 0 : isMobile ? spacing.lg : spacing['3xl'],
         overflowY: 'auto',
         WebkitOverflowScrolling: 'touch',
         flex: 1,
@@ -595,7 +597,7 @@ export default function ComposePanel({
           <>
 
         {/* Context header */}
-        {!cancelProfileCompose && (mode === 'single' && contactContext ? (
+        {!cancelProfileCompose && !compact && (mode === 'single' && contactContext ? (
           <div style={{ display: 'flex', alignItems: 'center', gap: spacing.md, padding: '0 0 4px' }}>
             <Avatar firstName={contactContext.first_name} lastName={contactContext.last_name} size={36} />
             <div>

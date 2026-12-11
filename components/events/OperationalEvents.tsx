@@ -30,6 +30,7 @@ export function OperationalEvents({ tenant, initialEvent, instructor }: { tenant
   const [openingDraft, setOpeningDraft] = useState(false)
   const [tab, setTab] = useState<'details' | ParticipantView>('participants')
   const [opening, setOpening] = useState(Boolean(initialEvent))
+  const [composing, setComposing] = useState(false)
 
   useEffect(() => {
     const controller = new AbortController()
@@ -97,9 +98,9 @@ export function OperationalEvents({ tenant, initialEvent, instructor }: { tenant
   }} />
 
   if (selected) return <div style={{ display: 'grid', gap: spacing.lg, minWidth: 0 }}>
-    <PageHeader title={selected.name} onBack={() => setSelected(null)} backLabel="Back to events" right={selected.status === 'scheduled' ? <Button variant="secondary" onClick={() => void openDraft(selected.id, true)}>Edit event</Button> : undefined} />
-    <Tabs scrollable items={tabs} activeKey={tab} onChange={setTab} ariaLabel="Event sections" />
-    {tab === 'details' ? <EventDetails key={selected.id} catalogue={page} tenant={tenant} event={selected} /> : <EventParticipants key={selected.id} tenant={tenant} eventId={selected.id} view={tab} />}
+    {!composing && <><PageHeader title={selected.name} onBack={() => setSelected(null)} backLabel="Back to events" right={selected.status === 'scheduled' ? <Button variant="secondary" onClick={() => void openDraft(selected.id, true)}>Edit event</Button> : undefined} />
+    <Tabs scrollable items={tabs} activeKey={tab} onChange={setTab} ariaLabel="Event sections" /></>}
+    {tab === 'details' ? <EventDetails key={selected.id} catalogue={page} tenant={tenant} event={selected} /> : <EventParticipants key={selected.id} tenant={tenant} eventId={selected.id} view={tab} onComposeChange={setComposing} />}
   </div>
 
   const hasSetup = page.event_types.length > 0 && page.locations.length > 0

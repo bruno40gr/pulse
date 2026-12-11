@@ -57,16 +57,24 @@ implementation gaps live in `docs/odeon-delivery-control.md`.
 - **Event checkout replaces the approval switch.** Remove Require staff approval;
   offer optional self-checkout or staff-sent parent checkout once defined and built.
   Prototype sharing/embed markup is reuse material, not operational payment support.
-- **Event rosters stay flat and show recorded relationships.** Remove the outer
+- **Event rosters stay flat.** Remove the outer
   Participants, Prospects and Attendance framing; keep session tables and lesson
   cards. The prospects section is Prospect students; attendance needs no duplicate
-  title. Reuse Contacts relationship badges and recorded age/email/phone. A new
-  student badge needs its own agreed rule; event registration alone cannot supply it.
+  title. Show recorded age/email/phone; omit relationship badges. Existing versus
+  net-new students means identity before signup across enrolled, disenrolled,
+  à-la-carte and service clients. Registration provenance needs a separate agreed
+  rule and reliable stored evidence; do not derive it from enrollment status.
 - **Event attendance belongs to a booked date and session.** Reuse My Teacher
   Day's Present / No-show controls, with an unmarked state until saved. A mark for
   one date/session must not affect another. Legacy whole-event flags cannot be
   copied into every occurrence. Bulk communications reuse the existing composers;
   event-linked delivery history and recipient replies remain a separate integration.
+- **Event attendance reminders start the following day.** Show Attendance needed
+  beside the student's name only for unmarked past dates in the saved school
+  timezone. Keep date, session and person typography distinct. Communications uses
+  compact audience filters, existing SMS/Email toggles and paired row icons;
+  selected recipients expose the bulk action. Opening a composer hides event
+  headings, tabs and filters until returning to recipients, preserving drafts.
 - **Event setup and event operations have separate homes.** School onboarding
   configures Event types and their staffing requirements, using the shared controls
   and deliberate layout established by Services and Rooms. Create events, assign

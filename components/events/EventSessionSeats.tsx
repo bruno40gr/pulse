@@ -4,7 +4,6 @@ import { ResponsiveDataTable } from '@/components/ui/DataGridTable'
 import { PersonName } from '@/components/ui/PersonName'
 import { OverflowMenu } from '@/components/ui/OverflowMenu'
 import { FieldValue } from '@/components/ui/FieldValue'
-import { ContactRelationshipBadges } from '@/components/contacts/ContactRelationshipBadges'
 import { birthdayAge } from '@/lib/lead-birthday'
 import { formatPhoneNumber } from '@/lib/phone'
 import { spacing } from '@/lib/tokens'
@@ -29,7 +28,6 @@ export function EventSessionSeats({ sessions, people, disabled = false, onAdd, o
           { id: 'person', header: 'Participant', width: '2fr', render: seat => seat.person
             ? <PersonName as="button" onClick={() => { if (seat.person) onOpen(seat.person.id) }}>{seat.person.name}</PersonName>
             : <Button variant="ghost" disabled={disabled} aria-label={`Fill seat ${seat.number} in ${session.name}`} onClick={() => onAdd(session.id)}>Add participant</Button> },
-          { id: 'relationship', header: 'Relationship', width: '1fr', render: seat => seat.person && <ContactRelationshipBadges contact={seat.person} /> },
           { id: 'age', header: 'Age', width: '.5fr', render: seat => seat.person?.dateOfBirth ? birthdayAge(seat.person.dateOfBirth) : null },
           { id: 'email', header: 'Email', width: '1.5fr', render: seat => seat.person?.email },
           { id: 'phone', header: 'Phone', width: '1fr', render: seat => seat.person?.phone ? formatPhoneNumber(seat.person.phone) : null },

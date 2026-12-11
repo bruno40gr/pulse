@@ -3,6 +3,7 @@ import { uuid } from '@/lib/enrollment/native-enrollment'
 import { PERMISSIONS } from '@/lib/permissions'
 import { supabaseAdmin } from '@/lib/supabase/admin'
 import { authorizeTenantRequest } from '@/lib/tenant-request'
+import { operationalSchoolSettings } from '@/lib/operational-school-settings'
 
 const headers = { 'Cache-Control': 'private, no-store', Vary: 'Cookie, Authorization' }
 const reply = (body: unknown, status = 200) => NextResponse.json(body, { status, headers })
@@ -80,6 +81,14 @@ async function roster(request: Request, enroll: boolean) {
   }
 
   try {
+    // Establish reminder context before a write, so a settings failure cannot
+    // report a committed participant/attendance change as failed.
+    let timezone: string | null = null
+    if (query === undefined) {
+      const setup = await supabaseAdmin.from('academy_workspaces').select('revision,state').eq('tenant_id', access.tenantId).maybeSingle()
+      if (setup.error) throw new Error('School timezone unavailable')
+      timezone = operationalSchoolSettings(setup.data?.state ?? null, setup.data?.revision ?? 0).timezone
+    }
     const identity = {
       p_tenant: access.tenantId, p_actor: context.membershipId, p_auth_source: context.authSource,
       p_event: eventId,
@@ -95,7 +104,8 @@ async function roster(request: Request, enroll: boolean) {
       return reply({ error: error.message, code: rosterConflicts[error.message] }, 409)
     }
     if (error || !data) throw new Error('Event roster unavailable')
-    return reply(query === undefined ? data : { students: data })
+    if (query !== undefined) return reply({ students: data })
+    return reply({ ...data, timezone })
   } catch {
     return reply({ error: enroll ? 'The participant could not be saved. Please try again.' : query === undefined ? 'The event roster could not be loaded.' : 'Students could not be searched. Please try again.' }, 503)
   }
