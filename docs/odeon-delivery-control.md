@@ -15,6 +15,45 @@ Repository authority: `/Users/brunowong/pulse/docs/repository-map.md`.
 
 ## Current owner outcome and boundaries
 
+### Studio design flow — December 13, 2026 (owner-directed, local only)
+
+The owner rejected the template-first entry and the always-visible refinement
+rail. A new design now opens directly in the editor in setup order: Template,
+Colors, Platform details, Photo, Content, then one **Generate** button. New
+designs carry `flyerGenerated: false`; older saved designs without the flag are
+inferred from template, photo and headline so they reopen in the editor rather
+than setup.
+
+- Setup shows no live preview, no manual styling, no art-style or individual
+  colour controls, no photo-position sliders and no text-spacing controls. The
+  headline and supporting text use the existing AI Polish path, which already
+  reads saved brand voice; the `generate` route now accepts `headline` and
+  `supportingText` with 100/240-character limits.
+- Photo upload shows the shared `LoadingSkeleton`, then a thumbnail with Replace
+  and Remove. Photo-content editing stays in the separate, explicit,
+  consent-gated Edit photo flow and is offered only after generation.
+- After Generate the editor shows the preview, Refine design with a prompt,
+  Manual styling (art style, individual background and accent colours),
+  Headline emphasis and spacing, and Edit photo.
+- Generate runs the existing budgeted `compose` action: it arranges the uploaded
+  photo, copy and template. It does not create a new photographic image.
+- Commits `e940827d`, `76ffcf64` and `1cb4462b` are local. 1,694 security tests,
+  TypeScript and changed-file lint pass.
+- Staging review on loopback 3294 (commit `1cb4462b`, staging database, private
+  env): setup rendered without a preview; template choice, photo thumbnail and
+  Generate worked; Generate returned 200 in 3.7s and switched to the generated
+  editor; Save then Open design reopened the generated editor with the saved copy
+  and no Generate button. Desktop and 390px mobile had no horizontal overflow.
+- Gaps: this staging brand has no usable palette colours, so the Colors step is
+  hidden and Manual styling offers only the current white background and brand
+  accent. A real palette needs the school's Brand colours. Generate requires a
+  template, a valid size, a photo and a headline. Browser review created three
+  synthetic photo records and one saved test design in the staging demo tenant,
+  and there is no delete path for those photos. The private review env needed
+  `HEADLINER_FLYER_AI_ENABLED=1` and the OpenAI key added locally.
+- Outstanding: owner UX acceptance, exported artwork of a generated design in
+  this slice, and any publication of the new flow.
+
 ### Owner Events unified list and focused editing — December 10, 2026 (local only)
 
 - Owner approved navigation-free create/edit, reusing EnrollmentLayout and the
