@@ -78,7 +78,8 @@ test('composition uses budgeted structured output and rejects refusals, truncati
       const payload = JSON.parse(options.body)
       assert.deepEqual(payload.response_format.json_schema, JSON.parse(JSON.stringify(compositionSchema)))
       assert.match(payload.messages[0].content, /Preserve all unrequested content and settings/)
-      assert.equal(JSON.parse(payload.messages[1].content).current.flyerPhotoX, null)
+      assert.equal(JSON.parse(payload.messages[1].content[0].text).current.flyerPhotoX, null)
+      assert.equal(payload.messages[1].content.length, 1)
       return new Response(JSON.stringify({ choices: [choice], usage: { prompt_tokens: 100, completion_tokens: 30 } }), { status: 200 })
     } })
     const response = await route.POST(request(body))
@@ -97,7 +98,7 @@ test('composition uses budgeted structured output and rejects refusals, truncati
     photoProposal = { ...proposal, photoChange: 'Reduce the confetti around the call to action.' }
     return new Response(JSON.stringify({ choices: [{ finish_reason: 'stop', message: { content: JSON.stringify(photoProposal) } }] }), { status: 200 })
   } })
-  const photoResponse = await withPhoto.route.POST(request({ ...body, prompt: 'Less confetti behind the button' }))
+  const photoResponse = await withPhoto.route.POST(request({ ...body, photo: crop, prompt: 'Less confetti behind the button' }))
   assert.equal(photoResponse.status, 200)
   assert.equal((await photoResponse.json()).composition.photoChange, 'Reduce the confetti around the call to action.')
 })
@@ -376,6 +377,39 @@ test('Studio templates store reusable styling while preserving each flyer’s co
   assert.deepEqual({ ...restyled.flyerOutput }, { ...flyer.flyerOutput })
   assert.throws(() => save({ ...template, title: ' ' }), /Enter a template name/)
   assert.throws(() => contentCommand({ action: 'publish', revision: 0, item: template }, HEAD), /Download your design/)
+})
+
+test('compose looks at the attached school photo to choose framing', async () => {
+  const image = await makePhoto()
+  const { harness } = setup({ image })
+  const { compositionSchema, compositionState } = harness.load('lib/studio-composition.ts')
+  const { newStudioDraft } = harness.load('lib/content-studio.ts')
+  const proposal = Object.fromEntries(Object.keys(compositionSchema.schema.properties).map(key => [key, null]))
+  let seen
+  const { route: visionRoute } = setup({ image, syntheticFetch: async (target, options) => {
+    seen = JSON.parse(options.body)
+    return new Response(JSON.stringify({ choices: [{ finish_reason: 'stop', message: { content: JSON.stringify({ ...proposal, flyerPhotoX: 42, flyerPhotoY: 28, composition: 'photo-led' }) } }] }), { status: 200 })
+  } })
+  const body = { action: 'compose', kind: 'design', title: 'Music day', supportingText: 'Join us', prompt: '', photo: crop,
+    current: compositionState(newStudioDraft('design')), hasPhoto: true }
+  const response = await visionRoute.POST(request(body))
+  const { composition } = await response.json()
+  assert.equal(composition.flyerPhotoX, 42)
+  assert.equal(composition.composition, 'photo-led')
+  assert.match(seen.messages[0].content, /keep heads, faces and instruments whole/)
+  assert.equal(seen.messages[1].content.length, 2)
+  assert.equal(seen.messages[1].content[1].type, 'image_url')
+  assert.match(seen.messages[1].content[1].image_url.url, /^data:image\/jpeg;base64,/)
+  assert.equal(JSON.parse(seen.messages[1].content[0].text).photoAttached, true)
+  // A crop from another school never attaches a picture.
+  let unscoped
+  const { route: foreignRoute } = setup({ image, syntheticFetch: async (target, options) => {
+    unscoped = JSON.parse(options.body)
+    return new Response(JSON.stringify({ choices: [{ finish_reason: 'stop', message: { content: JSON.stringify(proposal) } }] }), { status: 200 })
+  } })
+  assert.equal((await foreignRoute.POST(request({ ...body, photo: crop.replace(HEAD, DEMO) }))).status, 200)
+  assert.equal(unscoped.messages[1].content.length, 1)
+  assert.equal(JSON.parse(unscoped.messages[1].content[0].text).photoAttached, false)
 })
 
 test('a photo instruction stays out of the saved design', () => {

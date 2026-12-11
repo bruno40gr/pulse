@@ -180,6 +180,7 @@ export default function EventFlyerEditor({ draft, tenant, brand, onChange, onPre
 
   const compose = async (options: { changes?: Partial<StudioDraft>; instruction?: string } = {}) => {
     if (busy) return
+    const initial = !generated
     const effective = { ...draft, ...options.changes }
     const request = [designPrompt.trim(), ...stylingRequests(effective), options.instruction ?? ''].filter(Boolean).join(' ')
     // A first Generate always composes; only a regenerate needs something to act on.
@@ -194,11 +195,12 @@ export default function EventFlyerEditor({ draft, tenant, brand, onChange, onPre
     onStatus('')
     try {
       const result = await send({ action: 'compose', current: compositionState(effective), prompt: request,
+        photo: effective.image || undefined,
         title: effective.flyerHeadline ?? effective.title, supportingText: effective.flyerSupportingText ?? effective.summary,
         location: effective.location, date: effective.date, time: effective.time, output, hasPhoto: !!effective.image })
       const changes = compositionChanges(result.composition, effective)
       onChange({ ...options.changes, ...changes, ...appliedStyling(effective), flyerGenerated: true })
-      setStatus(describeChanges(result.composition ?? {}))
+      setStatus(initial ? 'Your design is ready.' : describeChanges(result.composition ?? {}))
       setDesignPrompt('')
       setChoosingTemplate(false)
       const photoChange = typeof result.composition?.photoChange === 'string' ? result.composition.photoChange.trim() : ''
