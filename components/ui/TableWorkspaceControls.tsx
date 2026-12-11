@@ -65,10 +65,10 @@ function ContextAction({ action }: { action: TableContextAction }) {
 }
 
 /** Domain adapters supply labels, eligibility and handlers; this bar owns presentation. */
-export function TableContextActionBar({ resultLabel, selectedCount, selectionHint, selectionNoun, actions, onClear }: {
-  resultLabel?: string; selectedCount: number; selectionHint?: string; selectionNoun?: string; actions: TableContextAction[]; onClear: () => void
+export function TableContextActionBar({ resultLabel, selectedCount, selectionHint, selectionNoun, actions, onClear, appearance = 'default' }: {
+  resultLabel?: string; selectedCount: number; selectionHint?: string; selectionNoun?: string; actions: TableContextAction[]; onClear: () => void; appearance?: 'default' | 'soft'
 }) {
-  return <div className={styles.actionBar} role="region" aria-label="Table results and actions" style={{ padding: `${spacing.xs} ${spacing.md}`, borderRadius: radius.sm, border: `1px solid ${interaction.selected}`, background: interaction.selected, fontFamily: typography.fontSans }}>
+  return <div className={styles.actionBar} role="region" aria-label="Table results and actions" style={{ padding: `${spacing.xs} ${spacing.md}`, borderRadius: radius.sm, border: `1px solid ${appearance === 'soft' ? colors.border : interaction.selected}`, background: appearance === 'soft' ? interaction.selectedSurface : interaction.selected, fontFamily: typography.fontSans }}>
     <div style={{ marginRight: 'auto', minWidth: 0 }}>
       <span role="status" style={{ fontSize: typography.sizeBase, fontWeight: typography.weightMedium, color: interaction.onSelected }}>{selectedCount > 0 ? `${selectedCount}${selectionNoun ? ` ${selectedCount === 1 ? selectionNoun.replace(/s$/, '') : selectionNoun}` : ''}${resultLabel ? ` out of ${resultLabel}` : ''} selected` : resultLabel}</span>
       {selectionHint && <div style={{ fontSize: typography.sizeSm, color: interaction.onSelected }}>{selectionHint}</div>}

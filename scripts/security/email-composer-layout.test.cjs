@@ -54,11 +54,12 @@ test('writing area is visible when empty and signature is bottom aligned, not fi
   assert.match(css, /\.writingArea\s*\{[^}]*flex-direction:\s*column/)
 })
 
-test('email actions are top-right, preview is beside templates, and obsolete controls are absent', () => {
+test('email actions retain top placement by default and support contextual footers', () => {
   const email = read('components/inbox/PrototypeEmailComposer.tsx')
   const sms = read('components/campaigns/ComposePanel.tsx')
   assert.ok(sms.includes('<ComposerFooter'))
-  assert.ok(!email.includes('ComposerFooter'))
+  assert.match(email, /footerLeadingAction && <ComposerFooter sticky leading=\{footerLeadingAction\}>\{sendAction\}/)
+  assert.match(email, /!hideSendAction && !footerLeadingAction/)
   const actions = email.slice(email.indexOf('<div aria-label="Email actions"'), email.indexOf('<EmailComposerFields'))
   assert.ok(actions.includes("justifyContent: 'flex-end'"))
   assert.ok(actions.includes("<Send size={14} />{cancelProfileCompose ? 'Send' : sendLabel}"))

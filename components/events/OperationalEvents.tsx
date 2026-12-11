@@ -9,7 +9,7 @@ import { Notice } from '@/components/ui/Notice'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { PersonName } from '@/components/ui/PersonName'
 import { Tabs } from '@/components/ui/Tabs'
-import { spacing } from '@/lib/tokens'
+import { colors, spacing } from '@/lib/tokens'
 import { EventDetails } from './EventDetails'
 import { EventParticipants, type ParticipantView } from './EventParticipants'
 import { eventRequest, type EventPage, type SavedEvent } from './event-api'
@@ -97,9 +97,11 @@ export function OperationalEvents({ tenant, initialEvent, instructor }: { tenant
     if (editedEvent) setTab('details')
   }} />
 
-  if (selected) return <div style={{ display: 'grid', gap: spacing.lg, minWidth: 0 }}>
-    <PageHeader title={selected.name} onBack={() => { setComposing(false); setSelected(null) }} backLabel="Back to events" right={!composing && selected.status === 'scheduled' ? <Button variant="secondary" onClick={() => void openDraft(selected.id, true)}>Edit event</Button> : undefined} />
+  if (selected) return <div style={{ display: 'grid', gap: spacing['2xl'], minWidth: 0, background: colors.surfaceMuted }}>
+    <div style={{ display: 'grid', gap: spacing.xl, padding: spacing.xl, background: colors.surface, borderBottom: `1px solid ${colors.border}` }}>
+    <PageHeader title={selected.name} breadcrumbs={[{ label: 'Events', onClick: () => { setComposing(false); setSelected(null) } }]} right={!composing && selected.status === 'scheduled' ? <Button variant="secondary" onClick={() => void openDraft(selected.id, true)}>Edit event</Button> : undefined} />
     {!composing && <Tabs scrollable items={tabs} activeKey={tab} onChange={setTab} ariaLabel="Event sections" />}
+    </div>
     {tab === 'details' ? <EventDetails key={selected.id} catalogue={page} tenant={tenant} event={selected} /> : <EventParticipants key={selected.id} tenant={tenant} eventId={selected.id} view={tab} onComposeChange={setComposing} />}
   </div>
 

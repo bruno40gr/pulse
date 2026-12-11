@@ -4,11 +4,12 @@ import { AttendanceChoices } from '@/components/ui/AttendanceChoices'
 import { PersonName } from '@/components/ui/PersonName'
 import { SectionTitle } from '@/components/ui/SectionTitle'
 import { FieldValue } from '@/components/ui/FieldValue'
-import { LessonCard } from '@/components/academy/content-studio-prototype/students/LessonCard'
+import { GroupedList, GroupedListRow } from '@/components/ui/GroupedList'
 import { LessonStatus } from '@/components/academy/content-studio-prototype/students/LessonStatus'
 import { colors, spacing, typography } from '@/lib/tokens'
 import { attendanceNeeded } from '@/lib/events/event-seats'
 import { studentName, type EventAttendance as AttendanceRecord, type Roster } from './event-api'
+import styles from './EventAttendance.module.css'
 
 export function EventAttendance({ roster, disabled, onOpen, onSave }: {
   roster: Roster; disabled: boolean; onOpen: (studentId: string) => void;
@@ -24,23 +25,20 @@ export function EventAttendance({ roster, disabled, onOpen, onSave }: {
       <SectionTitle as="h2" variant="card" style={{ fontSize: typography.size15, fontWeight: typography.weightSemibold }}>{new Date(`${date}T12:00:00Z`).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' })}</SectionTitle>
       {sessions.map(session => {
         const people = roster.students.filter(person => person.status === 'confirmed' && (!person.session_id || person.session_id === session.id))
-        return <LessonCard key={session.id} titleSize="compact" inlineIdentity title={<span style={{ ...typography.bodySmall, color: colors.textSecondary, fontWeight: typography.weightMedium }}>{session.name}</span>}
-          style={{ padding: spacing.xl, gap: spacing.lg }}
-          detailsStyle={{ borderTop: `1px solid ${colors.borderLight}`, paddingTop: spacing.lg }}
-          subtitle={`${clock(minutes)}–${clock(minutes + roster.event.duration_minutes)}`} metadata={!people.length ? <FieldValue style={{ ...typography.bodySmall, color: colors.textSecondary }}>No confirmed participants.</FieldValue> : undefined}
-          details={people.length ? <div style={{ display: 'grid', gap: spacing.xl }}>{people.map(person => {
+        return <GroupedList key={session.id} label={`${session.name} attendance on ${date}`} header={<><span style={{ fontWeight: typography.weightMedium, color: colors.text }}>{session.name}</span><span style={{ fontVariantNumeric: 'tabular-nums' }}>{clock(minutes)}–{clock(minutes + roster.event.duration_minutes)}</span></>}>
+          {!people.length && <GroupedListRow><FieldValue style={{ ...typography.bodySmall, color: colors.textSecondary }}>No confirmed participants.</FieldValue></GroupedListRow>}
+          {people.map(person => {
             const record = roster.attendance?.find(row => row.student_id === person.student_id && row.session_id === session.id && row.date === date)
-            return <div key={person.student_id} style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: spacing.md }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: spacing.sm, minWidth: 0, flexWrap: 'wrap' }}>
-                <PersonName as="button" onClick={() => onOpen(person.student_id)}>{studentName(person)}</PersonName>
-                {attendanceNeeded(date, record?.status, roster.timezone) && <LessonStatus status="Attendance needed" />}
-              </div>
-              <div style={{ marginLeft: 'auto', flexShrink: 0 }}>
-                <AttendanceChoices label={`Attendance for ${studentName(person)} in ${session.name} on ${date}`} value={record?.status ?? ''} disabled={disabled}
+            return <GroupedListRow key={person.student_id} className={styles.row}>
+              <PersonName as="button" onClick={() => onOpen(person.student_id)}>{studentName(person)}</PersonName>
+              <div>{attendanceNeeded(date, record?.status, roster.timezone) && <LessonStatus status="Attendance needed" />}</div>
+              <div className={styles.controls}>
+                <AttendanceChoices joined label={`Attendance for ${studentName(person)} in ${session.name} on ${date}`} value={record?.status ?? ''} disabled={disabled}
                   onChange={status => onSave({ student_id: person.student_id, session_id: session.id, date, status })} />
               </div>
-            </div>
-          })}</div> : undefined} />
+            </GroupedListRow>
+          })}
+        </GroupedList>
       })}
     </section>)}
     {!roster.dates?.length && <FieldValue>No booked dates.</FieldValue>}

@@ -75,8 +75,14 @@ implementation gaps live in `docs/odeon-delivery-control.md`.
   compact audience filters and paired row icons; selected recipients expose both
   Send SMS and Send email bulk actions without channel toggles. Opening a composer
   keeps the event header and hides tabs and filters until returning to recipients,
-  preserving drafts. Session names and times share a header line; row identities
-  and their action buttons align horizontally.
+  preserving drafts. Events pilots a quiet breadcrumb header with the event name
+  as its page heading. Session names and times form a muted group header above
+  attendee rows; warnings align with joined attendance controls on desktop and
+  beside the name above the controls on narrow screens. Communications selection
+  belongs in the recipient-list header and uses a soft contextual action bar.
+  Events Send email opens individual delivery without a delivery-mode selector;
+  other shared-email entry points remain unchanged. Contextual SMS/email send
+  actions belong opposite Back to recipients in the bottom action row.
 - **Event setup and event operations have separate homes.** School onboarding
   configures Event types and their staffing requirements, using the shared controls
   and deliberate layout established by Services and Rooms. Create events, assign

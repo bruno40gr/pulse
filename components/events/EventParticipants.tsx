@@ -81,13 +81,13 @@ export function EventParticipants({ tenant, eventId, view = 'participants', onCo
       onRemove={id => void save(id, 'removed')} onOpen={openPerson} onEnroll={id => void save(id, 'confirmed')} />}
     {view === 'prospects' && <DenseSectionPanel unframed title="Prospect students" headingLevel="h2" headerAlignment="center" actions={<Button disabled={busy || cancelled}
       onClick={() => { setFailure(null); setPicking({ sessionId: null, prospect: true }) }}>Add prospect</Button>}>
-      <ResponsiveDataTable rowAlignment="center" ariaLabel="Prospects" minDesktopWidth={960} rows={prospects} getRowKey={student => student.student_id} emptyContent="No prospects." columns={[
+      <ResponsiveDataTable style={{ fontVariantNumeric: 'tabular-nums' }} rowAlignment="center" ariaLabel="Prospects" minDesktopWidth={960} rows={prospects} getRowKey={student => student.student_id} emptyContent="No prospects." columns={[
         { id: 'name', header: 'Name', width: '2fr', render: student => <PersonName as="button" onClick={() => openPerson(student.student_id)}>{studentName(student)}</PersonName> },
         { id: 'status', header: 'Status', width: '1.3fr', render: student => participantLabels[student.status] },
         { id: 'age', header: 'Age', width: '.5fr', render: student => student.date_of_birth ? birthdayAge(student.date_of_birth) : null },
         { id: 'email', header: 'Email', width: '1.5fr', render: student => student.email },
         { id: 'phone', header: 'Phone', width: '1fr', render: student => student.phone ? formatPhoneNumber(student.phone) : null },
-        { id: 'enroll', header: '', width: '1fr', render: student => student.status !== 'cancelled' && <Button variant="secondary" disabled={busy || cancelled}
+        { id: 'enroll', header: '', width: '1fr', render: student => student.status !== 'cancelled' && <Button size="sm" variant="secondary" disabled={busy || cancelled}
           onClick={() => void save(student.student_id, 'confirmed')}>{(roster.sessions?.length ? roster.sessions.some(session => (!student.session_id || session.id === student.session_id) && session.confirmed >= session.capacity) : full) ? 'Join waitlist' : 'Enroll'}</Button> },
         { id: 'actions', header: '', width: '48px', render: student => !busy && !cancelled && <OverflowMenu label={`Actions for ${studentName(student)}`} items={[{ label: 'Remove', onSelect: () => void save(student.student_id, 'removed') }]} /> },
       ]} />

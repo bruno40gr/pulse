@@ -768,11 +768,7 @@ export default function ComposePanel({
                 <><Sparkles size={12} /> {aiLoading ? 'Writing...' : message.trim() ? 'Polish with AI' : 'Draft with AI'}</>
               )}
             </Button>
-          </div>
-
-          {/* Char count */}
-          <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: spacing.xs, fontSize: typography.sizeSm, color: colors.textMuted }}>
-            <span>{isMMS ? 'MMS' : `${message.length} / 160`}</span>
+            <span style={{ marginLeft: 'auto', fontSize: typography.sizeSm, color: colors.textSecondary, fontVariantNumeric: 'tabular-nums' }}>{isMMS ? 'MMS' : `${message.length} / 160`}</span>
           </div>
         </div>
 
@@ -923,7 +919,7 @@ export default function ComposePanel({
         </div>
       )}
       </div>
-      {!cancelProfileCompose && <ComposerFooter leading={footerLeadingAction}>{sendAction}</ComposerFooter>}
+      {!cancelProfileCompose && <ComposerFooter sticky={compact} leading={footerLeadingAction}>{sendAction}</ComposerFooter>}
     </div>
   )
 }

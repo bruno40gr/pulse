@@ -1,5 +1,6 @@
 'use client'
 import { BackControl } from './BackControl'
+import { ControlButton } from './ControlButton'
 import { colors, typography, spacing } from '@/lib/tokens'
 
 interface PageHeaderProps {
@@ -11,9 +12,17 @@ interface PageHeaderProps {
   backLabel?: string
   singleLine?: boolean
   density?: 'default' | 'compact'
+  breadcrumbs?: { label: string; onClick: () => void }[]
 }
 
-export function PageHeader({ title, subtitle, right, titleAction, onBack, backLabel = 'Back', singleLine = false, density = 'default' }: PageHeaderProps) {
+export function PageHeader({ title, subtitle, right, titleAction, onBack, backLabel = 'Back', singleLine = false, density = 'default', breadcrumbs }: PageHeaderProps) {
+  if (breadcrumbs) return <header style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: spacing.lg, flexWrap: 'wrap', minWidth: 0 }}>
+    <nav aria-label="Breadcrumb" style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: spacing.sm, minWidth: 0 }}>
+      {breadcrumbs.map((item, index) => <span key={`${item.label}:${index}`} style={{ display: 'inline-flex', alignItems: 'center', gap: spacing.sm }}><ControlButton kind="name" onClick={item.onClick}>{item.label}</ControlButton><span aria-hidden="true" style={{ color: colors.textMuted }}>/</span></span>)}
+      <h1 aria-current="page" style={{ ...typography.h2, fontSize: typography.sizeLg, letterSpacing: '-0.02em', color: colors.text, margin: 0 }}>{title}</h1>
+    </nav>
+    {right}
+  </header>
   const marginBottom = density === 'compact' ? spacing.lg : spacing['3xl']
   if (right) {
     return (

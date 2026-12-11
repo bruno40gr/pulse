@@ -1,0 +1,60 @@
+/* eslint-disable @typescript-eslint/no-require-imports -- Offline shared UI contracts. */
+const { test } = require('node:test')
+const assert = require('node:assert/strict')
+const fs = require('node:fs')
+const path = require('node:path')
+const vm = require('node:vm')
+const ts = require('typescript')
+const root = path.resolve(__dirname, '../..')
+const read = file => fs.readFileSync(path.join(root, file), 'utf8')
+const tokens = { spacing: { xs: '4px', sm: '8px', lg: '14px', xl: '18px' }, radius: { sm: '4px' }, colors: {}, typography: { h2: {} } }
+function load(file) {
+  const exports = {}
+  vm.runInNewContext(ts.transpileModule(read(file), { compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX } }).outputText, { exports, require(id) {
+    if (id === '@/lib/tokens') return tokens
+    if (id.endsWith('ControlButton')) return { ControlButton: 'button' }
+    if (id.endsWith('BackControl')) return { BackControl: 'back' }
+    return require(id)
+  } })
+  return exports
+}
+
+test('attendance controls retain separated defaults and join only when requested', () => {
+  const { AttendanceChoices } = load('components/ui/AttendanceChoices.tsx')
+  const props = { label: 'Attendance', value: '', onChange() {} }
+  const separated = AttendanceChoices(props)
+  const joined = AttendanceChoices({ ...props, joined: true })
+  assert.equal(separated.props.style.gap, '4px')
+  assert.equal(joined.props.style.gap, 0)
+  assert.equal(joined.props.style.flexWrap, 'nowrap')
+  assert.equal(joined.props.children[1].props.style.marginLeft, -1)
+  assert.equal(joined.props.children[0].props['aria-pressed'], false)
+  assert.equal(joined.props.children[1].props['aria-pressed'], false)
+})
+
+test('breadcrumb header keeps one restrained page heading and actionable parent', () => {
+  const { PageHeader } = load('components/ui/PageHeader.tsx')
+  let navigated = false
+  const header = PageHeader({ title: 'Workshop', breadcrumbs: [{ label: 'Events', onClick() { navigated = true } }] })
+  const nav = header.props.children[0]
+  assert.equal(nav.props['aria-label'], 'Breadcrumb')
+  const heading = nav.props.children[1]
+  assert.equal(heading.type, 'h1')
+  assert.equal(heading.props.children, 'Workshop')
+  nav.props.children[0][0].props.children[0].props.onClick()
+  assert.equal(navigated, true)
+})
+
+test('Events uses grouped session surfaces and individual delivery without replacing other messaging workflows', () => {
+  const attendance = read('components/events/EventAttendance.tsx')
+  assert.match(attendance, /<GroupedList /)
+  assert.doesNotMatch(attendance, /LessonCard/)
+  assert.match(attendance, /AttendanceChoices joined/)
+  assert.match(read('components/events/EventAttendance.module.css'), /justify-self: start/)
+  const communication = read('components/bands/BandCommunications.tsx')
+  const eventBranch = communication.slice(communication.indexOf("if (audience === 'event'"), communication.indexOf('  return <>'))
+  assert.doesNotMatch(eventBranch, /Email delivery|Message channel/)
+  assert.match(eventBranch, /appearance="soft"/)
+  assert.match(eventBranch, /open\(selectedIds, 'email'\)/)
+  assert.match(communication, /ContactGroupEmailComposer/)
+})

@@ -3,10 +3,10 @@ import { DenseSectionPanel } from '@/components/ui/DenseSectionPanel'
 import { ResponsiveDataTable } from '@/components/ui/DataGridTable'
 import { PersonName } from '@/components/ui/PersonName'
 import { OverflowMenu } from '@/components/ui/OverflowMenu'
-import { FieldValue } from '@/components/ui/FieldValue'
 import { birthdayAge } from '@/lib/lead-birthday'
 import { formatPhoneNumber } from '@/lib/phone'
-import { spacing } from '@/lib/tokens'
+import { colors, spacing, typography } from '@/lib/tokens'
+import { Plus } from 'lucide-react'
 import { orderedWaitlist, sessionParticipants, sessionSeats, type SeatParticipant, type SeatSession } from '@/lib/events/event-seats'
 
 /** Shared seat composition; operational and simulated callers own their transport. */
@@ -19,15 +19,14 @@ export function EventSessionSeats({ sessions, people, disabled = false, onAdd, o
     const seats = sessionSeats(session, people)
     const filled = seats.filter(seat => seat.person).length
     const waiting = orderedWaitlist(sessionParticipants(people, session.id))
-    return <DenseSectionPanel unframed key={session.id} title={session.name} headingLevel="h2" headerAlignment="center"
+    return <DenseSectionPanel unframed key={session.id} title={<div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: spacing.lg }}><h2 style={{ ...typography.h2, margin: 0 }}>{session.name}</h2><span style={{ ...typography.bodySmall, color: colors.textSecondary, fontVariantNumeric: 'tabular-nums' }}>{filled} of {session.capacity} seats filled</span></div>} headingLevel="h2" headerAlignment="center"
       actions={<Button disabled={disabled} onClick={() => onAdd(session.id)}>{filled >= session.capacity ? 'Add to waitlist' : 'Add participant'}</Button>}>
       <div style={{ display: 'grid', gap: spacing.md, minWidth: 0 }}>
-        <FieldValue>{filled} of {session.capacity} seats filled</FieldValue>
-        <ResponsiveDataTable rowAlignment="center" ariaLabel={`${session.name} seats`} rows={seats} getRowKey={seat => seat.id} minDesktopWidth={960} emptyContent="No seats configured." columns={[
+        <ResponsiveDataTable style={{ fontVariantNumeric: 'tabular-nums' }} rowAlignment="center" ariaLabel={`${session.name} seats`} rows={seats} getRowKey={seat => seat.id} minDesktopWidth={960} emptyContent="No seats configured." columns={[
           { id: 'seat', header: 'Seat', width: '.4fr', render: seat => seat.number },
           { id: 'person', header: 'Participant', width: '2fr', render: seat => seat.person
             ? <PersonName as="button" onClick={() => { if (seat.person) onOpen(seat.person.id) }}>{seat.person.name}</PersonName>
-            : <Button variant="ghost" disabled={disabled} aria-label={`Fill seat ${seat.number} in ${session.name}`} onClick={() => onAdd(session.id)}>Add participant</Button> },
+            : <Button variant="ghost" disabled={disabled} aria-label={`Fill seat ${seat.number} in ${session.name}`} onClick={() => onAdd(session.id)}><Plus size={14} aria-hidden="true" />Add participant</Button> },
           { id: 'age', header: 'Age', width: '.5fr', render: seat => seat.person?.dateOfBirth ? birthdayAge(seat.person.dateOfBirth) : null },
           { id: 'email', header: 'Email', width: '1.5fr', render: seat => seat.person?.email },
           { id: 'phone', header: 'Phone', width: '1fr', render: seat => seat.person?.phone ? formatPhoneNumber(seat.person.phone) : null },

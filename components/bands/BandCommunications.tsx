@@ -6,6 +6,7 @@ import { Button, DenseSectionPanel, Notice, Select, SlidePanel, SlidePanelHeader
 import { Checkbox } from '@/components/ui/Checkbox'
 import { ControlButton } from '@/components/ui/ControlButton'
 import { TableContextActionBar } from '@/components/ui/TableWorkspaceControls'
+import { GroupedList, GroupedListRow } from '@/components/ui/GroupedList'
 import ContactBulkComposer from '@/components/inbox/ContactBulkComposer'
 import ContactGroupEmailComposer from '@/components/inbox/ContactGroupEmailComposer'
 import { colors, spacing, typography } from '@/lib/tokens'
@@ -37,27 +38,20 @@ export default function BandCommunications({ bandName, members, initialChannel, 
     {composer}
   </div>
   if (audience === 'event' && inlineComposer) return <DenseSectionPanel unframed contentStyle={{ display: 'grid', gap: spacing.md }}>
-    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: spacing.sm }}>
-      <Checkbox label="Select all participants" disabled={!ids.length} checked={!!ids.length && selectedIds.length === ids.length}
-        onChange={event => setSelected(event.target.checked ? ids : [])} />
-    </div>
-    <Select aria-label="Email delivery" controlSize="toolbar" fullWidth={false} wrapperStyle={{ alignSelf: 'start', justifySelf: 'start' }} value={emailMode} onChange={event => setEmailMode(event.target.value as 'individual' | 'shared')}>
-      <option value="individual">Individual emails</option><option value="shared">One email with CC / BCC</option>
-    </Select>
-    {!!selectedIds.length && <TableContextActionBar selectedCount={selectedIds.length} onClear={() => setSelected([])} actions={[
+    {!!selectedIds.length && <TableContextActionBar appearance="soft" selectedCount={selectedIds.length} onClear={() => setSelected([])} actions={[
       { id: 'sms', label: 'Send SMS', onClick: () => open(selectedIds, 'sms') },
       { id: 'email', label: 'Send email', onClick: () => open(selectedIds, 'email') },
     ]} />}
-    <div role="group" aria-label="Event communication recipients">
-      {members.map(member => <div key={member.person_id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: spacing.sm, paddingBlock: spacing.sm, borderTop: `1px solid ${colors.borderLight}` }}>
+    <GroupedList label="Event communication recipients" header={<Checkbox label="Select all participants" disabled={!ids.length} checked={!!ids.length && selectedIds.length === ids.length} onChange={event => setSelected(event.target.checked ? ids : [])} />}>
+      {members.map(member => <GroupedListRow key={member.person_id}>
         <Checkbox label={member.name} checked={selectedIds.includes(member.person_id)} onChange={event => setSelected(current => event.target.checked ? [...current, member.person_id] : current.filter(id => id !== member.person_id))} />
         <div role="group" aria-label={`Message ${member.name}`} style={{ display: 'flex', gap: spacing.xs }}>
           <ControlButton kind="icon" aria-label={`Send SMS to ${member.name}`} title="SMS" onClick={() => open([member.person_id], 'sms')}><MessageSquare size={16} /></ControlButton>
           <ControlButton kind="icon" aria-label={`Send email to ${member.name}`} title="Email" onClick={() => open([member.person_id], 'email')}><Mail size={16} /></ControlButton>
         </div>
-      </div>)}
-      {!members.length && <div style={{ ...typography.bodySmall, color: colors.textSecondary }}>Add participants before sending messages.</div>}
-    </div>
+      </GroupedListRow>)}
+      {!members.length && <GroupedListRow><div style={{ ...typography.bodySmall, color: colors.textSecondary }}>Add participants before sending messages.</div></GroupedListRow>}
+    </GroupedList>
   </DenseSectionPanel>
   return <>
     <DenseSectionPanel title="Communications" actions={<Button style={mobile ? { width: '100%' } : undefined} disabled={!selectedIds.length} onClick={() => open(selectedIds)}>

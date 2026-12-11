@@ -1,3 +1,24 @@
+## Events component craft pilot — December 11, 2026
+
+Owner approved trying the reference's grouped session treatment and a quieter
+operational header. This supersedes the header, attendance-card and email-mode
+details below. Local implementation; owner visual acceptance remains pending.
+
+- Events pilots the shared PageHeader breadcrumb option, retaining the event name
+  as h1 with restrained sans-serif type. No global heading or palette rollout.
+- A neutral canvas separates white content and header surfaces. Shared GroupedList
+  supplies muted session/selection headers and consistent rows. Attendance no
+  longer stretches LessonCard into a table. Warnings align beside the joined
+  Present / No-show control on desktop; mobile puts name/warning above the control.
+- Participants place seat counts alongside session names and add the shared plus
+  icon to empty-seat actions. Numeric roster content uses tabular figures.
+- Events removes the email delivery selector and always opens individual email.
+  Shared CC/BCC composers remain available in other contexts. Recipient selection
+  lives in the list header; bulk actions use the shared opt-in soft selection bar.
+- Contextual email and SMS share sticky bottom action placement. Email's existing
+  validation/send handler remains authoritative; unrelated composer placement is
+  unchanged. The SMS counter shares the attachment/AI control row.
+
 ## Event heading, messaging actions and alignment — December 11, 2026
 
 Follow-up supersedes the toggle/header details below: retain the event PageHeader

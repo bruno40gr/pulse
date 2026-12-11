@@ -5,7 +5,6 @@ import { LoadingSkeleton } from '@/components/ui/LoadingSkeleton'
 import { Button, Modal, ModalBody, ModalFooter, ModalHeader, Notice, Select } from '@/components/ui'
 import { PrototypeRecipientSearch } from './PrototypeRecipients'
 import ComposePanel from '@/components/campaigns/ComposePanel'
-import { ComposerFooter } from '@/components/ui/ComposerFooter'
 import PrototypeEmailComposer, { type PrototypeEmailDraft } from '@/components/inbox/PrototypeEmailComposer'
 import { conversationSignatureHtml, type ConversationSignature } from '@/lib/conversation-signature'
 import { sanitizePrototypeHtml } from '@/lib/conversations-prototype-html'
@@ -136,14 +135,13 @@ export default function ContactBulkComposer({ tenantId, contactIds, channel, rec
     {error && <Notice variant="error" style={{ margin: spacing.lg }}>{error}</Notice>}
     <div style={{ margin: audience.excluded.length ? spacing.lg : 0 }}><ExcludedRecipientsNotice contacts={audience.excluded} channel="email" /></div>
     {notice && <p role="status" style={{ margin: spacing.lg }}>{notice}</p>}
-    <PrototypeEmailComposer sharedTemplateTenantId={tenantId} name="" email="" student="" people={[]} templates={templates} onCreateTemplate={template => setTemplates(current => [...current, template])}
+    <PrototypeEmailComposer footerLeadingAction={compact ? <Button variant="secondary" onClick={onClose}>Back to recipients</Button> : undefined} sharedTemplateTenantId={tenantId} name="" email="" student="" people={[]} templates={templates} onCreateTemplate={template => setTemplates(current => [...current, template])}
       draft={draft} onChange={value => { if (!locked) setDraft({ ...value, senderEmail: draft.senderEmail }) }}
       onSend={send} onCollapse={onClose} onDiscard={() => { if (sending) return; if (window.confirm(locked ? 'Close this send? Emails already submitted cannot be recalled.' : 'Discard this email draft?')) { sessionStorage.removeItem(storageKey); onClose() } }}
       replying={false} signatureHtml={signatureHtml} signatureImageUrl={signature?.logoUrl} companyLogoUrl={signature?.companyLogoUrl} includeSignatureByDefault={!recoveryOf} senderName={sender?.name || ''} senderEmail={sender?.email || ''}
       disabled={sending || locked || !sender || !count} sendLabel={sending ? 'Sending…' : `Send ${count} ${count === 1 ? 'email' : 'emails'}`}
       fromControl={<Select aria-label="Send email from" value={sender?.email || ''} disabled={sending || locked || !senders.length} onChange={event => setDraft({ ...draft, senderEmail: event.target.value })}>{!sender && <option value="">{senders.length ? 'Select a sender' : 'Set up organisation email in Settings'}</option>}{senders.map(item => <option key={item.email} value={item.email}>{item.mine ? 'Me — ' : ''}{item.name} — {item.email}</option>)}</Select>}
       recipientSummary={<div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: spacing.sm }}><span>{recoveryOf && locked ? `${payload?.destinations?.length ?? 0} selected for this send` : recoveryOf ? `${count} of ${available.length} selected` : `${count} ${count === 1 ? 'recipient' : 'recipients'}`}</span>{recoveryOf && <Button variant="secondary" size="sm" disabled={locked || sending || !available.length} onClick={() => setEditingRecipients(true)}>Manage recipients</Button>}</div>} />
-    {compact && <ComposerFooter leading={<Button variant="secondary" onClick={onClose}>Back to recipients</Button>}>{null}</ComposerFooter>}
     {recoveryOf && editingRecipients && <Modal isOpen onClose={() => setEditingRecipients(false)} ariaLabel="Select email recipients" size="lg">
       <ModalHeader title="Select email recipients" onClose={() => setEditingRecipients(false)} compact />
       <ModalBody style={{ display: 'flex', flexDirection: 'column' }}>

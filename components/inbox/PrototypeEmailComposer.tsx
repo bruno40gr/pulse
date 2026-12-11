@@ -3,6 +3,7 @@
 import { useContext, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { ProfileComposerCancelContext, ProfileComposerToolbar } from './ProfileComposerToolbar'
 import { Bold, Italic, Underline, List, ListOrdered, Send } from 'lucide-react'
+import { ComposerFooter } from '@/components/ui/ComposerFooter'
 import { Button, Notice, Modal, ModalHeader, ModalBody, ModalFooter, PageHeader } from '@/components/ui'
 import { Checkbox } from '@/components/ui/Checkbox'
 import { emailFooterOptions } from '@/lib/conversation-signature'
@@ -22,7 +23,8 @@ import { fillMockTemplate, mockTextHtml, validMockEmailRecipients, type MockEmai
 
 const line: CSSProperties = { display: 'flex', alignItems: 'center', gap: spacing.sm, flexWrap: 'wrap' }
 
-export default function PrototypeEmailComposer({ name, email, student, draft, onChange, onSend, people, templates, onCreateTemplate, signatureHtml, signatureImageUrl, companyLogoUrl, includeSignatureByDefault = true, senderName, senderEmail = PROTOTYPE_EMAIL, disabled = false, fromControl, recipientSummary, sendLabel = 'Send email', title, onBack, hideSendAction = false, allowBccOnly = false, sharedTemplateTenantId }: {
+export default function PrototypeEmailComposer({ name, email, student, draft, onChange, onSend, people, templates, onCreateTemplate, signatureHtml, signatureImageUrl, companyLogoUrl, includeSignatureByDefault = true, senderName, senderEmail = PROTOTYPE_EMAIL, disabled = false, fromControl, recipientSummary, sendLabel = 'Send email', title, onBack, hideSendAction = false, allowBccOnly = false, sharedTemplateTenantId, footerLeadingAction }: {
+  footerLeadingAction?: ReactNode
   sharedTemplateTenantId?: string
   name: string; email: string; student: string; draft: PrototypeEmailDraft
   onChange: (draft: PrototypeEmailDraft) => void
@@ -83,7 +85,7 @@ export default function PrototypeEmailComposer({ name, email, student, draft, on
     </div>
 
   return <section aria-label="Email composer" style={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0, width: '100%', minWidth: 0, maxWidth: '100%', overflowWrap: 'anywhere' }}>
-    {cancelProfileCompose ? <ProfileComposerToolbar channel="email" onCancel={cancelProfileCompose}>{sendAction}</ProfileComposerToolbar> : title ? <PageHeader title={title} onBack={onBack} backLabel="Back to Communications" right={sendAction} singleLine /> : !hideSendAction && <div style={{ padding: `${spacing.lg} ${spacing.xl}` }}>{sendAction}</div>}
+    {cancelProfileCompose ? <ProfileComposerToolbar channel="email" onCancel={cancelProfileCompose}>{sendAction}</ProfileComposerToolbar> : title ? <PageHeader title={title} onBack={onBack} backLabel="Back to Communications" right={sendAction} singleLine /> : !hideSendAction && !footerLeadingAction && <div style={{ padding: `${spacing.lg} ${spacing.xl}` }}>{sendAction}</div>}
     <div data-email-composer-body style={{ flex: 1, minHeight: 0, overflowY: 'auto', padding: `${spacing.lg} ${spacing.xl} ${spacing.xl}` }}>
       <EmailComposerFields from={fromControl || <>{senderName} &lt;{senderEmail}&gt;</>} recipients={recipientSummary ? [{ label: 'To', content: recipientSummary }] : draft.recipients && !draft.contactOnly
         ? (['to', 'cc', 'bcc'] as const).filter(field => field === 'to' || draft.recipients![field].length).map(field => ({
@@ -135,6 +137,7 @@ export default function PrototypeEmailComposer({ name, email, student, draft, on
       {mode === 'preview' && <iframe title="Email preview" sandbox="" referrerPolicy="no-referrer" srcDoc={prototypePreviewDocument(messageHtml(), trustedImages)} style={{ border: 0, width: '100%', height: 390 }} />}
       </div>
     </div>
+    {footerLeadingAction && <ComposerFooter sticky leading={footerLeadingAction}>{sendAction}</ComposerFooter>}
     {draft.recipients && <Modal isOpen={managingRecipients} onClose={() => setManagingRecipients(false)} ariaLabel="Manage recipients" size="lg">
       <ModalHeader title="Select email recipients" onClose={() => setManagingRecipients(false)} compact />
       <ModalBody style={{ display: 'flex', flexDirection: 'column' }}><PrototypeEmailRecipients people={people} recipients={draft.recipients} onChange={recipients => onChange({ ...draft, recipients })} fill /></ModalBody>
