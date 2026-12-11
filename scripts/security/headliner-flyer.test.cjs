@@ -163,7 +163,7 @@ test('promotion copy uses flyer references without inventing a time or requiring
     return Response.json({ choices: [{ message: { content: '{"headline":"Little Rockers","supportingText":"Play together","designId":"concert"}' } }] })
   } })
   const input = { action: 'suggest', kind: 'announcement', title: 'Little Rockers', supportingText: 'Group music for ages 3–5' }
-  assert.equal((await route.POST(request({ ...input, kind: 'article' }))).status, 400)
+  assert.equal((await route.POST(request({ ...input, kind: 'social' }))).status, 400)
   assert.equal(called, 0)
   assert.equal((await route.POST(request(input))).status, 200)
   assert.equal(called, 1)

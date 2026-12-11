@@ -1,3 +1,5 @@
+import { articleCover, type StudioDraft } from './content-studio'
+
 export const photoUses = [
   { value: 'website', label: 'Website' },
   { value: 'print', label: 'Print' },
@@ -51,9 +53,9 @@ export function photoPaths(item: { image?: string; artworkImage?: string; bodyIm
   return [item.image || '', item.artworkImage || '', ...(item.bodyImages || []).map(image => image.src)]
 }
 
-export function visiblePhotoPaths(item: Parameters<typeof photoPaths>[0] & { kind: string }) {
+export function visiblePhotoPaths(item: Parameters<typeof photoPaths>[0] & Pick<StudioDraft, 'kind' | 'flyerOutput'>) {
   return item.kind === 'article'
-    ? [item.image || '', ...(item.bodyImages || []).map(image => image.src)]
+    ? [articleCover(item).src, ...(item.bodyImages || []).map(image => image.src)]
     : [item.artworkImage || item.image || '']
 }
 

@@ -121,6 +121,7 @@ export function contentCommand(body: unknown, tenant: string) {
   }
   if (item.expires && !validDate(item.expires)) throw new Error('Choose a valid expiration date.')
   if (input.action === 'publish') {
+    if (item.artwork === 'template' && item.flyerOutput) throw new Error('The Studio graphic is preview-only. Select “Use this artwork” to attach the Studio graphic before publishing.')
     if (item.kind !== 'article' && item.artwork !== 'upload') throw new Error('Upload finished flyer artwork to publish. Generated templates are preview-only for now.')
     const errors = publishErrors(item)
     if (errors.length) throw new Error(errors.join(' '))

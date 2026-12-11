@@ -53,6 +53,37 @@ test('publication validation rejects templates, social, embedded images and cros
   assert.equal(publish(base).item.slug, `new-story-${ID.slice(0, 8)}`)
   assert.throws(() => contentCommand({ action: 'save', revision: -1, item: base }, HEAD))
 })
+test('Studio covers and banners preserve editable sources while the public feed uses the attached graphic', () => {
+  const h = createHarness()
+  const { contentCommand, assetPath } = h.load('lib/website-content.ts')
+  const { publicContentRecord } = h.load('lib/website-content-public.ts')
+  const { visiblePhotoPaths } = h.load('lib/student-photos.ts')
+  const { websiteOutputFor, flyerFormat } = h.load('lib/flyer-formats.ts')
+  const asset = assetPath(HEAD, OTHER)
+  const template = '00000000-0000-0000-0000-000000000045'
+
+  for (const [kind, width, height] of [['article', 1200, 675], ['deadline', 1600, 900], ['event', 1080, 1350], ['announcement', 1080, 1350]]) {
+    const output = websiteOutputFor(kind)
+    const format = flyerFormat(output)
+    assert.deepEqual([format.width, format.height, format.use], [width, height, 'website'])
+    const command = (action, item) => contentCommand({ action, revision: 0, item }, HEAD).item
+    const composition = { ...base, kind, artwork: 'template', date: '2027-01-10', time: '16:00', flyerOutput: output,
+      flyerTemplate: template, flyerHeadline: 'New headline', flyerPhotoX: 30 }
+    assert.throws(() => command('publish', composition), /attach the Studio graphic/)
+    const saved = command('save', { ...composition, artwork: 'upload', artworkImage: asset, artworkAlt: 'Finished Studio graphic' })
+    assert.equal(saved.image, base.image)
+    assert.equal(saved.flyerTemplate, template)
+    assert.equal(saved.flyerHeadline, 'New headline')
+    assert.equal(saved.flyerPhotoX, 30)
+    assert.deepEqual([saved.flyerOutput.platform, saved.flyerOutput.size], [output.platform, output.size])
+    const published = command('publish', saved)
+    const publicRecord = publicContentRecord({ id: ID, slug: saved.slug, published, published_at: '2026-11-09' }, HEAD, 'https://crm.test')
+    assert.equal(publicRecord.image ?? publicRecord.flyerImage, `https://crm.test/api/website-content/public/assets?id=${OTHER}`)
+    assert.equal(publicRecord.alt ?? publicRecord.flyerAlt, 'Finished Studio graphic')
+    assert.deepEqual(Array.from(visiblePhotoPaths(saved)), [asset])
+  }
+  assert.deepEqual(Array.from(visiblePhotoPaths(base)), [base.image])
+})
 test('event times use Pacific DST and reject nonexistent wall times', () => {
   const { academyInstant } = createHarness().load('lib/website-content.ts')
   assert.equal(academyInstant('2026-07-01', '18:00'), '2026-07-02T01:00:00.000Z')

@@ -17,14 +17,12 @@ export async function GET(request: Request) {
   if (!tenant || !uuidPattern.test(id) || (crop !== null && params.has('id'))) return contentJson({ error: 'Image not found.' }, 404)
   try {
     const records = await publishedContent(tenant)
+    const path = crop === null ? assetPath(tenant, id) : photoCropPath(tenant, crop)
+    if (!records.some(row => visiblePhotoPaths(row.published as StudioDraft).includes(path))) return contentJson({ error: 'Image not found.' }, 404)
     if (crop !== null) {
-      const path = photoCropPath(tenant, crop)
-      if (!records.some(row => visiblePhotoPaths(row.published as StudioDraft).includes(path))) return contentJson({ error: 'Image not found.' }, 404)
       const bytes = await readStudentPhotoCrop(tenant, crop, 'website')
       return bytes ? studentPhotoResponse(bytes) : contentJson({ error: 'Image not found.' }, 404)
     }
-    const path = assetPath(tenant, id)
-    if (!records.some(row => [row.published.image, row.published.artworkImage, ...(row.published.bodyImages || []).map((image: { src: string }) => image.src)].includes(path))) return contentJson({ error: 'Image not found.' }, 404)
     const { data, error } = await supabaseAdmin.from('website_content_assets').select('cloudinary_asset_id, source_photo_crop_id').eq('tenant_id', tenant).eq('id', id).maybeSingle()
     if (error || !data) return contentJson({ error: 'Image not found.' }, 404)
     if (data.source_photo_crop_id && !await readStudentPhotoCrop(tenant, data.source_photo_crop_id, 'website')) {
