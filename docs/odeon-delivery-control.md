@@ -27,7 +27,12 @@ the photo change together, and the screen must say what it did.
   plain instructions beside the prompt, and only the values the user changed are
   forced on the returned design, so AI keeps the rest.
 - Regenerate requires something to act on. With no prompt and no changed
-  styling it explains that instead of spending a request. After a successful
+  styling it explains that instead of spending a request; a first Generate always
+  composes from the setup. A regression in `aec3832e` applied the regenerate guard
+  to the first Generate and blocked it with "Describe a change or adjust the
+  manual styling, then regenerate."; `bdae3975` limits the guard to regeneration
+  and was checked in the browser, where the first Generate now sends its request.
+  After a successful
   run it reports what changed, or that AI kept the design.
 - The photo joins the same regenerate. The composition schema gained a
   `photoChange` instruction that never lands on the draft: when the model decides
