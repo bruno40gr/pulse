@@ -2,9 +2,9 @@ import type { ReactNode } from 'react'
 import { colors, radius, spacing, typography } from '@/lib/tokens'
 
 /** A shared list surface with a contextual header and consistently inset rows. */
-export function GroupedList({ header, children, label }: { header: ReactNode; children: ReactNode; label: string }) {
+export function GroupedList({ header, children, label, flushHeader = false }: { header: ReactNode; children: ReactNode; label: string; flushHeader?: boolean }) {
   return <section aria-label={label} style={{ border: `1px solid ${colors.border}`, borderRadius: radius.xl, background: colors.surface, overflow: 'hidden', minWidth: 0, fontFamily: typography.fontSans }}>
-    <header style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: spacing.md, padding: `${spacing.lg} ${spacing.xl}`, background: colors.surfaceMuted, borderBottom: `1px solid ${colors.border}`, ...typography.bodySmall, color: colors.textSecondary }}>{header}</header>
+    <header style={{ display: flushHeader ? 'block' : 'flex', alignItems: 'center', flexWrap: 'wrap', gap: spacing.md, padding: flushHeader ? 0 : `${spacing.lg} ${spacing.xl}`, background: colors.surfaceMuted, borderBottom: `1px solid ${colors.border}`, ...typography.bodySmall, color: colors.textSecondary }}>{header}</header>
     {children}
   </section>
 }

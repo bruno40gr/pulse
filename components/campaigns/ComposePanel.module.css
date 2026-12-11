@@ -1,0 +1,30 @@
+.eventComposer {
+  min-height: 720px !important;
+}
+
+.recipientList {
+  overflow: hidden;
+}
+
+.recipientList > li {
+  justify-content: space-between;
+  padding: 12px 18px;
+}
+
+.messageEditor {
+  overflow: hidden;
+}
+
+.editorTools {
+  padding: 12px 14px;
+}
+
+.preview > div {
+  width: 100%;
+}
+
+@media (max-width: 960px) {
+  .eventComposer {
+    min-height: calc(100dvh - 172px) !important;
+  }
+}

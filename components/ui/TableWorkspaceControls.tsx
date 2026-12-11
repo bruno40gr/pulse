@@ -8,9 +8,9 @@ import { interaction, colors, radius, spacing, typography } from '@/lib/tokens'
 import styles from './TableWorkspaceControls.module.css'
 
 /** Count and contextual actions occupy the same reserved row, never adding table height. */
-export function TableResultsSlot({ result, contextual }: { result: ReactNode; contextual?: ReactNode }) {
-  return <div className={styles.results} data-table-results>
-    <div className={styles.resultLayer} inert={!!contextual} aria-hidden={!!contextual} style={{ visibility: contextual ? 'hidden' : 'visible', fontFamily: typography.fontSans, fontSize: typography.sizeBase, fontWeight: typography.weightMedium, color: colors.textSecondary }}>{result}</div>
+export function TableResultsSlot({ result, contextual, inset = false }: { result: ReactNode; contextual?: ReactNode; inset?: boolean }) {
+  return <div className={[styles.results, inset ? styles.insetResults : ''].filter(Boolean).join(' ')} data-table-results>
+    <div className={styles.resultLayer} inert={!!contextual} aria-hidden={!!contextual} style={{ visibility: contextual ? 'hidden' : 'visible', padding: inset ? `0 ${spacing.xl}` : undefined, fontFamily: typography.fontSans, fontSize: typography.sizeBase, fontWeight: typography.weightMedium, color: colors.textSecondary }}>{result}</div>
     {contextual && <div className={styles.resultLayer}>{contextual}</div>}
   </div>
 }

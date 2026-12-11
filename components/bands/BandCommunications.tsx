@@ -5,7 +5,7 @@ import { Mail, MessageSquare } from 'lucide-react'
 import { Button, DenseSectionPanel, Notice, Select, SlidePanel, SlidePanelHeader } from '@/components/ui'
 import { Checkbox } from '@/components/ui/Checkbox'
 import { ControlButton } from '@/components/ui/ControlButton'
-import { TableContextActionBar } from '@/components/ui/TableWorkspaceControls'
+import { TableContextActionBar, TableResultsSlot } from '@/components/ui/TableWorkspaceControls'
 import { GroupedList, GroupedListRow } from '@/components/ui/GroupedList'
 import ContactBulkComposer from '@/components/inbox/ContactBulkComposer'
 import ContactGroupEmailComposer from '@/components/inbox/ContactGroupEmailComposer'
@@ -38,11 +38,10 @@ export default function BandCommunications({ bandName, members, initialChannel, 
     {composer}
   </div>
   if (audience === 'event' && inlineComposer) return <DenseSectionPanel unframed contentStyle={{ display: 'grid', gap: spacing.md }}>
-    {!!selectedIds.length && <TableContextActionBar appearance="soft" selectedCount={selectedIds.length} onClear={() => setSelected([])} actions={[
+    <GroupedList label="Event communication recipients" flushHeader header={<TableResultsSlot inset result={<Checkbox label="Select all participants" disabled={!ids.length} checked={!!ids.length && selectedIds.length === ids.length} onChange={event => setSelected(event.target.checked ? ids : [])} />} contextual={!!selectedIds.length && <TableContextActionBar selectedCount={selectedIds.length} onClear={() => setSelected([])} actions={[
       { id: 'sms', label: 'Send SMS', onClick: () => open(selectedIds, 'sms') },
       { id: 'email', label: 'Send email', onClick: () => open(selectedIds, 'email') },
-    ]} />}
-    <GroupedList label="Event communication recipients" header={<Checkbox label="Select all participants" disabled={!ids.length} checked={!!ids.length && selectedIds.length === ids.length} onChange={event => setSelected(event.target.checked ? ids : [])} />}>
+    ]} />} />}>
       {members.map(member => <GroupedListRow key={member.person_id}>
         <Checkbox label={member.name} checked={selectedIds.includes(member.person_id)} onChange={event => setSelected(current => event.target.checked ? [...current, member.person_id] : current.filter(id => id !== member.person_id))} />
         <div role="group" aria-label={`Message ${member.name}`} style={{ display: 'flex', gap: spacing.xs }}>

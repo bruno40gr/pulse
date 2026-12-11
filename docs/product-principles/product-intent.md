@@ -79,7 +79,12 @@ implementation gaps live in `docs/odeon-delivery-control.md`.
   as its page heading. Session names and times form a muted group header above
   attendee rows; warnings align with joined attendance controls on desktop and
   beside the name above the controls on narrow screens. Communications selection
-  belongs in the recipient-list header and uses a soft contextual action bar.
+  belongs in the recipient-list header; the solid teal contextual action bar
+  overlays Select all without moving participant rows. Keep the Events canvas
+  continuous rather than inserting a white header over an inset gray section.
+  The Events SMS composer follows the owner reference: bordered recipient rows
+  and a joined editor/tools surface on the left, phone preview on the right,
+  and one bottom action row spanning both. Mobile stacks without the preview.
   Events Send email opens individual delivery without a delivery-mode selector;
   other shared-email entry points remain unchanged. Contextual SMS/email send
   actions belong opposite Back to recipients in the bottom action row.

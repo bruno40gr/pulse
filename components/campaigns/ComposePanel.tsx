@@ -4,6 +4,7 @@ import ExcludedRecipientsNotice from '@/components/inbox/ExcludedRecipientsNotic
 
 import { ProfileComposerActiveContext, ProfileComposerCancelContext } from '@/components/inbox/ProfileComposerToolbar'
 import { ComposerFooter } from '@/components/ui/ComposerFooter'
+import styles from './ComposePanel.module.css'
 import { Button } from '@/components/ui/Button'
 import { ControlButton } from '@/components/ui/ControlButton'
 import { useContext, useState, useEffect, useRef, useCallback } from 'react'
@@ -549,22 +550,22 @@ export default function ComposePanel({
   </>
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0, height: '100%', background: colors.background, overflow: 'hidden' }}>
+    <div className={compact ? styles.eventComposer : undefined} style={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0, height: '100%', background: compact ? colors.surface : colors.background, overflow: 'hidden' }}>
       <div style={{
         display: cancelProfileCompose ? 'grid' : isMobile ? 'flex' : 'grid',
         flexDirection: isMobile ? 'column' : undefined,
-        gridTemplateColumns: isMobile || cancelProfileCompose ? undefined : 'minmax(0, 1fr) minmax(280px, 1fr)',
+        gridTemplateColumns: isMobile || cancelProfileCompose ? undefined : compact ? 'minmax(0, 1.35fr) minmax(320px, 1fr)' : 'minmax(0, 1fr) minmax(280px, 1fr)',
         flex: 1,
         minHeight: 0,
         overflow: cancelProfileCompose ? 'auto' : 'hidden',
-        background: colors.background,
+        background: compact ? colors.surface : colors.background,
       }}>
       {/* Left column / main form */}
       <div style={{
         display: 'flex',
         flexDirection: 'column',
         gap: spacing.lg,
-        padding: compact ? 0 : isMobile ? spacing.lg : spacing['3xl'],
+        padding: isMobile ? spacing.lg : spacing['3xl'],
         overflowY: 'auto',
         WebkitOverflowScrolling: 'touch',
         flex: 1,
@@ -645,8 +646,8 @@ export default function ComposePanel({
         {needsReview && !currentReview?.audience && <Notice variant={currentReview?.error ? 'error' : 'info'}>{currentReview?.error || 'Checking SMS recipients…'}</Notice>}
         {resolvedAudience && <div role="region" aria-label="Verified SMS recipients" style={{ marginBottom: spacing.lg, overflowWrap: 'anywhere' }}>
           <div style={{ ...typography.bodySmall, color: colors.textSecondary }}>Actual SMS recipients</div>
-          <ul style={{ margin: `${spacing.xs} 0 0`, padding: 0, listStyle: 'none', display: 'grid', gap: spacing.xs }}>
-            {(selectedRecipient ? [selectedRecipient] : resolvedAudience.recipients).map(recipient => <li key={recipient.destination} style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'baseline', columnGap: spacing.sm }}>
+          <ul className={compact ? styles.recipientList : undefined} style={{ margin: `${spacing.xs} 0 0`, padding: 0, listStyle: 'none', display: 'grid', gap: compact ? 0 : spacing.xs, ...(compact ? { border: `1px solid ${colors.border}`, borderRadius: radius.md } : {}) }}>
+            {(selectedRecipient ? [selectedRecipient] : resolvedAudience.recipients).map(recipient => <li key={recipient.destination} style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'baseline', columnGap: spacing.sm, ...(compact ? { borderBottom: `1px solid ${colors.borderLight}` } : {}) }}>
               <strong style={{ fontWeight: typography.weightBold }}>{recipient.name}</strong>
               <span style={{ color: colors.textSecondary, whiteSpace: 'nowrap' }}>{formatPhoneNumber(recipient.destination)}</span>
             </li>)}
@@ -715,7 +716,7 @@ export default function ComposePanel({
           )
         )}
 
-        <div>
+        <div className={compact ? styles.messageEditor : undefined} style={compact ? { border: `1px solid ${colors.border}`, borderRadius: radius.md } : undefined}>
           {composeBadgeVariant && (
             <div style={{ marginBottom: spacing.xs }}>
               <Badge variant={composeBadgeVariant} size="md">
@@ -731,11 +732,12 @@ export default function ComposePanel({
             onChange={e => setMessage(e.target.value)}
             placeholder="Write your message... Use {first_name} to personalize."
             style={{
-              height: '120px',
+              height: compact ? '200px' : '120px',
+              ...(compact ? { border: 0, borderRadius: 0, padding: spacing.xl } : {}),
             }}
           />
 
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: spacing.sm, marginTop: spacing.xs, flexWrap: 'wrap' }}>
+          <div className={compact ? styles.editorTools : undefined} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: spacing.sm, marginTop: compact ? 0 : spacing.xs, flexWrap: 'wrap', ...(compact ? { background: colors.surfaceMuted, borderTop: `1px solid ${colors.borderLight}` } : {}) }}>
             <Button variant="secondary" size="sm"
               onClick={() => {
                 setShowMediaInput(!showMediaInput)
@@ -846,7 +848,7 @@ export default function ComposePanel({
       {/* Right column — phone preview (hidden on mobile) */}
 
       {!isMobile && !cancelProfileCompose && (
-        <div style={{ background: colors.backgroundSecondary, borderLeft: `1px solid ${colors.border}`, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: `${spacing['4xl']} ${spacing['3xl']}` }}>
+        <div className={compact ? styles.preview : undefined} style={{ background: colors.backgroundSecondary, borderLeft: `1px solid ${colors.border}`, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: compact ? spacing.xl : `${spacing['4xl']} ${spacing['3xl']}` }}>
           {showComposeBootSkeleton ? (
             <div style={{ width: '240px', height: '520px', borderRadius: '52px', background: '#E5E7EB', animation: 'skeletonPulse 1.4s ease-in-out infinite' }} />
           ) : (
@@ -854,8 +856,8 @@ export default function ComposePanel({
             <div style={{ fontSize: typography.sizeSm, fontWeight: typography.weightSemibold, color: colors.textMuted, textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: spacing.sm, textAlign: 'center' }}>Preview</div>
             <div style={{ display: 'flex', justifyContent: 'center' }}>
               <div style={{
-                width: '240px',
-                height: '520px',
+                width: compact ? 'min(320px, 100%)' : '240px',
+                height: compact ? '580px' : '520px',
                 background: '#1A1A1A',
                 borderRadius: '52px',
                 border: '8px solid #1A1A1A',

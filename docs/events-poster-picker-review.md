@@ -193,6 +193,24 @@ The earlier implementation record below describes the first correction pass; its
 - The standalone People Picker browser fixture could not run here: this isolated host has no `/people-picker-review` route. Events browser coverage exercises the shared picker; unit coverage includes Band adapter headings and draft restoration.
 - Screenshot limitations: the isolated shell's logo asset is missing, and the editor fixture uses a synthetic red image. Saved-poster owner screenshots use the existing piano image. Neither asset was changed.
 
+## December 11 follow-up — owner reference
+
+- Owner likes the breadcrumb treatment. Keep it; remove the extra inset white
+  header and gray Events section so the ordinary page canvas stays continuous.
+- Restore solid teal contextual actions over the Select all header, using the
+  shared reserved results slot so recipient rows do not move on selection.
+- Events SMS keeps the existing shared composer and delivery safeguards, with
+  bordered recipient rows, a joined editor/tools surface, larger desktop phone
+  preview and one footer below both columns. The shared phone-frame artwork
+  remains different from the supplied reference; visual acceptance is pending.
+- Local validation: 1,687 security tests passed, TypeScript passed, scoped ESLint
+  has no errors and the existing 12 ComposePanel warnings. First desktop/mobile
+  browser pass passed; additional no-jump/footer assertions are recorded in
+  `/tmp/events-reference-browser-verified.log`. Screenshots are in
+  `/tmp/events-reference-screens/`.
+- Review remains isolated at port 3289 with synthetic adapters. No deployment,
+  production writes or messages sent. The isolated shell's missing logo remains.
+
 ## Still open
 
 Owner acceptance remains pending. ASAP typography, policy/session section placement, Beta sharing and full-page enrollment remain exploratory. `Enroll student` still confirms the roster directly; it does not collect registration answers, policy agreement or payment. Beta sharing remains browser-local/example behavior. No new navigation, publishing endpoints or enrollment screens were added.
