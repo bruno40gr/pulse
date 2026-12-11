@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 import { brandColorFields, brandColorPattern, type BrandContext } from '@/lib/brand-portal'
 import { BrandSwatch } from '@/components/settings/BrandWebsiteImport'
 import { Button } from '@/components/ui/Button'
+import { ControlButton } from '@/components/ui/ControlButton'
 import { DenseSectionPanel } from '@/components/ui/DenseSectionPanel'
 import { Disclosure } from '@/components/ui/Disclosure'
 import { FieldGrid } from '@/components/ui/FieldGrid'
@@ -12,7 +13,7 @@ import { Select } from '@/components/ui/Select'
 import { Textarea } from '@/components/ui/Textarea'
 import { eventThemes, eventTreatment, type EventTheme, type StudioDraft } from '@/lib/content-studio'
 import { defaultFlyerOutput, flyerFormat, flyerPlatforms, minFlyerEdge, maxFlyerEdge } from '@/lib/flyer-formats'
-import { defaultFlyerDirection, flyerTypeControls, type FlyerDirection } from '@/lib/flyer-direction'
+import { defaultFlyerDirection, defaultFlyerStyle, flyerTypeControls, type FlyerDirection } from '@/lib/flyer-direction'
 import { flyerRequestUrl } from '@/lib/headliner-flyer'
 import { flyerColors } from './FlyerCanvas'
 import FlyerTemplatePicker from './FlyerTemplatePicker'
@@ -155,6 +156,8 @@ export default function EventFlyerEditor({ draft, tenant, brand, onChange, onPre
     {Object.entries(directionLabels.composition).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
   </Select>
   const colorPreview = flyerColors(draft, brand)
+  const background = colorPreview.background.toUpperCase()
+  const templateBackground = savedTemplates?.find(template => template.id === draft.flyerTemplate)?.flyerBackgroundColor
   const details = <>
       <FieldGrid>
         <Select label="Platform" value={output.platform} onChange={event => changePlatform(event.target.value)}>
@@ -203,24 +206,36 @@ export default function EventFlyerEditor({ draft, tenant, brand, onChange, onPre
           </FieldGrid>
         </div>
       </Disclosure>}
-      {design && <FieldGrid>
-        <div style={stack}><Select label="Background color" value={draft.flyerBackgroundColor ?? direction.panel} onChange={event => {
-          const value = event.target.value
-          if (brandColorPattern.test(value)) onChange({ flyerBackgroundColor: value })
-          else onChange({ flyerBackgroundColor: undefined, flyerDirection: { ...direction, panel: value as FlyerDirection['panel'] } })
-        }}>
-          {Object.entries(directionLabels.panel).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-          {colorOptions(draft.flyerBackgroundColor)}
-        </Select>
-          <div style={actions}><BrandSwatch name="Background color" hex={colorPreview.background} />{colorPreview.background}</div>
+      {design && <>
+        <div style={stack}>
+          <Input label="Art style" type="range" min={0} max={100} value={draft.flyerStyle ?? defaultFlyerStyle}
+            onChange={event => onChange({ flyerStyle: Number(event.target.value) })} />
+          <div style={{ ...typography.helper, color: colors.textSecondary, display: 'flex', justifyContent: 'space-between', gap: spacing.sm }}>
+            <span>Straight &amp; serious</span><span>Fun &amp; curvy</span>
+          </div>
         </div>
-        <div style={stack}><Select label="Accent color" value={draft.flyerAccentColor ?? ''} onChange={event => onChange({ flyerAccentColor: event.target.value || undefined })}>
-          <option value="">Brand accent</option>
-          {colorOptions(draft.flyerAccentColor)}
-        </Select>
-          <div style={actions}><BrandSwatch name="Accent color" hex={colorPreview.accent} />{colorPreview.accent}</div>
-        </div>
-      </FieldGrid>}
+        <FieldGrid>
+          <fieldset style={{ ...stack, border: 0, margin: 0, padding: 0 }}>
+            <legend style={{ ...typography.label, marginBottom: spacing.sm }}>Background color</legend>
+            <div style={actions}>
+              {[...new Map([[background, 'Current background'], ...paletteOptions])].map(([hex, label]) =>
+                <ControlButton key={hex} type="button" kind="swatch" swatchColor={hex} selected={background === hex}
+                  aria-pressed={background === hex} title={`${label} · ${hex}`} aria-label={`Background: ${label} ${hex}`}
+                  onClick={() => { if (background !== hex) onChange({ flyerBackgroundColor: hex }) }} />)}
+            </div>
+            <div style={actions}><span style={typography.bodySmall}>{background}</span>
+              {draft.flyerBackgroundColor !== templateBackground &&
+                <Button size="sm" variant="ghost" onClick={() => onChange({ flyerBackgroundColor: templateBackground })}>Reset</Button>}
+            </div>
+          </fieldset>
+          <div style={stack}><Select label="Accent color" value={draft.flyerAccentColor ?? ''} onChange={event => onChange({ flyerAccentColor: event.target.value || undefined })}>
+            <option value="">Brand accent</option>
+            {colorOptions(draft.flyerAccentColor)}
+          </Select>
+            <div style={actions}><BrandSwatch name="Accent color" hex={colorPreview.accent} />{colorPreview.accent}</div>
+          </div>
+        </FieldGrid>
+      </>}
   </>
   const content = <>
       <Textarea label={design ? "Headline" : "Flyer headline"} rows={2} maxLength={100} value={draft.flyerHeadline ?? draft.title.slice(0, 100)}

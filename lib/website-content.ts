@@ -1,6 +1,6 @@
 import { eventThemes, newStudioDraft, publishErrors, supportsFlyer, type StudioDraft } from './content-studio'
 import { isFlyerTemplate, maxDesignTemplateNameLength, maxTemplateSuggestedUsesLength, newDesignTemplate, parseTemplateCategories } from './flyer-templates'
-import { parseFlyerDirection, parseFlyerTypography } from './flyer-direction'
+import { parseFlyerDirection, parseFlyerStyle, parseFlyerTypography } from './flyer-direction'
 import { brandColorPattern } from './brand-portal'
 import { parseFlyerOutput } from './flyer-formats'
 import { photoCropId, photoPaths } from './student-photos'
@@ -51,6 +51,7 @@ export function contentCommand(body: unknown, tenant: string) {
     if (raw.flyerOutput !== undefined) item.flyerOutput = parseFlyerOutput(raw.flyerOutput)
     if (raw.flyerDirection !== undefined) item.flyerDirection = parseFlyerDirection(raw.flyerDirection)
     if (raw.flyerTypography !== undefined) item.flyerTypography = parseFlyerTypography(raw.flyerTypography)
+    if (raw.flyerStyle !== undefined) item.flyerStyle = parseFlyerStyle(raw.flyerStyle)
     for (const key of ['flyerBackgroundColor', 'flyerAccentColor'] as const) {
       const color = raw[key]
       if (color === undefined) continue

@@ -495,13 +495,13 @@ export default function ContentStudio({ connected = false, contentKind }: { conn
   }
   const newDesignAction = <Button onClick={() => setStudioSection('templates')}>New design</Button>
 
-  return <div className={styles.light}><fieldset disabled={busy || savingReference} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}><main className={styles.shell}>
+  return <div className={directEditor && studioSection === 'editor' ? `${styles.light} ${styles.focusDesign}` : styles.light}><fieldset disabled={busy || savingReference} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}><main className={styles.shell}>
     {!directEditor && <div className={styles.notice}>{connected ? <><strong>Website Content</strong> · Drafts are private. Publishing updates the public website. Design a flyer or upload finished artwork.</> : <><strong>Prototype</strong> · Publishing is simulated.</>}</div>}
     {directEditor && studioAncestors.length > 0 && <div style={{ marginBottom: spacing.md }}>
       <WorkspaceBreadcrumbs items={[
         ...studioAncestors.map(section => ({ label: studioTitles[section], disabled: templateWorking || generatingTemplate || busy || savingReference,
           onClick: () => navigateStudio(section) })),
-        { label: studioTitles[studioSection] },
+        ...(studioSection === 'editor' ? [] : [{ label: studioTitles[studioSection] }]),
       ]} />
     </div>}
     {studioSection !== 'templateEditor' && <PageHeader title={directEditor ? studioTitles[studioSection] : draft ? contentKinds.find(item => item.kind === draft.kind)?.label || 'Content' :
@@ -619,7 +619,7 @@ export default function ContentStudio({ connected = false, contentKind }: { conn
         {draft.kind === 'social' && <>{field('socialUrl', 'Original Instagram / TikTok post URL', 'url')}<label><input type="checkbox" checked={draft.permission} onChange={event => update({ permission: event.target.checked })} /> Permission confirmed</label><label><input type="checkbox" checked={draft.featured} onChange={event => update({ featured: event.target.checked })} /> Feature on homepage</label></>}
       </section>}
       {(directEditor || step === 1) && <div className={directEditor ? `${styles.workspace} ${styles.designWorkspace}` : styles.workspace}>
-        <section className={directEditor ? undefined : `${styles.panel} ${styles.fields}`} aria-label="Content design">
+        <section className={directEditor ? undefined : `${styles.panel} ${styles.fields}`} aria-label="Content design" tabIndex={directEditor ? 0 : undefined}>
           {!directEditor && connected && supportsFlyer(draft.kind) && <div className={styles.actions}>
             <Button variant={studioFlyer ? 'primary' : 'secondary'} aria-pressed={studioFlyer} onClick={() => {
               if (studioFlyer) return
@@ -652,7 +652,7 @@ export default function ContentStudio({ connected = false, contentKind }: { conn
           </>}
           {!directEditor && (connected ? <StudioBrandReferences tenant={tenant} kind={draft.kind} {...brand} /> : references)}
         </section>
-        <aside id="studio-live-preview" className={styles.preview} aria-label="Live preview">
+        <aside id="studio-live-preview" className={styles.preview} aria-label="Live preview" tabIndex={directEditor ? 0 : undefined}>
           <h2>Preview</h2>
           <div className={directEditor ? styles.printArtwork : undefined} ref={directEditor && studioSection === 'editor' ? printArtworkRef : undefined}
             data-student-photos={directEditor && photoCropId(draft.image, tenant) ? 'true' : undefined}>

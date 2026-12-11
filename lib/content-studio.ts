@@ -50,6 +50,7 @@ export type StudioDraft = {
   flyerDirection?: FlyerDirection
   flyerTemplate?: string
   flyerTypography?: FlyerTypography
+  flyerStyle?: number
   flyerBackgroundColor?: string
   flyerAccentColor?: string
   flyerHeadline?: string

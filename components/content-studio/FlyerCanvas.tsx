@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 import { brandColorPattern, brandFontStack, type BrandContext } from '@/lib/brand-portal'
 import { eventTreatment, type StudioDraft } from '@/lib/content-studio'
 import { flyerFormat } from '@/lib/flyer-formats'
-import { defaultFlyerDirection } from '@/lib/flyer-direction'
+import { defaultFlyerDirection, defaultFlyerStyle } from '@/lib/flyer-direction'
 import { contrastRatio, flyerContrast } from '@/lib/headliner-flyer'
 import styles from './studio.module.css'
 
@@ -110,6 +110,7 @@ export default function FlyerCanvas({ draft, brand, thumbnail = false, scaledPre
   const lineSpacing = (draft.flyerTypography?.lineSpacing ?? 100) / 100
   const letterSpacing = (draft.flyerTypography?.letterSpacing ?? 0) / 100
   const textGap = (draft.flyerTypography?.textGap ?? 100) / 100
+  const artStyle = (draft.flyerStyle ?? defaultFlyerStyle) / 100
 
   useEffect(() => {
     let active = true
@@ -152,6 +153,13 @@ export default function FlyerCanvas({ draft, brand, thumbnail = false, scaledPre
         const photoBox: Box = overlay ? { x: 0, y: 0, width, height: artworkBottom } :
           side ? { x: split, y: 0, width: width - split, height: artworkBottom } :
             { x: 0, y: photoOnTop ? 0 : split, width, height: artworkBottom - split }
+        const playful = Math.max(0, 2 * artStyle - 1)
+        ctx.save()
+        if (playful > 0 && !overlay && hasPhoto) {
+          ctx.beginPath()
+          ctx.roundRect(photoBox.x, photoBox.y, photoBox.width, photoBox.height, edge * 0.1 * playful)
+          ctx.clip()
+        }
         if (image) fillPhoto(ctx, image, photoBox, photoX, photoY)
         else if (placeholderPhoto) {
           ctx.save()
@@ -160,8 +168,9 @@ export default function FlyerCanvas({ draft, brand, thumbnail = false, scaledPre
           ctx.fillRect(photoBox.x, photoBox.y, photoBox.width, photoBox.height)
           ctx.restore()
         }
+        ctx.restore()
         if (hasPhoto && photoLed && !side && !overlay) {
-          const curve = edge * 0.045
+          const curve = edge * 0.09 * artStyle
           ctx.fillStyle = background
           ctx.beginPath()
           ctx.moveTo(0, 0)
@@ -181,7 +190,15 @@ export default function FlyerCanvas({ draft, brand, thumbnail = false, scaledPre
         }
         if (!photoLed) {
           ctx.fillStyle = accent
-          ctx.fillRect(0, 0, width, Math.max(3, edge * 0.009))
+          const rule = Math.max(3, edge * 0.009)
+          if (playful) {
+            ctx.beginPath()
+            ctx.moveTo(0, 0)
+            ctx.lineTo(width, 0)
+            ctx.lineTo(width, rule)
+            ctx.bezierCurveTo(width * 0.68, rule + edge * 0.04 * playful, width * 0.3, rule, 0, rule + edge * 0.025 * playful)
+            ctx.fill()
+          } else ctx.fillRect(0, 0, width, rule)
         }
         const textWidth = (side ? photoBox.x : width) - pad * 2
         const contentTop = photoOnTop ? photoBox.height + pad : pad
@@ -195,7 +212,7 @@ export default function FlyerCanvas({ draft, brand, thumbnail = false, scaledPre
           const title = values[0].toUpperCase()
           values[0] = /\r?\n/.test(title) ? title : title.replace(/\s+(\S+)$/, '\n$1')
         }
-        const ratios = [photoLed ? 0.138 : 0.103, 0.042, 0.036, 0.034, 0.034]
+        const ratios = [(photoLed ? 0.138 : 0.103) * (0.94 + 0.12 * artStyle), 0.042, 0.036, 0.034, 0.034]
         const setLetterSpacing = (value: number) => { if ('letterSpacing' in ctx) ctx.letterSpacing = `${value}px` }
         const textBlocks = (scale: number) => values.flatMap((value, index) => {
           if (!value || (band && index >= 3)) return []
@@ -245,7 +262,7 @@ export default function FlyerCanvas({ draft, brand, thumbnail = false, scaledPre
             ctx.fillStyle = contrastRatio(accent, footer) >= 1.3 ? accent : '#FFFFFF'
             const pillBackground = ctx.fillStyle
             ctx.beginPath()
-            ctx.roundRect(pad, pillTop, width - 2 * pad, pillHeight, pillHeight / 2)
+            ctx.roundRect(pad, pillTop, width - 2 * pad, pillHeight, pillHeight * Math.min(0.5, artStyle))
             ctx.fill()
             ctx.font = `800 ${Math.min(edge * 0.046, pillHeight * 0.57)}px ${headingFont}`
             ctx.fillStyle = contrastRatio('#FFFFFF', pillBackground) >= 3 ? '#FFFFFF' : flyerContrast(pillBackground)
@@ -264,7 +281,7 @@ export default function FlyerCanvas({ draft, brand, thumbnail = false, scaledPre
     }
     void draw()
     return () => { active = false }
-  }, [width, height, layout, background, customBackground, accent, foreground, overlay, logo, headingFontName, bodyFontName, contentKey, photo, photoX, photoY, photoLed, headline, cta, paletteKey, placeholderPhoto, lineSpacing, letterSpacing, textGap])
+  }, [width, height, layout, background, customBackground, accent, foreground, overlay, logo, headingFontName, bodyFontName, contentKey, photo, photoX, photoY, photoLed, headline, cta, paletteKey, placeholderPhoto, lineSpacing, letterSpacing, textGap, artStyle])
 
   if (!format) return <p role="status">Enter valid flyer dimensions to see the preview.</p>
   return <>

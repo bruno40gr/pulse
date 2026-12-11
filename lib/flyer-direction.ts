@@ -13,6 +13,15 @@ export const defaultFlyerDirection: FlyerDirection = {
   composition: 'standard', panel: 'brand', headline: 'plain', cta: 'inline',
 }
 
+export const defaultFlyerStyle = 50
+
+export function parseFlyerStyle(input: unknown): number {
+  if (typeof input !== 'number' || !Number.isInteger(input) || input < 0 || input > 100) {
+    throw new Error('Choose an art style between 0 and 100.')
+  }
+  return input
+}
+
 export const flyerTypeControls = {
   lineSpacing: { label: 'Headline line spacing (%)', min: 80, max: 160, initial: 100 },
   letterSpacing: { label: 'Headline letter spacing (%)', min: -5, max: 15, initial: 0 },

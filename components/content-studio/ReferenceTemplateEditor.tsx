@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { Button } from '@/components/ui/Button'
 import { Input } from '@/components/ui/Input'
 import { Modal, ModalBody, ModalFooter, ModalHeader } from '@/components/ui/Modal'
@@ -130,6 +130,7 @@ export default function ReferenceTemplateEditor({ tenant, brand, draft, source, 
     onSave({ name: name.trim(), categories, settings: layoutSettings(current), review, approve })
   }
 
+  const categoriesHeading = useId()
   const thumbnail = source?.preview ?? (draft.templateReference && brandPortalUrl(tenant, draft.templateReference))
 
   return <>
@@ -151,16 +152,38 @@ export default function ReferenceTemplateEditor({ tenant, brand, draft, source, 
             flyerHeadline: 'Your headline', flyerSupportingText: 'Supporting text', ctaLabel: 'Call to action' }} brand={brand} scaledPreview placeholderPhoto />}
       </section>
       <section aria-label="Template controls" style={{ ...stack, gap: spacing.lg }}>
-        <fieldset className={styles.templateCategories} style={{ gap: spacing.sm }} disabled={saving}>
-          <legend style={{ ...typography.label, marginBottom: spacing.sm }}>Assign categories</legend>
-          {templateCategories.map(({ id, label }) => <label key={id} className={styles.contentActions}>
-            <input type="checkbox" checked={categories.includes(id)} onChange={event => {
-              setCategories(event.target.checked ? [...categories, id] : categories.filter(category => category !== id))
-              setError('')
-            }} />
-            {label}
-          </label>)}
-        </fieldset>
+        <div className={styles.templateReviewSummary} style={{ gap: spacing.xl }}>
+          <section style={{ ...stack, gap: spacing.lg, alignContent: 'start' }}>
+            <SectionTitle style={{ margin: 0 }}><span id={categoriesHeading}>Assign categories</span></SectionTitle>
+            <fieldset aria-labelledby={categoriesHeading} className={styles.templateCategories} style={{ gap: spacing.md }} disabled={saving}>
+              {templateCategories.map(({ id, label }) => <label key={id} className={styles.contentActions}>
+                <input type="checkbox" checked={categories.includes(id)} onChange={event => {
+                  setCategories(event.target.checked ? [...categories, id] : categories.filter(category => category !== id))
+                  setError('')
+                }} />
+                {label}
+              </label>)}
+            </fieldset>
+          </section>
+          {(review?.observations || review?.suggestedUses) && <section aria-label="About this template"
+            style={{ ...stack, gap: spacing.lg, alignContent: 'start', maxWidth: '58ch', ...typography.body, color: colors.textSecondary }}>
+            <SectionTitle style={{ margin: 0 }}>About this template</SectionTitle>
+            <div style={stack}>
+              {review.observations && <p style={{ margin: 0 }}>{review.observations}</p>}
+              {review.suggestedUses && <p style={{ margin: 0 }}>{review.suggestedUses}</p>}
+            </div>
+          </section>}
+        </div>
+        <div className={styles.contentActions}>
+          <Button variant="secondary" disabled={busy} onClick={() => { if (review) { setError(''); setShowPrompt(true) } else void request() }}>
+            {generating || working ? 'Generating…' : review ? 'Regenerate' : 'Retry'}
+          </Button>
+        </div>
+      </section>
+    </div>
+    <Modal isOpen={showPrompt} onClose={busy ? undefined : () => setShowPrompt(false)}>
+      <ModalHeader title="Refine this template" onClose={busy ? undefined : () => setShowPrompt(false)} />
+      <ModalBody style={stack}>
         {thumbnail && <div className={styles.contentActions}>
           {!thumbnailUnavailable && <figure style={{ margin: 0 }}>
             <figcaption style={typography.label}>Reference image</figcaption>
@@ -176,22 +199,6 @@ export default function ReferenceTemplateEditor({ tenant, brand, draft, source, 
             void request(file)
           }} />
         </div>}
-        {(review?.observations || review?.suggestedUses) && <section aria-label="About this template"
-          style={{ display: 'grid', gap: spacing.sm, maxWidth: '58ch', ...typography.body, color: colors.textSecondary }}>
-          <SectionTitle style={{ margin: 0 }}>About this template</SectionTitle>
-          {review.observations && <p style={{ margin: 0 }}>{review.observations}</p>}
-          {review.suggestedUses && <p style={{ margin: 0 }}>{review.suggestedUses}</p>}
-        </section>}
-        <div className={styles.contentActions}>
-          <Button variant="secondary" disabled={busy} onClick={() => { if (review) { setError(''); setShowPrompt(true) } else void request() }}>
-            {generating || working ? 'Generating…' : review ? 'Regenerate' : 'Retry'}
-          </Button>
-        </div>
-      </section>
-    </div>
-    <Modal isOpen={showPrompt} onClose={busy ? undefined : () => setShowPrompt(false)}>
-      <ModalHeader title="Refine this template" onClose={busy ? undefined : () => setShowPrompt(false)} />
-      <ModalBody style={stack}>
         <Textarea label="What would you like to adjust?" placeholder="For example, use a darker background." rows={4}
           maxLength={600} disabled={busy} value={prompt} onChange={event => setPrompt(event.target.value)} />
         {error && <p role="alert" style={{ margin: 0, color: colors.error }}>{error}</p>}

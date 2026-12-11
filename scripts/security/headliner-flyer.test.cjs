@@ -330,6 +330,21 @@ test('Studio saves text spacing and independent brand colors with a design and i
   assert.throws(() => save({ ...item, flyerTypography: { letterSpacing: 999 } }), /valid text spacing/)
 })
 
+test('art style survives saving designs and reusable templates, with an optional legacy default', () => {
+  const { harness } = setup()
+  const { contentCommand } = harness.load('lib/website-content.ts')
+  const { designTemplateSettings, flyerTemplateSettings } = harness.load('lib/flyer-templates.ts')
+  const base = { id: draftId, kind: 'design', title: 'Recital poster' }
+  const save = item => contentCommand({ action: 'save', revision: 0, item }, HEAD).item
+  assert.equal(save(base).flyerStyle, undefined)
+  assert.equal(save({ ...base, flyerStyle: 0 }).flyerStyle, 0)
+  assert.equal(designTemplateSettings(save({ ...base, flyerStyle: 100, isDesignTemplate: true })).flyerStyle, 100)
+  assert.equal(flyerTemplateSettings('events').flyerStyle, undefined)
+  for (const invalid of [-1, 101, 1.5, '50']) {
+    assert.throws(() => save({ ...base, flyerStyle: invalid }), /valid art style|art style between/)
+  }
+})
+
 test('template approval and categories round-trip independently of source artwork and flyer publication', () => {
   const { harness } = setup()
   const { contentCommand } = harness.load('lib/website-content.ts')

@@ -175,3 +175,19 @@
 .templateEditorWorkspace > section { min-width: 0; }
 .templateEditorWorkspace h2 { margin-top: 0; }
 @media (max-width: 760px) { .templateEditorWorkspace { grid-template-columns: minmax(0, 1fr); gap: 20px; } }
+
+.templateReviewSummary { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); align-items: start; }
+.templateReviewSummary > section { min-width: 0; }
+
+@media screen and (min-width: 821px) {
+  :global(div):has(> :global(main) > .focusDesign) > :global(aside) { display: none; }
+  :global(main):has(> .focusDesign) { margin-left: 0 !important; max-width: 100% !important; }
+  .focusDesign { min-height: 0; }
+  .focusDesign .shell { display: flex; flex-direction: column; box-sizing: border-box; height: 100dvh; max-width: none; overflow: hidden; }
+  .focusDesign .shell > :not(.eventEditor) { flex-shrink: 0; }
+  .focusDesign .eventEditor { flex: 1; min-height: 0; }
+  .focusDesign .designWorkspace { height: 100%; grid-template-columns: minmax(15rem, 1fr) minmax(0, 3fr); align-items: stretch; gap: 24px; }
+  .designWorkspace > section, .designWorkspace > .preview { min-height: 0; overflow-y: auto; overscroll-behavior-y: contain; scrollbar-gutter: stable; }
+  .designWorkspace > .preview { position: static; }
+  .designWorkspace .printArtwork { max-width: 44rem; margin-inline: auto; }
+}
