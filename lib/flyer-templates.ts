@@ -4,6 +4,7 @@ import type { BrandContext } from './brand-portal'
 
 type FlyerTemplate = {
   name: string
+  suggestedUses: string
   preview: { headline: string; text: string; cta: string }
   designId: EventTheme
   direction: FlyerDirection
@@ -13,6 +14,7 @@ type FlyerTemplate = {
 export const flyerTemplates = {
   'early-childhood': {
     name: 'Early Childhood',
+    suggestedUses: 'Preschool music and trial classes',
     preview: { headline: 'Little Rockers', text: 'Group music classes', cta: 'Explore the program' },
     designId: 'showcase',
     direction: { composition: 'photo-led', panel: 'light', headline: 'accent-last-line', cta: 'band' },
@@ -20,6 +22,7 @@ export const flyerTemplates = {
   },
   events: {
     name: 'Events',
+    suggestedUses: 'Open houses and workshops',
     preview: { headline: 'Open House', text: 'Come see the studio', cta: 'Save your spot' },
     designId: 'songwriting',
     direction: { composition: 'standard', panel: 'light', headline: 'plain', cta: 'band' },
@@ -27,6 +30,7 @@ export const flyerTemplates = {
   },
   performances: {
     name: 'Performances',
+    suggestedUses: 'Recitals and student showcases',
     preview: { headline: 'Live Showcase', text: 'An evening of live music', cta: 'Get tickets' },
     designId: 'concert',
     direction: { composition: 'standard', panel: 'dark', headline: 'plain', cta: 'band' },
@@ -34,6 +38,7 @@ export const flyerTemplates = {
   },
   'teacher-spotlight': {
     name: 'Teacher Spotlight',
+    suggestedUses: 'New teachers and instructor profiles',
     preview: { headline: 'Meet Your Teacher', text: 'Get to know our team', cta: '' },
     designId: 'open-mic',
     direction: { composition: 'standard', panel: 'light', headline: 'plain', cta: 'inline' },

@@ -152,28 +152,16 @@ export default function ReferenceTemplateEditor({ tenant, brand, draft, source, 
             flyerHeadline: 'Your headline', flyerSupportingText: 'Supporting text', ctaLabel: 'Call to action' }} brand={brand} scaledPreview placeholderPhoto />}
       </section>
       <section aria-label="Template controls" style={{ ...stack, gap: spacing.lg }}>
-        <div className={styles.templateReviewSummary} style={{ gap: spacing.xl }}>
-          <section style={{ ...stack, gap: spacing.lg, alignContent: 'start' }}>
-            <SectionTitle style={{ margin: 0 }}><span id={categoriesHeading}>Assign categories</span></SectionTitle>
-            <fieldset aria-labelledby={categoriesHeading} className={styles.templateCategories} style={{ gap: spacing.md }} disabled={saving}>
-              {templateCategories.map(({ id, label }) => <label key={id} className={styles.contentActions}>
-                <input type="checkbox" checked={categories.includes(id)} onChange={event => {
-                  setCategories(event.target.checked ? [...categories, id] : categories.filter(category => category !== id))
-                  setError('')
-                }} />
-                {label}
-              </label>)}
-            </fieldset>
-          </section>
-          {(review?.observations || review?.suggestedUses) && <section aria-label="About this template"
-            style={{ ...stack, gap: spacing.lg, alignContent: 'start', maxWidth: '58ch', ...typography.body, color: colors.textSecondary }}>
-            <SectionTitle style={{ margin: 0 }}>About this template</SectionTitle>
-            <div style={stack}>
-              {review.observations && <p style={{ margin: 0 }}>{review.observations}</p>}
-              {review.suggestedUses && <p style={{ margin: 0 }}>{review.suggestedUses}</p>}
-            </div>
-          </section>}
-        </div>
+        <SectionTitle style={{ margin: 0 }}><span id={categoriesHeading}>Assign categories</span></SectionTitle>
+        <fieldset aria-labelledby={categoriesHeading} className={styles.templateCategories} style={{ gap: spacing.md }} disabled={saving}>
+          {templateCategories.map(({ id, label }) => <label key={id} className={styles.contentActions}>
+            <input type="checkbox" checked={categories.includes(id)} onChange={event => {
+              setCategories(event.target.checked ? [...categories, id] : categories.filter(category => category !== id))
+              setError('')
+            }} />
+            {label}
+          </label>)}
+        </fieldset>
         <div className={styles.contentActions}>
           <Button variant="secondary" disabled={busy} onClick={() => { if (review) { setError(''); setShowPrompt(true) } else void request() }}>
             {generating || working ? 'Generating…' : review ? 'Regenerate' : 'Retry'}

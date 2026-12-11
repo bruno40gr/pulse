@@ -162,6 +162,7 @@
   overflow: hidden;
 }
 .templateCard { display: grid; align-content: start; min-width: 0; }
+.templateCardName { display: grid; min-width: 0; overflow-wrap: anywhere; }
 .templateCardMenu { justify-self: end; }
 .referenceDrop { display: grid; justify-items: center; gap: 8px; border: 1px dashed currentColor; border-radius: 8px; padding: 24px 12px; }
 .referenceDrop p { margin: 0; text-align: center; }
@@ -175,9 +176,6 @@
 .templateEditorWorkspace > section { min-width: 0; }
 .templateEditorWorkspace h2 { margin-top: 0; }
 @media (max-width: 760px) { .templateEditorWorkspace { grid-template-columns: minmax(0, 1fr); gap: 20px; } }
-
-.templateReviewSummary { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); align-items: start; }
-.templateReviewSummary > section { min-width: 0; }
 
 @media screen and (min-width: 821px) {
   :global(div):has(> :global(main) > .focusDesign) > :global(aside) { display: none; }
