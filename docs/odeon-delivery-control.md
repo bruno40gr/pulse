@@ -57,6 +57,16 @@ the photo change together, and the screen must say what it did.
   The staging tenant's daily flyer AI allowance is spent, so the compose route
   answers `429 This school has reached its daily flyer AI allowance`. That
   message is what the owner saw as "nothing happened" on the earlier build.
+- Review unblock: the pilot limit is 10 AI flyer actions per school per day
+  (global singleton `headliner_ai_limits`). Staging's demo tenant had used 11, so
+  a per-school override was written for that tenant only
+  (`headliner_ai_school_limits`: daily_suggestions 40, daily_edits 15). Revert by
+  deleting that row. The 10/day default still applies to pilot schools and is a
+  product setting to review.
+- After the override, the live loop was verified at `6598115d`: Generate produced
+  a design, alt text filled itself from the copy, a prompted regenerate and a
+  preset-only regenerate both returned 200 and reported what changed. No photo
+  edit ran, because those prompts did not ask to change the photo.
 - Open: owner confirmation that photo edits may run under the upload approval;
   whether manual styling should only appear after the flyer is approved; moving
   platform sizes into an export step with several platforms.
