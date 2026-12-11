@@ -45,6 +45,15 @@ implementation gaps live in `docs/odeon-delivery-control.md`.
   Bands' participant Actions menu and canonical person-linked prospect pattern.
   Interested/prospect event participants appear as event opportunities even when
   already enrolled in lessons. Preserve identity and existing enrollment.
+- **Participants fill session seats.** Show confirmed people, vacant seat rows and
+  then an ordered waitlist per session. Keep prospects separate: interest never
+  reserves a seat or enters the queue. Enrolling confirms when capacity exists and
+  automatically waitlists when full; staff do not select waitlist as a status.
+  Full sessions can still have prospects and no waitlist until someone requests
+  a seat. Event types in School onboarding configure automatic promotion: when
+  enabled, the first eligible waitlisted person takes an open seat. Prospects
+  never auto-promote. Attendance and communications have separate sections; reuse
+  the established Contacts account-holder routing and SMS/email composers.
 - **Event checkout replaces the approval switch.** Remove Require staff approval;
   offer optional self-checkout or staff-sent parent checkout once defined and built.
   Prototype sharing/embed markup is reuse material, not operational payment support.

@@ -1,6 +1,6 @@
 import { newProgramPlan, programScheduleError, scheduleSignature, type ProgramPlan, type ProgramTask } from './academy-program-proposals'
 import { assembleGroup, groupErrors, groupScheduleError, type AcademyGroup, type AcademyKind, type AcademySettings } from './academy-explorer'
-import { eventQuestions, eventAlreadyRegistered, eventRegistrationActivity, activitySpace, eventErrors, newExplorerEvent, type ExplorerEvent, type ExplorerPerson, type ExplorerRegistration } from './event-explorer'
+import { eventQuestions, eventAlreadyRegistered, eventRegistrationActivity, eventErrors, newExplorerEvent, type ExplorerEvent, type ExplorerPerson, type ExplorerRegistration } from './event-explorer'
 import { enrollmentDraftName, enrollmentDraftProgress, reviewedDraftProgress, newEnrollmentDraft, type EnrollmentDraftRecord } from './academy-enrollment-drafts'
 import { enrollmentStepError } from './academy-staff-enrollment'
 
@@ -88,7 +88,7 @@ export function workflowStepError(record: WorkflowDraft, step: number, context: 
   }
   const event = context.events.find(event => event.id === record.data.eventId)
   const activityId = event ? eventRegistrationActivity(event, record.data.activityId) : ''
-  if (step === 0) return !event?.activities.some(activity => activity.id === activityId) ? 'Choose an event and session.' : activitySpace(event, activityId, context.registrations || []) === 0 ? 'This event or session is full. Choose another.' : ''
+  if (step === 0) return !event?.activities.some(activity => activity.id === activityId) ? 'Choose an event and session.' : ''
   if (step === 1) {
     if (record.data.personId === 'new') return !record.data.name.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(record.data.email) ? 'Enter a participant name and a valid contact email.' : ''
     if (!context.people.some(person => person.id === record.data.personId)) return 'Choose a participant.'

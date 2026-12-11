@@ -22,9 +22,10 @@ interface TabsProps<T extends string = string> {
   variant?: 'underline' | 'prominent'
   ariaLabel?: string
   controlSize?: 'default' | 'toolbar'
+  scrollable?: boolean
 }
 
-export function Tabs<T extends string>({ items, activeKey, onChange, style, compact = false, variant = 'underline', ariaLabel, controlSize = 'default' }: TabsProps<T>) {
+export function Tabs<T extends string>({ items, activeKey, onChange, style, compact = false, variant = 'underline', ariaLabel, controlSize = 'default', scrollable = false }: TabsProps<T>) {
   const prominent = variant === 'prominent'
   const toolbar = controlSize === 'toolbar'
 
@@ -36,6 +37,7 @@ export function Tabs<T extends string>({ items, activeKey, onChange, style, comp
       padding: prominent ? spacing.xs : 0,
       borderRadius: prominent ? radius.lg : 0,
       background: prominent ? colors.surfaceMuted : 'transparent',
+      ...(scrollable ? { minWidth: 0, overflowX: 'auto' } : {}),
       ...(toolbar ? { padding: spacing.xs, gap: 2, border: `1px solid ${colors.border}`, borderRadius: radius.md, boxSizing: 'border-box', minHeight: 46, height: 'auto', alignItems: 'stretch', flexShrink: 0 } : {}),
       ...style,
     }}>
@@ -66,6 +68,7 @@ export function Tabs<T extends string>({ items, activeKey, onChange, style, comp
               gap: spacing.xs,
               flex: compact || prominent ? '1 1 0' : undefined,
               minWidth: 0,
+              ...(scrollable ? { flexShrink: 0 } : {}),
               whiteSpace: 'nowrap',
               ...(toolbar ? { padding: `${spacing.xs} ${spacing.sm}`, fontSize: typography.sizeBase, lineHeight: 1.4, minHeight: 36, height: 'auto', boxSizing: 'border-box', borderRadius: radius.sm, margin: 0, boxShadow: 'none', flex: '1 0 auto' } : {}),
             }}

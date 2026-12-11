@@ -15,7 +15,7 @@ const money = (value: string) => value.trim() && Number.isFinite(Number(value)) 
   ? new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(Number(value)) : 'Not set'
 
 function MetadataSection({ title, children }: { title: string; children: ReactNode }) {
-  return <DenseSectionPanel tone="muted" title={<SectionTitle as="h2" variant="metadata">{title}</SectionTitle>}>
+  return <DenseSectionPanel tone="muted" title={<SectionTitle as="h2" variant="card">{title}</SectionTitle>}>
     <div style={{ ...stack, gap: spacing.md }}>{children}</div>
   </DenseSectionPanel>
 }

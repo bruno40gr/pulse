@@ -79,7 +79,7 @@ test('session pricing is derived consistently and long policies remain intact', 
   assert.equal(field(render({ paymentMethods: [] }), 'Payment methods'), 'No payment methods enabled')
 })
 
-test('sessions share the poster outer panel and the settings use quieter metadata headings', () => {
+test('sessions share the poster outer panel and the settings use standard H2 card headings', () => {
   const tree = render()
   const posterColumn = nodes(tree).find(node => node.props?.['data-event-poster-column'] === '')
   assert.equal(posterColumn.props.children.type, 'DenseSectionPanel')
@@ -89,7 +89,7 @@ test('sessions share the poster outer panel and the settings use quieter metadat
   for (const section of sections) {
     const panel = section.type(section.props)
     assert.equal(panel.props.tone, 'muted')
-    assert.equal(panel.props.title.props.variant, 'metadata')
+    assert.equal(panel.props.title.props.variant, 'card')
   }
 })
 

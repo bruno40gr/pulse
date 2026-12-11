@@ -13,6 +13,7 @@ assert.equal(base.hostname, '127.0.0.1', 'Use an isolated local review host')
   try {
     for (const width of interactive ? [1440] : [1440, 390]) {
       const page = await browser.newPage({ viewport: { width, height: 900 } })
+      page.setDefaultTimeout(15000)
       const errors = []
       async function capture(name) {
         if (!process.env.EVENTS_SCREENSHOTS) return
@@ -29,8 +30,11 @@ assert.equal(base.hostname, '127.0.0.1', 'Use an isolated local review host')
       const instructorId = '00000000-0000-0000-0000-000000000011'
       const instructors = [{ id: instructorId, name: 'Test Instructor' }, { id: '00000000-0000-0000-0000-000000000012', name: 'Second Instructor' }]
       const gate = new Promise(resolve => { releaseEvents = resolve })
-      const students = ['Ada', 'Maya', 'Leo', 'Nora'].map((first_name, index) => ({ student_id: String(index + 1), first_name, last_name: 'Student' }))
-      const roster = new Map()
+      const students = ['Ada', 'Maya', 'Leo', 'Nora'].map((first_name, index) => ({ student_id: String(index + 1), person_id: `person-${index + 1}`, first_name, last_name: 'Student' }))
+      let roster = new Map()
+      let reviewEvents = []
+      const reviewRosters = new Map()
+      const reviewSessions = new Map()
       const harness = createHarness()
       const permissions = ['staff.read', 'staff.manage', 'scheduling.manage']
       const fixtures = {
@@ -52,7 +56,7 @@ assert.equal(base.hostname, '127.0.0.1', 'Use an isolated local review host')
             row.state = structuredClone(payload.p_state)
             return { data: { revision: ++row.revision }, error: null }
           }
-          if (name === 'list_operational_events') return { data: saved ? [saved] : [], error: null }
+          if (name === 'list_operational_events') return { data: reviewEvents.length ? reviewEvents : saved ? [saved] : [], error: null }
           if (name === 'check_operational_event_configuration') return { data: { available: true }, error: null }
           if (name === 'manage_operational_event_draft' || name === 'book_operational_event_draft' || name === 'update_operational_event_configuration') {
             const previous = drafts.get(payload.p_id)
@@ -151,6 +155,8 @@ assert.equal(base.hostname, '127.0.0.1', 'Use an isolated local review host')
           if (request.method() === 'GET' && !url.searchParams.has('draft_id')) await draftGate
           return serve(route, draftsRoute[request.method()])
         }
+        const reviewing = reviewEvents.find(event => event.id === url.searchParams.get('event_id'))
+        if (reviewing) { saved = reviewing; roster = reviewRosters.get(reviewing.id) }
         assert.equal(url.searchParams.get('event_id'), saved?.id)
         if (url.pathname === '/api/academy/events/staffing') {
           if (request.method() === 'POST') {
@@ -167,22 +173,28 @@ assert.equal(base.hostname, '127.0.0.1', 'Use an isolated local review host')
           return json({ event: saved, assigned, revision, instructors })
         }
         if (denied) return json({ error: 'Student access is required.' }, 403)
-        const entries = () => [...roster.values()].sort((a, b) => Number(b.status === 'waitlisted') - Number(a.status === 'waitlisted'))
+        const entries = () => [...roster.values()].sort((a, b) => Number(a.status === 'waitlisted') - Number(b.status === 'waitlisted'))
+        const sessions = () => (reviewSessions.get(saved.id) ?? [{ id: 'morning', name: 'Morning music', capacity: 1 }, { id: 'afternoon', name: 'Afternoon music', capacity: 12 }]).map(session => ({ ...session, confirmed: entries().filter(item => item.status === 'confirmed' && (!item.session_id || item.session_id === session.id)).length }))
         if (request.method() === 'POST') {
           if (failRoster) return json({ error: 'The participant could not be saved. Please try again.' }, 503)
           const body = request.postDataJSON()
           if (body.action === 'message') { savedMessage = body.message; messageRevision++; return json({ event: saved, students: entries(), message: savedMessage, message_revision: messageRevision, sessions: [] }) }
           const { student_id } = body
           const previous = roster.get(student_id)
-          const status = body.status ?? previous?.status ?? 'confirmed'
+          let status = body.status ?? previous?.status ?? 'confirmed'
+          const sessionId = body.session_id === undefined ? previous?.session_id ?? null : body.session_id
+          if (['confirmed', 'waitlisted'].includes(status)) status = sessions().some(session => (!sessionId || session.id === sessionId) && entries().filter(item => item.student_id !== student_id && item.status === 'confirmed' && (!item.session_id || item.session_id === session.id)).length >= session.capacity) ? 'waitlisted' : 'confirmed'
           const student = students.find(item => item.student_id === student_id)
           assert.ok(student)
-          if (status === 'confirmed' && entries().some(item => item.status === 'confirmed' && item.student_id !== student_id)) return json({ error: 'This event is full', code: 'event_full' }, 409)
           if (status === 'removed') roster.delete(student_id)
-          else roster.set(student_id, { ...student, ...previous, status, session_id: body.session_id === undefined ? previous?.session_id ?? null : body.session_id, attended: status === 'confirmed' ? body.attended ?? previous?.attended ?? false : false, waitlisted_at: null })
+          else roster.set(student_id, { ...student, ...previous, status, session_id: body.session_id === undefined ? previous?.session_id ?? null : body.session_id, attended: status === 'confirmed' ? body.attended ?? previous?.attended ?? false : false, waitlisted_at: status === 'waitlisted' ? previous?.waitlisted_at ?? new Date().toISOString() : null })
+        }
+        if (request.method() === 'POST' && !entries().some(item => item.status === 'confirmed' && (!item.session_id || item.session_id === 'morning'))) {
+          const first = entries().filter(item => item.status === 'waitlisted').sort((a, b) => a.waitlisted_at.localeCompare(b.waitlisted_at))[0]
+          if (first) roster.set(first.student_id, { ...first, status: 'confirmed', waitlisted_at: null })
         }
         const q = url.searchParams.get('q')?.toLowerCase()
-        return q ? json({ students: students.filter(student => student.first_name.toLowerCase().includes(q)).map(student => ({ ...student, status: roster.get(student.student_id)?.status ?? null })) }) : json({ event: saved, students: entries(), message: savedMessage, message_revision: messageRevision, sessions: [{ id: 'morning', name: 'Morning music', capacity: 1, confirmed: entries().filter(item => item.status === 'confirmed').length }, { id: 'afternoon', name: 'Afternoon music', capacity: 12, confirmed: entries().filter(item => item.status === 'confirmed').length }] })
+        return q ? json({ students: students.filter(student => student.first_name.toLowerCase().includes(q)).map(student => ({ ...student, status: roster.get(student.student_id)?.status ?? null })) }) : json({ event: saved, students: entries(), message: savedMessage, message_revision: messageRevision, sessions: sessions() })
       })
 
       const initialEvents = await eventsRoute.GET(new Request(`${base.origin}/api/academy/events?tenant=${tenant}`))
@@ -192,6 +204,7 @@ assert.equal(base.hostname, '127.0.0.1', 'Use an isolated local review host')
       await page.getByRole('button', { name: 'Edit Workshop', exact: true }).click()
       await page.getByLabel('Name', { exact: true }).fill('School Workshop')
       await page.getByRole('switch', { name: 'Available', exact: true }).check()
+      await page.getByRole('switch', { name: 'Automatically fill open seats from the waitlist', exact: true }).check()
       assert.equal(await page.getByLabel('Minimum staff').count(), 0)
       await page.getByRole('switch', { name: 'Requires staff?', exact: true }).check()
       await page.getByLabel('Minimum staff').fill('2')
@@ -403,60 +416,53 @@ assert.equal(base.hostname, '127.0.0.1', 'Use an isolated local review host')
       assert.equal(await page.getByRole('button', { name: 'Remove Test Instructor' }).count(), 0)
       await page.getByText('Test Instructor', { exact: true }).waitFor()
       await page.getByRole('button', { name: 'Participants', exact: true }).click()
-      await page.getByRole('heading', { name: 'Participants', exact: true }).waitFor()
+      await page.getByRole('heading', { name: 'Morning music', exact: true }).waitFor()
       const add = async name => {
-        await page.getByRole('button', { name: 'Register participant' }).click()
+        const section = page.getByRole('heading', { name: 'Morning music', exact: true }).locator('..').locator('..')
+        await section.getByRole('button', { name: /^(Add participant|Add to waitlist)$/ }).first().click()
         await page.getByRole('searchbox', { name: 'Search students' }).fill(name)
         await page.getByRole('radio', { name: `${name} Student` }).check()
       }
+      assert.equal(await page.getByLabel('Fill seat 1 in Morning music').count(), 1)
       await add('Ada')
-      await page.getByRole('button', { name: 'Enroll student' }).click()
-      await page.getByLabel('Registration status for Ada Student').waitFor()
+      await page.getByRole('button', { name: 'Enroll', exact: true }).click()
+      await page.getByRole('table', { name: 'Morning music seats' }).getByText('Ada Student', { exact: true }).waitFor()
       await add('Maya')
-      await page.getByRole('button', { name: 'Add to waitlist' }).click()
-      await page.getByLabel('Registration status for Maya Student').waitFor()
-      await page.goto(`${base.origin}/dashboard/calendar`)
-      await page.getByLabel('Calendar date').fill('2027-01-02')
-      await page.getByRole('button', { name: /Winter Workshop, Staffing: 1 of 2 assigned/ }).click()
-      await page.getByRole('button', { name: 'Booking actions' }).click()
-      await page.getByText('Open event', { exact: true }).click()
+      await page.getByRole('dialog').getByRole('button', { name: 'Add to waitlist', exact: true }).click()
+      await page.getByRole('table', { name: 'Morning music waitlist' }).getByText('Maya Student', { exact: true }).waitFor()
+      assert.equal(await page.getByLabel('Registration status', { exact: true }).count(), 0)
+      assert.equal(await page.getByLabel('Attended: Ada Student').count(), 0)
+      await page.getByRole('button', { name: 'Prospects', exact: true }).click()
+      await page.getByRole('button', { name: 'Add prospect', exact: true }).click()
+      await page.getByRole('searchbox', { name: 'Search students' }).fill('Leo')
+      await page.getByRole('radio', { name: 'Leo Student' }).check()
+      await page.getByLabel('Session', { exact: true }).selectOption('morning')
+      await page.getByRole('dialog').getByRole('button', { name: 'Add prospect', exact: true }).click()
+      await page.getByRole('table', { name: 'Prospects', exact: true }).getByText('Leo Student', { exact: true }).waitFor()
+      await page.getByRole('button', { name: 'Join waitlist', exact: true }).click()
+      await page.getByRole('table', { name: 'Prospects', exact: true }).getByText('Leo Student', { exact: true }).waitFor({ state: 'hidden' })
       await page.getByRole('button', { name: 'Participants', exact: true }).click()
-      assert.equal(await page.getByLabel('Registration status for Ada Student').inputValue(), 'confirmed')
-      assert.equal(await page.getByLabel('Registration status for Maya Student').inputValue(), 'waitlisted')
-      await page.getByLabel('Registration status for Ada Student').selectOption('interested')
-      await page.waitForFunction(() => document.querySelector('[aria-label="Registration status for Ada Student"]')?.value === 'interested')
-      await page.getByLabel('Registration status for Maya Student').selectOption('confirmed')
-      await page.waitForFunction(() => document.querySelector('[aria-label="Registration status for Maya Student"]')?.value === 'confirmed')
-      await page.getByLabel('Attended: Maya Student', { exact: true }).click()
-      await page.waitForFunction(() => document.querySelector('[aria-label="Attended: Maya Student"]')?.checked)
-      await page.getByLabel('Registration status for Maya Student').selectOption('awaiting_payment')
-      await page.waitForFunction(() => document.querySelector('[aria-label="Attended: Maya Student"]')?.disabled)
-      assert.equal(await page.getByLabel('Attended: Maya Student').isChecked(), false)
-      await page.getByLabel('Registration status for Maya Student').selectOption('confirmed')
-      await page.getByLabel('Session for Maya Student').selectOption('afternoon')
-      await page.waitForFunction(() => document.querySelector('[aria-label="Session for Maya Student"]')?.value === 'afternoon')
-      await page.getByLabel('Message draft', { exact: true }).fill('Bring your instrument.\nSee you Saturday.')
-      failRoster = true
-      await page.getByRole('button', { name: 'Save draft', exact: true }).click()
-      await page.getByText('The participant could not be saved. Please try again.', { exact: true }).waitFor()
-      assert.equal(await page.getByLabel('Message draft', { exact: true }).inputValue(), 'Bring your instrument.\nSee you Saturday.')
-      failRoster = false
-      await page.getByRole('button', { name: 'Save draft', exact: true }).click()
-      await page.getByText('Message draft saved.', { exact: true }).waitFor()
-      await page.getByRole('button', { name: 'Details', exact: true }).click()
-      await page.getByRole('button', { name: 'Participants', exact: true }).click()
-      assert.equal(await page.getByLabel('Message draft', { exact: true }).inputValue(), 'Bring your instrument.\nSee you Saturday.')
-      assert.equal(await page.getByLabel('Session for Maya Student').inputValue(), 'afternoon')
+      await page.getByRole('table', { name: 'Morning music waitlist' }).getByText('Leo Student', { exact: true }).waitFor()
+      await capture('participants')
       await page.getByRole('button', { name: 'Actions for Ada Student', exact: true }).click()
       await page.getByRole('menuitem', { name: 'Remove', exact: true }).click()
-      await page.getByLabel('Registration status for Ada Student').waitFor({ state: 'hidden' })
-      assert.ok(await page.getByText('Check-in', { exact: true }).count() > 0)
+      await page.getByRole('table', { name: 'Morning music seats' }).getByText('Maya Student', { exact: true }).waitFor()
+      await page.getByRole('button', { name: 'Attendance', exact: true }).click()
+      await page.getByLabel('Attended: Maya Student', { exact: true }).click()
+      await page.waitForFunction(() => document.querySelector('[aria-label="Attended: Maya Student"]')?.checked)
+      await page.getByRole('button', { name: 'Communications', exact: true }).click()
+      await page.getByRole('group', { name: 'Event communication recipients' }).waitFor()
+      await page.getByLabel('Recipients', { exact: true }).selectOption('confirmed')
+      await page.getByRole('checkbox', { name: 'Maya Student', exact: true }).waitFor()
+      assert.equal(await page.getByRole('checkbox', { name: 'Leo Student', exact: true }).count(), 0)
+      await page.getByLabel('Select all participants', { exact: true }).check()
+      assert.equal(await page.getByRole('button', { name: 'Write text message (1)', exact: true }).isEnabled(), true)
+      await capture('communications')
+      await page.getByRole('button', { name: 'Participants', exact: true }).click()
+      assert.equal(await page.getByLabel('Attended: Maya Student').count(), 0)
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false)
-      const statusBounds = await page.getByLabel('Registration status for Maya Student').boundingBox()
-      assert.ok(statusBounds && statusBounds.x + statusBounds.width <= width, 'The registration control is visible without horizontal scrolling')
-      await page.getByRole('table', { name: 'Participants', exact: true }).evaluate(table => { for (const node of table.querySelectorAll('div')) if (node.scrollWidth > node.clientWidth) node.scrollLeft = 0 })
-      if (process.env.EVENTS_SCREENSHOTS) await page.screenshot({ path: `${process.env.EVENTS_SCREENSHOTS}/participants-${width}.png`, fullPage: true })
-      await page.getByRole('button', { name: 'Register participant', exact: true }).click()
+      await add('Ada')
+      await page.getByRole('searchbox', { name: 'Search students' }).fill('')
       const participantDialog = page.getByRole('dialog', { name: 'Add participant', exact: true })
       await participantDialog.getByRole('heading', { name: 'Search students', exact: true, level: 2 }).waitFor()
       const pickerGap = () => participantDialog.evaluate(dialog => {
@@ -469,7 +475,7 @@ assert.equal(base.hostname, '127.0.0.1', 'Use an isolated local review host')
       await participantDialog.getByRole('heading', { name: 'Add student', exact: true }).waitFor()
       assert.equal(await pickerGap(), existingGap, 'Existing and new picker headings have the same inset')
       await participantDialog.getByRole('radio', { name: 'Existing contact', exact: true }).check()
-      assert.deepEqual(await page.getByLabel('Registration status', { exact: true }).locator('option').allTextContents(), ['Interested', 'Confirmed', 'Awaiting approval', 'Awaiting payment', 'Waitlisted', 'Cancelled'])
+      assert.equal(await page.getByLabel('Registration status', { exact: true }).count(), 0)
       await participantDialog.getByRole('switch', { name: 'Classes are for this person', exact: true }).uncheck()
       await participantDialog.getByRole('searchbox', { name: 'Search contacts', exact: true }).fill('Guardian')
       await participantDialog.getByRole('radio', { name: 'Existing Guardian', exact: true }).check()
@@ -505,13 +511,12 @@ assert.equal(base.hostname, '127.0.0.1', 'Use an isolated local review host')
       await capture('new-participant')
       await page.getByRole('button', { name: 'Add and select', exact: true }).click()
       await page.getByRole('radio', { name: 'External Visitor', exact: true }).waitFor()
-      await page.getByLabel('Registration status', { exact: true }).selectOption('interested')
       failRoster = true
-      await page.getByRole('button', { name: 'Save participant', exact: true }).click()
+      await page.getByRole('dialog').getByRole('button', { name: 'Add to waitlist', exact: true }).click()
       await page.getByText('The participant could not be saved. Please try again.', { exact: true }).waitFor()
       failRoster = false
-      await page.getByRole('button', { name: 'Save participant', exact: true }).click()
-      await page.getByLabel('Registration status for External Visitor', { exact: true }).waitFor()
+      await page.getByRole('dialog').getByRole('button', { name: 'Add to waitlist', exact: true }).click()
+      await page.getByRole('table', { name: 'Morning music waitlist' }).getByText('External Visitor', { exact: true }).waitFor()
       assert.equal(personCreates, 1, 'Roster retry reuses the new canonical student')
       assert.equal(await page.getByLabel('Registration status for Guardian Contact', { exact: true }).count(), 0)
       assert.equal(await page.getByLabel('Registration status for Existing Guardian', { exact: true }).count(), 0)
@@ -548,8 +553,7 @@ assert.equal(base.hostname, '127.0.0.1', 'Use an isolated local review host')
         assert.equal(await page.locator('aside').count(), 0)
         await page.goto(`${base.origin}/dashboard/events?tenant=${tenant}`)
         await page.getByRole('table', { name: 'Events', exact: true }).getByRole('button', { name: 'Winter Workshop', exact: true }).click()
-        for (const student of students) await page.getByLabel(`Registration status for ${student.first_name} ${student.last_name}`, { exact: true }).waitFor()
-        assert.equal(await page.getByLabel('Registration status for Leo Student', { exact: true }).inputValue(), 'interested', 'Legacy prospect rows display Interested')
+        await page.getByRole('heading', { name: 'Morning music', exact: true }).waitFor()
         await capture('owner-participants')
         await page.getByRole('button', { name: 'Details', exact: true }).click()
         await page.getByText(description, { exact: true }).waitFor()
@@ -613,6 +617,46 @@ assert.equal(base.hostname, '127.0.0.1', 'Use an isolated local review host')
         await page.getByRole('button', { name: 'Edit event', exact: true }).click()
         for (const name of ['School Workshop', 'Concert', 'Masterclass']) await page.getByText(name, { exact: true }).waitFor()
         await capture('owner-overview')
+        const template = structuredClone(drafts.get(saved.id))
+        for (const [index, name, capacity, confirmedCount, waitlistCount] of [
+          [0, 'Beginner Music Workshop', 8, 3, 0], [1, 'Piano Masterclass', 6, 6, 3],
+        ]) {
+          const id = `00000000-0000-0000-0000-00000000009${index}`
+          const example = { ...saved, id, name, capacity, event_type_id: index ? 'masterclass' : 'workshop', event_type_name: index ? 'Masterclass' : 'School Workshop' }
+          reviewEvents.push(example)
+          const draft = structuredClone(template)
+          draft.id = id; draft.booked_event_id = id; draft.state.id = id; draft.state.name = name; draft.state.typeId = example.event_type_id
+          draft.state.activities = [{ ...draft.state.activities[0], id: 'music', name: index ? 'Piano session' : 'Beginner session', capacity }]
+          drafts.set(id, draft)
+          reviewSessions.set(id, [{ id: 'music', name: draft.state.activities[0].name, capacity }])
+          const exampleRoster = new Map()
+          const names = ['Emma', 'Noah', 'Olivia', 'Liam', 'Ava', 'Ethan', 'Sophia', 'Lucas', 'Amelia', 'Isla']
+          for (let n = 0; n < confirmedCount + waitlistCount + 1; n++) {
+            const person = { student_id: `sample-${index}-${n}`, first_name: names[n], last_name: 'Student', person_id: `sample-person-${index}-${n}` }
+            students.push(person)
+            const status = n < confirmedCount ? 'confirmed' : n < confirmedCount + waitlistCount ? 'waitlisted' : 'interested'
+            exampleRoster.set(person.student_id, { ...person, status, session_id: 'music', attended: false,
+              waitlisted_at: status === 'waitlisted' ? `2026-12-10T10:${String(n).padStart(2, '0')}:00Z` : null })
+          }
+          reviewRosters.set(id, exampleRoster)
+        }
+        for (const example of reviewEvents) {
+          await page.goto(`${base.origin}/dashboard/events?tenant=${tenant}`)
+          await page.getByRole('table', { name: 'Events', exact: true }).getByRole('button', { name: example.name, exact: true }).click()
+          const sessionName = reviewSessions.get(example.id)[0].name
+          await page.getByRole('table', { name: `${sessionName} seats`, exact: true }).waitFor()
+          assert.equal(await page.getByLabel(new RegExp(`Fill seat .* in ${sessionName}`)).count(), example.capacity === 8 ? 5 : 0)
+          assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false, 'Sample seats stay within the viewport')
+          const tabsFit = await page.getByRole('group', { name: 'Event sections', exact: true }).evaluate(group => {
+            const buttons = [...group.querySelectorAll('button')]
+            return buttons.every((button, index) => !index || button.getBoundingClientRect().left >= buttons[index - 1].getBoundingClientRect().right)
+          })
+          assert.equal(tabsFit, true, 'Scrollable tabs retain distinct, non-overlapping labels')
+          await capture(example.capacity === 8 ? 'example-open-seats' : 'example-waitlist')
+          await page.getByRole('button', { name: 'Prospects', exact: true }).click()
+          await page.getByRole('table', { name: 'Prospects', exact: true }).getByText(example.capacity === 8 ? 'Liam Student' : 'Isla Student', { exact: true }).waitFor()
+          await capture(example.capacity === 8 ? 'example-open-prospects' : 'example-full-prospects')
+        }
         // Return without editing so the review starts at the Events list.
         await page.goto(`${base.origin}/dashboard/events?tenant=${tenant}`)
         console.log(`PASS owner fixture ${width}px: three event types, legacy prospect displayed as Interested and a resumable draft`)

@@ -11,13 +11,13 @@ import { PersonName } from '@/components/ui/PersonName'
 import { Tabs } from '@/components/ui/Tabs'
 import { spacing } from '@/lib/tokens'
 import { EventDetails } from './EventDetails'
-import { EventParticipants } from './EventParticipants'
+import { EventParticipants, type ParticipantView } from './EventParticipants'
 import { eventRequest, type EventPage, type SavedEvent } from './event-api'
 import { createEventDraft, restoreEventDraft, type EventDraftSummary, type EventWorkflowDraft, type StoredEventDraft } from '@/lib/events/event-drafts'
 import { EventDraftEditor } from './EventDraftEditor'
 import { eventDateRange } from '@/lib/events/event-presentation'
 
-const tabs: { key: 'details' | 'participants'; label: string }[] = [{ key: 'details', label: 'Details' }, { key: 'participants', label: 'Participants' }]
+const tabs: { key: 'details' | ParticipantView; label: string }[] = [{ key: 'details', label: 'Details' }, { key: 'participants', label: 'Participants' }, { key: 'prospects', label: 'Prospects' }, { key: 'attendance', label: 'Attendance' }, { key: 'communications', label: 'Communications' }]
 
 export function OperationalEvents({ tenant, initialEvent, instructor }: { tenant: string; initialEvent?: string; instructor?: string }) {
   const [page, setPage] = useState<EventPage | null>(null)
@@ -28,7 +28,7 @@ export function OperationalEvents({ tenant, initialEvent, instructor }: { tenant
   const [drafts, setDrafts] = useState<EventDraftSummary[] | null>(null)
   const [activeDraft, setActiveDraft] = useState<{ record: EventWorkflowDraft; revision: number; editing?: boolean } | null>(null)
   const [openingDraft, setOpeningDraft] = useState(false)
-  const [tab, setTab] = useState<'details' | 'participants'>('participants')
+  const [tab, setTab] = useState<'details' | ParticipantView>('participants')
   const [opening, setOpening] = useState(Boolean(initialEvent))
 
   useEffect(() => {
@@ -80,7 +80,7 @@ export function OperationalEvents({ tenant, initialEvent, instructor }: { tenant
     } catch (failure) { setError((failure as Error).message) }
     finally { setOpeningDraft(false) }
   }
-  if (!page || drafts === null || opening || openingDraft) return <div style={{ display: 'grid', gap: spacing.lg }}>
+  if (!page || drafts === null || opening || openingDraft) return <div style={{ display: 'grid', gap: spacing.lg, minWidth: 0 }}>
     <PageHeader title="Events" />
     {error ? <><Notice variant="error">{error}</Notice><div><Button variant="secondary" onClick={() => { setError(''); setRetry(n => n + 1) }}>Try again</Button></div></> : <LoadingSkeleton label="Loading events" />}
   </div>
@@ -96,10 +96,10 @@ export function OperationalEvents({ tenant, initialEvent, instructor }: { tenant
     if (editedEvent) setTab('details')
   }} />
 
-  if (selected) return <div style={{ display: 'grid', gap: spacing.lg }}>
+  if (selected) return <div style={{ display: 'grid', gap: spacing.lg, minWidth: 0 }}>
     <PageHeader title={selected.name} onBack={() => setSelected(null)} backLabel="Back to events" right={selected.status === 'scheduled' ? <Button variant="secondary" onClick={() => void openDraft(selected.id, true)}>Edit event</Button> : undefined} />
-    <Tabs items={tabs} activeKey={tab} onChange={setTab} ariaLabel="Event sections" />
-    {tab === 'details' ? <EventDetails key={selected.id} catalogue={page} tenant={tenant} event={selected} /> : <EventParticipants key={selected.id} tenant={tenant} eventId={selected.id} />}
+    <Tabs scrollable items={tabs} activeKey={tab} onChange={setTab} ariaLabel="Event sections" />
+    {tab === 'details' ? <EventDetails key={selected.id} catalogue={page} tenant={tenant} event={selected} /> : <EventParticipants key={selected.id} tenant={tenant} eventId={selected.id} view={tab} />}
   </div>
 
   const hasSetup = page.event_types.length > 0 && page.locations.length > 0
@@ -107,7 +107,7 @@ export function OperationalEvents({ tenant, initialEvent, instructor }: { tenant
     ...page.events.map(event => ({ id: event.id, kind: 'event' as const, event })),
     ...drafts.filter(draft => !page.events.some(event => event.id === draft.id)).map(draft => ({ id: draft.id, kind: 'draft' as const, draft })),
   ]
-  return <div style={{ display: 'grid', gap: spacing.lg }}>
+  return <div style={{ display: 'grid', gap: spacing.lg, minWidth: 0 }}>
     <PageHeader title="Events" right={<Button onClick={() => setActiveDraft({ record: createEventDraft(page), revision: 0 })} disabled={!hasSetup || loadingMore}>Create event</Button>} />
     {!hasSetup && <Notice variant="warning">Add an enabled Event type and a location in School Setup to create events.</Notice>}
     {error && <Notice variant="error">{error}</Notice>}

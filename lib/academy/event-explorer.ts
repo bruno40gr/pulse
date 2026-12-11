@@ -10,7 +10,7 @@ export type ExplorerPerson = { subscriptions?: { instrument: string; status: 'ac
 export type ExplorerActivity = { rooms?: string[]; multipleRooms?: boolean; id: string; name: string; ages: string; capacity: number; teacher: string; room: string; schedule: string }
 export type EventSchedule = { days: string[]; from: string; to: string }
 export type ExplorerEvent = { performancePreview?: PerformancePreview; multipleSessions?: boolean; scheduleMode?: 'single' | 'multiple'; sessionPrice?: string; paymentHandling?: Record<string, 'online' | 'manual'>; dailySchedule?: EventSchedule; paymentMethods?: string[]; questionChoices?: string[]; typeId?: string; id: string; name: string; description: string; image: string; start: string; end: string; schedule: string; location: string; published: boolean; activities: ExplorerActivity[]; signup: string; payment: string; price: string; deposit: string; access: string; approval: boolean; hold: string; allocation: string; cancellation: string; waiver: string; questions: string; message: string }
-export type ExplorerRegistration = { id: string; eventId: string; activityId: string; personId: string; status: 'Confirmed' | 'Awaiting approval' | 'Awaiting payment' | 'Waitlisted' | 'Cancelled'; attended: boolean; responses?: Record<string, string>; policyOverrides?: string[] }
+export type ExplorerRegistration = { id: string; eventId: string; activityId: string; personId: string; status: 'Confirmed' | 'Awaiting approval' | 'Awaiting payment' | 'Waitlisted' | 'Cancelled'; attended: boolean; waitlistedAt?: string; responses?: Record<string, string>; policyOverrides?: string[] }
 export const explorerPeople: ExplorerPerson[] = [
   { id: 'sophie', subscriptions: [{ instrument: 'Guitar', status: 'active', recurring: true }], accountId: 'kim', instruments: ['Guitar', 'Voice'], name: 'Sophie Kim', email: 'sam.kim@example.invalid', family: 'Kim family · Sam Kim (parent)', roles: ['Student'], enrolled: true, customer: false },
   { id: 'ethan', subscriptions: [{ instrument: 'Drums', status: 'active', recurring: true }], accountId: 'kim', instruments: ['Drums'], name: 'Ethan Kim', email: 'sam.kim@example.invalid', family: 'Kim family · Sam Kim (parent)', roles: ['Student'], enrolled: true, customer: false },
@@ -162,7 +162,7 @@ export function registerExplorerPerson(event: ExplorerEvent, registrations: Expl
   if (!event.activities.some(activity => activity.id === activityId)) throw new Error('Choose an activity.')
   if (registrations.some(item => item.eventId === event.id && item.activityId === activityId && item.personId === personId && item.status !== 'Cancelled')) throw new Error('This student is already registered. Choose another student.')
   const status = activitySpace(event, activityId, registrations) === 0 ? 'Waitlisted' : event.approval ? 'Awaiting approval' : !eventIsPaid(event) ? 'Confirmed' : 'Awaiting payment'
-  return [...registrations, { id: `registration-${personId}-${activityId}-${registrations.length}`, personId, activityId, eventId: event.id, status, attended: false }]
+  return [...registrations, { id: `registration-${personId}-${activityId}-${registrations.length}`, personId, activityId, eventId: event.id, status, attended: false, ...(status === 'Waitlisted' ? { waitlistedAt: new Date().toISOString() } : {}) }]
 }
 export const eventParticipantQuestions = ['Emergency contact', 'Allergies or medical needs', 'Accessibility or support needs', 'Authorized pickup person', 'Drop-off and pickup instructions', 'Photo and media consent', 'Participation disclaimer']
 export function eventQuestions(event?: Pick<ExplorerEvent, 'questionChoices' | 'questions'>): string[] {
@@ -176,4 +176,16 @@ export function eventRegistrationActivity(event: ExplorerEvent, activityId: stri
 }
 export function eventAlreadyRegistered(event: ExplorerEvent, registrations: ExplorerRegistration[], personId: string, activityId: string) {
   return registrations.some(registration => registration.eventId === event.id && registration.personId === personId && registration.activityId === eventRegistrationActivity(event, activityId) && registration.status !== 'Cancelled')
+}
+
+/** Simulated queue writes stay in Beta's existing state; no operational side effects. */
+export function removeExplorerRegistration(event: ExplorerEvent, registrations: ExplorerRegistration[], id: string, autoPromote: boolean) {
+  let next = registrations.filter(row => row.id !== id)
+  if (!autoPromote) return next
+  const waiting = next.filter(row => row.eventId === event.id && row.status === 'Waitlisted')
+    .sort((a, b) => (a.waitlistedAt ?? '').localeCompare(b.waitlistedAt ?? '') || a.id.localeCompare(b.id))
+  for (const row of waiting) {
+    if (activitySpace(event, row.activityId, next) > 0) next = next.map(item => item.id === row.id ? { ...item, status: 'Confirmed', waitlistedAt: undefined } : item)
+  }
+  return next
 }

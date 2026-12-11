@@ -57,14 +57,10 @@ BEGIN
   -- The other session may confirm independently, despite the event-wide minimum.
   result:=public.manage_operational_event_participation(school,actor,'supabase',event,jsonb_build_object('action','participant','student_id',pg_temp.fixture(41),'session_id','art','status','confirmed'));
   ASSERT jsonb_array_length(result->'students')=2;
-  BEGIN
-    PERFORM public.manage_operational_event_participation(school,actor,'supabase',event,jsonb_build_object('action','participant','student_id',pg_temp.fixture(41),'session_id','music'));
-    RAISE EXCEPTION 'Overbooked session';
-  EXCEPTION WHEN check_violation THEN ASSERT SQLERRM='This event is full'; END;
-  BEGIN
-    PERFORM public.manage_operational_event_participation(school,actor,'supabase',event,jsonb_build_object('action','participant','student_id',pg_temp.fixture(41),'session_id',NULL));
-    RAISE EXCEPTION 'Overbooked whole-event registration';
-  EXCEPTION WHEN check_violation THEN ASSERT SQLERRM='This event is full'; END;
+  result:=public.manage_operational_event_participation(school,actor,'supabase',event,jsonb_build_object('action','participant','student_id',pg_temp.fixture(41),'session_id','music'));
+  ASSERT (SELECT status='waitlisted' FROM public.operational_event_students WHERE tenant_id=school AND event_id=event AND student_id=pg_temp.fixture(41));
+  result:=public.manage_operational_event_participation(school,actor,'supabase',event,jsonb_build_object('action','participant','student_id',pg_temp.fixture(41),'session_id',NULL));
+  ASSERT (SELECT status='waitlisted' FROM public.operational_event_students WHERE tenant_id=school AND event_id=event AND student_id=pg_temp.fixture(41));
   result:=public.manage_operational_event_participation(school,actor,'supabase',event,jsonb_build_object('action','participant','student_id',pg_temp.fixture(40),'attended',true));
   ASSERT result#>>'{students,0,attended}'='true';
   PERFORM public.operational_event_roster(school,actor,'supabase',event,pg_temp.fixture(40),'awaiting_payment');
@@ -116,5 +112,36 @@ BEGIN
   RESET ROLE;
   PERFORM public.operational_event_roster(school,actor,'supabase',event,pg_temp.fixture(40),'removed');
   ASSERT jsonb_array_length(public.operational_event_roster(school,actor,'supabase',event)->'students')=1;
+  -- Interest alone never reserves capacity or queues a person.
+  PERFORM public.operational_event_roster(school,actor,'supabase',event,pg_temp.fixture(41),'interested');
+  ASSERT NOT EXISTS(SELECT 1 FROM public.operational_event_students WHERE tenant_id=school AND event_id=event AND status='waitlisted');
+  PERFORM public.operational_event_roster(school,actor,'supabase',event,pg_temp.fixture(40),'confirmed');
+  PERFORM public.operational_event_roster(school,actor,'supabase',event,pg_temp.fixture(41),'confirmed');
+  ASSERT (SELECT status='waitlisted' FROM public.operational_event_students WHERE tenant_id=school AND event_id=event AND student_id=pg_temp.fixture(41));
+  -- Missing setting means manual promotion for existing schools.
+  PERFORM public.operational_event_roster(school,actor,'supabase',event,pg_temp.fixture(40),'removed');
+  ASSERT (SELECT status='waitlisted' FROM public.operational_event_students WHERE tenant_id=school AND event_id=event AND student_id=pg_temp.fixture(41));
+  UPDATE public.academy_workspaces SET state=jsonb_set(state,'{setup,eventTypes,0,values,autoPromoteWaitlist}','"Yes"'::jsonb) WHERE tenant_id=school;
+  -- Read-only loading cannot promote; the next enrollment reconciles the queue first.
+  PERFORM public.operational_event_roster(school,actor,'supabase',event);
+  ASSERT (SELECT status='waitlisted' FROM public.operational_event_students WHERE tenant_id=school AND event_id=event AND student_id=pg_temp.fixture(41));
+  PERFORM public.operational_event_roster(school,actor,'supabase',event,pg_temp.fixture(40),'confirmed');
+  ASSERT (SELECT status='confirmed' AND waitlisted_at IS NULL FROM public.operational_event_students WHERE tenant_id=school AND event_id=event AND student_id=pg_temp.fixture(41));
+  ASSERT (SELECT status='waitlisted' FROM public.operational_event_students WHERE tenant_id=school AND event_id=event AND student_id=pg_temp.fixture(40));
+  PERFORM public.operational_event_roster(school,actor,'supabase',event,pg_temp.fixture(41),'removed');
+  ASSERT (SELECT status='confirmed' FROM public.operational_event_students WHERE tenant_id=school AND event_id=event AND student_id=pg_temp.fixture(40));
+  -- Two queued people retain FIFO order, and prospects never auto-promote.
+  INSERT INTO public.students(id,tenant_id,person_id) VALUES(pg_temp.fixture(42),school,pg_temp.fixture(15)),(pg_temp.fixture(43),school,pg_temp.fixture(16));
+  PERFORM public.manage_operational_event_participation(school,actor,'supabase',event,jsonb_build_object('action','participant','student_id',pg_temp.fixture(41),'session_id','music','status','confirmed'));
+  PERFORM public.manage_operational_event_participation(school,actor,'supabase',event,jsonb_build_object('action','participant','student_id',pg_temp.fixture(42),'session_id','music','status','confirmed'));
+  PERFORM public.manage_operational_event_participation(school,actor,'supabase',event,jsonb_build_object('action','participant','student_id',pg_temp.fixture(43),'session_id','music','status','interested'));
+  PERFORM public.operational_event_roster(school,actor,'supabase',event,pg_temp.fixture(40),'removed');
+  ASSERT (SELECT status='confirmed' FROM public.operational_event_students WHERE tenant_id=school AND event_id=event AND student_id=pg_temp.fixture(41));
+  ASSERT (SELECT status='waitlisted' FROM public.operational_event_students WHERE tenant_id=school AND event_id=event AND student_id=pg_temp.fixture(42));
+  PERFORM public.operational_event_roster(school,actor,'supabase',event,pg_temp.fixture(41),'removed');
+  ASSERT (SELECT status='confirmed' FROM public.operational_event_students WHERE tenant_id=school AND event_id=event AND student_id=pg_temp.fixture(42));
+  ASSERT (SELECT status='interested' FROM public.operational_event_students WHERE tenant_id=school AND event_id=event AND student_id=pg_temp.fixture(43));
+  ASSERT NOT has_function_privilege('service_role','public.promote_operational_event_waitlist(uuid,uuid)','EXECUTE');
+
 END $$;
 ROLLBACK;

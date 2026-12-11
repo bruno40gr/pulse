@@ -1,4 +1,57 @@
-## Smaller poster facts and Beta Participants — December 10, 2026
+## Session seats and separate prospects — December 10, 2026
+
+This section supersedes the earlier counts/status-dropdown/message-draft Participants
+composition below. Local implementation; no push, deployment or hosted migration.
+
+- Operational Participants and Beta reuse `EventSessionSeats`: confirmed people,
+  individual vacant rows and FIFO waitlist per session. Operational Prospects,
+  Attendance and Communications have separate tabs. Prospects occupy no seats;
+  Enroll/Join waitlist requests capacity-derived placement. Pending approval/payment
+  and cancelled legacy records remain visible in Prospects with their saved status.
+  With automatic promotion off, a vacant session's waitlist row menu offers Enroll.
+- School onboarding's Event type editor has **Automatically fill open seats from
+  the waitlist**. New types default on; existing types with no saved setting remain
+  manual. The server reads the current saved setting when processing participant
+  changes and capacity edits. Reads never promote. Whole-event registrations need
+  space in every session; promotion skips people whose applicable sessions remain
+  full. Queue ties use student ID. Promotion neither charges nor sends messages.
+- Migration `202612100002_operational_event_seats.sql` serializes enrollment and
+  promotion under the event lock. It follows `202612100001`; deploy both before
+  application use, only under separate production approval. Application rollback
+  retains the schema, queued registrations and new authoritative placement rules;
+  reverting to a strict-rejection writer requires a separate reviewed migration.
+- Communications reuses the actual Band recipient checklist/composer experience
+  with explicit event labels/tenant and session/status targeting. Contacts still
+  owns permission checks, account-holder routing, opt-outs and deduplication.
+  No send was performed. The old isolated message-draft UI is retired; existing
+  draft records are preserved. This tab does not add event-specific delivery history.
+- Details and Review restore standard H2 card title sizing. Registration-question
+  configuration and its summary remain intact; direct staff enrollment still does
+  not collect answers, agreement acceptance or payment.
+- Review fixtures include **Beginner Music Workshop** (3/8 seats, five vacancies,
+  one prospect, no waitlist) and **Piano Masterclass** (6/6 seats, three waitlisted,
+  one prospect). Fixtures exist only in the intercepted local browser; no school
+  records are seeded. Existing/new-contact picker behavior and failed-save retry
+  retain the canonical identity and drafts.
+- Attendance is separated but still the existing event-level checkbox, available
+  to staff without a day-of gate. Per-date/session attendance and school-timezone
+  availability remain unresolved. Beta shares the seats and simulated promotion;
+  its separate prospects/attendance/communications navigation is not implemented.
+
+Validation evidence: disposable database
+`pulse-rehearse-68613/event_seats_1210`, rollback-only participation fixtures;
+logs `/tmp/events-seats-*`; screenshots `/tmp/events-seats-screens/`. Desktop and
+mobile sample screenshots are inspected separately from functional checks.
+The isolated shell's missing logo is unchanged. Owner acceptance remains pending.
+
+Local checks: 1,641 offline tests, TypeScript and scoped ESLint passed; the new
+migration and participation/session/booking-staffing SQL checks passed in Docker.
+Browser checks cover 1440/390px, both review examples, prospect-to-waitlist,
+promotion, separate check-in, communication targeting, picker draft/retry and
+denied access. Mobile tabs use an opt-in shared scrolling trait; labels must not
+overlap. No production writes or real messages were used for verification.
+
+## Smaller poster facts and Beta Participants — December 10, 2026 (superseded)
 
 Owner superseded the earlier large-facts request: When/Where/Instructor/Capacity/Age range now use 15px, including the instructor name; description/title stay unchanged.
 
