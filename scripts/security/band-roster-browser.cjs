@@ -103,7 +103,9 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright')
       drafts.length = 0
       includeSavedDraft = false
       await page.reload()
-      await page.getByText('No bands being formed', { exact: true }).waitFor()
+      // A populated list must never claim nothing is being formed.
+      await page.getByRole('button', { name: 'SunKast', exact: true }).waitFor()
+      assert.equal(await page.getByText('No bands being formed', { exact: true }).count(), 0)
       assert.equal(await page.getByRole('heading', { name: 'Band drafts', exact: true }).count(), 0)
       assert.equal(await page.getByText('No unfinished wizard drafts.', { exact: true }).count(), 0)
       assert.deepEqual(errors, [])
