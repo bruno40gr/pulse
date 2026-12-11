@@ -27,7 +27,7 @@ export default function BandCommunications({ bandName, members, initialChannel, 
   const [compose, setCompose] = useState<{ ids: string[]; channel: 'sms' | 'email'; shared: boolean } | null>(null)
   const composeChange = useRef(onComposeChange)
   composeChange.current = onComposeChange
-  const eventHistory = audience === 'event' && inlineComposer
+  const eventHistory = inlineComposer
   useEffect(() => {
     if (!eventHistory) return
     const restore = () => {
@@ -61,13 +61,13 @@ export default function BandCommunications({ bandName, members, initialChannel, 
     setCompose(null); onComposeChange?.(false)
   }
   const composer = compose && (compose.shared
-    ? <ContactGroupEmailComposer tenantId={tenantId ?? getActiveTenantId()} contactIds={compose.ids} compact={audience === 'event'} onClose={close} />
-    : <ContactBulkComposer tenantId={tenantId ?? getActiveTenantId()} contactIds={compose.ids} channel={compose.channel} compact={audience === 'event'} onClose={close} />)
+    ? <ContactGroupEmailComposer tenantId={tenantId ?? getActiveTenantId()} contactIds={compose.ids} compact={inlineComposer} onClose={close} />
+    : <ContactBulkComposer tenantId={tenantId ?? getActiveTenantId()} contactIds={compose.ids} channel={compose.channel} compact={inlineComposer} onClose={close} />)
   if (inlineComposer && compose) return <div style={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}>
     {composer}
   </div>
-  if (audience === 'event' && inlineComposer) return <DenseSectionPanel unframed contentStyle={{ display: 'grid', gap: spacing.md }}>
-    <GroupedList label="Event communication recipients" flushHeader header={<TableResultsSlot inset result={<Checkbox label="Select all participants" disabled={!ids.length} checked={!!ids.length && selectedIds.length === ids.length} onChange={event => setSelected(event.target.checked ? ids : [])} />} contextual={!!selectedIds.length && <TableContextActionBar selectedCount={selectedIds.length} onClear={() => setSelected([])} actions={[
+  if (inlineComposer) return <DenseSectionPanel unframed contentStyle={{ display: 'grid', gap: spacing.md }}>
+    <GroupedList label={audience === 'event' ? 'Event communication recipients' : 'Band communication recipients'} flushHeader header={<TableResultsSlot inset result={<Checkbox label={audience === 'event' ? 'Select all participants' : 'Select all band members'} disabled={!ids.length} checked={!!ids.length && selectedIds.length === ids.length} onChange={event => setSelected(event.target.checked ? ids : [])} />} contextual={!!selectedIds.length && <TableContextActionBar selectedCount={selectedIds.length} onClear={() => setSelected([])} actions={[
       { id: 'sms', label: 'Send SMS', onClick: () => open(selectedIds, 'sms') },
       { id: 'email', label: 'Send email', onClick: () => open(selectedIds, 'email') },
     ]} />} />}>
@@ -78,7 +78,7 @@ export default function BandCommunications({ bandName, members, initialChannel, 
           <ControlButton kind="icon" aria-label={`Send email to ${member.name}`} title="Email" onClick={() => open([member.person_id], 'email')}><Mail size={16} /></ControlButton>
         </div>
       </GroupedListRow>)}
-      {!members.length && <GroupedListRow><div style={{ ...typography.bodySmall, color: colors.textSecondary }}>Add participants before sending messages.</div></GroupedListRow>}
+      {!members.length && <GroupedListRow><div style={{ ...typography.bodySmall, color: colors.textSecondary }}>{audience === 'event' ? 'Add participants before sending messages.' : 'Add members to the band before sending messages.'}</div></GroupedListRow>}
     </GroupedList>
   </DenseSectionPanel>
   return <>

@@ -27,6 +27,16 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright')
           body = { revision: saved.revision + 1, completed: false }
         } else if (url.pathname === '/api/bands/drafts') body = { drafts }
         else if (url.pathname === '/api/contacts' || url.pathname === '/api/staff') body = []
+        else if (url.pathname === '/api/communications/recipients') {
+          const request = route.request().postDataJSON()
+          body = { selectedCount: request.contactIds.length, version: 'review-audience', excluded: [],
+            recipients: request.contactIds.map(id => ({ destination: request.channel === 'email' ? 'parent@example.test' : '+15555550123', name: 'Review Parent', contactIds: [id] })) }
+        } else if (url.pathname === '/api/communications/senders') body = { senders: [{ email: 'band@example.test', name: 'BandOS', mine: true }] }
+        else if (url.pathname === '/api/conversations/signature') body = { name: 'BandOS', title: '', personal: false }
+        else if (url.pathname === '/api/conversations/templates') body = { templates: [] }
+        else if (url.pathname === '/api/contacts/check-sensitive') body = { sensitive: false }
+        else if (url.pathname.startsWith('/api/notifications')) body = { notifications: [], unreadCount: 0 }
+        else if (url.pathname === '/api/leads' || url.pathname === '/api/inbox') body = { count: 0 }
         await route.fulfill({ json: body })
       })
       await page.goto(process.env.BAND_ROSTER_REVIEW_URL || 'http://127.0.0.1:3271/dashboard/bands')
@@ -44,9 +54,14 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright')
       assert.equal(await page.getByRole('textbox', { name: /name/i }).first().inputValue(), 'Resumable review draft')
       await page.getByRole('button', { name: 'Save & close', exact: true }).click()
       await page.getByRole('button', { name: 'Saved draft', exact: true }).filter({ visible: true }).click()
+      await page.getByRole('heading', { name: 'Saved draft', exact: true, level: 1 }).waitFor()
+      await page.getByRole('navigation', { name: 'Breadcrumb' }).getByRole('button', { name: 'BandOS', exact: true }).waitFor()
       await page.getByRole('button', { name: 'Edit band', exact: true }).waitFor()
-      await page.keyboard.press('Escape')
+      assert.equal(await page.getByRole('dialog').count(), 0, 'the band profile is a page, not the quick-view panel')
+      await page.getByRole('navigation', { name: 'Breadcrumb' }).getByRole('button', { name: 'BandOS', exact: true }).click()
+      await page.getByRole('heading', { name: 'BandOS', exact: true, level: 1 }).waitFor()
       await page.getByRole('button', { name: 'SunKast', exact: true }).click()
+      await page.getByRole('heading', { name: 'SunKast', exact: true, level: 1 }).waitFor()
       await page.getByRole('button', { name: 'Members', exact: true }).click()
       await page.getByText('Roster (5)', { exact: true }).waitFor()
       for (const name of ['Breannah Gonzalez', 'Brooks Henderson', 'Harper Cole', 'Rhett Walde', 'Bruno Wong']) {
@@ -63,13 +78,26 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright')
       assert.equal(await page.getByText('Roster (5)', { exact: true }).count(), 1)
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
       await page.screenshot({ path: `/tmp/band-roster-${width}.png` })
+      // A row shortcut opens the same composer the Communications tab uses, with a breadcrumb trail.
+      await page.getByRole('button', { name: 'Actions for Harper Cole', exact: true }).click()
+      await page.getByRole('menuitem', { name: 'Send SMS', exact: true }).click()
+      await page.getByRole('heading', { name: 'Compose message', exact: true, level: 1 }).waitFor()
+      await page.getByRole('navigation', { name: 'Breadcrumb' }).getByRole('button', { name: 'SunKast', exact: true }).waitFor()
+      await page.getByText('Actual SMS recipients', { exact: true }).waitFor()
+      await page.goBack()
+      const memberRow = page.getByRole('checkbox', { name: 'Breannah Gonzalez', exact: true })
+      await memberRow.waitFor()
+      const beforeSelection = await memberRow.boundingBox()
+      await page.getByLabel('Select all band members', { exact: true }).check()
+      const afterSelection = await memberRow.boundingBox()
+      assert.ok(beforeSelection && afterSelection && Math.abs(beforeSelection.y - afterSelection.y) < 1, 'selection must not move member rows')
+      assert.equal(await page.getByRole('region', { name: 'Table results and actions' }).evaluate(element => getComputedStyle(element).backgroundColor), 'rgb(0, 190, 223)')
       await page.getByRole('button', { name: 'Send email', exact: true }).click()
-      await page.getByText('Send message to band members or their account holders', { exact: true }).waitFor()
-      assert.equal(await page.getByText('Each recipient gets a separate email. Other account holders are not included.', { exact: true }).count(), 0)
-      await page.getByLabel('Email delivery', { exact: true }).selectOption('shared')
-      await page.getByText('One shared email. Recipients start in BCC for privacy; use Manage recipients to move them to CC or To.', { exact: true }).waitFor()
-      await page.getByLabel('Channel', { exact: true }).selectOption('sms')
-      await page.getByText('Each recipient gets a separate SMS—not a group text.', { exact: true }).waitFor()
+      await page.getByLabel('Send email from', { exact: true }).waitFor()
+      await page.getByRole('button', { name: 'Back to recipients', exact: true }).click()
+      await page.getByRole('region', { name: 'Table results and actions' }).getByRole('button', { name: 'Clear selection', exact: true }).click()
+      await page.getByLabel('Select all band members', { exact: true }).waitFor()
+      await page.screenshot({ path: `/tmp/band-communications-${width}.png` })
       drafts.length = 0
       includeSavedDraft = false
       await page.reload()
@@ -77,7 +105,7 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright')
       assert.equal(await page.getByRole('heading', { name: 'Band drafts', exact: true }).count(), 0)
       assert.equal(await page.getByText('No unfinished wizard drafts.', { exact: true }).count(), 0)
       assert.deepEqual(errors, [])
-      console.log(`PASS ${width}px: single saved draft listing, no empty draft container/search, creation save/resume, correct empty copy, five-person roster, shared multi-select save/reload, Escape, no page overflow`)
+      console.log(`PASS ${width}px: single saved draft listing, no empty draft container/search, creation save/resume, correct empty copy, five-person roster, shared multi-select save/reload, Escape, no page overflow, page breadcrumbs, row messaging shortcut and in-place selection bar`)
       await page.close()
     }
   } finally { await browser.close() }

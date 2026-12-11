@@ -81,7 +81,13 @@ export default function ContactBulkComposer({ tenantId, contactIds, channel, rec
     setAudience(null); setError(''); setRecipientError(''); setSenderError('')
     setSenderLoading(channel === 'email'); setSenders([])
     void json(`/api/communications/recipients${query}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ contactIds: recoveryOf ? [] : selectionKey.split(','), channel, recoveryOf }) })
-      .then(result => { if (!cancelled) setAudience(result) }).catch(error => { if (!cancelled) setRecipientError(error.message) })
+      .then(result => {
+        if (cancelled) return
+        // A malformed or unauthorised payload must surface the existing error notice,
+        // never a composer that reads `recipients.length` from nothing.
+        if (!Array.isArray(result?.recipients)) throw new Error('Could not load recipients. Close this message and try again.')
+        setAudience(result)
+      }).catch(error => { if (!cancelled) setRecipientError(error.message) })
     if (channel === 'email') {
       void json(`/api/communications/senders${query}`).then(result => {
         if (cancelled) return

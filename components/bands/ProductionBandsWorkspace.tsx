@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { RichDataTable } from '@/components/ui/RichDataTable'
 import { useTablePreferences } from '@/components/ui/TableDisplayControls'
 import { TableResultCount } from '@/components/ui/TableWorkspaceControls'
@@ -12,16 +12,14 @@ import { Tabs } from '@/components/ui/Tabs'
 import { MultiSelect } from '@/components/ui/MultiSelect'
 import { Notice } from '@/components/ui/Notice'
 import { ResponsiveDataTable } from '@/components/ui/DataGridTable'
-import { Modal, ModalBody, ModalFooter, ModalHeader, SlidePanel, SlidePanelHeader } from '@/components/ui'
+import { Modal, ModalBody, ModalFooter, ModalHeader } from '@/components/ui'
 import { Button } from '@/components/ui/Button'
 import { BandStudentPicker } from '@/components/bands/BandStudentPicker'
 import BandNotes from '@/components/bands/BandNotes'
 import BandCommunications from '@/components/bands/BandCommunications'
 import { DenseSectionPanel } from '@/components/ui/DenseSectionPanel'
 import { SectionTitle } from '@/components/ui/SectionTitle'
-import { SlidePanelContent } from '@/components/ui/SlidePanelContent'
-import { SlidePanelActionBar } from '@/components/ui/SlidePanelActionBar'
-import { Mail, MessageSquare, Pencil } from 'lucide-react'
+import { Pencil } from 'lucide-react'
 import { Input } from '@/components/ui/Input'
 import { OverflowMenu } from '@/components/ui/OverflowMenu'
 import { DetailField } from '@/components/ui/DetailField'
@@ -30,8 +28,6 @@ import { PersonName } from '@/components/ui/PersonName'
 import { Select } from '@/components/ui/Select'
 import { Textarea } from '@/components/ui/Textarea'
 import { LESSON_INSTRUMENT_OPTIONS } from '@/lib/lead-lesson-details'
-import { useIsMobile } from '@/lib/useMediaQuery'
-import { PROFILE_PANEL_WIDTH } from '@/lib/conversation-display'
 import { spacing } from '@/lib/tokens'
 import { getActiveTenantId } from '@/lib/tenant'
 import type { BandCreationDraft } from '@/lib/band-creation-draft'
@@ -72,7 +68,6 @@ export default function ProductionBandsWorkspace() {
   const [tentativeState, setTentativeState] = useState<LoadState>('loading')
   const [opened, setOpened] = useState<string | null>(null)
   const [panelTab, setPanelTab] = useState<string>('details')
-  const [communicationChannel, setCommunicationChannel] = useState<'sms' | 'email'>('sms')
   const [editing, setEditing] = useState(false)
   const [draft, setDraft] = useState({ name: '', schedule: '', image_url: '', status: 'active' as Status })
   const [adding, setAdding] = useState(false)
@@ -87,7 +82,9 @@ export default function ProductionBandsWorkspace() {
   const [removing, setRemoving] = useState<Member | null>(null)
   const [calendarReviews, setCalendarReviews] = useState<{ id: string; timezone: string }[]>([])
   const [creating, setCreating] = useState(false)
-  const mobile = useIsMobile()
+  const [composing, setComposing] = useState(false)
+  const [composeRequest, setComposeRequest] = useState<{ key: number; contactIds: string[]; channel: 'sms' | 'email' }>()
+  const messageSequence = useRef(0)
 
   const load = useCallback((signal: AbortSignal) => {
     setDraftState('loading')
@@ -181,92 +178,62 @@ export default function ProductionBandsWorkspace() {
 
   if (creating) return <CreateBandWizard initialDraft={resumeDraft} onClose={() => { setCreating(false); setResumeDraft(undefined); reload() }} onCreated={name => { setCreating(false); setResumeDraft(undefined); setOpened(name); reload() }} />
 
-  return <PageContainer>
-    <PageHeader title="BandOS" right={<Button onClick={() => setCreating(true)} disabled={saving || draftState !== 'ready'}>Form a band</Button>} />
-    <Tabs style={{ marginBottom: spacing.lg }} ariaLabel="Bands workspace" items={[{ key: 'bands', label: 'BandOS' }, { key: 'matching', label: 'Students seeking a band' }]} activeKey={view} onChange={setView} />
-    {view === 'matching' ? <LeadsView matching /> : <>
-      {draftState === 'loading' || tentativeState === 'loading' || bandsState === 'loading' ? <LoadingSkeleton label="Loading bands and drafts" rows={5} /> : <>
-      {draftState === 'error' && <Notice variant="error">Band drafts could not be loaded. Check the band drafts migration before creating a band.</Notice>}
-      {draftState === 'ready' && creationDrafts.length > 0 && <section aria-label="Band drafts" style={{ marginBottom: spacing.lg }}>
-        <SectionTitle>Band drafts</SectionTitle>
-        <ResponsiveDataTable rows={creationDrafts} getRowKey={row => row.id} ariaLabel="Band drafts" minDesktopWidth={500} emptyContent="No bands being formed" columns={[
-          { id: 'name', header: 'Name', width: '2fr', render: row => <PersonName as="button" onClick={() => { setResumeDraft(row); setCreating(true) }}>{row.state.data.name || 'Unnamed group'}</PersonName> },
-          { id: 'progress', header: 'Progress', width: '1fr', render: row => `${row.state.reviewedSteps.length} / 2 complete` },
-          { id: 'actions', header: 'Actions', width: '1fr', render: row => <Button variant="secondary" onClick={() => { setResumeDraft(row); setCreating(true) }}>Continue</Button> },
-        ]} />
-      </section>}
-      {draftState === 'ready' && bandsState === 'ready' && creationDrafts.length === 0 && profileDrafts.length === 0 && <p>No bands being formed</p>}
-      {bandsState === 'error' ? <Notice variant="error">Could not load the band roster. Reload before making changes.</Notice>
-        : <>
-          {tentativeState === 'error' && <Notice variant="warning">Forming bands could not be loaded. Active bands are unaffected.</Notice>}
-          <RichDataTable preferenceSchema={BAND_TABLE_SCHEMA} preferenceState={tablePreferences}
-            beforeTable={<TableResultCount>{rows.length} bands</TableResultCount>}
-            rows={rows} getRowKey={row => row.key} ariaLabel="Bands" emptyContent="No bands yet." columns={[
-            { id: 'name', header: 'Group', width: 'minmax(220px, 1.5fr)', render: row => row.band
-              ? <PersonName as="button" onClick={() => { setPanelTab('details'); setOpened(row.name) }}>{row.name}</PersonName>
-              : <PersonName>{row.name}</PersonName> },
-            { id: 'status', header: 'Status', width: 'minmax(120px, .8fr)', render: row => row.status },
-            { id: 'members', header: 'Members', width: 'minmax(300px, 1.3fr)', render: row => row.band ? `${row.band.members.filter(member => member.membership === 'confirmed').length} confirmed · ${row.band.members.filter(member => member.membership === 'pending').length} pending · ${row.band.members.filter(member => member.membership === 'prospect').length} prospects` : `${row.members}` },
-            { id: 'coach', header: 'Teacher / staff', width: 'minmax(180px, 1fr)', render: row => row.coach || 'Unassigned' },
-          ]} />
-        </>}
-    </>}
-    </>}
-    {band && <SlidePanel isOpen onClose={() => setOpened(null)} fullScreen={mobile} width={PROFILE_PANEL_WIDTH}>
-      <SlidePanelHeader title={band.name}
-        avatar={{ firstName: band.name, lastName: '', src: band.image_url || undefined, size: 48 }}
-        subtitle={`${roster.length} ${roster.length === 1 ? 'person' : 'people'}${band.coach ? ` · Coach ${band.coach}` : ''}`}
-        onClose={() => setOpened(null)} />
-      <SlidePanelActionBar isMobile={mobile}>
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: spacing.sm }}>
-          <Button variant="secondary" onClick={() => { setCommunicationChannel('sms'); setPanelTab('communications') }}><MessageSquare size={14} />Send SMS</Button>
-          <Button variant="secondary" onClick={() => { setCommunicationChannel('email'); setPanelTab('communications') }}><Mail size={14} />Send email</Button>
-        </div>
-        <div style={{ marginLeft: mobile ? 0 : 'auto' }}><Button variant="ghost" onClick={openEdit} disabled={saving}><Pencil size={14} />Edit band</Button></div>
-      </SlidePanelActionBar>
-      <div style={{ overflowX: 'auto', flexShrink: 0, paddingInline: mobile ? spacing.lg : spacing.xl }}>
-        <Tabs ariaLabel="Band sections" items={[
+  const messageMember = (personId: string, channel: 'sms' | 'email') => {
+    setComposeRequest({ key: ++messageSequence.current, contactIds: [personId], channel })
+    setPanelTab('communications')
+    setError('')
+  }
+
+  if (band) return <PageContainer>
+    <div style={{ display: 'grid', gap: spacing['2xl'], minWidth: 0 }}>
+      <div style={{ display: 'grid', gap: spacing.xl }}>
+        <PageHeader title={composing ? 'Compose message' : band.name} breadcrumbs={[
+          { label: 'BandOS', onClick: () => { setComposing(false); setOpened(null) } },
+          ...(composing ? [{ label: band.name, onClick: () => window.history.back() }] : []),
+        ]} right={!composing ? <Button variant="secondary" onClick={openEdit} disabled={saving}><Pencil size={14} aria-hidden="true" />Edit band</Button> : undefined} />
+        {!composing && <Tabs scrollable ariaLabel="Band sections" items={[
           { key: 'details', label: 'Details' },
           { key: 'members', label: 'Members' },
           { key: 'notes', label: 'Notes' },
           ...COMING_SOON.map(key => ({ key, label: key[0].toUpperCase() + key.slice(1) })),
           { key: 'communications', label: 'Communications' },
-        ]} activeKey={panelTab} onChange={setPanelTab} style={{ width: 'max-content', minWidth: '100%' }} />
+        ]} activeKey={panelTab} onChange={setPanelTab} />}
       </div>
-      <SlidePanelContent>
-        {error && <Notice variant="error">{error}</Notice>}
-        {panelTab === 'details' ? <DenseSectionPanel title="Band details" actions={<Button variant="secondary" size="sm" onClick={openEdit}>Edit details</Button>}>
-            <FieldGrid columns={2}>
-              <DetailField label="Status" value={STATUS_LABEL[band.status || 'active'] || band.status} />
-              <DetailField label="Description" value={band.description || 'Not added'} />
-              <DetailField label="Instructor" value={band.coach || 'Unassigned'} />
-              <DetailField label="Rehearsal" value={band.schedule || 'Not scheduled'} />
-              <DetailField label="Roster" value={`${band.members.length} members${roster.length > band.members.length ? ` + ${roster.length - band.members.length} coach` : ''}`} />
-            </FieldGrid>
-        </DenseSectionPanel> : panelTab === 'members' ? <DenseSectionPanel title={`Roster (${roster.length})`} actions={<Button onClick={() => void openAdd()} disabled={saving}>Add students</Button>}>
-          <ResponsiveDataTable style={{ border: 'none', borderRadius: 0 }} rows={roster} getRowKey={row => row.person_id} ariaLabel="Band members" minDesktopWidth={560} emptyContent="No members yet." columns={[
-            { id: 'name', header: 'Person', width: '1.2fr', render: row => <PersonName>{row.name}</PersonName> },
-            { id: 'instrument', header: 'Instruments', width: '1.3fr', render: row => row.membership === 'coach' ? '—' : (
-              <MultiSelect label="" ariaLabel={`Instruments for ${row.name}`} appearance="subtle" menuMinWidth={220} disabled={saving}
-                value={row.instruments}
-                options={[...new Set([...LESSON_INSTRUMENT_OPTIONS, ...row.instruments])].map(option => ({ value: option, label: option }))}
-                onChange={next => void mutate('PATCH', '/api/bands/members', { band: band.name, person_id: row.person_id, instruments: next })} />) },
-            { id: 'membership', header: 'Membership', width: '.8fr', render: row => row.membership === 'coach' ? 'Coach' : band.status === 'forming' ? 'Prospect' : (MEMBERSHIP_LABEL[row.membership] || row.membership) },
-            { id: 'menu', header: '', width: '56px', render: row => row.membership === 'coach' ? null : (
-              <OverflowMenu label={`Actions for ${row.name}`} items={[
-                ...(band.status === 'forming' || row.membership !== 'confirmed' ? [
-                  { label: 'Enroll student', onSelect: () => void mutate('PATCH', '/api/bands/members', { band: band.name, person_id: row.person_id, membership: 'confirmed' }) },
-                  { label: 'Request enrollment', onSelect: () => void mutate('PATCH', '/api/bands/members', { band: band.name, person_id: row.person_id, membership: 'pending' }) },
-                ] : []),
-                ...(band.status === 'forming' ? [] : [{ label: 'Remove from band', onSelect: () => { setCalendarReviews([]); setError(''); setRemoving(row) } }]),
-              ]} />) },
-          ]} />
-        </DenseSectionPanel> : panelTab === 'notes' ? <DenseSectionPanel>
-          <BandNotes key={`${getActiveTenantId()}:${band.name}`} bandName={band.name} />
-        </DenseSectionPanel> : panelTab === 'communications' ? <BandCommunications key={`${band.name}:${communicationChannel}`} bandName={band.name} members={band.members} initialChannel={communicationChannel} />
-          : <DenseSectionPanel title={panelTab === 'scheduling' ? 'Scheduling' : 'Curriculum'}><Notice>{panelTab === 'scheduling' ? 'Band scheduling is coming soon. Rehearsal information is available in Details.' : 'Band curriculum is coming soon.'}</Notice></DenseSectionPanel>}
-      </SlidePanelContent>
-    </SlidePanel>}
+      {error && <Notice variant="error">{error}</Notice>}
+      {panelTab === 'details' ? <DenseSectionPanel title="Band details" actions={<Button variant="secondary" size="sm" onClick={openEdit}>Edit details</Button>}>
+        <FieldGrid columns={2}>
+          <DetailField label="Status" value={STATUS_LABEL[band.status || 'active'] || band.status} />
+          <DetailField label="Description" value={band.description || 'Not added'} />
+          <DetailField label="Instructor" value={band.coach || 'Unassigned'} />
+          <DetailField label="Rehearsal" value={band.schedule || 'Not scheduled'} />
+          <DetailField label="Roster" value={`${band.members.length} members${roster.length > band.members.length ? ` + ${roster.length - band.members.length} coach` : ''}`} />
+        </FieldGrid>
+      </DenseSectionPanel> : panelTab === 'members' ? <DenseSectionPanel title={`Roster (${roster.length})`} actions={<Button onClick={() => void openAdd()} disabled={saving}>Add students</Button>}>
+        <ResponsiveDataTable style={{ border: 'none', borderRadius: 0 }} rows={roster} getRowKey={row => row.person_id} ariaLabel="Band members" minDesktopWidth={560} emptyContent="No members yet." columns={[
+          { id: 'name', header: 'Person', width: '1.2fr', render: row => <PersonName>{row.name}</PersonName> },
+          { id: 'instrument', header: 'Instruments', width: '1.3fr', render: row => row.membership === 'coach' ? '—' : (
+            <MultiSelect label="" ariaLabel={`Instruments for ${row.name}`} appearance="subtle" menuMinWidth={220} disabled={saving}
+              value={row.instruments}
+              options={[...new Set([...LESSON_INSTRUMENT_OPTIONS, ...row.instruments])].map(option => ({ value: option, label: option }))}
+              onChange={next => void mutate('PATCH', '/api/bands/members', { band: band.name, person_id: row.person_id, instruments: next })} />) },
+          { id: 'membership', header: 'Membership', width: '.8fr', render: row => row.membership === 'coach' ? 'Coach' : band.status === 'forming' ? 'Prospect' : (MEMBERSHIP_LABEL[row.membership] || row.membership) },
+          { id: 'menu', header: '', width: '56px', render: row => row.membership === 'coach' ? null : (
+            <OverflowMenu label={`Actions for ${row.name}`} items={[
+              { label: 'Send SMS', onSelect: () => messageMember(row.person_id, 'sms') },
+              { label: 'Send email', onSelect: () => messageMember(row.person_id, 'email') },
+              ...(band.status === 'forming' || row.membership !== 'confirmed' ? [
+                { label: 'Enroll student', onSelect: () => void mutate('PATCH', '/api/bands/members', { band: band.name, person_id: row.person_id, membership: 'confirmed' }) },
+                { label: 'Request enrollment', onSelect: () => void mutate('PATCH', '/api/bands/members', { band: band.name, person_id: row.person_id, membership: 'pending' }) },
+              ] : []),
+              ...(band.status === 'forming' ? [] : [{ label: 'Remove from band', onSelect: () => { setCalendarReviews([]); setError(''); setRemoving(row) } }]),
+            ]} />) },
+        ]} />
+      </DenseSectionPanel> : panelTab === 'notes' ? <DenseSectionPanel>
+        <BandNotes key={`${getActiveTenantId()}:${band.name}`} bandName={band.name} />
+      </DenseSectionPanel> : panelTab === 'communications' ? <BandCommunications key={`${band.name}:${roster.length}`} bandName={band.name} members={band.members} audience="band" inlineComposer
+        composeRequest={composeRequest} onComposeChange={active => { if (active) setComposeRequest(undefined); setComposing(active) }} />
+        : <DenseSectionPanel title={panelTab === 'scheduling' ? 'Scheduling' : 'Curriculum'}><Notice>{panelTab === 'scheduling' ? 'Band scheduling is coming soon. Rehearsal information is available in Details.' : 'Band curriculum is coming soon.'}</Notice></DenseSectionPanel>}
+    </div>
     {editing && band && <Modal isOpen onClose={() => setEditing(false)} ariaLabel="Edit band">
       <ModalHeader title="Edit band" onClose={() => setEditing(false)} />
       <ModalBody style={{ display: 'grid', gap: spacing.lg }}>
@@ -339,5 +306,39 @@ export default function ProductionBandsWorkspace() {
         }}>{saving ? 'Removing…' : 'Remove'}</Button>
       </ModalFooter>
     </Modal>}
+
+  </PageContainer>
+
+  return <PageContainer>
+    <PageHeader title="BandOS" right={<Button onClick={() => setCreating(true)} disabled={saving || draftState !== 'ready'}>Form a band</Button>} />
+    <Tabs style={{ marginBottom: spacing.lg }} ariaLabel="Bands workspace" items={[{ key: 'bands', label: 'BandOS' }, { key: 'matching', label: 'Students seeking a band' }]} activeKey={view} onChange={setView} />
+    {view === 'matching' ? <LeadsView matching /> : <>
+      {draftState === 'loading' || tentativeState === 'loading' || bandsState === 'loading' ? <LoadingSkeleton label="Loading bands and drafts" rows={5} /> : <>
+      {draftState === 'error' && <Notice variant="error">Band drafts could not be loaded. Check the band drafts migration before creating a band.</Notice>}
+      {draftState === 'ready' && creationDrafts.length > 0 && <section aria-label="Band drafts" style={{ marginBottom: spacing.lg }}>
+        <SectionTitle>Band drafts</SectionTitle>
+        <ResponsiveDataTable rows={creationDrafts} getRowKey={row => row.id} ariaLabel="Band drafts" minDesktopWidth={500} emptyContent="No bands being formed" columns={[
+          { id: 'name', header: 'Name', width: '2fr', render: row => <PersonName as="button" onClick={() => { setResumeDraft(row); setCreating(true) }}>{row.state.data.name || 'Unnamed group'}</PersonName> },
+          { id: 'progress', header: 'Progress', width: '1fr', render: row => `${row.state.reviewedSteps.length} / 2 complete` },
+          { id: 'actions', header: 'Actions', width: '1fr', render: row => <Button variant="secondary" onClick={() => { setResumeDraft(row); setCreating(true) }}>Continue</Button> },
+        ]} />
+      </section>}
+      {draftState === 'ready' && bandsState === 'ready' && creationDrafts.length === 0 && profileDrafts.length === 0 && <p>No bands being formed</p>}
+      {bandsState === 'error' ? <Notice variant="error">Could not load the band roster. Reload before making changes.</Notice>
+        : <>
+          {tentativeState === 'error' && <Notice variant="warning">Forming bands could not be loaded. Active bands are unaffected.</Notice>}
+          <RichDataTable preferenceSchema={BAND_TABLE_SCHEMA} preferenceState={tablePreferences}
+            beforeTable={<TableResultCount>{rows.length} bands</TableResultCount>}
+            rows={rows} getRowKey={row => row.key} ariaLabel="Bands" emptyContent="No bands yet." columns={[
+            { id: 'name', header: 'Group', width: 'minmax(220px, 1.5fr)', render: row => row.band
+              ? <PersonName as="button" onClick={() => { setPanelTab('details'); setOpened(row.name) }}>{row.name}</PersonName>
+              : <PersonName>{row.name}</PersonName> },
+            { id: 'status', header: 'Status', width: 'minmax(120px, .8fr)', render: row => row.status },
+            { id: 'members', header: 'Members', width: 'minmax(300px, 1.3fr)', render: row => row.band ? `${row.band.members.filter(member => member.membership === 'confirmed').length} confirmed · ${row.band.members.filter(member => member.membership === 'pending').length} pending · ${row.band.members.filter(member => member.membership === 'prospect').length} prospects` : `${row.members}` },
+            { id: 'coach', header: 'Teacher / staff', width: 'minmax(180px, 1fr)', render: row => row.coach || 'Unassigned' },
+          ]} />
+        </>}
+    </>}
+    </>}
   </PageContainer>
 }

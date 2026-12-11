@@ -108,6 +108,16 @@ implementation gaps live in `docs/odeon-delivery-control.md`.
   shifting fields between tabs. Attendance names share the same desktop axis.
   Existing row menus offer Send SMS and Send email shortcuts into the shared
   Communications composer; they do not introduce another messaging workflow.
+- **BandOS follows the same flow as Events.** A band opens as a full page, not a
+  slide panel: `BandOS / band name` breadcrumbs with the band name as the page
+  heading, page-level tabs, and a continuous canvas. The panel hierarchy remains
+  only for the Contacts quick view, which stays a panel. Band Communications uses
+  the shared teal selection header over Select all (rows never move), row
+  shortcuts for Send SMS and Send email, and the in-place composer with a
+  `Compose message` breadcrumb that browser Back returns from. Members keep the
+  existing instrument and membership editing. Shared CC/BCC email stays available
+  from Contacts; the band tab offers individual delivery, matching Events.
+
 - **Event setup and event operations have separate homes.** School onboarding
   configures Event types and their staffing requirements, using the shared controls
   and deliberate layout established by Services and Rooms. Create events, assign

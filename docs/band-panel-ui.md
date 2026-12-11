@@ -1,5 +1,13 @@
 # Band profile panel
 
+> **Superseded for BandOS (11 December 2026).** BandOS now opens a band as a
+> full-page workspace that follows the Events flow: `PageHeader` breadcrumbs
+> (`BandOS / band name / Compose message`), page-level tabs, a continuous canvas
+> and the shared Communications selection bar with an in-place composer. The
+> panel hierarchy below still governs the Contacts quick view
+> (`BandSlidePanel`), which was deliberately left unchanged. Owner acceptance of
+> the page flow is pending.
+
 BandOS follows the contact profile hierarchy: avatar/title header, separate
 communication/edit action bar, horizontally scrollable tabs, muted content canvas,
 and flat white section cards with top-right header actions.
