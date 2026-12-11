@@ -5,13 +5,14 @@ import { Button } from '@/components/ui/Button'
 import { Textarea } from '@/components/ui/Textarea'
 import styles from './studio.module.css'
 
-export default function ArticlePolishField({ tenant, field, label, value, rows, hint, onChange, actions }: {
+export default function ArticlePolishField({ tenant, field, label, value, rows, hint, onChange, actions, maxLength }: {
   tenant: string
-  field: 'summary' | 'body'
+  field: 'summary' | 'body' | 'headline' | 'supportingText'
   label: string
   value: string
   rows: number
   hint?: string
+  maxLength?: number
   onChange: (value: string) => void
   /** Extra field actions, rendered before AI Polish. */
   actions?: ReactNode
@@ -55,7 +56,7 @@ export default function ArticlePolishField({ tenant, field, label, value, rows, 
         <Button type="button" variant="secondary" size="sm" aria-label={`AI Polish ${label.toLowerCase()}`} disabled={busy || !value.trim()} onClick={() => void polish()}>{busy ? 'Polishing…' : 'AI Polish'}</Button>
       </div>
     </div>
-    <Textarea id={`studio-${field}`} rows={rows} value={value} onChange={event => { setOriginal(null); onChange(event.target.value) }} hint={hint} aria-busy={busy} />
+    <Textarea id={`studio-${field}`} rows={rows} maxLength={maxLength} value={value} onChange={event => { setOriginal(null); onChange(event.target.value) }} hint={hint} aria-busy={busy} />
     {busy && <p role="status">Polishing your {label.toLowerCase()}…</p>}
     {error && <p role="alert">{error}</p>}
   </div>

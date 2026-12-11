@@ -90,6 +90,18 @@ test('writing help explains missing brand guidance or provider configuration', a
   const b = createHarness(); b.setScenario({ ...scenario(), env: { ANTHROPIC_API_KEY: '' } })
   assert.equal((await b.load(routePath).POST(request())).status, 503)
 })
+test('flyer headline and supporting text reuse brand-voice writing help', async () => {
+  for (const [field, limit] of [['headline', 100], ['supportingText', 240]]) {
+    const h = createHarness(); let captured
+    h.setScenario({ ...scenario(), captureAIRequest: payload => { captured = payload } })
+    const route = h.load(routePath)
+    assert.equal((await route.POST(request({ field, text: 'spring recital' }))).status, 200)
+    assert.match(captured.system, field === 'headline' ? /flyer headline \(at most 100 characters\)/ : /flyer supporting text \(at most 240 characters\)/)
+    assert.match(JSON.parse(captured.messages[0].content).brandGuidance, /Warm and specific/)
+    assert.equal((await route.POST(request({ field, text: 'x'.repeat(limit + 1) }))).status, 400)
+    assert.equal(h.getWrites().length, 0)
+  }
+})
 test('writing help rejects malformed AI output and keeps provider details private', async () => {
   for (const output of ['not JSON', '{}', JSON.stringify({ text: 'x'.repeat(4001) })]) {
     const h = createHarness(); h.setScenario({ ...scenario(), syntheticAIText: output })

@@ -76,6 +76,11 @@ export function studioPalettes(brand?: BrandContext) {
   return candidates.filter(color => brandColorPattern.test(color.background) && brandColorPattern.test(color.accent) && color.background.toUpperCase() !== color.accent.toUpperCase())
 }
 
+/** Older saved designs already have artwork; explicit false keeps new setup drafts in setup. */
+export function hasGeneratedDesign(draft: StudioDraft) {
+  return draft.flyerGenerated ?? !!(draft.flyerTemplate && draft.image && (draft.flyerHeadline ?? draft.title).trim())
+}
+
 export function photoEditPrompt(prompt: string) {
   return [
     'Edit a school photo for placement in a flyer. Apply only the explicitly requested photo-content changes.',

@@ -13,6 +13,7 @@
 .choice:hover { border-color: #1A130F; }
 .shell button:focus-visible, .shell a:focus-visible, .shell input:focus-visible, .shell textarea:focus-visible { outline: 3px solid #00A8C8 !important; outline-offset: 3px; }
 .workspace { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1.1fr); gap: 40px; align-items: start; }
+.workspaceSingle { grid-template-columns: minmax(0,1fr); max-width: 44rem; }
 .panel { padding: 24px; border: 1px solid #E5E7EB; border-radius: 12px; background: white; min-width: 0; }
 .fields { display: grid; gap: 20px; }
 .fields label { font-size: 13px; font-weight: 500; display: block; margin-bottom: 6px; }
@@ -187,6 +188,7 @@
   .focusDesign .shell > :not(.eventEditor) { flex-shrink: 0; }
   .focusDesign .eventEditor { flex: 1; min-height: 0; }
   .focusDesign .designWorkspace { height: 100%; grid-template-columns: minmax(15rem, 1fr) minmax(0, 3fr); align-items: stretch; gap: 24px; }
+  .focusDesign .designWorkspace.workspaceSingle { grid-template-columns: minmax(0, 1fr); }
   .designWorkspace > section, .designWorkspace > .preview { min-height: 0; overflow-y: auto; overscroll-behavior-y: contain; scrollbar-gutter: stable; }
   .designWorkspace > .preview { position: static; }
   .designWorkspace .printArtwork { max-width: 44rem; margin-inline: auto; }

@@ -26,6 +26,10 @@ export function contentCommand(body: unknown, tenant: string) {
   const item = newStudioDraft(raw.kind as StudioDraft['kind'])
   if (raw.slug !== undefined && !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(String(raw.slug))) throw new Error('Use a lowercase, hyphenated article URL.')
   item.id = String(raw.id)
+  if (raw.flyerGenerated !== undefined) {
+    if (item.kind !== 'design' || typeof raw.flyerGenerated !== 'boolean') throw new Error('Invalid design generation state.')
+    item.flyerGenerated = raw.flyerGenerated
+  }
   if (item.kind === 'design' && input.action === 'publish') throw new Error('Download your design from Studio.')
   if (item.kind === 'design' && raw.designVersion !== undefined) {
     const version = raw.designVersion as Partial<NonNullable<StudioDraft['designVersion']>> | null

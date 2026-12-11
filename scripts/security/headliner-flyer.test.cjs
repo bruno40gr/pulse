@@ -366,6 +366,27 @@ test('Studio templates store reusable styling while preserving each flyer’s co
   assert.throws(() => contentCommand({ action: 'publish', revision: 0, item: template }, HEAD), /Download your design/)
 })
 
+test('a design stays in setup until Generate records a generated design', () => {
+  const { harness } = setup()
+  const { hasGeneratedDesign } = harness.load('lib/studio-composition.ts')
+  const { newStudioDraft } = harness.load('lib/content-studio.ts')
+  const { contentCommand } = harness.load('lib/website-content.ts')
+  const { instagramFeedFlyerOutput } = harness.load('lib/flyer-formats.ts')
+  const setupDraft = { ...newStudioDraft('design'), flyerTemplate: 'events', image: crop, flyerHeadline: 'Music day',
+    flyerOutput: instagramFeedFlyerOutput }
+  const save = item => contentCommand({ action: 'save', revision: 0, item }, HEAD).item
+  // A new design has no artwork until Generate succeeds, even once template, photo and copy exist.
+  assert.equal(hasGeneratedDesign({ ...setupDraft, flyerGenerated: false }), false)
+  assert.equal(hasGeneratedDesign({ ...setupDraft, flyerGenerated: true }), true)
+  // Designs saved before this flag existed keep their editor rather than returning to setup.
+  assert.equal(hasGeneratedDesign(setupDraft), true)
+  assert.equal(hasGeneratedDesign({ ...setupDraft, image: '' }), false)
+  assert.equal(save({ ...setupDraft, flyerGenerated: false }).flyerGenerated, false)
+  assert.equal(save({ ...setupDraft, flyerGenerated: true }).flyerGenerated, true)
+  assert.throws(() => save({ ...setupDraft, flyerGenerated: 'yes' }), /Invalid design generation state/)
+  assert.throws(() => save({ ...setupDraft, kind: 'announcement', flyerGenerated: true }), /Invalid design generation state/)
+})
+
 test('Studio saves text spacing and independent brand colors with a design and its template', () => {
   const { harness } = setup()
   const { contentCommand } = harness.load('lib/website-content.ts')

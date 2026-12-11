@@ -57,6 +57,7 @@ export type StudioDraft = {
   flyerSupportingText?: string
   flyerPhotoX?: number
   flyerPhotoY?: number
+  flyerGenerated?: boolean
   styleReferences?: { name: string; image: string }[]
   designVersion?: { originalId: string; number: number }
   isDesignTemplate?: true
