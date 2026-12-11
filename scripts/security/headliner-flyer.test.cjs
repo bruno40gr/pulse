@@ -88,6 +88,18 @@ test('composition uses budgeted structured output and rejects refusals, truncati
   }
   assert.equal((await setup().route.POST(request({ ...body, current: { image: 'bad' } }))).status, 400)
   assert.equal((await setup().route.POST(request({ ...body, prompt: 'x'.repeat(1001) }))).status, 400)
+  // A photo instruction comes back beside the design changes and is guided by the prompt rules.
+  let photoProposal
+  const withPhoto = setup({ syntheticFetch: async (target, options) => {
+    const payload = JSON.parse(options.body)
+    assert.match(payload.messages[0].content, /Set photoChange only when the request asks to change what the photo shows/)
+    assert.match(payload.messages[0].content, /art style, text spacing or colors in plain language/)
+    photoProposal = { ...proposal, photoChange: 'Reduce the confetti around the call to action.' }
+    return new Response(JSON.stringify({ choices: [{ finish_reason: 'stop', message: { content: JSON.stringify(photoProposal) } }] }), { status: 200 })
+  } })
+  const photoResponse = await withPhoto.route.POST(request({ ...body, prompt: 'Less confetti behind the button' }))
+  assert.equal(photoResponse.status, 200)
+  assert.equal((await photoResponse.json()).composition.photoChange, 'Reduce the confetti around the call to action.')
 })
 
 test('a flyer photo leaves the school only with explicit permission and an eligible source', async () => {
@@ -364,6 +376,18 @@ test('Studio templates store reusable styling while preserving each flyer’s co
   assert.deepEqual({ ...restyled.flyerOutput }, { ...flyer.flyerOutput })
   assert.throws(() => save({ ...template, title: ' ' }), /Enter a template name/)
   assert.throws(() => contentCommand({ action: 'publish', revision: 0, item: template }, HEAD), /Download your design/)
+})
+
+test('a photo instruction stays out of the saved design', () => {
+  const { harness } = setup()
+  const { compositionChanges, compositionSchema } = harness.load('lib/studio-composition.ts')
+  const { newStudioDraft } = harness.load('lib/content-studio.ts')
+  const draft = { ...newStudioDraft('design'), flyerStyle: 20 }
+  const unchanged = Object.fromEntries(Object.keys(compositionSchema.schema.properties).map(key => [key, null]))
+  const changes = compositionChanges({ ...unchanged, photoChange: 'Reduce the confetti behind the call to action.', flyerStyle: 80 }, draft)
+  assert.equal('photoChange' in changes, false)
+  assert.equal(changes.flyerStyle, 80)
+  assert.deepEqual(Object.keys(changes).filter(key => key !== 'flyerDirection' && key !== 'flyerTypography'), ['flyerStyle'])
 })
 
 test('a design stays in setup until Generate records a generated design', () => {

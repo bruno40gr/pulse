@@ -12,6 +12,8 @@ const properties: Record<string, Record<string, unknown>> = {
   flyerPhotoX: { type: ['integer', 'null'], minimum: 0, maximum: 100 },
   flyerPhotoY: { type: ['integer', 'null'], minimum: 0, maximum: 100 },
   flyerStyle: { type: ['integer', 'null'], minimum: 0, maximum: 100 },
+  // An instruction for the photo, not a design setting: it never lands on the draft.
+  photoChange: { type: ['string', 'null'], maxLength: 400 },
   ...Object.fromEntries(Object.entries(flyerDirectionOptions).map(([key, options]) =>
     [key, { type: ['string', 'null'], enum: [...options, null] }])),
   ...Object.fromEntries(Object.entries(flyerTypeControls).map(([key, { min, max }]) =>
@@ -50,13 +52,16 @@ export function compositionState(draft: StudioDraft) {
     draft[key as keyof StudioDraft] ?? null]))
 }
 
+/** Keys the model returns as instructions rather than design settings. */
+export const compositionInstructions = ['photoChange'] as const
+
 export function compositionChanges(value: unknown, draft: StudioDraft): Partial<StudioDraft> {
   const parsed = parseComposition(value)
   const changes: Record<string, unknown> = {}
   const direction = { ...(draft.flyerDirection ?? defaultFlyerDirection) }
   const typography = { ...draft.flyerTypography }
   for (const [key, entry] of Object.entries(parsed)) {
-    if (entry === null) continue
+    if (entry === null || (compositionInstructions as readonly string[]).includes(key)) continue
     if (key in flyerDirectionOptions) Object.assign(direction, { [key]: entry })
     else if (key in flyerTypeControls) Object.assign(typography, { [key]: entry })
     else changes[key] = entry

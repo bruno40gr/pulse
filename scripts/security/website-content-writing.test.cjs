@@ -129,6 +129,20 @@ test('flyer polish refuses a reply that drops supplied copy', async () => {
   assert.equal(response.status, 503)
   assert.equal(h.getWrites().length, 0)
 })
+test('alt text for a finished flyer is written from its copy, not its photo', async () => {
+  const h = createHarness(); let captured
+  h.setScenario({ ...scenario(), syntheticAIText: JSON.stringify({ text: 'Students drumming together at the winter workshop' }), captureAIRequest: payload => { captured = payload } })
+  const route = h.load(routePath)
+  const response = await route.POST(request({ field: 'flyerAlt', headline: 'Winter rhythm workshop', supportingText: 'Drumming and singing for ages 4 to 8.' }))
+  assert.equal(response.status, 200)
+  assert.deepEqual(await response.json(), { text: 'Students drumming together at the winter workshop' })
+  assert.match(captured.system, /the photo itself is not available to you/)
+  assert.match(captured.system, /at most 160 characters/)
+  const data = JSON.parse(captured.messages[0].content)
+  assert.ok(!JSON.stringify(data).includes('image_url'))
+  assert.equal((await route.POST(request({ field: 'flyerAlt', headline: '  ' }))).status, 400)
+  assert.equal((await route.POST(request({ field: 'flyerAlt', headline: 'x'.repeat(101) }))).status, 400)
+})
 test('writing help rejects malformed AI output and keeps provider details private', async () => {
   for (const output of ['not JSON', '{}', JSON.stringify({ text: 'x'.repeat(4001) })]) {
     const h = createHarness(); h.setScenario({ ...scenario(), syntheticAIText: output })
