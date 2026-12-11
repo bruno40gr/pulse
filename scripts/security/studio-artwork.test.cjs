@@ -148,3 +148,19 @@ test('artwork storage honors the selected placement while default website checks
     assert.equal(result.status, status)
   }
 })
+
+test('a differently shaped artwork fills the frame instead of leaving white strips', async () => {
+  const sharp = require('sharp')
+  const { fillArtworkFrame, placeBrandLogo } = createHarness().load('lib/studio-artwork-server.ts')
+  const tall = await sharp({ create: { width: 1024, height: 1536, channels: 3, background: '#20304a' } }).jpeg().toBuffer()
+  const framed = await fillArtworkFrame(tall, { width: 1080, height: 1350 })
+  const meta = await sharp(framed).metadata()
+  assert.equal(meta.width, 1080)
+  assert.equal(meta.height, 1350)
+  const { data } = await sharp(framed).raw().toBuffer({ resolveWithObject: true })
+  const px = (x, y) => { const i = (y * 1080 + x) * 3; return [data[i], data[i + 1], data[i + 2]] }
+  // The added area is a blurred copy of the artwork, never a white bar.
+  assert.ok(!px(2, 675).every(v => v > 245))
+  assert.ok(!px(1077, 675).every(v => v > 245))
+  assert.deepEqual(await placeBrandLogo(framed, { width: 1080, height: 1350 }, {}), framed)
+})
