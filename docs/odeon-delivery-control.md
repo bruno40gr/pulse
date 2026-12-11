@@ -15,6 +15,26 @@ Repository authority: `/Users/brunowong/pulse/docs/repository-map.md`.
 
 ## Current owner outcome and boundaries
 
+### Studio composition sees the photo — December 13, 2026 (local only)
+
+- The compose request now carries the selected photo crop. The route resolves it
+  for the tenant, renders it to 768px, and attaches it to the model call at high
+  detail, so framing, layout, text panel and focal X/Y are chosen from the
+  picture. A crop from another school is never attached, and the rules forbid
+  describing or identifying anyone in it.
+- The model is asked to keep heads, faces and instruments whole and to set a real
+  focal point rather than defaulting to the centre.
+- The first Generate no longer reports "Regenerated: …"; it says
+  "Your design is ready." Changed-field summaries are reserved for later runs.
+- Commits `1972df5d` and `b81520c1` are local; 1,700 security tests, TypeScript
+  and changed-file lint pass. Live at `b81520c1`: generating with a portrait photo
+  returned `flyerPhotoY: 15` and the preview kept the whole head in frame, where
+  the previous centred crop cut it. The status line read "Your design is ready."
+- Limit: the renderer offers a focal point and a separate/overlay photo band, but
+  no zoom. A picture whose subject does not fit the band can still be cropped, and
+  the model cannot ask for more of the photo. Adding a scale control (for example
+  100–140%) is the next step if framing still disappoints.
+
 ### Studio: manual styling as instructions — December 13, 2026 (local only)
 
 Owner direction: manual styling is not an instant style edit, it is "the prompts
