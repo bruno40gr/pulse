@@ -182,8 +182,6 @@
 @media (max-width: 760px) { .templateEditorWorkspace { grid-template-columns: minmax(0, 1fr); gap: 20px; } }
 
 @media screen and (min-width: 821px) {
-  :global(div):has(> :global(main) > .focusDesign) > :global(aside) { display: none; }
-  :global(main):has(> .focusDesign) { margin-left: 0 !important; max-width: 100% !important; }
   .focusDesign { min-height: 0; }
   .focusDesign .shell { display: flex; flex-direction: column; box-sizing: border-box; height: 100dvh; max-width: none; overflow: hidden; }
   .focusDesign .shell > :not(.eventEditor) { flex-shrink: 0; }

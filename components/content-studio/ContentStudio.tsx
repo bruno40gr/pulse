@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useRef, useState, type ChangeEvent, type ReactNode, type CSSProperties } from 'react'
+import { useContext, useEffect, useLayoutEffect, useRef, useState, type ChangeEvent, type ReactNode, type CSSProperties } from 'react'
 import { CalendarDays, Clock, Megaphone, Newspaper, Link as LinkIcon, ArrowLeft, Guitar, Drum, Mic, NotebookPen } from 'lucide-react'
 import { Button } from '@/components/ui/Button'
 import { ControlButton } from '@/components/ui/ControlButton'
@@ -15,6 +15,7 @@ import { LoadingSkeleton } from '@/components/ui/LoadingSkeleton'
 import { Input } from '@/components/ui/Input'
 import { Textarea } from '@/components/ui/Textarea'
 import { PageHeader } from '@/components/ui/PageHeader'
+import { DashboardFocusContext } from '@/components/layout/DashboardFocusContext'
 import { SlidePanel } from '@/components/ui/SlidePanel'
 import { SlidePanelContent } from '@/components/ui/SlidePanelContent'
 import { SlidePanelHeader } from '@/components/ui/SlidePanelHeader'
@@ -78,6 +79,8 @@ export default function ContentStudio({ connected = false, contentKind }: { conn
   const printArtworkRef = useRef<HTMLDivElement>(null)
   const newDesignBaseline = useRef<StudioDraft | null>(null)
   const directEditor = connected && contentKind === 'design'
+  const focusedDesign = directEditor && studioSection === 'editor'
+  const setDashboardFocus = useContext(DashboardFocusContext)
   const [publishedResult, setPublishedResult] = useState<StudioDraft | null>(null)
   const revision = useRef(0)
   const [tenant, setTenant] = useState('')
@@ -96,7 +99,7 @@ export default function ContentStudio({ connected = false, contentKind }: { conn
     (draft.kind === 'event' || draft.kind === 'design' || (draft.kind === 'announcement' && !!draft.flyerOutput))
   const contextualFlyer = studioFlyer && !directEditor
   const flyerSize = studioFlyer ? flyerFormat(draft.flyerOutput) : null
-  const canSwitchTemplate = !!draft && directEditor && studioFlyer && studioSection === 'editor'
+  const canSwitchTemplate = !!draft && focusedDesign && studioFlyer
   const activeSwitch = canSwitchTemplate && templateSwitch?.draftId === draft.id ? templateSwitch : null
   const switchPreview = activeSwitch && draft ? { ...draft, ...activeSwitch.style } : null
   const currentTemplate = canSwitchTemplate && draft.flyerTemplate
@@ -106,6 +109,12 @@ export default function ContentStudio({ connected = false, contentKind }: { conn
   const persisted = draft && (items.find(item => item.id === draft.id) ??
     (newDesignBaseline.current?.id === draft.id ? newDesignBaseline.current : undefined))
   const dirty = !!draft && JSON.stringify(draft) !== JSON.stringify(persisted)
+
+  useLayoutEffect(() => {
+    if (!focusedDesign || !setDashboardFocus) return
+    setDashboardFocus(true)
+    return () => setDashboardFocus(false)
+  }, [focusedDesign, setDashboardFocus])
 
   // Keep an interrupted editor recoverable when sidebar routes unmount it.
   useEffect(() => {
@@ -518,7 +527,7 @@ export default function ContentStudio({ connected = false, contentKind }: { conn
   const newDesignAction = <Button onClick={() => setStudioSection('templates')}>New design</Button>
   const closeTemplateSwitch = () => setTemplateSwitch(null)
 
-  return <div className={directEditor && studioSection === 'editor' ? `${styles.light} ${styles.focusDesign}` : styles.light}><fieldset disabled={busy || savingReference} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}><main className={styles.shell}>
+  return <div className={focusedDesign ? `${styles.light} ${styles.focusDesign}` : styles.light}><fieldset disabled={busy || savingReference} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}><main className={styles.shell}>
     {!directEditor && <div className={styles.notice}>{connected ? <><strong>Website Content</strong> · Drafts are private. Publishing updates the public website. Design a flyer or upload finished artwork.</> : <><strong>Prototype</strong> · Publishing is simulated.</>}</div>}
     {directEditor && studioAncestors.length > 0 && <div style={{ marginBottom: spacing.md }}>
       <WorkspaceBreadcrumbs items={[
