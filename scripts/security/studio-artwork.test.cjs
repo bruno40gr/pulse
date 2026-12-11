@@ -1,0 +1,150 @@
+/* eslint-disable @typescript-eslint/no-require-imports -- Isolated route fixtures. */
+const { test } = require('node:test')
+const assert = require('node:assert/strict')
+const sharp = require('sharp')
+const { createHarness, HEAD, DEMO } = require('./synthetic-harness.cjs')
+const ids = { draft: '10000000-0000-0000-0000-000000000001', photo: '10000000-0000-0000-0000-000000000002',
+  crop: '10000000-0000-0000-0000-000000000003', template: '10000000-0000-0000-0000-000000000004',
+  reference: '10000000-0000-0000-0000-000000000005', revision: '10000000-0000-0000-0000-000000000006', attempt: '10000000-0000-0000-0000-000000000007' }
+async function setup(overrides = {}) {
+  const image = await sharp({ create: { width: 120, height: 150, channels: 3, background: '#FF2244' } }).jpeg().toBuffer()
+  const harness = createHarness()
+  const fixtures = {
+    tenant_memberships: [{ id: 'mine', tenant_id: HEAD, auth_user_id: 'auth', role_id: 'owner', status: 'active' }],
+    roles: [{ id: 'owner', tenant_id: HEAD, key: 'owner' }],
+    headliner_flyer_attempts: [{ tenant_id: HEAD, id: ids.attempt, result: 'pending', dispatched_at: null }],
+    tenant_student_photo_crops: [{ tenant_id: HEAD, id: ids.crop, photo_id: ids.photo }],
+    tenant_student_photos_eligible: [{ tenant_id: HEAD, id: ids.photo, image_base64: image.toString('base64'), effective_uses: ['social'] }],
+    website_content: [{ tenant_id: HEAD, id: ids.template, draft: { isDesignTemplate: true, title: 'Little Rockers', templateReference: { id: ids.reference, revision: ids.revision, prompt: 'Tightly set bold type. Clear cream copy area.' } } }],
+    // A reference private to a template is retired from the generic brand feed.
+    tenant_brand_references: [{ tenant_id: HEAD, id: ids.reference, revision: ids.revision, title: 'Little Rockers source', retired: true, image_base64: image.toString('base64') }],
+  }
+  harness.setScenario({ authUser: { id: 'auth' }, fixtures: { ...fixtures, ...overrides.fixtures },
+    env: { HEADLINER_FLYER_AI_ENABLED: '1', OPENAI_API_KEY: 'synthetic', HEADLINER_BRAND_AI_ENABLED: '1', CLOUDINARY_CLOUD_NAME: 'synthetic', CLOUDINARY_API_KEY: 'synthetic', CLOUDINARY_API_SECRET: 'synthetic' },
+    rpcResult: overrides.rpcResult,
+    rpcResults: { reserve_brand_analysis: true, authorize_headliner_ai: { status: 'reserved', attemptId: ids.attempt }, ...overrides.rpcResults },
+    syntheticFetch: overrides.fetch ?? (async () => new Response(JSON.stringify({ data: [{ b64_json: image.toString('base64') }] }))),
+  })
+  const draft = { ...harness.load('lib/content-studio.ts').newStudioDraft('design'), id: ids.draft,
+    title: 'Little Rockers', flyerTemplate: ids.template, image: `/api/website-content/assets?tenant=${HEAD}&crop=${ids.crop}`,
+    flyerOutput: { platform: 'instagram', size: 'feed' } }
+  const body = { action: 'artwork', draftId: ids.draft, kind: 'design', current: harness.load('lib/studio-composition.ts').compositionState(draft),
+    templateId: ids.template, photo: draft.image, output: draft.flyerOutput, permission: true, prompt: '', title: draft.title, supportingText: 'Make music together', cta: 'Join us', location: 'Rocklin' }
+  const post = changes => harness.load('app/api/website-content/flyer/route.ts').POST(new Request(`https://school.invalid/api/website-content/flyer?tenant=${HEAD}`, {
+    method: 'POST', headers: { Origin: 'https://school.invalid' }, body: JSON.stringify({ ...body, ...changes }),
+  }))
+  return { post, harness, image, draft }
+}
+
+test('composition sends the full source and selected actual reference to image generation, preserving exact output dimensions', async () => {
+  let calls = 0
+  const fixture = await setup({ fetch: async (url, options) => {
+    calls++
+    assert.equal(url, 'https://api.openai.com/v1/images/edits')
+    const images = options.body.getAll('image[]')
+    assert.deepEqual(images.map(image => image.name), ['source-photo.jpg', 'selected-template.jpg'])
+    assert.match(options.body.get('prompt'), /Tightly set bold type/)
+    assert.match(options.body.get('prompt'), /Little Rockers/)
+    assert.match(options.body.get('prompt'), /never rigid photo slots/)
+    return new Response(JSON.stringify({ data: [{ b64_json: fixture.image.toString('base64') }] }))
+  } })
+  const response = await fixture.post()
+  assert.equal(response.status, 200)
+  const result = await response.json()
+  const metadata = await sharp(Buffer.from(result.image.split(',')[1], 'base64')).metadata()
+  assert.equal(metadata.width, 1080)
+  assert.equal(metadata.height, 1350)
+  assert.equal(calls, 1)
+  const writes = fixture.harness.getWrites()
+  assert.ok(!writes.some(write => ['tenant_student_photos', 'website_content'].includes(write.table)))
+  assert.ok(!writes.some(write => write.payload?.photo_preview))
+})
+
+test('composition refuses unauthorized photos, references, templates and previous artwork before image dispatch', async () => {
+  for (const [overrides, input, status] of [
+    [{}, { permission: false }, 400],
+    [{}, { templateId: 'not-a-template' }, 400],
+    [{}, { photo: `/api/website-content/assets?tenant=${DEMO}&crop=${ids.crop}` }, 400],
+    [{ fixtures: { website_content: [] } }, {}, 409],
+    [{ fixtures: { tenant_brand_references: [] } }, {}, 409],
+    [{ fixtures: { tenant_student_photos_eligible: [] } }, {}, 409],
+    [{}, { previous: 'https://untrusted.invalid/image.jpg' }, 400],
+    [{}, { output: { platform: 'instagram-ad', size: 'feed' } }, 409],
+  ]) {
+    let calls = 0
+    const fixture = await setup({ ...overrides, fetch: async () => { calls++; throw Error('must not dispatch') } })
+    assert.equal((await fixture.post(input)).status, status)
+    assert.equal(calls, 0)
+  }
+})
+
+test('provider failure leaves saved designs and source photos untouched', async () => {
+  const fixture = await setup({ fetch: async () => new Response('{}', { status: 503 }) })
+  assert.equal((await fixture.post()).status, 503)
+  assert.ok(!fixture.harness.getWrites().some(write => ['website_content', 'tenant_student_photos'].includes(write.table)))
+})
+
+test('an artwork brief survives saving and reopening, and changed copy requires regeneration', async () => {
+  const { draft, harness } = await setup()
+  const { studioArtworkBrief, studioArtworkNeedsRegeneration } = harness.load('lib/studio-composition.ts')
+  const complete = { ...draft, title: ' Little Rockers ', flyerHeadline: ' Little Rockers ', flyerBackgroundColor: '#aabbcc', artworkImage: `/api/website-content/assets?tenant=${HEAD}&id=${ids.attempt}`, flyerGenerated: true }
+  complete.artworkBrief = studioArtworkBrief(complete)
+  assert.equal(studioArtworkNeedsRegeneration(complete), false)
+  const saved = harness.load('lib/website-content.ts').contentCommand({ item: complete, action: 'save', revision: 0 }, HEAD).item
+  assert.equal(saved.artworkBrief, complete.artworkBrief)
+  assert.equal(studioArtworkNeedsRegeneration(saved), false)
+  assert.equal(studioArtworkNeedsRegeneration({ ...saved, flyerHeadline: 'New headline' }), true)
+  assert.equal(studioArtworkNeedsRegeneration({ ...saved, location: 'New venue' }), true)
+  assert.equal(studioArtworkNeedsRegeneration({ ...saved, includeLogo: false }), false)
+})
+
+
+test('revisions include the previous artwork, while replacing the photo starts fresh', async () => {
+  for (const samePhoto of [true, false]) {
+    let downloaded = 0
+    let imageCalls = 0
+    const fixture = await setup({
+      fixtures: { website_content_assets: [{ tenant_id: HEAD, id: ids.attempt, cloudinary_asset_id: 'private-artwork', source_photo_crop_id: samePhoto ? ids.crop : ids.reference }] },
+      fetch: async (url, options) => {
+        if (url.includes('cloudinary')) { downloaded++; return new Response(fixture.image, { headers: { 'content-type': 'image/jpeg' } }) }
+        imageCalls++
+        assert.deepEqual(options.body.getAll('image[]').map(image => image.name), samePhoto
+          ? ['source-photo.jpg', 'previous-artwork.jpg', 'selected-template.jpg'] : ['source-photo.jpg', 'selected-template.jpg'])
+        return new Response(JSON.stringify({ data: [{ b64_json: fixture.image.toString('base64') }] }))
+      },
+    })
+    assert.equal((await fixture.post({ previous: `/api/website-content/assets?tenant=${HEAD}&id=${ids.attempt}`, prompt: 'Make the red element straighter' })).status, 200)
+    assert.equal(downloaded, samePhoto ? 1 : 0)
+    assert.equal(imageCalls, 1)
+  }
+})
+
+test('an uploaded reference produces descriptive metadata without a fixed-layout schema', async () => {
+  const fixture = await setup({ fetch: async (url, options) => {
+    const payload = JSON.parse(options.body)
+    const properties = payload.response_format.json_schema.schema.properties
+    assert.ok(properties.name)
+    assert.ok(properties.prompt)
+    assert.equal(properties.layouts, undefined)
+    return new Response(JSON.stringify({ choices: [{ finish_reason: 'stop', message: { content: JSON.stringify({ name: 'Little Rockers', prompt: 'Cream panels and tightly spaced headlines', observations: 'Strong type and real classroom photos', suggestedUses: 'Early childhood music classes' }) } }] }))
+  } })
+  const body = new FormData()
+  body.set('kind', 'template-reference')
+  body.set('permission', 'true')
+  body.set('image', new Blob([fixture.image], { type: 'image/jpeg' }), 'reference.jpg')
+  const result = await fixture.harness.load('app/api/brand-settings/sources/route.ts').POST(new Request(`https://school.invalid/api/brand-settings/sources?tenant=${HEAD}&action=analyze`, { method: 'POST', headers: { Origin: 'https://school.invalid' }, body }))
+  assert.equal(result.status, 200)
+  assert.equal((await result.json()).name, 'Little Rockers')
+})
+
+test('artwork storage honors the selected placement while default website checks stay intact', async () => {
+  for (const [use, status] of [['social', 201], ['website', 409], ['invalid', 400]]) {
+    const fixture = await setup({ rpcResult: ({ name, payload }) => name === 'read_student_photo_crop' ? { data: payload.p_use === 'social' ? Buffer.from([255,216,255]).toString('base64') : null, error: null } : undefined, fetch: async (url, options) => {
+      assert.ok(url.includes('cloudinary'))
+      return new Response(JSON.stringify({ public_id: options.body.get('public_id'), asset_id: 'stored', format: 'jpg', resource_type: 'image', type: 'authenticated' }))
+    } })
+    const result = await fixture.harness.load('app/api/website-content/assets/route.ts').POST(new Request(`https://school.invalid/api/website-content/assets?tenant=${HEAD}`, { method: 'POST',
+      headers: { Origin: 'https://school.invalid', 'Content-Type': 'image/jpeg', 'x-studio-photo-crop': ids.crop, 'x-studio-photo-use': use }, body: fixture.image }))
+    assert.equal(result.status, status)
+  }
+})

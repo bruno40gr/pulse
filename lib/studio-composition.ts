@@ -98,3 +98,20 @@ export function photoEditPrompt(prompt: string) {
     `Requested adjustments: ${prompt.trim()}`,
   ].join(' ')
 }
+/** Versioned input snapshot; no image bytes or private brand data enter the draft. */
+export function studioArtworkBrief(draft: StudioDraft) {
+  const styling = compositionState(draft)
+  delete styling.flyerHeadline
+  delete styling.flyerSupportingText
+  for (const key of ['flyerBackgroundColor', 'flyerAccentColor']) {
+    if (typeof styling[key] === 'string') styling[key] = styling[key].toUpperCase()
+  }
+  return JSON.stringify({ version: 1, photo: draft.image, template: draft.flyerTemplate,
+    output: draft.flyerOutput, headline: (draft.flyerHeadline ?? draft.title).trim(),
+    supportingText: (draft.flyerSupportingText ?? draft.summary).trim(), cta: draft.ctaLabel.trim(), footer: draft.location.trim(),
+    styling })
+}
+
+export function studioArtworkNeedsRegeneration(draft: StudioDraft) {
+  return !!draft.artworkImage && !!draft.artworkBrief && draft.artworkBrief !== studioArtworkBrief(draft)
+}

@@ -24,7 +24,7 @@ import LocationField from './LocationField'
 import ArticlePolishField from './ArticlePolishField'
 import SuggestWithAi from './SuggestWithAi'
 import StudioBrandReferences, { useStudioBrand } from './StudioBrandReferences'
-import { hasGeneratedDesign } from '@/lib/studio-composition'
+import { hasGeneratedDesign, studioArtworkNeedsRegeneration } from '@/lib/studio-composition'
 import EventFlyerEditor from './EventFlyerEditor'
 import FlyerTemplatePicker from './FlyerTemplatePicker'
 import ReferenceTemplateEditor, { generateReferenceTemplate, type StudioLayoutBatch, type TemplateEditorSave } from './ReferenceTemplateEditor'
@@ -45,7 +45,7 @@ const icons = [CalendarDays, Clock, Megaphone, Newspaper, LinkIcon]
 const storageKey = 'pulse-content-studio-prototype-v1'
 type StudioSection = 'designs' | 'templates' | 'references' | 'editor' | 'templateEditor' | 'export'
 type TemplateSession = { template: StudioDraft; source?: TemplateSource; reference?: StudioDraft['templateReference']; review?: StudioLayoutBatch; returnTo: 'templates' | 'references' }
-const studioTitles: Record<StudioSection, string> = { designs: 'Designs', templates: 'Templates', references: 'Reference designs', editor: 'Design Editor', templateEditor: 'Template Editor', export: 'Export design' }
+const studioTitles: Record<StudioSection, string> = { designs: 'Designs', templates: 'Pick a template', references: 'Reference designs', editor: 'Design Editor', templateEditor: 'Template Editor', export: 'Export design' }
 
 export default function ContentStudio({ connected = false, contentKind }: { connected?: boolean; contentKind?: WebsiteViewKind }) {
   const [items, setItems] = useState<StudioDraft[]>([])
@@ -413,6 +413,7 @@ export default function ContentStudio({ connected = false, contentKind }: { conn
     setBusy(true)
     setErrors([])
     try {
+      if (studioArtworkNeedsRegeneration(item)) throw new Error('Regenerate to include your latest changes before exporting.')
       if (!savedDesign && flyerPhotoPreview) throw new Error('Save or discard the photo edit before exporting.')
       const rendered = artwork.querySelector<HTMLCanvasElement>('canvas[data-event-flyer="ready"]')
       if (usesFlyer && (!size || !rendered)) throw new Error('Wait for the flyer to finish rendering.')
@@ -514,7 +515,7 @@ export default function ContentStudio({ connected = false, contentKind }: { conn
     setErrors([])
     setStudioSection(destination)
   }
-  const newDesignAction = <Button onClick={() => void openDesign()}>New design</Button>
+  const newDesignAction = <Button onClick={() => setStudioSection('templates')}>New design</Button>
   const designSetup = directEditor && !!draft && draft.kind === 'design' && !hasGeneratedDesign(draft)
 
   return <div className={focusedDesign ? `${styles.light} ${styles.focusDesign}` : styles.light}><fieldset disabled={busy || savingReference} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}><main className={styles.shell}>
@@ -532,7 +533,7 @@ export default function ContentStudio({ connected = false, contentKind }: { conn
         'All your website content in one place. Choose a content type in the sidebar to create something new.' : 'What are you updating at Headliner?'}
       right={directEditor && draft && studioSection === 'editor' ? <div className={styles.contentActions}>
         <Button variant="secondary" disabled={(!dirty && savedDesignOpen) || !!flyerPhotoPreview} onClick={() => void save('draft')}>Save as draft</Button>
-        <Button disabled={!!flyerPhotoPreview} onClick={async () => {
+        <Button disabled={!!flyerPhotoPreview || generatingDesign || studioArtworkNeedsRegeneration(draft)} onClick={async () => {
           if ((!dirty && savedDesignOpen) || await command(draft, 'save')) setStudioSection('designs')
         }}>Save</Button>
       </div> : studioSection === 'export' && exportDesign ? <div className={styles.contentActions}>
@@ -575,7 +576,7 @@ export default function ContentStudio({ connected = false, contentKind }: { conn
       </section>
     </div>}
     {directEditor && draft && studioSection === 'templates' && <>
-      <FlyerTemplatePicker draft={{ ...draft, flyerTemplate: undefined }} brand={brand.context} savedTemplates={savedTemplates}
+      <FlyerTemplatePicker tenant={tenant} draft={{ ...draft, flyerTemplate: undefined }} brand={brand.context} savedTemplates={savedTemplates}
         onEdit={template => editTemplate({ template, returnTo: 'templates' })} onChange={settings => void openDesign(undefined, settings)} />
       {!!templateDrafts.length && <DenseSectionPanel title="Template drafts" headingLevel="h2">
         <ul className={styles.list}>{templateDrafts.map(item => <li key={item.id}><DenseSectionPanel title={item.title}

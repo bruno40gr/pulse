@@ -92,6 +92,10 @@ export function contentCommand(body: unknown, tenant: string) {
       item[key] = value
     }
   }
+  if (raw.artworkBrief !== undefined) {
+    if (typeof raw.artworkBrief !== 'string' || raw.artworkBrief.length > 6000) throw new Error('Invalid artwork brief.')
+    item.artworkBrief = raw.artworkBrief
+  }
   if (item.kind === 'design' && raw.isDesignTemplate === true) {
     if (!item.title || item.title.length > maxDesignTemplateNameLength) throw new Error(`Enter a template name up to ${maxDesignTemplateNameLength} characters.`)
     const template = newDesignTemplate(item, item.title)

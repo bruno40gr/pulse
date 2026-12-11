@@ -90,7 +90,17 @@ async function analysisRequest(request: Request, tenant: string) {
     const form = await new Response(new Uint8Array(bytes), { headers: { 'Content-Type': type } }).formData()
     if (form.get('permission') !== 'true') throw new Error('Confirm that this material can be sent to OpenAI.')
     const kind = form.get('kind')
-    if (kind === 'design' || kind === 'template-layout') {
+    if (kind === 'template-reference' || kind === 'refine-template-reference') {
+      const image = await visionImage(form.get('image'), form.get('id'), form.get('revision'), tenant)
+      const brand = await templateBrandContext(tenant)
+      if (!brand) return contentJson({ error: 'Brand guidelines could not be loaded.' }, 503)
+      const request = brandText(form.get('prompt'), 600)
+      fields = ['name', 'observations', 'prompt', 'suggestedUses']
+      providerRequest = openAiSuggestionRequest({
+        system: `${designPrompt} Return name (a concise template name up to 60 characters), observations, prompt (reusable visual guidance), and suggestedUses (up to 50 characters). This is a visual reference for future image generation. Describe its composition freely; do not map it to a fixed family of layouts. For a refinement, update the guidance according to the request while keeping useful previous guidance. The image remains the source reference.`,
+        user: JSON.stringify({ brand, request, previousGuidance: brandText(form.get('previousGuidance'), 4000) }), image, maxTokens: 1000,
+      })
+    } else if (kind === 'design' || kind === 'template-layout') {
       const image = await visionImage(form.get('image'), form.get('id'), form.get('revision'), tenant)
       fields = ['observations', 'prompt']
       layoutMode = kind === 'template-layout' ? 'template' : undefined
@@ -172,7 +182,7 @@ async function analysisRequest(request: Request, tenant: string) {
     const result = JSON.parse(choice?.message?.content ?? 'null')
     const analysis: Record<string, string> = {}
     for (const field of fields) {
-      if (typeof result?.[field] !== 'string' || !result[field].trim() || result[field].length > (field === 'suggestedUses' ? maxTemplateSuggestedUsesLength : 4000)) throw new Error('Invalid analysis')
+      if (typeof result?.[field] !== 'string' || !result[field].trim() || result[field].length > (field === 'suggestedUses' ? maxTemplateSuggestedUsesLength : field === 'name' ? 60 : 4000)) throw new Error('Invalid analysis')
       analysis[field] = result[field].trim()
     }
     if (layoutMode === 'options' || layoutMode === 'template') {

@@ -3709,3 +3709,47 @@ No push or deployment was performed.
 Production promotion requires separate owner approval. Headliner Studio remains
 In Progress; real-photo quality acceptance, migration-history reconciliation and
 release approval remain outstanding. ODE-96 was not advanced.
+
+### Reference-led Studio composition — December 11, 2026
+
+The owner accepted templates as reference images with reusable guidance and
+complete image-model output. Individually draggable text and shapes are a separate
+future capability. This supersedes the fixed-family interpretation above for
+photo-based standalone Studio designs; existing contextual website renderers
+remain available.
+
+- New design opens the template library. Upload a reference, review its AI-named
+  template and editable guidance, assign categories, and approve it. The library
+  shows the actual reference. Refining guidance updates the instructions; it does
+  not claim to redraw the reference image.
+- Generate sends the full eligible source photo, selected template's actual image
+  and saved guidance, brand design/voice, and matching general brand references to
+  the existing budgeted image provider. Tenant, template approval, reference
+  revision and placement approval are checked server-side. Private template
+  references can remain retired from the general brand feed.
+- Regenerate receives previous artwork; changing the source photo or template
+  starts a fresh composition. Source photo records are preserved. Generated
+  artwork is privately stored through the existing asset upload path and bound to
+  its source crop. Storage now checks the selected placement, retaining website
+  checks by default and existing public-delivery approval checks.
+- Preview and PNG export use the generated image. The official logo is drawn
+  separately using the existing brand asset. Changed copy/settings require a
+  regeneration before final Save or export; Save as draft preserves work in
+  progress. Saved input snapshots survive normal whitespace/hex normalization.
+- Verification: 1,707 tests passed in the complete suite; additional focused tests
+  cover reference metadata without fixed layouts, private template references,
+  cross-tenant rejection, provider failure, previous-artwork revisions, source
+  replacement, placement checks and save/reopen normalization. TypeScript and
+  changed-file lint passed. Actual shared components were exercised at 1440px and
+  390px with isolated fictional APIs through upload, approve, generate, revise,
+  changed-copy protection, save/reopen and export. Image responses in this browser
+  rehearsal were fixtures, not evidence of generated image quality.
+- Live provider acceptance remains open: this Cloud checkout has no `.env.local`
+  and no OpenAI/Supabase/Cloudinary credentials in its environment. The approved
+  Little Rockers chat artifact has not been imported automatically into the
+  school's template library. Import it as a reference and run a real photo/copy
+  composition in a configured environment to judge the result. Current standalone
+  generation requires a source photo. Exact image-model aspect ratios are fitted
+  within the selected output without cropping; unmatched ratios may leave margins.
+- No production deployment, database write or migration-history repair was run.
+  The earlier migration-history and owner visual-acceptance gaps remain open.
