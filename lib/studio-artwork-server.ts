@@ -83,16 +83,16 @@ export async function generateStudioArtwork(input: Record<string, unknown>, cont
     // A replacement photo starts a fresh composition, without sending the old subject.
     if (previous.data.source_photo_crop_id === crop) {
       const response = await downloadContentImage(previous.data.cloudinary_asset_id)
-      await append(await limitedBody(response, 4 * 1024 * 1024), 'previous-artwork.jpg')
+      await append(await withoutLogoPatch(await limitedBody(response, 4 * 1024 * 1024)), 'previous-artwork.jpg')
       hasPrior = true
     }
   }
-  if (selectedReference) await append(Buffer.from(selectedReference.image_base64, 'base64'), 'selected-template.jpg')
+  if (selectedReference) await append(await withoutLogoPatch(Buffer.from(selectedReference.image_base64, 'base64')), 'selected-template.jpg')
   // Deduplicate by id so a reference is never attached twice.
   for (const reference of [...new Map((references.data ?? []).map(row => [row.id, row])).values()]) {
     if (reference.id === selectedReference?.id) continue
     if (!reference.image_base64) continue
-    await append(Buffer.from(reference.image_base64, 'base64'), 'brand-reference-' + reference.id + '.jpg')
+    await append(await withoutLogoPatch(Buffer.from(reference.image_base64, 'base64')), 'brand-reference-' + reference.id + '.jpg')
   }
   form.set('model', headlinerImageModel)
   form.set('size', format.width / format.height < 0.85 ? '1024x1536' : format.width / format.height > 1.2 ? '1536x1024' : '1024x1024')
@@ -154,15 +154,36 @@ export async function fillArtworkFrame(raw: Buffer, format: { width: number; hei
   const width = fg.width ?? format.width
   const gap = Math.round((format.width - width) / 2)
   if (gap < 8) return sharp(fitted).jpeg({ quality: 90 }).toBuffer()
-  const edge = Math.min(gap, Math.max(1, width - 1))
-  const left = await sharp(foreground).extract({ left: 0, top: 0, width: edge, height: format.height }).flop().toBuffer()
-  const right = await sharp(foreground).extract({ left: width - edge, top: 0, width: edge, height: format.height }).flop().toBuffer()
-  return sharp({ create: { width: format.width, height: format.height, channels: 3, background: '#000000' } })
-    .composite([
-      { input: left, left: 0, top: 0 },
-      { input: right, left: width + gap, top: 0 },
-      { input: foreground, left: gap, top: 0 },
-    ]).jpeg({ quality: 90 }).toBuffer()
+  // Extend with the artwork's own edge colour. A flat field leaves no seam and repeats nobody.
+  const strip = Math.max(1, Math.round(format.width * 0.004))
+  const edges = await Promise.all([
+    sharp(foreground).extract({ left: 0, top: 0, width: strip, height: format.height }).stats(),
+    sharp(foreground).extract({ left: width - strip, top: 0, width: strip, height: format.height }).stats(),
+  ])
+  const channel = (index: number) => Math.round((edges[0].channels[index].mean + edges[1].channels[index].mean) / 2)
+  const field = { r: channel(0), g: channel(1), b: channel(2), alpha: 1 }
+  return sharp({ create: { width: format.width, height: format.height, channels: 3, background: field } })
+    .composite([{ input: foreground, left: gap, top: 0 }]).jpeg({ quality: 90 }).toBuffer()
+}
+
+/**
+ * References carry their own logo. Sending them as-is teaches the image model to draw
+ * one, which then collides with the official logo the app composites. This blanks the
+ * logo patch with the surrounding field colour, leaving composition, type and colour to
+ * guide generation while the original stays untouched in the library.
+ */
+export async function withoutLogoPatch(image: Buffer) {
+  try {
+    const meta = await sharp(image, { limitInputPixels: 25_000_000 }).metadata()
+    const width = meta.width ?? 0, height = meta.height ?? 0
+    if (!width || !height) return image
+    const patch = { left: 0, top: 0, width: Math.round(width * 0.34), height: Math.round(height * 0.14) }
+    const sample = await sharp(image).extract({ left: patch.width, top: patch.height, width: Math.round(width * 0.1), height: Math.max(2, Math.round(height * 0.06)) }).stats()
+    const fill = { r: Math.round(sample.channels[0].mean), g: Math.round(sample.channels[1].mean), b: Math.round(sample.channels[2].mean), alpha: 1 }
+    const logoless = await sharp(image).composite([{ input: { create: { width: patch.width, height: patch.height, channels: 4, background: fill } }, left: 0, top: 0 }])
+      .jpeg({ quality: 92 }).toBuffer()
+    return logoless
+  } catch { return image }
 }
 
 /**

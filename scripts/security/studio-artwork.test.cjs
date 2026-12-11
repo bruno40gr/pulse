@@ -164,3 +164,17 @@ test('a differently shaped artwork fills the frame instead of leaving white stri
   assert.ok(!px(1077, 675).every(v => v > 245))
   assert.deepEqual(await placeBrandLogo(framed, { width: 1080, height: 1350 }, {}), framed)
 })
+
+test('references and previous artwork lose their embedded logo before generation', async () => {
+  const sharp = require('sharp')
+  const { withoutLogoPatch } = createHarness().load('lib/studio-artwork-server.ts')
+  const svg = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="400" height="600"><rect width="400" height="600" fill="#FBF4EB"/><rect x="20" y="20" width="160" height="60" fill="#E20234"/><rect x="0" y="480" width="400" height="120" fill="#20304a"/></svg>')
+  const image = await sharp(svg).png().toBuffer()
+  const cleaned = await withoutLogoPatch(image)
+  const { data } = await sharp(cleaned).raw().toBuffer({ resolveWithObject: true })
+  const px = (x, y) => { const i = (y * 400 + x) * 3; return [data[i], data[i + 1], data[i + 2]] }
+  const red = px(60, 40)
+  assert.ok(!(red[0] > 150 && red[1] < 80), 'the embedded logo patch is gone')
+  assert.ok(px(200, 40)[0] > 200, 'the surrounding field is untouched')
+  assert.ok(px(200, 540)[2] > 40, 'the rest of the image is preserved')
+})
