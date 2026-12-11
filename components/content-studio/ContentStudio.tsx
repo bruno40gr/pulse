@@ -16,9 +16,6 @@ import { Input } from '@/components/ui/Input'
 import { Textarea } from '@/components/ui/Textarea'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { DashboardFocusContext } from '@/components/layout/DashboardFocusContext'
-import { SlidePanel } from '@/components/ui/SlidePanel'
-import { SlidePanelContent } from '@/components/ui/SlidePanelContent'
-import { SlidePanelHeader } from '@/components/ui/SlidePanelHeader'
 import { WorkspaceBreadcrumbs } from '@/components/ui/WorkspaceHeader'
 import { colors, spacing } from '@/lib/tokens'
 import { canonicalCommunityUrl } from '@/lib/community-posts'
@@ -41,7 +38,6 @@ import StudentPhotoPicker from './StudentPhotoPicker'
 import { maxPhotoBytes, photoCropId, photoLibraryUrl, photoPaths, photoTypes, photoUses, type PhotoUse } from '@/lib/student-photos'
 import { pastedImage } from '@/lib/clipboard-image'
 import { getActiveTenantId } from '@/lib/tenant'
-import { useIsMobile } from '@/lib/useMediaQuery'
 import { websiteViews, type WebsiteViewKind } from '@/lib/work-area-navigation'
 import styles from './studio.module.css'
 
@@ -50,14 +46,6 @@ const storageKey = 'pulse-content-studio-prototype-v1'
 type StudioSection = 'designs' | 'templates' | 'references' | 'editor' | 'templateEditor' | 'export'
 type TemplateSession = { template: StudioDraft; source?: TemplateSource; reference?: StudioDraft['templateReference']; review?: StudioLayoutBatch; returnTo: 'templates' | 'references' }
 const studioTitles: Record<StudioSection, string> = { designs: 'Designs', templates: 'Templates', references: 'Reference designs', editor: 'Design Editor', templateEditor: 'Template Editor', export: 'Export design' }
-const templatePanelWidth = 'min(40vw, 28rem)'
-
-function flyerTemplateStyle(draft: Partial<StudioDraft>) {
-  const { flyerTemplate, designId, flyerDirection, imageLayout, flyerTypography, flyerStyle, flyerBackgroundColor, flyerAccentColor } = draft
-  return { flyerTemplate, designId, flyerDirection, imageLayout, flyerTypography, flyerStyle, flyerBackgroundColor, flyerAccentColor }
-}
-
-type TemplateChange = { draftId: string; style: ReturnType<typeof flyerTemplateStyle> }
 
 export default function ContentStudio({ connected = false, contentKind }: { connected?: boolean; contentKind?: WebsiteViewKind }) {
   const [items, setItems] = useState<StudioDraft[]>([])
@@ -76,9 +64,6 @@ export default function ContentStudio({ connected = false, contentKind }: { conn
   const [flyerPhotoPreview, setFlyerPhotoPreview] = useState<string | null>(null)
   const [uploadingPhoto, setUploadingPhoto] = useState(false)
   const [generatingDesign, setGeneratingDesign] = useState(false)
-  const [templateSwitch, setTemplateSwitch] = useState<{ draftId: string; style?: TemplateChange['style'] } | null>(null)
-  const [templateUndo, setTemplateUndo] = useState<TemplateChange | null>(null)
-  const mobile = useIsMobile()
   const printArtworkRef = useRef<HTMLDivElement>(null)
   const newDesignBaseline = useRef<StudioDraft | null>(null)
   const directEditor = connected && contentKind === 'design'
@@ -104,10 +89,7 @@ export default function ContentStudio({ connected = false, contentKind }: { conn
   const flyerSize = studioFlyer ? flyerFormat(draft.flyerOutput) : null
   const legacyArticleCover = draft?.kind === 'article' && !draft.flyerOutput
   const clearLegacyArticleCover = legacyArticleCover ? { image: '', imageAlt: '', imageFileName: '', imageFileType: '' } : {}
-  const canSwitchTemplate = !!draft && focusedDesign && studioFlyer
-  const activeSwitch = canSwitchTemplate && templateSwitch?.draftId === draft.id ? templateSwitch : null
-  const switchPreview = activeSwitch && draft ? { ...draft, ...activeSwitch.style } : null
-  const currentTemplate = canSwitchTemplate && draft.flyerTemplate
+  const currentTemplate = draft?.flyerTemplate
     ? isFlyerTemplate(draft.flyerTemplate) ? flyerTemplates[draft.flyerTemplate].name : savedTemplates.find(item => item.id === draft.flyerTemplate)?.title
     : undefined
   const brand = useStudioBrand(tenant, connected && (step === 1 || studioFlyer) ? draft?.kind : undefined, draft?.id)
@@ -319,7 +301,6 @@ export default function ContentStudio({ connected = false, contentKind }: { conn
     const next = saved ?? { ...newStudioDraft('design'), flyerOutput: instagramFeedFlyerOutput, flyerGenerated: false }
     newDesignBaseline.current = saved ? null : next
     setFlyerPhotoPreview(null)
-    setTemplateUndo(null)
     setDraft(template ? { ...next, ...template } : next)
     setStudioSection('editor')
     setMessage('')
@@ -408,8 +389,23 @@ export default function ContentStudio({ connected = false, contentKind }: { conn
       setDraft(current => current?.id === targetId ? { ...current, image: result.url, imageAlt: '', imageFileName: title,
         imageFileType: 'image/jpeg', flyerPhotoX: 50, flyerPhotoY: 50 } : current)
       setMessage('Photo added.')
+      void describeStudioPhoto(result.url, targetId, draft.flyerHeadline ?? draft.title, draft.flyerSupportingText ?? draft.summary)
     } catch (error) { setErrors([error instanceof Error ? error.message : 'The photo could not be uploaded.']) }
     finally { setBusy(false); setUploadingPhoto(false) }
+  }
+  // A screen-reader description written from the flyer copy. Student photos are not sent to AI here.
+  const describeStudioPhoto = async (photo: string, targetDraftId: string, headline: string, supporting: string) => {
+    try {
+      const response = await fetch(`/api/website-content/suggest?tenant=${encodeURIComponent(tenant)}`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ field: 'imageAlt', title: headline, summary: supporting }),
+      })
+      if (!response.ok) return
+      const result = await response.json()
+      if (typeof result.text !== 'string' || !result.text.trim()) return
+      setDraft(current => current && current.id === targetDraftId && current.image === photo && !current.imageAlt.trim()
+        ? { ...current, imageAlt: result.text.trim() } : current)
+    } catch { /* The alt text stays editable when AI is unavailable. */ }
   }
   const approveOutput = async (paths: string[], use: PhotoUse) => {
     const cropPaths = [...new Set(paths.filter(path => photoCropId(path, tenant)))]
@@ -533,7 +529,6 @@ export default function ContentStudio({ connected = false, contentKind }: { conn
     setStudioSection(destination)
   }
   const newDesignAction = <Button onClick={() => void openDesign()}>New design</Button>
-  const closeTemplateSwitch = () => setTemplateSwitch(null)
   const designSetup = directEditor && !!draft && draft.kind === 'design' && !hasGeneratedDesign(draft)
 
   return <div className={focusedDesign ? `${styles.light} ${styles.focusDesign}` : styles.light}><fieldset disabled={busy || savingReference} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}><main className={styles.shell}>
@@ -550,8 +545,6 @@ export default function ContentStudio({ connected = false, contentKind }: { conn
       subtitle={draft || directEditor ? currentTemplate : connected ? activeView ? `Manage your website ${activeView.label.toLowerCase()}. Drafts stay private until you publish.` :
         'All your website content in one place. Choose a content type in the sidebar to create something new.' : 'What are you updating at Headliner?'}
       right={directEditor && draft && studioSection === 'editor' ? <div className={styles.contentActions}>
-        {canSwitchTemplate && templateUndo?.draftId === draft.id && <Button variant="ghost" aria-label="Undo template change"
-          disabled={!!flyerPhotoPreview} onClick={() => { update(templateUndo.style); setTemplateUndo(null) }}>Undo</Button>}
         <Button variant="secondary" disabled={(!dirty && savedDesignOpen) || !!flyerPhotoPreview} onClick={() => void save('draft')}>Save as draft</Button>
         <Button disabled={!!flyerPhotoPreview} onClick={async () => {
           if ((!dirty && savedDesignOpen) || await command(draft, 'save')) setStudioSection('designs')
@@ -661,8 +654,7 @@ export default function ContentStudio({ connected = false, contentKind }: { conn
         {banner && field('ctaLabel', 'Banner CTA (optional)')}
         {draft.kind === 'social' && <>{field('socialUrl', 'Original Instagram / TikTok post URL', 'url')}<label><input type="checkbox" checked={draft.permission} onChange={event => update({ permission: event.target.checked })} /> Permission confirmed</label><label><input type="checkbox" checked={draft.featured} onChange={event => update({ featured: event.target.checked })} /> Feature on homepage</label></>}
       </section>}
-      {(directEditor || step === 1) && <div className={directEditor ? `${styles.workspace} ${styles.designWorkspace}${designSetup ? ` ${styles.workspaceSingle}` : ''}` : styles.workspace}
-        style={activeSwitch && !mobile ? { paddingInlineEnd: templatePanelWidth } : undefined}>
+      {(directEditor || step === 1) && <div className={directEditor ? `${styles.workspace} ${styles.designWorkspace}${designSetup ? ` ${styles.workspaceSingle}` : ''}` : styles.workspace}>
         <section className={directEditor ? undefined : `${styles.panel} ${styles.fields}`} aria-label="Content design" tabIndex={directEditor ? 0 : undefined}>
           {!directEditor && connected && supportsFlyer(draft.kind) && <div className={styles.actions}>
             <Button variant={studioFlyer ? 'primary' : 'secondary'} aria-pressed={studioFlyer} onClick={() => {
@@ -678,7 +670,6 @@ export default function ContentStudio({ connected = false, contentKind }: { conn
           {banner && !connected && <div className={styles.actions}>{(['template', 'upload'] as const).map(value => <Button key={value} variant={draft.artwork === value ? 'primary' : 'secondary'} aria-pressed={draft.artwork === value} onClick={() => update({ artwork: value })}>{value === 'template' ? 'Use Template' : 'Upload artwork'}</Button>)}</div>}
           {studioFlyer ? <EventFlyerEditor key={`${draft.id}:${draft.image}`} draft={draft} tenant={tenant} brand={brand.context} onChange={update}
             onPreview={setFlyerPhotoPreview} onStatus={setMessage} onChoosePhoto={() => setChoosingPhoto(true)}
-            onChooseTemplate={() => setTemplateSwitch({ draftId: draft.id })}
             uploadingPhoto={uploadingPhoto} onGenerating={setGeneratingDesign}
             savedTemplates={savedTemplates} onUploadPhoto={(file, use) => void uploadStudioPhoto(file, use)} />
             : uploadedArtwork ? <>{imageUpload(true)}{(articleArtwork ? articleCover(draft).src : draft.artworkImage ?? draft.image) && <div>
@@ -704,13 +695,13 @@ export default function ContentStudio({ connected = false, contentKind }: { conn
           </>}
           {!directEditor && (connected ? <StudioBrandReferences tenant={tenant} kind={draft.kind} {...brand} /> : references)}
         </section>
-        {(!designSetup || generatingDesign) && <aside id="studio-live-preview" className={activeSwitch && !mobile ? `${styles.preview} ${styles.switchTemplateCanvas}` : styles.preview}
+        {(!designSetup || generatingDesign) && <aside id="studio-live-preview" className={styles.preview}
           aria-label="Live preview" tabIndex={directEditor ? 0 : undefined}>
           <h2>Preview</h2>
           {designSetup ? <LoadingSkeleton label="Generating design" rows={2} /> : <>
           <div className={directEditor ? styles.printArtwork : undefined} ref={directEditor && studioSection === 'editor' ? printArtworkRef : undefined}
             data-student-photos={directEditor && photoCropId(draft.image, tenant) ? 'true' : undefined}>
-            <ContentPreview draft={switchPreview ?? (studioFlyer && flyerPhotoPreview ? { ...draft, image: flyerPhotoPreview } : draft)}
+            <ContentPreview draft={studioFlyer && flyerPhotoPreview ? { ...draft, image: flyerPhotoPreview } : draft}
               mode={draft.kind === 'article' ? 'story' : 'digital'} studioFlyer={studioFlyer} brand={brand.context} />
           </div>
           </>}
@@ -722,26 +713,6 @@ export default function ContentStudio({ connected = false, contentKind }: { conn
     </div>}
 
   </main></fieldset>
-    {draft && activeSwitch && switchPreview && <SlidePanel isOpen onClose={closeTemplateSwitch} width={templatePanelWidth} fullScreen={mobile} overlayOpacity={0}>
-      <SlidePanelHeader title="Change template" onClose={closeTemplateSwitch} />
-      {mobile && <section aria-label="Template preview" className={styles.switchTemplatePreview}
-        style={{ padding: spacing.sm, borderBottom: `1px solid ${colors.borderLight}` }}>
-        <FlyerCanvas draft={switchPreview} brand={brand.context} scaledPreview />
-      </section>}
-      <SlidePanelContent>
-        <FlyerTemplatePicker draft={switchPreview} brand={brand.context} savedTemplates={savedTemplates} grouped
-          onChange={settings => setTemplateSwitch({ draftId: draft.id, style: settings.flyerTemplate === draft.flyerTemplate ? undefined : flyerTemplateStyle(settings) })} />
-      </SlidePanelContent>
-      <footer className={styles.contentActions} style={{ flexShrink: 0, justifyContent: 'flex-end', padding: spacing.lg, borderTop: `1px solid ${colors.borderLight}`, background: colors.surface }}>
-        <Button variant="secondary" onClick={closeTemplateSwitch}>Cancel</Button>
-        <Button disabled={!activeSwitch.style} onClick={() => {
-          if (!activeSwitch.style) return
-          setTemplateUndo({ draftId: draft.id, style: flyerTemplateStyle(draft) })
-          update(activeSwitch.style)
-          closeTemplateSwitch()
-        }}>Use this template</Button>
-      </footer>
-    </SlidePanel>}
     {choosingPhoto && draft && <StudentPhotoPicker key={draft.id} tenant={tenant} portrait={banner} keepFullFrame={studioFlyer} requestedUse={studioFlyer ? flyerSize?.use : undefined}
     onClose={() => setChoosingPhoto(false)} onChoose={({ url, title }) => {
       update(articleArtwork

@@ -15,6 +15,19 @@ export const defaultFlyerDirection: FlyerDirection = {
 
 export const defaultFlyerStyle = 50
 
+/** Named art-style and spacing choices instead of free-range sliders. */
+export const flyerStylePresets = [
+  { id: 'straight', label: 'Straight', value: 0 },
+  { id: 'balanced', label: 'Balanced', value: defaultFlyerStyle },
+  { id: 'playful', label: 'Playful', value: 100 },
+] as const
+
+export const flyerSpacingPresets = [
+  { id: 'tight', label: 'Tighten', typography: { lineSpacing: 92, letterSpacing: -1, textGap: 78 } },
+  { id: 'balanced', label: 'Balanced', typography: { lineSpacing: 100, letterSpacing: 0, textGap: 100 } },
+  { id: 'wide', label: 'Widen', typography: { lineSpacing: 116, letterSpacing: 2, textGap: 140 } },
+] as const
+
 export function parseFlyerStyle(input: unknown): number {
   if (typeof input !== 'number' || !Number.isInteger(input) || input < 0 || input > 100) {
     throw new Error('Choose an art style between 0 and 100.')

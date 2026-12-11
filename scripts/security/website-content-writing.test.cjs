@@ -102,6 +102,31 @@ test('flyer headline and supporting text reuse brand-voice writing help', async 
     assert.equal(h.getWrites().length, 0)
   }
 })
+test('one flyer polish reads the headline, supporting text and call to action together', async () => {
+  const h = createHarness(); let captured
+  const polished = { headline: 'Spring Recital', supportingText: 'Two evenings of student performances.', cta: 'Book a seat' }
+  h.setScenario({ ...scenario(), syntheticAIText: JSON.stringify(polished), captureAIRequest: payload => { captured = payload } })
+  const route = h.load(routePath)
+  const body = { field: 'flyerContent', headline: 'spring recital', supportingText: 'two evenings of student performances', ctaLabel: 'book a seat' }
+  const response = await route.POST(request(body))
+  assert.equal(response.status, 200)
+  assert.deepEqual(await response.json(), { content: { headline: 'Spring Recital', supportingText: 'Two evenings of student performances.', ctaLabel: 'Book a seat' } })
+  const data = JSON.parse(captured.messages[0].content)
+  assert.deepEqual(data.copy, { headline: body.headline, supportingText: body.supportingText, ctaLabel: body.ctaLabel })
+  assert.match(captured.system, /three string fields: headline, supportingText, cta/)
+  assert.match(data.brandGuidance, /Warm and specific/)
+  assert.equal(h.getWrites().length, 0)
+  // Missing copy and overlong parts are rejected before any provider call.
+  assert.equal((await route.POST(request({ field: 'flyerContent', headline: '  ' }))).status, 400)
+  assert.equal((await route.POST(request({ field: 'flyerContent', headline: 'x'.repeat(101) }))).status, 400)
+})
+test('flyer polish refuses a reply that drops supplied copy', async () => {
+  const h = createHarness()
+  h.setScenario({ ...scenario(), syntheticAIText: JSON.stringify({ headline: 'Spring Recital', supportingText: 'Text', cta: '' }) })
+  const response = await h.load(routePath).POST(request({ field: 'flyerContent', headline: 'Spring', supportingText: 'Text', ctaLabel: 'Book' }))
+  assert.equal(response.status, 503)
+  assert.equal(h.getWrites().length, 0)
+})
 test('writing help rejects malformed AI output and keeps provider details private', async () => {
   for (const output of ['not JSON', '{}', JSON.stringify({ text: 'x'.repeat(4001) })]) {
     const h = createHarness(); h.setScenario({ ...scenario(), syntheticAIText: output })

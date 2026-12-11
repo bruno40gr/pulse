@@ -387,6 +387,21 @@ test('a design stays in setup until Generate records a generated design', () => 
   assert.throws(() => save({ ...setupDraft, kind: 'announcement', flyerGenerated: true }), /Invalid design generation state/)
 })
 
+test('art-style and spacing presets stay inside the saved ranges', () => {
+  const { flyerSpacingPresets, flyerStylePresets, parseFlyerTypography, parseFlyerStyle } = createHarness().load('lib/flyer-direction.ts')
+  for (const preset of flyerSpacingPresets) {
+    assert.doesNotThrow(() => parseFlyerTypography({ ...preset.typography }), preset.id)
+  }
+  for (const preset of flyerStylePresets) assert.doesNotThrow(() => parseFlyerStyle(preset.value), preset.id)
+  // Regenerating from presets alone still sends a complete, valid composition.
+  const { compositionState } = createHarness().load('lib/studio-composition.ts')
+  const { newStudioDraft } = createHarness().load('lib/content-studio.ts')
+  const tight = flyerSpacingPresets[0]
+  const state = compositionState({ ...newStudioDraft('design'), flyerTypography: { ...tight.typography }, flyerStyle: flyerStylePresets[2].value })
+  for (const [key, value] of Object.entries(tight.typography)) assert.equal(state[key], value)
+  assert.equal(state.flyerStyle, 100)
+})
+
 test('Studio saves text spacing and independent brand colors with a design and its template', () => {
   const { harness } = setup()
   const { contentCommand } = harness.load('lib/website-content.ts')
