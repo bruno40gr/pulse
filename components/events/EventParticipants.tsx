@@ -4,7 +4,6 @@ import { useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { ParticipantPicker, type NewParticipant, type ParticipantOption } from '@/components/contacts/ParticipantPicker'
 import { Button } from '@/components/ui/Button'
-import { Checkbox } from '@/components/ui/Checkbox'
 import { ResponsiveDataTable } from '@/components/ui/DataGridTable'
 import { LoadingSkeleton } from '@/components/ui/LoadingSkeleton'
 import { Modal, ModalBody, ModalFooter, ModalHeader } from '@/components/ui/Modal'
@@ -15,6 +14,10 @@ import { Select } from '@/components/ui/Select'
 import { DenseSectionPanel } from '@/components/ui/DenseSectionPanel'
 import BandCommunications from '@/components/bands/BandCommunications'
 import { EventSessionSeats } from './EventSessionSeats'
+import { EventAttendance } from './EventAttendance'
+import { ContactRelationshipBadges } from '@/components/contacts/ContactRelationshipBadges'
+import { birthdayAge } from '@/lib/lead-birthday'
+import { formatPhoneNumber } from '@/lib/phone'
 import { spacing } from '@/lib/tokens'
 import { eventRequest, participantLabels, studentName, type Candidate, type ParticipantStatus, type Roster } from './event-api'
 
@@ -41,13 +44,16 @@ export function EventParticipants({ tenant, eventId, view = 'participants' }: { 
     return () => controller.abort()
   }, [tenant, eventId, retry])
 
-  async function save(studentId: string, status?: ParticipantStatus | 'removed', changes: { session_id?: string | null; attended?: boolean } = {}) {
+  async function save(studentId: string, status?: ParticipantStatus | 'removed', changes: { session_id?: string | null; attended?: boolean; action?: 'attendance'; date?: string; attendanceStatus?: 'Present' | 'No-show' } = {}) {
     if (saving.current) return
     saving.current = true
     setBusy(true)
     setFailure(null)
     try {
-      setRoster(await eventRequest<Roster>(tenant, { eventId, body: { student_id: studentId, ...(status ? { status } : {}), ...changes } }))
+      const body = changes.action === 'attendance'
+        ? { action: 'attendance', student_id: studentId, session_id: changes.session_id, date: changes.date, status: changes.attendanceStatus }
+        : { student_id: studentId, ...(status ? { status } : {}), ...changes }
+      setRoster(await eventRequest<Roster>(tenant, { eventId, body }))
       setPicking(null)
     } catch (error) {
       setFailure({ text: (error as Error).message })
@@ -65,29 +71,30 @@ export function EventParticipants({ tenant, eventId, view = 'participants' }: { 
     if (person?.person_id) router.push(`/dashboard/contacts?tenant=${encodeURIComponent(tenant)}&contact=${encodeURIComponent(person.person_id)}`)
   }
   const people = roster.students.map(student => ({ id: student.student_id, name: studentName(student), status: student.status,
-    sessionId: student.session_id ?? null, waitlistedAt: student.waitlisted_at }))
+    sessionId: student.session_id ?? null, waitlistedAt: student.waitlisted_at,
+    email: student.email, phone: student.phone, dateOfBirth: student.date_of_birth, enrollments: student.enrollments }))
   const prospects = roster.students.filter(student => ['prospect', 'interested', 'awaiting_approval', 'awaiting_payment', 'cancelled'].includes(student.status))
   return <div style={stack}>
     {!picking && failure && <Notice variant="error">{failure.text}</Notice>}
     {view === 'participants' && <EventSessionSeats sessions={sessions} people={people} disabled={busy || cancelled}
       onAdd={sessionId => { setFailure(null); setPicking({ sessionId: sessionId || null, prospect: false }) }}
       onRemove={id => void save(id, 'removed')} onOpen={openPerson} onEnroll={id => void save(id, 'confirmed')} />}
-    {view === 'prospects' && <DenseSectionPanel title="Prospects" headingLevel="h2" actions={<Button disabled={busy || cancelled}
+    {view === 'prospects' && <DenseSectionPanel unframed title="Prospect students" headingLevel="h2" actions={<Button disabled={busy || cancelled}
       onClick={() => { setFailure(null); setPicking({ sessionId: null, prospect: true }) }}>Add prospect</Button>}>
-      <ResponsiveDataTable ariaLabel="Prospects" minDesktopWidth={480} rows={prospects} getRowKey={student => student.student_id} emptyContent="No prospects." columns={[
+      <ResponsiveDataTable ariaLabel="Prospects" minDesktopWidth={960} rows={prospects} getRowKey={student => student.student_id} emptyContent="No prospects." columns={[
         { id: 'name', header: 'Name', width: '2fr', render: student => <PersonName as="button" onClick={() => openPerson(student.student_id)}>{studentName(student)}</PersonName> },
         { id: 'status', header: 'Status', width: '1.3fr', render: student => participantLabels[student.status] },
+        { id: 'relationship', header: 'Relationship', width: '1fr', render: student => <ContactRelationshipBadges contact={student} /> },
+        { id: 'age', header: 'Age', width: '.5fr', render: student => student.date_of_birth ? birthdayAge(student.date_of_birth) : null },
+        { id: 'email', header: 'Email', width: '1.5fr', render: student => student.email },
+        { id: 'phone', header: 'Phone', width: '1fr', render: student => student.phone ? formatPhoneNumber(student.phone) : null },
         { id: 'enroll', header: '', width: '1fr', render: student => student.status !== 'cancelled' && <Button variant="secondary" disabled={busy || cancelled}
           onClick={() => void save(student.student_id, 'confirmed')}>{(roster.sessions?.length ? roster.sessions.some(session => (!student.session_id || session.id === student.session_id) && session.confirmed >= session.capacity) : full) ? 'Join waitlist' : 'Enroll'}</Button> },
         { id: 'actions', header: '', width: '48px', render: student => !busy && !cancelled && <OverflowMenu label={`Actions for ${studentName(student)}`} items={[{ label: 'Remove', onSelect: () => void save(student.student_id, 'removed') }]} /> },
       ]} />
     </DenseSectionPanel>}
-    {view === 'attendance' && <DenseSectionPanel title="Attendance" headingLevel="h2">
-      <ResponsiveDataTable ariaLabel="Attendance" minDesktopWidth={360} rows={roster.students.filter(student => student.status === 'confirmed')} getRowKey={student => student.student_id} emptyContent="No confirmed participants." columns={[
-        { id: 'name', header: 'Participant', width: '2fr', render: student => <PersonName as="button" onClick={() => openPerson(student.student_id)}>{studentName(student)}</PersonName> },
-        { id: 'attendance', header: 'Check-in', width: '1fr', render: student => <Checkbox label="Attended" aria-label={`Attended: ${studentName(student)}`} checked={student.attended ?? false} disabled={busy || cancelled} onChange={event => void save(student.student_id, undefined, { attended: event.target.checked })} /> },
-      ]} />
-    </DenseSectionPanel>}
+    {view === 'attendance' && <EventAttendance roster={roster} disabled={busy || cancelled} onOpen={openPerson}
+      onSave={record => void save(record.student_id, undefined, { action: 'attendance', session_id: record.session_id, date: record.date, attendanceStatus: record.status })} />}
     {view === 'communications' && <>
       <Select label="Session" value={communicationSession} onChange={event => setCommunicationSession(event.target.value)}>
         <option value="">Whole event</option>{sessions.map(session => <option key={session.id} value={session.id}>{session.name}</option>)}
@@ -96,7 +103,7 @@ export function EventParticipants({ tenant, eventId, view = 'participants' }: { 
         <option value="all">All participants and prospects</option><option value="confirmed">Confirmed participants</option>
         <option value="waitlisted">Waitlist</option><option value="prospects">Prospects</option>
       </Select>
-      <BandCommunications key={`${communicationSession}:${communicationGroup}`} bandName={roster.event.name} tenantId={tenant} audience="event"
+      <BandCommunications key={`${communicationSession}:${communicationGroup}`} bandName={roster.event.name} tenantId={tenant} audience="event" inlineComposer
         members={roster.students.filter(student => student.status !== 'cancelled' && student.person_id
           && (!communicationSession || !student.session_id || student.session_id === communicationSession)
           && (communicationGroup === 'all' || (communicationGroup === 'prospects'

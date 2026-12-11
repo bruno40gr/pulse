@@ -16,9 +16,13 @@ export type Catalogue = {
 }
 export type EventPage = Catalogue & { events: SavedEvent[]; next_offset: number | null }
 export type Student = { student_id: string; first_name: string | null; last_name: string | null }
-export type Participant = Student & { status: ParticipantStatus; waitlisted_at: string | null; person_id?: string; session_id?: string | null; attended?: boolean }
+export type Participant = Student & { status: ParticipantStatus; waitlisted_at: string | null; person_id?: string; session_id?: string | null; attended?: boolean;
+  email?: string | null; phone?: string | null; date_of_birth?: string | null;
+  enrollments?: import('@/lib/contact-relationship').RelationshipEnrollment[] }
 export type Candidate = Student & { status: ParticipantStatus | null; enrolled: boolean }
-export type Roster = { event: SavedEvent; students: Participant[]; sessions?: { id: string; name: string; capacity: number; confirmed: number }[]; message?: string; message_revision?: number }
+export type EventAttendance = { student_id: string; session_id: string; date: string; status: 'Present' | 'No-show' }
+export type Roster = { event: SavedEvent; students: Participant[]; sessions?: { id: string; name: string; capacity: number; confirmed: number }[];
+  dates?: string[]; attendance?: EventAttendance[]; message?: string; message_revision?: number }
 export type Staffing = { event: SavedEvent; assigned: { id: string; name: string }[]; revision: number; instructors: { id: string; name: string }[] }
 
 export const studentName = (student: Student) => [student.first_name, student.last_name].filter(Boolean).join(' ') || 'Unnamed student'

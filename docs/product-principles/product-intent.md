@@ -57,6 +57,16 @@ implementation gaps live in `docs/odeon-delivery-control.md`.
 - **Event checkout replaces the approval switch.** Remove Require staff approval;
   offer optional self-checkout or staff-sent parent checkout once defined and built.
   Prototype sharing/embed markup is reuse material, not operational payment support.
+- **Event rosters stay flat and show recorded relationships.** Remove the outer
+  Participants, Prospects and Attendance framing; keep session tables and lesson
+  cards. The prospects section is Prospect students; attendance needs no duplicate
+  title. Reuse Contacts relationship badges and recorded age/email/phone. A new
+  student badge needs its own agreed rule; event registration alone cannot supply it.
+- **Event attendance belongs to a booked date and session.** Reuse My Teacher
+  Day's Present / No-show controls, with an unmarked state until saved. A mark for
+  one date/session must not affect another. Legacy whole-event flags cannot be
+  copied into every occurrence. Bulk communications reuse the existing composers;
+  event-linked delivery history and recipient replies remain a separate integration.
 - **Event setup and event operations have separate homes.** School onboarding
   configures Event types and their staffing requirements, using the shared controls
   and deliberate layout established by Services and Rooms. Create events, assign

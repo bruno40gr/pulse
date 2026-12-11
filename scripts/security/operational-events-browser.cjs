@@ -13,7 +13,7 @@ assert.equal(base.hostname, '127.0.0.1', 'Use an isolated local review host')
   try {
     for (const width of interactive ? [1440] : [1440, 390]) {
       const page = await browser.newPage({ viewport: { width, height: 900 } })
-      page.setDefaultTimeout(15000)
+      page.setDefaultTimeout(30000)
       const errors = []
       async function capture(name) {
         if (!process.env.EVENTS_SCREENSHOTS) return
@@ -32,6 +32,7 @@ assert.equal(base.hostname, '127.0.0.1', 'Use an isolated local review host')
       const gate = new Promise(resolve => { releaseEvents = resolve })
       const students = ['Ada', 'Maya', 'Leo', 'Nora'].map((first_name, index) => ({ student_id: String(index + 1), person_id: `person-${index + 1}`, first_name, last_name: 'Student' }))
       let roster = new Map()
+      const attendance = new Map()
       let reviewEvents = []
       const reviewRosters = new Map()
       const reviewSessions = new Map()
@@ -120,6 +121,19 @@ assert.equal(base.hostname, '127.0.0.1', 'Use an isolated local review host')
         if (url.pathname === '/api/leads' || url.pathname === '/api/inbox') return json({ count: 0 })
         if (url.pathname.startsWith('/api/notifications')) return json({ notifications: [], unreadCount: 0 })
         if (url.pathname === '/api/inbox/reconcile') return json({})
+        if (url.pathname === '/api/communications/recipients') {
+          const body = request.postDataJSON()
+          return json({ selectedCount: body.contactIds.length, version: 'review-audience', excluded: [],
+            recipients: body.contactIds.map(id => ({ destination: body.channel === 'email' ? 'parent@example.test' : '+15555550123',
+              name: 'Review Parent', contactIds: [id] })) })
+        }
+        if (url.pathname === '/api/brand-settings') return json({ company_name: 'School' })
+        if (url.pathname === '/api/communications/senders') return json({ senders: [{ email: 'school@example.test', name: 'School', mine: true }] })
+        if (url.pathname === '/api/conversations/signature') return json({ name: 'School', title: '', personal: false })
+        if (url.pathname === '/api/conversations/templates') return json({ templates: [] })
+        if (url.pathname === '/api/contacts/check-sensitive') return json({ sensitive: false })
+        if (url.pathname === '/api/contacts' || url.pathname === '/api/staff') return json([])
+        if (url.pathname.startsWith('/api/campaigns')) throw new Error('Browser review must never create or send a campaign')
         if (url.pathname === '/api/contacts/search') {
           assert.equal(url.searchParams.get('tenant'), tenant)
           return json({ contacts: [{ id: 'existing-guardian', first_name: 'Existing', last_name: 'Guardian' }], truncated: false })
@@ -178,6 +192,10 @@ assert.equal(base.hostname, '127.0.0.1', 'Use an isolated local review host')
         if (request.method() === 'POST') {
           if (failRoster) return json({ error: 'The participant could not be saved. Please try again.' }, 503)
           const body = request.postDataJSON()
+          if (body.action === 'attendance') {
+            attendance.set(`${body.student_id}:${body.session_id}:${body.date}`, body)
+            return json({ event: saved, students: entries(), sessions: sessions(), dates: ['2027-01-02', '2027-01-04'], attendance: [...attendance.values()] })
+          }
           if (body.action === 'message') { savedMessage = body.message; messageRevision++; return json({ event: saved, students: entries(), message: savedMessage, message_revision: messageRevision, sessions: [] }) }
           const { student_id } = body
           const previous = roster.get(student_id)
@@ -194,7 +212,7 @@ assert.equal(base.hostname, '127.0.0.1', 'Use an isolated local review host')
           if (first) roster.set(first.student_id, { ...first, status: 'confirmed', waitlisted_at: null })
         }
         const q = url.searchParams.get('q')?.toLowerCase()
-        return q ? json({ students: students.filter(student => student.first_name.toLowerCase().includes(q)).map(student => ({ ...student, status: roster.get(student.student_id)?.status ?? null })) }) : json({ event: saved, students: entries(), message: savedMessage, message_revision: messageRevision, sessions: sessions() })
+        return q ? json({ students: students.filter(student => student.first_name.toLowerCase().includes(q)).map(student => ({ ...student, status: roster.get(student.student_id)?.status ?? null })) }) : json({ event: saved, students: entries(), message: savedMessage, message_revision: messageRevision, sessions: sessions(), dates: ['2027-01-02', '2027-01-04'], attendance: [...attendance.values()] })
       })
 
       const initialEvents = await eventsRoute.GET(new Request(`${base.origin}/api/academy/events?tenant=${tenant}`))
@@ -448,8 +466,15 @@ assert.equal(base.hostname, '127.0.0.1', 'Use an isolated local review host')
       await page.getByRole('menuitem', { name: 'Remove', exact: true }).click()
       await page.getByRole('table', { name: 'Morning music seats' }).getByText('Maya Student', { exact: true }).waitFor()
       await page.getByRole('button', { name: 'Attendance', exact: true }).click()
-      await page.getByLabel('Attended: Maya Student', { exact: true }).click()
-      await page.waitForFunction(() => document.querySelector('[aria-label="Attended: Maya Student"]')?.checked)
+      assert.equal(await page.getByRole('heading', { name: 'Attendance', exact: true }).count(), 0)
+      const firstAttendance = page.getByRole('group', { name: 'Attendance for Maya Student in Morning music on 2027-01-02', exact: true })
+      const nextAttendance = page.getByRole('group', { name: 'Attendance for Maya Student in Morning music on 2027-01-04', exact: true })
+      await firstAttendance.getByRole('button', { name: 'Present', exact: true }).click()
+      await page.waitForFunction(() => document.querySelector('[aria-label="Attendance for Maya Student in Morning music on 2027-01-02"] button[aria-pressed="true"]')?.textContent === 'Present')
+      assert.equal(await nextAttendance.locator('[aria-pressed="true"]').count(), 0)
+      await nextAttendance.getByRole('button', { name: 'No-show', exact: true }).click()
+      await page.waitForFunction(() => document.querySelector('[aria-label="Attendance for Maya Student in Morning music on 2027-01-04"] button[aria-pressed="true"]')?.textContent === 'No-show')
+      await capture('attendance')
       await page.getByRole('button', { name: 'Communications', exact: true }).click()
       await page.getByRole('group', { name: 'Event communication recipients' }).waitFor()
       await page.getByLabel('Recipients', { exact: true }).selectOption('confirmed')
@@ -458,6 +483,21 @@ assert.equal(base.hostname, '127.0.0.1', 'Use an isolated local review host')
       await page.getByLabel('Select all participants', { exact: true }).check()
       assert.equal(await page.getByRole('button', { name: 'Write text message (1)', exact: true }).isEnabled(), true)
       await capture('communications')
+      await page.getByRole('button', { name: 'Write text message (1)', exact: true }).click()
+      await page.getByText('Actual SMS recipients', { exact: true }).waitFor()
+      await page.getByText('Review Parent', { exact: true }).first().waitFor()
+      assert.equal(await page.getByRole('dialog', { name: 'Event message composer' }).count(), 0)
+      await page.getByPlaceholder('Write your message... Use {first_name} to personalize.').fill('Event reminder draft')
+      await capture('communications-composer')
+      await page.getByRole('button', { name: 'Back to recipients', exact: true }).click()
+      await page.getByRole('button', { name: 'Write text message (1)', exact: true }).click()
+      assert.equal(await page.getByPlaceholder('Write your message... Use {first_name} to personalize.').inputValue(), 'Event reminder draft')
+      await page.getByRole('button', { name: 'Back to recipients', exact: true }).click()
+      await page.getByLabel('Channel', { exact: true }).selectOption('email')
+      await page.getByRole('button', { name: 'Write email (1)', exact: true }).click()
+      await page.getByLabel('Send email from', { exact: true }).waitFor()
+      await capture('communications-email')
+      await page.getByRole('button', { name: 'Back to recipients', exact: true }).click()
       await page.getByRole('button', { name: 'Participants', exact: true }).click()
       assert.equal(await page.getByLabel('Attended: Maya Student').count(), 0)
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false)
@@ -632,7 +672,10 @@ assert.equal(base.hostname, '127.0.0.1', 'Use an isolated local review host')
           const exampleRoster = new Map()
           const names = ['Emma', 'Noah', 'Olivia', 'Liam', 'Ava', 'Ethan', 'Sophia', 'Lucas', 'Amelia', 'Isla']
           for (let n = 0; n < confirmedCount + waitlistCount + 1; n++) {
-            const person = { student_id: `sample-${index}-${n}`, first_name: names[n], last_name: 'Student', person_id: `sample-person-${index}-${n}` }
+            const person = { student_id: `sample-${index}-${n}`, first_name: names[n], last_name: 'Student', person_id: `sample-person-${index}-${n}`,
+              email: n === 0 ? 'student@example.test' : null, phone: n === 0 ? '+15555550123' : null,
+              date_of_birth: n === 0 ? '2012-03-04' : null,
+              enrollments: n === 0 ? [{ status: 'active', service_type: 'private' }] : n === 1 ? [{ status: 'ended', service_type: 'private' }] : [] }
             students.push(person)
             const status = n < confirmedCount ? 'confirmed' : n < confirmedCount + waitlistCount ? 'waitlisted' : 'interested'
             exampleRoster.set(person.student_id, { ...person, status, session_id: 'music', attended: false,

@@ -1,3 +1,35 @@
+## Flat rosters and dated attendance — December 10, 2026
+
+This section supersedes the event-wide attendance checkbox described below.
+Local implementation only; no push, deployment, hosted migration or message send.
+
+- Participants/session waitlists and Prospect students use the shared panel's
+  opt-in unframed presentation. Table framing remains. Participants and prospects
+  show recorded age, email, phone and the unchanged Contacts relationship badges.
+  Missing data stays blank. New student classification remains undefined.
+- Attendance reuses the actual My Teacher Day `LessonCard`, `LessonStatus` and
+  extracted shared `AttendanceChoices`, grouped by booked date/session. Each
+  confirmed participant has independent unmarked, Present and No-show states.
+  There is no duplicate Attendance title. No day-of/timezone restriction was added.
+- `202612100003_event_session_attendance.sql` adds private dated attendance and a
+  roster gateway using the existing event lock and permission authority. Only
+  booked dates, existing sessions and applicable confirmed participants can be
+  marked. Legacy event-wide flags remain unchanged and are not projected onto
+  dates. Removed participant records cascade their dated marks; status changes
+  retain them. Schedule edits retain historical marks, displayed only when the
+  associated date/session remains scheduled. Apply after `202612100002` with
+  separate production approval. Application rollback keeps the new table/data;
+  older application versions continue using their legacy event-wide flag.
+- Event Communications opens the unchanged Contacts bulk SMS/email composer
+  within the tab rather than a slide panel. Bands retain their existing panel
+  composer and behavior. The existing event audience filters remain outside the
+  composer. Recipient routing, opt-outs, exclusions and send contracts are unchanged.
+- Event-linked sent-message history, broadcast recipient replies, a New student
+  badge rule and the proposed Bands full-page navigation are not implemented.
+  Bands' full-page direction needs a separately bounded navigation decision.
+- Browser fixtures remain isolated; both event layouts, attendance outcomes and
+  the SMS composer are covered on desktop/mobile. No live message send is tested.
+
 ## Session seats and separate prospects — December 10, 2026
 
 This section supersedes the earlier counts/status-dropdown/message-draft Participants

@@ -1,5 +1,7 @@
 export type SeatParticipant = {
   id: string; name: string; status: string; sessionId: string | null; waitlistedAt?: string | null;
+  email?: string | null; phone?: string | null; dateOfBirth?: string | null;
+  enrollments?: import('@/lib/contact-relationship').RelationshipEnrollment[];
 }
 export type SeatSession = { id: string; name: string; capacity: number }
 export function sessionParticipants(people: SeatParticipant[], sessionId: string) {

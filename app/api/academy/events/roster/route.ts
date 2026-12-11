@@ -41,7 +41,15 @@ async function roster(request: Request, enroll: boolean) {
     }
     const body: unknown = await request.json().catch(() => null)
     if (!body || typeof body !== 'object' || Array.isArray(body)) return reply({ error: 'Invalid participant change.' }, 400)
-    if ('action' in body && body.action === 'message') {
+    if ('action' in body && body.action === 'attendance') {
+      if (!('student_id' in body) || !uuid(body.student_id)
+        || !('session_id' in body) || typeof body.session_id !== 'string' || !body.session_id || body.session_id.length > 200
+        || !('date' in body) || typeof body.date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(body.date)
+        || !('status' in body) || !['Present', 'No-show'].includes(String(body.status))) {
+        return reply({ error: 'Choose a date, session and attendance outcome.' }, 400)
+      }
+      changes = { action: 'attendance', student_id: body.student_id, session_id: body.session_id, date: body.date, status: body.status }
+    } else if ('action' in body && body.action === 'message') {
       if (!('message' in body) || typeof body.message !== 'string' || body.message.length > 20000
         || !('revision' in body) || !Number.isSafeInteger(body.revision) || Number(body.revision) < 0) {
         return reply({ error: 'Enter a message of up to 20,000 characters.' }, 400)
@@ -76,15 +84,13 @@ async function roster(request: Request, enroll: boolean) {
       p_tenant: access.tenantId, p_actor: context.membershipId, p_auth_source: context.authSource,
       p_event: eventId,
     }
-    const { data, error } = changes
-      ? await supabaseAdmin.rpc('manage_operational_event_participation', { ...identity, p_changes: changes })
-      : query === undefined
-      ? await supabaseAdmin.rpc('operational_event_roster', { ...identity, p_student: studentId, p_status: status })
+    const { data, error } = query === undefined
+      ? await supabaseAdmin.rpc('manage_operational_event_roster', { ...identity, p_changes: changes ?? (studentId ? { action: 'participant', student_id: studentId, status } : null) })
       : await supabaseAdmin.rpc('search_operational_event_students', { ...identity, p_query: query })
     if (error?.code === 'P0002') return reply({ error: 'Event or student unavailable.' }, 404)
     if (error?.code === '42501') return reply({ error: 'Student access is required.' }, 403)
     if (error?.code === 'P0003') return reply({ error: 'The message draft has changed. Reload it before saving.' }, 409)
-    if (error?.code === '22023') return reply({ error: 'Review the participant change.' }, 400)
+    if (['22023', '22007', '22008', '22P02'].includes(error?.code ?? '')) return reply({ error: 'Review the participant change.' }, 400)
     if (error?.code === '23514' && Object.hasOwn(rosterConflicts, error.message)) {
       return reply({ error: error.message, code: rosterConflicts[error.message] }, 409)
     }

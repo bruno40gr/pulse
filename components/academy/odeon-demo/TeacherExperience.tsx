@@ -18,6 +18,7 @@ import { FieldValue } from '@/components/ui/FieldValue'
 import { Button } from '@/components/ui/Button'
 import { Notice } from '@/components/ui/Notice'
 import { ControlButton } from '@/components/ui/ControlButton'
+import { AttendanceChoices } from '@/components/ui/AttendanceChoices'
 import { Select } from '@/components/ui/Select'
 import { Input } from '@/components/ui/Input'
 import { Tabs } from '@/components/ui/Tabs'
@@ -31,7 +32,6 @@ import { colors, radius, spacing, typography } from '@/lib/tokens'
 import { TeachingDaySkeleton } from '@/components/ui/WorkspaceSkeletons'
 import styles from './teacher-experience.module.css'
 
-const teacherAttendanceOutcomes = ['Present', 'No-show'] as const
 const longDate = (date: string) => new Date(`${date}T12:00:00Z`).toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric', timeZone: 'UTC' })
 const shortDate = (date: string) => new Date(`${date}T12:00:00Z`).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' })
 /** Section heading date without a duplicated comma: "Wed Nov 4". */
@@ -43,11 +43,6 @@ function clockLabel(time: string) {
 const timeRange = (start: string, end: string) => `${clockLabel(start)}–${clockLabel(end)}`
 const minutesOf = (time: string) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3))
 function parse<T>(value: string | undefined, fallback: T): T { try { return value ? JSON.parse(value) as T : fallback } catch { return fallback } }
-
-/** One three-option attendance control for the schedule and the task queue. */
-function AttendanceChoices({ label, value, onChange }: { label: string; value: string; onChange: (outcome: string) => void }) {
-  return <div role="group" aria-label={label} style={{ display: 'flex', gap: spacing.xs, flexWrap: 'wrap' }}>{teacherAttendanceOutcomes.map(outcome => <ControlButton key={outcome} type="button" kind="tab" selected={value === outcome} aria-pressed={value === outcome} onClick={() => onChange(outcome)}>{outcome}</ControlButton>)}</div>
-}
 
 type LiveTeacherDay = {
   occurrences: CalendarOccurrence[]

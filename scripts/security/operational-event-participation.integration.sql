@@ -54,11 +54,54 @@ BEGIN
   ASSERT NOT has_function_privilege('authenticated','public.manage_operational_event_participation(uuid,uuid,text,uuid,jsonb)','EXECUTE');
   result:=public.manage_operational_event_participation(school,actor,'supabase',event,jsonb_build_object('action','participant','student_id',pg_temp.fixture(40),'session_id','music','status','confirmed'));
   ASSERT result#>>'{students,0,session_id}'='music';
+  -- Attendance belongs to one booked date and session, with an explicit absent outcome.
+  result:=public.manage_operational_event_roster(school,actor,'supabase',event);
+  ASSERT jsonb_array_length(result->'dates')=2;
+  ASSERT jsonb_array_length(result->'attendance')=0;
+  ASSERT result#>'{students,0,enrollments}'='[]'::jsonb;
+  PERFORM public.manage_operational_event_roster(school,actor,'supabase',event,
+    jsonb_build_object('action','attendance','student_id',pg_temp.fixture(40),'session_id','music','date',current_date,'status','Present'));
+  PERFORM public.manage_operational_event_roster(school,actor,'supabase',event,
+    jsonb_build_object('action','attendance','student_id',pg_temp.fixture(40),'session_id','music','date',current_date+7,'status','No-show'));
+  ASSERT (SELECT count(*)=2 FROM public.operational_event_attendance WHERE tenant_id=school AND event_id=event);
+  ASSERT (SELECT status='Present' FROM public.operational_event_attendance WHERE tenant_id=school AND event_id=event AND date=current_date);
+  ASSERT NOT has_table_privilege('service_role','public.operational_event_attendance','SELECT');
+  ASSERT NOT has_function_privilege('authenticated','public.manage_operational_event_roster(uuid,uuid,text,uuid,jsonb)','EXECUTE');
+  BEGIN
+    PERFORM public.manage_operational_event_roster(pg_temp.fixture(2),actor,'supabase',event);
+    RAISE EXCEPTION 'Foreign tenant attendance exposed';
+  EXCEPTION WHEN raise_exception THEN
+    IF SQLERRM<>'Enrolment requires a membership of this school' THEN RAISE; END IF;
+  END;
+  BEGIN
+    PERFORM public.manage_operational_event_roster(school,pg_temp.fixture(32),'supabase',event);
+    RAISE EXCEPTION 'Reader attendance exposed';
+  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  BEGIN
+    PERFORM public.manage_operational_event_roster(school,actor,'supabase',event,
+      jsonb_build_object('action','attendance','student_id',pg_temp.fixture(40),'session_id','art','date',current_date,'status','Present'));
+    RAISE EXCEPTION 'Wrong session accepted';
+  EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
+  BEGIN
+    PERFORM public.manage_operational_event_roster(school,actor,'supabase',event,
+      jsonb_build_object('action','attendance','student_id',pg_temp.fixture(40),'session_id','music','date',current_date+1,'status','Present'));
+    RAISE EXCEPTION 'Unbooked date accepted';
+  EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
   -- The other session may confirm independently, despite the event-wide minimum.
   result:=public.manage_operational_event_participation(school,actor,'supabase',event,jsonb_build_object('action','participant','student_id',pg_temp.fixture(41),'session_id','art','status','confirmed'));
   ASSERT jsonb_array_length(result->'students')=2;
+  BEGIN
+    PERFORM public.manage_operational_event_roster(school,actor,'supabase',event,
+      jsonb_build_object('action','attendance','student_id',pg_temp.fixture(41),'session_id','music','date',current_date,'status','No-show'));
+    RAISE EXCEPTION 'Other session participant accepted';
+  EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
   result:=public.manage_operational_event_participation(school,actor,'supabase',event,jsonb_build_object('action','participant','student_id',pg_temp.fixture(41),'session_id','music'));
   ASSERT (SELECT status='waitlisted' FROM public.operational_event_students WHERE tenant_id=school AND event_id=event AND student_id=pg_temp.fixture(41));
+  BEGIN
+    PERFORM public.manage_operational_event_roster(school,actor,'supabase',event,
+      jsonb_build_object('action','attendance','student_id',pg_temp.fixture(41),'session_id','music','date',current_date,'status','Present'));
+    RAISE EXCEPTION 'Waitlisted attendance accepted';
+  EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
   result:=public.manage_operational_event_participation(school,actor,'supabase',event,jsonb_build_object('action','participant','student_id',pg_temp.fixture(41),'session_id',NULL));
   ASSERT (SELECT status='waitlisted' FROM public.operational_event_students WHERE tenant_id=school AND event_id=event AND student_id=pg_temp.fixture(41));
   result:=public.manage_operational_event_participation(school,actor,'supabase',event,jsonb_build_object('action','participant','student_id',pg_temp.fixture(40),'attended',true));
@@ -142,6 +185,16 @@ BEGIN
   ASSERT (SELECT status='confirmed' FROM public.operational_event_students WHERE tenant_id=school AND event_id=event AND student_id=pg_temp.fixture(42));
   ASSERT (SELECT status='interested' FROM public.operational_event_students WHERE tenant_id=school AND event_id=event AND student_id=pg_temp.fixture(43));
   ASSERT NOT has_function_privilege('service_role','public.promote_operational_event_waitlist(uuid,uuid)','EXECUTE');
+  -- Whole-event students have independent outcomes for simultaneous sessions too.
+  UPDATE public.operational_event_sessions SET capacity=10 WHERE tenant_id=school AND event_id=event;
+  PERFORM public.manage_operational_event_participation(school,actor,'supabase',event,
+    jsonb_build_object('action','participant','student_id',pg_temp.fixture(42),'session_id',NULL,'status','confirmed'));
+  PERFORM public.manage_operational_event_roster(school,actor,'supabase',event,
+    jsonb_build_object('action','attendance','student_id',pg_temp.fixture(42),'session_id','music','date',current_date,'status','Present'));
+  PERFORM public.manage_operational_event_roster(school,actor,'supabase',event,
+    jsonb_build_object('action','attendance','student_id',pg_temp.fixture(42),'session_id','art','date',current_date,'status','No-show'));
+  ASSERT (SELECT status='Present' FROM public.operational_event_attendance WHERE tenant_id=school AND event_id=event AND student_id=pg_temp.fixture(42) AND session_id='music' AND date=current_date);
+  ASSERT (SELECT status='No-show' FROM public.operational_event_attendance WHERE tenant_id=school AND event_id=event AND student_id=pg_temp.fixture(42) AND session_id='art' AND date=current_date);
 
 END $$;
 ROLLBACK;
