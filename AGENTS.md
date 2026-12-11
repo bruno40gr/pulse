@@ -11,6 +11,33 @@ This version has breaking changes — APIs, conventions, and file structure may 
   Keep durable owner decisions there; current delivery status and release
   evidence remain in their existing documents.
 
+## Owner-reported defects: family and messaging scope
+
+Durable owner rules for families, phone attribution and messaging. They come from
+the repeated ODE-80 reports (Jacobson, Tallman, Aguilar, Reese, Quant) and are not
+optional or superseded by an implementation detail.
+
+- **R1 — One text per family.** Send once per household destination. Send a second
+  message only when a second account holder has their own verified number. Never
+  fan out one message per family member row.
+- **R2 — Only the family row shows the phone.** Member rows show that person's own
+  number or none. A member must never display the household number, and selection
+  must not imply a member has a number they do not own.
+- **R3 — Manual edits win.** A saved manual change is authoritative. Imports,
+  repairs, backfills, fallbacks, re-resolution and display rules must never
+  overwrite it or quietly re-derive a different value. Show what is stored.
+- **R4 — Use data already on file.** Do not ask the owner again for facts already
+  recorded in the issue, its comments, the evidence files or the database. Read
+  them first and say what the record shows.
+- **R5 — Report the system, not the examples.** When the owner names families as
+  examples, they are evidence of a pattern, never its scope. Quantify the pattern
+  across the whole database (counts, not anecdotes), find the systemic cause and
+  fix that. A report that only explains the named families is incomplete.
+- **Prove it before claiming it.** Every statement about behaviour ships with the
+  query or code path that shows it. Never conclude "this works" from a sample, a
+  recent window or a passing check. Missing, split or intermittent message history
+  is a defect to explain, not a data quirk.
+
 ## Implementation guardrails
 
 These rules come from repeated failures recorded in

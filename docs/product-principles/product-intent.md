@@ -112,6 +112,13 @@ implementation gaps live in `docs/odeon-delivery-control.md`.
   shifting fields between tabs. Attendance names share the same desktop axis.
   Existing row menus offer Send SMS and Send email shortcuts into the shared
   Communications composer; they do not introduce another messaging workflow.
+- **Owner-reported defects are reported as system defects.** Family and messaging
+  rules R1–R5 in `AGENTS.md` are binding: one text per family (a second only for a
+  second verified holder), only the family row shows the household number, a saved
+  manual edit is never overridden or re-derived, existing records are read instead
+  of re-asked, and a report naming families quantifies the pattern across the whole
+  database before proposing a fix.
+
 - **BandOS follows the same flow as Events.** A band opens as a full page, not a
   slide panel: `BandOS / band name` breadcrumbs with the band name as the page
   heading, page-level tabs, and a continuous canvas. The panel hierarchy remains
