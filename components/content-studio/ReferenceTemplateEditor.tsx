@@ -30,13 +30,20 @@ export type TemplateEditorSave = {
   approve: boolean
 }
 
-function requestLayoutChange(tenant: string, layout: ReferenceLayout, prompt: string) {
+type LayoutSummary = Pick<StudioLayoutBatch, 'observations' | 'prompt' | 'suggestedUses'>
+
+function requestLayoutChange(tenant: string, layout: ReferenceLayout, prompt: string, template?: { review: LayoutSummary; categories: TemplateCategory[] }) {
   const body = new FormData()
-  body.set('kind', 'refine-template-layout')
+  body.set('kind', template ? 'regenerate-template-layout' : 'refine-template-layout')
   body.set('permission', 'true')
   body.set('layout', JSON.stringify(layout))
   body.set('prompt', prompt.trim())
-  return requestBrandSource<{ layout: ReferenceLayout }>(tenant, 'analyze', body)
+  if (template) {
+    body.set('observations', template.review.observations)
+    body.set('suggestedUses', template.review.suggestedUses ?? '')
+    if (template.categories.length) body.set('categories', JSON.stringify(template.categories))
+  }
+  return requestBrandSource<{ layout: ReferenceLayout } & Partial<LayoutSummary>>(tenant, 'analyze', body)
 }
 
 export function DesignLayoutOptions({ tenant, brand, draft, initialReview, onReview, onClose, onUse }: {
@@ -199,9 +206,10 @@ export default function ReferenceTemplateEditor({ tenant, brand, draft, source, 
         onReplace({ file: replacement, title: templateReferenceTitle(replacement), preview })
         setReview(nextReview)
       } else if (review) {
-        const result = await requestLayoutChange(tenant, current, prompt)
-        if (!result.layout) throw new Error('The change could not be generated.')
-        setReview({ ...review, layouts: [{ ...result.layout, name: current.name }] })
+        const template = source || draft.templateReference ? { review, categories } : undefined
+        const { layout, ...summary } = await requestLayoutChange(tenant, current, prompt, template)
+        if (!layout) throw new Error('The change could not be generated.')
+        setReview({ ...review, ...summary, layouts: [{ ...layout, name: current.name }] })
       } else if (source) {
         setReview(await generateReferenceTemplate(tenant, source.file, categories))
       }

@@ -94,6 +94,17 @@ test('template authoring uses the school brand, and design options keep spacing 
       }
       const commentary = { observations: 'Tight headline, separated supporting copy.', prompt: 'Preserve the vertical rhythm.', suggestedUses: 'This template can be used for lesson promotions and recital posters.' }
       const layouts = [layout, change, { ...layout, designId: 'camp' }, { ...layout, designId: 'concert' }]
+      if (calls === 5) {
+        const context = JSON.parse(payload.messages[1].content)
+        assert.equal(context.brand.visualGuidelines, 'Keep one accent color.')
+        assert.deepEqual(context.categories, ['social'])
+        assert.equal(context.previousSummary.observations, commentary.observations)
+        assert.equal(context.previousSummary.suggestedUses, commentary.suggestedUses)
+        assert.equal(context.requestedChange, 'Use the primary brand color for the accent')
+        return Response.json({ choices: [{ message: { content: JSON.stringify({
+          ...commentary, observations: 'The primary brand color highlights the action.', layout: change,
+        }) } }] })
+      }
       const output = calls <= 2 ? { ...commentary, layouts: [layout] } : calls === 3 ? { ...commentary, layouts } : { layout: change }
       return Response.json({ choices: [{ message: { content: JSON.stringify(output) } }] })
     },
@@ -131,6 +142,14 @@ test('template authoring uses the school brand, and design options keep spacing 
   const changed = (await refine.json()).layout
   assert.equal(changed.accent, 'primaryColor')
   assert.deepEqual(changed.typography, layout.typography)
+  const regenerated = await route.POST(request({ kind: 'regenerate-template-layout', permission: 'true',
+    layout: JSON.stringify(layout), prompt: 'Use the primary brand color for the accent', categories: '["social"]',
+    observations: template.observations, suggestedUses: template.suggestedUses }))
+  assert.equal(regenerated.status, 200)
+  const revisionResult = await regenerated.json()
+  assert.equal(revisionResult.observations, 'The primary brand color highlights the action.')
+  assert.equal(revisionResult.suggestedUses, template.suggestedUses)
+  assert.deepEqual(revisionResult.layout, changed)
 })
 
 test('composer reads brand guidance with active references restricted by tenant and format', async () => {

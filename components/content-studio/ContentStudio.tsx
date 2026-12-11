@@ -305,7 +305,7 @@ export default function ContentStudio({ connected = false, contentKind }: { conn
     if (!templateSession || busy || savingReference || templateWorking) return
     const { template, source } = templateSession
     setErrors([])
-    let reference = templateSession.reference
+    let reference = source ? templateSession.reference : template.templateReference
     if (!reference && source) {
       const form = new FormData()
       form.set('image', source.file)
@@ -326,7 +326,7 @@ export default function ContentStudio({ connected = false, contentKind }: { conn
         return
       } finally { setSavingReference(false) }
     }
-    const templateReference = reference ? { ...reference, observations: review.observations, prompt: review.prompt, suggestedUses: review.suggestedUses } : template.templateReference
+    const templateReference = reference && { ...reference, observations: review.observations, prompt: review.prompt, suggestedUses: review.suggestedUses }
     if (await command({ ...template, ...settings, title: name, templateCategories: categories,
       templateReference, templateApproval: approve ? undefined : 'draft' }, 'save')) {
       setTemplateSession(null)
