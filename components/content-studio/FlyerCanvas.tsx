@@ -62,6 +62,21 @@ function flyerText(draft: StudioDraft) {
   ]
 }
 
+export function flyerColors(draft: StudioDraft, brand?: BrandContext) {
+  const theme = eventTreatment(draft)
+  const { panel } = draft.flyerDirection ?? defaultFlyerDirection
+  const palette = [brand?.design.primaryColor ?? '', brand?.design.secondaryColor ?? '', ...(brand?.design.extraColors ?? []).map(color => color.hex)]
+    .filter(color => brandColorPattern.test(color))
+  const primary = brand?.design.primaryColor ?? ''
+  const base = brandColorPattern.test(primary) ? primary : theme.background
+  const customBackground = draft.flyerBackgroundColor && brandColorPattern.test(draft.flyerBackgroundColor) ? draft.flyerBackgroundColor : undefined
+  const background = customBackground ?? (panel === 'brand' ? base : palette.find(color => flyerContrast(color) === (panel === 'light' ? '#000000' : '#FFFFFF'))
+    ?? (panel === 'light' ? '#FFFFFF' : '#171717'))
+  const accents = draft.flyerAccentColor ?? brand?.design.accentColor ?? ''
+  const accent = brandColorPattern.test(accents) ? accents : theme.foreground
+  return { palette, background, accent, customBackground }
+}
+
 export default function FlyerCanvas({ draft, brand, thumbnail = false, scaledPreview = false, placeholderPhoto = thumbnail }: {
   draft: StudioDraft
   brand?: BrandContext
@@ -77,18 +92,10 @@ export default function FlyerCanvas({ draft, brand, thumbnail = false, scaledPre
   const width = thumbnail ? 160 : Math.round((format?.width ?? 0) * previewScale)
   const height = thumbnail ? 200 : Math.round((format?.height ?? 0) * previewScale)
   const theme = eventTreatment(draft)
-  const { composition, panel, headline, cta } = draft.flyerDirection ?? defaultFlyerDirection
+  const { composition, headline, cta } = draft.flyerDirection ?? defaultFlyerDirection
   const photoLed = composition === 'photo-led'
-  const palette = [brand?.design.primaryColor ?? '', brand?.design.secondaryColor ?? '', ...(brand?.design.extraColors ?? []).map(color => color.hex)]
-    .filter(color => brandColorPattern.test(color))
+  const { palette, background, accent, customBackground } = flyerColors(draft, brand)
   const paletteKey = JSON.stringify(palette)
-  const primary = brand?.design.primaryColor ?? ''
-  const base = brandColorPattern.test(primary) ? primary : theme.background
-  const customBackground = draft.flyerBackgroundColor && brandColorPattern.test(draft.flyerBackgroundColor) ? draft.flyerBackgroundColor : undefined
-  const background = customBackground ?? (panel === 'brand' ? base : palette.find(color => flyerContrast(color) === (panel === 'light' ? '#000000' : '#FFFFFF'))
-    ?? (panel === 'light' ? '#FFFFFF' : '#171717'))
-  const accents = draft.flyerAccentColor ?? brand?.design.accentColor ?? ''
-  const accent = brandColorPattern.test(accents) ? accents : theme.foreground
   const overlay = draft.imageLayout === 'overlay' && (!!draft.image || placeholderPhoto)
   const foreground = overlay && !customBackground ? '#FFFFFF' : flyerContrast(background)
   const logo = draft.includeLogo === false ? '' : foreground === '#FFFFFF'

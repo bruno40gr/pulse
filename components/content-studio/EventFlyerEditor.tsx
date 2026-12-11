@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { brandColorFields, brandColorPattern, type BrandContext } from '@/lib/brand-portal'
+import { BrandSwatch } from '@/components/settings/BrandWebsiteImport'
 import { Button } from '@/components/ui/Button'
 import { DenseSectionPanel } from '@/components/ui/DenseSectionPanel'
 import { Disclosure } from '@/components/ui/Disclosure'
@@ -13,6 +14,7 @@ import { eventThemes, eventTreatment, type EventTheme, type StudioDraft } from '
 import { defaultFlyerOutput, flyerFormat, flyerPlatforms, minFlyerEdge, maxFlyerEdge } from '@/lib/flyer-formats'
 import { defaultFlyerDirection, flyerTypeControls, type FlyerDirection } from '@/lib/flyer-direction'
 import { flyerRequestUrl } from '@/lib/headliner-flyer'
+import { flyerColors } from './FlyerCanvas'
 import FlyerTemplatePicker from './FlyerTemplatePicker'
 import { photoCropId, photoTypes, photoUses, type PhotoUse } from '@/lib/student-photos'
 import { colors, spacing, typography } from '@/lib/tokens'
@@ -148,9 +150,12 @@ export default function EventFlyerEditor({ draft, tenant, brand, onChange, onPre
     closeEdit()
   })
 
-  return <div style={stack}>
-    <FlyerTemplatePicker draft={draft} brand={brand} onChange={onChange} savedTemplates={savedTemplates} />
-    <DenseSectionPanel title={design ? "Design details" : "Flyer details"} contentStyle={stack}>
+  const compositionChoice = <Select label="Composition" value={direction.composition}
+    onChange={event => changeDirection('composition', event.target.value as FlyerDirection['composition'])}>
+    {Object.entries(directionLabels.composition).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+  </Select>
+  const colorPreview = flyerColors(draft, brand)
+  const details = <>
       <FieldGrid>
         <Select label="Platform" value={output.platform} onChange={event => changePlatform(event.target.value)}>
           {flyerPlatforms.map(platform => <option key={platform.id} value={platform.id}>{platform.label}</option>)}
@@ -174,22 +179,19 @@ export default function EventFlyerEditor({ draft, tenant, brand, onChange, onPre
           onChange={event => onChange({ flyerOutput: { ...output, height: Number(event.target.value) } })} />
       </FieldGrid>}
       {!format && <p role="status" style={{ margin: 0 }}>Use 128 to 4,096 pixels per side, up to 16 million pixels.</p>}
-      <Disclosure summary={design ? 'Layout options' : 'Customize styling'}>
+      {design ? compositionChoice : <Disclosure summary="Customize styling">
         <div style={{ ...stack, paddingBlock: spacing.sm }}>
           <Select label="Layout" value={eventTreatment(draft).id} onChange={event => onChange({ designId: event.target.value as EventTheme })}>
             {eventThemes.map(theme => <option key={theme.id} value={theme.id}>{theme.label}</option>)}
           </Select>
           <FieldGrid>
-            <Select label="Composition" value={direction.composition}
-              onChange={event => changeDirection('composition', event.target.value as FlyerDirection['composition'])}>
-              {Object.entries(directionLabels.composition).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-            </Select>
-            {!design && <Select label="Text panel" value={direction.panel}
+            {compositionChoice}
+            <Select label="Text panel" value={direction.panel}
               onChange={event => changeDirection('panel', event.target.value as FlyerDirection['panel'])}>
               {Object.entries(directionLabels.panel).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-            </Select>}
+            </Select>
           </FieldGrid>
-          {!design && <FieldGrid>
+          <FieldGrid>
             <Select label="Headline emphasis" value={direction.headline}
               onChange={event => changeDirection('headline', event.target.value as FlyerDirection['headline'])}>
               {Object.entries(directionLabels.headline).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
@@ -198,11 +200,11 @@ export default function EventFlyerEditor({ draft, tenant, brand, onChange, onPre
               onChange={event => changeDirection('cta', event.target.value as FlyerDirection['cta'])}>
               {Object.entries(directionLabels.cta).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
             </Select>
-          </FieldGrid>}
+          </FieldGrid>
         </div>
-      </Disclosure>
+      </Disclosure>}
       {design && <FieldGrid>
-        <Select label="Background color" value={draft.flyerBackgroundColor ?? direction.panel} onChange={event => {
+        <div style={stack}><Select label="Background color" value={draft.flyerBackgroundColor ?? direction.panel} onChange={event => {
           const value = event.target.value
           if (brandColorPattern.test(value)) onChange({ flyerBackgroundColor: value })
           else onChange({ flyerBackgroundColor: undefined, flyerDirection: { ...direction, panel: value as FlyerDirection['panel'] } })
@@ -210,23 +212,30 @@ export default function EventFlyerEditor({ draft, tenant, brand, onChange, onPre
           {Object.entries(directionLabels.panel).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
           {colorOptions(draft.flyerBackgroundColor)}
         </Select>
-        <Select label="Accent color" value={draft.flyerAccentColor ?? ''} onChange={event => onChange({ flyerAccentColor: event.target.value || undefined })}>
+          <div style={actions}><BrandSwatch name="Background color" hex={colorPreview.background} />{colorPreview.background}</div>
+        </div>
+        <div style={stack}><Select label="Accent color" value={draft.flyerAccentColor ?? ''} onChange={event => onChange({ flyerAccentColor: event.target.value || undefined })}>
           <option value="">Brand accent</option>
           {colorOptions(draft.flyerAccentColor)}
         </Select>
+          <div style={actions}><BrandSwatch name="Accent color" hex={colorPreview.accent} />{colorPreview.accent}</div>
+        </div>
       </FieldGrid>}
+  </>
+  const content = <>
       <Textarea label={design ? "Headline" : "Flyer headline"} rows={2} maxLength={100} value={draft.flyerHeadline ?? draft.title.slice(0, 100)}
         onChange={event => onChange(design ? { title: event.target.value, flyerHeadline: event.target.value } : { flyerHeadline: event.target.value })} />
       {design && <>
         <label style={actions}><input type="checkbox" checked={direction.headline === 'accent-last-line'}
           onChange={event => changeDirection('headline', event.target.checked ? 'accent-last-line' : 'plain')} />Accent final headline line</label>
-        <Disclosure summary="Text spacing">
+        <fieldset style={{ ...stack, border: 0, margin: 0, padding: 0 }}>
+          <legend style={typography.label}>Text spacing</legend>
           <FieldGrid>{(Object.keys(flyerTypeControls) as (keyof typeof flyerTypeControls)[]).map(key => {
             const { label, min, max, initial } = flyerTypeControls[key]
             return <Input key={key} type="range" label={label} min={min} max={max} value={draft.flyerTypography?.[key] ?? initial}
               onChange={event => onChange({ flyerTypography: { ...draft.flyerTypography, [key]: Number(event.target.value) } })} />
           })}</FieldGrid>
-        </Disclosure>
+        </fieldset>
       </>}
       <Textarea label={design ? "Supporting text" : "Flyer supporting text"} rows={3} maxLength={240} value={draft.flyerSupportingText ?? draft.summary.slice(0, 240)}
         onChange={event => onChange({ flyerSupportingText: event.target.value })} />
@@ -241,8 +250,17 @@ export default function EventFlyerEditor({ draft, tenant, brand, onChange, onPre
         <input type="checkbox" checked={draft.includeLogo !== false} onChange={event => onChange({ includeLogo: event.target.checked })} />
         Include school logo
       </label>
-    </DenseSectionPanel>
-    <DenseSectionPanel title={design ? "Photo" : "Flyer photo"} contentStyle={stack} actions={<div style={actions}>
+  </>
+  const cardContent = design ? { ...stack, gap: spacing.xl } : stack
+  return <div style={cardContent}>
+    {design ? <>
+      <DenseSectionPanel title="Details" headingLevel="h2" contentStyle={cardContent}>{details}</DenseSectionPanel>
+      <DenseSectionPanel title="Content" headingLevel="h2" contentStyle={cardContent}>{content}</DenseSectionPanel>
+    </> : <>
+      <FlyerTemplatePicker draft={draft} brand={brand} onChange={onChange} savedTemplates={savedTemplates} />
+      <DenseSectionPanel title="Flyer details" contentStyle={stack}>{details}{content}</DenseSectionPanel>
+    </>}
+    <DenseSectionPanel title={design ? "Photo" : "Flyer photo"} headingLevel={design ? "h2" : "h3"} contentStyle={cardContent} actions={<div style={actions}>
       <Button variant="secondary" disabled={!!busy || !!edit} onClick={onChoosePhoto}>
         {onUploadPhoto ? 'Choose from library' : draft.image ? 'Change photo' : 'Choose approved photo'}
       </Button>
