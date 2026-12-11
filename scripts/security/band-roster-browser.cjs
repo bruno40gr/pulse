@@ -34,6 +34,12 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright')
           body = { deleted: index >= 0 }
         } else if (url.pathname === '/api/bands/drafts') body = { drafts }
         else if (url.pathname === '/api/contacts' || url.pathname === '/api/staff') body = []
+        else if (/^\/api\/contacts\/[0-9a-z-]+$/i.test(url.pathname)) {
+          // The portable Contacts panel opens in place; this is its person payload.
+          return route.fulfill({ json: { id: url.pathname.split('/').pop(), tenant_id: '00000000-0000-0000-0000-000000000001',
+            first_name: 'Harper', last_name: 'Cole', email: 'harper@example.test', phone: null, is_student: true },
+            headers: { 'X-Contacts-Can-Edit': 'true', 'X-Contacts-Can-Read-Notes': 'true', 'X-Contacts-Can-Edit-Notes': 'true' } })
+        }
         else if (url.pathname === '/api/communications/recipients') {
           const request = route.request().postDataJSON()
           body = { selectedCount: request.contactIds.length, version: 'review-audience', excluded: [],
@@ -73,19 +79,28 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright')
       await page.getByRole('heading', { name: 'BandOS', exact: true, level: 1 }).waitFor()
       await page.getByRole('button', { name: 'SunKast', exact: true }).click()
       await page.getByRole('heading', { name: 'SunKast', exact: true, level: 1 }).waitFor()
-      const picture = page.getByRole('img', { name: 'SunKast picture', exact: true })
+      const poster = page.getByRole('article', { name: 'Band details', exact: true })
+      await poster.waitFor()
+      const picture = poster.getByRole('img', { name: 'SunKast', exact: true })
       await picture.waitFor()
       const ratio = await picture.evaluate(img => { const box = img.getBoundingClientRect(); return box.width / box.height })
       assert.ok(Math.abs(ratio - 4 / 3) < 0.05, 'the band picture keeps a 4:3 ratio')
-      await page.getByText('Band logo', { exact: true }).waitFor()
+      // Poster order: name, picture, members, then the facts — and no cards or fields to fill in.
+      const nameTop = (await poster.getByRole('heading', { name: 'SunKast', level: 2 }).boundingBox()).y
       const pictureTop = (await picture.boundingBox()).y
-      const detailsTop = (await page.getByText('Band details', { exact: true }).boundingBox()).y
-      assert.ok(pictureTop < detailsTop, 'the picture sits above the band details')
+      const membersTop = (await poster.getByRole('region', { name: 'Band members' }).boundingBox()).y
+      assert.ok(nameTop < pictureTop && pictureTop < membersTop, 'the poster keeps name, picture, members order')
+      assert.equal(await poster.getByRole('textbox').count(), 0, 'the details page is read-only')
       await page.getByRole('button', { name: 'Members', exact: true }).click()
       await page.getByText('Roster (5)', { exact: true }).waitFor()
       for (const name of ['Breannah Gonzalez', 'Brooks Henderson', 'Harper Cole', 'Rhett Walde', 'Bruno Wong']) {
         assert.ok((await page.locator('body').innerText()).includes(name), name)
       }
+      await page.getByRole('button', { name: 'Harper Cole', exact: true }).click()
+      await page.getByRole('dialog').first().waitFor()
+      await page.getByRole('dialog').first().getByText('Harper Cole', { exact: true }).waitFor()
+      await page.screenshot({ path: `/tmp/band-member-panel-${width}.png` })
+      await page.keyboard.press('Escape')
       const instrument = page.getByRole('button', { name: 'Instruments for Harper Cole' }).filter({ visible: true })
       await instrument.click()
       const option = page.getByRole('option', { name: 'Voice', exact: true })

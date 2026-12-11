@@ -1,7 +1,6 @@
 'use client'
 
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { useRouter } from 'next/navigation'
 import { TableResultCount } from '@/components/ui/TableWorkspaceControls'
 import LeadsView from '@/components/leads/LeadsView'
 import { CreateBandWizard } from '@/components/bands/CreateBandWizard'
@@ -21,16 +20,17 @@ import { SectionTitle } from '@/components/ui/SectionTitle'
 import { Pencil } from 'lucide-react'
 import { Input } from '@/components/ui/Input'
 import { OverflowMenu } from '@/components/ui/OverflowMenu'
-import { DetailField } from '@/components/ui/DetailField'
-import { FieldGrid } from '@/components/ui/FieldGrid'
 import { PersonName } from '@/components/ui/PersonName'
 import { Select } from '@/components/ui/Select'
 import { Textarea } from '@/components/ui/Textarea'
 import { LESSON_INSTRUMENT_OPTIONS } from '@/lib/lead-lesson-details'
-import { colors, radius, spacing, typography } from '@/lib/tokens'
+import { spacing, typography } from '@/lib/tokens'
 import { getActiveTenantId } from '@/lib/tenant'
 import type { BandCreationDraft } from '@/lib/band-creation-draft'
 import { LoadingSkeleton } from '@/components/ui/LoadingSkeleton'
+import { BandPoster } from './BandPoster'
+import LiveContactPanel, { type ContactCapabilities } from '@/components/contacts/LiveContactPanel'
+import type { Contact } from '@/app/dashboard/contacts/page'
 
 type Member = { person_id: string; name: string; instruments: string[]; membership: string; source: 'enrollment' | 'membership' }
 type Band = { name: string; coach: string | null; coaches?: { person_id: string; name: string }[]; description?: string | null; members: Member[]; status?: string; schedule?: string | null; image_url?: string | null; logo_url?: string | null }
@@ -85,7 +85,8 @@ export default function ProductionBandsWorkspace() {
   const [logoUrl, setLogoUrl] = useState('')
   const [uploading, setUploading] = useState(false)
   const [pictureError, setPictureError] = useState('')
-  const router = useRouter()
+  const [memberPanel, setMemberPanel] = useState<{ person: Contact; capabilities: ContactCapabilities } | null>(null)
+  const [memberError, setMemberError] = useState('')
   const messageSequence = useRef(0)
 
   const load = useCallback((signal: AbortSignal) => {
@@ -197,6 +198,25 @@ export default function ProductionBandsWorkspace() {
 
   if (creating) return <CreateBandWizard initialDraft={resumeDraft} onClose={() => { setCreating(false); setResumeDraft(undefined); reload() }} onCreated={name => { setCreating(false); setResumeDraft(undefined); setOpened(name); reload() }} />
 
+  // The Contacts panel is portable; the band opens it in place instead of navigating away.
+  async function openMember(personId: string) {
+    setMemberError('')
+    try {
+      const [detail, list] = await Promise.all([
+        fetch(`/api/contacts/${encodeURIComponent(personId)}?${tenantQuery()}`),
+        fetch(`/api/contacts?${tenantQuery()}&ids=${encodeURIComponent(personId)}`),
+      ])
+      const person = await detail.json().catch(() => null)
+      if (!detail.ok || !person?.id) throw new Error(person?.error || 'That contact could not be opened.')
+      const capabilities: ContactCapabilities = {
+        edit: list.ok && list.headers.get('X-Contacts-Can-Edit') === 'true',
+        readNotes: list.ok && list.headers.get('X-Contacts-Can-Read-Notes') === 'true',
+        editNotes: list.ok && list.headers.get('X-Contacts-Can-Edit-Notes') === 'true',
+      }
+      setMemberPanel({ person: person as Contact, capabilities })
+    } catch (cause) { setMemberError(cause instanceof Error ? cause.message : 'That contact could not be opened.') }
+  }
+
   const messageMember = (personId: string, channel: 'sms' | 'email') => {
     setComposeRequest({ key: ++messageSequence.current, contactIds: [personId], channel })
     setPanelTab('communications')
@@ -219,29 +239,13 @@ export default function ProductionBandsWorkspace() {
         ]} activeKey={panelTab} onChange={setPanelTab} />}
       </div>
       {error && <Notice variant="error">{error}</Notice>}
-      {panelTab === 'details' ? <div style={{ display: 'grid', gap: spacing.lg, minWidth: 0 }}>
-        <DenseSectionPanel title="Band picture">
-          {pictureUrl
-            ? <img src={pictureUrl} alt={`${band.name} picture`} style={{ width: '100%', maxWidth: 520, aspectRatio: '4 / 3', objectFit: 'cover', borderRadius: radius.md }} />
-            : <div style={{ width: '100%', maxWidth: 520, aspectRatio: '4 / 3', display: 'grid', placeItems: 'center', background: colors.surfaceMuted, borderRadius: radius.md, ...typography.bodySmall, color: colors.textSecondary }}>No picture yet</div>}
-        </DenseSectionPanel>
-        <DenseSectionPanel title="Band logo">
-          {logoUrl
-            ? <img src={logoUrl} alt={`${band.name} logo`} style={{ width: 96, height: 96, objectFit: 'contain', borderRadius: radius.md, background: colors.surfaceMuted }} />
-            : <div style={{ width: 96, height: 96, display: 'grid', placeItems: 'center', borderRadius: radius.md, background: colors.surfaceMuted, ...typography.bodySmall, color: colors.textSecondary }}>No logo yet</div>}
-        </DenseSectionPanel>
-        <DenseSectionPanel title="Band details" actions={<Button variant="secondary" size="sm" onClick={openEdit}>Edit details</Button>}>
-          <FieldGrid columns={2}>
-            <DetailField label="Status" value={STATUS_LABEL[band.status || 'active'] || band.status} />
-            <DetailField label="Description" value={band.description || 'Not added'} />
-            <DetailField label="Instructor" value={band.coach || 'Unassigned'} />
-            <DetailField label="Rehearsal" value={band.schedule || 'Not scheduled'} />
-            <DetailField label="Roster" value={`${band.members.length} ${band.members.length === 1 ? 'member' : 'members'}${roster.length > band.members.length ? ` + ${roster.length - band.members.length} instructor` : ''}`} />
-          </FieldGrid>
-        </DenseSectionPanel>
-      </div> : panelTab === 'members' ? <DenseSectionPanel title={`Roster (${roster.length})`} actions={<Button onClick={() => void openAdd()} disabled={saving}>Add students</Button>}>
+      {panelTab === 'details' ? <BandPoster name={band.name} logo={logoUrl || undefined} image={pictureUrl || undefined}
+        description={band.description || undefined}
+        members={roster.map(member => ({ id: member.person_id, name: member.name, instrument: member.membership === 'coach' ? undefined : member.instruments.join(', '), instructor: member.membership === 'coach' }))}
+        instructor={band.coach} schedule={band.schedule} status={STATUS_LABEL[band.status || 'active'] || band.status}
+        onOpenMember={id => void openMember(id)} /> : panelTab === 'members' ? <DenseSectionPanel title={`Roster (${roster.length})`} actions={<Button onClick={() => void openAdd()} disabled={saving}>Add students</Button>}>
         <ResponsiveDataTable style={{ border: 'none', borderRadius: 0 }} rows={roster} getRowKey={row => row.person_id} ariaLabel="Band members" minDesktopWidth={560} emptyContent="No members yet." columns={[
-          { id: 'name', header: 'Person', width: '1.2fr', render: row => <PersonName as="button" onClick={() => router.push(`/dashboard/contacts?tenant=${encodeURIComponent(getActiveTenantId())}&contact=${encodeURIComponent(row.person_id)}`)}>{row.name}</PersonName> },
+          { id: 'name', header: 'Person', width: '1.2fr', render: row => <PersonName as="button" onClick={() => void openMember(row.person_id)}>{row.name}</PersonName> },
           { id: 'instrument', header: 'Instruments', width: '1.3fr', render: row => row.membership === 'coach' ? '—' : (
             <MultiSelect label="" ariaLabel={`Instruments for ${row.name}`} appearance="subtle" menuMinWidth={220} disabled={saving}
               value={row.instruments}
@@ -265,6 +269,16 @@ export default function ProductionBandsWorkspace() {
         composeRequest={composeRequest} onComposeChange={active => { if (active) setComposeRequest(undefined); setComposing(active) }} />
         : <DenseSectionPanel title={panelTab === 'scheduling' ? 'Scheduling' : 'Curriculum'}><Notice>{panelTab === 'scheduling' ? 'Band scheduling is coming soon. Rehearsal information is available in Details.' : 'Band curriculum is coming soon.'}</Notice></DenseSectionPanel>}
     </div>
+    {memberPanel && <LiveContactPanel key={memberPanel.person.id} subject={{ kind: 'student', person: memberPanel.person }}
+      tenantId={getActiveTenantId()} capabilities={memberPanel.capabilities} initialNotesTab="notes"
+      onClose={() => setMemberPanel(null)}
+      onUpdated={person => setMemberPanel(current => current ? { ...current, person: { ...current.person, ...person } } : current)}
+      onNotesUpdated={() => { /* The panel owns its note list. */ }}
+      onAccountUpdated={() => { /* Account edits refresh on reopen. */ }}
+      onOpenStudent={person => void openMember(person.id)}
+      onOpenPerson={id => void openMember(id)}
+      onOpenAccount={() => { /* Family accounts open from Contacts. */ }} />}
+    {memberError && <Notice variant="error">{memberError}</Notice>}
     {editing && band && <Modal isOpen onClose={() => setEditing(false)} ariaLabel="Edit band">
       <ModalHeader title="Edit band" onClose={() => setEditing(false)} />
       <ModalBody style={{ display: 'grid', gap: spacing.lg }}>
