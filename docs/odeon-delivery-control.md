@@ -15,6 +15,42 @@ Repository authority: `/Users/brunowong/pulse/docs/repository-map.md`.
 
 ## Current owner outcome and boundaries
 
+### Studio generate flow follow-up — December 13, 2026 (owner-directed, local only)
+
+Supersedes parts of the section below: setup layout, photo actions, alt text,
+copy polishing and the refinement controls.
+
+- Setup is one centred column with no preview and no side panel. Templates are
+  chosen inline as cards; choosing one no longer opens a drawer. The template
+  cannot be changed after a design is generated.
+- The photo panel drops the upload-approval sentence and keeps a single Replace
+  photo action once a photo exists. Alt text belongs to the finished flyer, so it
+  appears in the generated editor rather than at upload, and uploading no longer
+  fills it. Student photos are never read by AI for a description; the suggest
+  route refuses student-photo crops by design.
+- One AI Polish button reads the headline, supporting text and call to action
+  together through the new `flyerContent` field on the generate route, with the
+  house writing rules (sentence case, no exclamation points, no urgency) and
+  100/240/140-character limits. A reply that drops supplied copy is refused.
+- Generate is one large button; while it runs the form is replaced by a loading
+  panel. A large Regenerate button sits under the prompt in the generated
+  editor and composes from the settings already chosen.
+- Regenerate was reported as doing nothing. The cause was the button being
+  disabled until the prompt had text; it now runs with an empty prompt.
+- Art style and text spacing use named presets (Straight/Balanced/Playful,
+  Tighten/Balanced/Widen) instead of range sliders. Platform details sit behind
+  Edit platform details after generation.
+- Commits `5257f791`, `efe8f8f5`, `26075ba1`, `b4a51eff`, `58da878b` are local.
+  1,697 security tests, TypeScript and changed-file lint pass. Staging review at
+  commit `58da878b`: setup and generated layouts render as described; Generate,
+  AI Polish and Regenerate each returned 200; Regenerate is enabled with an empty
+  prompt; the Tighten preset reports a pressed state; mobile has no horizontal
+  overflow.
+- Still open: the live polish reply has not been re-read since the house rules
+  were added; this staging brand still has no palette colours, so the Colors step
+  is hidden; the owner has not accepted the screens; nothing is exported,
+  published, pushed or deployed.
+
 ### Studio design flow — December 13, 2026 (owner-directed, local only)
 
 The owner rejected the template-first entry and the always-visible refinement
