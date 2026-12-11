@@ -430,10 +430,8 @@ export default function EventFlyerEditor({ draft, tenant, brand, onChange, onPre
         Include school logo
       </label>
     </DenseSectionPanel>
-    <DenseSectionPanel title="What should change?" headingLevel="h2" contentStyle={cardContent}>
-      <Textarea label="Describe the change (optional)" rows={3} maxLength={1000} value={designPrompt} disabled={!!busy || !!edit}
-        onChange={event => setDesignPrompt(event.target.value)} />
-    </DenseSectionPanel>
+    <Textarea label="What should change? (optional)" rows={3} maxLength={1000} value={designPrompt} disabled={!!busy || !!edit}
+      onChange={event => setDesignPrompt(event.target.value)} />
     {error && <p role="alert" style={{ color: colors.error, margin: 0 }}>{error}</p>}
     <Button size="lg" disabled={!!busy || !!edit || !format || !headline.trim()} onClick={() => void compose()}>
       {busy === 'compose' ? 'Regenerating…' : 'Regenerate'}
