@@ -15,6 +15,7 @@ function render(tab, context = owner, runtime = {}) {
   const loaded = { exports: {} }
   let stateIndex = 0
   const states = [tab, context, false]
+  if (tab === 'brand') states.push('', '', '', '', [], { design: {}, revision: null, references: [] }, '', runtime.brandLoading ?? false)
   const wrapper = ({ children }) => React.createElement('div', null, children)
   const panel = name => function MockPanel() { return React.createElement('section', { 'data-panel': name }, name) }
   const dependencies = {
@@ -35,6 +36,11 @@ function render(tab, context = owner, runtime = {}) {
     '@/components/ui/ControlButton': { ControlButton: ({ children }) => React.createElement('button', null, children) },
     '@/components/ui/LoadingSkeleton': { LoadingSkeleton: ({ label }) => React.createElement('div', { role: 'status', 'aria-label': label, 'aria-busy': true }) },
     '@/components/access/AccessManagementClient': { default: panel('access') },
+    '@/components/settings/HeadlinerUsagePanel': { default: () => React.createElement('section', null, 'Flyer AI usage') },
+    '@/components/settings/StudentPhotoLibrary': { default: () => React.createElement('section', null, 'Student photos') },
+    '@/components/settings/BrandVoiceSettings': { default: () => React.createElement('section', null, 'Brand voice') },
+    '@/components/settings/BrandPortalPanels': { default: () => React.createElement('section', null, 'Reference designs') },
+    '@/lib/brand-portal': { brandPortalUrl: () => '/api/brand-settings/portal' },
     '@/lib/supabase/client': { createClient: () => { throw new Error('No auth calls expected') } },
     '@/lib/display-preferences': {},
     '@/lib/tokens': { interaction: {}, colors: {}, typography: { body: {}, h2: {}, helper: {} }, radius: {}, spacing: {} },
@@ -89,7 +95,15 @@ test('Brand no longer contains shared email signature settings', () => {
   assert.ok(html.includes('Logo on white'))
   assert.ok(html.includes('Logo on dark'))
   assert.ok(html.includes('We recommend adding two versions'))
+  assert.ok(html.includes('Reference designs'))
   assert.ok(!html.includes('file upload is coming later'))
+})
+
+test('Brand waits for the settings and library before showing controls', () => {
+  const html = render('brand', owner, { brandLoading: true })
+  assert.ok(html.includes('aria-label="Loading brand settings"'))
+  assert.ok(!html.includes('Save logo'))
+  assert.ok(!html.includes('Reference designs'))
 })
 
 test('Moving email panels preserves integration and brand permission gates', () => {

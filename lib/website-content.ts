@@ -1,4 +1,9 @@
-import { newStudioDraft, publishErrors, type StudioDraft } from './content-studio'
+import { eventThemes, newStudioDraft, publishErrors, supportsFlyer, type StudioDraft } from './content-studio'
+import { isFlyerTemplate, maxDesignTemplateNameLength, maxTemplateSuggestedUsesLength, newDesignTemplate, parseTemplateCategories } from './flyer-templates'
+import { parseFlyerDirection, parseFlyerStyle, parseFlyerTypography } from './flyer-direction'
+import { brandColorPattern } from './brand-portal'
+import { parseFlyerOutput } from './flyer-formats'
+import { photoCropId, photoPaths } from './student-photos'
 
 export const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 export const assetPath = (tenant: string, id: string) => `/api/website-content/assets?tenant=${tenant}&id=${id}`
@@ -17,22 +22,87 @@ export function contentCommand(body: unknown, tenant: string) {
   if (!['save', 'publish', 'unpublish', 'archive'].includes(String(input.action))) throw new Error('Invalid content action.')
   const raw = input.item as Record<string, unknown> | undefined
   if (!raw || !uuidPattern.test(String(raw.id))) throw new Error('Invalid content identifier.')
-  if (!['event', 'deadline', 'announcement', 'article'].includes(String(raw.kind))) throw new Error('This content type is not enabled for website publishing yet.')
+  if (!['event', 'deadline', 'announcement', 'article', 'design'].includes(String(raw.kind))) throw new Error('This content type is not enabled for website publishing yet.')
   const item = newStudioDraft(raw.kind as StudioDraft['kind'])
   if (raw.slug !== undefined && !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(String(raw.slug))) throw new Error('Use a lowercase, hyphenated article URL.')
   item.id = String(raw.id)
+  if (item.kind === 'design' && input.action === 'publish') throw new Error('Download your design from Studio.')
+  if (item.kind === 'design' && raw.designVersion !== undefined) {
+    const version = raw.designVersion as Partial<NonNullable<StudioDraft['designVersion']>> | null
+    if (typeof version?.originalId !== 'string' || !uuidPattern.test(version.originalId) ||
+      version.originalId.toLowerCase() === item.id.toLowerCase() || typeof version.number !== 'number' ||
+      !Number.isSafeInteger(version.number) || version.number < 2) throw new Error('Invalid design version.')
+    item.designVersion = { originalId: version.originalId, number: version.number }
+  }
   for (const key of ['title', 'summary', 'body', 'date', 'time', 'location', 'expires', 'category', 'credit', 'image', 'imageAlt', 'artworkImage', 'artworkAlt', 'ctaLabel', 'ctaUrl'] as const) {
     if (raw[key] !== undefined && typeof raw[key] !== 'string') throw new Error(`Invalid ${key}.`)
     const value = String(raw[key] ?? '').trim()
     if (value.length > (key === 'body' ? 40000 : key === 'summary' ? 4000 : 1000)) throw new Error(`${key} is too long.`)
     item[key] = value
   }
-  item.artwork = raw.artwork === 'upload' ? 'upload' : 'template'
+  item.artwork = raw.artwork === 'upload' && item.kind !== 'design' ? 'upload' : 'template'
   for (const key of ['imageFileName', 'artworkFileName', 'imageFileType', 'artworkFileType'] as const) {
     if (raw[key] === undefined) continue
     if (typeof raw[key] !== 'string' || raw[key].length > 255) throw new Error(`Invalid ${key}.`)
     if (key.endsWith('Type') && raw[key] && !['image/jpeg', 'image/png', 'image/webp'].includes(raw[key])) throw new Error(`Invalid ${key}.`)
     item[key] = raw[key].trim()
+  }
+  if (supportsFlyer(item.kind)) {
+    if (raw.flyerOutput !== undefined) item.flyerOutput = parseFlyerOutput(raw.flyerOutput)
+    if (raw.flyerDirection !== undefined) item.flyerDirection = parseFlyerDirection(raw.flyerDirection)
+    if (raw.flyerTypography !== undefined) item.flyerTypography = parseFlyerTypography(raw.flyerTypography)
+    if (raw.flyerStyle !== undefined) item.flyerStyle = parseFlyerStyle(raw.flyerStyle)
+    for (const key of ['flyerBackgroundColor', 'flyerAccentColor'] as const) {
+      const color = raw[key]
+      if (color === undefined) continue
+      if (typeof color !== 'string' || !brandColorPattern.test(color)) throw new Error('Choose a six-digit hex color.')
+      item[key] = color.toUpperCase()
+    }
+    if (raw.flyerTemplate !== undefined) {
+      if (!isFlyerTemplate(raw.flyerTemplate) && !(typeof raw.flyerTemplate === 'string' && uuidPattern.test(raw.flyerTemplate))) {
+        throw new Error('Choose an available flyer template.')
+      }
+      item.flyerTemplate = raw.flyerTemplate
+    }
+    if (raw.designId !== undefined) {
+      const theme = eventThemes.find(theme => theme.id === raw.designId)
+      if (!theme) throw new Error('Choose an available flyer layout.')
+      item.designId = theme.id
+    }
+    if (raw.imageLayout === 'separate' || raw.imageLayout === 'overlay') item.imageLayout = raw.imageLayout
+    if (typeof raw.includeLogo === 'boolean') item.includeLogo = raw.includeLogo
+    for (const [key, limit] of [['flyerHeadline', 100], ['flyerSupportingText', 240]] as const) {
+      if (raw[key] === undefined) continue
+      const value = raw[key]
+      if (typeof value !== 'string' || value.length > limit) throw new Error('The flyer text is too long.')
+      item[key] = value.trim()
+    }
+    for (const key of ['flyerPhotoX', 'flyerPhotoY'] as const) {
+      if (raw[key] === undefined) continue
+      const value = raw[key]
+      if (typeof value !== 'number' || !Number.isInteger(value) || value < 0 || value > 100) throw new Error('Choose a valid flyer crop position.')
+      item[key] = value
+    }
+  }
+  if (item.kind === 'design' && raw.isDesignTemplate === true) {
+    if (!item.title || item.title.length > maxDesignTemplateNameLength) throw new Error(`Enter a template name up to ${maxDesignTemplateNameLength} characters.`)
+    const template = newDesignTemplate(item, item.title)
+    if (raw.templateCategories !== undefined) template.templateCategories = parseTemplateCategories(raw.templateCategories)
+    if (raw.templateApproval === 'draft') template.templateApproval = 'draft'
+    if (raw.templateReference !== undefined) {
+      const reference = raw.templateReference as Partial<NonNullable<StudioDraft['templateReference']>> | null
+      if (!reference || typeof reference.id !== 'string' || !uuidPattern.test(reference.id) ||
+          typeof reference.revision !== 'string' || !uuidPattern.test(reference.revision) ||
+          typeof reference.title !== 'string' || reference.title.length > 120 ||
+          typeof reference.observations !== 'string' || reference.observations.length > 4000 ||
+          typeof reference.prompt !== 'string' || reference.prompt.length > 4000 ||
+          (reference.suggestedUses !== undefined && (typeof reference.suggestedUses !== 'string' || reference.suggestedUses.length > maxTemplateSuggestedUsesLength))) throw new Error('Choose a valid template reference.')
+      template.templateReference = { id: reference.id, revision: reference.revision,
+        title: reference.title, observations: reference.observations, prompt: reference.prompt,
+        ...(reference.suggestedUses?.trim() ? { suggestedUses: reference.suggestedUses.trim() } : {}) }
+    }
+    return { action: input.action as string, revision: input.revision as number,
+      item: { ...template, id: item.id, slug: `template-${item.id}` } }
   }
   if (raw.publicationDate) {
     if (typeof raw.publicationDate !== 'string' || !validDate(raw.publicationDate)) throw new Error('Choose a valid publication date.')
@@ -45,12 +115,13 @@ export function contentCommand(body: unknown, tenant: string) {
       return { src: value.src, alt: value.alt, ...(value.caption ? { caption: value.caption } : {}) }
     })
   }
-  for (const image of [item.image, item.artworkImage || '', ...(item.bodyImages || []).map(image => image.src)]) {
+  for (const image of photoPaths(item)) {
     // Existing approved Cloudinary records may be imported; new uploads stay tenant-scoped.
-    if (image && !contentAssetId(image, tenant) && !/^https:\/\/res\.cloudinary\.com\/diy08lj9x\/image\/upload\/[A-Za-z0-9_.,/\-]+$/.test(image)) throw new Error('Choose an uploaded academy image.')
+    if (image && !contentAssetId(image, tenant) && !photoCropId(image, tenant) && !/^https:\/\/res\.cloudinary\.com\/diy08lj9x\/image\/upload\/[A-Za-z0-9_.,/\-]+$/.test(image)) throw new Error('Choose an uploaded academy image.')
   }
   if (item.expires && !validDate(item.expires)) throw new Error('Choose a valid expiration date.')
   if (input.action === 'publish') {
+    if (item.artwork === 'template' && item.flyerOutput) throw new Error('The Studio graphic is preview-only. Select “Use this artwork” to attach the Studio graphic before publishing.')
     if (item.kind !== 'article' && item.artwork !== 'upload') throw new Error('Upload finished flyer artwork to publish. Generated templates are preview-only for now.')
     const errors = publishErrors(item)
     if (errors.length) throw new Error(errors.join(' '))

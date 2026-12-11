@@ -10,6 +10,7 @@ import TenantBrand from '@/components/layout/TenantBrand'
 import LogoutButton from '@/components/layout/LogoutButton'
 import IdentityProvider from '@/components/layout/IdentityProvider'
 import WorkAreaNavigation from '@/components/layout/WorkAreaNavigation'
+import { DashboardFocusContext } from '@/components/layout/DashboardFocusContext'
 import type { NavigationAccess } from '@/lib/work-area-navigation'
 import DemoBanner from '@/components/ui/DemoBanner'
 import { ClaimReminderModal } from '@/components/account/ClaimReminderModal'
@@ -30,11 +31,12 @@ const CONVERSATION_COUNT_EVENT = 'pulse:conversation-count-changed'
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
   const pathname = usePathname()
   const [focusedWorkspace, setFocusedWorkspace] = useState(false)
-  const hideNavigation = isEnrollmentEditorPath(pathname) || focusedWorkspace
+  const [focusedEditor, setFocusedEditor] = useState(false)
+  const hideNavigation = isEnrollmentEditorPath(pathname) || focusedWorkspace || focusedEditor
   const isMobile = useIsMobile()
   const [menuOpen, setMenuOpen] = useState(false)
   const closeMenu = () => setMenuOpen(false)
-  const drawer = useDialogLayer(isMobile && menuOpen, closeMenu)
+  const drawer = useDialogLayer(!hideNavigation && isMobile && menuOpen, closeMenu)
 
   // Mounts after login (including personal-auth redirects); entering Conversations
   // also checks. The server shares one five-minute throttle across all staff.
@@ -93,7 +95,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
       {/* Main content */}
       <main style={{ marginLeft: hideNavigation || isMobile ? 0 : '252px', paddingTop: !hideNavigation && isMobile ? '72px' : 0, flex: '1 1 0%', minWidth: 0, maxWidth: hideNavigation || isMobile ? '100%' : 'calc(100% - 252px)', background: colors.background, color: colors.text }}>
         <DemoBanner />
-        {children}
+        <DashboardFocusContext.Provider value={setFocusedEditor}>{children}</DashboardFocusContext.Provider>
       </main>
       {!hideNavigation && <ClaimReminderModal />}
     </div>

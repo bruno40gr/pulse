@@ -52,6 +52,7 @@ function createHarness() {
               if (method === 'eq') data = data.filter(row => row[key] === value)
               if (scenario.enforceRangeFilters && method === 'gt') data = data.filter(row => row[key] != null && row[key] > value)
               if (scenario.enforceRangeFilters && method === 'lte') data = data.filter(row => row[key] != null && row[key] <= value)
+              if (scenario.enforceOverlapFilters && method === 'overlaps') data = data.filter(row => row[key]?.some(item => value.includes(item)))
               if (method === 'in') data = data.filter(row => value.includes(row[key]))
               if (method === 'neq') data = data.filter(row => row[key] !== value)
               if (method === 'is') data = data.filter(row => (row[key] ?? null) === value)
@@ -122,6 +123,9 @@ function createHarness() {
     }).outputText
     const localRequire = id => {
       if (id === 'node:crypto' || id === 'node:buffer') return require(id)
+      if (id === 'node:net') return { BlockList: require('node:net').BlockList }
+      if (id === 'node:dns/promises') return { Resolver: class { resolve4() { throw new Error('Network is unavailable in synthetic tests') } } }
+      if (id === 'node:https') return { get() { throw new Error('Network is unavailable in synthetic tests') } }
       if (id === 'node:path') return require('node:path')
       if (id === 'node:fs/promises') return { readFile: async file => {
         const content = scenario.syntheticFiles?.[path.basename(file)]
@@ -167,12 +171,15 @@ function createHarness() {
       }
       throw new Error(`Blocked dependency: ${id}`)
     }
-    const blockedFetch = () => { throw new Error('Network blocked in synthetic tests') }
+    const blockedFetch = (...args) => {
+      if (scenario.syntheticFetch) return scenario.syntheticFetch(...args)
+      throw new Error('Network blocked in synthetic tests')
+    }
     const context = vm.createContext({
       require: localRequire, module: loadedModule, exports: loadedModule.exports,
       process: { env: { PULSE_SESSION_SECRET: 'synthetic-only-key', NEXT_PUBLIC_SUPABASE_URL: 'http://127.0.0.1:9', NEXT_PUBLIC_SUPABASE_ANON_KEY: 'synthetic-only', ANTHROPIC_API_KEY: 'synthetic-only', ...scenario.env } },
       console: { log() {}, info() {}, warn() {}, error() {} }, fetch: blockedFetch,
-      Request, Response, URL, URLSearchParams, TextEncoder, TextDecoder, Buffer, FormData, Blob, AbortSignal, crypto: webcrypto,
+      Request, Response, Headers, URL, URLSearchParams, TextEncoder, TextDecoder, Buffer, FormData, Blob, AbortSignal, crypto: webcrypto,
       btoa, atob, setTimeout, clearTimeout,
     })
     new vm.Script(code, { filename: file }).runInContext(context)

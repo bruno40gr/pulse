@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState, type ChangeEvent, type ReactNode, type CSSProperties } from 'react'
+import { useContext, useEffect, useLayoutEffect, useRef, useState, type ChangeEvent, type ReactNode, type CSSProperties } from 'react'
 import { CalendarDays, Clock, Megaphone, Newspaper, Link as LinkIcon, ArrowLeft, Guitar, Drum, Mic, NotebookPen } from 'lucide-react'
 import { Button } from '@/components/ui/Button'
 import { ControlButton } from '@/components/ui/ControlButton'
@@ -8,50 +8,124 @@ import { ConfirmActionButton } from '@/components/ui/ConfirmActionButton'
 import { ActionConfirmation } from '@/components/ui/ActionConfirmation'
 import { SectionTitle } from '@/components/ui/SectionTitle'
 import { DenseSectionPanel } from '@/components/ui/DenseSectionPanel'
+import { EmptyState } from '@/components/ui/EmptyState'
 import { SurfacePanel } from '@/components/ui/SurfacePanel'
 import { Badge } from '@/components/ui/Badge'
+import { LoadingSkeleton } from '@/components/ui/LoadingSkeleton'
 import { Input } from '@/components/ui/Input'
 import { Textarea } from '@/components/ui/Textarea'
 import { PageHeader } from '@/components/ui/PageHeader'
-import { colors } from '@/lib/tokens'
+import { DashboardFocusContext } from '@/components/layout/DashboardFocusContext'
+import { SlidePanel } from '@/components/ui/SlidePanel'
+import { SlidePanelContent } from '@/components/ui/SlidePanelContent'
+import { SlidePanelHeader } from '@/components/ui/SlidePanelHeader'
+import { WorkspaceBreadcrumbs } from '@/components/ui/WorkspaceHeader'
+import { colors, spacing } from '@/lib/tokens'
 import { canonicalCommunityUrl } from '@/lib/community-posts'
-import { contentKinds, newStudioDraft, placements, publishErrors, studioSteps, studioStepErrors, safeCta, eventThemes, eventTreatment, eventTimes, posterLogoFilter, websiteStatus, type StudioDraft } from '@/lib/content-studio'
+import { articleCover, contentKinds, newStudioDraft, nextDesignVersion, placements, publishErrors, studioSteps, studioStepErrors, safeCta, eventThemes, eventTreatment, eventTimes, posterLogoFilter, websiteStatus, supportsFlyer, type StudioDraft } from '@/lib/content-studio'
 import LocationField from './LocationField'
 import ArticlePolishField from './ArticlePolishField'
 import SuggestWithAi from './SuggestWithAi'
+import StudioBrandReferences, { useStudioBrand } from './StudioBrandReferences'
+import EventFlyerEditor from './EventFlyerEditor'
+import FlyerTemplatePicker from './FlyerTemplatePicker'
+import ReferenceTemplateEditor, { generateReferenceTemplate, type StudioLayoutBatch, type TemplateEditorSave } from './ReferenceTemplateEditor'
+import StudioTemplateReferences, { type TemplateSource } from './StudioTemplateReferences'
+import FlyerCanvas from './FlyerCanvas'
+import { flyerUsageUrl } from '@/lib/headliner-flyer'
+import { flyerFormat, instagramFeedFlyerOutput, websiteOutputFor } from '@/lib/flyer-formats'
+import { flyerTemplates, isFlyerTemplate, maxDesignTemplateNameLength, newDesignTemplate, templateCategories } from '@/lib/flyer-templates'
+import { brandPortalUrl, type BrandContext } from '@/lib/brand-portal'
+import StudentPhotoPicker from './StudentPhotoPicker'
+import { maxPhotoBytes, photoCropId, photoLibraryUrl, photoPaths, photoTypes, photoUses, type PhotoUse } from '@/lib/student-photos'
 import { pastedImage } from '@/lib/clipboard-image'
 import { getActiveTenantId } from '@/lib/tenant'
+import { useIsMobile } from '@/lib/useMediaQuery'
 import { websiteViews, type WebsiteViewKind } from '@/lib/work-area-navigation'
 import styles from './studio.module.css'
 
 const icons = [CalendarDays, Clock, Megaphone, Newspaper, LinkIcon]
 const storageKey = 'pulse-content-studio-prototype-v1'
+type StudioSection = 'designs' | 'templates' | 'references' | 'editor' | 'templateEditor' | 'export'
+type TemplateSession = { template: StudioDraft; source?: TemplateSource; reference?: StudioDraft['templateReference']; review?: StudioLayoutBatch; returnTo: 'templates' | 'references' }
+const studioTitles: Record<StudioSection, string> = { designs: 'Designs', templates: 'Pick a template', references: 'Reference designs', editor: 'Design Editor', templateEditor: 'Template Editor', export: 'Export design' }
+const templatePanelWidth = 'min(40vw, 28rem)'
+
+function flyerTemplateStyle(draft: Partial<StudioDraft>) {
+  const { flyerTemplate, designId, flyerDirection, imageLayout, flyerTypography, flyerStyle, flyerBackgroundColor, flyerAccentColor } = draft
+  return { flyerTemplate, designId, flyerDirection, imageLayout, flyerTypography, flyerStyle, flyerBackgroundColor, flyerAccentColor }
+}
+
+type TemplateChange = { draftId: string; style: ReturnType<typeof flyerTemplateStyle> }
 
 export default function ContentStudio({ connected = false, contentKind }: { connected?: boolean; contentKind?: WebsiteViewKind }) {
   const [items, setItems] = useState<StudioDraft[]>([])
   const [draft, setDraft] = useState<StudioDraft | null>(null)
+  const [studioSection, setStudioSection] = useState<StudioSection>('designs')
   const [step, setStep] = useState(0)
   const [ready, setReady] = useState(false)
   const [busy, setBusy] = useState(false)
+  const [choosingPhoto, setChoosingPhoto] = useState(false)
+  const [templateSession, setTemplateSession] = useState<TemplateSession | null>(null)
+  const [templateWorking, setTemplateWorking] = useState(false)
+  const [generatingTemplate, setGeneratingTemplate] = useState(false)
+  const [savingReference, setSavingReference] = useState(false)
+  const [openedReferences, setOpenedReferences] = useState(false)
+  const [exportDesign, setExportDesign] = useState<StudioDraft | null>(null)
+  const [flyerPhotoPreview, setFlyerPhotoPreview] = useState<string | null>(null)
+  const [templateSwitch, setTemplateSwitch] = useState<{ draftId: string; style?: TemplateChange['style'] } | null>(null)
+  const [templateUndo, setTemplateUndo] = useState<TemplateChange | null>(null)
+  const mobile = useIsMobile()
+  const printArtworkRef = useRef<HTMLDivElement>(null)
+  const newDesignBaseline = useRef<StudioDraft | null>(null)
+  const directEditor = connected && contentKind === 'design'
+  const focusedDesign = directEditor && studioSection === 'editor'
+  const setDashboardFocus = useContext(DashboardFocusContext)
   const [publishedResult, setPublishedResult] = useState<StudioDraft | null>(null)
-  const [revision, setRevision] = useState(0)
+  const revision = useRef(0)
   const [tenant, setTenant] = useState('')
   const enabledKinds = connected ? contentKinds.filter(type => type.kind !== 'social') : contentKinds
   const [message, setMessage] = useState('')
   const [errors, setErrors] = useState<string[]>([])
   const activeView = websiteViews.find(view => view.kind === contentKind)
-  const visibleItems = contentKind ? items.filter(item => item.kind === contentKind) : items
+  const visibleItems = items.filter(item => contentKind ? item.kind === contentKind : item.kind !== 'design')
+  const savedDesigns = directEditor ? visibleItems.filter(item => item.status !== 'archived' && !item.isDesignTemplate) : []
+  const savedTemplates = items.filter(item => item.kind === 'design' && item.status !== 'archived' && item.isDesignTemplate && !item.templateApproval)
+  const templateDrafts = directEditor ? visibleItems.filter(item => item.status !== 'archived' && item.isDesignTemplate && item.templateApproval === 'draft') : []
+  const designsWithVersions = new Set(savedDesigns.map(item => item.designVersion?.originalId))
+  const savedDesignOpen = !!draft && savedDesigns.some(item => item.id === draft.id)
   const recoveryKey = `pulse:website-editor:${tenant}:${contentKind || 'all'}`
-  const dirty = !!draft && JSON.stringify(draft) !== JSON.stringify(items.find(item => item.id === draft.id))
+  const studioFlyer = connected && !!draft && supportsFlyer(draft.kind) && draft.artwork === 'template' &&
+    (draft.kind === 'event' || draft.kind === 'design' || !!draft.flyerOutput)
+  const contextualFlyer = studioFlyer && !directEditor
+  const flyerSize = studioFlyer ? flyerFormat(draft.flyerOutput) : null
+  const legacyArticleCover = draft?.kind === 'article' && !draft.flyerOutput
+  const clearLegacyArticleCover = legacyArticleCover ? { image: '', imageAlt: '', imageFileName: '', imageFileType: '' } : {}
+  const canSwitchTemplate = !!draft && focusedDesign && studioFlyer
+  const activeSwitch = canSwitchTemplate && templateSwitch?.draftId === draft.id ? templateSwitch : null
+  const switchPreview = activeSwitch && draft ? { ...draft, ...activeSwitch.style } : null
+  const currentTemplate = canSwitchTemplate && draft.flyerTemplate
+    ? isFlyerTemplate(draft.flyerTemplate) ? flyerTemplates[draft.flyerTemplate].name : savedTemplates.find(item => item.id === draft.flyerTemplate)?.title
+    : undefined
+  const brand = useStudioBrand(tenant, connected && (step === 1 || studioFlyer) ? draft?.kind : undefined, draft?.id)
+  const persisted = draft && (items.find(item => item.id === draft.id) ??
+    (newDesignBaseline.current?.id === draft.id ? newDesignBaseline.current : undefined))
+  const dirty = !!draft && JSON.stringify(draft) !== JSON.stringify(persisted)
+
+  useLayoutEffect(() => {
+    if (!focusedDesign || !setDashboardFocus) return
+    setDashboardFocus(true)
+    return () => setDashboardFocus(false)
+  }, [focusedDesign, setDashboardFocus])
 
   // Keep an interrupted editor recoverable when sidebar routes unmount it.
   useEffect(() => {
     if (!connected || !ready || !tenant) return
     try {
-      if (draft) sessionStorage.setItem(recoveryKey, JSON.stringify({ draft, step }))
+      if (draft && (!directEditor || dirty || savedDesignOpen)) sessionStorage.setItem(recoveryKey, JSON.stringify({ draft, step }))
       else sessionStorage.removeItem(recoveryKey)
     } catch { /* The navigation guard still protects unsaved edits when storage is unavailable. */ }
-  }, [connected, ready, tenant, recoveryKey, draft, step])
+  }, [connected, ready, tenant, recoveryKey, draft, step, directEditor, dirty, savedDesignOpen])
 
   useEffect(() => {
     if (!connected || !dirty) return
@@ -62,7 +136,7 @@ export default function ContentStudio({ connected = false, contentKind }: { conn
       if (!anchor || anchor.getAttribute('target') === '_blank') return
       const href = (anchor as HTMLAnchorElement).href
       if (href === window.location.href) return
-      if (!window.confirm('Leave this editor? Your changes have not been saved to the website. A recovery copy is kept in this tab when browser storage is available.')) {
+      if (!window.confirm('Leave this editor? Your changes are unsaved. A recovery copy is kept in this tab when browser storage is available.')) {
         event.preventDefault(); event.stopPropagation()
       }
     }
@@ -79,14 +153,30 @@ export default function ContentStudio({ connected = false, contentKind }: { conn
         const result = await response.json()
         if (!response.ok) throw new Error(result.error || 'Content could not be loaded.')
         if (!cancelled) {
-          setItems(result.items); setRevision(result.revision)
+          setItems(result.items); revision.current = result.revision
+          let recoveredDraft: StudioDraft | undefined
           try {
             const recovered = JSON.parse(sessionStorage.getItem(`pulse:website-editor:${selected}:${contentKind || 'all'}`) || 'null')
-            if (recovered?.draft && typeof recovered.draft.id === 'string' && contentKinds.some(type => type.kind === recovered.draft.kind && type.kind !== 'social') && (!contentKind || recovered.draft.kind === contentKind)) {
-              setDraft(recovered.draft); setStep(Number.isInteger(recovered.step) && recovered.step >= 0 && recovered.step <= 2 ? recovered.step : 0)
-              setMessage('Restored your editor from this tab. Review it before saving or publishing.')
+            const candidate = recovered?.draft
+            const supported = directEditor ? candidate?.kind === 'design' && !candidate.isDesignTemplate :
+              contentKinds.some(type => type.kind === candidate?.kind && type.kind !== 'social')
+            if (supported && typeof candidate?.id === 'string' && (!contentKind || candidate.kind === contentKind)) {
+              recoveredDraft = candidate
+              setStep(Number.isInteger(recovered.step) && recovered.step >= 0 && recovered.step <= 2 ? recovered.step : 0)
             }
           } catch { /* Ignore invalid or unavailable recovery data. */ }
+          if (directEditor && !recoveredDraft) {
+            newDesignBaseline.current = { ...newStudioDraft('design'), flyerOutput: instagramFeedFlyerOutput }
+            setDraft(newDesignBaseline.current)
+          } else if (recoveredDraft) {
+            setDraft(recoveredDraft)
+            const recovered = JSON.stringify(recoveredDraft)
+            const needsRecovery = !result.items.some((item: StudioDraft) => item.id === recoveredDraft.id && JSON.stringify(item) === recovered)
+            if (!directEditor || needsRecovery) {
+              if (directEditor) setStudioSection('editor')
+              setMessage('Restored your editor from this tab.')
+            }
+          }
           setReady(true)
         }
       }).catch(error => { if (!cancelled) setErrors([error.message]) })
@@ -97,7 +187,7 @@ export default function ContentStudio({ connected = false, contentKind }: { conn
       if (Array.isArray(saved)) setItems(saved.filter(item => item && typeof item.id === 'string' && contentKinds.some(type => type.kind === item.kind)))
     } catch { /* An unavailable browser store starts an empty session. */ }
     setReady(true)
-  }, [connected, contentKind])
+  }, [connected, contentKind, directEditor])
 
   const update = (changes: Partial<StudioDraft>) => {
     setDraft(current => current ? { ...current, ...changes } : null)
@@ -109,18 +199,20 @@ export default function ContentStudio({ connected = false, contentKind }: { conn
     try { sessionStorage.setItem(storageKey, JSON.stringify(next)) }
     catch { setMessage('Saved in memory only: browser storage is full or unavailable. Keep this tab open.') }
   }
-  const command = async (item: StudioDraft, action: string) => {
+  const command = async (item: StudioDraft, action: string, openVersion = false) => {
     if (busy) return false
     setBusy(true)
     try {
-      const response = await fetch(`/api/website-content?tenant=${tenant}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ item, action, revision }) })
+      const response = await fetch(`/api/website-content?tenant=${tenant}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ item, action, revision: revision.current }) })
       const result = await response.json()
       if (!response.ok) throw new Error(result.error || 'Content could not be saved.')
-      setItems(result.items); setRevision(result.revision)
-      setDraft(current => current?.id === item.id ? result.items.find((row: StudioDraft) => row.id === item.id) : current)
+      setItems(result.items); revision.current = result.revision
+      const saved = result.items.find((row: StudioDraft) => row.id === item.id)
+      setDraft(current => openVersion || current?.id === item.id ? saved : current)
       setErrors([])
       if (action === 'publish') setPublishedResult(result.items.find((row: StudioDraft) => row.id === item.id) || item)
-      setMessage(action === 'publish' ? '' : action === 'unpublish' || action === 'archive' ? 'Removed from the live website.' : 'Draft saved. Any previously published version is unchanged.')
+      setMessage(openVersion ? `Version ${item.designVersion?.number} saved.` : item.isDesignTemplate ? (item.templateApproval ? 'Template draft saved.' : 'Template saved.') : item.kind === 'design' && action === 'save' ? 'Design saved.' :
+        action === 'publish' ? '' : action === 'unpublish' || action === 'archive' ? 'Removed from the live website.' : 'Draft saved. Any previously published version is unchanged.')
       return true
     } catch (error) { setErrors([error instanceof Error ? error.message : 'Content could not be saved.']); return false }
     finally { setBusy(false) }
@@ -139,48 +231,54 @@ export default function ContentStudio({ connected = false, contentKind }: { conn
     if (status === 'published') setPublishedResult(saved)
     setErrors([])
   }
-  const uploadFile = async (file: File) => {
+  const storeWebsiteImage = async (image: Blob, crop?: string | null) => {
+    const response = await fetch(`/api/website-content/assets?tenant=${tenant}`, {
+      method: 'POST', body: image,
+      headers: { 'Content-Type': image.type, ...(crop ? { 'x-studio-photo-crop': crop } : {}) },
+    })
+    const result = await response.json()
+    if (!response.ok) throw new Error(result.error || 'Image upload failed.')
+    return result.url as string
+  }
+  const uploadFile = async (file: File, artwork: boolean) => {
     if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type) || file.size > 4 * 1024 * 1024) {
       setErrors(['Choose a JPG, PNG, or WebP image smaller than 4 MB.']); return
     }
     const targetId = draft?.id
-    const isArtwork = draft?.artwork === 'upload' && !['article', 'social'].includes(draft.kind)
-    const fileDetails = isArtwork ? { artworkFileName: file.name, artworkFileType: file.type } : { imageFileName: file.name, imageFileType: file.type }
+    const fileDetails = artwork ? { ...clearLegacyArticleCover, artworkFileName: file.name, artworkFileType: file.type, artworkAlt: '' } : { imageFileName: file.name, imageFileType: file.type }
     if (connected) {
       setBusy(true)
       try {
-        const response = await fetch(`/api/website-content/assets?tenant=${tenant}`, { method: 'POST', headers: { 'Content-Type': file.type }, body: file })
-        const result = await response.json()
-        if (!response.ok) throw new Error(result.error || 'Image upload failed.')
-        setDraft(current => current && current.id === targetId ? { ...current, ...fileDetails, ...(isArtwork ? { artworkImage: result.url } : { image: result.url }) } : current)
+        const url = await storeWebsiteImage(file)
+        setDraft(current => current && current.id === targetId ? { ...current, ...fileDetails, ...(artwork ? { artworkImage: url } : { image: url }) } : current)
         setErrors([])
       } catch (error) { setErrors([error instanceof Error ? error.message : 'Image upload failed.']) }
       finally { setBusy(false) }
       return
     }
     const reader = new FileReader()
-    reader.onload = () => setDraft(current => current && current.id === targetId ? { ...current, ...fileDetails, ...(isArtwork ? { artworkImage: String(reader.result) } : { image: String(reader.result) }) } : current)
+    reader.onload = () => setDraft(current => current && current.id === targetId ? { ...current, ...fileDetails, ...(artwork ? { artworkImage: String(reader.result) } : { image: String(reader.result) }) } : current)
     reader.onerror = () => setErrors(['The image could not be read. Please try another file.'])
     reader.readAsDataURL(file)
   }
-  const upload = async (event: ChangeEvent<HTMLInputElement>) => {
+  const upload = async (event: ChangeEvent<HTMLInputElement>, artwork: boolean) => {
     const file = event.target.files?.[0]
     if (!file) return
-    await uploadFile(file)
+    await uploadFile(file, artwork)
     event.target.value = ''
   }
   // A screenshot is usually already on the clipboard; taking it straight from there saves
   // saving it to disk and picking it. Pasted text and links are left alone.
-  const pastePhoto = (event: React.ClipboardEvent<HTMLDivElement>) => {
+  const pastePhoto = (event: React.ClipboardEvent<HTMLDivElement>, artwork: boolean) => {
     const file = pastedImage(event.clipboardData)
     if (!file) return
     event.preventDefault()
-    void uploadFile(file)
+    void uploadFile(file, artwork)
   }
   const titleField = (label: string, hint?: string) => <div>
     <div className={styles.fieldHeader}>
       <label htmlFor="studio-title">{label}</label>
-      {connected && <div className={styles.fieldActions}><SuggestWithAi tenant={tenant} field="title" label="Suggest title" source={{ summary: draft?.summary, body: draft?.body }} onText={title => update({ title })} onStatus={setMessage} /></div>}
+      {connected && draft && (draft.kind === 'article' || draft.kind === 'deadline' || !supportsFlyer(draft.kind)) && <div className={styles.fieldActions}><SuggestWithAi tenant={tenant} field="title" label="Suggest title" source={{ summary: draft?.summary, body: draft?.body }} onText={title => update({ title })} onStatus={setMessage} /></div>}
     </div>
     <Input id="studio-title" type="text" value={String(draft?.title ?? '')} onChange={event => update({ title: event.target.value })} hint={hint} />
   </div>
@@ -197,6 +295,8 @@ export default function ContentStudio({ connected = false, contentKind }: { conn
   }
   const text = (key: 'summary' | 'body', label: string, rows = 3, hint?: string) => <div><label htmlFor={`studio-${key}`}>{label}</label><Textarea id={`studio-${key}`} rows={rows} value={draft?.[key] ?? ''} onChange={event => update({ [key]: event.target.value })} hint={hint} /></div>
   const banner = draft ? ['event', 'deadline', 'announcement'].includes(draft.kind) : false
+  const articleArtwork = connected && draft?.kind === 'article' && draft.artwork === 'upload'
+  const uploadedArtwork = draft?.artwork === 'upload' && (banner || articleArtwork)
   const goHome = async () => {
     if (connected && draft && !await command(draft, 'save')) return
     if (!connected && draft) persist([...items.filter(item => item.id !== draft.id), draft])
@@ -208,48 +308,310 @@ export default function ContentStudio({ connected = false, contentKind }: { conn
     setDraft({ ...newStudioDraft(kind), ...(connected && kind !== 'article' ? { artwork: 'upload' as const } : {}) })
     setStep(0); setErrors([]); setMessage('')
   }
+  const openDesign = async (id?: string, template?: Partial<StudioDraft>) => {
+    if (!ready || busy) return
+    if (id && id === draft?.id) { setStudioSection('editor'); return }
+    if (draft && dirty && !await command(draft, 'save')) return
+    const saved = id ? savedDesigns.find(item => item.id === id) : undefined
+    const next = saved ?? { ...newStudioDraft('design'), flyerOutput: instagramFeedFlyerOutput }
+    newDesignBaseline.current = saved ? null : next
+    setFlyerPhotoPreview(null)
+    setTemplateUndo(null)
+    setDraft(template ? { ...next, ...template } : next)
+    setStudioSection('editor')
+    setMessage('')
+    setErrors([])
+  }
+  const editTemplate = (session: TemplateSession) => {
+    setErrors([])
+    setMessage('')
+    setTemplateSession(session)
+    setStudioSection('templateEditor')
+  }
+  const openReferenceTemplate = async (source: TemplateSource) => {
+    const session: TemplateSession = { source, returnTo: 'references', template: {
+      ...newDesignTemplate(newStudioDraft('design'), source.title.slice(0, maxDesignTemplateNameLength)),
+      templateApproval: 'draft',
+    } }
+    editTemplate(session)
+    setGeneratingTemplate(true)
+    try {
+      const review = await generateReferenceTemplate(tenant, source.file)
+      setTemplateSession({ ...session, review })
+    } catch (failure) {
+      setErrors([failure instanceof Error ? failure.message : 'The template could not be generated.'])
+    } finally { setGeneratingTemplate(false) }
+  }
+  const saveTemplate = async ({ name, categories, settings, review, approve }: TemplateEditorSave) => {
+    if (!templateSession || busy || savingReference || templateWorking) return
+    const { template, source } = templateSession
+    setErrors([])
+    let reference = source ? templateSession.reference : template.templateReference
+    if (!reference && source) {
+      const form = new FormData()
+      form.set('image', source.file)
+      form.set('title', source.title)
+      form.set('notes', review.prompt)
+      form.set('observations', review.observations)
+      form.set('retired', 'true')
+      form.append('formats', categories.includes('banners') ? 'banner' : 'flyer')
+      setSavingReference(true)
+      try {
+        const response = await fetch(brandPortalUrl(tenant), { method: 'POST', body: form })
+        const result = await response.json()
+        if (!response.ok) throw new Error(result.error || 'The reference could not be saved.')
+        reference = { id: result.id, revision: result.revision, title: result.title, observations: review.observations, prompt: review.prompt }
+        setTemplateSession({ ...templateSession, reference })
+      } catch (failure) {
+        setErrors([failure instanceof Error ? failure.message : 'The reference could not be saved.'])
+        return
+      } finally { setSavingReference(false) }
+    }
+    const templateReference = reference && { ...reference, observations: review.observations, prompt: review.prompt, suggestedUses: review.suggestedUses }
+    if (await command({ ...template, ...settings, title: name, templateCategories: categories,
+      templateReference, templateApproval: approve ? undefined : 'draft' }, 'save')) {
+      setTemplateSession(null)
+      setStudioSection('templates')
+    }
+  }
+  const uploadStudioPhoto = async (file: File, use: PhotoUse) => {
+    if (!draft || busy) return
+    if (!photoTypes.includes(file.type) || file.size > maxPhotoBytes) {
+      setErrors(['Choose a JPG, PNG, or WebP photo up to 4 MB.']); return
+    }
+    const targetId = draft.id
+    const title = file.name.trim().slice(0, 120) || 'Studio photo'
+    const form = new FormData()
+    form.set('image', file)
+    form.set('title', title)
+    form.set('tags', '')
+    form.set('approval_note', 'Uploaded from Studio for the selected placement.')
+    form.append('approved_uses', use)
+    setBusy(true)
+    setErrors([])
+    setMessage('')
+    try {
+      const upload = await fetch(photoLibraryUrl(tenant), { method: 'POST', body: form })
+      const photo = await upload.json()
+      if (!upload.ok) throw new Error(photo.error || 'The photo could not be uploaded.')
+      const placement = await fetch(`${photoLibraryUrl(tenant, { id: photo.id, use })}&action=crop`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ frame: 'original' }),
+      })
+      const result = await placement.json()
+      if (!placement.ok || !photoCropId(result.url ?? '', tenant)) {
+        throw new Error('The photo was uploaded. Open the library to place it in this design.')
+      }
+      setDraft(current => current?.id === targetId ? { ...current, image: result.url, imageAlt: '', imageFileName: title,
+        imageFileType: 'image/jpeg', flyerPhotoX: 50, flyerPhotoY: 50 } : current)
+      setMessage('Photo added.')
+    } catch (error) { setErrors([error instanceof Error ? error.message : 'The photo could not be uploaded.']) }
+    finally { setBusy(false) }
+  }
+  const approveOutput = async (paths: string[], use: PhotoUse) => {
+    const cropPaths = [...new Set(paths.filter(path => photoCropId(path, tenant)))]
+    const checks = await Promise.all(cropPaths.map(path => fetch(`${path}&use=${use}`, { method: 'HEAD', cache: 'no-store' })))
+    if (checks.some(check => check.status !== 204)) {
+      const label = photoUses.find(option => option.value === use)?.label.toLowerCase()
+      throw new Error(`Every student photo must be approved for ${label}. Review approvals in Settings → Brand.`)
+    }
+  }
+
+  const exportFlyer = async (download = false, savedDesign?: StudioDraft) => {
+    const item = savedDesign ?? draft
+    if (!item || busy) return
+    const usesFlyer = !!savedDesign || studioFlyer
+    const size = usesFlyer ? flyerFormat(item.flyerOutput) : null
+    const artwork = printArtworkRef.current
+    if (!artwork) return
+    setBusy(true)
+    setErrors([])
+    try {
+      if (!savedDesign && flyerPhotoPreview) throw new Error('Save or discard the photo edit before exporting.')
+      if (directEditor && item.image && !item.imageAlt.trim()) throw new Error('Describe the image for accessibility.')
+      const rendered = artwork.querySelector<HTMLCanvasElement>('canvas[data-event-flyer="ready"]')
+      if (usesFlyer && (!size || !rendered)) throw new Error('Wait for the flyer to finish rendering.')
+      const include = usesFlyer ? [item.image] : photoPaths(item)
+      await approveOutput(include, download ? size?.use ?? 'print' : 'print')
+      if (download && rendered) {
+        const file = await new Promise<Blob | null>(resolve => rendered.toBlob(resolve, 'image/png'))
+        if (!file) throw new Error('The PNG could not be generated.')
+        const url = URL.createObjectURL(file)
+        const link = document.createElement('a')
+        link.href = url
+        link.download = `${item.title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 80) || 'flyer'}-${rendered.width}x${rendered.height}.png`
+        link.click()
+        void fetch(flyerUsageUrl(tenant), {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ draftId: item.id }), keepalive: true,
+        }).catch(() => {})
+
+        window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+      } else {
+        artwork.dataset.photoPrintApproved = 'true'
+        window.addEventListener('afterprint', () => { delete artwork.dataset.photoPrintApproved }, { once: true })
+        window.print()
+      }
+    } catch (failure) {
+      setErrors([failure instanceof Error ? failure.message : 'The flyer could not be exported.'])
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const attachStudioArtwork = async () => {
+    if (!contextualFlyer || !draft || busy || flyerPhotoPreview) return
+    setBusy(true)
+    setErrors([])
+    try {
+      const canvas = printArtworkRef.current?.querySelector<HTMLCanvasElement>('canvas[data-event-flyer="ready"]')
+      if (!canvas || !flyerSize || canvas.width !== flyerSize.width || canvas.height !== flyerSize.height) throw new Error('Wait for the flyer to finish rendering at the selected size.')
+      if (draft.image && !draft.imageAlt.trim()) throw new Error('Describe the image for accessibility.')
+      const crop = photoCropId(draft.image, tenant)
+      const render = (type: string) => new Promise<Blob | null>(resolve => canvas.toBlob(resolve, type, 0.92))
+      let image = await render('image/png')
+      if (image && image.size > 4 * 1024 * 1024) image = await render('image/webp')
+      if (!image || image.size > 4 * 1024 * 1024) throw new Error('Choose a smaller flyer size to attach website artwork.')
+      const imageType = image.type
+      const url = await storeWebsiteImage(image, crop)
+      const artworkAlt = (canvas.getAttribute('aria-label') || draft.title).slice(0, 1000)
+      setDraft(current => current?.id === draft.id ? { ...current, artwork: 'upload', artworkImage: url, artworkAlt,
+        artworkFileName: imageType === 'image/webp' ? 'Studio artwork.webp' : 'Studio artwork.png', artworkFileType: imageType } : current)
+      setMessage('Studio artwork attached.')
+    } catch (failure) { setErrors([failure instanceof Error ? failure.message : 'The artwork could not be attached.']) }
+    finally { setBusy(false) }
+  }
   const imageLayoutControls = draft?.image ? <fieldset className={styles.imageOptions}><legend>Photo placement</legend>{(['separate', 'overlay'] as const).map(value => <label key={value}><input type="radio" name="image-layout" value={value} checked={(draft.imageLayout || 'separate') === value} onChange={() => update({ imageLayout: value })} />{value === 'separate' ? 'Separate' : 'Overlay'}</label>)}</fieldset> : null
   const references = <div><label htmlFor="studio-references">Style references</label><div className={styles.upload}><span>Upload references</span><input id="studio-references" type="file" multiple accept="image/jpeg,image/png,image/webp" onChange={uploadReferences} /></div><div className={styles.referenceGrid}>{draft?.styleReferences?.map((reference, index) => <div key={`${reference.name}-${index}`}>
     {/* eslint-disable-next-line @next/next/no-img-element */}
     <img src={reference.image} alt={reference.name} /><Button variant="ghost" size="sm" onClick={() => update({ styleReferences: draft.styleReferences?.filter((_, position) => position !== index) })}>Remove</Button></div>)}</div></div>
   const imageUpload = (artwork = false) => {
-    const src = artwork ? draft?.artworkImage ?? draft?.image : draft?.image
+    const cover = artwork && draft?.kind === 'article' ? articleCover(draft) : null
+    const src = cover ? cover.src : artwork ? draft?.artworkImage ?? draft?.image : draft?.image
+    const alt = cover ? cover.alt : artwork ? draft?.artworkAlt : draft?.imageAlt
     const name = artwork ? draft?.artworkFileName : draft?.imageFileName
     const mime = artwork ? draft?.artworkFileType : draft?.imageFileType
     const format = mime?.replace('image/', '').toUpperCase() || src?.match(/\.(png|jpe?g|webp)(?:[?#]|$)/i)?.[1].toUpperCase()
-    const label = artwork ? 'Artwork' : draft?.kind === 'article' ? 'Article image' : draft?.kind === 'social' ? 'Preview image (optional)' : 'Supporting photo (optional)'
+    const label = draft?.kind === 'article' ? 'Article image' : artwork ? 'Artwork' : draft?.kind === 'social' ? 'Preview image (optional)' : 'Supporting photo (optional)'
     const remove = artwork
-      ? () => update({ artworkImage: '', artworkAlt: '', artworkFileName: '', artworkFileType: '' })
+      ? () => update({ ...clearLegacyArticleCover, artworkImage: '', artworkAlt: '', artworkFileName: '', artworkFileType: '' })
       : () => update({ image: '', imageAlt: '', imageFileName: '', imageFileType: '' })
-    return <div onPaste={pastePhoto}>
+    return <div onPaste={event => pastePhoto(event, artwork)}>
       <label htmlFor="studio-image">{label}</label>{src ? <SurfacePanel appearance="flat">
       <div className={styles.uploadedPhoto}>
         {/* eslint-disable-next-line @next/next/no-img-element -- Authenticated and browser-local image URLs. */}
-        <img className={styles.thumbnail} src={src} alt={artwork ? draft?.artworkAlt || '' : draft?.imageAlt || ''} />
+        <img className={styles.thumbnail} src={src} alt={alt || ''} />
         <div className={styles.fileDetails}><strong>{artwork ? 'Artwork uploaded' : 'Photo uploaded'}</strong>{name && <span>{name}</span>}{format && <span className={styles.small}>{format}</span>}</div>
         <div className={styles.photoActions}>
           <Button variant="secondary" size="sm" type="button" onClick={() => document.getElementById('studio-image')?.click()}>{artwork ? 'Replace artwork' : 'Replace photo'}</Button>
           <Button variant="ghost" size="sm" type="button" onClick={remove}>{artwork ? 'Remove artwork' : 'Remove photo'}</Button>
-          {connected && <SuggestWithAi tenant={tenant} field="imageAlt" label="Describe photo" ariaLabel={`Describe the ${artwork ? 'artwork' : 'photo'} with AI`} asset={src.startsWith('/api/website-content/assets?') ? src : null} source={{ title: draft?.title, summary: draft?.summary, body: draft?.body }} onText={text => update(artwork ? { artworkAlt: text } : { imageAlt: text })} onStatus={setMessage} />}
+          {connected && !photoCropId(src, tenant) && <SuggestWithAi tenant={tenant} field="imageAlt" label="Describe photo" ariaLabel={`Describe the ${artwork ? 'artwork' : 'photo'} with AI`} asset={src.startsWith('/api/website-content/assets?') ? src : null} source={{ title: draft?.title, summary: draft?.summary, body: draft?.body }} onText={text => update(artwork ? { artworkAlt: text } : { imageAlt: text })} onStatus={setMessage} />}
         </div>
       </div>
-      <input className={styles.hiddenFile} tabIndex={-1} id="studio-image" aria-label={label} type="file" accept="image/jpeg,image/png,image/webp" onChange={upload} />
-    </SurfacePanel> : <div className={styles.upload}><span>{artwork ? 'Upload artwork' : 'Upload photo'}</span><input id="studio-image" type="file" accept="image/jpeg,image/png,image/webp" onChange={upload} /></div>}
+      <input className={styles.hiddenFile} tabIndex={-1} id="studio-image" aria-label={label} type="file" accept="image/jpeg,image/png,image/webp" onChange={event => void upload(event, artwork)} />
+    </SurfacePanel> : <div className={styles.upload}><span>{artwork ? 'Upload artwork' : 'Upload photo'}</span><input id="studio-image" type="file" accept="image/jpeg,image/png,image/webp" onChange={event => void upload(event, artwork)} /></div>}
       <p className={styles.small}>Or paste a photo from your clipboard.</p>
     </div>
   }
   const imageFields = <>
     {imageUpload()}
     {draft?.image && field('imageAlt', 'Image description')}
-    {draft?.kind === 'article' && field('credit', 'Photo / contributor credit (optional)')}
   </>
+  const templateParent = templateSession?.returnTo ?? 'templates'
+  const studioAncestors: StudioSection[] = studioSection === 'designs' ? [] : ['designs']
+  if (studioSection === 'references' || (studioSection === 'templateEditor' && templateParent === 'references')) {
+    studioAncestors.push('templates')
+  }
+  if (studioSection === 'templateEditor') studioAncestors.push(templateParent)
+  const navigateStudio = (destination: StudioSection) => {
+    setTemplateSession(null)
+    setExportDesign(null)
+    setErrors([])
+    setStudioSection(destination)
+  }
+  const newDesignAction = <Button onClick={() => setStudioSection('templates')}>New design</Button>
+  const closeTemplateSwitch = () => setTemplateSwitch(null)
 
-  return <div className={styles.light}><fieldset disabled={busy} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}><main className={styles.shell}>
-    <div className={styles.notice}>{connected ? <><strong>Website Content</strong> · Drafts are private. Publishing updates the public website. Upload finished flyers; generated templates remain preview-only.</> : <><strong>Prototype</strong> · Publishing is simulated.</>}</div>
-    <PageHeader title={draft ? contentKinds.find(item => item.kind === draft.kind)!.label : connected ? activeView?.label || 'All content' : 'Content Studio'} subtitle={draft ? undefined : connected ? activeView ? `Manage your website ${activeView.label.toLowerCase()}. Drafts stay private until you publish.` : 'All your website content in one place. Choose a content type in the sidebar to create something new.' : 'What are you updating at Headliner?'} right={connected && !draft && activeView ? <Button disabled={!ready || busy} onClick={() => startDraft(activeView.kind)}>Create {activeView.singular}</Button> : undefined} />
-    <div role="status" aria-live="polite">{busy ? 'Saving…' : message}</div>
-    {connected && !draft && !!errors.length && <ul role="alert" className={styles.errors}>{errors.map(error => <li key={error}>{error}</li>)}</ul>}
-    {!draft ? <>
+  return <div className={focusedDesign ? `${styles.light} ${styles.focusDesign}` : styles.light}><fieldset disabled={busy || savingReference} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}><main className={styles.shell}>
+    {!directEditor && <div className={styles.notice}>{connected ? <><strong>Website Content</strong> · Drafts are private. Publishing updates the public website. Design a flyer or upload finished artwork.</> : <><strong>Prototype</strong> · Publishing is simulated.</>}</div>}
+    {directEditor && studioAncestors.length > 0 && <div style={{ marginBottom: spacing.md }}>
+      <WorkspaceBreadcrumbs items={[
+        ...studioAncestors.map(section => ({ label: studioTitles[section], disabled: templateWorking || generatingTemplate || busy || savingReference,
+          onClick: () => navigateStudio(section) })),
+        ...(studioSection === 'editor' ? [] : [{ label: studioTitles[studioSection] }]),
+      ]} />
+    </div>}
+    {studioSection !== 'templateEditor' && <PageHeader title={directEditor ? studioTitles[studioSection] : draft ? contentKinds.find(item => item.kind === draft.kind)?.label || 'Content' :
+      connected ? activeView?.label || 'All content' : 'Content Studio'}
+      subtitle={draft || directEditor ? currentTemplate : connected ? activeView ? `Manage your website ${activeView.label.toLowerCase()}. Drafts stay private until you publish.` :
+        'All your website content in one place. Choose a content type in the sidebar to create something new.' : 'What are you updating at Headliner?'}
+      right={directEditor && draft && studioSection === 'editor' ? <div className={styles.contentActions}>
+        {canSwitchTemplate && <Button variant="secondary" aria-haspopup="dialog" disabled={!!flyerPhotoPreview}
+          onClick={() => setTemplateSwitch({ draftId: draft.id })}>Change template</Button>}
+        {canSwitchTemplate && templateUndo?.draftId === draft.id && <Button variant="ghost" aria-label="Undo template change"
+          disabled={!!flyerPhotoPreview} onClick={() => { update(templateUndo.style); setTemplateUndo(null) }}>Undo</Button>}
+        <Button variant="secondary" disabled={(!dirty && savedDesignOpen) || !!flyerPhotoPreview} onClick={() => void save('draft')}>Save as draft</Button>
+        <Button disabled={!!flyerPhotoPreview} onClick={async () => {
+          if ((!dirty && savedDesignOpen) || await command(draft, 'save')) setStudioSection('designs')
+        }}>Save</Button>
+      </div> : studioSection === 'export' && exportDesign ? <div className={styles.contentActions}>
+        {flyerFormat(exportDesign.flyerOutput)?.use === 'print' &&
+          <Button variant="secondary" onClick={() => void exportFlyer(false, exportDesign)}>Print or save PDF</Button>}
+        <Button onClick={() => void exportFlyer(true, exportDesign)}>Download PNG</Button>
+      </div> : directEditor && studioSection === 'templates' ?
+        <Button onClick={() => { setOpenedReferences(true); setStudioSection('references') }}>Create template</Button> :
+        directEditor && ready && studioSection === 'designs' && savedDesigns.length ?
+        newDesignAction : connected && !draft && activeView && !directEditor ?
+        <Button disabled={!ready || busy} onClick={() => startDraft(activeView.kind)}>Create {activeView.singular}</Button> : undefined} />}
+    <div role="status" aria-live="polite">{busy || savingReference ? 'Saving…' : message}</div>
+    {connected && studioSection !== 'templateEditor' && (directEditor || !draft) && !!errors.length && <ul role="alert" className={styles.errors}>{errors.map(error => <li key={error}>{error}</li>)}</ul>}
+    {directEditor && ready && studioSection === 'designs' && <>
+      {savedDesigns.length ? <ul className={styles.list}>{savedDesigns.map(item => {
+        const size = flyerFormat(item.flyerOutput)
+        return <li key={item.id}><DenseSectionPanel title={item.title || 'Untitled design'}
+          actions={<div className={styles.contentActions}>
+            <Button variant="secondary" onClick={() => {
+              setErrors([]); setMessage(''); setExportDesign(item); setStudioSection('export')
+            }}>Export</Button>
+            <Button variant="secondary" onClick={async () => {
+              if (draft && dirty && !await command(draft, 'save')) return
+              if (await command(nextDesignVersion(item, visibleItems), 'save', true)) setStudioSection('editor')
+            }}>Save as new version</Button>
+            <Button variant="secondary" onClick={() => void openDesign(item.id)}>Open design</Button>
+          </div>}>
+          {item.designVersion && <Badge size="sm">Version {item.designVersion.number}</Badge>}
+          {designsWithVersions.has(item.id) && <Badge size="sm">Original</Badge>}
+          {size && <p className={styles.small}>{size.label} · {size.width} × {size.height}</p>}
+        </DenseSectionPanel></li>
+      })}</ul> : <EmptyState density="compact" title="No saved designs yet." action={newDesignAction} />}
+    </>}
+    {studioSection === 'export' && exportDesign && <div className={styles.eventEditor}>
+      <section className={styles.final} aria-label="Saved artwork preview">
+        <div className={styles.printArtwork} ref={printArtworkRef}
+          data-student-photos={photoCropId(exportDesign.image, tenant) ? 'true' : undefined}>
+          <FlyerCanvas draft={exportDesign} brand={brand.context} />
+        </div>
+      </section>
+    </div>}
+    {directEditor && draft && studioSection === 'templates' && <>
+      <FlyerTemplatePicker draft={{ ...draft, flyerTemplate: undefined }} brand={brand.context} savedTemplates={savedTemplates}
+        onEdit={template => editTemplate({ template, returnTo: 'templates' })} onChange={settings => void openDesign(undefined, settings)} />
+      {!!templateDrafts.length && <DenseSectionPanel title="Template drafts" headingLevel="h2">
+        <ul className={styles.list}>{templateDrafts.map(item => <li key={item.id}><DenseSectionPanel title={item.title}
+          actions={<Button variant="secondary" size="sm" onClick={() => editTemplate({ template: item, returnTo: 'templates' })}>Continue editing</Button>}>
+          <div className={styles.contentActions}>{templateCategories.filter(category => item.templateCategories?.includes(category.id))
+            .map(category => <Badge key={category.id} size="sm">{category.label}</Badge>)}</div>
+        </DenseSectionPanel>
+        </li>)}</ul>
+      </DenseSectionPanel>}
+    </>}
+    {directEditor && draft && openedReferences && <div hidden={studioSection !== 'references'}>
+      <StudioTemplateReferences onGenerate={source => void openReferenceTemplate(source)} />
+    </div>}
+    {directEditor && studioSection === 'templateEditor' && templateSession && <ReferenceTemplateEditor key={templateSession.template.id}
+      tenant={tenant} brand={brand.context} draft={templateSession.template} source={templateSession.source}
+      initialReview={templateSession.review} generating={generatingTemplate}
+      onReplace={source => setTemplateSession(current => current ? { ...current, source, reference: undefined } : current)} saving={busy || savingReference} saveError={errors[0]} onBusyChange={working => { setTemplateWorking(working); if (working) setErrors([]) }} onSave={input => void saveTemplate(input)} />}
+    {!draft ? directEditor ? (!ready && !errors.length && <LoadingSkeleton label="Loading Studio" variant="cards" rows={2} />) : <>
       {/* Choosing what to make belongs on All content, where there is no single type to
           Create yet. It used to render only in the unconnected prototype, so the connected
           All-content screen offered nothing to click at all. */}
@@ -269,11 +631,13 @@ export default function ContentStudio({ connected = false, contentKind }: { conn
         </div></DenseSectionPanel></li>
       })}</ul>
       {!connected && !!items.length && <Button variant="ghost" onClick={() => { if (window.confirm('Clear all prototype drafts in this tab?')) persist([]) }}>Reset prototype workspace</Button>}
-    </> : <div className={styles.eventEditor}>
+    </> : <div className={styles.eventEditor} hidden={directEditor && studioSection !== 'editor'}>
+      {!directEditor && <>
       <Button variant="ghost" size="sm" onClick={goHome}><ArrowLeft size={16} />{connected ? 'Back to Website Content' : 'Content Studio'}</Button>
       <ol className={styles.wizardSteps} aria-label="Content creation steps">{studioSteps(draft.kind).map((label, index) => <li key={label} aria-current={step === index ? 'step' : undefined} data-active={step === index}><span>{index + 1}</span>{label}</li>)}</ol>
       {connected && <p className={styles.small}>{websiteStatus(draft)}</p>}
-      {step === 0 && <section className={`${styles.panel} ${styles.fields} ${styles.details}`} aria-label="Content details">
+      </>}
+      {!directEditor && step === 0 && <section className={`${styles.panel} ${styles.fields} ${styles.details}`} aria-label="Content details">
         {titleField(draft.kind === 'social' ? 'Internal post title' : 'Headline', draft.kind === 'article' ? 'The title readers will see on the website and at the top of this article.' : undefined)}
         {draft.kind === 'article' && connected ? <ArticlePolishField key={`${draft.id}-summary`} tenant={tenant} field="summary" label="Short introduction" rows={3} value={draft.summary} onChange={summary => update({ summary })} hint="One or two sentences that help readers decide to open the story. This appears on the homepage article card." actions={<SuggestWithAi tenant={tenant} field="summary" label="Suggest introduction" source={{ title: draft.title, body: draft.body }} onText={summary => update({ summary })} onStatus={setMessage} />} /> : draft.kind !== 'social' && text('summary', draft.kind === 'article' ? 'Short introduction' : 'Supporting text')}
         {draft.kind === 'event' && <><div className={styles.pair}>{field('date', 'Event date', 'date')}<div><label htmlFor="studio-time">Event time</label><select id="studio-time" className={styles.select} value={draft.time} onChange={event => update({ time: event.target.value })}><option value="">Select time</option>{draft.time && !eventTimes.some(option => option.value === draft.time) && <option value={draft.time} disabled>{draft.time} — choose a new time</option>}{eventTimes.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}</select></div></div><LocationField value={draft.location} onChange={location => update({ location })} /></>}
@@ -294,30 +658,99 @@ export default function ContentStudio({ connected = false, contentKind }: { conn
         {banner && field('ctaLabel', 'Banner CTA (optional)')}
         {draft.kind === 'social' && <>{field('socialUrl', 'Original Instagram / TikTok post URL', 'url')}<label><input type="checkbox" checked={draft.permission} onChange={event => update({ permission: event.target.checked })} /> Permission confirmed</label><label><input type="checkbox" checked={draft.featured} onChange={event => update({ featured: event.target.checked })} /> Feature on homepage</label></>}
       </section>}
-      {step === 1 && <div className={styles.workspace}>
-        <section className={`${styles.panel} ${styles.fields}`} aria-label="Content design">
+      {(directEditor || step === 1) && <div className={directEditor ? `${styles.workspace} ${styles.designWorkspace}` : styles.workspace}
+        style={activeSwitch && !mobile ? { paddingInlineEnd: templatePanelWidth } : undefined}>
+        <section className={directEditor ? undefined : `${styles.panel} ${styles.fields}`} aria-label="Content design" tabIndex={directEditor ? 0 : undefined}>
+          {!directEditor && connected && supportsFlyer(draft.kind) && <div className={styles.actions}>
+            <Button variant={studioFlyer ? 'primary' : 'secondary'} aria-pressed={studioFlyer} onClick={() => {
+              if (studioFlyer) return
+              const wasLegacyBanner = banner && draft.artworkImage === undefined && !!draft.image && !photoCropId(draft.image, tenant)
+              const previousCover = legacyArticleCover && !draft.artworkImage ? articleCover(draft) : null
+              update({ artwork: 'template', flyerOutput: draft.flyerOutput ?? websiteOutputFor(draft.kind),
+                ...(previousCover ? { artworkImage: previousCover.src, artworkAlt: previousCover.alt } : {}),
+                ...(wasLegacyBanner ? { artworkImage: draft.image, artworkAlt: draft.imageAlt, image: '', imageAlt: '' } : {}) })
+            }}>Use Studio</Button>
+            <Button variant={draft.artwork === 'upload' ? 'primary' : 'secondary'} aria-pressed={draft.artwork === 'upload'} onClick={() => update({ artwork: 'upload' })}>Upload image</Button>
+          </div>}
           {banner && !connected && <div className={styles.actions}>{(['template', 'upload'] as const).map(value => <Button key={value} variant={draft.artwork === value ? 'primary' : 'secondary'} aria-pressed={draft.artwork === value} onClick={() => update({ artwork: value })}>{value === 'template' ? 'Use Template' : 'Upload artwork'}</Button>)}</div>}
-          {banner && draft.artwork === 'upload' ? <>{imageUpload(true)}{(draft.artworkImage ?? draft.image) && <div><label htmlFor="studio-artworkAlt">Image description</label><Input id="studio-artworkAlt" value={draft.artworkAlt ?? draft.imageAlt} onChange={event => update({ artworkAlt: event.target.value })} /></div>}</> : <>
+          {studioFlyer ? <EventFlyerEditor key={`${draft.id}:${draft.image}`} draft={draft} tenant={tenant} brand={brand.context} onChange={update}
+            onPreview={setFlyerPhotoPreview} onStatus={setMessage} onChoosePhoto={() => setChoosingPhoto(true)}
+            savedTemplates={savedTemplates} onUploadPhoto={(file, use) => void uploadStudioPhoto(file, use)} />
+            : uploadedArtwork ? <>{imageUpload(true)}{(articleArtwork ? articleCover(draft).src : draft.artworkImage ?? draft.image) && <div>
+              <label htmlFor="studio-artworkAlt">Image description</label>
+              <Input id="studio-artworkAlt" value={articleArtwork ? articleCover(draft).alt : draft.artworkAlt ?? draft.imageAlt}
+                onChange={event => update(articleArtwork && !draft.artworkImage ? { imageAlt: event.target.value } : { artworkAlt: event.target.value })} />
+            </div>}</> : <>
             {banner && <><label><input type="checkbox" checked={draft.includeLogo !== false} onChange={event => update({ includeLogo: event.target.checked })} /> Include Logo</label><div><label>Design</label><div className={styles.designPicker}>{eventThemes.map(theme => <ControlButton type="button" kind="toggle" key={theme.id} aria-label={`Choose ${theme.label} design`} aria-pressed={eventTreatment(draft).id === theme.id} selected={eventTreatment(draft).id === theme.id} onClick={() => update({ designId: theme.id, posterLayout: undefined })}><div className={styles.designThumbnail} style={{ background: theme.background, color: theme.foreground }}><strong>{theme.label}</strong>{theme.layout === 'workshop' ? <NotebookPen /> : theme.layout === 'portrait' ? <Mic /> : <Guitar />}</div><span>{theme.label}</span></ControlButton>)}</div></div></>}
             {imageFields}
             {banner && imageLayoutControls}
           </>}
-          {!connected && references}
+          {draft.kind === 'article' && field('credit', 'Photo / contributor credit (optional)')}
+          {connected && !studioFlyer && <>
+            {banner && draft.image && photoCropId(draft.image, tenant) && <SurfacePanel appearance="flat">
+              <div className={styles.uploadedPhoto}>
+                {/* eslint-disable-next-line @next/next/no-img-element -- The private crop uses this session. */}
+                <img className={styles.thumbnail} src={draft.image} alt="" />
+                <span>{draft.imageFileName || 'Supporting photo'}</span>
+                <Button variant="ghost" size="sm" onClick={() => update({ image: '', imageFileName: '', imageFileType: '', imageAlt: '' })}>Remove supporting photo</Button>
+              </div>
+            </SurfacePanel>}
+            <div><Button variant="secondary" onClick={() => setChoosingPhoto(true)}>{banner ? 'Choose supporting photo' : 'Choose approved photo'}</Button></div>
+          </>}
+          {!directEditor && (connected ? <StudioBrandReferences tenant={tenant} kind={draft.kind} {...brand} /> : references)}
         </section>
-        <aside className={styles.preview} aria-label="Live preview"><h2>Preview</h2><ContentPreview draft={draft} mode={draft.kind === 'article' ? 'story' : 'digital'} /></aside>
+        <aside id="studio-live-preview" className={activeSwitch && !mobile ? `${styles.preview} ${styles.switchTemplateCanvas}` : styles.preview}
+          aria-label="Live preview" tabIndex={directEditor ? 0 : undefined}>
+          <h2>Preview</h2>
+          <div className={directEditor ? styles.printArtwork : undefined} ref={directEditor && studioSection === 'editor' ? printArtworkRef : undefined}
+            data-student-photos={directEditor && photoCropId(draft.image, tenant) ? 'true' : undefined}>
+            <ContentPreview draft={switchPreview ?? (studioFlyer && flyerPhotoPreview ? { ...draft, image: flyerPhotoPreview } : draft)}
+              mode={draft.kind === 'article' ? 'story' : 'digital'} studioFlyer={studioFlyer} brand={brand.context} />
+          </div>
+        </aside>
       </div>}
-      {step === 2 && <section className={styles.final} aria-label="Final preview"><h2>Final Preview</h2><div className={styles.printArtwork}><ContentPreview draft={draft} mode={draft.kind === 'article' ? 'story' : 'digital'} /></div><div className={styles.actions}>{placements(draft).map(place => <span className={styles.eyebrow} key={place}>{place}</span>)}</div></section>}
-      {!!errors.length && <ul role="alert" className={styles.errors}>{errors.map(error => <li key={error}>{error}</li>)}</ul>}
-      <footer className={styles.wizardFooter}><Button variant="secondary" onClick={() => { setErrors([]); if (step > 0) setStep(step - 1); else goHome() }}>Back</Button><div className={styles.footerForward}><Button variant="ghost" onClick={() => save('draft')}>Save draft</Button>{step === 2 ? <>{banner && <Button variant="secondary" onClick={() => window.print()}>Print</Button>}<ConfirmActionButton disabled={busy} loadingLabel="Publishing" onClick={() => save('published')}>Publish to Website</ConfirmActionButton></> : <Button onClick={() => { const problems = studioStepErrors(draft, step); if (problems.length) setErrors(problems); else { setErrors([]); setStep(step + 1) } }}>Next</Button>}</div></footer>
+      {!directEditor && step === 2 && <section className={styles.final} aria-label="Final preview"><h2>Final Preview</h2><div className={styles.printArtwork} ref={printArtworkRef} data-student-photos={connected && photoPaths(draft).some(path => photoCropId(path, tenant)) ? 'true' : undefined}><ContentPreview draft={draft} mode={draft.kind === 'article' ? 'story' : 'digital'} studioFlyer={studioFlyer} brand={brand.context} /></div><div className={styles.actions}>{!studioFlyer && placements(draft).map(place => <span className={styles.eyebrow} key={place}>{place}</span>)}</div></section>}
+      {!directEditor && !!errors.length && <ul role="alert" className={styles.errors}>{errors.map(error => <li key={error}>{error}</li>)}</ul>}
+      {!directEditor && <footer className={styles.wizardFooter}><Button variant="secondary" onClick={() => { setErrors([]); if (step > 0) setStep(step - 1); else goHome() }}>Back</Button><div className={styles.footerForward}><Button variant="ghost" onClick={() => save('draft')}>Save draft</Button>{step === 2 ? <>{contextualFlyer && <Button disabled={!!flyerPhotoPreview} onClick={() => void attachStudioArtwork()}>Use this artwork</Button>}{studioFlyer && <Button variant="secondary" onClick={() => void exportFlyer(true)}>Download PNG</Button>}{banner && (!studioFlyer || flyerSize?.use === 'print') && <Button variant="secondary" onClick={() => void exportFlyer()}>{studioFlyer ? 'Print or save PDF' : 'Print'}</Button>}{!contextualFlyer && <ConfirmActionButton disabled={busy} loadingLabel="Publishing" onClick={() => save('published')}>Publish to Website</ConfirmActionButton>}</> : <Button onClick={() => { const problems = studioFlyer && step === 1 && flyerPhotoPreview ? ['Save or discard the photo edit before continuing.'] : studioFlyer && step === 1 && !flyerSize ? ['Choose a valid flyer size.'] : studioStepErrors(draft, step); if (problems.length) setErrors(problems); else { setErrors([]); setStep(step + 1) } }}>Next</Button>}</div></footer>}
     </div>}
 
-  </main></fieldset>{publishedResult && <ActionConfirmation message={connected ? `“${publishedResult.title}” published.` : `“${publishedResult.title}” published in this prototype only. Nothing was sent to the website.`} onClose={() => { setPublishedResult(null); setDraft(null); setStep(0); setMessage(''); setErrors([]) }} />}</div>
+  </main></fieldset>
+    {draft && activeSwitch && switchPreview && <SlidePanel isOpen onClose={closeTemplateSwitch} width={templatePanelWidth} fullScreen={mobile} overlayOpacity={0}>
+      <SlidePanelHeader title="Change template" onClose={closeTemplateSwitch} />
+      {mobile && <section aria-label="Template preview" className={styles.switchTemplatePreview}
+        style={{ padding: spacing.sm, borderBottom: `1px solid ${colors.borderLight}` }}>
+        <FlyerCanvas draft={switchPreview} brand={brand.context} scaledPreview />
+      </section>}
+      <SlidePanelContent>
+        <FlyerTemplatePicker draft={switchPreview} brand={brand.context} savedTemplates={savedTemplates} grouped
+          onChange={settings => setTemplateSwitch({ draftId: draft.id, style: settings.flyerTemplate === draft.flyerTemplate ? undefined : flyerTemplateStyle(settings) })} />
+      </SlidePanelContent>
+      <footer className={styles.contentActions} style={{ flexShrink: 0, justifyContent: 'flex-end', padding: spacing.lg, borderTop: `1px solid ${colors.borderLight}`, background: colors.surface }}>
+        <Button variant="secondary" onClick={closeTemplateSwitch}>Cancel</Button>
+        <Button disabled={!activeSwitch.style} onClick={() => {
+          if (!activeSwitch.style) return
+          setTemplateUndo({ draftId: draft.id, style: flyerTemplateStyle(draft) })
+          update(activeSwitch.style)
+          closeTemplateSwitch()
+        }}>Use this template</Button>
+      </footer>
+    </SlidePanel>}
+    {choosingPhoto && draft && <StudentPhotoPicker key={draft.id} tenant={tenant} portrait={banner} keepFullFrame={studioFlyer} requestedUse={studioFlyer ? flyerSize?.use : undefined}
+    onClose={() => setChoosingPhoto(false)} onChoose={({ url, title }) => {
+      update(articleArtwork
+        ? { ...clearLegacyArticleCover, artworkImage: url, artworkFileName: title, artworkFileType: 'image/jpeg', artworkAlt: '' }
+        : { image: url, imageFileName: title, imageFileType: 'image/jpeg', imageAlt: '',
+          ...(banner && !studioFlyer ? { artworkImage: draft.artworkImage ?? (photoCropId(draft.image, tenant) ? '' : draft.image) } : {}) })
+      setChoosingPhoto(false)
+    }} />}{publishedResult && <ActionConfirmation message={connected ? `“${publishedResult.title}” published.` : `“${publishedResult.title}” published in this prototype only. Nothing was sent to the website.`} onClose={() => { setPublishedResult(null); setDraft(null); setStep(0); setMessage(''); setErrors([]) }} />}</div>
 }
 
-function ContentPreview({ draft, mode }: { draft: StudioDraft; mode: string }) {
+function ContentPreview({ draft, mode, studioFlyer, brand }: { draft: StudioDraft; mode: string; studioFlyer?: boolean; brand?: BrandContext }) {
+  if (studioFlyer) return <FlyerCanvas draft={draft} brand={brand} />
+  const cover = draft.kind === 'article' ? articleCover(draft) : { src: draft.image, alt: draft.imageAlt }
   // Browser-local data URLs must stay local; do not send prototype uploads to an image optimizer.
   // eslint-disable-next-line @next/next/no-img-element
-  const image = draft.image ? <img className={styles.artwork} src={draft.image} alt={draft.imageAlt || 'Uploaded artwork preview'} /> : <div className={styles.placeholder}>Your supplied image will appear here.</div>
+  const image = cover.src ? <img className={styles.artwork} src={cover.src} alt={cover.alt || 'Uploaded artwork preview'} /> : <div className={styles.placeholder}>Your supplied image will appear here.</div>
   const cta: ReactNode = draft.ctaLabel && safeCta(draft.ctaUrl) ? <a href={draft.ctaUrl} target="_blank" rel="noreferrer" style={{ color: colors.link }}>{draft.ctaLabel} ↗</a> : null
   if (['event', 'deadline', 'announcement'].includes(draft.kind) && draft.artwork === 'upload') {
     const artwork = draft.artworkImage ?? draft.image
@@ -344,9 +777,9 @@ function EventPoster({ draft }: { draft: StudioDraft }) {
       <img className={styles.supportingPhoto} src={draft.image} alt={draft.imageAlt || 'Supporting photo preview'} /> : null}
     <div className={styles.posterContent}><h3>{draft.title || 'Your headline'}</h3>{!draft.image && <div className={styles.musicGraphic} aria-hidden="true">{layout === 'workshop' ? <NotebookPen /> : layout === 'portrait' ? <Mic /> : layout === 'instruments' || layout === 'ensemble' ? <><Guitar /><Drum /><Guitar /></> : <><Mic /><Guitar /></>}</div>}<div className={styles.posterDetails}><strong>{date}{time && <><br />{time}</>}</strong>{draft.summary && <p>{draft.summary}</p>}{draft.location && <p className={styles.posterLocation}>{draft.location}</p>}{draft.ctaLabel.trim() && <p className={styles.posterCta}>{draft.ctaLabel}</p>}</div>
       {draft.includeLogo !== false && <div className={styles.posterBrand}>
-        {/* Existing academy-managed logo; no image optimization for this prototype. */}
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img style={{ filter: posterLogoFilter(theme.foreground) }} src="https://res.cloudinary.com/diy08lj9x/image/upload/v1780713493/Asset_1_2x_a5hm0v.png" alt="Headliner Music Academy" />
+        <img style={{ filter: posterLogoFilter(theme.foreground) }}
+          src="https://res.cloudinary.com/diy08lj9x/image/upload/v1780713493/Asset_1_2x_a5hm0v.png" alt="Headliner Music Academy" />
       </div>}
     </div>
   </article>

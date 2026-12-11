@@ -2,11 +2,15 @@ import { randomUUID } from 'node:crypto'
 import { supabaseAdmin } from '@/lib/supabase/admin'
 import { assetPath, uuidPattern } from '@/lib/website-content'
 import { contentAccess, contentJson, limitedBody } from '@/lib/website-content-server'
+import { photoUses } from '@/lib/student-photos'
+import { readStudentPhotoCrop, studentPhotoResponse } from '@/lib/student-photo-server'
 import { cloudinaryConfiguration, downloadContentImage, uploadContentImage } from '@/lib/cloudinary-content'
 
 export async function POST(request: Request) {
   const access = await contentAccess(request, true)
   if (!access.ok) return contentJson({ error: access.error }, access.status)
+  const sourceCrop = request.headers.get('x-studio-photo-crop')
+  if (sourceCrop !== null && !uuidPattern.test(sourceCrop)) return contentJson({ error: 'Choose an approved photo.' }, 400)
   try { cloudinaryConfiguration() } catch { return contentJson({ error: 'Cloudinary uploads are not configured. Contact the administrator.' }, 503) }
   let bytes: Buffer
   try { bytes = await limitedBody(request, 4 * 1024 * 1024) }
@@ -18,8 +22,12 @@ export async function POST(request: Request) {
   if (!valid) return contentJson({ error: 'Choose a valid JPG, PNG, or WebP image.' }, 400)
   const id = randomUUID()
   try {
+    if (sourceCrop && !await readStudentPhotoCrop(access.tenantId, sourceCrop, 'website')) {
+      return contentJson({ error: 'The student photo is no longer approved for website use.' }, 409)
+    }
     const asset = await uploadContentImage(bytes, mime!, `odeon/website/${access.tenantId}/${id}`)
-    const { error } = await supabaseAdmin.from('website_content_assets').insert({ id, tenant_id: access.tenantId, cloudinary_public_id: asset.publicId, cloudinary_asset_id: asset.assetId, format: asset.format, content_type: mime, created_by: access.context.membershipId })
+    const { error } = await supabaseAdmin.from('website_content_assets').insert({ id, tenant_id: access.tenantId, cloudinary_public_id: asset.publicId, cloudinary_asset_id: asset.assetId, format: asset.format, content_type: mime, created_by: access.context.membershipId,
+      ...(sourceCrop ? { source_photo_crop_id: sourceCrop } : {}) })
     if (error) {
       // The provider may already have accepted this upload. Keep it private and
       // record its identifier for reconciliation rather than deleting uncertain assets.
@@ -33,7 +41,16 @@ export async function POST(request: Request) {
 export async function GET(request: Request) {
   const access = await contentAccess(request)
   if (!access.ok) return contentJson({ error: access.error }, access.status)
-  const id = new URL(request.url).searchParams.get('id') || ''
+  const params = new URL(request.url).searchParams
+  const crop = params.get('crop')
+  if (crop !== null) {
+    if (!uuidPattern.test(crop) || params.has('id')) return contentJson({ error: 'Image not found.' }, 404)
+    try {
+      const bytes = await readStudentPhotoCrop(access.tenantId, crop)
+      return bytes ? studentPhotoResponse(bytes) : contentJson({ error: 'This photo is no longer available for use.' }, 404)
+    } catch { return contentJson({ error: 'Image unavailable.' }, 503) }
+  }
+  const id = params.get('id') || ''
   if (!uuidPattern.test(id)) return contentJson({ error: 'Image not found.' }, 404)
   const { data, error } = await supabaseAdmin.from('website_content_assets').select('cloudinary_asset_id').eq('tenant_id', access.tenantId).eq('id', id).maybeSingle()
   if (error || !data) return contentJson({ error: 'Image not found.' }, 404)
@@ -41,4 +58,16 @@ export async function GET(request: Request) {
     const file = await downloadContentImage(data.cloudinary_asset_id)
     return new Response(file.body, { headers: { 'Content-Type': file.headers.get('content-type')!, 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff' } })
   } catch { return contentJson({ error: 'Image unavailable.' }, 503) }
+}
+export async function HEAD(request: Request) {
+  const access = await contentAccess(request)
+  if (!access.ok) return new Response(null, { status: access.status })
+  const params = new URL(request.url).searchParams
+  const crop = params.get('crop')
+  const use = photoUses.find(option => option.value === params.get('use'))?.value
+  if (!crop || !uuidPattern.test(crop) || !use) return new Response(null, { status: 404 })
+  try {
+    const bytes = await readStudentPhotoCrop(access.tenantId, crop, use)
+    return new Response(null, { status: bytes ? 204 : 404, headers: { 'Cache-Control': 'private, no-store' } })
+  } catch { return new Response(null, { status: 503 }) }
 }

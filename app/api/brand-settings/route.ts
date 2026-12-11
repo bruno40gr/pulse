@@ -6,6 +6,9 @@ import { requirePermission } from '@/lib/request-context'
 import { supabaseAdmin } from '@/lib/supabase/admin'
 import { validSignatureLogoUrl } from '@/lib/email-signature-fields'
 
+const fields = 'logo_url, logo_on_white_url, logo_on_dark_url, brand_voice, brand_markdown'
+const reviewFields = `${fields}, brand_source, brand_writing_examples` as const
+
 const DEFAULTS = { logo_url: null, logo_on_white_url: null, logo_on_dark_url: null, brand_voice: null, brand_markdown: null }
 
 function isMissingTableError(error: unknown): boolean {
@@ -26,15 +29,16 @@ export async function GET(request: Request) {
   const access = await authorizeTenantRequest(request, { permission: PERMISSIONS.tenantSettingsRead, allowDemo: true })
   if (!access.ok) return NextResponse.json({ error: access.error }, { status: access.status })
   const tenantId = access.tenantId
+  const brandPortal = new URL(request.url).searchParams.get('view') === 'portal'
   try {
 
     const { data, error } = await supabaseAdmin
       .from('tenant_settings')
-      .select('logo_url, logo_on_white_url, logo_on_dark_url, brand_voice, brand_markdown')
+      .select(brandPortal ? reviewFields : fields)
       .eq('tenant_id', tenantId)
       .maybeSingle()
 
-    if (error && !isMissingTableError(error)) throw error
+    if (error && (brandPortal || !isMissingTableError(error))) throw error
     return NextResponse.json(data || DEFAULTS)
   } catch (error) {
     return NextResponse.json({ error: (error as Error).message }, { status: 500 })
@@ -45,10 +49,14 @@ export async function PUT(request: Request) {
   const access = await authorizeTenantRequest(request, { permission: PERMISSIONS.tenantSettingsManage, allowDemo: false })
   if (!access.ok) return NextResponse.json({ error: access.error }, { status: access.status })
   const tenantId = access.tenantId
+  const brandPortal = new URL(request.url).searchParams.get('view') === 'portal'
   try {
     const permission = await requirePermission(request, tenantId, PERMISSIONS.tenantSettingsManage)
     if (!permission.ok) return NextResponse.json({ error: permission.error }, { status: permission.status })
 
+    if (brandPortal && request.headers.get('origin') !== new URL(request.url).origin) {
+      return NextResponse.json({ error: 'Open Brand Settings on this site to make changes.' }, { status: 403 })
+    }
     const body = await request.json().catch(() => null)
     if (!body || typeof body !== 'object' || Array.isArray(body)) {
       return NextResponse.json({ error: 'Expected a brand settings object.' }, { status: 400 })
@@ -66,13 +74,27 @@ export async function PUT(request: Request) {
       return NextResponse.json({ error: 'One or more brand settings are too long.' }, { status: 400 })
     }
 
+    const changes: Record<string, string | null> = { ...logos }
+    if (!brandPortal || 'logo_url' in body || 'logo_on_white_url' in body) {
+      changes.logo_url = logos.logo_on_white_url === undefined ? logo_url : logos.logo_on_white_url
+    }
+    if (!brandPortal || 'brand_voice' in body) changes.brand_voice = brand_voice
+    if (!brandPortal || 'brand_markdown' in body) changes.brand_markdown = brand_markdown
+    if (brandPortal) {
+      for (const [key, limit] of [['brand_source', 2048], ['brand_writing_examples', 10000]] as const) {
+        if (body[key] === undefined) continue
+        if (typeof body[key] !== 'string' || body[key].length > limit) {
+          return NextResponse.json({ error: 'One or more brand settings are too long.' }, { status: 400 })
+        }
+        changes[key] = body[key].trim()
+      }
+    }
+    if (!Object.keys(changes).length) return NextResponse.json({ error: 'Choose a brand setting to save.' }, { status: 400 })
+
     const { data, error } = await supabaseAdmin
       .from('tenant_settings')
-      .upsert(
-        { tenant_id: tenantId, logo_url: logos.logo_on_white_url === undefined ? logo_url : logos.logo_on_white_url, ...logos, brand_voice, brand_markdown, updated_at: new Date().toISOString() },
-        { onConflict: 'tenant_id' }
-      )
-      .select('logo_url, logo_on_white_url, logo_on_dark_url, brand_voice, brand_markdown')
+      .upsert({ tenant_id: tenantId, ...changes, updated_at: new Date().toISOString() }, { onConflict: 'tenant_id' })
+      .select(fields)
       .single()
 
     if (error) {
@@ -87,7 +109,7 @@ export async function PUT(request: Request) {
       actorMembershipId: permission.context.membershipId,
       eventType: 'tenant_settings.brand_updated',
       metadata: {
-        changed_fields: ['logo_url', ...Object.keys(logos), 'brand_voice', 'brand_markdown'],
+        changed_fields: Object.keys(changes),
       },
     })
 

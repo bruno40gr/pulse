@@ -27,6 +27,7 @@ export async function POST(request: Request) {
     p_tenant: access.tenantId, p_actor: access.context.membershipId,
     p_revision: command.revision, p_action: command.action, p_item: command.item,
   })
+  if (error?.code === 'P0787') return contentJson({ error: 'A student photo on this item is no longer approved for website use. Replace it or review its approval in Settings → Brand.' }, 409)
   if (error) return contentJson({ error: error.code === '40001' ? 'Another admin changed the workspace. Reload before saving; your editor has not been cleared.' : 'Content could not be saved. No partial content change was committed.' }, error.code === '40001' ? 409 : 503)
   return contentJson(data)
 }

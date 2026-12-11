@@ -1,6 +1,13 @@
+import type { FlyerOutput } from './flyer-formats'
+import type { FlyerDirection, FlyerTypography } from './flyer-direction'
+import type { TemplateCategory, TemplateReference } from './flyer-templates'
 import { canonicalCommunityUrl } from './community-posts'
 
-export type ContentKind = 'event' | 'deadline' | 'announcement' | 'article' | 'social'
+export type ContentKind = 'event' | 'deadline' | 'announcement' | 'article' | 'social' | 'design'
+export function supportsFlyer(kind: unknown): kind is Exclude<ContentKind, 'social'> {
+  return kind === 'event' || kind === 'announcement' || kind === 'design' || kind === 'deadline' || kind === 'article'
+}
+
 export type StudioDraft = {
   id: string
   kind: ContentKind
@@ -39,7 +46,23 @@ export type StudioDraft = {
   eventTheme?: EventTheme | 'auto'
   posterLayout?: 'stage' | 'instruments' | 'portrait' | 'ensemble' | 'workshop'
   designId?: EventTheme
+  flyerOutput?: FlyerOutput
+  flyerDirection?: FlyerDirection
+  flyerTemplate?: string
+  flyerTypography?: FlyerTypography
+  flyerStyle?: number
+  flyerBackgroundColor?: string
+  flyerAccentColor?: string
+  flyerHeadline?: string
+  flyerSupportingText?: string
+  flyerPhotoX?: number
+  flyerPhotoY?: number
   styleReferences?: { name: string; image: string }[]
+  designVersion?: { originalId: string; number: number }
+  isDesignTemplate?: true
+  templateCategories?: TemplateCategory[]
+  templateApproval?: 'draft'
+  templateReference?: TemplateReference
 }
 
 export type EventTheme = 'showcase' | 'camp' | 'open-mic' | 'concert' | 'songwriting'
@@ -87,6 +110,24 @@ export function newStudioDraft(kind: ContentKind): StudioDraft {
   return { id: crypto.randomUUID(), kind, status: 'draft', title: '', summary: '', body: '', date: '', time: '', location: '', expires: '', category: '', credit: '', image: '', imageAlt: '', artwork: 'template', output: 'digital', template: 'crimson', ctaLabel: '', ctaUrl: '', socialUrl: '', permission: false, featured: false, publishedAt: '', includeLogo: true, imageLayout: 'separate' }
 }
 
+export function nextDesignVersion(draft: StudioDraft, designs: StudioDraft[]) {
+  const originalId = draft.designVersion?.originalId ?? draft.id
+  const latestNumber = designs.reduce((latest, design) => {
+    const version = design.designVersion
+    return version?.originalId === originalId ? Math.max(latest, version.number) : latest
+  }, draft.designVersion?.number ?? 1)
+
+  return {
+    ...draft,
+    id: crypto.randomUUID(),
+    status: 'draft' as const,
+    hasPublishedVersion: false,
+    publishedAt: '',
+    slug: undefined,
+    designVersion: { originalId, number: latestNumber + 1 },
+  }
+}
+
 export function websiteStatus(item: Pick<StudioDraft, 'status' | 'hasPublishedVersion'>) {
   if (item.hasPublishedVersion) return item.status === 'published' ? 'Published on website' : 'Published on website · draft edits not published'
   return item.status === 'archived' ? 'Archived · not on website' : 'Not published on website'
@@ -96,17 +137,27 @@ export function studioSteps(kind: ContentKind) {
   return [`${contentKinds.find(item => item.kind === kind)!.label} Details`, 'Design', 'Publish']
 }
 
+const articleCoverRequired = 'Supply an article image.'
+
+export function articleCover(draft: Partial<Pick<StudioDraft, 'image' | 'imageAlt' | 'artworkImage' | 'artworkAlt' | 'flyerOutput'>>) {
+  if (draft.artworkImage) return { src: draft.artworkImage, alt: draft.artworkAlt ?? '' }
+  return draft.flyerOutput ? { src: '', alt: '' } : { src: draft.image ?? '', alt: draft.imageAlt ?? '' }
+}
+
 export function studioStepErrors(draft: StudioDraft, step: number): string[] {
   const banner = ['event', 'deadline', 'announcement'].includes(draft.kind)
   if (step === 0) {
     const details = { ...draft, artwork: 'template' as const, image: '', artworkImage: '' }
-    return publishErrors(details).filter(error => error !== 'Supply an article image; articles do not use templates.')
+    return publishErrors(details).filter(error => error !== articleCoverRequired)
   }
   if (banner && draft.artwork === 'upload') {
     if (!(draft.artworkImage ?? draft.image)) return ['Upload artwork or choose a template.']
     return (draft.artworkAlt ?? draft.imageAlt).trim() ? [] : ['Describe the image for accessibility.']
   }
-  if (draft.kind === 'article' && !draft.image) return ['Supply an article image; articles do not use templates.']
+  if (draft.kind === 'article' && (draft.artwork === 'upload' || !draft.flyerOutput)) {
+    const cover = articleCover(draft)
+    return !cover.src ? [articleCoverRequired] : cover.alt.trim() ? [] : ['Describe the image for accessibility.']
+  }
   return draft.image && !draft.imageAlt.trim() ? ['Describe the image for accessibility.'] : []
 }
 
@@ -133,11 +184,12 @@ export function publishErrors(draft: StudioDraft, featuredCount = 0): string[] {
   }
   if (draft.kind === 'article') {
     if (!draft.body.trim()) errors.push('Write the article body.')
-    if (!draft.image) errors.push('Supply an article image; articles do not use templates.')
+    if (!articleCover(draft).src) errors.push(articleCoverRequired)
   }
   const banner = ['event', 'deadline', 'announcement'].includes(draft.kind)
-  const image = banner && draft.artwork === 'upload' ? draft.artworkImage ?? draft.image : draft.image
-  const imageAlt = banner && draft.artwork === 'upload' ? draft.artworkAlt ?? draft.imageAlt : draft.imageAlt
+  const { src: image, alt: imageAlt } = draft.kind === 'article' ? articleCover(draft) :
+    banner && draft.artwork === 'upload' ? { src: draft.artworkImage ?? draft.image, alt: draft.artworkAlt ?? draft.imageAlt } :
+      { src: draft.image, alt: draft.imageAlt }
   if (draft.artwork === 'upload' && !image && banner) errors.push('Upload artwork or choose a template.')
   if (image && !imageAlt.trim()) errors.push('Describe the image for accessibility.')
   if (draft.kind === 'article' && (draft.ctaLabel.trim() || draft.ctaUrl.trim())) {

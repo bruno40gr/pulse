@@ -17,7 +17,9 @@ export type WorkAreaId = 'operations' | 'beta' | 'onboarding' | 'funding' | 'web
 export type NavigationLink = { href: string; label: string; /** A parent links to its first child; the caret reveals the rest. */ children?: { href: string; label: string }[] }
 export type WorkArea = { id: WorkAreaId; label: string; description: string; links: NavigationLink[] }
 
+export const websiteStudioHref = '/dashboard/website-content/studio'
 export const websiteViews = [
+  { slug: 'studio', kind: 'design', label: 'Studio', singular: 'design' },
   { slug: 'events', kind: 'event', label: 'Events', singular: 'event' },
   { slug: 'deadlines', kind: 'deadline', label: 'Deadlines', singular: 'deadline' },
   { slug: 'announcements', kind: 'announcement', label: 'Announcements', singular: 'announcement' },
@@ -71,8 +73,9 @@ export function workAreasForAccess(access: NavigationAccess): WorkArea[] {
     ] },
     { id: 'website', label: 'Website', description: 'Manage your public content', links: [
       ...(access.canAccessDesignSystem ? [
+        { href: websiteStudioHref, label: 'Studio' },
         { href: '/dashboard/website-content', label: 'All content' },
-        ...websiteViews.map(view => ({ href: `/dashboard/website-content/${view.slug}`, label: view.label })),
+        ...websiteViews.filter(view => view.kind !== 'design').map(view => ({ href: `/dashboard/website-content/${view.slug}`, label: view.label })),
       ] : []),
       { href: '/dashboard/community', label: 'Community posts' },
     ] },

@@ -1,0 +1,350 @@
+'use client'
+
+import { useEffect, useRef, useState } from 'react'
+import { brandColorFields, brandColorPattern, type BrandContext } from '@/lib/brand-portal'
+import { BrandSwatch } from '@/components/settings/BrandWebsiteImport'
+import { Button } from '@/components/ui/Button'
+import { ControlButton } from '@/components/ui/ControlButton'
+import { DenseSectionPanel } from '@/components/ui/DenseSectionPanel'
+import { Disclosure } from '@/components/ui/Disclosure'
+import { FieldGrid } from '@/components/ui/FieldGrid'
+import { Input } from '@/components/ui/Input'
+import { Select } from '@/components/ui/Select'
+import { Textarea } from '@/components/ui/Textarea'
+import { eventThemes, eventTreatment, type EventTheme, type StudioDraft } from '@/lib/content-studio'
+import { defaultFlyerOutput, flyerFormat, flyerPlatforms, minFlyerEdge, maxFlyerEdge } from '@/lib/flyer-formats'
+import { defaultFlyerDirection, defaultFlyerStyle, flyerTypeControls, type FlyerDirection } from '@/lib/flyer-direction'
+import { flyerRequestUrl } from '@/lib/headliner-flyer'
+import { flyerColors } from './FlyerCanvas'
+import FlyerTemplatePicker from './FlyerTemplatePicker'
+import { photoCropId, photoTypes, photoUses, type PhotoUse } from '@/lib/student-photos'
+import { colors, spacing, typography } from '@/lib/tokens'
+
+const stack = { display: 'grid', gap: spacing.md, minWidth: 0 }
+const actions = { display: 'flex', flexWrap: 'wrap', gap: spacing.sm } as const
+
+const directionLabels = {
+  composition: { standard: 'Standard', 'photo-led': 'Photo-led' },
+  panel: { brand: 'Brand primary color', light: 'Light brand color', dark: 'Dark brand color' },
+  headline: { plain: 'Single color', 'accent-last-line': 'Accent the last line' },
+  cta: { inline: 'Inline text', band: 'CTA band' },
+} satisfies { [Key in keyof FlyerDirection]: Record<FlyerDirection[Key], string> }
+
+type PhotoEdit = { attempt: string; image: string; allowedUses: PhotoUse[] }
+
+export default function EventFlyerEditor({ draft, tenant, brand, onChange, onPreview, onChoosePhoto, onUploadPhoto, onStatus, savedTemplates }: {
+  draft: StudioDraft
+  tenant: string
+  brand?: BrandContext
+  onChange: (changes: Partial<StudioDraft>) => void
+  onPreview: (image: string | null) => void
+  onChoosePhoto: () => void
+  onStatus: (message: string) => void
+  savedTemplates?: StudioDraft[]
+  onUploadPhoto?: (file: File, use: PhotoUse) => void
+}) {
+  const [editing, setEditing] = useState(false)
+  const [description, setDescription] = useState('')
+  const [permission, setPermission] = useState(false)
+  const [edit, setEdit] = useState<PhotoEdit | null>(null)
+  const [showEdit, setShowEdit] = useState(false)
+  const [title, setTitle] = useState('')
+  const [uses, setUses] = useState<PhotoUse[]>([])
+  const [note, setNote] = useState('')
+  const [busy, setBusy] = useState<'edit' | 'save' | 'discard' | null>(null)
+  const [error, setError] = useState('')
+  const mounted = useRef(false)
+  const fileInput = useRef<HTMLInputElement>(null)
+  const editRequest = useRef<{ requestId?: string; retryOf?: string }>({})
+  const design = draft.kind === 'design'
+  const palette = brand ? [...brandColorFields.map(({ key, label }) => ({ name: label, hex: brand.design[key] })),
+    ...(brand.design.extraColors ?? [])].filter(({ hex }) => brandColorPattern.test(hex)) : []
+  const paletteOptions = [...new Map(palette.map(color => [color.hex.toUpperCase(), color.name])).entries()]
+  const colorOptions = (selected?: string) => <>
+    {selected && !paletteOptions.some(([hex]) => hex === selected) && <option value={selected}>{selected}</option>}
+    {paletteOptions.map(([hex, name]) => <option key={hex} value={hex}>{name} · {hex}</option>)}
+  </>
+  const direction = draft.flyerDirection ?? defaultFlyerDirection
+  function changeDirection<Key extends keyof FlyerDirection>(key: Key, value: FlyerDirection[Key]) {
+    onChange({
+      flyerDirection: { ...direction, [key]: value },
+      ...(key === 'composition' && value === 'photo-led' ? { imageLayout: 'separate' } : {}),
+    })
+  }
+  const managedPhoto = photoCropId(draft.image, tenant)
+  const output = draft.flyerOutput ?? defaultFlyerOutput
+  const format = flyerFormat(output)
+  const platform = flyerPlatforms.find(platform => platform.id === output.platform)
+  const changePlatform = (id: string) => {
+    const selected = flyerPlatforms.find(platform => platform.id === id)
+    if (id === 'custom') onChange({ flyerOutput: { platform: 'custom', width: format?.width ?? 1080, height: format?.height ?? 1350, use: format?.use ?? 'website' } })
+    if (selected) onChange({ flyerOutput: { platform: selected.id, size: selected.sizes[0].id } })
+  }
+
+
+  useEffect(() => {
+    mounted.current = true
+    return () => { mounted.current = false; onPreview(null) }
+  }, [onPreview])
+
+  const send = async (body: Record<string, unknown>) => {
+    const editing = body.action === 'edit'
+    const identity = editing ? { requestId: editRequest.current.requestId ?? crypto.randomUUID(), retryOf: editRequest.current.retryOf } : undefined
+    if (identity) editRequest.current = identity
+    const response = await fetch(flyerRequestUrl(tenant), {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ...body, ...identity, draftId: draft.id, kind: draft.kind }),
+    })
+    const data = await response.json()
+    if (editing) {
+      if ((data.result === 'failed' || data.result === 'unknown') && typeof data.attemptId === 'string') editRequest.current = { retryOf: data.attemptId }
+      else if (data.result !== 'pending' && response.status < 500) editRequest.current = {}
+    }
+    if (!mounted.current) throw new Error('The flyer editor has closed.')
+    if (!response.ok) throw new Error(data.error)
+    return data
+  }
+
+  const run = async (operation: NonNullable<typeof busy>, work: () => Promise<void>) => {
+    if (busy) return
+    setBusy(operation)
+    setError('')
+    onStatus('')
+    try { await work() }
+    catch (failure) { if (mounted.current) setError(failure instanceof Error ? failure.message : 'The flyer request could not finish.') }
+    finally { if (mounted.current) setBusy(null) }
+  }
+
+  const editPhoto = () => run('edit', async () => {
+    const result = await send({ action: 'edit', photo: draft.image, prompt: description, permission, overlay: draft.imageLayout === 'overlay', output })
+    setEdit(result)
+    setShowEdit(true)
+    setTitle(`${draft.imageFileName || 'Student photo'} — edited`.slice(0, 120))
+    setUses([])
+    setNote('')
+    onPreview(result.image)
+  })
+
+  const savePhoto = () => run('save', async () => {
+    if (!edit) return
+    const result = await send({ action: 'save-photo', attempt: edit.attempt, title, uses, note })
+    if (result.url) onChange({ image: result.url, imageFileName: result.title, imageFileType: 'image/jpeg' })
+    onPreview(null)
+    setEdit(null)
+    setShowEdit(false)
+    setPermission(false)
+    setEditing(false)
+    onStatus(result.url ? 'Edited photo saved and placed in the flyer.' : 'Edited photo saved to Student photos for approval.')
+  })
+
+  const closeEdit = () => {
+    onPreview(null)
+    setEdit(null)
+    setEditing(false)
+    setPermission(false)
+    setDescription('')
+  }
+
+  const discardEdit = () => run('discard', async () => {
+    if (!edit) return
+    await send({ action: 'discard-photo', attempt: edit.attempt })
+    closeEdit()
+  })
+
+  const compositionChoice = <Select label="Composition" value={direction.composition}
+    onChange={event => changeDirection('composition', event.target.value as FlyerDirection['composition'])}>
+    {Object.entries(directionLabels.composition).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+  </Select>
+  const colorPreview = flyerColors(draft, brand)
+  const background = colorPreview.background.toUpperCase()
+  const templateBackground = savedTemplates?.find(template => template.id === draft.flyerTemplate)?.flyerBackgroundColor
+  const details = <>
+      <FieldGrid>
+        <Select label="Platform" value={output.platform} onChange={event => changePlatform(event.target.value)}>
+          {flyerPlatforms.map(platform => <option key={platform.id} value={platform.id}>{platform.label}</option>)}
+          <option value="custom">Custom size</option>
+        </Select>
+        {platform && output.platform !== 'custom' && <Select label="Placement and size" value={output.size}
+          onChange={event => onChange({ flyerOutput: { platform: platform.id, size: event.target.value } })}>
+          {platform.sizes.map(size => <option key={size.id} value={size.id}>{size.label} · {size.width} × {size.height}</option>)}
+        </Select>}
+        {output.platform === 'custom' && <Select label="Use this flyer for" value={output.use} onChange={event => {
+          const use = photoUses.find(option => option.value === event.target.value)
+          if (use) onChange({ flyerOutput: { ...output, use: use.value } })
+        }}>
+          {photoUses.map(use => <option key={use.value} value={use.value}>{use.label}</option>)}
+        </Select>}
+      </FieldGrid>
+      {output.platform === 'custom' && <FieldGrid>
+        <Input label="Width (px)" type="number" min={minFlyerEdge} max={maxFlyerEdge} value={output.width || ''}
+          onChange={event => onChange({ flyerOutput: { ...output, width: Number(event.target.value) } })} />
+        <Input label="Height (px)" type="number" min={minFlyerEdge} max={maxFlyerEdge} value={output.height || ''}
+          onChange={event => onChange({ flyerOutput: { ...output, height: Number(event.target.value) } })} />
+      </FieldGrid>}
+      {!format && <p role="status" style={{ margin: 0 }}>Use 128 to 4,096 pixels per side, up to 16 million pixels.</p>}
+      {design ? compositionChoice : <Disclosure summary="Customize styling">
+        <div style={{ ...stack, paddingBlock: spacing.sm }}>
+          <Select label="Layout" value={eventTreatment(draft).id} onChange={event => onChange({ designId: event.target.value as EventTheme })}>
+            {eventThemes.map(theme => <option key={theme.id} value={theme.id}>{theme.label}</option>)}
+          </Select>
+          <FieldGrid>
+            {compositionChoice}
+            <Select label="Text panel" value={direction.panel}
+              onChange={event => changeDirection('panel', event.target.value as FlyerDirection['panel'])}>
+              {Object.entries(directionLabels.panel).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+            </Select>
+          </FieldGrid>
+          <FieldGrid>
+            <Select label="Headline emphasis" value={direction.headline}
+              onChange={event => changeDirection('headline', event.target.value as FlyerDirection['headline'])}>
+              {Object.entries(directionLabels.headline).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+            </Select>
+            <Select label="Call-to-action styling" value={direction.cta}
+              onChange={event => changeDirection('cta', event.target.value as FlyerDirection['cta'])}>
+              {Object.entries(directionLabels.cta).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+            </Select>
+          </FieldGrid>
+        </div>
+      </Disclosure>}
+      {design && <>
+        <div style={stack}>
+          <Input label="Art style" type="range" min={0} max={100} value={draft.flyerStyle ?? defaultFlyerStyle}
+            onChange={event => onChange({ flyerStyle: Number(event.target.value) })} />
+          <div style={{ ...typography.helper, color: colors.textSecondary, display: 'flex', justifyContent: 'space-between', gap: spacing.sm }}>
+            <span>Straight &amp; serious</span><span>Fun &amp; curvy</span>
+          </div>
+        </div>
+        <FieldGrid>
+          <fieldset style={{ ...stack, border: 0, margin: 0, padding: 0 }}>
+            <legend style={{ ...typography.label, marginBottom: spacing.sm }}>Background color</legend>
+            <div style={actions}>
+              {[...new Map([[background, 'Current background'], ...paletteOptions])].map(([hex, label]) =>
+                <ControlButton key={hex} type="button" kind="swatch" swatchColor={hex} selected={background === hex}
+                  aria-pressed={background === hex} title={`${label} · ${hex}`} aria-label={`Background: ${label} ${hex}`}
+                  onClick={() => { if (background !== hex) onChange({ flyerBackgroundColor: hex }) }} />)}
+            </div>
+            <div style={actions}><span style={typography.bodySmall}>{background}</span>
+              {draft.flyerBackgroundColor !== templateBackground &&
+                <Button size="sm" variant="ghost" onClick={() => onChange({ flyerBackgroundColor: templateBackground })}>Reset</Button>}
+            </div>
+          </fieldset>
+          <div style={stack}><Select label="Accent color" value={draft.flyerAccentColor ?? ''} onChange={event => onChange({ flyerAccentColor: event.target.value || undefined })}>
+            <option value="">Brand accent</option>
+            {colorOptions(draft.flyerAccentColor)}
+          </Select>
+            <div style={actions}><BrandSwatch name="Accent color" hex={colorPreview.accent} />{colorPreview.accent}</div>
+          </div>
+        </FieldGrid>
+      </>}
+  </>
+  const content = <>
+      <Textarea label={design ? "Headline" : "Flyer headline"} rows={2} maxLength={100} value={draft.flyerHeadline ?? draft.title.slice(0, 100)}
+        onChange={event => onChange(design ? { title: event.target.value, flyerHeadline: event.target.value } : { flyerHeadline: event.target.value })} />
+      {design && <>
+        <label style={actions}><input type="checkbox" checked={direction.headline === 'accent-last-line'}
+          onChange={event => changeDirection('headline', event.target.checked ? 'accent-last-line' : 'plain')} />Accent final headline line</label>
+        <fieldset style={{ ...stack, border: 0, margin: 0, padding: 0 }}>
+          <legend style={typography.label}>Text spacing</legend>
+          <FieldGrid>{(Object.keys(flyerTypeControls) as (keyof typeof flyerTypeControls)[]).map(key => {
+            const { label, min, max, initial } = flyerTypeControls[key]
+            return <Input key={key} type="range" label={label} min={min} max={max} value={draft.flyerTypography?.[key] ?? initial}
+              onChange={event => onChange({ flyerTypography: { ...draft.flyerTypography, [key]: Number(event.target.value) } })} />
+          })}</FieldGrid>
+        </fieldset>
+      </>}
+      <Textarea label={design ? "Supporting text" : "Flyer supporting text"} rows={3} maxLength={240} value={draft.flyerSupportingText ?? draft.summary.slice(0, 240)}
+        onChange={event => onChange({ flyerSupportingText: event.target.value })} />
+      {design && <>
+        <Input label="Call to action" maxLength={140} value={draft.ctaLabel} onChange={event => onChange({ ctaLabel: event.target.value })} />
+        <label style={actions}><input type="checkbox" checked={direction.cta === 'band'}
+          onChange={event => changeDirection('cta', event.target.checked ? 'band' : 'inline')} />Show call to action in footer band</label>
+      </>}
+      {(draft.kind === 'announcement' || design) && <Input label={design ? "Footer text" : "Flyer footer text"} maxLength={140} value={draft.location}
+        onChange={event => onChange({ location: event.target.value })} />}
+      <label style={actions}>
+        <input type="checkbox" checked={draft.includeLogo !== false} onChange={event => onChange({ includeLogo: event.target.checked })} />
+        Include school logo
+      </label>
+  </>
+  const cardContent = design ? { ...stack, gap: spacing.xl } : stack
+  return <div style={cardContent}>
+    {design ? <DenseSectionPanel title="Details" headingLevel="h2" contentStyle={cardContent}>{details}</DenseSectionPanel> : <>
+      <FlyerTemplatePicker draft={draft} brand={brand} onChange={onChange} savedTemplates={savedTemplates} />
+      <DenseSectionPanel title="Flyer details" contentStyle={stack}>{details}{content}</DenseSectionPanel>
+    </>}
+    <DenseSectionPanel title={design ? "Photo" : "Flyer photo"} headingLevel={design ? "h2" : "h3"} contentStyle={cardContent} actions={<div style={actions}>
+      <Button variant="secondary" disabled={!!busy || !!edit} onClick={onChoosePhoto}>
+        {onUploadPhoto ? 'Choose from library' : draft.image ? 'Change photo' : 'Choose approved photo'}
+      </Button>
+      {onUploadPhoto && <Button variant="secondary" disabled={!!busy || !!edit || !format} onClick={() => fileInput.current?.click()}>Upload photo</Button>}
+    </div>}>
+      {onUploadPhoto && <input ref={fileInput} type="file" hidden accept={photoTypes.join(',')} onChange={event => {
+        const file = event.target.files?.[0]
+        event.target.value = ''
+        if (file && format) onUploadPhoto(file, format.use)
+      }} />}
+      {onUploadPhoto && !draft.image && <p style={{ margin: 0, color: colors.textSecondary }}>
+        Uploading approves the photo for this placement.
+      </p>}
+      {draft.image && <>
+        <div style={actions}>
+          {draft.imageFileName && <strong>{draft.imageFileName}</strong>}
+          {managedPhoto && !editing && <Button size="sm" variant="secondary" onClick={() => { onStatus(''); setEditing(true) }}>Edit photo</Button>}
+          <Button size="sm" variant="ghost" disabled={!!busy || !!edit} onClick={() => {
+            closeEdit()
+            onChange({ image: '', imageFileName: '', imageFileType: '', imageAlt: '' })
+          }}>Remove photo</Button>
+        </div>
+        <Input label="Image description" value={draft.imageAlt} onChange={event => onChange({ imageAlt: event.target.value })} />
+        <Select label="Photo placement" value={draft.imageLayout ?? 'separate'}
+          onChange={event => onChange({ imageLayout: event.target.value === 'overlay' ? 'overlay' : 'separate' })}>
+          <option value="separate">Separate from text</option>
+          <option value="overlay">Behind text</option>
+        </Select>
+        <FieldGrid>
+          <Input type="range" label="Horizontal photo position" min={0} max={100} value={draft.flyerPhotoX ?? 50}
+            onChange={event => onChange({ flyerPhotoX: Number(event.target.value) })} />
+          <Input type="range" label="Vertical photo position" min={0} max={100} value={draft.flyerPhotoY ?? 50}
+            onChange={event => onChange({ flyerPhotoY: Number(event.target.value) })} />
+        </FieldGrid>
+      </>}
+      {editing && <div style={stack}>
+        {!edit && <>
+          <Textarea label="How should the photo change?" rows={3} maxLength={600} value={description} disabled={!!busy}
+            placeholder="Extend the ceiling and clear clutter behind the students." onChange={event => setDescription(event.target.value)} />
+          <label style={{ display: 'flex', alignItems: 'flex-start', gap: spacing.sm }}>
+            <input type="checkbox" checked={permission} disabled={!!busy} onChange={event => setPermission(event.target.checked)} />
+            I have permission to send this photo to OpenAI for this edit.
+          </label>
+          <div style={actions}>
+            <Button disabled={!!busy || !permission || !description.trim()} onClick={() => void editPhoto()}>{busy === 'edit' ? 'Editing photo…' : 'Preview photo edit'}</Button>
+            <Button variant="ghost" disabled={!!busy} onClick={closeEdit}>Cancel edit</Button>
+          </div>
+        </>}
+        {edit && <>
+          <div style={actions}>
+            <Button variant="ghost" aria-pressed={!showEdit} onClick={() => { setShowEdit(false); onPreview(null) }}>Show original</Button>
+            <Button variant="ghost" aria-pressed={showEdit} onClick={() => { setShowEdit(true); onPreview(edit.image) }}>Show photo edit</Button>
+            <Button variant="ghost" onClick={() => document.getElementById('studio-live-preview')?.scrollIntoView({ block: 'start' })}>View flyer</Button>
+          </div>
+          <Input label="Edited photo name" maxLength={120} value={title} onChange={event => setTitle(event.target.value)} />
+          <fieldset style={{ ...actions, border: 0, padding: 0, margin: 0 }}>
+            <legend style={{ ...typography.label, marginBottom: spacing.sm }}>Approval for this version</legend>
+            {photoUses.filter(use => edit.allowedUses.includes(use.value)).map(use => <label key={use.value} style={actions}>
+              <input type="checkbox" checked={uses.includes(use.value)}
+                onChange={event => setUses(event.target.checked ? [...uses, use.value] : uses.filter(value => value !== use.value))} />
+              {use.label}
+            </label>)}
+          </fieldset>
+          <Textarea label="Approval note (optional)" rows={2} maxLength={2000} value={note} onChange={event => setNote(event.target.value)} />
+          <div style={actions}>
+            <Button disabled={!!busy || !title.trim()} onClick={() => void savePhoto()}>{busy === 'save' ? 'Saving…' : uses.length ? 'Save and use edited photo' : 'Save edited photo for approval'}</Button>
+            <Button variant="ghost" disabled={!!busy} onClick={() => void discardEdit()}>Discard edit</Button>
+          </div>
+        </>}
+      </div>}
+    </DenseSectionPanel>
+    {error && <p role="alert" style={{ color: colors.error, margin: 0 }}>{error}</p>}
+    {design && <DenseSectionPanel title="Content" headingLevel="h2" contentStyle={cardContent}>{content}</DenseSectionPanel>}
+  </div>
+}

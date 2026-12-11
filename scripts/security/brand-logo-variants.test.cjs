@@ -34,3 +34,18 @@ test('Brand rejects unsafe, malformed and oversized logo URLs before any write',
   }
   assert.equal(harness.getWrites().length, 0)
 })
+test('Brand portal saves voice sources without overwriting logo links', async () => {
+  const { harness, route } = setup()
+  const target = `http://synthetic.invalid/api/brand-settings?tenant=${HEAD}&view=portal`
+  const response = await route.PUT(new Request(target, {
+    method: 'PUT', headers: { Origin: 'http://synthetic.invalid' },
+    body: JSON.stringify({ brand_source: 'voice.md', brand_voice: 'Use direct language.', brand_writing_examples: 'Join us this spring.' }),
+  }))
+  assert.equal(response.status, 200)
+  const { payload } = harness.getWrites().find(write => write.table === 'tenant_settings')
+  assert.equal(payload.brand_source, 'voice.md')
+  assert.equal(payload.brand_voice, 'Use direct language.')
+  assert.equal(payload.brand_writing_examples, 'Join us this spring.')
+  assert.ok(!('logo_on_white_url' in payload))
+  assert.ok(!('logo_url' in payload))
+})

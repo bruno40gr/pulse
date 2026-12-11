@@ -158,11 +158,11 @@ test('a photo is shrunk before it is sent to the model', async () => {
 
 test('the browser offers paste on the photo field and AI for all three fields', () => {
   const source = fs.readFileSync(path.join(root, 'components/content-studio/ContentStudio.tsx'), 'utf8')
-  assert.match(source, /onPaste=\{pastePhoto\}/)
+  assert.match(source, /onPaste=\{event => pastePhoto\(event, artwork\)\}/)
   assert.match(source, /pastedImage\(event\.clipboardData\)/)
   assert.match(source, /Or paste a photo from your clipboard/)
   for (const field of ['imageAlt', 'title', 'summary']) assert.match(source, new RegExp(`field="${field}"`), field)
   // One upload path for a chosen file and a pasted file, so limits and errors cannot drift.
-  assert.match(source, /const uploadFile = async \(file: File\)/)
+  assert.equal((source.match(/uploadFile\(file, artwork\)/g) || []).length, 2)
   assert.equal((source.match(/fetch\(`\/api\/website-content\/assets/g) || []).length, 1)
 })

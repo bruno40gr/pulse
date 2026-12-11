@@ -21,7 +21,7 @@
 .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 20px 0; }
 .steps { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 24px; }
 .eyebrow { font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .1em; color: #6B7280; }
-.preview { position: sticky; top: 24px; min-width: 0; }
+.preview { position: sticky; top: 24px; min-width: 0; scroll-margin-top: 5rem; }
 .preview h2 { font-size: 18px; }
 .poster { position: relative; display: flex; flex-direction: column; justify-content: space-between; gap: 28px; padding: 32px; min-height: 420px; border-radius: 12px; overflow: hidden; }
 .letter { aspect-ratio: 8.5 / 11; min-height: 0; border-radius: 0; }
@@ -126,16 +126,68 @@
 .overlayPhoto .posterContent { width: 72%; background: var(--poster-background); border-radius: 8px 0 0 8px; }
 .overlayPhoto h3 { font-size: clamp(24px, 9cqw, 54px); }
 .overlayPhoto .posterBrand { width: 70%; }
+.flyerCanvas { display: block; width: 100%; height: auto; border-radius: 8px; }
 @media(max-width:700px) { .wizardSteps { gap: 12px; } .wizardSteps li { font-size: 12px; gap: 6px; } .wizardSteps li span { width: 24px; height: 24px; } .wizardFooter { gap: 8px; } .footerForward { gap: 6px; } }
 @media(max-width:700px) { .designPicker { grid-template-columns: repeat(2, minmax(0, 1fr)); } .designThumbnail strong { font-size: 20px; overflow-wrap: normal; } }
 @media(max-width:700px) { .shell { padding: 18px; } .workspace { grid-template-columns: 1fr; gap: 24px; } .preview { position: static; } .panel { padding: 18px; } .poster { padding: 24px; } .pair { grid-template-columns: 1fr; } .list li { flex-wrap: wrap; } }
 @media print {
   .light { background: white; }
   .shell { padding: 0; }
-  .shell > :not(.eventEditor), .eventEditor > :not(.final), .final > :not(.printArtwork) { display: none !important; }
+  .shell > :not(.eventEditor), .eventEditor > :not(.final):not(.designWorkspace), .final > :not(.printArtwork), .designWorkspace > :not(.preview), .designWorkspace .preview > :not(.printArtwork) { display: none !important; }
   .final { max-width: none; margin: 0; }
+  .designWorkspace { display: block; }
+  .designWorkspace .preview { position: static; }
+  .printArtwork[data-student-photos='true']:not([data-photo-print-approved='true']) { display: none !important; }
   .printArtwork .poster { min-height: 9.8in; border-radius: 0; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
   .printArtwork .artwork { max-height: 9.8in; object-fit: contain; border-radius: 0; }
   .printArtwork .eventPoster { max-width: none; border-radius: 0; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+  .printArtwork .flyerCanvas { width: auto; height: auto; max-width: 7.5in; max-height: 10in; object-fit: contain; margin: 0 auto; border-radius: 0; break-inside: avoid; }
+  :global(div):has(> :global(main) > .light .printArtwork .flyerCanvas) { display: block !important; min-height: 0 !important; }
+  :global(div):has(> :global(main) > .light .printArtwork .flyerCanvas) > :not(:global(main)) { display: none !important; }
+  :global(main):has(> .light .printArtwork .flyerCanvas) { margin: 0 !important; padding: 0 !important; max-width: none !important; }
+  :global(main):has(> .light .printArtwork .flyerCanvas) > :not(.light) { display: none !important; }
+  .light:has(.printArtwork .flyerCanvas) { min-height: 0; }
   @page { size: letter portrait; margin: .5in; }
+}
+.flyerTemplateGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+@container (min-width: 500px) {
+  .flyerTemplateGrid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+.flyerTemplatePreview {
+  aspect-ratio: 4 / 5;
+  overflow: hidden;
+}
+.templateCard { display: grid; align-content: start; min-width: 0; }
+.templateCardName { display: grid; min-width: 0; overflow-wrap: anywhere; }
+.templateCardMenu { justify-self: end; }
+.switchTemplateCanvas { display: grid; grid-template-rows: auto minmax(0, 1fr); }
+.switchTemplateCanvas .printArtwork { width: 100%; min-height: 0; }
+.switchTemplateCanvas .flyerCanvas { width: auto; max-width: 100%; max-height: 100%; object-fit: contain; margin-inline: auto; }
+.switchTemplatePreview .flyerCanvas { width: auto; max-width: 100%; max-height: 24dvh; object-fit: contain; margin-inline: auto; }
+.referenceDrop { display: grid; justify-items: center; gap: 8px; border: 1px dashed currentColor; border-radius: 8px; padding: 24px 12px; }
+.referenceDrop p { margin: 0; text-align: center; }
+.referenceRows { list-style: none; padding: 0; }
+.referenceRows li, .referenceRowActions { display: flex; align-items: center; flex-wrap: wrap; }
+.referenceRows li { justify-content: space-between; }
+.templateCategories { display: grid; border: 0; margin: 0; padding: 0; }
+.referenceThumbnail { display: block; width: 76px; height: 76px; object-fit: contain; }
+.templateEditorName { grid-column: 1 / -1; }
+.templateEditorWorkspace { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: 32px; align-items: start; }
+.templateEditorWorkspace > section { min-width: 0; }
+.templateEditorWorkspace h2 { margin-top: 0; }
+@media (max-width: 760px) { .templateEditorWorkspace { grid-template-columns: minmax(0, 1fr); gap: 20px; } }
+
+@media screen and (min-width: 821px) {
+  .focusDesign { min-height: 0; }
+  .focusDesign .shell { display: flex; flex-direction: column; box-sizing: border-box; height: 100dvh; max-width: none; overflow: hidden; }
+  .focusDesign .shell > :not(.eventEditor) { flex-shrink: 0; }
+  .focusDesign .eventEditor { flex: 1; min-height: 0; }
+  .focusDesign .designWorkspace { height: 100%; grid-template-columns: minmax(15rem, 1fr) minmax(0, 3fr); align-items: stretch; gap: 24px; }
+  .designWorkspace > section, .designWorkspace > .preview { min-height: 0; overflow-y: auto; overscroll-behavior-y: contain; scrollbar-gutter: stable; }
+  .designWorkspace > .preview { position: static; }
+  .designWorkspace .printArtwork { max-width: 44rem; margin-inline: auto; }
 }
