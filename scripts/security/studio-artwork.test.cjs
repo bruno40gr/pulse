@@ -178,3 +178,20 @@ test('references and previous artwork lose their embedded logo before generation
   assert.ok(px(200, 40)[0] > 200, 'the surrounding field is untouched')
   assert.ok(px(200, 540)[2] > 40, 'the rest of the image is preserved')
 })
+
+test('framing scales the whole artwork and loses no content', async () => {
+  const sharp = require('sharp')
+  const { fillArtworkFrame } = createHarness().load('lib/studio-artwork-server.ts')
+  // A 2:3 source with a distinct marker in each corner and the middle.
+  const svg = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1536"><rect width="1024" height="1536" fill="#FBF4EB"/><rect x="0" y="0" width="80" height="80" fill="#E20234"/><rect x="944" y="0" width="80" height="80" fill="#E20234"/><rect x="0" y="1456" width="80" height="80" fill="#1E120E"/><rect x="944" y="1456" width="80" height="80" fill="#1E120E"/><circle cx="512" cy="768" r="60" fill="#20304a"/></svg>')
+  const raw = await sharp(svg).jpeg().toBuffer()
+  const framed = await fillArtworkFrame(raw, { width: 1080, height: 1350 })
+  const meta = await sharp(framed).metadata()
+  assert.deepEqual([meta.width, meta.height], [1080, 1350])
+  // The artwork occupies 900x1350 inside the frame, so every source pixel survives.
+  const inner = await sharp(framed).extract({ left: 90, top: 0, width: 900, height: 1350 }).resize(1024, 1536, { fit: 'fill' }).raw().toBuffer()
+  const original = await sharp(raw).resize(1024, 1536, { fit: 'fill' }).raw().toBuffer()
+  let diff = 0
+  for (let i = 0; i < original.length; i += 3) diff += Math.abs(inner[i] - original[i])
+  assert.ok(diff / (original.length / 3) < 12, 'framing preserves the artwork content')
+})

@@ -83,7 +83,7 @@ export async function generateStudioArtwork(input: Record<string, unknown>, cont
     // A replacement photo starts a fresh composition, without sending the old subject.
     if (previous.data.source_photo_crop_id === crop) {
       const response = await downloadContentImage(previous.data.cloudinary_asset_id)
-      await append(await withoutLogoPatch(await limitedBody(response, 4 * 1024 * 1024)), 'previous-artwork.jpg')
+      await append(await limitedBody(response, 4 * 1024 * 1024), 'previous-artwork.jpg')
       hasPrior = true
     }
   }
@@ -92,7 +92,7 @@ export async function generateStudioArtwork(input: Record<string, unknown>, cont
   for (const reference of [...new Map((references.data ?? []).map(row => [row.id, row])).values()]) {
     if (reference.id === selectedReference?.id) continue
     if (!reference.image_base64) continue
-    await append(await withoutLogoPatch(Buffer.from(reference.image_base64, 'base64')), 'brand-reference-' + reference.id + '.jpg')
+    await append(Buffer.from(reference.image_base64, 'base64'), 'brand-reference-' + reference.id + '.jpg')
   }
   form.set('model', headlinerImageModel)
   form.set('size', format.width / format.height < 0.85 ? '1024x1536' : format.width / format.height > 1.2 ? '1536x1024' : '1024x1024')
