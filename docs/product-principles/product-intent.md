@@ -1,14 +1,18 @@
 # Product intent before implementation history
 
-- **Studio composes from a template, photo and copy.** Keep the existing editor,
-  brand fonts, saved designs and export workflow. AI composition and prompted
-  refinement are primary; manual styling stays secondary. Show named palette
-  combinations as actual selectable swatches beside the prompt. Layout requests
-  crop and scale photos without changing their contents. Photo-content edits are
-  explicit and saved separately, preserving originals. Explicit face replacement,
-  including children's faces, is allowed; it does not establish anonymity or
-  remove photo-use consent obligations. External-processing consent remains a
-  separate unresolved product decision.
+- **Studio templates are visual references with reusable guidance.** The owner
+  approved complete image-model compositions rather than individually draggable
+  text and shapes. Upload a reference, review its name and guidance, assign
+  categories, and approve it into the template library. Do not reconstruct every
+  reference into a fixed canvas family. Generation receives the selected actual
+  reference, brand library, source photo and copy. Refinements receive the prior
+  artwork. Keep the existing editor, saved designs and export workflow. Reusable
+  guidance is editable; refining guidance does not alter the reference image.
+  Changed copy must be regenerated into the finished image before a final save.
+  Original photos remain separate; composition output is artwork, never an
+  automatically approved replacement student photo. Explicit photo edits remain
+  separate actions. A draggable canvas is a future, separate capability.
+
 
 - **Choose the contact and the learner explicitly.** The shared People Picker owns **Classes are for this person** for student-enrollment flows. Turning it off selects a separate student; toggling preserves both drafts. Existing-contact search and Contact details have matching heading treatment. Event **Prospect** and **Interested** represent one **Interested** state; legacy records remain readable without a destructive rewrite.
 

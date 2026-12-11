@@ -103,6 +103,7 @@ export default function FlyerCanvas({ draft, brand, thumbnail = false, scaledPre
   const headingFontName = brand?.design.headingFont ?? ''
   const bodyFontName = brand?.design.bodyFont ?? ''
   const contentKey = JSON.stringify(flyerText(draft))
+  const renderedArtwork = draft.kind === 'design' && draft.flyerGenerated ? draft.artworkImage : undefined
   const photo = draft.image
   const photoX = draft.flyerPhotoX ?? 50
   const photoY = draft.flyerPhotoY ?? 50
@@ -122,6 +123,20 @@ export default function FlyerCanvas({ draft, brand, thumbnail = false, scaledPre
     async function draw() {
       try {
         if (!target) return
+        if (renderedArtwork) {
+          const [artwork, mark] = await Promise.all([loadImage(renderedArtwork), loadImage(logo)])
+          if (!active) return
+          if (!artwork) throw new Error('The generated artwork could not be loaded.')
+          const context = target.getContext('2d')
+          if (!context) throw new Error('This browser could not draw the artwork.')
+          context.drawImage(artwork, 0, 0, width, height)
+          if (mark) {
+            const logoWidth = Math.min(width * 0.27, height * 0.2 * mark.width / mark.height)
+            context.drawImage(mark, width * 0.06, height * 0.035, logoWidth, logoWidth * mark.height / mark.width)
+          }
+          setReady(true)
+          return
+        }
         const css = getComputedStyle(target)
         const headingFont = brandFontStack(headingFontName, 'sans-serif', css)
         const bodyFont = brandFontStack(bodyFontName, 'sans-serif', css)
@@ -279,7 +294,7 @@ export default function FlyerCanvas({ draft, brand, thumbnail = false, scaledPre
     }
     void draw()
     return () => { active = false }
-  }, [width, height, layout, background, customBackground, accent, foreground, overlay, logo, headingFontName, bodyFontName, contentKey, photo, photoX, photoY, photoShare, photoLed, headline, cta, paletteKey, placeholderPhoto, lineSpacing, letterSpacing, textGap, artStyle])
+  }, [renderedArtwork, width, height, layout, background, customBackground, accent, foreground, overlay, logo, headingFontName, bodyFontName, contentKey, photo, photoX, photoY, photoShare, photoLed, headline, cta, paletteKey, placeholderPhoto, lineSpacing, letterSpacing, textGap, artStyle])
 
   if (!format) return <p role="status">Enter valid flyer dimensions to see the preview.</p>
   return <>

@@ -26,6 +26,7 @@ export type StudioDraft = {
   imageAlt: string
   imageFileName?: string
   imageFileType?: string
+  artworkBrief?: string
   artworkImage?: string
   artworkAlt?: string
   artworkFileName?: string

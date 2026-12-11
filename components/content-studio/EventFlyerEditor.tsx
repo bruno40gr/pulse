@@ -20,8 +20,8 @@ import { defaultFlyerDirection, defaultFlyerStyle, flyerSpacingPresets, flyerSty
 import { defaultFlyerOutput, flyerFormat, flyerPlatforms, maxFlyerEdge, minFlyerEdge } from '@/lib/flyer-formats'
 import { flyerRequestUrl } from '@/lib/headliner-flyer'
 import { flyerTemplates, isFlyerTemplate } from '@/lib/flyer-templates'
-import { compositionChanges, compositionState, hasGeneratedDesign, studioPalettes } from '@/lib/studio-composition'
-import { photoTypes, photoUses, type PhotoUse } from '@/lib/student-photos'
+import { compositionChanges, compositionState, hasGeneratedDesign, studioPalettes, studioArtworkBrief, studioArtworkNeedsRegeneration } from '@/lib/studio-composition'
+import { photoCropId, photoTypes, photoUses, type PhotoUse } from '@/lib/student-photos'
 import { colors, spacing, typography } from '@/lib/tokens'
 import styles from './studio.module.css'
 
@@ -170,7 +170,7 @@ export default function EventFlyerEditor({ draft, tenant, brand, onChange, onPre
     const effective = { ...draft, ...options.changes }
     const request = [designPrompt.trim(), ...stylingRequests(effective), options.instruction ?? ''].filter(Boolean).join(' ')
     // A first Generate always composes; only a regenerate needs something to act on.
-    if (!request && generated) {
+    if (!request && generated && !effective.artworkImage) {
       setError('Describe a change or adjust the manual styling, then regenerate.')
       return
     }
@@ -180,6 +180,28 @@ export default function EventFlyerEditor({ draft, tenant, brand, onChange, onPre
     setStatus('')
     onStatus('')
     try {
+      if (design && effective.image) {
+        const result = await send({ action: 'artwork', current: compositionState(effective), prompt: request,
+          permission: true, photo: effective.image, previous: initial || (options.changes?.flyerTemplate && options.changes.flyerTemplate !== draft.flyerTemplate) ? undefined : effective.artworkImage,
+          templateId: effective.flyerTemplate, includeLogo: effective.includeLogo, title: effective.flyerHeadline ?? effective.title,
+          supportingText: effective.flyerSupportingText ?? effective.summary, cta: effective.ctaLabel,
+          location: effective.location, output })
+        if (typeof result.image !== 'string' || !result.image.startsWith('data:image/jpeg;base64,')) throw new Error('The generated artwork is unavailable.')
+        const bytes = await fetch(result.image).then(response => response.blob())
+        const crop = photoCropId(effective.image, tenant)
+        const upload = await fetch(`/api/website-content/assets?tenant=${tenant}`, {
+          method: 'POST', body: bytes, headers: { 'Content-Type': bytes.type, 'x-studio-photo-use': format?.use ?? 'website', ...(crop ? { 'x-studio-photo-crop': crop } : {}) },
+        })
+        const asset = await upload.json()
+        if (!upload.ok) throw new Error(asset.error || 'The artwork could not be saved.')
+        const next = { ...effective, ...appliedStyling(effective), artworkImage: asset.url, flyerGenerated: true }
+        onChange({ ...options.changes, ...appliedStyling(effective), artworkImage: asset.url,
+          artworkBrief: studioArtworkBrief(next), flyerGenerated: true })
+        setStatus(initial ? 'Your design is ready.' : 'Artwork regenerated.')
+        setDesignPrompt('')
+        setChoosingTemplate(false)
+        return
+      }
       const result = await send({ action: 'compose', current: compositionState(effective), prompt: request,
         photo: effective.image || undefined, canvas: { width: format?.width ?? 0, height: format?.height ?? 0 },
         title: effective.flyerHeadline ?? effective.title, supportingText: effective.flyerSupportingText ?? effective.summary,
@@ -288,7 +310,7 @@ export default function EventFlyerEditor({ draft, tenant, brand, onChange, onPre
       </Disclosure>
     </>
     return <fieldset disabled={busy === 'compose'} style={{ ...stack, border: 0, padding: 0, margin: 0 }}>
-      <FlyerTemplatePicker draft={draft} brand={brand} onChange={onChange} savedTemplates={savedTemplates} />
+      <FlyerTemplatePicker tenant={tenant} draft={draft} brand={brand} onChange={onChange} savedTemplates={savedTemplates} />
       <DenseSectionPanel title="Flyer details" contentStyle={stack}>{details}</DenseSectionPanel>
       {photoPanel}
       <DenseSectionPanel title="Content" contentStyle={stack}>{copyFields}
@@ -309,7 +331,7 @@ export default function EventFlyerEditor({ draft, tenant, brand, onChange, onPre
   </fieldset>
 
   if (!generated) return <fieldset disabled={!!busy} style={{ ...cardContent, border: 0, padding: 0, margin: 0 }}>
-    <FlyerTemplatePicker draft={draft} brand={brand} onChange={onChange} savedTemplates={savedTemplates} />
+    <FlyerTemplatePicker tenant={tenant} draft={draft} brand={brand} onChange={onChange} savedTemplates={savedTemplates} />
     {!!studioPalettes(brand).length && <DenseSectionPanel title="Colors" headingLevel="h2" contentStyle={stack}>
       <div style={actions} role="group" aria-label="Palette combinations">
         {studioPalettes(brand).map(palette => {
@@ -348,7 +370,7 @@ export default function EventFlyerEditor({ draft, tenant, brand, onChange, onPre
       onClick={() => setChoosingTemplate(current => !current)}>{choosingTemplate ? 'Cancel' : 'Change template'}</Button>}>
       <span>{templateName}</span>
       <p style={hint}>Changing the template regenerates the design.</p>
-      {choosingTemplate && <FlyerTemplatePicker draft={{ ...draft, flyerTemplate: undefined }} brand={brand} savedTemplates={savedTemplates}
+      {choosingTemplate && <FlyerTemplatePicker tenant={tenant} draft={{ ...draft, flyerTemplate: undefined }} brand={brand} savedTemplates={savedTemplates}
         onChange={settings => void compose({ changes: settings, instruction: 'Lay the design out in the newly chosen template.' })} />}
     </DenseSectionPanel>
     <DenseSectionPanel title="Details" headingLevel="h2" contentStyle={cardContent}>
@@ -406,6 +428,7 @@ export default function EventFlyerEditor({ draft, tenant, brand, onChange, onPre
         Include school logo
       </label>
     </DenseSectionPanel>
+    {studioArtworkNeedsRegeneration(draft) && <p role="status" style={hint}>Regenerate to include your latest changes.</p>}
     <Textarea label="What should change? (optional)" rows={3} maxLength={1000} value={designPrompt} disabled={!!busy}
       onChange={event => setDesignPrompt(event.target.value)} />
     {error && <p role="alert" style={{ color: colors.error, margin: 0 }}>{error}</p>}

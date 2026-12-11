@@ -4,7 +4,7 @@ import { useId } from 'react'
 import { ControlButton } from '@/components/ui/ControlButton'
 import { DenseSectionPanel } from '@/components/ui/DenseSectionPanel'
 import { OverflowMenu } from '@/components/ui/OverflowMenu'
-import type { BrandContext } from '@/lib/brand-portal'
+import { brandPortalUrl, type BrandContext } from '@/lib/brand-portal'
 import type { StudioDraft } from '@/lib/content-studio'
 import { instagramFeedFlyerOutput } from '@/lib/flyer-formats'
 import { builtInTemplateCategories, designTemplateSettings, flyerTemplateIds, flyerTemplates, flyerTemplateSettings, templateCategories, type TemplateCategory } from '@/lib/flyer-templates'
@@ -24,8 +24,9 @@ function templateUseLine(template: StudioDraft) {
     : categoryUses[template.templateCategories?.[0] ?? 'social']
 }
 
-export default function FlyerTemplatePicker({ draft, brand, onChange, savedTemplates = [], onEdit, grouped = !!onEdit }: {
+export default function FlyerTemplatePicker({ draft, brand, tenant, onChange, savedTemplates = [], onEdit, grouped = !!onEdit }: {
   draft: StudioDraft
+  tenant?: string
   brand?: BrandContext
   onChange: (patch: Partial<StudioDraft>) => void
   savedTemplates?: StudioDraft[]
@@ -56,7 +57,11 @@ export default function FlyerTemplatePicker({ draft, brand, onChange, savedTempl
           aria-label={name} aria-describedby={descriptionId} onClick={() => onChange(settings)}
           style={{ gridTemplateColumns: 'minmax(0, 1fr)', justifyItems: 'stretch', padding: spacing.sm, gap: spacing.sm }}>
           <div aria-hidden="true" className={styles.flyerTemplatePreview}>
-            <FlyerCanvas draft={preview} brand={brand} thumbnail />
+            {saved?.templateReference && tenant ?
+              // eslint-disable-next-line @next/next/no-img-element -- Authenticated template reference.
+              <img src={brandPortalUrl(tenant, saved.templateReference)} alt="" style={{ width: '100%', height: '100%', objectFit: 'contain' }} /> :
+              <FlyerCanvas draft={preview} brand={brand} thumbnail />}
+
           </div>
           <span className={styles.templateCardName} style={{ gap: spacing.xs }}>
             <span>{name}</span>

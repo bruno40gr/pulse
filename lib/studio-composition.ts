@@ -98,3 +98,14 @@ export function photoEditPrompt(prompt: string) {
     `Requested adjustments: ${prompt.trim()}`,
   ].join(' ')
 }
+/** Versioned input snapshot; no image bytes or private brand data enter the draft. */
+export function studioArtworkBrief(draft: StudioDraft) {
+  return JSON.stringify({ version: 1, photo: draft.image, template: draft.flyerTemplate,
+    output: draft.flyerOutput, headline: (draft.flyerHeadline ?? draft.title).trim(),
+    supportingText: (draft.flyerSupportingText ?? draft.summary).trim(), cta: draft.ctaLabel.trim(), footer: draft.location.trim(),
+    styling: compositionState(draft) })
+}
+
+export function studioArtworkNeedsRegeneration(draft: StudioDraft) {
+  return !!draft.artworkImage && !!draft.artworkBrief && draft.artworkBrief !== studioArtworkBrief(draft)
+}

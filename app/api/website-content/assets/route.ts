@@ -11,6 +11,9 @@ export async function POST(request: Request) {
   if (!access.ok) return contentJson({ error: access.error }, access.status)
   const sourceCrop = request.headers.get('x-studio-photo-crop')
   if (sourceCrop !== null && !uuidPattern.test(sourceCrop)) return contentJson({ error: 'Choose an approved photo.' }, 400)
+  const intendedUse = request.headers.get('x-studio-photo-use') ?? 'website'
+  const use = photoUses.find(option => option.value === intendedUse)?.value
+  if (!use) return contentJson({ error: 'Choose a valid photo use.' }, 400)
   try { cloudinaryConfiguration() } catch { return contentJson({ error: 'Cloudinary uploads are not configured. Contact the administrator.' }, 503) }
   let bytes: Buffer
   try { bytes = await limitedBody(request, 4 * 1024 * 1024) }
@@ -22,10 +25,10 @@ export async function POST(request: Request) {
   if (!valid) return contentJson({ error: 'Choose a valid JPG, PNG, or WebP image.' }, 400)
   const id = randomUUID()
   try {
-    if (sourceCrop && !await readStudentPhotoCrop(access.tenantId, sourceCrop, 'website')) {
-      return contentJson({ error: 'The student photo is no longer approved for website use.' }, 409)
+    if (sourceCrop && !await readStudentPhotoCrop(access.tenantId, sourceCrop, use)) {
+      return contentJson({ error: 'The student photo is no longer approved for the selected use.' }, 409)
     }
-    const asset = await uploadContentImage(bytes, mime!, `odeon/website/${access.tenantId}/${id}`)
+    const asset = await uploadContentImage(bytes, mime ?? 'image/jpeg', `odeon/website/${access.tenantId}/${id}`)
     const { error } = await supabaseAdmin.from('website_content_assets').insert({ id, tenant_id: access.tenantId, cloudinary_public_id: asset.publicId, cloudinary_asset_id: asset.assetId, format: asset.format, content_type: mime, created_by: access.context.membershipId,
       ...(sourceCrop ? { source_photo_crop_id: sourceCrop } : {}) })
     if (error) {
@@ -56,7 +59,7 @@ export async function GET(request: Request) {
   if (error || !data) return contentJson({ error: 'Image not found.' }, 404)
   try {
     const file = await downloadContentImage(data.cloudinary_asset_id)
-    return new Response(file.body, { headers: { 'Content-Type': file.headers.get('content-type')!, 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff' } })
+    return new Response(file.body, { headers: { 'Content-Type': file.headers.get('content-type') ?? 'application/octet-stream', 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff' } })
   } catch { return contentJson({ error: 'Image unavailable.' }, 503) }
 }
 export async function HEAD(request: Request) {

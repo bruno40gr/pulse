@@ -9,11 +9,9 @@ import { PageHeader } from '@/components/ui/PageHeader'
 import { SectionTitle } from '@/components/ui/SectionTitle'
 import { Textarea } from '@/components/ui/Textarea'
 import { brandImageTypes, brandPortalUrl, requestBrandSource, type BrandContext } from '@/lib/brand-portal'
-import type { StudioDraft } from '@/lib/content-studio'
+import { newStudioDraft, type StudioDraft } from '@/lib/content-studio'
 import { layoutFromTemplate, maxDesignTemplateNameLength, referenceLayoutSettings, templateCategories, type ReferenceLayout, type TemplateCategory } from '@/lib/flyer-templates'
-import { instagramFeedFlyerOutput } from '@/lib/flyer-formats'
 import { colors, spacing, typography } from '@/lib/tokens'
-import FlyerCanvas from './FlyerCanvas'
 import { isTemplateReferenceImage, templateReferenceTitle, type TemplateSource } from './StudioTemplateReferences'
 import styles from './studio.module.css'
 
@@ -29,30 +27,14 @@ export type TemplateEditorSave = {
 
 type LayoutSummary = Pick<StudioLayoutBatch, 'observations' | 'prompt' | 'suggestedUses'>
 
-function requestLayoutChange(tenant: string, layout: ReferenceLayout, prompt: string, template?: { review: LayoutSummary; categories: TemplateCategory[] }) {
+export async function generateReferenceTemplate(tenant: string, image: File) {
   const body = new FormData()
-  body.set('kind', template ? 'regenerate-template-layout' : 'refine-template-layout')
-  body.set('permission', 'true')
-  body.set('layout', JSON.stringify(layout))
-  body.set('prompt', prompt.trim())
-  if (template) {
-    body.set('observations', template.review.observations)
-    body.set('previousGuidance', template.review.prompt)
-    body.set('suggestedUses', template.review.suggestedUses ?? '')
-    if (template.categories.length) body.set('categories', JSON.stringify(template.categories))
-  }
-  return requestBrandSource<{ layout: ReferenceLayout } & Partial<LayoutSummary>>(tenant, 'analyze', body)
-}
-
-export async function generateReferenceTemplate(tenant: string, image: File, categories: TemplateCategory[] = []) {
-  const body = new FormData()
-  body.set('kind', 'template-layout')
+  body.set('kind', 'template-reference')
   body.set('permission', 'true')
   body.set('image', image)
-  if (categories.length) body.set('categories', JSON.stringify(categories))
-  const review = await requestBrandSource<StudioLayoutBatch>(tenant, 'analyze', body)
-  if (review.layouts?.length !== 1) throw new Error('A template draft could not be generated.')
-  return review
+  const review = await requestBrandSource<LayoutSummary & { name: string }>(tenant, 'analyze', body)
+  // Legacy settings remain readable; composition consumes the actual image and guidance.
+  return { ...review, layouts: [{ ...layoutFromTemplate(newStudioDraft('design')), name: review.name }] }
 }
 
 export default function ReferenceTemplateEditor({ tenant, brand, draft, source, initialReview, generating, saving, saveError, onSave, onBusyChange, onReplace }: {
@@ -96,7 +78,7 @@ export default function ReferenceTemplateEditor({ tenant, brand, draft, source, 
     onBusyChange(true)
     try {
       if (replacement) {
-        const nextReview = await generateReferenceTemplate(tenant, replacement, categories)
+        const nextReview = await generateReferenceTemplate(tenant, replacement)
         const preview = URL.createObjectURL(replacement)
         if (replacementPreview.current) URL.revokeObjectURL(replacementPreview.current)
         replacementPreview.current = preview
@@ -105,12 +87,20 @@ export default function ReferenceTemplateEditor({ tenant, brand, draft, source, 
         onReplace({ file: replacement, title: templateReferenceTitle(replacement), preview })
         setReview(nextReview)
       } else if (review) {
-        const template = source || draft.templateReference ? { review, categories } : undefined
-        const { layout, ...summary } = await requestLayoutChange(tenant, current, prompt, template)
-        if (!layout) throw new Error('The change could not be generated.')
-        setReview({ ...review, ...summary, layouts: [{ ...layout, name: current.name }] })
+        const body = new FormData()
+        body.set('kind', 'refine-template-reference')
+        body.set('permission', 'true')
+        body.set('prompt', prompt.trim())
+        body.set('previousGuidance', review.prompt)
+        if (source) body.set('image', source.file)
+        else if (draft.templateReference) {
+          body.set('id', draft.templateReference.id)
+          body.set('revision', draft.templateReference.revision)
+        }
+        const summary = await requestBrandSource<LayoutSummary>(tenant, 'analyze', body)
+        setReview({ ...review, ...summary })
       } else if (source) {
-        setReview(await generateReferenceTemplate(tenant, source.file, categories))
+        setReview(await generateReferenceTemplate(tenant, source.file))
       }
       setPrompt('')
       setShowPrompt(false)
@@ -146,12 +136,16 @@ export default function ReferenceTemplateEditor({ tenant, brand, draft, source, 
           onChange={event => { setName(event.target.value); setError('') }} />
       </div>
       <section aria-label="Template preview" aria-busy={working || generating}>
-        <SectionTitle>Preview</SectionTitle>
+        <SectionTitle>Reference image</SectionTitle>
         {(generating || (working && !review)) && <LoadingSkeleton label="Generating template" variant="cards" rows={1} />}
-        {review && <FlyerCanvas draft={{ ...draft, ...layoutSettings(current), flyerOutput: draft.flyerOutput ?? instagramFeedFlyerOutput, image: '', imageAlt: '',
-            flyerHeadline: 'Your headline', flyerSupportingText: 'Supporting text', ctaLabel: 'Call to action' }} brand={brand} scaledPreview placeholderPhoto />}
+        {thumbnail && !generating && <>
+          {/* eslint-disable-next-line @next/next/no-img-element -- Authenticated or local template reference. */}
+          <img src={thumbnail} alt={name || 'Template reference'} style={{ width: '100%', maxHeight: '70vh', objectFit: 'contain' }} />
+        </>}
       </section>
       <section aria-label="Template controls" style={{ ...stack, gap: spacing.lg }}>
+        {review && <Textarea label="Design guidance" rows={6} maxLength={4000} value={review.prompt}
+          disabled={busy} onChange={event => setReview({ ...review, prompt: event.target.value })} />}
         <SectionTitle style={{ margin: 0 }}><span id={categoriesHeading}>Assign categories</span></SectionTitle>
         <fieldset aria-labelledby={categoriesHeading} className={styles.templateCategories} style={{ gap: spacing.md }} disabled={saving}>
           {templateCategories.map(({ id, label }) => <label key={id} className={styles.contentActions}>
@@ -164,13 +158,13 @@ export default function ReferenceTemplateEditor({ tenant, brand, draft, source, 
         </fieldset>
         <div className={styles.contentActions}>
           <Button variant="secondary" disabled={busy} onClick={() => { if (review) { setError(''); setShowPrompt(true) } else void request() }}>
-            {generating || working ? 'Generating…' : review ? 'Regenerate' : 'Retry'}
+            {generating || working ? 'Generating…' : review ? 'Refine guidance' : 'Retry'}
           </Button>
         </div>
       </section>
     </div>
     <Modal isOpen={showPrompt} onClose={busy ? undefined : () => setShowPrompt(false)}>
-      <ModalHeader title="Refine this template" onClose={busy ? undefined : () => setShowPrompt(false)} />
+      <ModalHeader title="Refine template guidance" onClose={busy ? undefined : () => setShowPrompt(false)} />
       <ModalBody style={stack}>
         {thumbnail && <div className={styles.contentActions}>
           {!thumbnailUnavailable && <figure style={{ margin: 0 }}>
@@ -193,7 +187,7 @@ export default function ReferenceTemplateEditor({ tenant, brand, draft, source, 
       </ModalBody>
       <ModalFooter>
         <Button variant="secondary" disabled={busy} onClick={() => setShowPrompt(false)}>Cancel</Button>
-        <Button disabled={busy || !prompt.trim()} onClick={() => void request()}>{working ? 'Generating…' : 'Regenerate'}</Button>
+        <Button disabled={busy || !prompt.trim()} onClick={() => void request()}>{working ? 'Updating…' : 'Update guidance'}</Button>
       </ModalFooter>
     </Modal>
   </>
