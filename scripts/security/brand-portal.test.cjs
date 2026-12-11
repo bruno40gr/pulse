@@ -51,7 +51,7 @@ test('brand guidelines use the existing settings permission and a tenant-scoped 
   assert.equal((await setup({ role: 'staff' }).route.PUT(designRequest({ design, revision: null }))).status, 403)
 })
 
-test('template authoring produces one draft, and design options keep the design spacing without sending its photo', async () => {
+test('template authoring uses the school brand, and design options keep spacing without sending the design photo', async () => {
   const harness = createHarness()
   const image = await sharp({ create: { width: 32, height: 40, channels: 3, background: '#faf6f0' } }).png().toBuffer()
   const layout = { name: 'Cream', designId: 'showcase', direction: { composition: 'photo-led', panel: 'light', headline: 'accent-last-line', cta: 'band' },
@@ -59,21 +59,42 @@ test('template authoring produces one draft, and design options keep the design 
   let calls = 0
   harness.setScenario({
     authUser: { id: 'auth' }, env: { HEADLINER_BRAND_AI_ENABLED: '1', OPENAI_API_KEY: 'synthetic-key' },
+    enforceOverlapFilters: true,
     rpcResults: { reserve_brand_analysis: true },
     fixtures: {
       tenant_memberships: [{ id: 'mine', tenant_id: HEAD, auth_user_id: 'auth', role_id: 'owner', status: 'active' }],
       roles: [{ id: 'owner', tenant_id: HEAD, key: 'owner' }],
-      tenant_brand_references: [{ id: referenceId, revision, tenant_id: HEAD, image_base64: image.toString('base64'), content_type: 'image/png' }],
+      tenant_brand_design: [
+        { tenant_id: HEAD, design: { primaryColor: '#FAF6F0', headingFont: 'Baloo 2', bodyFont: 'DM Sans', layoutRules: 'Keep one accent color.', voiceExamples: 'Unrelated copy example.' } },
+        { tenant_id: DEMO, design: { layoutRules: 'Another school.' } },
+      ],
+      tenant_brand_references: [
+        { id: referenceId, revision, tenant_id: HEAD, image_base64: image.toString('base64'), content_type: 'image/png', retired: false, formats: ['flyer'], notes: 'Use a prominent photo.', observations: 'A footer holds the call to action.' },
+        { tenant_id: HEAD, retired: true, formats: ['flyer'], notes: 'Retired reference.' },
+        { tenant_id: HEAD, retired: false, formats: ['article-cover'], notes: 'Article-only reference.' },
+        { tenant_id: DEMO, retired: false, formats: ['flyer'], notes: 'Another school reference.' },
+      ],
     },
     syntheticFetch: async (_url, options) => {
       const payload = JSON.parse(options.body)
       const photos = payload.messages[1].content.filter?.(value => value.type === 'image_url') ?? []
       calls++
       const change = { ...layout, accent: 'primaryColor', typography: { lineSpacing: 130, letterSpacing: 10, textGap: 140 } }
-      assert.equal(photos.length, calls === 1 ? 1 : 0)
+      assert.equal(photos.length, calls <= 2 ? 1 : 0)
+      if (calls <= 2) {
+        const text = payload.messages[1].content.find(value => value.type === 'text').text
+        const context = JSON.parse(text.slice(text.indexOf('\n') + 1))
+        assert.deepEqual(context, {
+          categories: calls === 1 ? [] : ['social'],
+          brand: {
+            palette: { primaryColor: '#FAF6F0' }, headingFont: 'Baloo 2', bodyFont: 'DM Sans', visualGuidelines: 'Keep one accent color.',
+            examples: [{ notes: 'Use a prominent photo.', observations: 'A footer holds the call to action.' }],
+          },
+        })
+      }
       const commentary = { observations: 'Tight headline, separated supporting copy.', prompt: 'Preserve the vertical rhythm.', suggestedUses: 'This template can be used for lesson promotions and recital posters.' }
       const layouts = [layout, change, { ...layout, designId: 'camp' }, { ...layout, designId: 'concert' }]
-      const output = calls === 1 ? { ...commentary, layouts: [layout] } : calls === 2 ? { ...commentary, layouts } : { layout: change }
+      const output = calls <= 2 ? { ...commentary, layouts: [layout] } : calls === 3 ? { ...commentary, layouts } : { layout: change }
       return Response.json({ choices: [{ message: { content: JSON.stringify(output) } }] })
     },
   })
@@ -93,6 +114,13 @@ test('template authoring produces one draft, and design options keep the design 
   assert.equal(template.layouts[0].name, layout.name)
   assert.equal(template.suggestedUses, 'This template can be used for lesson promotions and recital posters.')
   assert.equal(calls, 1)
+  const upload = await route.POST(request({ kind: 'template-layout', permission: 'true',
+    image: new Blob([image], { type: 'image/png' }), categories: '["social"]' }))
+  assert.equal(upload.status, 200)
+  assert.equal((await upload.json()).layouts[0].name, layout.name)
+  const guidance = harness.getQueries().find(query => query.table === 'tenant_brand_references' && query.filters.some(([method]) => method === 'overlaps'))
+  assert.ok(guidance.filters.some(([method, field, value]) => method === 'eq' && field === 'tenant_id' && value === HEAD))
+  assert.ok(!guidance.filters.find(([method]) => method === 'select')[1].includes('image_base64'))
   const design = await route.POST(request({ kind: 'design-layouts', permission: 'true', brief: 'Little Rockers, Instagram portrait', typography: '{"letterSpacing":-3}' }))
   assert.equal(design.status, 200)
   const review = await design.json()

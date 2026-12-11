@@ -52,6 +52,7 @@ function createHarness() {
               if (method === 'eq') data = data.filter(row => row[key] === value)
               if (scenario.enforceRangeFilters && method === 'gt') data = data.filter(row => row[key] != null && row[key] > value)
               if (scenario.enforceRangeFilters && method === 'lte') data = data.filter(row => row[key] != null && row[key] <= value)
+              if (scenario.enforceOverlapFilters && method === 'overlaps') data = data.filter(row => row[key]?.some(item => value.includes(item)))
               if (method === 'in') data = data.filter(row => value.includes(row[key]))
               if (method === 'neq') data = data.filter(row => row[key] !== value)
               if (method === 'is') data = data.filter(row => (row[key] ?? null) === value)
