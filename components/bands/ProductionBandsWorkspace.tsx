@@ -33,7 +33,7 @@ import type { BandCreationDraft } from '@/lib/band-creation-draft'
 import { LoadingSkeleton } from '@/components/ui/LoadingSkeleton'
 
 type Member = { person_id: string; name: string; instruments: string[]; membership: string; source: 'enrollment' | 'membership' }
-type Band = { name: string; coach: string | null; coaches?: { person_id: string; name: string }[]; description?: string | null; members: Member[]; status?: string; schedule?: string | null; image_url?: string | null }
+type Band = { name: string; coach: string | null; coaches?: { person_id: string; name: string }[]; description?: string | null; members: Member[]; status?: string; schedule?: string | null; image_url?: string | null; logo_url?: string | null }
 type TentativeGroup = { id: string; name: string; member_count?: number; members?: { person_id: string; name: string }[] }
 type Candidate = { id: string; name: string; detail?: string }
 type LoadState = 'loading' | 'ready' | 'error'
@@ -83,6 +83,8 @@ export default function ProductionBandsWorkspace() {
   const [composeRequest, setComposeRequest] = useState<{ key: number; contactIds: string[]; channel: 'sms' | 'email' }>()
   const [pictureUrl, setPictureUrl] = useState('')
   const [pictureLink, setPictureLink] = useState('')
+  const [logoUrl, setLogoUrl] = useState('')
+  const [logoLink, setLogoLink] = useState('')
   const [uploading, setUploading] = useState(false)
   const [pictureError, setPictureError] = useState('')
   const router = useRouter()
@@ -131,7 +133,9 @@ export default function ProductionBandsWorkspace() {
   useEffect(() => {
     setPictureUrl(band?.image_url || '')
     setPictureLink(band?.image_url || '')
-  }, [band?.image_url, band?.name])
+    setLogoUrl(band?.logo_url || '')
+    setLogoLink(band?.logo_url || '')
+  }, [band?.image_url, band?.logo_url, band?.name])
 
   // Every band opens its panel: a forming band is still a band.
   const rows: Row[] = [
@@ -154,7 +158,7 @@ export default function ProductionBandsWorkspace() {
     finally { if (!quiet) setSaving(false) }
   }
 
-  async function uploadPicture(file: File) {
+  async function uploadPicture(file: File, field: 'image_url' | 'logo_url' = 'image_url') {
     if (!band || uploading) return
     setUploading(true); setPictureError('')
     try {
@@ -163,16 +167,17 @@ export default function ProductionBandsWorkspace() {
       const response = await fetch(`/api/bands/photo?${tenantQuery()}`, { method: 'POST', body: form })
       const result = await response.json().catch(() => null)
       if (!response.ok || typeof result?.url !== 'string') throw new Error(result?.error || 'That picture could not be uploaded.')
-      if (!(await mutate('PATCH', '/api/bands/profile', { band: band.name, image_url: result.url }, true))) return
-      setPictureUrl(result.url); setPictureLink(result.url)
+      if (!(await mutate('PATCH', '/api/bands/profile', { band: band.name, [field]: result.url }, true))) return
+      if (field === 'logo_url') { setLogoUrl(result.url); setLogoLink(result.url) }
+      else { setPictureUrl(result.url); setPictureLink(result.url) }
     } catch (cause) { setPictureError(cause instanceof Error ? cause.message : 'That picture could not be uploaded.') }
     finally { setUploading(false) }
   }
 
-  function dropPicture(event: DragEvent<HTMLDivElement>) {
+  function dropPicture(event: DragEvent<HTMLDivElement>, field: 'image_url' | 'logo_url' = 'image_url') {
     event.preventDefault()
     const file = event.dataTransfer?.files?.[0]
-    if (file) void uploadPicture(file)
+    if (file) void uploadPicture(file, field)
   }
 
   const openEdit = () => {
@@ -228,27 +233,18 @@ export default function ProductionBandsWorkspace() {
       </div>
       {error && <Notice variant="error">{error}</Notice>}
       {panelTab === 'details' ? <div style={{ display: 'grid', gap: spacing.lg, minWidth: 0 }}>
-        <DenseSectionPanel title="Band details" actions={<Button variant="secondary" size="sm" onClick={openEdit}>Edit details</Button>}>
-          <FieldGrid columns={2}>
-            <DetailField label="Status" value={STATUS_LABEL[band.status || 'active'] || band.status} />
-            <DetailField label="Description" value={band.description || 'Not added'} />
-            <DetailField label="Instructor" value={band.coach || 'Unassigned'} />
-            <DetailField label="Rehearsal" value={band.schedule || 'Not scheduled'} />
-            <DetailField label="Roster" value={`${band.members.length} ${band.members.length === 1 ? 'member' : 'members'}${roster.length > band.members.length ? ` + ${roster.length - band.members.length} instructor` : ''}`} />
-          </FieldGrid>
-        </DenseSectionPanel>
         <DenseSectionPanel title="Band picture">
           <div style={{ display: 'grid', gap: spacing.md, minWidth: 0 }}>
             {pictureError && <Notice variant="error">{pictureError}</Notice>}
-            <div onDragOver={event => event.preventDefault()} onDrop={dropPicture}
+            <div onDragOver={event => event.preventDefault()} onDrop={event => dropPicture(event, 'image_url')}
               style={{ display: 'grid', gap: spacing.md, padding: spacing.lg, border: `1px dashed ${colors.border}`, borderRadius: radius.lg, background: colors.surfaceMuted, justifyItems: 'start' }}>
               {pictureUrl
-                ? <img src={pictureUrl} alt={`${band.name} picture`} style={{ width: '100%', maxWidth: 420, height: 200, objectFit: 'cover', borderRadius: radius.md }} />
-                : <span style={{ ...typography.bodySmall, color: colors.textSecondary }}>Drop a picture here</span>}
+                ? <img src={pictureUrl} alt={`${band.name} picture`} style={{ width: '100%', maxWidth: 520, aspectRatio: '4 / 3', objectFit: 'cover', borderRadius: radius.md }} />
+                : <div style={{ width: '100%', maxWidth: 520, aspectRatio: '4 / 3', display: 'grid', placeItems: 'center', background: colors.surface, borderRadius: radius.md, ...typography.bodySmall, color: colors.textSecondary }}>Drop a picture here</div>}
               <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: spacing.sm }}>
                 <label style={{ display: 'inline-flex' }}>
-                  <input type="file" accept="image/jpeg,image/png,image/webp" disabled={uploading || saving} style={{ display: 'none' }}
-                    onChange={event => { const file = event.target.files?.[0]; if (file) void uploadPicture(file) }} />
+                  <input type="file" accept="image/jpeg,image/png,image/webp" aria-label="Upload band picture" disabled={uploading || saving} style={{ display: 'none' }}
+                    onChange={event => { const file = event.target.files?.[0]; if (file) void uploadPicture(file, 'image_url') }} />
                   <span style={{ cursor: uploading || saving ? 'default' : 'pointer', fontFamily: typography.fontSans }}><Button variant="secondary" disabled={uploading || saving}>{uploading ? 'Uploading…' : 'Upload picture'}</Button></span>
                 </label>
                 <span style={{ ...typography.bodySmall, color: colors.textSecondary }}>or drop a JPG, PNG or WebP up to 4 MB</span>
@@ -260,6 +256,34 @@ export default function ProductionBandsWorkspace() {
                 onClick={async () => { if (await mutate('PATCH', '/api/bands/profile', { band: band.name, image_url: pictureLink.trim() }, true)) setPictureUrl(pictureLink.trim()) }}>Save link</Button>
             </div>
           </div>
+        </DenseSectionPanel>
+        <DenseSectionPanel title="Band logo">
+          <div style={{ display: 'grid', gap: spacing.md, minWidth: 0 }}>
+            <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: spacing.lg }}>
+              {logoUrl
+                ? <img src={logoUrl} alt={`${band.name} logo`} style={{ width: 96, height: 96, objectFit: 'contain', borderRadius: radius.md, background: colors.surfaceMuted }} />
+                : <div style={{ width: 96, height: 96, display: 'grid', placeItems: 'center', borderRadius: radius.md, background: colors.surfaceMuted, ...typography.bodySmall, color: colors.textSecondary }}>No logo</div>}
+              <label style={{ display: 'inline-flex' }}>
+                <input type="file" accept="image/jpeg,image/png,image/webp" aria-label="Upload band logo" disabled={uploading || saving} style={{ display: 'none' }}
+                  onChange={event => { const file = event.target.files?.[0]; if (file) void uploadPicture(file, 'logo_url') }} />
+                <span style={{ cursor: uploading || saving ? 'default' : 'pointer', fontFamily: typography.fontSans }}><Button variant="secondary" disabled={uploading || saving}>{uploading ? 'Uploading…' : 'Upload logo'}</Button></span>
+              </label>
+            </div>
+            <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'flex-end', gap: spacing.sm }}>
+              <div style={{ flex: '1 1 320px', minWidth: 0 }}><Input label="Logo link" type="url" value={logoLink} onChange={event => setLogoLink(event.target.value)} placeholder="https://" /></div>
+              <Button variant="secondary" disabled={saving || !logoLink.trim() || logoLink.trim() === (band.logo_url || '')}
+                onClick={async () => { if (await mutate('PATCH', '/api/bands/profile', { band: band.name, logo_url: logoLink.trim() }, true)) setLogoUrl(logoLink.trim()) }}>Save link</Button>
+            </div>
+          </div>
+        </DenseSectionPanel>
+        <DenseSectionPanel title="Band details" actions={<Button variant="secondary" size="sm" onClick={openEdit}>Edit details</Button>}>
+          <FieldGrid columns={2}>
+            <DetailField label="Status" value={STATUS_LABEL[band.status || 'active'] || band.status} />
+            <DetailField label="Description" value={band.description || 'Not added'} />
+            <DetailField label="Instructor" value={band.coach || 'Unassigned'} />
+            <DetailField label="Rehearsal" value={band.schedule || 'Not scheduled'} />
+            <DetailField label="Roster" value={`${band.members.length} ${band.members.length === 1 ? 'member' : 'members'}${roster.length > band.members.length ? ` + ${roster.length - band.members.length} instructor` : ''}`} />
+          </FieldGrid>
         </DenseSectionPanel>
       </div> : panelTab === 'members' ? <DenseSectionPanel title={`Roster (${roster.length})`} actions={<Button onClick={() => void openAdd()} disabled={saving}>Add students</Button>}>
         <ResponsiveDataTable style={{ border: 'none', borderRadius: 0 }} rows={roster} getRowKey={row => row.person_id} ariaLabel="Band members" minDesktopWidth={560} emptyContent="No members yet." columns={[
@@ -368,6 +392,18 @@ export default function ProductionBandsWorkspace() {
     {view === 'matching' ? <LeadsView matching /> : <>
       {draftState === 'loading' || tentativeState === 'loading' || bandsState === 'loading' ? <LoadingSkeleton label="Loading bands and drafts" rows={5} /> : <>
       {draftState === 'error' && <Notice variant="error">Band drafts could not be loaded. Check the band drafts migration before creating a band.</Notice>}
+      {bandsState === 'error' ? <Notice variant="error">Could not load the band roster. Reload before making changes.</Notice>
+        : <>
+          {tentativeState === 'error' && <Notice variant="warning">Forming bands could not be loaded. Active bands are unaffected.</Notice>}
+          <TableResultCount>{rows.length} {rows.length === 1 ? 'band' : 'bands'}</TableResultCount>
+          <ResponsiveDataTable rows={rows} getRowKey={row => row.key} ariaLabel="Bands" emptyContent="No bands yet." minDesktopWidth={820} columns={[
+            { id: 'name', header: 'Group', width: 'minmax(220px, 1.5fr)', render: row => row.band
+              ? <PersonName as="button" onClick={() => { setPanelTab('details'); setOpened(row.name) }}>{row.name}</PersonName>
+              : <PersonName>{row.name}</PersonName> },
+            { id: 'members', header: 'Members', width: 'minmax(300px, 1.3fr)', render: row => row.band ? `${row.band.members.filter(member => member.membership === 'confirmed').length} confirmed · ${row.band.members.filter(member => member.membership === 'pending').length} pending · ${row.band.members.filter(member => member.membership === 'prospect').length} prospects` : `${row.members}` },
+            { id: 'coach', header: 'Instructor', width: 'minmax(180px, 1fr)', render: row => row.coach || 'Unassigned' },
+          ]} />
+        </>}
       {draftState === 'ready' && creationDrafts.length > 0 && <section aria-label="Bands forming" style={{ marginBottom: spacing.lg }}>
         <SectionTitle>Bands forming</SectionTitle>
         <ResponsiveDataTable rows={creationDrafts} getRowKey={row => row.id} ariaLabel="Bands forming" minDesktopWidth={500} emptyContent="No bands forming" columns={[
@@ -380,19 +416,6 @@ export default function ProductionBandsWorkspace() {
             ]} />) },
         ]} />
       </section>}
-      {bandsState === 'error' ? <Notice variant="error">Could not load the band roster. Reload before making changes.</Notice>
-        : <>
-          {tentativeState === 'error' && <Notice variant="warning">Forming bands could not be loaded. Active bands are unaffected.</Notice>}
-          <TableResultCount>{rows.length} {rows.length === 1 ? 'band' : 'bands'}</TableResultCount>
-          <ResponsiveDataTable rows={rows} getRowKey={row => row.key} ariaLabel="Bands" emptyContent="No bands yet." minDesktopWidth={820} columns={[
-            { id: 'name', header: 'Group', width: 'minmax(220px, 1.5fr)', render: row => row.band
-              ? <PersonName as="button" onClick={() => { setPanelTab('details'); setOpened(row.name) }}>{row.name}</PersonName>
-              : <PersonName>{row.name}</PersonName> },
-            { id: 'status', header: 'Status', width: 'minmax(120px, .8fr)', render: row => row.status },
-            { id: 'members', header: 'Members', width: 'minmax(300px, 1.3fr)', render: row => row.band ? `${row.band.members.filter(member => member.membership === 'confirmed').length} confirmed · ${row.band.members.filter(member => member.membership === 'pending').length} pending · ${row.band.members.filter(member => member.membership === 'prospect').length} prospects` : `${row.members}` },
-            { id: 'coach', header: 'Instructor', width: 'minmax(180px, 1fr)', render: row => row.coach || 'Unassigned' },
-          ]} />
-        </>}
     </>}
     </>}
     {removingDraft && <Modal isOpen onClose={() => { if (!saving) setRemovingDraft(null) }} ariaLabel="Delete forming band">

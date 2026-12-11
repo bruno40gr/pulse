@@ -48,6 +48,7 @@ export async function PATCH(request: Request) {
     if (status) patch.status = status
     if ('schedule' in body) patch.schedule = text(body.schedule, 400)
     if ('image_url' in body) patch.image_url = text(body.image_url, 2000)
+    if ('logo_url' in body) patch.logo_url = text(body.logo_url, 2000)
 
     // The band's teacher is an assignment on the band itself.
     let coachSaved = true
@@ -62,6 +63,12 @@ export async function PATCH(request: Request) {
     }
 
     let saved = await supabaseAdmin.from('band_profiles').upsert(patch, { onConflict: 'tenant_id,band_name' })
+    if (saved.error && 'logo_url' in patch && /logo_url/i.test(String(saved.error.message || ''))) {
+      // The logo column ships with its own migration; keep the rest saved meanwhile.
+      const { logo_url: _ignoredLogo, ...withoutLogo } = patch
+      saved = await supabaseAdmin.from('band_profiles').upsert(withoutLogo, { onConflict: 'tenant_id,band_name' })
+      if (!saved.error) return Response.json({ band: currentBand, logoSaved: false }, { headers })
+    }
     if (saved.error && 'coach_person_id' in patch && /coach_person_id/i.test(String(saved.error.message || ''))) {
       // The coach column is not deployed everywhere yet; keep the band itself saved.
       const { coach_person_id: _ignored, ...withoutCoach } = patch

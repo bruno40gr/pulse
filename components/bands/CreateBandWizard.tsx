@@ -81,7 +81,16 @@ export function CreateBandWizard({ initialName = '', initialDraft, onClose, onCr
       const result = await response.json()
       if (!response.ok) throw new Error(result.error || 'Could not save this band draft.')
       revision.current = result.revision
-      if (complete || result.completed) onCreated(result.band)
+      if (complete || result.completed) {
+        const data = record.data as unknown as { imageUrl?: string; logoUrl?: string }
+        const picture = (data.imageUrl || '').trim()
+        const logo = (data.logoUrl || '').trim()
+        if (picture || logo) {
+          await fetch(`/api/bands/profile?tenant=${encodeURIComponent(tenantId)}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ band: result.band, ...(picture ? { image_url: picture } : {}), ...(logo ? { logo_url: logo } : {}) }) }).catch(() => null)
+        }
+        onCreated(result.band)
+      }
       else onClose()
     } catch (cause) { setError(cause instanceof Error ? cause.message : 'Could not save this band draft.') }
     finally { inFlight.current = false; setBusy(false) }

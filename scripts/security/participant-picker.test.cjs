@@ -158,10 +158,13 @@ test('existing and new modes share heading spacing; student wording is explicitl
   assert.equal(find(render({ ...base, mode: 'new', newPersonHeading: 'Add student' }), 'SectionTitle').props.children, 'Add student')
   const band = component('components/bands/BandStudentPicker.tsx')
   const props = { ...base, state: 'ready', onCreated() {} }
-  let picker = find(band(props), 'ParticipantPicker')
+  // The classes switch only appears once someone has been added.
+  assert.equal(find(band(props), 'ParticipantPicker').props.onContactIsStudentChange, undefined)
+  const withPerson = { ...props, selectedIds: ['person-1'] }
+  let picker = find(band(withPerson), 'ParticipantPicker')
   assert.equal(picker.props.newPersonHeading, 'Add student')
   picker.props.onContactIsStudentChange(false)
-  picker = find(band(props), 'ParticipantPicker')
+  picker = find(band(withPerson), 'ParticipantPicker')
   assert.equal(picker.props.newPersonHeading, 'Contact details')
   assert.equal(find(picker.props.studentPicker, 'ParticipantPicker').props.newPersonHeading, 'Add student')
 })
@@ -216,7 +219,7 @@ test('a contact added for a child enrols the student, never the contact', async 
     return { ok: true, json: async () => ({ person: { id: `person-${calls.length}`, name: `Person ${calls.length}` } }) }
   })
   const created = []
-  const props = { ...base, state: 'ready', onCreated: person => created.push(person) }
+  const props = { ...base, selectedIds: ['person-1'], state: 'ready', onCreated: person => created.push(person) }
   const pickers = tree => nodes(tree).filter(node => typeof node.props?.onCreate === 'function' && typeof node.props?.onModeChange === 'function')
   let tree = render(props)
   pickers(tree)[0].props.onContactIsStudentChange(false)

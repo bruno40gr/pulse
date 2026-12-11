@@ -110,9 +110,11 @@ export async function GET(request: Request) {
 
     // Rehearsal-space clients name their booking and are not academy ensembles;
     // archived bands keep their history but leave the working roster.
-    type ProfileRow = { band_name: string; status: string; description?: string | null; schedule: string | null; image_url: string | null; coach_person_id?: string | null }
-    const profiles = new Map<string, { status: string; description: string | null; schedule: string | null; image_url: string | null; coachPersonId: string | null }>()
-    let profileRead: { data: unknown; error: { message?: string } | null } = await supabaseAdmin.from('band_profiles').select('band_name,status,description,schedule,image_url,coach_person_id').eq('tenant_id', access.tenantId)
+    type ProfileRow = { band_name: string; status: string; description?: string | null; schedule: string | null; image_url: string | null; logo_url?: string | null; coach_person_id?: string | null }
+    const profiles = new Map<string, { status: string; description: string | null; schedule: string | null; image_url: string | null; logo_url: string | null; coachPersonId: string | null }>()
+    let profileRead: { data: unknown; error: { message?: string } | null } = await supabaseAdmin.from('band_profiles').select('band_name,status,description,schedule,image_url,logo_url,coach_person_id').eq('tenant_id', access.tenantId)
+    // The logo column ships with its own migration; the roster still loads without it.
+    if (profileRead.error) profileRead = await supabaseAdmin.from('band_profiles').select('band_name,status,description,schedule,image_url,coach_person_id').eq('tenant_id', access.tenantId)
     if (profileRead.error) profileRead = await supabaseAdmin.from('band_profiles').select('band_name,status,schedule,image_url,coach_person_id').eq('tenant_id', access.tenantId)
     // The coach column ships with its migration; the roster still loads without it.
     if (profileRead.error) profileRead = await supabaseAdmin.from('band_profiles').select('band_name,status,schedule,image_url').eq('tenant_id', access.tenantId)
@@ -126,7 +128,7 @@ export async function GET(request: Request) {
         if (name) coachNames.set(person.id, name)
       }
     }
-    for (const row of profileRows) profiles.set(row.band_name, { status: row.status, description: row.description ?? null, schedule: row.schedule ?? null, image_url: row.image_url ?? null, coachPersonId: row.coach_person_id ?? null })
+    for (const row of profileRows) profiles.set(row.band_name, { status: row.status, description: row.description ?? null, schedule: row.schedule ?? null, image_url: row.image_url ?? null, logo_url: row.logo_url ?? null, coachPersonId: row.coach_person_id ?? null })
 
     const bands = assembleBandRoster([...rows, ...explicit])
       .filter(band => !['external', 'archived'].includes(profiles.get(band.name)?.status || 'active'))
@@ -146,6 +148,7 @@ export async function GET(request: Request) {
           description: profiles.get(band.name)?.description ?? null,
           schedule: profiles.get(band.name)?.schedule ?? null,
           image_url: profiles.get(band.name)?.image_url ?? null,
+          logo_url: profiles.get(band.name)?.logo_url ?? null,
         }
       })
 
@@ -154,7 +157,7 @@ export async function GET(request: Request) {
     const known = new Set(bands.map(band => band.name))
     for (const [name, profile] of profiles) {
       if (known.has(name) || ['external', 'archived'].includes(profile.status)) continue
-      bands.push({ name, coach: coachNames.get(profile.coachPersonId || '') || null, coaches: profile.coachPersonId && coachNames.has(profile.coachPersonId) ? [{ person_id: profile.coachPersonId, name: coachNames.get(profile.coachPersonId)! }] : [], members: [], status: profile.status, description: profile.description, schedule: profile.schedule, image_url: profile.image_url })
+      bands.push({ name, coach: coachNames.get(profile.coachPersonId || '') || null, coaches: profile.coachPersonId && coachNames.has(profile.coachPersonId) ? [{ person_id: profile.coachPersonId, name: coachNames.get(profile.coachPersonId)! }] : [], members: [], status: profile.status, description: profile.description, schedule: profile.schedule, image_url: profile.image_url, logo_url: profile.logo_url })
     }
     bands.sort((left, right) => left.name.localeCompare(right.name))
     return Response.json({ bands }, { headers })
