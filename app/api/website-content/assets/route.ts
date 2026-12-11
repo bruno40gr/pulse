@@ -9,6 +9,8 @@ import { cloudinaryConfiguration, downloadContentImage, uploadContentImage } fro
 export async function POST(request: Request) {
   const access = await contentAccess(request, true)
   if (!access.ok) return contentJson({ error: access.error }, access.status)
+  const sourceCrop = request.headers.get('x-studio-photo-crop')
+  if (sourceCrop !== null && !uuidPattern.test(sourceCrop)) return contentJson({ error: 'Choose an approved photo.' }, 400)
   try { cloudinaryConfiguration() } catch { return contentJson({ error: 'Cloudinary uploads are not configured. Contact the administrator.' }, 503) }
   let bytes: Buffer
   try { bytes = await limitedBody(request, 4 * 1024 * 1024) }
@@ -20,8 +22,12 @@ export async function POST(request: Request) {
   if (!valid) return contentJson({ error: 'Choose a valid JPG, PNG, or WebP image.' }, 400)
   const id = randomUUID()
   try {
+    if (sourceCrop && !await readStudentPhotoCrop(access.tenantId, sourceCrop, 'website')) {
+      return contentJson({ error: 'The student photo is no longer approved for website use.' }, 409)
+    }
     const asset = await uploadContentImage(bytes, mime!, `odeon/website/${access.tenantId}/${id}`)
-    const { error } = await supabaseAdmin.from('website_content_assets').insert({ id, tenant_id: access.tenantId, cloudinary_public_id: asset.publicId, cloudinary_asset_id: asset.assetId, format: asset.format, content_type: mime, created_by: access.context.membershipId })
+    const { error } = await supabaseAdmin.from('website_content_assets').insert({ id, tenant_id: access.tenantId, cloudinary_public_id: asset.publicId, cloudinary_asset_id: asset.assetId, format: asset.format, content_type: mime, created_by: access.context.membershipId,
+      ...(sourceCrop ? { source_photo_crop_id: sourceCrop } : {}) })
     if (error) {
       // The provider may already have accepted this upload. Keep it private and
       // record its identifier for reconciliation rather than deleting uncertain assets.

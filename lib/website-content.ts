@@ -58,7 +58,7 @@ export function contentCommand(body: unknown, tenant: string) {
       item[key] = color.toUpperCase()
     }
     if (raw.flyerTemplate !== undefined) {
-      if (!isFlyerTemplate(raw.flyerTemplate) && !(item.kind === 'design' && typeof raw.flyerTemplate === 'string' && uuidPattern.test(raw.flyerTemplate))) {
+      if (!isFlyerTemplate(raw.flyerTemplate) && !(typeof raw.flyerTemplate === 'string' && uuidPattern.test(raw.flyerTemplate))) {
         throw new Error('Choose an available flyer template.')
       }
       item.flyerTemplate = raw.flyerTemplate

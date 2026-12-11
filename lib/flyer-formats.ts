@@ -5,6 +5,7 @@ const square = { id: 'square', label: 'Square feed', width: 1080, height: 1080 }
 const vertical = { id: 'vertical', label: 'Full-screen vertical', width: 1080, height: 1920 }
 
 export const flyerPlatforms = [
+  { id: 'website', label: 'Website', use: 'website', sizes: [{ ...feed, label: 'Portrait artwork' }] },
   { id: 'print', label: 'Print', use: 'print', sizes: [{ id: 'letter', label: 'US Letter', width: 2550, height: 3300 }] },
   { id: 'instagram', label: 'Instagram', use: 'social', sizes: [feed, square, { ...vertical, label: 'Story / Reels cover' }] },
   { id: 'instagram-ad', label: 'Instagram ad', use: 'advertising', sizes: [feed, square, { ...vertical, label: 'Stories / Reels placement' }] },
@@ -17,6 +18,7 @@ export type FlyerOutput =
   | { platform: 'custom'; width: number; height: number; use: PhotoUse }
 
 export const defaultFlyerOutput: FlyerOutput = { platform: 'print', size: 'letter' }
+export const websiteFlyerOutput: FlyerOutput = { platform: 'website', size: 'feed' }
 export const instagramFeedFlyerOutput: FlyerOutput = { platform: 'instagram', size: 'feed' }
 export const minFlyerEdge = 128
 export const maxFlyerEdge = 4096

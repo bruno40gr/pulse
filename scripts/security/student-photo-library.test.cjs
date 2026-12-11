@@ -14,16 +14,17 @@ const cropPath = `/api/website-content/assets?tenant=${HEAD}&crop=${crop}`
 const readerParams = { WEBSITE_CONTENT_TENANT_ID: HEAD, WEBSITE_CONTENT_READ_TOKEN: 'long-synthetic-website-reader-token-001' }
 const makeFixture = () => sharp({ create: { width: 240, height: 160, channels: 3, background: '#183753' } }).png().toBuffer()
 
-function setup({ role = 'owner', image, items = [], rpcResults, rpcErrors, queryResult } = {}) {
+function setup({ role = 'owner', image, items = [], assets = [], rpcResults, rpcErrors, queryResult, syntheticFetch } = {}) {
   const harness = createHarness()
   harness.setScenario({
-    env: readerParams,
-    authUser: { id: 'auth' }, rpcResults, rpcErrors, queryResult,
+    env: { ...readerParams, CLOUDINARY_CLOUD_NAME: 'synthetic-cloud', CLOUDINARY_API_KEY: 'synthetic-key', CLOUDINARY_API_SECRET: 'synthetic-secret' },
+    authUser: { id: 'auth' }, rpcResults, rpcErrors, queryResult, syntheticFetch,
     fixtures: {
       tenant_memberships: [{ id: 'mine', tenant_id: HEAD, auth_user_id: 'auth', role_id: role, status: 'active' }],
       roles: [{ id: role, tenant_id: HEAD, key: role }],
       tenant_student_photos_eligible: image ? [{ id: photo, tenant_id: HEAD, revision, title: 'Concert rehearsal', image_base64: image.toString('base64'), effective_uses: ['website'] }] : [],
       website_content: items,
+      website_content_assets: assets,
     },
   })
   return harness
@@ -105,6 +106,35 @@ test('private and public crop reads use live approvals for the requested output'
   const hidden = setup({ items: [{ tenant_id: HEAD, published: { kind: 'event', image: cropPath, artworkImage: 'other-artwork' } }] })
   assert.equal((await hidden.load('app/api/website-content/public/assets/route.ts').GET(publicRequest)).status, 404)
   assert.ok(!hidden.getQueries().some(query => query.table === 'read_student_photo_crop'))
+})
+
+test('Studio artwork keeps its source approval for upload and public delivery', async () => {
+  const png = await makeFixture()
+  const jpg = await sharp(png).jpeg().toBuffer()
+  const request = () => new Request(`${origin}/api/website-content/assets?tenant=${HEAD}`, {
+    method: 'POST', headers: { Origin: origin, 'Content-Type': 'image/png', 'x-studio-photo-crop': crop }, body: png,
+  })
+  const blocked = setup()
+  assert.equal((await blocked.load('app/api/website-content/assets/route.ts').POST(request())).status, 409)
+  assert.equal(blocked.getWrites().filter(write => write.table === 'website_content_assets').length, 0)
+  const source = { read_student_photo_crop: jpg.toString('base64') }
+  const allowed = setup({ rpcResults: source, syntheticFetch: async (_url, options) => Response.json({
+    public_id: options.body.get('public_id'), resource_type: 'image', type: 'authenticated', asset_id: 'artwork', format: 'png',
+  }) })
+  assert.equal((await allowed.load('app/api/website-content/assets/route.ts').POST(request())).status, 201)
+  const saved = allowed.getWrites().find(write => write.table === 'website_content_assets').payload
+  assert.equal(saved.tenant_id, HEAD)
+  assert.equal(saved.source_photo_crop_id, crop)
+  const artwork = { id: revision, tenant_id: HEAD, source_photo_crop_id: crop, cloudinary_asset_id: 'artwork' }
+  const published = { tenant_id: HEAD, published: { kind: 'announcement', artwork: 'upload', artworkImage: `/api/website-content/assets?tenant=${HEAD}&id=${artwork.id}` } }
+  const publicRequest = new Request(`${origin}/api/website-content/public/assets?id=${artwork.id}`)
+  const revoked = setup({ assets: [artwork], items: [published] })
+  assert.equal((await revoked.load('app/api/website-content/public/assets/route.ts').GET(publicRequest)).status, 404)
+  assert.deepEqual({ ...revoked.getQueries().find(query => query.table === 'read_student_photo_crop').payload },
+    { p_tenant: HEAD, p_crop: crop, p_use: 'website' })
+  const visible = setup({ assets: [artwork], items: [published], rpcResults: source,
+    syntheticFetch: async () => new Response(png, { headers: { 'Content-Type': 'image/png' } }) })
+  assert.equal((await visible.load('app/api/website-content/public/assets/route.ts').GET(publicRequest)).status, 200)
 })
 
 test('publish reports withdrawn approval without discarding the draft and image suggestions refuse student-photo crops', async () => {

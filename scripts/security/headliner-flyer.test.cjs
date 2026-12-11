@@ -112,6 +112,7 @@ test('flyer platform presets use distinct approvals and validated output dimensi
   const { harness } = setup()
   const forms = harness.load('lib/flyer-formats.ts')
   const expected = [
+    [{ platform: 'website', size: 'feed' }, { width: 1080, height: 1350, use: 'website', label: 'Portrait artwork' }],
     [{ platform: 'instagram', size: 'feed' }, { width: 1080, height: 1350, use: 'social', label: 'Portrait feed' }],
     [{ platform: 'instagram-ad', size: 'vertical' }, { width: 1080, height: 1920, use: 'advertising', label: 'Stories / Reels placement' }],
     [{ platform: 'facebook-ad', size: 'landscape' }, { width: 1200, height: 628, use: 'advertising', label: 'Landscape feed' }],
@@ -144,9 +145,10 @@ test('announcements can save an Instagram flyer with no event schedule', () => {
   const save = item => studio.contentCommand({ action: 'save', revision: 0, item }, HEAD).item
   const item = { id: draftId, kind: 'announcement', title: 'Little Rockers', summary: 'Group music for ages 3–5' }
   assert.equal(save(item).flyerOutput, undefined)
-  const flyer = save({ ...item, flyerOutput: { platform: 'instagram', size: 'feed' }, flyerHeadline: 'LITTLE ROCKERS', imageLayout: 'separate' })
+  const flyer = save({ ...item, flyerOutput: { platform: 'instagram', size: 'feed' }, flyerHeadline: 'LITTLE ROCKERS', imageLayout: 'separate', flyerTemplate: attempt })
   assert.equal(flyer.flyerHeadline, 'LITTLE ROCKERS')
   assert.equal(flyer.date, '')
+  assert.equal(flyer.flyerTemplate, attempt)
   assert.deepEqual({ ...flyerFormat(flyer.flyerOutput) }, { width: 1080, height: 1350, use: 'social', label: 'Portrait feed' })
   assert.throws(() => studio.contentCommand({ action: 'publish', revision: 0, item: flyer }, HEAD), /preview-only/)
 })

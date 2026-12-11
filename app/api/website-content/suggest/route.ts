@@ -18,8 +18,9 @@ const MAX_PHOTO_BYTES = 8 * 1024 * 1024
  * message to send back.
  */
 async function readPhoto(tenantId: string, assetId: string): Promise<{ image: SuggestionImage } | { error: string; status: number }> {
-  const { data: row, error } = await supabaseAdmin.from('website_content_assets').select('cloudinary_asset_id, content_type').eq('tenant_id', tenantId).eq('id', assetId).maybeSingle()
+  const { data: row, error } = await supabaseAdmin.from('website_content_assets').select('cloudinary_asset_id, content_type, source_photo_crop_id').eq('tenant_id', tenantId).eq('id', assetId).maybeSingle()
   if (error || !row) return { error: 'Image not found.', status: 404 }
+  if (row.source_photo_crop_id) return { error: 'Describe student photo artwork manually.', status: 400 }
   if (!VISION_TYPES.includes(row.content_type)) return { error: 'Use a JPG, PNG or WebP photo so AI can read it.', status: 415 }
   try {
     const file = await downloadContentImage(row.cloudinary_asset_id)
