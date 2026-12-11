@@ -550,7 +550,7 @@ export default function ComposePanel({
   </>
 
   return (
-    <div className={compact ? styles.eventComposer : undefined} style={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0, height: '100%', background: compact ? colors.surface : colors.background, overflow: 'hidden' }}>
+    <div className={compact ? styles.eventComposer : undefined} style={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0, height: '100%', width: '100%', minWidth: 0, background: compact ? colors.surface : colors.background, overflow: 'hidden' }}>
       <div style={{
         display: cancelProfileCompose ? 'grid' : isMobile ? 'flex' : 'grid',
         flexDirection: isMobile ? 'column' : undefined,

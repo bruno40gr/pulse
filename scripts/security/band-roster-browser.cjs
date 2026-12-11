@@ -10,7 +10,8 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright')
       const errors = [], patches = [], drafts = []
       let includeSavedDraft = true
       page.on('pageerror', error => errors.push(error.message))
-      const band = { name: 'SunKast', status: 'active', coach: 'Bruno Wong', coaches: [{ person_id: 'coach', name: 'Bruno Wong' }], members: [
+      const band = { name: 'SunKast', status: 'active', coach: 'Bruno Wong', coaches: [{ person_id: 'coach', name: 'Bruno Wong' }],
+        image_url: 'https://res.cloudinary.com/diy08lj9x/image/upload/v1791905631/f2aa92fc-daca-46be-b2af-2e12189091a5.png', members: [
         ['breannah', 'Breannah Gonzalez', ['Voice']], ['brooks', 'Brooks Henderson', []], ['harper', 'Harper Cole', ['Drums']], ['rhett', 'Rhett Walde', []],
       ].map(([person_id, name, instruments]) => ({ person_id, name, instruments, membership: 'confirmed', source: 'enrollment' })) }
       await page.route('**/api/**', async route => {

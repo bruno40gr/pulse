@@ -48,14 +48,15 @@ test('draft profiles remain Draft and discoverable alongside resumable wizard dr
   assert.match(workspace, /creationDrafts.length > 0 && <section/)
   assert.doesNotMatch(workspace, /ariaLabel="Saved band drafts"/)
   assert.match(workspace, /setResumeDraft\(row\); setCreating\(true\)/)
-  assert.match(workspace, /profileDrafts = bands.filter\(row => row.status === 'draft'\)/)
 })
 
 test('BandOS omits duplicate draft framing and search, and uses band-facing copy', () => {
   const workspace = source('components/bands/ProductionBandsWorkspace.tsx')
   assert.match(workspace, />Form a band<\/Button>/)
+  assert.doesNotMatch(workspace, /No bands being formed/)
+  assert.doesNotMatch(workspace, /TableDisplayControls|useTablePreferences|preferenceSchema/)
   assert.doesNotMatch(workspace, /TableSearchControl|bandSearch|bandQuery|No unfinished wizard|<DenseSectionPanel title="Band drafts"/)
-  assert.match(workspace, /draftState === 'ready' && bandsState === 'ready' && creationDrafts.length === 0 && profileDrafts.length === 0 && <p>No bands being formed<\/p>/)
+  // A populated BandOS list must never claim nothing is being formed.
   assert.match(workspace, /rows=\{rows\} getRowKey/)
   const editor = source('components/academy/content-studio-prototype/event-explorer/WorkflowEditor.tsx')
   assert.match(editor, /formingBand \? 'Form a band'/)

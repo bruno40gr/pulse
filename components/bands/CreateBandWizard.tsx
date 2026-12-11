@@ -1,6 +1,7 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
+import { useContext, useEffect, useRef, useState } from 'react'
+import { DashboardFocusContext } from '@/components/layout/DashboardFocusContext'
 import WorkflowEditor from '@/components/academy/content-studio-prototype/event-explorer/WorkflowEditor'
 import { newWorkflowDraft, type WorkflowContext, type WorkflowDraft } from '@/lib/academy/academy-workflow-drafts'
 import { offeringCatalog, type AcademySettings } from '@/lib/academy/academy-explorer'
@@ -22,6 +23,9 @@ export function CreateBandWizard({ initialName = '', initialDraft, onClose, onCr
   onClose: () => void; onCreated: (name: string) => void
 }) {
   const [tenantId] = useState(getActiveTenantId)
+  const setDashboardFocus = useContext(DashboardFocusContext)
+  // Forming a band is a full-screen task, like the Events editor.
+  useEffect(() => { setDashboardFocus?.(true); return () => setDashboardFocus?.(false) }, [setDashboardFocus])
   const [draft] = useState(() => {
     const record = initialDraft?.state || newWorkflowDraft('group', academy, 'groups') as BandCreationDraft
     return { ...record, data: { ...record.data, name: initialDraft ? record.data.name : initialName } }

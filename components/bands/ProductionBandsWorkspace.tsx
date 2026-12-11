@@ -1,8 +1,7 @@
 'use client'
 
-import { useCallback, useEffect, useRef, useState } from 'react'
-import { RichDataTable } from '@/components/ui/RichDataTable'
-import { useTablePreferences } from '@/components/ui/TableDisplayControls'
+import { useCallback, useEffect, useRef, useState, type DragEvent } from 'react'
+import { useRouter } from 'next/navigation'
 import { TableResultCount } from '@/components/ui/TableWorkspaceControls'
 import LeadsView from '@/components/leads/LeadsView'
 import { CreateBandWizard } from '@/components/bands/CreateBandWizard'
@@ -28,7 +27,7 @@ import { PersonName } from '@/components/ui/PersonName'
 import { Select } from '@/components/ui/Select'
 import { Textarea } from '@/components/ui/Textarea'
 import { LESSON_INSTRUMENT_OPTIONS } from '@/lib/lead-lesson-details'
-import { spacing } from '@/lib/tokens'
+import { colors, radius, spacing, typography } from '@/lib/tokens'
 import { getActiveTenantId } from '@/lib/tenant'
 import type { BandCreationDraft } from '@/lib/band-creation-draft'
 import { LoadingSkeleton } from '@/components/ui/LoadingSkeleton'
@@ -40,8 +39,6 @@ type Candidate = { id: string; name: string; detail?: string }
 type LoadState = 'loading' | 'ready' | 'error'
 type Row = { key: string; name: string; status: 'Active' | 'Forming' | 'Draft'; members: number; coach: string | null; band?: Band }
 type Status = 'draft' | 'active' | 'forming' | 'external' | 'archived'
-
-const BAND_TABLE_SCHEMA = { columnIds: ['name', 'status', 'members', 'coach'], defaultColumns: ['name', 'status', 'members', 'coach'], requiredColumns: ['name'], storagePrefix: 'pulse-band-table' } as const
 
 const tenantQuery = () => `tenant=${encodeURIComponent(getActiveTenantId())}`
 const COMING_SOON = ['scheduling', 'curriculum'] as const
@@ -57,7 +54,6 @@ async function readList<T>(url: string, key: string, signal: AbortSignal): Promi
 }
 
 export default function ProductionBandsWorkspace() {
-  const tablePreferences = useTablePreferences(BAND_TABLE_SCHEMA)
   const [view, setView] = useState<'bands' | 'matching'>('bands')
   const [creationDrafts, setCreationDrafts] = useState<{ id: string; revision: number; state: BandCreationDraft }[]>([])
   const [draftState, setDraftState] = useState<LoadState>('loading')
@@ -84,6 +80,11 @@ export default function ProductionBandsWorkspace() {
   const [creating, setCreating] = useState(false)
   const [composing, setComposing] = useState(false)
   const [composeRequest, setComposeRequest] = useState<{ key: number; contactIds: string[]; channel: 'sms' | 'email' }>()
+  const [pictureUrl, setPictureUrl] = useState('')
+  const [pictureLink, setPictureLink] = useState('')
+  const [uploading, setUploading] = useState(false)
+  const [pictureError, setPictureError] = useState('')
+  const router = useRouter()
   const messageSequence = useRef(0)
 
   const load = useCallback((signal: AbortSignal) => {
@@ -122,11 +123,15 @@ export default function ProductionBandsWorkspace() {
   })
 
   const allBands = [...bands, ...tentative.map(formingBand)]
-  const profileDrafts = bands.filter(row => row.status === 'draft')
   const band = opened ? allBands.find(row => row.name === opened) : undefined
   const roster: Member[] = band ? [...band.members, ...(band.coaches || [])
     .filter(coach => !band.members.some(member => member.person_id === coach.person_id))
     .map(coach => ({ ...coach, instruments: [], membership: 'coach', source: 'membership' as const }))] : []
+  useEffect(() => {
+    setPictureUrl(band?.image_url || '')
+    setPictureLink(band?.image_url || '')
+  }, [band?.image_url, band?.name])
+
   // Every band opens its panel: a forming band is still a band.
   const rows: Row[] = [
     ...bands.map(row => ({ key: row.name, name: row.name, status: row.status === 'draft' ? 'Draft' as const : row.status === 'forming' ? 'Forming' as const : 'Active' as const, members: row.members.length, coach: row.coach, band: row })),
@@ -146,6 +151,27 @@ export default function ProductionBandsWorkspace() {
       return true
     } catch (cause) { setError(cause instanceof Error ? cause.message : 'Could not save that change.'); return false }
     finally { if (!quiet) setSaving(false) }
+  }
+
+  async function uploadPicture(file: File) {
+    if (!band || uploading) return
+    setUploading(true); setPictureError('')
+    try {
+      const form = new FormData()
+      form.append('file', file)
+      const response = await fetch(`/api/bands/photo?${tenantQuery()}`, { method: 'POST', body: form })
+      const result = await response.json().catch(() => null)
+      if (!response.ok || typeof result?.url !== 'string') throw new Error(result?.error || 'That picture could not be uploaded.')
+      if (!(await mutate('PATCH', '/api/bands/profile', { band: band.name, image_url: result.url }, true))) return
+      setPictureUrl(result.url); setPictureLink(result.url)
+    } catch (cause) { setPictureError(cause instanceof Error ? cause.message : 'That picture could not be uploaded.') }
+    finally { setUploading(false) }
+  }
+
+  function dropPicture(event: DragEvent<HTMLDivElement>) {
+    event.preventDefault()
+    const file = event.dataTransfer?.files?.[0]
+    if (file) void uploadPicture(file)
   }
 
   const openEdit = () => {
@@ -200,23 +226,49 @@ export default function ProductionBandsWorkspace() {
         ]} activeKey={panelTab} onChange={setPanelTab} />}
       </div>
       {error && <Notice variant="error">{error}</Notice>}
-      {panelTab === 'details' ? <DenseSectionPanel title="Band details" actions={<Button variant="secondary" size="sm" onClick={openEdit}>Edit details</Button>}>
-        <FieldGrid columns={2}>
-          <DetailField label="Status" value={STATUS_LABEL[band.status || 'active'] || band.status} />
-          <DetailField label="Description" value={band.description || 'Not added'} />
-          <DetailField label="Instructor" value={band.coach || 'Unassigned'} />
-          <DetailField label="Rehearsal" value={band.schedule || 'Not scheduled'} />
-          <DetailField label="Roster" value={`${band.members.length} members${roster.length > band.members.length ? ` + ${roster.length - band.members.length} coach` : ''}`} />
-        </FieldGrid>
-      </DenseSectionPanel> : panelTab === 'members' ? <DenseSectionPanel title={`Roster (${roster.length})`} actions={<Button onClick={() => void openAdd()} disabled={saving}>Add students</Button>}>
+      {panelTab === 'details' ? <div style={{ display: 'grid', gap: spacing.lg, minWidth: 0 }}>
+        <DenseSectionPanel title="Band details" actions={<Button variant="secondary" size="sm" onClick={openEdit}>Edit details</Button>}>
+          <FieldGrid columns={2}>
+            <DetailField label="Status" value={STATUS_LABEL[band.status || 'active'] || band.status} />
+            <DetailField label="Description" value={band.description || 'Not added'} />
+            <DetailField label="Instructor" value={band.coach || 'Unassigned'} />
+            <DetailField label="Rehearsal" value={band.schedule || 'Not scheduled'} />
+            <DetailField label="Roster" value={`${band.members.length} ${band.members.length === 1 ? 'member' : 'members'}${roster.length > band.members.length ? ` + ${roster.length - band.members.length} instructor` : ''}`} />
+          </FieldGrid>
+        </DenseSectionPanel>
+        <DenseSectionPanel title="Band picture">
+          <div style={{ display: 'grid', gap: spacing.md, minWidth: 0 }}>
+            {pictureError && <Notice variant="error">{pictureError}</Notice>}
+            <div onDragOver={event => event.preventDefault()} onDrop={dropPicture}
+              style={{ display: 'grid', gap: spacing.md, padding: spacing.lg, border: `1px dashed ${colors.border}`, borderRadius: radius.lg, background: colors.surfaceMuted, justifyItems: 'start' }}>
+              {pictureUrl
+                ? <img src={pictureUrl} alt={`${band.name} picture`} style={{ width: '100%', maxWidth: 420, height: 200, objectFit: 'cover', borderRadius: radius.md }} />
+                : <span style={{ ...typography.bodySmall, color: colors.textSecondary }}>Drop a picture here</span>}
+              <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: spacing.sm }}>
+                <label style={{ display: 'inline-flex' }}>
+                  <input type="file" accept="image/jpeg,image/png,image/webp" disabled={uploading || saving} style={{ display: 'none' }}
+                    onChange={event => { const file = event.target.files?.[0]; if (file) void uploadPicture(file) }} />
+                  <span style={{ cursor: uploading || saving ? 'default' : 'pointer', fontFamily: typography.fontSans }}><Button variant="secondary" disabled={uploading || saving}>{uploading ? 'Uploading…' : 'Upload picture'}</Button></span>
+                </label>
+                <span style={{ ...typography.bodySmall, color: colors.textSecondary }}>or drop a JPG, PNG or WebP up to 4 MB</span>
+              </div>
+            </div>
+            <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'flex-end', gap: spacing.sm }}>
+              <div style={{ flex: '1 1 320px', minWidth: 0 }}><Input label="Picture link" type="url" value={pictureLink} onChange={event => setPictureLink(event.target.value)} placeholder="https://" /></div>
+              <Button variant="secondary" disabled={saving || !pictureLink.trim() || pictureLink.trim() === (band.image_url || '')}
+                onClick={async () => { if (await mutate('PATCH', '/api/bands/profile', { band: band.name, image_url: pictureLink.trim() }, true)) setPictureUrl(pictureLink.trim()) }}>Save link</Button>
+            </div>
+          </div>
+        </DenseSectionPanel>
+      </div> : panelTab === 'members' ? <DenseSectionPanel title={`Roster (${roster.length})`} actions={<Button onClick={() => void openAdd()} disabled={saving}>Add students</Button>}>
         <ResponsiveDataTable style={{ border: 'none', borderRadius: 0 }} rows={roster} getRowKey={row => row.person_id} ariaLabel="Band members" minDesktopWidth={560} emptyContent="No members yet." columns={[
-          { id: 'name', header: 'Person', width: '1.2fr', render: row => <PersonName>{row.name}</PersonName> },
+          { id: 'name', header: 'Person', width: '1.2fr', render: row => <PersonName as="button" onClick={() => router.push(`/dashboard/contacts?tenant=${encodeURIComponent(getActiveTenantId())}&contact=${encodeURIComponent(row.person_id)}`)}>{row.name}</PersonName> },
           { id: 'instrument', header: 'Instruments', width: '1.3fr', render: row => row.membership === 'coach' ? '—' : (
             <MultiSelect label="" ariaLabel={`Instruments for ${row.name}`} appearance="subtle" menuMinWidth={220} disabled={saving}
               value={row.instruments}
               options={[...new Set([...LESSON_INSTRUMENT_OPTIONS, ...row.instruments])].map(option => ({ value: option, label: option }))}
               onChange={next => void mutate('PATCH', '/api/bands/members', { band: band.name, person_id: row.person_id, instruments: next })} />) },
-          { id: 'membership', header: 'Membership', width: '.8fr', render: row => row.membership === 'coach' ? 'Coach' : band.status === 'forming' ? 'Prospect' : (MEMBERSHIP_LABEL[row.membership] || row.membership) },
+          { id: 'membership', header: 'Membership', width: '.8fr', render: row => row.membership === 'coach' ? 'Instructor' : band.status === 'forming' ? 'Prospect' : (MEMBERSHIP_LABEL[row.membership] || row.membership) },
           { id: 'menu', header: '', width: '56px', render: row => row.membership === 'coach' ? null : (
             <OverflowMenu label={`Actions for ${row.name}`} items={[
               { label: 'Send SMS', onSelect: () => messageMember(row.person_id, 'sms') },
@@ -317,25 +369,23 @@ export default function ProductionBandsWorkspace() {
       {draftState === 'error' && <Notice variant="error">Band drafts could not be loaded. Check the band drafts migration before creating a band.</Notice>}
       {draftState === 'ready' && creationDrafts.length > 0 && <section aria-label="Band drafts" style={{ marginBottom: spacing.lg }}>
         <SectionTitle>Band drafts</SectionTitle>
-        <ResponsiveDataTable rows={creationDrafts} getRowKey={row => row.id} ariaLabel="Band drafts" minDesktopWidth={500} emptyContent="No bands being formed" columns={[
+        <ResponsiveDataTable rows={creationDrafts} getRowKey={row => row.id} ariaLabel="Band drafts" minDesktopWidth={500} emptyContent="No drafts" columns={[
           { id: 'name', header: 'Name', width: '2fr', render: row => <PersonName as="button" onClick={() => { setResumeDraft(row); setCreating(true) }}>{row.state.data.name || 'Unnamed group'}</PersonName> },
           { id: 'progress', header: 'Progress', width: '1fr', render: row => `${row.state.reviewedSteps.length} / 2 complete` },
           { id: 'actions', header: 'Actions', width: '1fr', render: row => <Button variant="secondary" onClick={() => { setResumeDraft(row); setCreating(true) }}>Continue</Button> },
         ]} />
       </section>}
-      {draftState === 'ready' && bandsState === 'ready' && creationDrafts.length === 0 && profileDrafts.length === 0 && <p>No bands being formed</p>}
       {bandsState === 'error' ? <Notice variant="error">Could not load the band roster. Reload before making changes.</Notice>
         : <>
           {tentativeState === 'error' && <Notice variant="warning">Forming bands could not be loaded. Active bands are unaffected.</Notice>}
-          <RichDataTable preferenceSchema={BAND_TABLE_SCHEMA} preferenceState={tablePreferences}
-            beforeTable={<TableResultCount>{rows.length} bands</TableResultCount>}
-            rows={rows} getRowKey={row => row.key} ariaLabel="Bands" emptyContent="No bands yet." columns={[
+          <TableResultCount>{rows.length} {rows.length === 1 ? 'band' : 'bands'}</TableResultCount>
+          <ResponsiveDataTable rows={rows} getRowKey={row => row.key} ariaLabel="Bands" emptyContent="No bands yet." minDesktopWidth={820} columns={[
             { id: 'name', header: 'Group', width: 'minmax(220px, 1.5fr)', render: row => row.band
               ? <PersonName as="button" onClick={() => { setPanelTab('details'); setOpened(row.name) }}>{row.name}</PersonName>
               : <PersonName>{row.name}</PersonName> },
             { id: 'status', header: 'Status', width: 'minmax(120px, .8fr)', render: row => row.status },
             { id: 'members', header: 'Members', width: 'minmax(300px, 1.3fr)', render: row => row.band ? `${row.band.members.filter(member => member.membership === 'confirmed').length} confirmed · ${row.band.members.filter(member => member.membership === 'pending').length} pending · ${row.band.members.filter(member => member.membership === 'prospect').length} prospects` : `${row.members}` },
-            { id: 'coach', header: 'Teacher / staff', width: 'minmax(180px, 1fr)', render: row => row.coach || 'Unassigned' },
+            { id: 'coach', header: 'Instructor', width: 'minmax(180px, 1fr)', render: row => row.coach || 'Unassigned' },
           ]} />
         </>}
     </>}
