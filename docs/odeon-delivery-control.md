@@ -3480,8 +3480,25 @@ Template geometry and existing automatic scaling/cropping determine placement.
 Subject-aware image analysis and direct drag/keyboard crop adjustment remain future
 work; existing secondary position sliders remain accessible.
 
-Working-tree checks: 1,692 security tests pass; TypeScript and changed-file lint
-pass. Exact-commit and browser evidence will be recorded after verification. No
+Implementation commits `d32dd65a` and `00d9ce87` remain local on the existing Events
+line. Exact `00d9ce87` verification in
+`/private/tmp/pulse-headliner-ai-first-d32dd65a` passes 1,692 security tests,
+TypeScript and changed-file lint (zero warnings/errors). The suite needs
+`HEADLINER_REVIEW_ROOT=/Users/brunowong/headliner-app` in scratch checkouts for its
+existing sibling-website test. Session identity was checked again with this hash.
+
+Isolated staging review runs on loopback port 3293; ports 3291/3292 are unchanged.
+Real compose and spacing-refinement requests returned 200 and preserved supplied
+palette/copy. These text-only requests used a photo-present flag, without uploading
+or inspecting a real photo. Browser traversal opens the actual template/editor at
+1440/390px with no horizontal overflow. Full-page mobile capture shows repeated
+editor sections; the cause/parity with the prior editor remains unverified.
+The selected staging brand supplied no usable palette combinations, so selected
+swatch browser acceptance remains open (palette construction is regression-tested).
+Save/reopen/export were not repeated for this slice; prior evidence remains dated.
+Private evidence: `/tmp/headliner-ai-first-{committed-suite,committed-types,committed-lint,live,browser3,final-session}.log`
+and `/Users/brunowong/odeon-private/headliner-ai-first-{1440,390}.png`.
+No
 push/deployment, production configuration write or migration-history repair is
 authorized. Real-photo quality and owner UX acceptance remain outstanding.
 
