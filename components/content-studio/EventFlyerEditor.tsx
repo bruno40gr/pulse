@@ -267,12 +267,12 @@ export default function EventFlyerEditor({ draft, tenant, brand, onChange, onPre
   const cardContent = design ? { ...stack, gap: spacing.xl } : stack
   return <fieldset disabled={busy === 'compose'} style={{ ...cardContent, border: 0, padding: 0, margin: 0 }}>
     {design && <DenseSectionPanel title="Template" headingLevel="h2" contentStyle={stack}
-      actions={<Button variant="secondary" onClick={onChooseTemplate}>{draft.flyerTemplate ? 'Change template' : 'Choose template'}</Button>}>
+      actions={<Button variant="secondary" disabled={!!busy || !!edit} onClick={onChooseTemplate}>{draft.flyerTemplate ? 'Change template' : 'Choose template'}</Button>}>
       {templateName}
     </DenseSectionPanel>}
     {generated && <DenseSectionPanel title="Refine design" headingLevel="h2" contentStyle={stack}
       actions={<Button disabled={!!busy || !!edit || !format || !designPrompt.trim()} onClick={() => void compose()}>{busy === 'compose' ? 'Refining…' : 'Regenerate'}</Button>}>
-      <Textarea label="Refine design" rows={3} maxLength={1000} value={designPrompt} disabled={!!busy || !!edit}
+      <Textarea label="Describe the change" rows={3} maxLength={1000} value={designPrompt} disabled={!!busy || !!edit}
         onChange={event => setDesignPrompt(event.target.value)} />
     </DenseSectionPanel>}
     {design && !!studioPalettes(brand).length && <DenseSectionPanel title="Colors" headingLevel="h2" contentStyle={stack}>
