@@ -6,11 +6,12 @@ import { authorizeTenantRequest } from '@/lib/tenant-request'
 
 const headers = { 'Cache-Control': 'private, no-store', Vary: 'Cookie, Authorization' }
 const reply = (body: unknown, status = 200) => NextResponse.json(body, { status, headers })
-const participantStatuses = ['prospect', 'interested', 'waitlisted', 'confirmed', 'removed']
+const participantStatuses = ['prospect', 'interested', 'waitlisted', 'confirmed', 'removed', 'awaiting_approval', 'awaiting_payment', 'cancelled']
 const rosterConflicts: Record<string, string> = {
   'This event is full': 'event_full',
   'This event is cancelled': 'event_cancelled',
   'A spot is available': 'spot_available',
+  'Only confirmed participants can check in': 'attendance_unavailable',
 }
 
 async function roster(request: Request, enroll: boolean) {
@@ -32,21 +33,41 @@ async function roster(request: Request, enroll: boolean) {
 
   let studentId: string | null = null
   let status = 'confirmed'
+  let changes: Record<string, unknown> | null = null
   if (enroll) {
     const origin = request.headers.get('origin')
     if ((origin && origin !== new URL(request.url).origin) || request.headers.get('sec-fetch-site') === 'cross-site') {
       return reply({ error: 'Cross-origin changes are not allowed.' }, 403)
     }
     const body: unknown = await request.json().catch(() => null)
-    if (!body || typeof body !== 'object' || !('student_id' in body) || !uuid(body.student_id)) {
-      return reply({ error: 'Choose an existing student.' }, 400)
-    }
-    studentId = body.student_id
-    if ('status' in body) {
-      if (typeof body.status !== 'string' || !participantStatuses.includes(body.status)) {
-        return reply({ error: 'Choose a participant status.' }, 400)
+    if (!body || typeof body !== 'object' || Array.isArray(body)) return reply({ error: 'Invalid participant change.' }, 400)
+    if ('action' in body && body.action === 'message') {
+      if (!('message' in body) || typeof body.message !== 'string' || body.message.length > 20000
+        || !('revision' in body) || !Number.isSafeInteger(body.revision) || Number(body.revision) < 0) {
+        return reply({ error: 'Enter a message of up to 20,000 characters.' }, 400)
       }
-      status = body.status === 'prospect' ? 'interested' : body.status
+      changes = { action: 'message', message: body.message, revision: body.revision }
+    } else {
+      if ('action' in body && body.action !== 'participant') return reply({ error: 'Invalid participant action.' }, 400)
+      if (!('student_id' in body) || !uuid(body.student_id)) {
+        return reply({ error: 'Choose an existing student.' }, 400)
+      }
+      studentId = body.student_id
+      if ('status' in body) {
+        if (typeof body.status !== 'string' || !participantStatuses.includes(body.status)) {
+          return reply({ error: 'Choose a participant status.' }, 400)
+        }
+        status = body.status === 'prospect' ? 'interested' : body.status
+      }
+      if ('session_id' in body || 'attended' in body) {
+        if ('session_id' in body && body.session_id !== null && (typeof body.session_id !== 'string' || !body.session_id.trim() || body.session_id.length > 200)) {
+          return reply({ error: 'Choose an event session.' }, 400)
+        }
+        if ('attended' in body && typeof body.attended !== 'boolean') return reply({ error: 'Choose a valid attendance value.' }, 400)
+        changes = { action: 'participant', student_id: studentId,
+          ...('status' in body ? { status } : {}), ...('session_id' in body ? { session_id: body.session_id } : {}),
+          ...('attended' in body ? { attended: body.attended } : {}) }
+      }
     }
   }
 
@@ -55,10 +76,15 @@ async function roster(request: Request, enroll: boolean) {
       p_tenant: access.tenantId, p_actor: context.membershipId, p_auth_source: context.authSource,
       p_event: eventId,
     }
-    const { data, error } = query === undefined
+    const { data, error } = changes
+      ? await supabaseAdmin.rpc('manage_operational_event_participation', { ...identity, p_changes: changes })
+      : query === undefined
       ? await supabaseAdmin.rpc('operational_event_roster', { ...identity, p_student: studentId, p_status: status })
       : await supabaseAdmin.rpc('search_operational_event_students', { ...identity, p_query: query })
     if (error?.code === 'P0002') return reply({ error: 'Event or student unavailable.' }, 404)
+    if (error?.code === '42501') return reply({ error: 'Student access is required.' }, 403)
+    if (error?.code === 'P0003') return reply({ error: 'The message draft has changed. Reload it before saving.' }, 409)
+    if (error?.code === '22023') return reply({ error: 'Review the participant change.' }, 400)
     if (error?.code === '23514' && Object.hasOwn(rosterConflicts, error.message)) {
       return reply({ error: error.message, code: rosterConflicts[error.message] }, 409)
     }

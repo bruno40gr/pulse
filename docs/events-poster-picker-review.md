@@ -1,3 +1,24 @@
+## Smaller poster facts and Beta Participants — December 10, 2026
+
+Owner superseded the earlier large-facts request: When/Where/Instructor/Capacity/Age range now use 15px, including the instructor name; description/title stay unchanged.
+
+Owner explicitly approved bringing over Beta Participants layout and additional features. Beta and live Events now share `EventParticipantSections` for counts, roster panel and message-draft section. Live Events retains its canonical People Picker, waitlist/retry/remove behavior and real API; adds session assignment, check-in, awaiting approval/payment and cancelled states. Participant names link to the existing Contacts profile when identity is available. Mobile retains the existing responsive table with contained horizontal scrolling; no replacement card view was introduced.
+
+Migration `202612100001_operational_event_participation.sql` adds session/attendance fields, private versioned message drafts and a serialized participation authority. The old roster RPC delegates to that authority, avoiding a capacity bypass. Whole-event registrations occupy every session. Configuration edits reject removing an assigned session or reducing occupied capacity, preserving assignments through the existing delete/reinsert transaction. The unsent message draft starts from saved event message text until separately saved. No payment, policy acceptance, message sending, public route or checkout work.
+
+Release prerequisite: apply this migration before deploying these application changes, under separate production approval. No production reads/writes, migrations, push or deployment were performed. Roll back application first; retain the additive schema/data and authoritative roster wrapper. Dropping columns/tables would lose saved assignments, attendance and message drafts and is not an automatic recovery step.
+
+Validation passed locally: 1,636 offline tests; TypeScript; scoped ESLint; whitespace; browser regression and owner fixtures at 1440/390px, including session persistence, attendance state, failed-message draft retention and saved-message reopening. Desktop/mobile Details and Participants screenshots were inspected. Validation evidence is local/synthetic; owner acceptance remains pending. Database migration and behavior checks ran in `pulse-rehearse-68613/event_participation_1210_final`, using rollback-only fixtures, plus the existing sessions/editing regression. Logs use `/tmp/events-participation-*.{log,exit}`; screenshots use `/tmp/events-participation-screens/`.
+
+## Metadata refinement — December 10, 2026
+
+Owner requested quieter right-hand cards, a policy-reading modal, clearer Forms meaning and Sessions inside the poster card. This follow-up supersedes the earlier separate Sessions card, inline agreement and Forms heading.
+
+- Details and Review keep the shared 3:1/stacked composition. Sessions now share the poster outer card. Settings use muted flat surfaces and the shared SectionTitle metadata variant.
+- Policies show a Read participation agreement action, opening the existing fixed-height Modal and read-only ParticipationPolicies. Full saved text is preserved; no acceptance or edit controls. Cancellation stays visible with line breaks preserved. An empty agreement has no modal action.
+- Forms is now Registration questions. These remain selected configuration only; direct roster enrollment still does not collect answers, agreement acceptance or payment.
+- Implementation is local, not deployed or owner-accepted. Validation passed: 1,632 offline tests, TypeScript, scoped ESLint and whitespace checks; browser regression and owner fixtures passed at 1440/390px, including keyboard modal opening, Escape/close and focus return. Screenshots inspected in `/tmp/events-metadata-screens/` (Details, Review and mobile policy modal); logs and exit files are `/tmp/events-metadata-{suite,types,lint,browser,owner}.{log,exit}`. Existing review-host missing-logo and synthetic-editor-image limitations remain.
+
 # Events poster and People Picker — local review, December 10, 2026
 
 ## Follow-up: complete read-only event summary

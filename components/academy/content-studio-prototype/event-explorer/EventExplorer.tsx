@@ -1,5 +1,7 @@
 'use client'
 
+import { EventParticipantSections } from '@/components/events/EventParticipantSections'
+
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import type { BetaWorkflowScreen } from '@/lib/academy/beta-workspace-navigation'
 import { sendLessonEnrollment } from '@/lib/academy/academy-portal-actions'
@@ -51,7 +53,6 @@ import { DenseSectionPanel } from '@/components/ui/DenseSectionPanel'
 import { ResponsiveDataTable, type DataTableColumn } from '@/components/ui/DataGridTable'
 import { Input } from '@/components/ui/Input'
 import { Select } from '@/components/ui/Select'
-import { Textarea } from '@/components/ui/Textarea'
 import { Checkbox } from '@/components/ui/Checkbox'
 import { Notice } from '@/components/ui/Notice'
 import { EmptyState } from '@/components/ui/EmptyState'
@@ -443,12 +444,16 @@ export default function EventExplorer({ embedded = false, initialScreen = 'event
       <div className={styles.tabs}><Tabs items={eventTabs} activeKey={tab} onChange={next => { setTab(next); setErrors([]); setPreview(false) }} /></div>
       <EventFields staff={staff} locations={locations} event={event} academy={academy} section={tab} updateEvent={updateEvent} />
       {tab === 'sharing' && <><DenseSectionPanel title="Booking page & sharing" headingLevel="h2" actions={<Button variant="secondary" onClick={() => setPreview(!preview)}>{preview ? 'Hide preview' : 'Preview booking page'}</Button>}><div className={styles.stack}><Input label="Event booking link" readOnly value={link} /><Button variant="secondary" onClick={() => copyText(link)}>Copy link</Button><Select label="Activity-specific link" value={bookingActivity} onChange={e => setBookingActivity(e.target.value)}><option value="">Choose activity</option>{event.activities.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</Select><code className={styles.code}>{`${link}?activity=${encodeURIComponent(bookingActivity)}`}</code><code className={styles.code}>{`<iframe title="${event.name.replace(/["<>]/g, '')} registration" src="${link}/embed" width="100%" height="720"></iframe>`}</code><Button variant="secondary" onClick={() => copyText(`<iframe title="Event registration" src="${link}/embed" width="100%" height="720"></iframe>`)}>Copy embed</Button></div></DenseSectionPanel>{preview && <DenseSectionPanel title="Booking page" headingLevel="h2"><div className={styles.stack}>{event.image && <Image className={styles.hero} src={event.image} alt={event.name} width={960} height={360} unoptimized />}<h2>{event.name || 'Untitled event'}</h2><p>{event.description}</p><p className={styles.muted}>{event.start} – {event.end} · {event.location}</p>{event.activities.map(activity => <DenseSectionPanel key={activity.id} title={activity.name} actions={<Button onClick={() => startBooking(event, undefined, activity.id)}>{activitySpace(event, activity.id, state.registrations) ? 'Register' : 'Join waitlist'}</Button>}><p>{activity.ages} · {activity.schedule || event.schedule || `${event.start} – ${event.end}`}</p><p className={styles.muted}>{activitySpace(event, activity.id, state.registrations)} spaces · {event.payment} · {event.payment === 'Free' ? 'No charge' : `USD ${event.price}${event.payment === 'Deposit' ? ` (deposit USD ${event.deposit})` : ''}`}</p></DenseSectionPanel>)}</div></DenseSectionPanel>}</>}
-      {tab === 'participants' && <><Stats items={[[ 'Confirmed', registrations.filter(item => item.status === 'Confirmed').length ], ['Needs action', registrations.filter(item => ['Awaiting approval', 'Awaiting payment'].includes(item.status)).length], ['Waitlisted', registrations.filter(item => item.status === 'Waitlisted').length]]} /><DenseSectionPanel title="Participants" headingLevel="h2" actions={<Button onClick={() => startBooking(event)}>Register participant</Button>}><Table label="Event participants" rows={registrations} columns={[
+      {tab === 'participants' && <EventParticipantSections counts={[[ 'Confirmed', registrations.filter(item => item.status === 'Confirmed').length ], ['Needs action', registrations.filter(item => ['Awaiting approval', 'Awaiting payment'].includes(item.status)).length], ['Waitlisted', registrations.filter(item => item.status === 'Waitlisted').length]]}
+        registerAction={<Button onClick={() => startBooking(event)}>Register participant</Button>}
+        message={event.message} onMessageChange={message => updateEvent({ message })}
+        onSaveMessage={() => setNotice(event.message.trim() ? 'Message draft saved.' : 'Write a message first.')}>
+        <Table label="Event participants" rows={registrations} columns={[
         { id: 'name', header: 'Participant', width: '1.4fr', render: row => <PersonName as="button" onClick={() => { setPersonId(row.personId); setScreen('people'); setEventId(null) }}>{state.people.find(item => item.id === row.personId)?.name || 'Unknown contact'}</PersonName> },
         { id: 'activity', header: 'Activity', width: '1.2fr', render: row => event.activities.find(item => item.id === row.activityId)?.name || 'Removed activity' },
         { id: 'status', header: 'Registration', width: '1.4fr', render: row => <Select aria-label={`Registration status ${row.id}`} value={row.status} onChange={e => setState({ ...state, registrations: state.registrations.map(item => item.id === row.id ? { ...item, status: e.target.value as ExplorerRegistration['status'], attended: e.target.value === 'Confirmed' && item.attended } : item) })}>{['Confirmed', 'Awaiting approval', 'Awaiting payment', 'Waitlisted', 'Cancelled'].map(value => <option key={value}>{value}</option>)}</Select> },
         { id: 'attendance', header: 'Check-in', width: '1fr', render: row => <Checkbox label="Attended" disabled={row.status !== 'Confirmed'} checked={row.attended} onChange={e => setState({ ...state, registrations: state.registrations.map(item => item.id === row.id ? { ...item, attended: e.target.checked } : item) })} /> },
-      ]} /></DenseSectionPanel><DenseSectionPanel title="Participant message" actions={<Button variant="secondary" onClick={() => setNotice(event.message.trim() ? 'Message draft saved.' : 'Write a message first.')}>Save draft</Button>}><Textarea label="Message draft" value={event.message} onChange={e => updateEvent({ message: e.target.value })} /></DenseSectionPanel></>}
+      ]} /></EventParticipantSections>}
     </>
   } else if (screen === 'events') {
     const performanceType = samplePerformance && academy.eventTypes.find(type => type.enabled && /^performance$/i.test(type.name))

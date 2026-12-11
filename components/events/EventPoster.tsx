@@ -18,7 +18,7 @@ export function EventPoster({ name, typeName, image, description, where, when, i
     </header>
     {image && <Image src={image} alt={name} width={960} height={540} unoptimized style={{ display: 'block', width: '100%', height: 'auto', maxHeight: '24rem', objectFit: 'contain', background: colors.surfaceMuted, borderRadius: radius.lg }} />}
     {description && <p style={{ ...typography.body, fontSize: typography.sizeLg, fontWeight: typography.weightMedium, margin: 0, whiteSpace: 'pre-wrap' }}>{description}</p>}
-    <div style={{ ...typography.body, fontSize: typography.sizeLg }} data-event-facts="">
+    <div style={{ ...typography.body, fontSize: typography.size15 }} data-event-facts="">
       <FieldGrid>
       <p style={{ margin: 0 }}><strong style={{ display: 'block', marginBottom: spacing.sm }}>When</strong> {when}</p>
       <p style={{ margin: 0 }}><strong style={{ display: 'block', marginBottom: spacing.sm }}>Where</strong> {where}</p>
@@ -27,7 +27,7 @@ export function EventPoster({ name, typeName, image, description, where, when, i
         {instructors.length ? <div style={{ display: 'flex', flexWrap: 'wrap', gap: spacing.xl }}>
           {instructors.map(person => <div key={person.id} style={{ display: 'flex', alignItems: 'center', gap: spacing.md }}>
             <Avatar firstName={person.name.split(' ')[0]} lastName={person.name.split(' ').slice(1).join(' ')} src={tenant ? getStaffAvatarUrl(tenant, person.name) : undefined} />
-            <PersonName roleVariant="instructor" size="large">{person.name}</PersonName>
+            <PersonName roleVariant="instructor">{person.name}</PersonName>
           </div>)}
         </div> : <span>To be assigned</span>}
       </div>
