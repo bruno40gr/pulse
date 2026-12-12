@@ -4,6 +4,25 @@ Owner decisions for the duplicate household containers found on 12 December.
 This list is the authority: the repair script executes these pairs and refuses to
 infer any others (`scripts/merge-duplicate-households.mjs --pair=<keep>:<drop>`).
 
+## Applied 12 Dec (after review)
+
+Every pair below was merged with an explicit `--pair`; nothing was inferred.
+
+| Household | Kept | Result |
+|---|---|---|
+| Quach | Binh | Karen co-holder; Bryson, Aidan and Binh on one account; Aidan's container deleted |
+| Berns | Sam | Jonathan and Arya both students of Sam's account |
+| Cassada | Anna | David co-holder; Dawson and Evie together |
+| Manalo | Christina | Jonathan co-holder; Calista and Mathis together |
+| Metivier | Inga | John co-holder; Mantas and Amanda together |
+
+Smeja/Gaskey was listed as a candidate and **deliberately skipped** (owner: one
+family, two accounts). Accounts went from 243 to **239**; students stay at 307;
+holder rows keep every adult.
+
+`scripts/report-duplicate-households.mjs` now passes: 0 split households, 0
+accounts with students and no holder.
+
 ## Why duplicates exist
 
 Every duplicate was created **after** the household already existed:
