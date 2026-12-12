@@ -17,6 +17,21 @@ async function accessFor(request: Request) {
   if (q.getAll('tenant').length !== 1 || [...q.keys()].some(k => !['tenant', 'draft_id', 'operation_id'].includes(k)) || q.getAll('draft_id').length > 1 || q.getAll('operation_id').length > 1 || q.has('draft_id') && q.has('operation_id')) return { response: reply({ error: 'Choose one school and request.' }, 400) }
   return { identity: { tenantId: access.tenantId, membershipId: context.membershipId, authSource: context.authSource }, rpc: { p_tenant: access.tenantId, p_actor: context.membershipId, p_auth_source: context.authSource } }
 }
+
+/** Would this enrolment mint a household the payer does not already belong to? */
+async function createsHousehold(tenantId: string, proposal: { contact: { id: string }, students: readonly { id: string }[] }) {
+  if (proposal.contact.id.startsWith('account:')) return false
+  if (!/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(proposal.contact.id)) return false
+  const payer = await supabaseAdmin.from('account_holders').select('account_id').eq('tenant_id', tenantId).eq('person_id', proposal.contact.id).limit(2)
+  if (payer.data?.length) return false
+  // A student already on an account would let the enrolment reuse that household.
+  for (const student of proposal.students) {
+    const row = await supabaseAdmin.from('students').select('account_id').eq('tenant_id', tenantId).eq('person_id', student.id).not('account_id', 'is', null).limit(1)
+    if (row.data?.length) return false
+  }
+  return true
+}
+
 export async function GET(request: Request) {
   const access = await accessFor(request)
   if (access.response) return access.response
@@ -119,9 +134,10 @@ export async function POST(request: Request) {
     const approval = nativeEnrollmentApproval(proposal)
     const verified = body.action === 'apply' ? verifyCalendarPreview(body.preview_token, access.identity, approval, secret) : null
     if (body.action === 'apply' && !verified) return reply({ error: 'Enrollment review expired or changed. Review again.' }, 409)
+    const householdWarning = await createsHousehold(access.rpc.p_tenant, proposal).catch(() => false)
     const { data, error } = await supabaseAdmin.rpc('native_enrollment_gateway', { ...access.rpc, p_action: body.action, p_proposal: proposal, ...(verified ? { p_fingerprint: verified } : {}) })
     if (error) return reply({ error: error.code === 'P0001' ? 'Enrollment was not saved. Reload and review identities, account ownership, qualifications, availability, room capacity and conflicts.' : 'Enrollment could not be confirmed. Check its operation status before retrying.' }, error.code === 'P0001' ? 409 : 503)
     if (!validNativeResult(data, proposal, body.action === 'preview')) return reply({ error: 'Enrollment result could not be verified. Check its operation status before retrying.' }, 503)
-    return reply({ ...data, ...(body.action === 'preview' ? { preview_token: signCalendarPreview(access.identity, approval, data.fingerprint!, secret), expires_in_seconds: 300 } : {}) })
+    return reply({ ...data, creates_household: householdWarning, ...(body.action === 'preview' ? { preview_token: signCalendarPreview(access.identity, approval, data.fingerprint!, secret), expires_in_seconds: 300 } : {}) })
   } catch { return reply({ error: 'Invalid enrollment request. If a save was attempted, verify its operation status before retrying.' }, 400) }
 }
