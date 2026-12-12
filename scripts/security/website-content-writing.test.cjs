@@ -75,6 +75,9 @@ test('writing help uses saved tenant voice, sends only supplied writing, and nev
   assert.equal(data.field, 'summary')
   assert.ok(!JSON.stringify(captured).includes('Unrelated headline'))
   assert.match(captured.system, /Do not invent/)
+  // Polish keeps the user's meaning and length: it may shorten, never pad.
+  assert.match(captured.system, /roughly the length of the user's version/)
+  assert.match(captured.system, /never add a sentence, detail or claim/)
   assert.equal(h.getWrites().length, 0)
   assert.ok(!h.getQueries().some(q => ['contacts', 'people', 'students'].includes(q.table)))
   assert.equal(response.headers.get('cache-control'), 'private, no-store')
@@ -116,6 +119,7 @@ test('one flyer polish reads the headline, supporting text and call to action to
   assert.match(captured.system, /three string fields: headline, supportingText, cta/)
   assert.match(captured.system, /sentence case/)
   assert.match(captured.system, /no exclamation points/)
+  assert.match(captured.system, /same length as the user's version or shorter/)
   assert.match(data.brandGuidance, /Warm and specific/)
   assert.equal(h.getWrites().length, 0)
   // Missing copy and overlong parts are rejected before any provider call.
