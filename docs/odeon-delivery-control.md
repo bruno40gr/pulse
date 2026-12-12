@@ -1,3 +1,22 @@
+### Studio: the wait state and the sign-in prompt — 12 December 2026
+
+**The wait state now shows the editor that is coming.** While a design generates, the
+waiting screen carries the panels the finished design will show — Template with a
+thumbnail, Photo, Logo, Content, Design direction — and the Preview keeps the chosen
+shape (the placeholder measured 0.563, the 9:16 Story/Reel ratio). The dimension row
+appears once, at the top of the setup column, and the generic "Generating your design"
+card is gone. The preview stayed out of the setup column's second grid row, which had
+been squeezing the panels.
+
+**The sign-in prompt was a hostname change, not a lost session.** The review server names
+itself `localhost` internally, so a request to `127.0.0.1` is redirected to
+`localhost/login`. Cookies are per hostname, so a session made on one address is not sent
+to the other and the reviewer is asked to sign in again. Setting the redirect to the
+browser's own host does not survive the dev server: with the middleware setting the host
+explicitly, `127.0.0.1` was still rewritten to `localhost`, while another host such as
+`example.invalid` was kept. That change was reverted rather than shipped (`54bfbdf3`).
+Use `http://localhost:3294` and sign in once there.
+
 ### Studio: the dimensions question, private files and Studio uploads — 12 December 2026
 
 **What the 1080×1920 question actually was.** The attempt in the first note
