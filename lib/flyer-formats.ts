@@ -65,6 +65,7 @@ export function flyerDimension(output: FlyerOutput = defaultFlyerOutput): FlyerD
 
 /** Every use a Studio placement can produce. A Studio upload is approved for all of them. */
 export const studioPhotoUses: PhotoUse[] = [...new Set(flyerPlatforms.map(platform => platform.use))]
+export const studioApprovalNote = 'Uploaded in Studio and approved for website, print, social and advertising use.'
 
 /** Every platform size as plain data, so one lookup serves every platform. */
 function platformSizes() {

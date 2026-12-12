@@ -29,12 +29,13 @@ export type StudentPhoto = {
 }
 export type PhotoUsage = { id: string; title: string; kind: string; in_draft: boolean; published: boolean }
 
-export function photoLibraryUrl(tenant: string, options: { approved?: boolean; id?: string; view?: 'image' | 'usage'; use?: PhotoUse } = {}) {
+export function photoLibraryUrl(tenant: string, options: { approved?: boolean; id?: string; view?: 'image' | 'usage'; use?: PhotoUse; studio?: boolean } = {}) {
   const query = new URLSearchParams({ tenant })
   if (options.approved) query.set('approved', 'true')
   if (options.id) query.set('id', options.id)
   if (options.use) query.set('use', options.use)
   if (options.view) query.set('view', options.view)
+  if (options.studio) query.set('action', 'studio')
   return `/api/student-photos?${query}`
 }
 

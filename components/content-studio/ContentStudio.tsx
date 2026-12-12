@@ -31,7 +31,7 @@ import ReferenceTemplateEditor, { generateReferenceTemplate, type StudioLayoutBa
 import StudioTemplateReferences, { type TemplateSource } from './StudioTemplateReferences'
 import FlyerCanvas from './FlyerCanvas'
 import { flyerUsageUrl } from '@/lib/headliner-flyer'
-import { flyerDimension, flyerDimensionPresets, flyerFormat, flyerOutputForDimension, instagramFeedFlyerOutput, studioPhotoUses, websiteOutputFor, type FlyerDimension } from '@/lib/flyer-formats'
+import { flyerDimension, flyerDimensionPresets, flyerFormat, flyerOutputForDimension, instagramFeedFlyerOutput, websiteOutputFor, type FlyerDimension } from '@/lib/flyer-formats'
 import { flyerTemplates, isFlyerTemplate, maxDesignTemplateNameLength, newDesignTemplate, templateCategories } from '@/lib/flyer-templates'
 import { brandPortalUrl, type BrandContext } from '@/lib/brand-portal'
 import StudentPhotoPicker from './StudentPhotoPicker'
@@ -368,17 +368,12 @@ export default function ContentStudio({ connected = false, contentKind }: { conn
     const form = new FormData()
     form.set('image', file)
     form.set('title', title)
-    form.set('tags', '')
-    // Uploading here is the approval: the photo is authorised for every Studio placement,
-    // so a later dimension, revision or export never asks the owner to approve it again.
-    form.set('approval_note', 'Uploaded in Studio and approved for website, print, social and advertising use.')
-    for (const approved of studioPhotoUses) form.append('approved_uses', approved)
     setBusy(true)
     setUploadingPhoto(true)
     setErrors([])
     setMessage('')
     try {
-      const upload = await fetch(photoLibraryUrl(tenant), { method: 'POST', body: form })
+      const upload = await fetch(photoLibraryUrl(tenant, { studio: true }), { method: 'POST', body: form })
       const photo = await upload.json()
       if (!upload.ok) throw new Error(photo.error || 'The photo could not be uploaded.')
       const placement = await fetch(`${photoLibraryUrl(tenant, { id: photo.id, use })}&action=crop`, {
@@ -429,10 +424,18 @@ export default function ContentStudio({ connected = false, contentKind }: { conn
         const blob = await response.blob()
         // The stored artwork is a JPEG, so the file must carry the extension it really is.
         const extension = blob.type === 'image/png' ? 'png' : blob.type === 'image/webp' ? 'webp' : 'jpg'
+        // Name the file from the picture itself, so the name can never disagree with its pixels.
+        const measured = await new Promise<{ width: number; height: number } | null>(resolve => {
+          const image = new Image()
+          image.onload = () => resolve({ width: image.naturalWidth, height: image.naturalHeight })
+          image.onerror = () => resolve(null)
+          image.src = URL.createObjectURL(blob)
+        })
+        const pixels = measured ?? { width: size?.width ?? 0, height: size?.height ?? 0 }
         const url = URL.createObjectURL(blob)
         const link = document.createElement('a')
         link.href = url
-        link.download = `${item.title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 80) || 'design'}-${size?.width ?? 0}x${size?.height ?? 0}.${extension}`
+        link.download = `${item.title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 80) || 'design'}-${pixels.width}x${pixels.height}.${extension}`
         link.click()
         void fetch(flyerUsageUrl(tenant), {
           method: 'POST', headers: { 'Content-Type': 'application/json' },

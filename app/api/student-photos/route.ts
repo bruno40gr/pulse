@@ -8,6 +8,7 @@ import { supabaseAdmin } from '@/lib/supabase/admin'
 import { authorizeTenantRequest } from '@/lib/tenant-request'
 import { uuidPattern } from '@/lib/website-content'
 import { contentAccess, contentJson, limitedBody } from '@/lib/website-content-server'
+import { studioApprovalNote, studioPhotoUses } from '@/lib/flyer-formats'
 
 const photoFields = 'id, revision, title, tags, approved_uses, approval_note'
 const availablePhotoFields = 'id, revision, title, tags, approved_uses:effective_uses'
@@ -56,6 +57,7 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   const params = new URL(request.url).searchParams
   if (params.get('action') === 'crop') return createCrop(request, params.get('id'), params.get('use'))
+  if (params.get('action') === 'studio') return studioUpload(request)
 
   if (request.headers.get('origin') !== new URL(request.url).origin) {
     return contentJson({ error: 'Open the photo library on this site to make changes.' }, 403)
@@ -122,6 +124,48 @@ export async function POST(request: Request) {
   } catch {
     return contentJson({ error: 'The photo could not be saved.' }, 503)
   }
+}
+
+/**
+ * A photo chosen while designing is approved for every Studio placement at once, so the
+ * owner is never asked to approve the same picture again later. It is authorised by the
+ * same access that opens Studio, which keeps Brand Settings out of the design path, and it
+ * only creates new records: a photo already in the library keeps the approvals it was given.
+ */
+async function studioUpload(request: Request) {
+  const access = await contentAccess(request, true)
+  if (!access.ok) return contentJson({ error: access.error }, access.status)
+  if (!access.context) return contentJson({ error: 'Studio access required.' }, 403)
+  let form: FormData
+  try {
+    const type = request.headers.get('content-type') || ''
+    if (!type.startsWith('multipart/form-data;')) return contentJson({ error: 'Choose a photo to save.' }, 400)
+    const bytes = await limitedBody(request, maxPhotoBytes + 32 * 1024)
+    form = await new Response(new Uint8Array(bytes), { headers: { 'Content-Type': type } }).formData()
+  } catch {
+    return contentJson({ error: 'Choose a JPG, PNG, or WebP photo up to 4 MB.' }, 400)
+  }
+  // The approval is decided here, not by the caller, and a Studio upload never edits a record.
+  if (form.has('id') || form.has('revision')) return contentJson({ error: 'Studio can only add a new photo.' }, 400)
+  const title = form.get('title')
+  const file = form.get('image')
+  if (typeof title !== 'string' || !title.trim() || title.length > 120) return contentJson({ error: 'Give the photo a name up to 120 characters.' }, 400)
+  if (!file || typeof file === 'string' || file.size > maxPhotoBytes || !photoTypes.includes(file.type)) {
+    return contentJson({ error: 'Choose a JPG, PNG, or WebP photo up to 4 MB.' }, 400)
+  }
+  const original = Buffer.from(await file.arrayBuffer())
+  const metadata = await sharp(original, { limitInputPixels: photoInputLimit }).metadata().catch(() => null)
+  if (!metadata || file.type !== `image/${metadata.format}`) return contentJson({ error: 'Choose a valid JPG, PNG, or WebP photo.' }, 400)
+  try { await renderStudentPhoto(original) } catch { return contentJson({ error: 'This photo could not be opened.' }, 400) }
+  const { data, error } = await supabaseAdmin.from('tenant_student_photos').insert({
+    tenant_id: access.tenantId, image_base64: original.toString('base64'), content_type: file.type,
+    title: title.trim(), tags: [], approval_note: studioApprovalNote, approved_uses: studioPhotoUses,
+    revision: randomUUID(), updated_at: new Date().toISOString(),
+  }).select(photoFields).maybeSingle()
+  if (error || !data) return contentJson({ error: 'The photo could not be saved.' }, 503)
+  await writeAccountAuditEvent({ tenantId: access.tenantId, actorMembershipId: access.context.membershipId,
+    eventType: 'tenant_settings.student_photo_updated', metadata: { photo_id: data.id, approved_uses: studioPhotoUses, source: 'studio' } })
+  return contentJson(data, 201)
 }
 
 async function createCrop(request: Request, id: string | null, intendedUse: string | null) {

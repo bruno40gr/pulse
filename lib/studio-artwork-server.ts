@@ -8,7 +8,7 @@ import { renderStudentPhoto } from './student-photo-server'
 import { supabaseAdmin } from '@/lib/supabase/admin'
 import { isFlyerTemplate, flyerTemplates } from './flyer-templates'
 import type { StudioDraft } from './content-studio'
-import { assetPath, contentAssetId, uuidPattern } from './website-content'
+import { assetPath, contentAssetId, privateAssetId, uuidPattern } from './website-content'
 import { contentJson, limitedBody } from './website-content-server'
 import { downloadContentImage, uploadContentImage } from './cloudinary-content'
 import { parseComposition } from './studio-composition'
@@ -167,7 +167,8 @@ function encodeArtwork(input: Buffer) {
 async function persistArtwork(bytes: Buffer, context: Context, crop: string) {
   try {
     const id = randomUUID()
-    const asset = await uploadContentImage(bytes, 'image/jpeg', `odeon/website/${context.tenantId}/${id}`)
+    // A distinct folder marks these records as private working files in the storage account.
+    const asset = await uploadContentImage(bytes, 'image/jpeg', privateAssetId(context.tenantId, id))
     const { error } = await supabaseAdmin.from('website_content_assets').insert({
       id, tenant_id: context.tenantId, cloudinary_public_id: asset.publicId, cloudinary_asset_id: asset.assetId,
       format: asset.format, content_type: 'image/jpeg', created_by: context.membershipId, source_photo_crop_id: crop,

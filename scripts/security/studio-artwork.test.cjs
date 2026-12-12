@@ -341,13 +341,14 @@ test('the master, raw output and attempt survive save and reopen, and only store
   const { contentCommand } = harness.load('lib/website-content.ts')
   const master = `/api/website-content/assets?tenant=${HEAD}&id=${ids.attempt}`
   const raw = `/api/website-content/assets?tenant=${HEAD}&id=${ids.reference}`
-  const complete = { ...draft, artworkImage: master, artworkMaster: master, artworkRaw: raw, artworkAttempt: ids.attempt, flyerGenerated: true }
+  const branded = `/api/website-content/assets?tenant=${HEAD}&id=${ids.draft}`
+  const complete = { ...draft, artworkImage: branded, artworkMaster: master, artworkRaw: raw, artworkAttempt: ids.attempt, flyerGenerated: true }
   complete.artworkBrief = studioArtworkBrief(complete)
   const saved = contentCommand({ item: complete, action: 'save', revision: 0 }, HEAD).item
   assert.equal(saved.artworkMaster, master)
   assert.equal(saved.artworkRaw, raw)
   assert.equal(saved.artworkAttempt, ids.attempt)
-  assert.equal(saved.artworkImage, master)
+  assert.equal(saved.artworkImage, branded)
   // A reopened design keeps the same three linked records.
   const reopened = contentCommand({ item: saved, action: 'save', revision: 1 }, HEAD).item
   assert.equal(reopened.artworkMaster, master)
@@ -398,6 +399,127 @@ test('a Studio upload is approved for every use a Studio placement can produce',
 
 test('a photo restricted to website use is still refused when a design asks for another placement', async () => {
   const sharp = require('sharp')
+
+test('a Story/Reel request is delivered at Story/Reel pixels, not at the provider size', async () => {
+  const sharp = require('sharp')
+  const uploads = []
+  const fixture = await setup({
+    fetch: async (url, options) => {
+      if (url.includes('image/upload')) {
+        const file = options.body.get('file')
+        uploads.push(Buffer.from(await file.arrayBuffer()))
+        return new Response(JSON.stringify({ public_id: options.body.get('public_id'), asset_id: `stored-${uploads.length}`, format: 'jpg', resource_type: 'image', type: 'authenticated' }))
+      }
+      // The provider only offers its own three sizes, here a 2:3 image.
+      assert.equal(options.body.get('size'), '1024x1536')
+      return new Response(JSON.stringify({ data: [{ b64_json: fixture.image.toString('base64') }] }))
+    },
+  })
+  // Story/Reel on Instagram: the placement offers 9:16, and the provider answers with 2:3.
+  const output = { platform: 'instagram', size: 'vertical' }
+  const response = await fixture.post({ output })
+  assert.equal(response.status, 200)
+  const result = await response.json()
+  const delivered = await sharp(Buffer.from(result.image.split(',')[1], 'base64')).metadata()
+  assert.deepEqual([delivered.width, delivered.height], [1080, 1920], 'the delivered artwork matches the selected dimensions')
+  const sizes = await Promise.all(uploads.map(upload => sharp(upload).metadata()))
+  // Master and branded artwork are 9:16; only the raw provider file keeps the fixture's size.
+  const story = sizes.filter(size => size.width === 1080 && size.height === 1920)
+  assert.equal(story.length, 1, 'the master is the selected size')
+  assert.equal(sizes.length, 2)
+})
+
+test('the master and raw output are never published and never publicly delivered', async () => {
+  const { draft, harness } = await setup()
+  const { contentCommand } = harness.load('lib/website-content.ts')
+  const { photoPaths, visiblePhotoPaths } = harness.load('lib/student-photos.ts')
+  const master = `/api/website-content/assets?tenant=${HEAD}&id=${ids.attempt}`
+  const raw = `/api/website-content/assets?tenant=${HEAD}&id=${ids.reference}`
+  const branded = `/api/website-content/assets?tenant=${HEAD}&id=${ids.draft}`
+  const publishable = { ...draft, kind: 'announcement', artwork: 'upload', title: 'Open house', image: branded,
+    artworkImage: branded, artworkAlt: 'Students playing drums', imageAlt: 'Students playing drums',
+    artworkMaster: master, artworkRaw: raw, artworkAttempt: ids.attempt }
+  const published = contentCommand({ item: publishable, action: 'publish', revision: 0 }, HEAD).item
+  // Nothing private travels into the published snapshot.
+  assert.equal(published.artworkMaster, undefined)
+  assert.equal(published.artworkRaw, undefined)
+  assert.equal(published.artworkAttempt, undefined)
+  assert.equal(published.artworkImage, branded)
+  // And no public reader can name them, because they are not pictures the item shows.
+  for (const path of [master, raw]) assert.ok(!visiblePhotoPaths(published).includes(path))
+  assert.ok(!photoPaths(published).includes(master))
+  assert.ok(!photoPaths(published).includes(raw))
+  // A working record may not be stored as the delivered picture either.
+  assert.throws(() => contentCommand({ item: { ...publishable, artworkImage: master }, action: 'save', revision: 0 }, HEAD),
+    /not a Studio working file/)
+})
+
+test('a public asset request cannot deliver a master or raw file', async () => {
+  const image = await require('sharp')({ create: { width: 40, height: 50, channels: 3, background: '#20304A' } }).jpeg().toBuffer()
+  const harness = createHarness()
+  const scenario = (assetId, publicId) => ({
+    fixtures: {
+      website_content: [{ tenant_id: HEAD, id: ids.draft, slug: 'open-house', published_at: new Date().toISOString(),
+        published: { kind: 'announcement', title: 'Open house', artworkImage: `/api/website-content/assets?tenant=${HEAD}&id=${assetId}`, image: '', bodyImages: [] } }],
+      website_content_assets: [{ tenant_id: HEAD, id: assetId, cloudinary_asset_id: 'stored', cloudinary_public_id: publicId }],
+    },
+    env: { WEBSITE_CONTENT_READ_TOKEN: 'x'.repeat(40), WEBSITE_CONTENT_TENANT_ID: HEAD,
+      CLOUDINARY_CLOUD_NAME: 'synthetic', CLOUDINARY_API_KEY: 'synthetic', CLOUDINARY_API_SECRET: 'synthetic' },
+    syntheticFetch: async () => new Response(image, { headers: { 'content-type': 'image/jpeg' } }),
+  })
+  // The environment is read when a module loads, so set it before loading the route.
+  harness.setScenario(scenario(ids.attempt, `odeon/studio/${HEAD}/${ids.attempt}`))
+  const route = harness.load('app/api/website-content/public/assets/route.ts')
+  // A file in the private folder is refused even when a published record points at it.
+  assert.equal((await route.GET(new Request(`https://school.invalid/api/website-content/public/assets?id=${ids.attempt}`))).status, 404)
+  // The delivered artwork of the same item is still served, so the refusal is specific.
+  harness.setScenario(scenario(ids.reference, `odeon/website/${HEAD}/${ids.reference}`))
+
+test('a Studio upload answers to Studio access, not Brand Settings, and only adds photos', async () => {
+  const sharp = require('sharp')
+  const image = await sharp({ create: { width: 60, height: 80, channels: 3, background: '#20304A' } }).jpeg().toBuffer()
+  const upload = (harness, extra = []) => {
+    const form = new FormData()
+    form.set('image', new Blob([image], { type: 'image/jpeg' }), 'studio.jpg')
+    form.set('title', 'Studio upload')
+    for (const [key, value] of extra) form.set(key, value)
+    return harness.load('app/api/student-photos/route.ts').POST(new Request(
+      `https://school.invalid/api/student-photos?tenant=${HEAD}&action=studio`,
+      { method: 'POST', headers: { Origin: 'https://school.invalid' }, body: form }))
+  }
+  const harnessWithRole = roleKey => {
+    const harness = createHarness()
+    harness.setScenario({
+      authUser: { id: 'auth' },
+      fixtures: {
+        tenant_memberships: [{ id: 'mine', tenant_id: HEAD, auth_user_id: 'auth', role_id: roleKey, status: 'active' }],
+        roles: [{ id: roleKey, tenant_id: HEAD, key: roleKey }],
+        // No Brand Settings permission at all: Studio access is what authorises this upload.
+        role_permissions: [],
+      },
+      env: {},
+    })
+    return harness
+  }
+  const admin = harnessWithRole('admin')
+  const created = await upload(admin, [['approved_uses', 'website']])
+  assert.equal(created.status, 201)
+  const write = admin.getWrites().find(entry => entry.table === 'tenant_student_photos' && entry.operation === 'insert')
+  // The approval is recorded by the server for every Studio use, whatever the caller sent.
+  assert.deepEqual([...write.payload.approved_uses].sort(), ['advertising', 'print', 'social', 'website'])
+  assert.equal(write.payload.approval_note, 'Uploaded in Studio and approved for website, print, social and advertising use.')
+  assert.deepEqual([...write.payload.tags], [])
+  // Editing an existing record stays a Brand Settings action.
+  assert.equal((await upload(harnessWithRole('admin'), [['revision', ids.revision]])).status, 400)
+  const staff = await upload(harnessWithRole('staff'))
+  assert.equal(staff.status, 403)
+  assert.match((await staff.json()).error, /Owner or Admin/)
+})
+
+  const allowed = await route.GET(new Request(`https://school.invalid/api/website-content/public/assets?id=${ids.reference}`))
+  assert.equal(allowed.status, 200, await allowed.clone().text())
+})
+
   const image = await sharp({ create: { width: 120, height: 150, channels: 3, background: '#FF2244' } }).jpeg().toBuffer()
   let providerCalls = 0
   const fixture = await setup({

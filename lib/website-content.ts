@@ -8,6 +8,16 @@ import { photoCropId, photoPaths } from './student-photos'
 export const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 export const assetPath = (tenant: string, id: string) => `/api/website-content/assets?tenant=${tenant}&id=${id}`
 
+/**
+ * The logo-free master and the provider's raw output are private working records. Their
+ * storage folder marks them, so delivery can refuse them by provenance rather than trusting
+ * whatever a saved draft claims.
+ */
+export const privateAssetFolder = 'odeon/studio'
+export const privateAssetId = (tenant: string, id: string) => `${privateAssetFolder}/${tenant}/${id}`
+export const isPrivateAsset = (publicId: string | null | undefined) =>
+  typeof publicId === 'string' && publicId.startsWith(`${privateAssetFolder}/`)
+
 export function contentAssetId(value: string, tenant: string): string | null {
   if (!value.startsWith('/api/website-content/assets?')) return null
   const url = new URL(value, 'https://local.invalid')
@@ -145,8 +155,18 @@ export function contentCommand(body: unknown, tenant: string) {
     // Existing approved Cloudinary records may be imported; new uploads stay tenant-scoped.
     if (image && !contentAssetId(image, tenant) && !photoCropId(image, tenant) && !/^https:\/\/res\.cloudinary\.com\/diy08lj9x\/image\/upload\/[A-Za-z0-9_.,/\-]+$/.test(image)) throw new Error('Choose an uploaded academy image.')
   }
+  // A private working record can never double as a picture the item shows or delivers.
+  for (const key of ['artworkMaster', 'artworkRaw'] as const) {
+    const value = item[key]
+    if (value && photoPaths(item).includes(value)) throw new Error('Choose the delivered artwork, not a Studio working file.')
+  }
   if (item.expires && !validDate(item.expires)) throw new Error('Choose a valid expiration date.')
   if (input.action === 'publish') {
+    // The logo-free master, the raw provider output and the attempt reference are private
+    // working records. They are never part of a published snapshot.
+    delete item.artworkMaster
+    delete item.artworkRaw
+    delete item.artworkAttempt
     if (item.artwork === 'template' && item.flyerOutput) throw new Error('The Studio graphic is preview-only. Select “Use this artwork” to attach the Studio graphic before publishing.')
     if (item.kind !== 'article' && item.artwork !== 'upload') throw new Error('Upload finished flyer artwork to publish. Generated templates are preview-only for now.')
     const errors = publishErrors(item)
