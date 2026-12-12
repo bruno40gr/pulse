@@ -1,3 +1,43 @@
+### Studio: output settings, whole-poster preview and another size — 12 December 2026
+
+**The shape buttons above the preview are gone.** Square/Portrait/Story-Reel/Custom read as
+preview modes and implied the artwork had been resized. Output selection now sits in one
+**Dimensions** section with Platform and Placement, before and after generation. Choosing a
+platform, placement, size or template issues no generation request: a scripted pass over
+both selects, twice, plus a template change made **0** requests.
+
+**The preview shows the whole poster.** The saved file is fitted inside the preview width
+and height, so all four edges and the call to action are visible together. Measured with the
+existing artwork: 1080×1920 shown at 304×541 (1366×768) and 379×673 (1440×900); 1080×1350 at
+433×541 and 539×673. Shown ratio matched the file's own ratio exactly (0.563 and 0.8), the
+left column kept its own scroll, and the page never overflowed. Preview scaling changes
+neither the stored image nor the export resolution.
+
+**Create another size** saves a separate version that keeps the photo, copy, template and
+design direction and carries no artwork, so the original keeps its own file. Measured:
+0 generation requests, the original unchanged, a new design at version 2 with no artwork, the
+editor in setup with Generate and no Regenerate. A generation made to fail left the new
+version without artwork and the original intact. One live generation then produced the new
+size: instagram/square saved with its own artwork, master, raw and attempt, the original
+still instagram/vertical, and the download was `story-ratio-review-1080x1080.jpg` at
+1080×1080, byte-identical to the stored file.
+
+**Nothing is cropped by the pipeline.** For both saved designs the delivered file was
+compared with the provider's raw output: version 1 fitted 1024×1536 into 1080×1920 with
+150px bands and a mean difference of 0.55 levels (worst 5 on the outer two pixels); version 2
+fitted 1024×1024 into 1080×1080 with a mean difference of 0.67 (worst 7). The branded file
+differs from the master on 0.27% and 0.37% of pixels, the logo area. Both artworks were
+opened and show all four edges and the complete CTA. The remaining band is the accepted
+padding fallback, still unaccepted as a composition treatment.
+
+**AI Polish** now fails with "AI Polish could not finish. Try again." The longer advice that
+nobody asked for is gone. One live polish call returned 200, so the earlier failure was a
+provider hiccup.
+
+Live cost this round: two successful image generations at 96,190 micros each (about $0.19)
+and one failed attempt that returned no provider status and no price. Allowances and
+production are unchanged.
+
 ### Studio: the wait state and the sign-in prompt — 12 December 2026
 
 **The wait state now shows the editor that is coming.** While a design generates, the
