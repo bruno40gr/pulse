@@ -271,3 +271,21 @@ test('a draft is stored against one owner and revision, never as a booking', asy
   assert.deepEqual(JSON.parse(JSON.stringify(rpc[0].payload.p_proposal)), { revision: 0, record })
   assert.ok(h.getWrites().every(q => q.operation === 'rpc'), 'No enrollment, series or student row is written by a draft')
 })
+
+
+test('a minor cannot be the payer of their own enrollment (no child-named household)', () => {
+  const moduleFile = 'lib/enrollment/native-enrollment.ts'
+  const { studentIsOwnPayer } = harness().load(moduleFile)
+  const child = { id: 'aidan', birthday: '2016-05-04' }
+  const adult = { id: 'binh', birthday: '1985-02-11' }
+  // The pattern behind the duplicate containers: Quach, Berns.
+  assert.equal(studentIsOwnPayer(child, [{ id: 'aidan' }]), true)
+  // Adult self-enrollment stays allowed.
+  assert.equal(studentIsOwnPayer(adult, [{ id: 'binh' }]), false)
+  // A guardian paying for a child is the normal case.
+  assert.equal(studentIsOwnPayer({ id: 'karen', birthday: '1987-09-01' }, [{ id: 'aidan' }]), false)
+  // Unknown birthday is not treated as a minor.
+  assert.equal(studentIsOwnPayer({ id: 'aidan', birthday: '' }, [{ id: 'aidan' }]), false)
+  const route = require('node:fs').readFileSync(require('node:path').join(__dirname, '../../app/api/academy/enrollments/route.ts'), 'utf8')
+  assert.match(route, /studentIsOwnPayer\(proposal\.contact, proposal\.students\)/)
+})

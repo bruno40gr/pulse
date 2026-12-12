@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server'
 import { authorizeTenantRequest } from '@/lib/tenant-request'
 import { supabaseAdmin } from '@/lib/supabase/admin'
-import { nativeEnrollmentApproval, nativeProposal, validNativeResult, uuid, type NativeSchool } from '@/lib/enrollment/native-enrollment'
+import { nativeEnrollmentApproval, nativeProposal, studentIsOwnPayer, validNativeResult, uuid, type NativeSchool } from '@/lib/enrollment/native-enrollment'
 import { operationalCalendarSecret, signCalendarPreview, verifyCalendarPreview } from '@/lib/operational-calendar-correction'
 import { readEnrollmentDrafts } from '@/lib/enrollment/academy-enrollment-drafts'
 
@@ -113,6 +113,8 @@ export async function POST(request: Request) {
     const proposal = nativeProposal(body.proposal), secret = operationalCalendarSecret()
     if (!proposal) return reply({ error: 'Invalid enrollment proposal.' }, 400)
     if (proposal.contact.id.startsWith('account:') && process.env.ENABLE_ACCOUNT_PAYER_ENROLLMENT !== 'true') return reply({ error: 'Account payer is not enabled.' }, 403)
+    // A child paying for themselves mints a child-named household (ODE-80).
+    if (studentIsOwnPayer(proposal.contact, proposal.students)) return reply({ error: 'Choose the student’s account holder as the payer. A student cannot pay for their own enrollment.' }, 400)
     if (!secret) return reply({ error: 'Enrollment review is unavailable.' }, 503)
     const approval = nativeEnrollmentApproval(proposal)
     const verified = body.action === 'apply' ? verifyCalendarPreview(body.preview_token, access.identity, approval, secret) : null

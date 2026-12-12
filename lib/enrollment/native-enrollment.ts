@@ -36,6 +36,19 @@ export function nativeProposal(v: unknown): NativeEnrollmentProposal | null {
   if (v.students.some(p => !(v.lessons as NativeEnrollmentProposal['lessons']).some(l => l.student_key === p.id))) return null
   return v as NativeEnrollmentProposal
 }
+/**
+ * A minor cannot be the payer of their own enrollment: that is how a household
+ * ends up with a child-named account (Quach, Berns). Adult self-enrollment stays
+ * allowed. Pure, so the route and its tests share one rule.
+ */
+export function studentIsOwnPayer(contact: { id: string; birthday?: string }, students: readonly { id: string }[], today = new Date().toISOString().slice(0, 10)): boolean {
+  if (!students.some(student => student.id === contact.id)) return false
+  const birthday = contact.birthday
+  if (!birthday || !/^\d{4}-\d{2}-\d{2}$/.test(birthday)) return false
+  const age = Number(today.slice(0, 4)) - Number(birthday.slice(0, 4)) - (today.slice(5) < birthday.slice(5) ? 1 : 0)
+  return age < 18
+}
+
 const snapshotPerson = (p: EnrollmentPerson): EnrollmentPerson => ({ id: p.id, firstName: p.firstName, lastName: p.lastName, email: p.email, phone: p.phone, birthday: p.birthday || '', activeTeacher: false })
 const clockMinutes = (time: string) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3, 5))
 const endClock = (time: string, duration: number) => {
