@@ -1,3 +1,79 @@
+### Studio editor: the agreed changes are built — 12 December 2026
+
+Owner-approved work, implemented on `feature/operational-events` and left running for
+review at `http://localhost:3294`. Production is unchanged.
+
+**The seven editor changes**
+
+1. The Template panel shows the selected template's own thumbnail and name with a small
+   Change action. The regeneration explanation is gone.
+2. A compact Dimensions control (Square 1080×1080, Portrait 1080×1350, Story/Reel
+   1080×1920, Custom) sits above the preview and above the first Generate. It changes the
+   pixel size only: the chosen platform, placement and intended use are kept, and a
+   placement without that shape becomes a custom size at the same use instead of
+   switching platform.
+3. Manual styling and its uppercase toggle are removed. Brand rules stay behind generation.
+4. Include logo is its own panel between Photo and Content.
+5. The prompt field is Design direction, with the agreed example placeholder, beside the
+   Generate/Regenerate action.
+6. The “Artwork regenerated.” line is gone; the updated preview is the signal. Loading and
+   error states remain.
+7. Choosing a template keeps the copy and photo, selects the new reference and waits for
+   Generate/Regenerate. The regenerate prompt appears and Save is disabled until then.
+
+Platform and placement remain selectable in Details alongside Dimensions.
+
+**Logo-free master, raw output and the link between them**
+
+- Generation returns the branded artwork plus a private logo-free master and the
+  provider's own raw output. Master and raw are stored through the existing private asset
+  path, bound to the approved source crop that produced them.
+- The design records `artworkImage`, `artworkMaster`, `artworkRaw` and `artworkAttempt`.
+  All four survive save and reopen; only a stored asset of the same tenant is accepted.
+- Revisions send the master as the previous artwork, so the official logo never re-enters
+  generation. A different template starts a fresh composition instead of revising the old
+  layout.
+- The accepted framing fix (`3bc41760`) is untouched. Padding is still the unaccepted
+  fallback and target-ratio composition remains an open decision.
+
+**Studio uploads record their own approval**
+
+Uploading a photo in Studio writes the approval for website, print, social and advertising
+use, with the note “Uploaded in Studio and approved for website, print, social and
+advertising use.” Generation, artwork storage, revision and export therefore never ask the
+owner to approve the same photo again. Existing library photos keep the approvals they
+already carry: a record approved only for website is still refused for another placement.
+
+**Verification**
+
+- Fixtures: 1,727 security tests pass on the committed tree, including the new coverage for
+  the master, raw storage, the attempt link, save/reopen, revision source, template change,
+  dimension mapping and Studio upload approvals. TypeScript and changed-file lint are clean.
+- Live staging at 16:52–16:57 UTC: one upload, a Website → Story/Reel dimension change
+  (custom 1080×1920, use preserved), Generate, Save, a template change with zero generation
+  requests, a logo-off revision and Download. The revision carried
+  `previous = <artworkMaster>` and `includeLogo: false`. Reopening showed the stored artwork
+  with the logo still off. The download was `approved-flow-review-1080x1350.jpg` and was
+  byte-identical to the stored artwork (sha256 `50010532c842dece`).
+- The first generation's branded file and master are both 1080×1350; the top-left pixel is
+  the school's red logo in the branded file and artwork in the master.
+- Desktop 1440px and mobile 390px show every change with no horizontal overflow.
+- Cost: three live image generations (two needed, one lost when a run ended before saving)
+  at 84,670 + 84,670 + 96,366 estimated micros, about $0.27. The $0.30 reservation and the
+  existing daily/monthly allowances are unchanged.
+- Private evidence: `/Users/brunowong/odeon-private/studio-flow-*` and `/tmp/studio-flow-*.log`.
+
+**Still open**
+
+- Padding remains a flat field sampled from the artwork edges, as before.
+- A Studio upload still requires Brand Settings access, because the upload endpoint is the
+  photo library endpoint. A reviewer without that permission cannot upload.
+- Staging carries two artifacts from this pass: a photo titled “Origin probe” (approved for
+  website only, from an origin-header check) that the service role may not delete, and the
+  review design “Approved flow review”.
+- Real-photo quality acceptance, the earlier migration-history reconciliation and release
+  approval remain outstanding. Nothing was deployed.
+
 ### Studio editor: agreed changes not yet built — 13 December 2026
 
 Owner-approved, ordered. None of these is implemented yet:
