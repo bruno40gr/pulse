@@ -4,16 +4,13 @@ import { useContext, type ReactNode } from 'react'
 import { DialogTitleContext } from '@/lib/useDialogLayer'
 import { ControlButton } from '@/components/ui/ControlButton'
 import { colors, spacing, typography } from '@/lib/tokens'
+import { Breadcrumbs } from './Breadcrumbs'
 
 export interface WorkspaceCrumb { label: string; onClick?: () => void; disabled?: boolean }
 
+/** The workspace panel keeps one trail rule: the last crumb is the current page. */
 export function WorkspaceBreadcrumbs({ items }: { items: WorkspaceCrumb[] }) {
-  return <nav aria-label="Workspace breadcrumbs"><ol style={{ display: 'flex', alignItems: 'center', gap: spacing.sm, flexWrap: 'wrap', padding: 0, margin: 0, listStyle: 'none' }}>
-    {items.map((item, index) => <li key={index} style={{ display: 'flex', alignItems: 'center', gap: spacing.sm, minWidth: 0 }}>
-      {index > 0 && <span aria-hidden="true" style={{ color: colors.textMuted }}>/</span>}
-      {item.onClick ? <ControlButton type="button" kind="link" onClick={item.onClick} disabled={item.disabled}>{item.label}</ControlButton> : <span aria-current="page" style={{ overflowWrap: 'anywhere' }}>{item.label}</span>}
-    </li>)}
-  </ol></nav>
+  return <Breadcrumbs items={items.map(item => ({ label: item.label, onClick: item.disabled ? undefined : item.onClick }))} />
 }
 
 export function WorkspaceHeader({ title, breadcrumbs, expanded, onTogglePresentation, onClose, children }: {

@@ -101,3 +101,31 @@ never make the dialog jump: the reader loses their place and the page behind it 
   directly is steadier than a switch that opens a panel, and it removes a concept: with everything
   shown, nothing has to ask "should this apply?". When a bulk edit shows current values and writes
   only what changed, a switch has no job left to do.
+
+## Breadcrumbs
+
+One component owns every trail: `components/ui/Breadcrumbs.tsx`. `PageHeader`
+renders it with the page title as the current page; `WorkspaceBreadcrumbs`
+renders the same component with the last crumb as the current page.
+
+- **Depth: three ancestors at most** — Section / Record / Sub-view (for example
+  `BandOS / SunKast / Compose message`). A longer trail keeps the section and the
+  nearest ancestors and marks the gap with `…`; a page must never grow a chain of
+  crumbs. Do not model a fourth level in breadcrumbs; use tabs or a section
+  inside the page instead.
+- **Every ancestor is reachable.** Pass `onClick` for in-page state and `href` for
+  navigation, so middle-click and open-in-new-tab keep working. An ancestor with
+  neither renders muted and is only acceptable when the page it names cannot be
+  opened.
+- **The current page is never a link.** It is the page heading (`h1`) with
+  `aria-current="page"`. Never render the current page as a crumb and again as a
+  title, and never allow a crumb to link to itself.
+- **No root crumb.** Do not add Dashboard, Home or the app name; start at the
+  section the page belongs to.
+- **Labels are the destination's own name** — `Events`, `BandOS`, the band or
+  event name, `Compose message`. The current label is the heading, not a repeat of
+  its parent.
+- **Single-level pages have no breadcrumbs.** If a page has no parent, keep the
+  title alone rather than inventing a trail.
+- **Separators** are a `/` marked `aria-hidden`; the trail wraps on narrow
+  screens and the current page is never truncated.

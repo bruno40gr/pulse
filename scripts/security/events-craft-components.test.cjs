@@ -14,6 +14,7 @@ function load(file) {
     if (id === '@/lib/tokens') return tokens
     if (id.endsWith('ControlButton')) return { ControlButton: 'button' }
     if (id.endsWith('BackControl')) return { BackControl: 'back' }
+    if (id === './Breadcrumbs') return load('components/ui/Breadcrumbs.tsx')
     return require(id)
   } })
   return exports
@@ -36,12 +37,10 @@ test('breadcrumb header keeps one restrained page heading and actionable parent'
   const { PageHeader } = load('components/ui/PageHeader.tsx')
   let navigated = false
   const header = PageHeader({ title: 'Workshop', breadcrumbs: [{ label: 'Events', onClick() { navigated = true } }] })
-  const nav = header.props.children[0]
-  assert.equal(nav.props['aria-label'], 'Breadcrumb')
-  const heading = nav.props.children[1]
-  assert.equal(heading.type, 'h1')
-  assert.equal(heading.props.children, 'Workshop')
-  nav.props.children[0][0].props.children[0].props.onClick()
+  const trail = header.props.children[0]
+  assert.equal(trail.type.name, 'Breadcrumbs')
+  assert.equal(trail.props.current, 'Workshop')
+  trail.props.items[0].onClick()
   assert.equal(navigated, true)
 })
 
@@ -104,4 +103,38 @@ test('Events tabs share contact tracks and row shortcuts reuse Communications', 
   assert.match(prospects, /onViewChange\('communications'\)/)
   assert.match(prospects, /composeRequest=\{composeRequest\}/)
   assert.match(read('components/events/EventAttendance.tsx'), /eventTableWidths.seat/)
+})
+
+test('one breadcrumb component owns depth, links and the current page', () => {
+  const { Breadcrumbs, BREADCRUMB_MAX_LINKS } = load('components/ui/Breadcrumbs.tsx')
+  let went = ''
+  const trail = Breadcrumbs({ current: 'Compose message', items: [
+    { label: 'BandOS', onClick: () => { went = 'BandOS' } },
+    { label: 'SunKast', onClick: () => { went = 'SunKast' } },
+  ] })
+  assert.equal(trail.props['aria-label'], 'Breadcrumb')
+  const steps = trail.props.children.flat()
+  assert.equal(steps.at(-1).type, 'h1')
+  assert.equal(steps.at(-1).props['aria-current'], 'page')
+  assert.equal(steps.at(-1).props.children, 'Compose message')
+  const firstStep = steps[0].props.children.filter(Boolean)
+  firstStep.find(child => child.props?.onClick).props.onClick()
+  assert.equal(went, 'BandOS')
+  // The current page is never a control, and separators are decorative.
+  assert.equal(steps.at(-1).props.onClick, undefined)
+  assert.ok(firstStep.some(child => child.props?.['aria-hidden'] === 'true'))
+  // Deeper trails keep the section and the nearest ancestor, and mark the gap.
+  assert.equal(BREADCRUMB_MAX_LINKS, 3)
+  const deep = Breadcrumbs({ current: 'Review', items: ['A', 'B', 'C', 'D', 'E'].map(label => ({ label })) })
+  const labels = JSON.stringify(deep.props.children).match(/"[A-E]"/g)
+  assert.deepEqual(labels, ['"A"', '"D"', '"E"'])
+  assert.match(JSON.stringify(deep.props.children), /…/)
+  // Without a current page the last crumb is the current one (workspace panels).
+  const panel = Breadcrumbs({ items: [{ label: 'Studio' }, { label: 'Artwork', onClick: () => {} }] })
+  const last = panel.props.children.flat().filter(Boolean).at(-1).props.children.filter(Boolean)
+  const current = last.find(child => child.props?.['aria-current'] === 'page')
+  assert.equal(current.props.children, 'Artwork')
+  // A real link stays a link so it can open in a new tab.
+  const linked = Breadcrumbs({ current: 'Detail', items: [{ label: 'Events', href: '/dashboard/events' }] })
+  assert.equal(linked.props.children.flat()[0].props.children.filter(Boolean)[0].type, 'a')
 })
