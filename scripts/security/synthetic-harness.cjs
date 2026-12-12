@@ -146,7 +146,10 @@ function createHarness() {
           this.messages = { create: async payload => {
             if (!scenario.allowSyntheticAI) throw new Error('AI calls blocked in synthetic tests')
             scenario.captureAIRequest?.(payload)
-            return { content: [{ type: 'text', text: scenario.syntheticAIText || '{"insights":[],"body":"Synthetic copy"}' }] }
+            // A queue lets a test show what the route does when the model answers twice.
+            const queued = Array.isArray(scenario.syntheticAITexts) && scenario.syntheticAITexts.length > 1
+              ? scenario.syntheticAITexts.shift() : undefined
+            return { content: [{ type: 'text', text: queued || scenario.syntheticAIText || '{"insights":[],"body":"Synthetic copy"}' }] }
           } }
         }
       }

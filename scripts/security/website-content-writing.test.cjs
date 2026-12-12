@@ -4,7 +4,9 @@ const assert = require('node:assert/strict')
 const { createHarness, HEAD } = require('./synthetic-harness.cjs')
 const routePath = 'app/api/website-content/generate/route.ts'
 const text = 'Our students played together at the academy showcase. Families attended.'
-const writing = { text: 'Students played together at the academy showcase, sharing music with their families.' }
+// A length-preserving polish: the route keeps the owner's length now, so a fixture that grew a
+// sentence would be handed back unchanged.
+const writing = { text: 'Students played together at the academy showcase. Their families attended.' }
 function scenario(role = 'admin', tenant = HEAD) {
   return {
     authUser: { id: 'auth' }, env: { ANTHROPIC_API_KEY: 'synthetic-only' },
