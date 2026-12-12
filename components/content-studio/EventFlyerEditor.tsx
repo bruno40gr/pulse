@@ -53,6 +53,8 @@ export default function EventFlyerEditor({ draft, tenant, brand, onChange, onPre
   const [designPrompt, setDesignPrompt] = useState('')
   const [status, setStatus] = useState('')
   const [error, setError] = useState('')
+  // A rejected layout keeps its saved master, so the logo can be placed without paying again.
+  const [recover, setRecover] = useState<{ master: string; canPlace: boolean; strayMark: boolean } | null>(null)
   const [choosingTemplate, setChoosingTemplate] = useState(false)
   const mounted = useRef(false)
   const fileInput = useRef<HTMLInputElement>(null)
@@ -91,7 +93,9 @@ export default function EventFlyerEditor({ draft, tenant, brand, onChange, onPre
     })
     const data = await response.json()
     if (!mounted.current) throw new Error('The flyer editor has closed.')
-    if (!response.ok) throw new Error(data.error)
+    if (!response.ok) throw Object.assign(new Error(typeof data.error === 'string' ? data.error : 'The flyer could not be updated.'),
+      { master: typeof data.master === 'string' ? data.master : undefined, canPlace: data.canPlaceLogo === true,
+        reason: typeof data.reason === 'string' ? data.reason : undefined })
     return data
   }
 
@@ -166,9 +170,43 @@ export default function EventFlyerEditor({ draft, tenant, brand, onChange, onPre
       const photoChange = typeof result.composition?.photoChange === 'string' ? result.composition.photoChange.trim() : ''
       if (photoChange && draft.image) await changePhoto(photoChange)
     } catch (failure) {
-      if (mounted.current) setError(failure instanceof Error ? failure.message : 'The design could not be regenerated.')
+      if (mounted.current) {
+        setError(failure instanceof Error ? failure.message : 'The design could not be regenerated.')
+        const kept = failure as { master?: string; canPlace?: boolean }
+        setRecover(kept.master ? { master: kept.master, canPlace: kept.canPlace === true,
+          strayMark: (kept as { reason?: string }).reason === 'top edge' } : null)
+      }
     } finally {
       if (mounted.current) { setBusy(null); onGenerating?.(false) }
+    }
+  }
+
+  /** Place the logo on the artwork that already exists. No generation, no charge. */
+  const placeLogoOnSavedArtwork = async () => {
+    if (!recover?.canPlace || busy) return
+    setBusy('compose')
+    setError('')
+    try {
+      const result = await send({ action: 'brand', master: recover.master, output })
+      if (typeof result.image !== 'string' || !result.image.startsWith('data:image/jpeg;base64,')) throw new Error('The saved artwork is unavailable.')
+      const bytes = await fetch(result.image).then(response => response.blob())
+      const crop = photoCropId(draft.image, tenant)
+      const upload = await fetch(`/api/website-content/assets?tenant=${tenant}`, {
+        method: 'POST', body: bytes, headers: { 'Content-Type': bytes.type, 'x-studio-photo-use': format?.use ?? 'website', ...(crop ? { 'x-studio-photo-crop': crop } : {}) },
+      })
+      const asset = await upload.json()
+      if (!upload.ok) throw new Error(asset.error || 'The artwork could not be saved.')
+      onChange({ artworkImage: asset.url, artworkMaster: result.master ?? recover.master, flyerGenerated: true, artworkBrief: studioArtworkBrief(draft) })
+      setRecover(null)
+      setStatus(recover.strayMark
+        // The logo is placed, but the mark the check found is still in the picture: this is not
+        // a clean, finished design and must not be described as one.
+        ? 'Logo placed on the saved artwork. A stray mark still shows at the top of this picture.'
+        : 'Your design is ready.')
+    } catch (failure) {
+      if (mounted.current) setError(failure instanceof Error ? failure.message : 'The saved artwork could not be used.')
+    } finally {
+      if (mounted.current) setBusy(null)
     }
   }
 
@@ -278,6 +316,8 @@ export default function EventFlyerEditor({ draft, tenant, brand, onChange, onPre
         </label>
       </DenseSectionPanel>
       {error && <p role="alert" style={{ color: colors.error, margin: 0 }}>{error}</p>}
+      {recover?.canPlace && <Button variant="secondary" disabled={!!busy} onClick={() => void placeLogoOnSavedArtwork()}>{busy === 'compose' ? 'Using the saved artwork…' : 'Use the saved artwork'}</Button>}
+{recover && !recover.canPlace && <a href={recover.master} target="_blank" rel="noreferrer">View the saved artwork</a>}
     </fieldset>
   }
 
@@ -337,6 +377,8 @@ export default function EventFlyerEditor({ draft, tenant, brand, onChange, onPre
           flyerSupportingText: copy.supportingText, ctaLabel: copy.ctaLabel })} />
     </DenseSectionPanel>
     {error && <p role="alert" style={{ color: colors.error, margin: 0 }}>{error}</p>}
+    {recover?.canPlace && <Button variant="secondary" disabled={!!busy} onClick={() => void placeLogoOnSavedArtwork()}>{busy === 'compose' ? 'Using the saved artwork…' : 'Use the saved artwork'}</Button>}
+{recover && !recover.canPlace && <a href={recover.master} target="_blank" rel="noreferrer">View the saved artwork</a>}
     <Button size="lg" disabled={!!busy || uploadingPhoto} onClick={() => {
       if (!draft.flyerTemplate || !format || !draft.image || !headline.trim()) {
         setError('Choose a template, a valid size, a photo, and add a headline before generating.'); return
@@ -382,6 +424,8 @@ export default function EventFlyerEditor({ draft, tenant, brand, onChange, onPre
       placeholder="More playful, darker background, more room around the headline…"
       onChange={event => setDesignPrompt(event.target.value)} />
     {error && <p role="alert" style={{ color: colors.error, margin: 0 }}>{error}</p>}
+    {recover?.canPlace && <Button variant="secondary" disabled={!!busy} onClick={() => void placeLogoOnSavedArtwork()}>{busy === 'compose' ? 'Using the saved artwork…' : 'Use the saved artwork'}</Button>}
+{recover && !recover.canPlace && <a href={recover.master} target="_blank" rel="noreferrer">View the saved artwork</a>}
     {status && <p role="status" style={{ margin: 0 }}>{status}</p>}
     <Button size="lg" disabled={!!busy || !format || !headline.trim()} onClick={() => void compose()}>
       {busy === 'compose' ? 'Regenerating…' : 'Regenerate'}

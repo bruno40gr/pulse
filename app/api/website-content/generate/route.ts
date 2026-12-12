@@ -126,13 +126,22 @@ Return only a JSON object with one string field: text (at most ${field === 'summ
         const parsed = hard(JSON.parse(output) as Record<string, unknown>)
         const keep = (value: unknown, original: string, limit: number) =>
           typeof value === 'string' && value.trim() && !tooLong(value.trim(), limit) ? value.trim() : original
-        if (!copy) return contentJson({ text: keep((parsed as { text: string }).text, text, textLimit) })
+        // Whatever came back longer keeps the owner's words, and the reply says so, so the
+        // screen never presents an unchanged part as a rewrite.
+        if (!copy) {
+          const kept = keep((parsed as { text: string }).text, text, textLimit)
+          return contentJson({ text: kept, kept: kept === text.trim() ? ['text'] : [] })
+        }
         const first = parsed as { headline: string; supportingText: string; ctaLabel: string }
         const headline = keep(first.headline, copy.headline, headlineLimit)
         const supportingText = keep(first.supportingText, copy.supportingText, supportingLimit)
         const ctaLabel = keep(first.ctaLabel, copy.ctaLabel, ctaLimit)
         if (!headline && !supportingText) throw new Error('Invalid polish')
-        return contentJson({ content: { headline, supportingText, ctaLabel } })
+        const kept: string[] = []
+        if (copy.headline && headline === copy.headline) kept.push('headline')
+        if (copy.supportingText && supportingText === copy.supportingText) kept.push('supportingText')
+        if (copy.ctaLabel && ctaLabel === copy.ctaLabel) kept.push('ctaLabel')
+        return contentJson({ content: { headline, supportingText, ctaLabel }, kept })
       }
     }
     const result = hard(JSON.parse(output) as Record<string, unknown>)

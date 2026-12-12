@@ -4073,3 +4073,39 @@ remain available.
   within the selected output without cropping; unmatched ratios may leave margins.
 - No production deployment, database write or migration-history repair was run.
   The earlier migration-history and owner visual-acceptance gaps remain open.
+
+## Logo area checks, rejection and recovery
+
+- Generation reserves a rectangle for the official logo and tells the model to
+  keep it empty. The prompt is guidance; the check on the finished artwork is a
+  **heuristic**, not proof. It measures two things inside that rectangle (share of
+  pixels that change sharply against a neighbour, and the height of variation) to
+  decide whether the panel reads as empty, and counts small isolated blobs along
+  the top band to spot a stray drawn mark. A flat panel of any colour passes, and
+  the logo variant follows its contrast; letters, a photo or a texture in the
+  rectangle fail. A quiet texture elsewhere in the image can still pass, so a
+  pass means "no defect of the kind we have seen", not "verified clean".
+- A failed check never regenerates anything. The attempt's master and raw output
+  are stored first, the draft is left exactly as it was, and the response says the
+  image was billed to the AI allowance. Nothing is retried automatically, and a
+  logo-placement defect never spends a second image on its own.
+- Placement on the saved master is offered only when the saved rectangle is clear.
+  The same heuristic decides again at that moment: a busy rectangle is refused
+  with the design unchanged rather than covered, and the master stays available to
+  inspect. A design rejected for a stray top-edge mark can take the logo this way,
+  and the screen says the mark is still there: it is not presented as a clean,
+  finished export.
+- Costs are recorded per attempt: `reserved_micros` is the allowance held while
+  the call runs (about $0.30 for an image), `estimated_micros` is the cost priced
+  from provider usage by the rate card (about $0.085 for one 1088x1360 image),
+  and `settled_at` marks settlement. Settlement books the estimate; there is no
+  separate confirmed-charge record, so the estimate is the best available figure
+  and should be described as such.
+- Recovered artworks survive save, reopen and download: the delivered picture,
+  its private master and the attempt reference are kept on the draft, while a
+  published **website** snapshot keeps only the delivered picture. A standalone
+  Studio design is never publishable and answers "Download your design from Studio."
+- Verification: the focused suite covers rejection without a draft write, the
+  request's charge fields, placement refused on a busy rectangle with zero model
+  calls, placement allowed after a stray mark, and save/reopen/publish of a
+  recovered artwork.

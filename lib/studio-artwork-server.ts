@@ -159,18 +159,60 @@ export async function generateStudioArtwork(input: Record<string, unknown>, cont
         persistArtwork(master, context, crop),
         persistArtwork(raw, context, crop),
       ])
-      // Proof, measured on the artwork: the reserved area is empty and no small mark sits along
-      // the top edge. A prompt instruction alone is not evidence.
-      const space = await logoAreaStructure(framed, logoRect)
-      const stray = await strayMarks(framed, Math.max(8, Math.round(format.height * 0.1)))
+      // A heuristic, not proof: a flat rectangle with few sharp changes is almost certainly
+      // empty, and a small isolated blob along the top edge is almost certainly a stray mark.
+      // It catches the layout defects we have seen; a quiet texture elsewhere can still pass.
+      const space = input.includeLogo === false ? null : await logoAreaStructure(framed, logoRect)
+      const stray = input.includeLogo === false ? null : await strayMarks(framed, Math.max(8, Math.round(format.height * 0.1)))
+      const layout = !space || !stray ? null : space.edges > logoAreaLimits.edges || space.stdev > logoAreaLimits.stdev ? 'logo area' : stray.count > 0 ? 'top edge' : null
       console.warn('[composition]', JSON.stringify({ attempt: context.requestId, format: `${format.width}x${format.height}`,
-        edges: Number(space.edges.toFixed(4)), stdev: Math.round(space.stdev), marks: stray.count, area: logoRect, master: masterUrl }))
-      if (space.edges > logoAreaLimits.edges || space.stdev > logoAreaLimits.stdev) throw new Error('The artwork put something where the logo goes. Generate again.')
-      if (stray.count > 0) throw new Error('The artwork drew a mark at the top edge. Generate again.')
-      return { value: { image: 'data:image/jpeg;base64,' + final.toString('base64'), master: masterUrl, raw: rawUrl } }
+        edges: space ? Number(space.edges.toFixed(4)) : null, stdev: space ? Math.round(space.stdev) : null,
+        marks: stray?.count ?? null, layout, area: logoRect, master: masterUrl }))
+      return { value: { image: 'data:image/jpeg;base64,' + final.toString('base64'), master: masterUrl, raw: rawUrl, layout } }
     },
   })
-  return result.ok ? contentJson({ ...result.value, attempt: result.attempt }) : result.response
+  if (!result.ok) return result.response
+  const { layout, ...artwork } = result.value
+  // The design is left exactly as it was: nothing is regenerated, and the saved master gives
+  // the reader a way to place the logo without paying for a second image.
+  if (layout) return contentJson({ charged: true, master: artwork.master, attempt: result.attempt, reason: layout,
+    // Only a clean rectangle can take the logo locally. A busy one would cover the design,
+    // so the saved artwork is offered for inspection only.
+    canPlaceLogo: layout === 'top edge',
+    error: layout === 'top edge'
+      ? 'A stray logo mark appeared at the top of this artwork. Your design is unchanged. The image was generated and billed to your AI allowance; you can place the logo on the saved artwork without generating again.'
+      : 'This artwork put a headline or picture where the logo goes. Your design is unchanged. The image was generated and billed to your AI allowance, and the saved artwork is kept so you can look at it.' }, 409)
+  return contentJson({ ...artwork, attempt: result.attempt })
+}
+
+/**
+ * Recovery without a second image: the saved master already exists, so placing the logo on it
+ * is local work. No provider call, no charge, and the design the reader had stays untouched
+ * until they choose this.
+ */
+export async function brandSavedArtwork(input: Record<string, unknown>, context: Context, format: { width: number; height: number }) {
+  const id = typeof input.master === 'string' ? contentAssetId(input.master, context.tenantId) : null
+  if (!id) return contentJson({ error: 'Choose the saved artwork for this design.' }, 400)
+  const { data: row, error } = await supabaseAdmin.from('website_content_assets').select('cloudinary_asset_id')
+    .eq('tenant_id', context.tenantId).eq('id', id).maybeSingle()
+  if (error) throw new Error('Saved artwork unavailable')
+  if (!row?.cloudinary_asset_id) return contentJson({ error: 'That saved artwork is no longer available.' }, 409)
+  const download = await downloadContentImage(row.cloudinary_asset_id)
+  const bytes = Buffer.from(await download.arrayBuffer())
+  const saved = assetPath(context.tenantId, id)
+  // Never cover the design: the same heuristic that rejected it decides whether the logo has
+  // clear space here, and a busy rectangle is reported instead of painted over.
+  const space = await logoAreaStructure(bytes, logoArea(format))
+  if (space.edges > logoAreaLimits.edges || space.stdev > logoAreaLimits.stdev) {
+    return contentJson({ error: 'This saved artwork has no clear space for the logo, so your design is unchanged. It stays available to inspect.',
+      master: saved, placed: false }, 409)
+  }
+  const settings = await supabaseAdmin.from('tenant_settings').select('logo_on_white_url, logo_on_dark_url')
+    .eq('tenant_id', context.tenantId).maybeSingle()
+  const branded = await placeBrandLogo(bytes, format, {
+    onWhite: settings.data?.logo_on_white_url ?? undefined, onDark: settings.data?.logo_on_dark_url ?? undefined }, logoArea(format))
+  const final = await encodeArtwork(branded)
+  return contentJson({ image: 'data:image/jpeg;base64,' + final.toString('base64'), master: saved, placed: true })
 }
 
 function encodeArtwork(input: Buffer) {

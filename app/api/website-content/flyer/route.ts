@@ -1,4 +1,4 @@
-import { generateStudioArtwork } from '@/lib/studio-artwork-server'
+import { brandSavedArtwork, generateStudioArtwork } from '@/lib/studio-artwork-server'
 import { randomUUID } from 'node:crypto'
 import { brandFormatsForContent } from '@/lib/brand-portal'
 import { eventThemes, supportsFlyer } from '@/lib/content-studio'
@@ -69,7 +69,7 @@ export async function POST(request: Request) {
 
   const key = process.env.OPENAI_API_KEY
   const action = input.action
-  if (action !== 'suggest' && action !== 'edit' && action !== 'compose' && action !== 'artwork') return contentJson({ error: 'Choose a flyer action.' }, 400)
+  if (action !== 'suggest' && action !== 'edit' && action !== 'compose' && action !== 'artwork' && action !== 'brand') return contentJson({ error: 'Choose a flyer action.' }, 400)
   if (process.env.HEADLINER_FLYER_AI_ENABLED !== '1' || !key) {
     return contentJson({ error: 'AI is unavailable for the flyer pilot. You can still edit and export the flyer.' }, 503)
   }
@@ -88,6 +88,11 @@ export async function POST(request: Request) {
     if (action === 'artwork') {
       if (kind !== 'design' || !format) return contentJson({ error: 'Open a Studio design and select valid dimensions.' }, 400)
       return await generateStudioArtwork(input, context, format)
+    }
+    if (action === 'brand') {
+      // Placing the logo on an artwork that already exists: local work, no provider call.
+      if (kind !== 'design' || !format) return contentJson({ error: 'Open a Studio design and select valid dimensions.' }, 400)
+      return await brandSavedArtwork(input, context, format)
     }
     if (action === 'edit') {
       const crop = typeof input.photo === 'string' ? photoCropId(input.photo, tenantId) : null

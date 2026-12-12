@@ -517,3 +517,70 @@ test('the provider canvas keeps the output ratio and is divisible by sixteen', (
     assert.ok(canvas.width * canvas.height <= 1_600_000, `${width}x${height} stays inside the pixel budget`)
   }
 })
+
+
+test('a stray mark at the top is recoverable, because the logo rectangle itself is clear', async () => {
+  const marked = await sharp({ create: { width: 1088, height: 1360, channels: 3, background: '#FBF4EB' } })
+    .composite([{ input: { create: { width: 70, height: 50, channels: 3, background: '#E20234' } }, left: 500, top: 0 }]).jpeg().toBuffer()
+  const logo = await sharp({ create: { width: 200, height: 80, channels: 4, background: '#FF0000' } }).png().toBuffer()
+  const fixture = await setup({
+    fixtures: { tenant_settings: [{ tenant_id: HEAD, logo_on_white_url: 'https://logo.invalid/red.png', logo_on_dark_url: null }] },
+    fetch: async (url, options) => {
+      if (url === 'https://logo.invalid/red.png') return new Response(logo, { headers: { 'content-type': 'image/png' } })
+      if (url.includes('image/upload')) return new Response(JSON.stringify({ public_id: options.body.get('public_id'), asset_id: 'stored', format: 'jpg', resource_type: 'image', type: 'authenticated' }))
+      return new Response(JSON.stringify({ data: [{ b64_json: marked.toString('base64') }] }))
+    },
+  })
+  const response = await fixture.post()
+  assert.equal(response.status, 409)
+  const result = await response.json()
+  // Placement is safe, but the mark the check found is still in the artwork: recovery is not a
+  // clean export and the message must not imply one.
+  assert.equal(result.reason, 'top edge')
+  assert.equal(result.canPlaceLogo, true)
+  assert.match(result.error, /stray logo mark/)
+  assert.doesNotMatch(result.error, /ready/)
+  assert.equal(fixture.harness.getWrites().filter(write => write.table === 'website_content').length, 0)
+})
+
+test('placing the logo locally refuses a busy rectangle instead of covering it', async () => {
+  const letters = Buffer.from('<svg width="500" height="400"><rect width="100%" height="100%" fill="#FBF4EB"/><text x="10" y="60" font-family="Helvetica" font-size="52" fill="#1E120E">REHEARSAL</text></svg>')
+  const busy = await sharp({ create: { width: 1080, height: 1350, channels: 3, background: '#FBF4EB' } })
+    .composite([{ input: letters, left: 20, top: 20 }]).jpeg().toBuffer()
+  let imageCalls = 0
+  const fixture = await setup({
+    fixtures: { website_content_assets: [{ tenant_id: HEAD, id: ids.attempt, cloudinary_asset_id: 'saved-master', cloudinary_public_id: 'odeon/studio/x/y', format: 'jpg', content_type: 'image/jpeg', source_photo_crop_id: ids.crop }] },
+    fetch: async url => {
+      if (String(url).includes('asset/download')) return new Response(busy, { headers: { 'content-type': 'image/jpeg' } })
+      imageCalls += 1
+      return new Response(JSON.stringify({ data: [{ b64_json: busy.toString('base64') }] }))
+    },
+  })
+  const response = await fixture.post({ action: 'brand', master: `/api/website-content/assets?tenant=${HEAD}&id=${ids.attempt}` })
+  assert.equal(response.status, 409)
+  const result = await response.json()
+  assert.equal(result.placed, false)
+  assert.match(result.error, /no clear space for the logo/)
+  assert.match(result.error, /design is unchanged/)
+  assert.equal(result.master, `/api/website-content/assets?tenant=${HEAD}&id=${ids.attempt}`, 'the master stays available to inspect')
+  assert.equal(imageCalls, 0, 'no model call')
+  assert.equal(fixture.harness.getWrites().length, 0, 'nothing is written')
+})
+
+test('website content keeps a recovered picture on publish, and a standalone Studio design is never publishable', async () => {
+  const h = createHarness()
+  const { contentCommand } = h.load('lib/website-content.ts')
+  const assets = { artworkImage: `/api/website-content/assets?tenant=${HEAD}&id=${ids.photo}`,
+    artworkMaster: `/api/website-content/assets?tenant=${HEAD}&id=${ids.attempt}`, artworkAttempt: ids.attempt }
+  // Context one: a published website announcement. The delivered picture is kept; the private
+  // working records are stripped from the snapshot.
+  const published = contentCommand({ action: 'publish', revision: 1, item: { id: ids.draft, kind: 'announcement', title: 'Rocklin news',
+    imageAlt: 'A band rehearsing', artworkAlt: 'A band rehearsing', artwork: 'upload', ...assets } }, HEAD)
+  assert.equal(published.item.artworkImage, assets.artworkImage)
+  assert.equal(published.item.artworkMaster, undefined)
+  assert.equal(published.item.artworkRaw, undefined)
+  assert.equal(published.item.artworkAttempt, undefined)
+  // Context two: a standalone Studio design has no website page, so publish is refused outright.
+  assert.throws(() => contentCommand({ action: 'publish', revision: 1, item: { id: ids.draft, kind: 'design', title: 'Little Rockers', ...assets } }, HEAD),
+    /Download your design from Studio/)
+})
