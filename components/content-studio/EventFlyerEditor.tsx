@@ -304,6 +304,10 @@ export default function EventFlyerEditor({ draft, tenant, brand, onChange, onPre
       <SkeletonBlock height={64} />
     </div>
     <p role="status" style={{ margin: 0, color: colors.textSecondary }}>Laying out your template, photo and copy.</p>
+    <section aria-label="Preview" aria-hidden="true" style={stack}>
+      <h2 style={{ margin: 0 }}>Preview</h2>
+      <div className={styles.artworkSkeleton} style={{ aspectRatio: `${format?.width ?? 4} / ${format?.height ?? 5}` }} />
+    </section>
   </fieldset>
 
   if (!generated) return <fieldset disabled={!!busy} style={{ ...cardContent, border: 0, padding: 0, margin: 0 }}>
