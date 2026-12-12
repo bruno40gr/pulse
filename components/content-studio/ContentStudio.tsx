@@ -711,6 +711,12 @@ export default function ContentStudio({ connected = false, contentKind }: { conn
 }
 
 function ContentPreview({ draft, mode, studioFlyer, brand }: { draft: StudioDraft; mode: string; studioFlyer?: boolean; brand?: BrandContext }) {
+  // A generated design already carries the official logo from the server compositor, so the
+  // canvas overlay is gated here. Contextual renderers without stored artwork keep their logo.
+  if (studioFlyer && draft.artworkImage) {
+    // eslint-disable-next-line @next/next/no-img-element -- Private generated artwork.
+    return <img className={styles.artwork} src={draft.artworkImage} alt={draft.artworkAlt || 'Generated design artwork'} />
+  }
   if (studioFlyer) return <FlyerCanvas draft={draft} brand={brand} />
   const cover = draft.kind === 'article' ? articleCover(draft) : { src: draft.image, alt: draft.imageAlt }
   // Browser-local data URLs must stay local; do not send prototype uploads to an image optimizer.

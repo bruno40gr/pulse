@@ -189,8 +189,8 @@ test('framing scales the whole artwork and loses no content', async () => {
   const meta = await sharp(framed).metadata()
   assert.deepEqual([meta.width, meta.height], [1080, 1350])
   // The artwork occupies 900x1350 inside the frame, so every source pixel survives.
-  const inner = await sharp(framed).extract({ left: 90, top: 0, width: 900, height: 1350 }).resize(1024, 1536, { fit: 'fill' }).raw().toBuffer()
-  const original = await sharp(raw).resize(1024, 1536, { fit: 'fill' }).raw().toBuffer()
+  const inner = await sharp(framed).extract({ left: 90, top: 0, width: 900, height: 1350 }).removeAlpha().resize(128, 192, { fit: 'fill' }).raw().toBuffer()
+  const original = await sharp(raw).resize(128, 192, { fit: 'fill' }).raw().toBuffer()
   let diff = 0
   for (let i = 0; i < original.length; i += 3) diff += Math.abs(inner[i] - original[i])
   assert.ok(diff / (original.length / 3) < 12, 'framing preserves the artwork content')

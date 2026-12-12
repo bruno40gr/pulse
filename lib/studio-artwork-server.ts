@@ -14,6 +14,13 @@ import { parseComposition } from './studio-composition'
 
 type Context = { tenantId: string; membershipId: string; draftId: string; requestId: string; retryOf: string | null; apiKey: string }
 
+/**
+ * Temporary: the one reference whose own logo must be blanked before generation. Scoped by
+ * id so no other template or brand reference is ever painted over. Remove once references
+ * are prepared logo-free at import time.
+ */
+const logoSourcedReferences = new Set(['b22757d6-c090-45e9-9112-bd3dc0dbe742'])
+
 export async function generateStudioArtwork(input: Record<string, unknown>, context: Context, format: { width: number; height: number; use: string }) {
   const crop = typeof input.photo === 'string' ? photoCropId(input.photo, context.tenantId) : null
   if (!crop || input.permission !== true || typeof input.prompt !== 'string' || input.prompt.length > 1000 ||
@@ -87,7 +94,9 @@ export async function generateStudioArtwork(input: Record<string, unknown>, cont
       hasPrior = true
     }
   }
-  if (selectedReference) await append(await withoutLogoPatch(Buffer.from(selectedReference.image_base64, 'base64')), 'selected-template.jpg')
+  if (selectedReference) await append(logoSourcedReferences.has(selectedReference.id)
+    ? await withoutLogoPatch(Buffer.from(selectedReference.image_base64, 'base64'))
+    : Buffer.from(selectedReference.image_base64, 'base64'), 'selected-template.jpg')
   // Deduplicate by id so a reference is never attached twice.
   for (const reference of [...new Map((references.data ?? []).map(row => [row.id, row])).values()]) {
     if (reference.id === selectedReference?.id) continue
@@ -96,7 +105,7 @@ export async function generateStudioArtwork(input: Record<string, unknown>, cont
   }
   form.set('model', headlinerImageModel)
   form.set('size', format.width / format.height < 0.85 ? '1024x1536' : format.width / format.height > 1.2 ? '1536x1024' : '1024x1024')
-  form.set('quality', 'medium')
+  form.set('quality', 'high')
   form.set('output_format', 'jpeg')
   form.set('output_compression', '90')
   form.set('prompt', [
@@ -126,10 +135,13 @@ export async function generateStudioArtwork(input: Record<string, unknown>, cont
       if (typeof encoded !== 'string' || encoded.length > 16_000_000) throw new Error('Invalid artwork')
       const raw = Buffer.from(encoded, 'base64')
       const framed = await fillArtworkFrame(raw, format)
+      // One encode at the end: framing and logo work on lossless buffers, so the artwork is
+      // compressed exactly once, not twice.
       const branded = input.includeLogo === false ? framed
         : await placeBrandLogo(framed, format, { onWhite: settings.data?.logo_on_white_url ?? undefined, onDark: settings.data?.logo_on_dark_url ?? undefined })
-      if (branded.length > 4 * 1024 * 1024) throw new Error('Artwork too large')
-      return { value: 'data:image/jpeg;base64,' + branded.toString('base64') }
+      const final = await sharp(branded).jpeg({ quality: 95, chromaSubsampling: '4:4:4' }).toBuffer()
+      if (final.length > 4 * 1024 * 1024) throw new Error('Artwork too large')
+      return { value: 'data:image/jpeg;base64,' + final.toString('base64') }
     },
   })
   return result.ok ? contentJson({ image: result.value, attempt: result.attempt }) : result.response
@@ -147,13 +159,13 @@ export async function fillArtworkFrame(raw: Buffer, format: { width: number; hei
   const actual = (meta.width ?? 1) / (meta.height ?? 1)
   const fitted = await sharp(raw, { limitInputPixels: 25_000_000 })
     .resize(format.width, format.height, { fit: 'cover' }).toBuffer()
-  if (Math.abs(target - actual) < 0.02) return sharp(fitted).jpeg({ quality: 90 }).toBuffer()
+  if (Math.abs(target - actual) < 0.02) return sharp(fitted).png().toBuffer()
   const foreground = await sharp(raw, { limitInputPixels: 25_000_000 })
     .resize({ height: format.height, width: format.width, fit: 'inside' }).toBuffer()
   const fg = await sharp(foreground).metadata()
   const width = fg.width ?? format.width
   const gap = Math.round((format.width - width) / 2)
-  if (gap < 8) return sharp(fitted).jpeg({ quality: 90 }).toBuffer()
+  if (gap < 8) return sharp(fitted).png().toBuffer()
   // Extend with the artwork's own edge colour. A flat field leaves no seam and repeats nobody.
   const strip = Math.max(1, Math.round(format.width * 0.004))
   const edges = await Promise.all([
@@ -163,7 +175,7 @@ export async function fillArtworkFrame(raw: Buffer, format: { width: number; hei
   const channel = (index: number) => Math.round((edges[0].channels[index].mean + edges[1].channels[index].mean) / 2)
   const field = { r: channel(0), g: channel(1), b: channel(2), alpha: 1 }
   return sharp({ create: { width: format.width, height: format.height, channels: 3, background: field } })
-    .composite([{ input: foreground, left: gap, top: 0 }]).jpeg({ quality: 90 }).toBuffer()
+    .composite([{ input: foreground, left: gap, top: 0 }]).png().toBuffer()
 }
 
 /**
@@ -181,7 +193,7 @@ export async function withoutLogoPatch(image: Buffer) {
     const sample = await sharp(image).extract({ left: patch.width, top: patch.height, width: Math.round(width * 0.1), height: Math.max(2, Math.round(height * 0.06)) }).stats()
     const fill = { r: Math.round(sample.channels[0].mean), g: Math.round(sample.channels[1].mean), b: Math.round(sample.channels[2].mean), alpha: 1 }
     const logoless = await sharp(image).composite([{ input: { create: { width: patch.width, height: patch.height, channels: 4, background: fill } }, left: 0, top: 0 }])
-      .jpeg({ quality: 92 }).toBuffer()
+      .png().toBuffer()
     return logoless
   } catch { return image }
 }
@@ -202,7 +214,6 @@ export async function placeBrandLogo(artwork: Buffer, format: { width: number; h
     try {
       const resized = await sharp(await (await fetch(url)).arrayBuffer())
         .resize({ width, withoutEnlargement: true }).png().toBuffer()
-      const meta = await sharp(resized).metadata()
       // Judge the logo by its own ink, so a filename or URL convention is never assumed.
       const ink = await sharp(resized).greyscale().stats().then(s => s.channels[0].mean)
       const contrast = Math.abs(ink - backdrop)
@@ -221,5 +232,5 @@ export async function placeBrandLogo(artwork: Buffer, format: { width: number; h
     if (pick) best = { input: pick.bytes, left: margin, top: margin, contrast: best.contrast }
   }
   const { input, left, top } = best
-  return sharp(artwork).composite([{ input, left, top }]).jpeg({ quality: 90 }).toBuffer()
+  return sharp(artwork).composite([{ input, left, top }]).png().toBuffer()
 }
