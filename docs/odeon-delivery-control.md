@@ -19,8 +19,14 @@ then applied polished copy. The earlier failure is still unexplained; a later su
 evidence about it. The route writes nothing when a polish fails, and both the flyer and
 article polish fields only apply text after a successful, validated response.
 
-**Padding is unresolved.** A fully visible poster can still look unfinished because of the
-edge-sampled bands. Fit-to-screen does not fix that, and this pass does not change it.
+**Padding is unresolved.** The poster fits on screen and is fully visible; the composition is
+still unfinished because of the edge-sampled bands. Those are two separate judgements, and
+fit-to-screen does not fix the second. This pass does not change the treatment.
+
+**An empty version shows as a draft.** Create another size saves a version with no artwork, so
+Designs marks it **Draft**, with **Continue** to reopen it and **Remove** to take it out of the
+list. Generated designs keep Export, Save as new version and Open design, and carry no Draft
+badge. Removing a design reports "Draft removed." rather than claiming it left the website.
 
 ### Studio: output settings, whole-poster preview and another size — 12 December 2026
 

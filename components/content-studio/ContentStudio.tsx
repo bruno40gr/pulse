@@ -202,7 +202,7 @@ export default function ContentStudio({ connected = false, contentKind }: { conn
       setErrors([])
       if (action === 'publish') setPublishedResult(result.items.find((row: StudioDraft) => row.id === item.id) || item)
       setMessage(openVersion ? `Version ${item.designVersion?.number} saved.` : item.isDesignTemplate ? (item.templateApproval ? 'Template draft saved.' : 'Template saved.') : item.kind === 'design' && action === 'save' ? 'Design saved.' :
-        action === 'publish' ? '' : action === 'unpublish' || action === 'archive' ? 'Removed from the live website.' : 'Draft saved. Any previously published version is unchanged.')
+        action === 'publish' ? '' : item.kind === 'design' && action === 'archive' ? 'Draft removed.' : action === 'unpublish' || action === 'archive' ? 'Removed from the live website.' : 'Draft saved. Any previously published version is unchanged.')
       return true
     } catch (error) { setErrors([error instanceof Error ? error.message : 'Content could not be saved.']); return false }
     finally { setBusy(false) }
@@ -589,18 +589,27 @@ export default function ContentStudio({ connected = false, contentKind }: { conn
     {directEditor && ready && studioSection === 'designs' && <>
       {savedDesigns.length ? <ul className={styles.list}>{savedDesigns.map(item => {
         const size = flyerFormat(item.flyerOutput)
+        const generated = hasGeneratedDesign(item)
         return <li key={item.id}><DenseSectionPanel title={item.title || 'Untitled design'}
           actions={<div className={styles.contentActions}>
-            <Button variant="secondary" onClick={() => {
-              setErrors([]); setMessage(''); setExportDesign(item)
-              setExportOutput(item.flyerOutput ?? instagramFeedFlyerOutput); setStudioSection('export')
-            }}>Export</Button>
-            <Button variant="secondary" onClick={async () => {
-              if (draft && dirty && !await command(draft, 'save')) return
-              if (await command(nextDesignVersion(item, visibleItems), 'save', true)) setStudioSection('editor')
-            }}>Save as new version</Button>
-            <Button variant="secondary" onClick={() => void openDesign(item.id)}>Open design</Button>
+            {generated ? <>
+              <Button variant="secondary" onClick={() => {
+                setErrors([]); setMessage(''); setExportDesign(item)
+                setExportOutput(item.flyerOutput ?? instagramFeedFlyerOutput); setStudioSection('export')
+              }}>Export</Button>
+              <Button variant="secondary" onClick={async () => {
+                if (draft && dirty && !await command(draft, 'save')) return
+                if (await command(nextDesignVersion(item, visibleItems), 'save', true)) setStudioSection('editor')
+              }}>Save as new version</Button>
+              <Button variant="secondary" onClick={() => void openDesign(item.id)}>Open design</Button>
+            </> : <>
+              <Button variant="secondary" disabled={busy} onClick={() => void openDesign(item.id)}>Continue</Button>
+              <Button variant="ghost" disabled={busy} onClick={async () => {
+                if (await command(item, 'archive')) setMessage('Draft removed.')
+              }}>Remove</Button>
+            </>}
           </div>}>
+          {!generated && <Badge size="sm">Draft</Badge>}
           {item.designVersion && <Badge size="sm">Version {item.designVersion.number}</Badge>}
           {designsWithVersions.has(item.id) && <Badge size="sm">Original</Badge>}
           {size && <p className={styles.small}>{size.label} · {size.width} × {size.height}</p>}
