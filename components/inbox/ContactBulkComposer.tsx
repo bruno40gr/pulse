@@ -108,7 +108,10 @@ export default function ContactBulkComposer({ tenantId, contactIds, channel, rec
   const signatureHtml = signature?.personal ? conversationSignatureHtml(signature, '') : sender?.signatureHtml ? sanitizePrototypeHtml(sender.signatureHtml) : signature && sender ? conversationSignatureHtml({ ...signature, name: sender.name, title: sender.mine ? signature.title : '' }, sender.name) : ''
 
   async function send(body: string, html: string) {
-    if (!audience || !sender || sending) return
+    // A disabled button is not feedback: say why the send cannot start.
+    if (!audience) { setError('Recipients could not be verified. Reopen the composer and try again.'); return }
+    if (!sender) { setSenderError('Choose an organisation sender before sending.'); return }
+    if (sending) { setError('This email is already being sent. Wait for it to finish.'); return }
     if (recoveryOf && (payload ? !payload.destinations?.length : !destinations.length)) return
     setSending(true); setError('')
     const id = recoveryOf ? SHOWCASE_RECOVERY_OPERATION : operationId || crypto.randomUUID()

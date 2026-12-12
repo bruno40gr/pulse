@@ -753,7 +753,11 @@ export default function Conversations({ emailPreview: previewEnabled = false, em
       setNotice('Preview only — no email sent.')
       return
     }
-    if (!active || !draft || !body.trim() || !mailbox || sendLock.current) return
+    // Never leave a send silently inert: each stop states its reason.
+    if (!active || !draft) { setSendError('This email draft is no longer open. Reopen the message and try again.'); return }
+    if (!body.trim()) { setSendError('Add a message before sending.'); return }
+    if (!mailbox) { setSendError('Choose the shared academy mailbox before sending.'); return }
+    if (sendLock.current) { setSendError('An email is already being sent. Wait for it to finish.'); return }
     sendLock.current = true; setSending(true); setSendError('')
     try {
       const recipients = draft.recipients || { to: [contact.id], cc: [], bcc: [] }

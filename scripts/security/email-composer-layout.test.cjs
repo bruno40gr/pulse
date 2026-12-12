@@ -169,3 +169,17 @@ test('profile workspace has one shared header and composers own H2 Cancel/Send a
   assert.match(read('components/campaigns/ComposePanel.tsx'), /!cancelProfileCompose && <ComposerFooter/)
   assert.match(read('components/inbox/Conversations.tsx'), /!embedded && <header/)
 })
+
+
+test('a send that cannot start says why instead of doing nothing', () => {
+  const conversations = read('components/inbox/Conversations.tsx')
+  const send = conversations.slice(conversations.indexOf('async function sendEmail('), conversations.indexOf('function discardDraft'))
+  // No bare early return may swallow the click.
+  assert.doesNotMatch(send, /\n\s{4}if \([^)]*\) return\n/)
+  for (const message of ['This email draft is no longer open', 'Add a message before sending', 'Choose the shared academy mailbox', 'An email is already being sent']) {
+    assert.ok(send.includes(message), message)
+  }
+  const bulk = read('components/inbox/ContactBulkComposer.tsx')
+  assert.match(bulk, /Recipients could not be verified/)
+  assert.match(bulk, /Choose an organisation sender before sending/)
+})
