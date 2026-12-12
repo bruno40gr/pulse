@@ -15,10 +15,11 @@ Every pair below was merged with an explicit `--pair`; nothing was inferred.
 | Cassada | Anna | David co-holder; Dawson and Evie together |
 | Manalo | Christina | Jonathan co-holder; Calista and Mathis together |
 | Metivier | Inga | John co-holder; Mantas and Amanda together |
+| Smeja / Gaskey | Shyrel | Rachel co-holder; Anastasia, Isabella, Daniel and Nick together |
 
-Smeja/Gaskey was listed as a candidate and **deliberately skipped** (owner: one
-family, two accounts). Accounts went from 243 to **239**; students stay at 307;
-holder rows keep every adult.
+Smeja/Gaskey is **one family** (owner, 12 Dec) and was merged last: Rachel's
+container was the duplicate, so Shyrel's is kept and Rachel becomes its co-holder.
+Accounts went from 243 to **238**; students stay at 307; every adult still holds.
 
 `scripts/report-duplicate-households.mjs` now passes: 0 split households, 0
 accounts with students and no holder.
@@ -53,10 +54,6 @@ Keeper = the original 24 September household. The later container is dropped.
 | Metivier | `2209e9ac-0bef-4bc8-8631-28c60f8f493c` Inga | `29e7f55c-7e78-4f68-9546-e343a065048c` John Grigg | Amanda moves; John becomes co-holder |
 
 **Not merged, by owner decision:**
-
-- **Smeja / Gaskey is one family.** Rachel Smeja holds her own account and is a
-  co-holder on Shyrel Gaskey's account; the family view already shows one family
-  with Rachel as account holder and Anastasia enrolled. Both accounts stay.
 - **Crystal Quach** (`4100d379-eba1-43a8-bf41-cbc8dd05bb43`) is a separate
   household; untouched.
 - **Burns** (Tanya / Michael) is an unrelated family. Not in scope, and never a

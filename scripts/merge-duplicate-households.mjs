@@ -88,42 +88,42 @@ for (const plan of plans) {
 
 if (!write) { console.log('\nDry run. Nothing written. Re-run with --write to apply.'); process.exit(0) }
 let merged = 0
-for (const plan of plans) {
-  // A reviewed pair is required; candidate detection is for reading only.
-  if (!pairs.some(([keep, drop]) => keep === plan.keeper.id && plan.drops.some(row => row.id === drop))) continue
+for (const [keepId, dropId] of pairs) {
+  // The reviewed pair is the authority; the candidate list is only a suggestion.
+  const keeper = accounts.find(account => account.id === keepId)
+  const drop = accounts.find(account => account.id === dropId)
+  if (!keeper || !drop) { console.error(`   unknown pair ${keepId}:${dropId}`); continue }
   try {
-    for (const drop of plan.drops) {
-      const keptHolders = new Set((holdersBy.get(plan.keeper.id) || []).map(row => row.person_id))
-      for (const student of studentsBy.get(drop.id) || []) {
-        const { error } = await db.from('students').update({ account_id: plan.keeper.id }).eq('tenant_id', tenant).eq('id', student.id)
-        if (error) throw error
-      }
-      for (const link of linksBy.get(drop.id) || []) {
-        const { error } = await db.from('student_accounts').update({ account_id: plan.keeper.id }).eq('student_id', link.student_id).eq('account_id', drop.id)
-        if (error) throw error
-      }
-      for (const holder of holdersBy.get(drop.id) || []) {
-        const query = db.from('account_holders')
-        const { error } = keptHolders.has(holder.person_id)
-          ? await query.delete().eq('tenant_id', tenant).eq('account_id', drop.id).eq('person_id', holder.person_id)
-          : await query.update({ account_id: plan.keeper.id, is_primary: false }).eq('tenant_id', tenant).eq('account_id', drop.id).eq('person_id', holder.person_id)
-        if (error) throw error
-      }
-      // Re-read, never trust the rows fetched before the move.
-      const [{ count: remainingStudents }, { count: remainingHolders }] = await Promise.all([
-        db.from('students').select('id', { count: 'exact', head: true }).eq('tenant_id', tenant).eq('account_id', drop.id),
-        db.from('account_holders').select('account_id', { count: 'exact', head: true }).eq('tenant_id', tenant).eq('account_id', drop.id),
-      ])
-      if (remainingStudents === 0 && remainingHolders === 0) {
-        const { error } = await db.from('accounts').delete().eq('tenant_id', tenant).eq('id', drop.id)
-        if (error) throw error
-      } else {
-        console.log(`   kept ${drop.id.slice(0, 8)}: still referenced, not deleted`)
-      }
+    const keptHolders = new Set((holdersBy.get(keeper.id) || []).map(row => row.person_id))
+    for (const student of studentsBy.get(drop.id) || []) {
+      const { error } = await db.from('students').update({ account_id: keeper.id }).eq('tenant_id', tenant).eq('id', student.id)
+      if (error) throw error
+    }
+    for (const link of linksBy.get(drop.id) || []) {
+      const { error } = await db.from('student_accounts').update({ account_id: keeper.id }).eq('student_id', link.student_id).eq('account_id', drop.id)
+      if (error) throw error
+    }
+    for (const holder of holdersBy.get(drop.id) || []) {
+      const query = db.from('account_holders')
+      const { error } = keptHolders.has(holder.person_id)
+        ? await query.delete().eq('tenant_id', tenant).eq('account_id', drop.id).eq('person_id', holder.person_id)
+        : await query.update({ account_id: keeper.id, is_primary: false }).eq('tenant_id', tenant).eq('account_id', drop.id).eq('person_id', holder.person_id)
+      if (error) throw error
+    }
+    const [{ count: remainingStudents }, { count: remainingHolders }] = await Promise.all([
+      db.from('students').select('id', { count: 'exact', head: true }).eq('tenant_id', tenant).eq('account_id', drop.id),
+      db.from('account_holders').select('account_id', { count: 'exact', head: true }).eq('tenant_id', tenant).eq('account_id', drop.id),
+    ])
+    if (remainingStudents === 0 && remainingHolders === 0) {
+      const { error } = await db.from('accounts').delete().eq('tenant_id', tenant).eq('id', drop.id)
+      if (error) throw error
+      console.log(`   merged ${drop.name} into ${keeper.name}; container deleted`)
+    } else {
+      console.log(`   merged ${drop.name} into ${keeper.name}; container kept (still referenced)`)
     }
     merged += 1
   } catch (cause) {
-    console.error(`   failed ${plan.keeper.name}: ${cause.message}`)
+    console.error(`   failed ${drop.name} -> ${keeper.name}: ${cause.message}`)
   }
 }
-console.log(`\nhouseholds merged: ${merged} of ${plans.length}`)
+console.log(`\nhouseholds merged: ${merged} of ${pairs.length}`)

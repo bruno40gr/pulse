@@ -15,11 +15,8 @@ const key = process.env.SUPABASE_SERVICE_ROLE_KEY
 const tenant = process.env.NEXT_PUBLIC_TENANT_ID || process.env.CRM_TENANT_ID
 if (!url || !key || !tenant) { console.error('Missing Supabase environment.'); process.exit(2) }
 
-/** Reviewed as intentional: one family that legitimately holds two accounts. */
-const APPROVED = new Set([
-  '46829da7-a5d9-44da-9855-12b0263ba196', // Rachel Smeja: one family, two accounts (owner, 12 Dec)
-  '6200a6fc-6bec-457b-9de0-27d2313c5bb8', // Shyrel Gaskey: the other half of that family
-])
+/** Reviewed exceptions: none. One household holds one account. */
+const APPROVED = new Set()
 
 const db = createClient(url, key, { auth: { persistSession: false } })
 const { data: accounts } = await db.from('accounts').select('id,name,created_at').eq('tenant_id', tenant)
