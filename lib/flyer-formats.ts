@@ -56,8 +56,8 @@ export const flyerDimensionPresets = [
 
 export type FlyerDimension = typeof flyerDimensionPresets[number]['id'] | 'custom'
 
+/** The chosen shape follows the pixel size, because that is all this control changes. */
 export function flyerDimension(output: FlyerOutput = defaultFlyerOutput): FlyerDimension {
-  if (output.platform === 'custom') return 'custom'
   const format = flyerFormat(output)
   const preset = flyerDimensionPresets.find(option => format?.width === option.width && format?.height === option.height)
   return preset?.id ?? 'custom'

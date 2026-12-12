@@ -374,10 +374,11 @@ test('each dimension changes the pixel size only and keeps the chosen placement 
     { platform: 'custom', width: 1080, height: 1080, use: 'print' })
   same(flyerOutputForDimension({ platform: 'tiktok', size: 'vertical' }, 'square'),
     { platform: 'custom', width: 1080, height: 1080, use: 'social' })
-  assert.equal(flyerDimension({ platform: 'custom', width: 1080, height: 1920, use: 'website' }), 'custom')
+  assert.equal(flyerDimension({ platform: 'custom', width: 1080, height: 1920, use: 'website' }), 'story')
   // Custom keeps the current pixel size so the width and height fields stay meaningful.
   const custom = flyerOutputForDimension({ platform: 'instagram', size: 'square' }, 'custom')
   same(custom, { platform: 'custom', width: 1080, height: 1080, use: 'social' })
+  assert.equal(flyerDimension(custom), 'square')
   same(flyerFormat({ platform: 'custom', width: 1080, height: 1080, use: 'social' }), { width: 1080, height: 1080, use: 'social', label: 'Custom' })
   // Sizes outside the three shapes read as Custom rather than as a wrong shape.
   assert.equal(flyerDimension({ platform: 'print', size: 'letter' }), 'custom')
