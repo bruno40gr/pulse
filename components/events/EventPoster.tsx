@@ -10,7 +10,7 @@ export function EventPoster({ name, typeName, image, description, where, when, i
   instructors: { id: string; name: string }[]; capacity: string; ageRange: string; tenant?: string; label?: string
 }) {
   return <DetailPoster label={label} name={name} kind={typeName} image={image} description={description}>
-    <DetailPosterFacts>
+    <DetailPosterFacts data-event-facts="">
       <DetailPosterFact label="When">{when}</DetailPosterFact>
       <DetailPosterFact label="Where">{where}</DetailPosterFact>
       <div style={{ display: 'grid', gap: spacing.md }}>

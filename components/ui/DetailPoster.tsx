@@ -1,6 +1,7 @@
 import Image from 'next/image'
 import type { ReactNode } from 'react'
 import { Badge } from '@/components/ui/Badge'
+import { FieldGrid } from '@/components/ui/FieldGrid'
 import { colors, radius, spacing, typography } from '@/lib/tokens'
 
 /**
@@ -26,15 +27,11 @@ export function DetailPoster({ label, name, kind, logo, image, imageFit = 'conta
   </article>
 }
 
-/** The facts grid shared by both posters: label above value, two columns. */
-export function DetailPosterFacts({ children }: { children: ReactNode }) {
-  return <div style={{ ...typography.body, fontSize: typography.size15 }}>
-    <FieldGridShell>{children}</FieldGridShell>
+/** The shared facts grid: label above value, one column until the panel is wide enough for two. */
+export function DetailPosterFacts({ children, ...attrs }: { children: ReactNode } & { 'data-event-facts'?: string }) {
+  return <div style={{ ...typography.body, fontSize: typography.size15 }} {...attrs}>
+    <FieldGrid>{children}</FieldGrid>
   </div>
-}
-
-function FieldGridShell({ children }: { children: ReactNode }) {
-  return <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: spacing.lg }}>{children}</div>
 }
 
 /** One fact: bold label, then its value. */
