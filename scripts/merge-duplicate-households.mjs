@@ -109,8 +109,11 @@ for (const plan of plans) {
           : await query.update({ account_id: plan.keeper.id, is_primary: false }).eq('tenant_id', tenant).eq('account_id', drop.id).eq('person_id', holder.person_id)
         if (error) throw error
       }
-      const remainingStudents = (studentsBy.get(drop.id) || []).length
-      const remainingHolders = (holdersBy.get(drop.id) || []).length
+      // Re-read, never trust the rows fetched before the move.
+      const [{ count: remainingStudents }, { count: remainingHolders }] = await Promise.all([
+        db.from('students').select('id', { count: 'exact', head: true }).eq('tenant_id', tenant).eq('account_id', drop.id),
+        db.from('account_holders').select('account_id', { count: 'exact', head: true }).eq('tenant_id', tenant).eq('account_id', drop.id),
+      ])
       if (remainingStudents === 0 && remainingHolders === 0) {
         const { error } = await db.from('accounts').delete().eq('tenant_id', tenant).eq('id', drop.id)
         if (error) throw error
