@@ -1,8 +1,10 @@
 ## Studio handoff — session limit, 13 December 2026
 
 State: branch `feature/operational-events`. The running review server (port 3294,
-worktree `/private/tmp/pulse-studio-generate`) uses code revision `a0b6bb03`; the
-later commit `68f33d19` is documentation only and changes no runtime behaviour. Suite 1716 passing,
+worktree `/private/tmp/pulse-studio-generate`) was serving code revision `5bf3fa9e` at
+handoff; `a0b6bb03` (real download file type) and the handoff commits `68f33d19` and
+`1df9a982` are newer. `68f33d19` and `1df9a982` are documentation only and change no
+runtime behaviour. Suite 1716 passing,
 `tsc` clean. Production untouched; staging allowances raised earlier (80 edits/day,
 $15 monthly) and not raised again.
 
