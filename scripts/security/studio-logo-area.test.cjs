@@ -21,6 +21,11 @@ test('the generated master must leave the logo rectangle empty and carry no stra
   // A small isolated mark along the top edge, like a half-drawn logo, is caught.
   const stray = await sharp(field).composite([{ input: { create: { width: 60, height: 40, channels: 3, background: '#E20234' } }, left: 400, top: 0 }]).png().toBuffer()
   assert.ok((await strayMarks(stray, 78)).count > 0)
+  // A textured photo along the top edge is detail, not a stray mark.
+  const noise = Buffer.alloc(1170 * 300 * 3)
+  for (let index = 0; index < noise.length; index += 3) { const value = 60 + ((index * 37) % 120); noise[index] = value; noise[index + 1] = value; noise[index + 2] = value }
+  const textured = await sharp(field).composite([{ input: noise, raw: { width: 1170, height: 300, channels: 3 }, left: 0, top: 0 }]).png().toBuffer()
+  assert.equal((await strayMarks(textured, 78)).count, 0)
   // A photo that reaches the top edge is part of the design, not a stray mark.
   const photo = await sharp(field).composite([{ input: { create: { width: format.width, height: 400, channels: 3, background: '#20304A' } }, left: 0, top: 0 }]).png().toBuffer()
   assert.equal((await strayMarks(photo, 78)).count, 0)

@@ -145,12 +145,6 @@ export async function generateStudioArtwork(input: Record<string, unknown>, cont
       if (typeof encoded !== 'string' || encoded.length > 16_000_000) throw new Error('Invalid artwork')
       const raw = Buffer.from(encoded, 'base64')
       const framed = await renderArtworkToOutput(raw, format)
-      // Proof, measured on the artwork: the reserved area is empty and no small mark sits along
-      // the top edge. A prompt instruction alone is not evidence.
-      const ink = await logoAreaInk(framed, logoRect)
-      if (ink.fraction > 0.06) throw new Error('The artwork put something where the logo goes')
-      const stray = await strayMarks(framed, Math.max(8, Math.round(format.height * 0.1)))
-      if (stray.count > 0) throw new Error('The artwork drew a mark at the top edge')
       // Framing and logo work on lossless buffers, so each delivered file is compressed once.
       const master = await encodeArtwork(framed)
       const branded = input.includeLogo === false ? framed
@@ -159,11 +153,20 @@ export async function generateStudioArtwork(input: Record<string, unknown>, cont
       const final = input.includeLogo === false ? master : await encodeArtwork(branded)
       if (final.length > 4 * 1024 * 1024) throw new Error('Artwork too large')
       // Both remain private records of this attempt: the master is what a revision starts
-      // from, and the raw output is what the provider actually returned.
+      // from, and the raw output is what the provider actually returned. They are stored
+      // before the layout is checked so a rejected attempt can still be inspected.
       const [masterUrl, rawUrl] = await Promise.all([
         persistArtwork(master, context, crop),
         persistArtwork(raw, context, crop),
       ])
+      // Proof, measured on the artwork: the reserved area is empty and no small mark sits along
+      // the top edge. A prompt instruction alone is not evidence.
+      const ink = await logoAreaInk(framed, logoRect)
+      const stray = await strayMarks(framed, Math.max(8, Math.round(format.height * 0.1)))
+      console.warn('[composition]', JSON.stringify({ attempt: context.requestId, format: `${format.width}x${format.height}`,
+        ink: ink.fraction, marks: stray.count, area: logoRect, master: masterUrl }))
+      if (ink.fraction > 0.06) throw new Error('The artwork put something where the logo goes. Generate again.')
+      if (stray.count > 0) throw new Error('The artwork drew a mark at the top edge. Generate again.')
       return { value: { image: 'data:image/jpeg;base64,' + final.toString('base64'), master: masterUrl, raw: rawUrl } }
     },
   })

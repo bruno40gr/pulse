@@ -46,8 +46,10 @@ export async function logoAreaInk(artwork: Buffer, area: LogoArea) {
  */
 export async function strayMarks(artwork: Buffer, bandHeight: number) {
   const meta = await sharp(artwork).metadata()
+  // Blurring first merges photo texture into large regions, so only an isolated drawn mark
+  // survives as a small component.
   const { data, info } = await sharp(artwork).extract({ left: 0, top: 0, width: meta.width ?? 1, height: bandHeight })
-    .greyscale().raw().toBuffer({ resolveWithObject: true })
+    .greyscale().blur(6).raw().toBuffer({ resolveWithObject: true })
   const pixels = new Uint8Array(data)
   const width = info.width
   const height = info.height
