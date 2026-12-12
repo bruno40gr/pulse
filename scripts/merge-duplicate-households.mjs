@@ -18,6 +18,11 @@ const key = process.env.SUPABASE_SERVICE_ROLE_KEY
 const tenant = process.env.NEXT_PUBLIC_TENANT_ID || process.env.CRM_TENANT_ID
 if (!url || !key || !tenant) { console.error('Missing Supabase environment.'); process.exit(2) }
 const write = process.argv.includes('--write')
+const pairs = process.argv.filter(arg => arg.startsWith('--pair=')).map(arg => arg.slice('--pair='.length).split(':'))
+if (write && !pairs.length) {
+  console.error('Refusing to merge by inference. Pass --pair=<keepId>:<dropId> for each reviewed pair (ODE-80 decision list).')
+  process.exit(2)
+}
 const db = createClient(url, key, { auth: { persistSession: false } })
 
 const { data: accounts, error: accountError } = await db.from('accounts').select('id,name,phone,created_at').eq('tenant_id', tenant)
@@ -84,6 +89,8 @@ for (const plan of plans) {
 if (!write) { console.log('\nDry run. Nothing written. Re-run with --write to apply.'); process.exit(0) }
 let merged = 0
 for (const plan of plans) {
+  // A reviewed pair is required; candidate detection is for reading only.
+  if (!pairs.some(([keep, drop]) => keep === plan.keeper.id && plan.drops.some(row => row.id === drop))) continue
   try {
     for (const drop of plan.drops) {
       const keptHolders = new Set((holdersBy.get(plan.keeper.id) || []).map(row => row.person_id))
