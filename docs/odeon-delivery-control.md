@@ -1,3 +1,27 @@
+### Studio: a fixed size, export actions and a polish retry — 12 December 2026
+
+**A generated design keeps its size.** Its Dimensions section shows the platform and
+placement as read-only text; there are no size controls in the editor. Changing the size of a
+finished poster is what let the settings drift from the picture. The measured case: version 2
+shows "Platform · Instagram" and "Placement and size · Square feed · 1080 × 1080" with zero
+select elements in that panel.
+
+**Export offers two actions.** Download exports the stored artwork. Create another size
+carries a platform and placement of your choosing, saves a separate version with the photo
+and copy, and waits for Generate. Measured: choosing Story/Reels cover (1080 × 1920) and
+pressing Create another size made **0** generation requests and opened the new version in
+setup with the chosen size and Generate, no Regenerate.
+
+**A failed AI Polish keeps your copy, and a retry applies it.** With the polish request
+refused: the alert read "AI Polish could not finish. Try again." and the headline, supporting
+text and call to action were byte-for-byte what had been typed. The same button pressed again
+then applied polished copy. The earlier failure is still unexplained; a later success is not
+evidence about it. The route writes nothing when a polish fails, and both the flyer and
+article polish fields only apply text after a successful, validated response.
+
+**Padding is unresolved.** A fully visible poster can still look unfinished because of the
+edge-sampled bands. Fit-to-screen does not fix that, and this pass does not change it.
+
 ### Studio: output settings, whole-poster preview and another size — 12 December 2026
 
 **The shape buttons above the preview are gone.** Square/Portrait/Story-Reel/Custom read as
@@ -31,8 +55,8 @@ opened and show all four edges and the complete CTA. The remaining band is the a
 padding fallback, still unaccepted as a composition treatment.
 
 **AI Polish** now fails with "AI Polish could not finish. Try again." The longer advice that
-nobody asked for is gone. One live polish call returned 200, so the earlier failure was a
-provider hiccup.
+nobody asked for is gone. A successful call afterwards does not explain the earlier
+failure; the retry behaviour is covered in the next entry.
 
 Live cost this round: two successful image generations at 96,190 micros each (about $0.19)
 and one failed attempt that returned no provider status and no price. Allowances and
