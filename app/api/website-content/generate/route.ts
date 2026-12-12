@@ -94,6 +94,6 @@ Return only a JSON object with one string field: text (at most ${field === 'summ
     if (typeof result?.text !== 'string' || !result.text.trim() || result.text.length > outputLimit) throw new Error('Invalid polish')
     return contentJson({ text: result.text.trim() })
   } catch {
-    return contentJson({ error: 'AI Polish couldn’t finish this time. Your article hasn’t changed. Try again in a minute, or keep writing yourself.' }, 503)
+    return contentJson({ error: 'AI Polish could not finish. Try again.' }, 503)
   }
 }

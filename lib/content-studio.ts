@@ -137,6 +137,23 @@ export function nextDesignVersion(draft: StudioDraft, designs: StudioDraft[]) {
   }
 }
 
+/**
+ * Another size keeps the photo, copy, template and design direction, and starts with no
+ * artwork, so the original keeps its own file and nothing is presented as the new output
+ * until a generation succeeds.
+ */
+export function anotherSizeDraft(draft: StudioDraft, designs: StudioDraft[]): StudioDraft {
+  return {
+    ...nextDesignVersion(draft, designs),
+    artworkImage: undefined,
+    artworkMaster: undefined,
+    artworkRaw: undefined,
+    artworkAttempt: undefined,
+    artworkBrief: undefined,
+    flyerGenerated: false,
+  }
+}
+
 export function websiteStatus(item: Pick<StudioDraft, 'status' | 'hasPublishedVersion'>) {
   if (item.hasPublishedVersion) return item.status === 'published' ? 'Published on website' : 'Published on website · draft edits not published'
   return item.status === 'archived' ? 'Archived · not on website' : 'Not published on website'

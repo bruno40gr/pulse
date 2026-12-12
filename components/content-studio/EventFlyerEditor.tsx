@@ -36,7 +36,7 @@ const directionLabels = {
   cta: { inline: 'Inline text', band: 'CTA band' },
 } satisfies { [Key in keyof FlyerDirection]: Record<FlyerDirection[Key], string> }
 
-export default function EventFlyerEditor({ draft, tenant, brand, onChange, onPreview, onChoosePhoto, onUploadPhoto, onStatus, savedTemplates, uploadingPhoto = false, onGenerating }: {
+export default function EventFlyerEditor({ draft, tenant, brand, onChange, onPreview, onChoosePhoto, onUploadPhoto, onStatus, savedTemplates, uploadingPhoto = false, onGenerating, onCreateAnotherSize }: {
   draft: StudioDraft
   tenant: string
   brand?: BrandContext
@@ -48,6 +48,7 @@ export default function EventFlyerEditor({ draft, tenant, brand, onChange, onPre
   uploadingPhoto?: boolean
   onGenerating?: (generating: boolean) => void
   onUploadPhoto?: (file: File, use: PhotoUse) => void
+  onCreateAnotherSize?: () => void
 }) {
   const [busy, setBusy] = useState<'compose' | null>(null)
   const [designPrompt, setDesignPrompt] = useState('')
@@ -324,7 +325,9 @@ export default function EventFlyerEditor({ draft, tenant, brand, onChange, onPre
         })}
       </div>
     </DenseSectionPanel>}
-    <DenseSectionPanel title="Platform details" headingLevel="h2" contentStyle={cardContent}>{platformFields}</DenseSectionPanel>
+    <DenseSectionPanel title="Dimensions" headingLevel="h2" contentStyle={cardContent}>
+      {platformFields}
+    </DenseSectionPanel>
     {photoPanel}
     {logoPanel}
     <DenseSectionPanel title="Content" headingLevel="h2" contentStyle={cardContent}>
@@ -354,8 +357,9 @@ export default function EventFlyerEditor({ draft, tenant, brand, onChange, onPre
       {choosingTemplate && <FlyerTemplatePicker tenant={tenant} draft={{ ...draft, flyerTemplate: undefined }} brand={brand} savedTemplates={savedTemplates}
         onChange={settings => { onChange(settings); setChoosingTemplate(false) }} />}
     </DenseSectionPanel>
-    <DenseSectionPanel title="Details" headingLevel="h2" contentStyle={cardContent}>
-      <Disclosure summary="Platform details"><div style={{ ...stack, paddingBlock: spacing.sm }}>{platformFields}</div></Disclosure>
+    <DenseSectionPanel title="Dimensions" headingLevel="h2" contentStyle={cardContent}
+      actions={onCreateAnotherSize && <Button variant="secondary" size="sm" disabled={!!busy} onClick={onCreateAnotherSize}>Create another size</Button>}>
+      {platformFields}
     </DenseSectionPanel>
     {photoPanel}
     {logoPanel}

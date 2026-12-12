@@ -378,31 +378,29 @@ test('the master, raw output and attempt survive save and reopen, and only store
   assert.throws(() => contentCommand({ item: { ...complete, artworkAttempt: 'not-an-attempt' }, action: 'save', revision: 0 }, HEAD), /generation reference/)
 })
 
-test('each dimension changes the pixel size only and keeps the chosen placement and use', () => {
-  const { flyerDimension, flyerOutputForDimension, flyerFormat } = createHarness().load('lib/flyer-formats.ts')
-  // Values cross a module sandbox, so compare their data rather than their prototype.
-  const same = (value, expected) => assert.deepEqual(JSON.parse(JSON.stringify(value)), expected)
-  // A placement that offers the shape keeps its own placement.
-  same(flyerOutputForDimension({ platform: 'website', size: 'feed' }, 'portrait'), { platform: 'website', size: 'feed' })
-  assert.equal(flyerDimension({ platform: 'website', size: 'feed' }), 'portrait')
-  same(flyerOutputForDimension({ platform: 'instagram', size: 'feed' }, 'square'), { platform: 'instagram', size: 'square' })
-  // A placement without that shape becomes custom at the same intended use. It never
-  // switches platform, so the promised use and its approvals stay exactly as chosen.
-  same(flyerOutputForDimension({ platform: 'website', size: 'feed' }, 'story'),
-    { platform: 'custom', width: 1080, height: 1920, use: 'website' })
-  same(flyerOutputForDimension({ platform: 'print', size: 'letter' }, 'square'),
-    { platform: 'custom', width: 1080, height: 1080, use: 'print' })
-  same(flyerOutputForDimension({ platform: 'tiktok', size: 'vertical' }, 'square'),
-    { platform: 'custom', width: 1080, height: 1080, use: 'social' })
-  assert.equal(flyerDimension({ platform: 'custom', width: 1080, height: 1920, use: 'website' }), 'story')
-  // Custom keeps the current pixel size so the width and height fields stay meaningful.
-  const custom = flyerOutputForDimension({ platform: 'instagram', size: 'square' }, 'custom')
-  same(custom, { platform: 'custom', width: 1080, height: 1080, use: 'social' })
-  assert.equal(flyerDimension(custom), 'square')
-  same(flyerFormat({ platform: 'custom', width: 1080, height: 1080, use: 'social' }), { width: 1080, height: 1080, use: 'social', label: 'Custom' })
-  // Sizes outside the three shapes read as Custom rather than as a wrong shape.
-  assert.equal(flyerDimension({ platform: 'print', size: 'letter' }), 'custom')
-  assert.equal(flyerDimension({ platform: 'website', size: 'banner' }), 'custom')
+test('another size starts a separate version that keeps the inputs and carries no artwork', async () => {
+  const { draft, harness } = await setup()
+  const { anotherSizeDraft } = harness.load('lib/content-studio.ts')
+  const path = id => `/api/website-content/assets?tenant=${HEAD}&id=${id}`
+  const original = { ...draft, flyerGenerated: true, flyerOutput: { platform: 'instagram', size: 'vertical' },
+    artworkImage: path(ids.draft), artworkMaster: path(ids.attempt), artworkRaw: path(ids.reference),
+    artworkAttempt: ids.attempt, artworkBrief: '{\"version\":1}', flyerHeadline: 'Little Rockers',
+    flyerSupportingText: 'Join us for a morning of drumming.', ctaLabel: 'Reserve a place', location: 'Rocklin', includeLogo: false }
+  const next = anotherSizeDraft(original, [original])
+  assert.notEqual(next.id, original.id)
+  assert.equal(JSON.stringify(next.designVersion), JSON.stringify({ originalId: original.id, number: 2 }))
+  // No artwork travels with the new version, so nothing is shown as its output yet.
+  for (const key of ['artworkImage', 'artworkMaster', 'artworkRaw', 'artworkAttempt', 'artworkBrief']) {
+    assert.equal(next[key], undefined, key + ' is cleared')
+  }
+  assert.equal(next.flyerGenerated, false)
+  // The photo, copy, template, logo choice and design direction are kept.
+  for (const key of ['image', 'imageAlt', 'flyerTemplate', 'title', 'flyerHeadline', 'flyerSupportingText', 'ctaLabel', 'location', 'includeLogo', 'flyerDirection', 'flyerOutput']) {
+    assert.equal(JSON.stringify(next[key]), JSON.stringify(original[key]), key + ' is kept')
+  }
+  // The original keeps its own artwork and dimensions.
+  assert.equal(original.artworkImage, path(ids.draft))
+  assert.equal(JSON.stringify(original.flyerOutput), JSON.stringify({ platform: 'instagram', size: 'vertical' }))
 })
 
 test('a Studio upload is approved for every use a Studio placement can produce', () => {

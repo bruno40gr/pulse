@@ -44,56 +44,9 @@ export function flyerFormat(output: FlyerOutput = defaultFlyerOutput) {
   return platform && size ? { width: size.width, height: size.height, use: platform.use, label: size.label } : null
 }
 
-/**
- * The four approved output shapes. Each carries its own pixel size so the choice is
- * readable without knowing platform vocabulary.
- */
-export const flyerDimensionPresets = [
-  { id: 'square', label: 'Square', width: 1080, height: 1080 },
-  { id: 'portrait', label: 'Portrait', width: 1080, height: 1350 },
-  { id: 'story', label: 'Story/Reel', width: 1080, height: 1920 },
-] as const
-
-export type FlyerDimension = typeof flyerDimensionPresets[number]['id'] | 'custom'
-
-/** The chosen shape follows the pixel size, because that is all this control changes. */
-export function flyerDimension(output: FlyerOutput = defaultFlyerOutput): FlyerDimension {
-  const format = flyerFormat(output)
-  const preset = flyerDimensionPresets.find(option => format?.width === option.width && format?.height === option.height)
-  return preset?.id ?? 'custom'
-}
-
 /** Every use a Studio placement can produce. A Studio upload is approved for all of them. */
 export const studioPhotoUses: PhotoUse[] = [...new Set(flyerPlatforms.map(platform => platform.use))]
 export const studioApprovalNote = 'Uploaded in Studio and approved for website, print, social and advertising use.'
-
-/** Every platform size as plain data, so one lookup serves every platform. */
-function platformSizes() {
-  return flyerPlatforms.map(platform => ({ id: platform.id as string,
-    sizes: platform.sizes.map(size => ({ id: size.id as string, width: size.width, height: size.height })) }))
-}
-
-/**
- * A dimension changes the pixel size only. The platform, placement and intended use are
- * kept: when the chosen platform already offers the size, its own placement is selected,
- * and when it does not, the size becomes custom with the same intended use. Nothing ever
- * switches platform behind the user's back.
- */
-export function flyerOutputForDimension(output: FlyerOutput, dimension: FlyerDimension): FlyerOutput {
-  const current = flyerFormat(output)
-  const use = current?.use ?? 'website'
-  if (dimension === 'custom') {
-    return { platform: 'custom', width: current?.width ?? 1080, height: current?.height ?? 1350, use }
-  }
-  const preset = flyerDimensionPresets.find(option => option.id === dimension)
-  if (!preset) return output
-  if (output.platform !== 'custom') {
-    const own = platformSizes().find(platform => platform.id === output.platform)
-    const ownSize = own?.sizes.find(size => size.width === preset.width && size.height === preset.height)
-    if (own && ownSize) return { platform: own.id as typeof flyerPlatforms[number]['id'], size: ownSize.id }
-  }
-  return { platform: 'custom', width: preset.width, height: preset.height, use }
-}
 
 export function parseFlyerOutput(input: unknown): FlyerOutput {
   if (!input || typeof input !== 'object' || Array.isArray(input)) throw new Error('Choose a flyer size.')

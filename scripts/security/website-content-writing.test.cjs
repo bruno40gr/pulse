@@ -148,7 +148,10 @@ test('writing help rejects malformed AI output and keeps provider details privat
     const h = createHarness(); h.setScenario({ ...scenario(), syntheticAIText: output })
     const response = await h.load(routePath).POST(request())
     assert.equal(response.status, 503)
-    assert.match((await response.json()).error, /hasn’t changed/)
+    // A plain failure, with no claim about the text and no provider detail.
+    const message = (await response.json()).error
+    assert.equal(message, 'AI Polish could not finish. Try again.')
+    assert.ok(!/openai|anthropic|key|model/i.test(message))
     assert.equal(h.getWrites().length, 0)
   }
 })
