@@ -1,3 +1,31 @@
+### Studio: the artwork is composed at the output's own ratio — 12 December 2026
+
+This replaces the padding fallback described in the two entries below. Those notes stay as
+the record of what was wrong; they no longer describe what the app does.
+
+**Why the bands existed.** The provider was asked for one of its three fixed shapes, so a
+4:5 or 9:16 request came back as 2:3. `fillArtworkFrame` then fitted that into the target and
+filled the leftover with a flat field sampled from the artwork's edges, which is the purple
+strip, and the logo was composited onto the padded frame rather than the artwork.
+
+**What it does now.** The provider accepts any canvas whose sides are multiples of 16 and
+returns that exact size, so generation asks for the output's own ratio: 1080×1350 is composed
+as 1088×1360 and 1080×1920 as 864×1536, then scaled to the exact pixels. The model composes
+edge to edge, nothing is cropped, stretched or padded, and the logo is placed inside the
+finished composition. A render of any other shape is refused rather than filled in, so a
+banded export cannot be produced at all.
+
+**Verified on staging with two live generations** (about $0.17): portrait and Story/Reel were
+generated, saved and downloaded. The downloads were `edge-to-edge-portrait-1080x1350.jpg` and
+`edge-to-edge-story-1080x1920.jpg` at exactly those pixels, and both were opened and checked:
+the cream field and the photo reach all four edges, the headline, supporting line and call to
+action are complete, the children and their instruments are whole, and each file carries one
+HEADLINER logo in the top-left inside the composition. Edge measurement of the 6-pixel border
+reads 86–99 on the photo edges; the uniform values on the top (0.4–0.5) are the design's own
+flat field reaching the edge, not a filler strip.
+
+1756 tests pass; TypeScript and changed-file lint are clean.
+
 ### Studio: a fixed size, export actions and a polish retry — 12 December 2026
 
 **A generated design keeps its size.** Its Dimensions section shows the platform and
