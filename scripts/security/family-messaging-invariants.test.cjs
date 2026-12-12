@@ -135,3 +135,21 @@ test('R2: a member row never borrows the household number', () => {
   assert.equal(student.smsPicker.phone, '')
   assert.equal(JSON.stringify([...student.smsPicker.families]), JSON.stringify([{ id: 'aguilar-account', role: 'student' }]))
 })
+
+test('single-holder control: one adult, one number, one text', () => {
+  // Linda Acker's shape: one holder with two minors, both routed to her.
+  const contacts = [
+    person('linda-acker', '+13107177169', [routed('acker-account', '+13107177169')]),
+    person('acker-child-a', null, [routed('acker-account', '+13107177169')]),
+    person('acker-child-b', null, [routed('acker-account', '+13107177169')]),
+  ]
+  const resolved = resolveCommunicationRecipients(contacts, 'sms')
+  assert.deepEqual([...resolved.recipients].map(r => r.destination), ['+13107177169'])
+})
+
+test('control: an account named for someone else still routes to its holders', () => {
+  // Hana Goldman's account is held by Michele Todman; the family row name is not the phone.
+  const contacts = [person('michele-todman', '+16174613187'), person('hana-goldman', null, [routed('goldman-account', null)])]
+  const resolved = resolveCommunicationRecipients(contacts, 'sms')
+  assert.deepEqual([...resolved.recipients].map(r => r.destination), ['+16174613187'])
+})
