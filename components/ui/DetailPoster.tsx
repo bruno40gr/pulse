@@ -34,7 +34,15 @@ export function DetailPosterFacts({ children, ...attrs }: { children: ReactNode 
   </div>
 }
 
-/** One fact: bold label, then its value. */
+/** One metadata label above its value. Labels stay small and quiet so values read as content. */
+export function DetailPosterLabel({ children }: { children: ReactNode }) {
+  return <span style={{ ...typography.label, color: colors.textSecondary }}>{children}</span>
+}
+
+/** One fact: a metadata label, then its value as content. */
 export function DetailPosterFact({ label, children }: { label: string; children: ReactNode }) {
-  return <p style={{ margin: 0 }}><strong style={{ display: 'block', marginBottom: spacing.sm }}>{label}</strong> {children}</p>
+  return <p style={{ margin: 0, display: 'grid', gap: spacing.sm }}>
+    <DetailPosterLabel>{label}</DetailPosterLabel>
+    <span style={{ ...typography.body, color: colors.text, minWidth: 0 }}>{children}</span>
+  </p>
 }

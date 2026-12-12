@@ -1,5 +1,5 @@
 import { Avatar } from '@/components/ui/Avatar'
-import { DetailPoster, DetailPosterFact, DetailPosterFacts } from '@/components/ui/DetailPoster'
+import { DetailPoster, DetailPosterFact, DetailPosterFacts, DetailPosterLabel } from '@/components/ui/DetailPoster'
 import { PersonName } from '@/components/ui/PersonName'
 import { getStaffAvatarUrl } from '@/lib/staff-avatars'
 import { spacing } from '@/lib/tokens'
@@ -14,7 +14,7 @@ export function EventPoster({ name, typeName, image, description, where, when, i
       <DetailPosterFact label="When">{when}</DetailPosterFact>
       <DetailPosterFact label="Where">{where}</DetailPosterFact>
       <div style={{ display: 'grid', gap: spacing.md }}>
-        <strong>Instructor</strong>
+        <DetailPosterLabel>Instructor</DetailPosterLabel>
         {instructors.length ? <div style={{ display: 'flex', flexWrap: 'wrap', gap: spacing.xl }}>
           {instructors.map(person => <div key={person.id} style={{ display: 'flex', alignItems: 'center', gap: spacing.md }}>
             <Avatar firstName={person.name.split(' ')[0]} lastName={person.name.split(' ').slice(1).join(' ')} src={tenant ? getStaffAvatarUrl(tenant, person.name) : undefined} />

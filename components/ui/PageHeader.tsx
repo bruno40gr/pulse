@@ -17,7 +17,7 @@ interface PageHeaderProps {
 }
 
 export function PageHeader({ title, subtitle, right, titleAction, onBack, backLabel = 'Back', singleLine = false, density = 'default', breadcrumbs }: PageHeaderProps) {
-  if (breadcrumbs) return <header style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: spacing.lg, flexWrap: 'wrap', minWidth: 0 }}>
+  if (breadcrumbs) return <header style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: spacing.lg, flexWrap: 'wrap', minWidth: 0, marginBottom: density === 'compact' ? spacing.lg : spacing['3xl'] }}>
     <Breadcrumbs items={breadcrumbs} current={title} />
     {right}
   </header>

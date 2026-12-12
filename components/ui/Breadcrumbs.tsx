@@ -14,7 +14,8 @@ export const BREADCRUMB_MAX_LINKS = 3
 
 const nameStyle: CSSProperties = {
   fontFamily: typography.fontSans,
-  fontSize: typography.sizeBase,
+  fontSize: typography.sizeMd,
+  fontWeight: typography.weightSemibold,
   color: colors.text,
   textDecoration: 'none',
   whiteSpace: 'nowrap',
@@ -53,6 +54,6 @@ export function Breadcrumbs({ items, current, maxLinks = BREADCRUMB_MAX_LINKS }:
         <span aria-hidden="true" style={{ color: colors.textMuted }}>/</span>
       </span>
     })}
-    {current !== undefined && <h1 aria-current="page" style={{ ...typography.h2, fontSize: typography.sizeLg, letterSpacing: '-0.02em', color: colors.text, margin: 0, minWidth: 0 }}>{current}</h1>}
+    {current !== undefined && <h1 aria-current="page" style={{ ...typography.h2, fontSize: typography.sizeXl, fontWeight: typography.weightBold, color: colors.text, margin: 0, minWidth: 0 }}>{current}</h1>}
   </nav>
 }

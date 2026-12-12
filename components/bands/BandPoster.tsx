@@ -1,5 +1,5 @@
 import { PersonName } from '@/components/ui/PersonName'
-import { DetailPoster, DetailPosterFact, DetailPosterFacts } from '@/components/ui/DetailPoster'
+import { DetailPoster, DetailPosterFact, DetailPosterFacts, DetailPosterLabel } from '@/components/ui/DetailPoster'
 import { colors, spacing, typography } from '@/lib/tokens'
 
 export type BandPosterMember = { id: string; name: string; instrument?: string; instructor?: boolean }
@@ -14,7 +14,7 @@ export function BandPoster({ name, logo, image, description, members, instructor
 }) {
   return <DetailPoster label={label} name={name} logo={logo} image={image} imageFit="cover" description={description}>
     <section aria-label="Band members" style={{ display: 'grid', gap: spacing.md, minWidth: 0 }}>
-      <strong style={{ ...typography.label, color: colors.textSecondary }}>Band members</strong>
+      <DetailPosterLabel>Band members</DetailPosterLabel>
       {members.length ? <ul style={{ margin: 0, padding: 0, listStyle: 'none', display: 'grid', gap: spacing.sm }}>
         {members.map(member => <li key={member.id} style={{ display: 'flex', alignItems: 'baseline', gap: spacing.md, flexWrap: 'wrap' }}>
           {onOpenMember ? <PersonName as="button" onClick={() => onOpenMember(member.id)}>{member.name}</PersonName> : <PersonName>{member.name}</PersonName>}
