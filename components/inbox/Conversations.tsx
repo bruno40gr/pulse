@@ -156,6 +156,11 @@ export default function Conversations({ emailPreview: previewEnabled = false, em
   const senderEmail = authorisedSender?.email || mailbox?.email || (emailPreview ? 'preview@example.com' : '')
   const signatureHtml = signature?.personal ? conversationSignatureHtml(signature, memberName) : authorisedSender?.signatureHtml ? sanitizePrototypeHtml(authorisedSender.signatureHtml) : signature ? conversationSignatureHtml({ ...signature, name: senderName }, senderName) : ''
   const canComposeEmail = emailPreview || (!!mailbox?.canSend && !!authorisedSender)
+  // Say why email cannot be sent instead of leaving a disabled Send button.
+  const emailBlockedReason = emailPreview || !mailboxesLoaded || canComposeEmail ? ''
+    : !mailbox ? 'Choose a mailbox to send from.'
+      : !organisationSenders.length ? 'No organisation email sender is available. Reconnect the shared academy mailbox in Settings.'
+        : 'This mailbox can only read email. Choose the shared academy mailbox, which is authorised to send.'
   const fromControl = <Select aria-label="Send email from" disabled={sending || !organisationSenders.length} value={authorisedSender?.email || ''} onChange={event => setSenderId(event.target.value)}>{!authorisedSender && <option value="">{organisationSenders.length ? 'Select a sender' : 'Set up organisation email in Settings'}</option>}{organisationSenders.map(sender => <option key={sender.email} value={sender.email}>{sender.mine ? 'Me — ' : ''}{sender.name} — {sender.email}</option>)}</Select>
 
   const [location, setLocation] = useState<ConversationLocation>(initialLocation)
@@ -893,6 +898,7 @@ export default function Conversations({ emailPreview: previewEnabled = false, em
           </div>}
         </header>}
         {sendError && <Notice variant="error" style={{ margin: spacing.md, flexShrink: 0 }}>{sendError}</Notice>}
+        {location.channel === 'email' && emailBlockedReason && <Notice style={{ margin: spacing.md, flexShrink: 0 }}>{emailBlockedReason}</Notice>}
         {location.channel === 'email' && location.view === 'contact' && conversationEmailStatus(emailSyncState) && <p role="status" style={{ ...meta, margin: spacing.md }}>{conversationEmailStatus(emailSyncState)}</p>}
         {location.channel === 'email' && location.view !== 'compose' && emailError && <Notice variant="warning" style={{ margin: spacing.md, flexShrink: 0 }}><div style={row}><span>{emailError}</span><Button variant="secondary" size="sm" disabled={emailLoading} onClick={() => void loadEmails(contact.id)}>Retry history</Button></div></Notice>}
         {location.channel === 'sms' ? <PrototypeSmsConversation key={sms.id} compact={!!embedded} live disabled={sending || !contact.phone} thread={sms} mobile={mobile} draft={smsDrafts[sms.id] || ''} onChange={value => setSmsDrafts(current => ({ ...current, [sms.id]: value }))} onSend={() => void sendSms().catch(() => {})} onDraft={async () => {
