@@ -28,6 +28,21 @@ test('the lead keeps its won status when linked', () => {
   assert.doesNotMatch(route, /update\(\{[^}]*status:/)
 })
 
+test('an existing family is named only when a real account is found', () => {
+  const route = fs.readFileSync(path.join(root, 'app/api/academy/enrollments/route.ts'), 'utf8')
+  assert.match(route, /existing_household: household/)
+  assert.match(route, /if \(held\.data\?\.length\) return null/)
+  assert.match(route, /if \(people\.data\?\.length === 1 && people\.data\[0\]\.id !== payer\)/)
+  assert.doesNotMatch(route, /creates_household/)
+})
+
+test('enrolment links the won leads it just enrolled', () => {
+  const route = fs.readFileSync(path.join(root, 'app/api/academy/enrollments/route.ts'), 'utf8')
+  assert.match(route, /if \(body\.action === 'apply'\) await linkWonLeads/)
+  assert.match(route, /\.eq\('status', 'won'\)\.is\('person_id', null\)/)
+  assert.match(route, /\.update\(\{ person_id: person \}\)/)
+})
+
 test('a won lead is recognised as an existing student once linked', () => {
   const leads = fs.readFileSync(path.join(root, 'app/api/leads/route.ts'), 'utf8')
   assert.match(leads, /row\.person_id \|\| \['contacted', 'booked', 'processing', 'won'\]/)

@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { authorizeTenantRequest } from '@/lib/tenant-request'
 import { supabaseAdmin } from '@/lib/supabase/admin'
+import { crmSupabaseAdmin } from '@/lib/supabase/crm-admin'
 import { nativeEnrollmentApproval, nativeProposal, studentIsOwnPayer, validNativeResult, uuid, type NativeSchool } from '@/lib/enrollment/native-enrollment'
 import { operationalCalendarSecret, signCalendarPreview, verifyCalendarPreview } from '@/lib/operational-calendar-correction'
 import { readEnrollmentDrafts } from '@/lib/enrollment/academy-enrollment-drafts'
@@ -18,17 +19,76 @@ async function accessFor(request: Request) {
   return { identity: { tenantId: access.tenantId, membershipId: context.membershipId, authSource: context.authSource }, rpc: { p_tenant: access.tenantId, p_actor: context.membershipId, p_auth_source: context.authSource } }
 }
 
-/** Would this enrolment mint a household the payer does not already belong to? */
-async function createsHousehold(tenantId: string, proposal: { contact: { id: string }, students: readonly { id: string }[] }) {
-  if (proposal.contact.id.startsWith('account:')) return false
-  if (!/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(proposal.contact.id)) return false
-  const payer = await supabaseAdmin.from('account_holders').select('account_id').eq('tenant_id', tenantId).eq('person_id', proposal.contact.id).limit(2)
-  if (payer.data?.length) return false
-  // A student already on an account would let the enrolment reuse that household.
-  const ids = proposal.students.map(student => student.id).filter(id => /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(id))
-  if (!ids.length) return true
-  const students = await supabaseAdmin.from('students').select('id').eq('tenant_id', tenantId).in('person_id', ids).not('account_id', 'is', null).limit(1)
-  return !students.data?.length
+/**
+ * An existing household this enrolment should probably join.
+ *
+ * Reported only when we can point at a real account: the payer already belongs to
+ * one, someone with the payer's email or phone does, or a student is already on one.
+ * A first-time family gets no notice.
+ */
+async function existingHousehold(tenantId: string, proposal: { contact: { id: string; email: string; phone: string }, students: readonly { id: string }[] }) {
+  if (proposal.contact.id.startsWith('account:')) return null
+  const isPerson = (id: string) => /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(id)
+  const payer = isPerson(proposal.contact.id) ? proposal.contact.id : ''
+  if (payer) {
+    const held = await supabaseAdmin.from('account_holders').select('account_id').eq('tenant_id', tenantId).eq('person_id', payer).limit(1)
+    if (held.data?.length) return null // the enrolment already reuses it
+  }
+  const students = proposal.students.map(student => student.id).filter(isPerson)
+  if (students.length) {
+    const onAccount = await supabaseAdmin.from('students').select('account_id').eq('tenant_id', tenantId).in('person_id', students).not('account_id', 'is', null).limit(1)
+    if (onAccount.data?.length) return nameOf(tenantId, onAccount.data[0].account_id as string)
+  }
+  const email = proposal.contact.email.trim(), phone = proposal.contact.phone.replace(/\D/g, '').replace(/^1(?=\d{10}$)/, '')
+  if (email || phone) {
+    let match = supabaseAdmin.from('people').select('id').eq('tenant_id', tenantId)
+    match = email ? match.ilike('email', email) : match.ilike('phone', `%${phone}%`)
+    const people = await match.limit(2)
+    if (people.data?.length === 1 && people.data[0].id !== payer) {
+      const held = await supabaseAdmin.from('account_holders').select('account_id').eq('tenant_id', tenantId).eq('person_id', people.data[0].id).limit(1)
+      if (held.data?.length) return nameOf(tenantId, held.data[0].account_id as string)
+    }
+  }
+  return null
+}
+
+async function nameOf(tenantId: string, accountId: string) {
+  const account = await supabaseAdmin.from('accounts').select('id,name').eq('tenant_id', tenantId).eq('id', accountId).maybeSingle()
+  return account.data ? { account_id: accountId, name: String(account.data.name || 'this family') } : null
+}
+
+/** A won lead enrols, so it stops being only a lead: record the contact it became. */
+async function linkWonLeads(tenantId: string, result: { contact_person_id?: unknown, enrollments?: unknown }) {
+  const ids = new Set<string>()
+  if (typeof result.contact_person_id === 'string') ids.add(result.contact_person_id)
+  for (const row of Array.isArray(result.enrollments) ? result.enrollments : []) {
+    const id = (row as { person_id?: unknown })?.person_id
+    if (typeof id === 'string') ids.add(id)
+  }
+  if (!ids.size) return 0
+  const people = await supabaseAdmin.from('people').select('id,email,phone').eq('tenant_id', tenantId).in('id', [...ids])
+  if (!people.data?.length) return 0
+  const byEmail = new Map<string, string>(), byPhone = new Map<string, string>()
+  for (const person of people.data) {
+    const email = String(person.email || '').trim().toLowerCase()
+    const phone = String(person.phone || '').replace(/\D/g, '').replace(/^1(?=\d{10}$)/, '')
+    if (email) byEmail.set(email, person.id)
+    if (phone) byPhone.set(phone, person.id)
+  }
+  const leads = await crmSupabaseAdmin.from('lead_intakes')
+    .select('id,crm_contacts(email,phone)').eq('tenant_id', tenantId).eq('status', 'won').is('person_id', null).limit(200)
+  let linked = 0
+  for (const lead of leads.data || []) {
+    const contact = (lead.crm_contacts || {}) as { email?: string | null, phone?: string | null }
+    const email = String(contact.email || '').trim().toLowerCase()
+    const phone = String(contact.phone || '').replace(/\D/g, '').replace(/^1(?=\d{10}$)/, '')
+    const person = (email && byEmail.get(email)) || (phone && byPhone.get(phone)) || ''
+    if (!person) continue
+    const saved = await crmSupabaseAdmin.from('lead_intakes').update({ person_id: person })
+      .eq('tenant_id', tenantId).eq('id', lead.id).is('person_id', null).select('id')
+    if (!saved.error && saved.data?.length) linked++
+  }
+  return linked
 }
 
 export async function GET(request: Request) {
@@ -133,10 +193,11 @@ export async function POST(request: Request) {
     const approval = nativeEnrollmentApproval(proposal)
     const verified = body.action === 'apply' ? verifyCalendarPreview(body.preview_token, access.identity, approval, secret) : null
     if (body.action === 'apply' && !verified) return reply({ error: 'Enrollment review expired or changed. Review again.' }, 409)
-    const householdWarning = await createsHousehold(access.rpc.p_tenant, proposal).catch(() => false)
     const { data, error } = await supabaseAdmin.rpc('native_enrollment_gateway', { ...access.rpc, p_action: body.action, p_proposal: proposal, ...(verified ? { p_fingerprint: verified } : {}) })
     if (error) return reply({ error: error.code === 'P0001' ? 'Enrollment was not saved. Reload and review identities, account ownership, qualifications, availability, room capacity and conflicts.' : 'Enrollment could not be confirmed. Check its operation status before retrying.' }, error.code === 'P0001' ? 409 : 503)
     if (!validNativeResult(data, proposal, body.action === 'preview')) return reply({ error: 'Enrollment result could not be verified. Check its operation status before retrying.' }, 503)
-    return reply({ ...data, creates_household: householdWarning, ...(body.action === 'preview' ? { preview_token: signCalendarPreview(access.identity, approval, data.fingerprint!, secret), expires_in_seconds: 300 } : {}) })
+    const household = body.action === 'preview' ? await existingHousehold(access.rpc.p_tenant, proposal).catch(() => null) : null
+    if (body.action === 'apply') await linkWonLeads(access.rpc.p_tenant, data).catch(() => 0)
+    return reply({ ...data, existing_household: household, ...(body.action === 'preview' ? { preview_token: signCalendarPreview(access.identity, approval, data.fingerprint!, secret), expires_in_seconds: 300 } : {}) })
   } catch { return reply({ error: 'Invalid enrollment request. If a save was attempted, verify its operation status before retrying.' }, 400) }
 }

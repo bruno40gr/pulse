@@ -32,13 +32,10 @@ function publish(tenant: string, result: NativeEnrollmentResult) {
 }
 /** The connected editor remains the only enrollment composer. This host owns authority. */
 
-/** The enrollment API reports this when the payer holds no account and no student is on one. */
-function createsHousehold(result: unknown) {
-  return Boolean(result && typeof result === 'object' && (result as { creates_household?: unknown }).creates_household === true)
-}
-function payerName(proposal: NativeEnrollmentProposal) {
-  const payer = proposal.students.find(student => student.id === proposal.contact.id)
-  return [payer?.firstName, payer?.lastName].filter(Boolean).join(' ') || 'this contact'
+/** The API names an existing household only when it found a real one for this family. */
+function existingHousehold(result: unknown) {
+  const value = (result as { existing_household?: { name?: unknown } } | null)?.existing_household
+  return typeof value?.name === 'string' && value.name ? value.name : ''
 }
 
 export default function NativeEnrollmentHost({ tenantId, draftId: openedDraftId, initialRecord, onClose, startSingle = false }: { tenantId: string; draftId?: string; initialRecord?: EnrollmentDraftRecord; onClose?: () => void; startSingle?: boolean }) {
@@ -246,7 +243,7 @@ export default function NativeEnrollmentHost({ tenantId, draftId: openedDraftId,
     {approval && !discardReview && <Modal isOpen ariaLabel="Review native enrollment" size="wide" onClose={busy ? undefined : () => setDiscardReview(true)} closeOnEscape={!busy} closeOnBackdrop={!busy}>
       <ModalHeader title="Review enrollment and schedule" onClose={busy ? undefined : () => setDiscardReview(true)} />
       <ModalBody><Notice>No records have been saved by this preview. Review every student, date, instructor and room before creating the enrollment.</Notice>
-        {createsHousehold(approval.result) && <Notice variant="warning">This enrollment will start a new account for {payerName(approval.proposal)}. If the family already has one, close this review and choose their existing contact or household as the payer.</Notice>}
+        {existingHousehold(approval.result) && <Notice variant="info">{existingHousehold(approval.result)} already has an account. If this student is part of that family, close this and pick their existing contact — or carry on and we will start a new account.</Notice>}
         {ambiguous && <><Notice variant="warning">{error || 'This save is not yet confirmed.'}</Notice><Button disabled={busy} onClick={verify}>Verify saved operation</Button></>}
         {approval.result.enrollments.map((e, i) => { const l = approval.proposal.lessons[i], person = approval.proposal.students.find(s => s.id === l.student_key), teacher = loaded.school.teachers.find(t => t.id === l.teacher_person_id); return <DenseSectionPanel key={e.enrollment_id} title={`${person?.firstName} ${person?.lastName}`}>
           <p>{loaded.school.services.find(s => s.id === l.service_id)?.values.name} · {loaded.school.levels.find(level => level.id === l.level_id)?.name} · {l.format === 'group' ? 'Group' : l.format === 'semi-private' ? 'Semi-private' : 'Private'} · {teacher?.name} · {l.duration_minutes} minutes · {l.frequency}</p>
