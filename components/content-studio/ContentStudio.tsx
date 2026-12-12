@@ -416,10 +416,25 @@ export default function ContentStudio({ connected = false, contentKind }: { conn
       if (studioArtworkNeedsRegeneration(item)) throw new Error('Regenerate to include your latest changes before exporting.')
       if (!savedDesign && flyerPhotoPreview) throw new Error('Save or discard the photo edit before exporting.')
       const rendered = artwork.querySelector<HTMLCanvasElement>('canvas[data-event-flyer="ready"]')
-      if (usesFlyer && (!size || !rendered)) throw new Error('Wait for the flyer to finish rendering.')
+      const storedArtwork = download && item.artworkImage ? item.artworkImage : ''
+      if (usesFlyer && !storedArtwork && (!size || !rendered)) throw new Error('Wait for the flyer to finish rendering.')
       const include = usesFlyer ? [item.image] : photoPaths(item)
       await approveOutput(include, download ? size?.use ?? 'print' : 'print')
-      if (download && rendered) {
+      if (download && storedArtwork) {
+        // The generated artwork is the deliverable: download the stored file untouched.
+        const response = await fetch(storedArtwork, { cache: 'no-store' })
+        if (!response.ok) throw new Error('The artwork could not be downloaded.')
+        const url = URL.createObjectURL(await response.blob())
+        const link = document.createElement('a')
+        link.href = url
+        link.download = `${item.title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 80) || 'design'}-${size?.width ?? 0}x${size?.height ?? 0}.png`
+        link.click()
+        void fetch(flyerUsageUrl(tenant), {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ draftId: item.id }), keepalive: true,
+        }).catch(() => {})
+        window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+      } else if (download && rendered) {
         const file = await new Promise<Blob | null>(resolve => rendered.toBlob(resolve, 'image/png'))
         if (!file) throw new Error('The PNG could not be generated.')
         const url = URL.createObjectURL(file)
@@ -571,7 +586,12 @@ export default function ContentStudio({ connected = false, contentKind }: { conn
       <section className={styles.final} aria-label="Saved artwork preview">
         <div className={styles.printArtwork} ref={printArtworkRef}
           data-student-photos={photoCropId(exportDesign.image, tenant) ? 'true' : undefined}>
-          <FlyerCanvas draft={exportDesign} brand={brand.context} />
+          {exportDesign.artworkImage
+            // Generated artwork is exported as stored. Re-drawing it on the canvas would
+            // re-flow the copy and clip text and the call to action.
+            // eslint-disable-next-line @next/next/no-img-element -- Private generated artwork.
+            ? <img className={styles.artwork} src={exportDesign.artworkImage} alt={exportDesign.artworkAlt || 'Generated design artwork'} />
+            : <FlyerCanvas draft={exportDesign} brand={brand.context} />}
         </div>
       </section>
     </div>}
