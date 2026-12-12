@@ -96,6 +96,20 @@ export function contentCommand(body: unknown, tenant: string) {
     if (typeof raw.artworkBrief !== 'string' || raw.artworkBrief.length > 6000) throw new Error('Invalid artwork brief.')
     item.artworkBrief = raw.artworkBrief
   }
+  // The logo-free master and the provider's raw output stay private, and only a stored
+  // asset of this tenant may be recorded as either.
+  for (const key of ['artworkMaster', 'artworkRaw'] as const) {
+    const value = raw[key]
+    if (value === undefined) continue
+    if (typeof value !== 'string' || (value !== '' && !contentAssetId(value, tenant))) throw new Error('Choose a stored Studio artwork.')
+    item[key] = value
+  }
+  if (raw.artworkAttempt !== undefined) {
+    if (typeof raw.artworkAttempt !== 'string' || (raw.artworkAttempt !== '' && !uuidPattern.test(raw.artworkAttempt))) {
+      throw new Error('Invalid Studio generation reference.')
+    }
+    item.artworkAttempt = raw.artworkAttempt
+  }
   if (item.kind === 'design' && raw.isDesignTemplate === true) {
     if (!item.title || item.title.length > maxDesignTemplateNameLength) throw new Error(`Enter a template name up to ${maxDesignTemplateNameLength} characters.`)
     const template = newDesignTemplate(item, item.title)

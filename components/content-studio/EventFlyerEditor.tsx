@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
-import { brandColorFields, brandColorPattern, type BrandContext } from '@/lib/brand-portal'
+import { type BrandContext } from '@/lib/brand-portal'
 import { BrandSwatch } from '@/components/settings/BrandWebsiteImport'
 import { Button } from '@/components/ui/Button'
 import { ControlButton } from '@/components/ui/ControlButton'
@@ -13,14 +13,14 @@ import { LoadingSkeleton } from '@/components/ui/LoadingSkeleton'
 import { Select } from '@/components/ui/Select'
 import { Textarea } from '@/components/ui/Textarea'
 import FlyerCopyPolish from './FlyerCopyPolish'
-import FlyerTemplatePicker from './FlyerTemplatePicker'
+import FlyerTemplatePicker, { TemplateThumbnail, templateChoices } from './FlyerTemplatePicker'
 import { flyerColors } from './FlyerCanvas'
 import { eventThemes, type EventTheme, type StudioDraft } from '@/lib/content-studio'
-import { defaultFlyerDirection, defaultFlyerStyle, flyerSpacingPresets, flyerStylePresets, type FlyerDirection } from '@/lib/flyer-direction'
+import { defaultFlyerDirection, type FlyerDirection } from '@/lib/flyer-direction'
 import { defaultFlyerOutput, flyerFormat, flyerPlatforms, maxFlyerEdge, minFlyerEdge } from '@/lib/flyer-formats'
 import { flyerRequestUrl } from '@/lib/headliner-flyer'
 import { flyerTemplates, isFlyerTemplate } from '@/lib/flyer-templates'
-import { compositionChanges, compositionState, hasGeneratedDesign, studioPalettes, studioArtworkBrief, studioArtworkNeedsRegeneration } from '@/lib/studio-composition'
+import { artworkRevision, compositionChanges, compositionState, hasGeneratedDesign, studioPalettes, studioArtworkBrief, studioArtworkNeedsRegeneration } from '@/lib/studio-composition'
 import { photoCropId, photoTypes, photoUses, type PhotoUse } from '@/lib/student-photos'
 import { colors, spacing, typography } from '@/lib/tokens'
 import styles from './studio.module.css'
@@ -35,12 +35,6 @@ const directionLabels = {
   headline: { plain: 'Single color', 'accent-last-line': 'Uppercase with the last line in the accent colour' },
   cta: { inline: 'Inline text', band: 'CTA band' },
 } satisfies { [Key in keyof FlyerDirection]: Record<FlyerDirection[Key], string> }
-
-/** Manual styling is a set of instructions for the next regenerate, not an instant style edit. */
-type Styling = { artStyle: number; spacing: string; background?: string; accent?: string; accentLastLine: boolean }
-
-const matchedSpacing = (draft: StudioDraft) => flyerSpacingPresets.find(preset =>
-  !!draft.flyerTypography && Object.entries(preset.typography).every(([key, value]) => draft.flyerTypography?.[key as keyof NonNullable<StudioDraft['flyerTypography']>] === value))?.id ?? 'balanced'
 
 export default function EventFlyerEditor({ draft, tenant, brand, onChange, onPreview, onChoosePhoto, onUploadPhoto, onStatus, savedTemplates, uploadingPhoto = false, onGenerating }: {
   draft: StudioDraft
@@ -60,24 +54,15 @@ export default function EventFlyerEditor({ draft, tenant, brand, onChange, onPre
   const [status, setStatus] = useState('')
   const [error, setError] = useState('')
   const [choosingTemplate, setChoosingTemplate] = useState(false)
-  const [styling, setStyling] = useState<Styling>(() => ({ artStyle: draft.flyerStyle ?? defaultFlyerStyle,
-    spacing: matchedSpacing(draft), background: draft.flyerBackgroundColor, accent: draft.flyerAccentColor,
-    accentLastLine: (draft.flyerDirection ?? defaultFlyerDirection).headline === 'accent-last-line' }))
   const mounted = useRef(false)
   const fileInput = useRef<HTMLInputElement>(null)
   const design = draft.kind === 'design'
   const generated = design && hasGeneratedDesign(draft)
-  const palette = brand ? [...brandColorFields.map(({ key, label }) => ({ name: label, hex: brand.design[key] })),
-    ...(brand.design.extraColors ?? [])].filter(({ hex }) => brandColorPattern.test(hex)) : []
-  const paletteOptions = [...new Map(palette.map(color => [color.hex.toUpperCase(), color.name])).entries()]
-  const colorOptions = (selected?: string) => <>
-    {selected && !paletteOptions.some(([hex]) => hex === selected) && <option value={selected}>{selected}</option>}
-    {paletteOptions.map(([hex, name]) => <option key={hex} value={hex}>{name} · {hex}</option>)}
-  </>
   const templateName = draft.flyerTemplate
     ? isFlyerTemplate(draft.flyerTemplate) ? flyerTemplates[draft.flyerTemplate].name
       : savedTemplates?.find(template => template.id === draft.flyerTemplate)?.title
     : undefined
+  const selectedTemplate = templateChoices(savedTemplates).find(choice => choice.id === draft.flyerTemplate)
   const direction = draft.flyerDirection ?? defaultFlyerDirection
   function changeDirection<Key extends keyof FlyerDirection>(key: Key, value: FlyerDirection[Key]) {
     onChange({
@@ -110,39 +95,6 @@ export default function EventFlyerEditor({ draft, tenant, brand, onChange, onPre
     return data
   }
 
-  /** Only the styling the user actually changed is forced, so AI keeps the rest. */
-  const appliedStyling = (current: StudioDraft): Partial<StudioDraft> => {
-    const applied: Partial<StudioDraft> = {}
-    if (styling.artStyle !== (current.flyerStyle ?? defaultFlyerStyle)) applied.flyerStyle = styling.artStyle
-    const preset = flyerSpacingPresets.find(item => item.id === styling.spacing)
-    if (preset && preset.id !== matchedSpacing(current)) applied.flyerTypography = { ...preset.typography }
-    const background = styling.background?.toUpperCase(), accent = styling.accent?.toUpperCase()
-    if (background && background !== (current.flyerBackgroundColor ?? '').toUpperCase()) applied.flyerBackgroundColor = styling.background
-    if (accent && accent !== (current.flyerAccentColor ?? '').toUpperCase()) applied.flyerAccentColor = styling.accent
-    const accentLastLine = (current.flyerDirection ?? defaultFlyerDirection).headline === 'accent-last-line'
-    if (styling.accentLastLine !== accentLastLine) {
-      applied.flyerDirection = { ...(current.flyerDirection ?? defaultFlyerDirection),
-        headline: styling.accentLastLine ? 'accent-last-line' : 'plain' }
-    }
-    return applied
-  }
-
-  /** Manual styling reads as plain instructions, so the same regenerate applies it. */
-  const stylingRequests = (current: StudioDraft) => {
-    const requests: string[] = []
-    const artStyle = flyerStylePresets.find(preset => preset.value === styling.artStyle)?.label
-    if (artStyle && styling.artStyle !== (current.flyerStyle ?? defaultFlyerStyle)) requests.push(`Use the ${artStyle.toLowerCase()} art style.`)
-    const preset = flyerSpacingPresets.find(item => item.id === styling.spacing)
-    if (preset && preset.id !== matchedSpacing(current)) requests.push(`Set the text spacing to the ${preset.label.toLowerCase()} preset.`)
-    const background = styling.background?.toUpperCase(), accent = styling.accent?.toUpperCase()
-    if (background && background !== (current.flyerBackgroundColor ?? '').toUpperCase()) requests.push(`Use ${background} as the background colour.`)
-    if (accent && accent !== (current.flyerAccentColor ?? '').toUpperCase()) requests.push(`Use ${accent} as the accent colour.`)
-    if (styling.accentLastLine !== ((current.flyerDirection ?? defaultFlyerDirection).headline === 'accent-last-line')) {
-      requests.push(styling.accentLastLine ? 'Set the headline in uppercase with only its last line in the accent colour.' : 'Set the headline in one colour without an accented last line.')
-    }
-    return requests
-  }
-
   const describeChanges = (composition: Record<string, unknown>) => {
     const labels: Record<string, string> = { flyerStyle: 'art style', lineSpacing: 'text spacing', letterSpacing: 'text spacing',
       textGap: 'text spacing', flyerBackgroundColor: 'background colour', flyerAccentColor: 'accent colour',
@@ -164,14 +116,13 @@ export default function EventFlyerEditor({ draft, tenant, brand, onChange, onPre
     }
   }
 
-  const compose = async (options: { changes?: Partial<StudioDraft>; instruction?: string } = {}) => {
+  const compose = async () => {
     if (busy) return
     const initial = !generated
-    const effective = { ...draft, ...options.changes }
-    const request = [designPrompt.trim(), ...stylingRequests(effective), options.instruction ?? ''].filter(Boolean).join(' ')
+    const request = designPrompt.trim()
     // A first Generate always composes; only a regenerate needs something to act on.
-    if (!request && generated && !effective.artworkImage) {
-      setError('Describe a change or adjust the manual styling, then regenerate.')
+    if (!request && generated && !draft.artworkImage) {
+      setError('Describe a change, then regenerate.')
       return
     }
     setBusy('compose')
@@ -180,39 +131,40 @@ export default function EventFlyerEditor({ draft, tenant, brand, onChange, onPre
     setStatus('')
     onStatus('')
     try {
-      if (design && effective.image) {
-        const result = await send({ action: 'artwork', current: compositionState(effective), prompt: request,
-          permission: true, photo: effective.image, previous: initial || (options.changes?.flyerTemplate && options.changes.flyerTemplate !== draft.flyerTemplate) ? undefined : effective.artworkImage,
-          templateId: effective.flyerTemplate, includeLogo: effective.includeLogo, title: effective.flyerHeadline ?? effective.title,
-          supportingText: effective.flyerSupportingText ?? effective.summary, cta: effective.ctaLabel,
-          location: effective.location, output })
+      if (design && draft.image) {
+        const result = await send({ action: 'artwork', current: compositionState(draft), prompt: request,
+          permission: true, photo: draft.image, previous: initial ? undefined : artworkRevision(draft),
+          templateId: draft.flyerTemplate, includeLogo: draft.includeLogo, title: draft.flyerHeadline ?? draft.title,
+          supportingText: draft.flyerSupportingText ?? draft.summary, cta: draft.ctaLabel,
+          location: draft.location, output })
         if (typeof result.image !== 'string' || !result.image.startsWith('data:image/jpeg;base64,')) throw new Error('The generated artwork is unavailable.')
         const bytes = await fetch(result.image).then(response => response.blob())
-        const crop = photoCropId(effective.image, tenant)
+        const crop = photoCropId(draft.image, tenant)
         const upload = await fetch(`/api/website-content/assets?tenant=${tenant}`, {
           method: 'POST', body: bytes, headers: { 'Content-Type': bytes.type, 'x-studio-photo-use': format?.use ?? 'website', ...(crop ? { 'x-studio-photo-crop': crop } : {}) },
         })
         const asset = await upload.json()
         if (!upload.ok) throw new Error(asset.error || 'The artwork could not be saved.')
-        const next = { ...effective, ...appliedStyling(effective), artworkImage: asset.url, flyerGenerated: true }
-        onChange({ ...options.changes, ...appliedStyling(effective), artworkImage: asset.url,
-          artworkBrief: studioArtworkBrief(next), flyerGenerated: true })
-        setStatus(initial ? 'Your design is ready.' : 'Artwork regenerated.')
+        onChange({ artworkImage: asset.url, artworkMaster: result.master ?? undefined, artworkRaw: result.raw ?? undefined,
+          artworkAttempt: typeof result.attempt === 'string' ? result.attempt : undefined,
+          artworkBrief: studioArtworkBrief(draft), flyerGenerated: true })
+        // The updated preview is the success signal for a revision.
+        setStatus(initial ? 'Your design is ready.' : '')
         setDesignPrompt('')
         setChoosingTemplate(false)
         return
       }
-      const result = await send({ action: 'compose', current: compositionState(effective), prompt: request,
-        photo: effective.image || undefined, canvas: { width: format?.width ?? 0, height: format?.height ?? 0 },
-        title: effective.flyerHeadline ?? effective.title, supportingText: effective.flyerSupportingText ?? effective.summary,
-        location: effective.location, date: effective.date, time: effective.time, output, hasPhoto: !!effective.image })
-      const changes = compositionChanges(result.composition, effective)
-      onChange({ ...options.changes, ...changes, ...appliedStyling(effective), flyerGenerated: true })
+      const result = await send({ action: 'compose', current: compositionState(draft), prompt: request,
+        photo: draft.image || undefined, canvas: { width: format?.width ?? 0, height: format?.height ?? 0 },
+        title: draft.flyerHeadline ?? draft.title, supportingText: draft.flyerSupportingText ?? draft.summary,
+        location: draft.location, date: draft.date, time: draft.time, output, hasPhoto: !!draft.image })
+      const changes = compositionChanges(result.composition, draft)
+      onChange({ ...changes, flyerGenerated: true })
       setStatus(initial ? 'Your design is ready.' : describeChanges(result.composition ?? {}))
       setDesignPrompt('')
       setChoosingTemplate(false)
       const photoChange = typeof result.composition?.photoChange === 'string' ? result.composition.photoChange.trim() : ''
-      if (photoChange && effective.image) await changePhoto(photoChange)
+      if (photoChange && draft.image) await changePhoto(photoChange)
     } catch (failure) {
       if (mounted.current) setError(failure instanceof Error ? failure.message : 'The design could not be regenerated.')
     } finally {
@@ -221,8 +173,6 @@ export default function EventFlyerEditor({ draft, tenant, brand, onChange, onPre
   }
 
   const colorPreview = flyerColors(draft, brand)
-  const background = colorPreview.background.toUpperCase()
-  const templateBackground = savedTemplates?.find(template => template.id === draft.flyerTemplate)?.flyerBackgroundColor
   const headline = draft.flyerHeadline ?? draft.title.slice(0, 100)
   const supportingText = draft.flyerSupportingText ?? draft.summary.slice(0, 240)
   const cardContent = { ...stack, gap: spacing.xl }
@@ -268,6 +218,13 @@ export default function EventFlyerEditor({ draft, tenant, brand, onChange, onPre
       <img className={styles.thumbnail} src={draft.image} alt={draft.imageAlt || ''} />
       {draft.imageFileName && <span style={{ ...typography.bodySmall, color: colors.textSecondary }}>{draft.imageFileName}</span>}
     </>}
+  </DenseSectionPanel>
+
+  const logoPanel = <DenseSectionPanel title="Logo" headingLevel="h2" contentStyle={stack}>
+    <label style={actions}>
+      <input type="checkbox" checked={draft.includeLogo !== false} onChange={event => onChange({ includeLogo: event.target.checked })} />
+      Include school logo
+    </label>
   </DenseSectionPanel>
 
   const copyFields = <>
@@ -346,90 +303,49 @@ export default function EventFlyerEditor({ draft, tenant, brand, onChange, onPre
     </DenseSectionPanel>}
     <DenseSectionPanel title="Platform details" headingLevel="h2" contentStyle={cardContent}>{platformFields}</DenseSectionPanel>
     {photoPanel}
+    {logoPanel}
     <DenseSectionPanel title="Content" headingLevel="h2" contentStyle={cardContent}>
       {copyFields}
       <FlyerCopyPolish tenant={tenant} copy={{ headline, supportingText, ctaLabel: draft.ctaLabel }} disabled={!!busy}
         onApply={copy => onChange({ title: copy.headline, flyerHeadline: copy.headline, summary: copy.supportingText,
           flyerSupportingText: copy.supportingText, ctaLabel: copy.ctaLabel })} />
-      <label style={actions}>
-        <input type="checkbox" checked={draft.includeLogo !== false} onChange={event => onChange({ includeLogo: event.target.checked })} />
-        Include school logo
-      </label>
     </DenseSectionPanel>
     {error && <p role="alert" style={{ color: colors.error, margin: 0 }}>{error}</p>}
     <Button size="lg" disabled={!!busy || uploadingPhoto} onClick={() => {
       if (!draft.flyerTemplate || !format || !draft.image || !headline.trim()) {
         setError('Choose a template, a valid size, a photo, and add a headline before generating.'); return
       }
-      void compose({ instruction: '' })
+      void compose()
     }}>{busy === 'compose' ? 'Generating…' : 'Generate'}</Button>
   </fieldset>
 
   return <fieldset disabled={busy === 'compose'} style={{ ...cardContent, border: 0, padding: 0, margin: 0 }}>
-    <DenseSectionPanel title="Template" headingLevel="h2" contentStyle={stack} actions={<Button variant="secondary" disabled={!!busy}
-      onClick={() => setChoosingTemplate(current => !current)}>{choosingTemplate ? 'Cancel' : 'Change template'}</Button>}>
-      <span>{templateName}</span>
-      <p style={hint}>Changing the template regenerates the design.</p>
+    <DenseSectionPanel title="Template" headingLevel="h2" contentStyle={stack} actions={<Button variant="secondary" size="sm" disabled={!!busy}
+      onClick={() => setChoosingTemplate(current => !current)}>{choosingTemplate ? 'Cancel' : 'Change'}</Button>}>
+      <div className={styles.selectedTemplate}>
+        {selectedTemplate && <div className={styles.selectedTemplateThumb} aria-hidden="true">
+          <TemplateThumbnail choice={selectedTemplate} draft={draft} brand={brand} tenant={tenant} />
+        </div>}
+        <span>{templateName}</span>
+      </div>
       {choosingTemplate && <FlyerTemplatePicker tenant={tenant} draft={{ ...draft, flyerTemplate: undefined }} brand={brand} savedTemplates={savedTemplates}
-        onChange={settings => void compose({ changes: settings, instruction: 'Lay the design out in the newly chosen template.' })} />}
+        onChange={settings => { onChange(settings); setChoosingTemplate(false) }} />}
     </DenseSectionPanel>
     <DenseSectionPanel title="Details" headingLevel="h2" contentStyle={cardContent}>
       <Disclosure summary="Platform details"><div style={{ ...stack, paddingBlock: spacing.sm }}>{platformFields}</div></Disclosure>
     </DenseSectionPanel>
-    <DenseSectionPanel title="Manual styling" headingLevel="h2" contentStyle={cardContent}>
-      <p style={hint}>Applied when you regenerate.</p>
-      <fieldset style={{ ...stack, border: 0, padding: 0, margin: 0 }}>
-        <legend style={typography.label}>Art style</legend>
-        <div style={actions}>
-          {flyerStylePresets.map(preset => <Button key={preset.id} variant={styling.artStyle === preset.value ? 'primary' : 'secondary'}
-            aria-pressed={styling.artStyle === preset.value} onClick={() => setStyling(current => ({ ...current, artStyle: preset.value }))}>{preset.label}</Button>)}
-        </div>
-      </fieldset>
-      <fieldset style={{ ...stack, border: 0, padding: 0, margin: 0 }}>
-        <legend style={typography.label}>Text spacing</legend>
-        <div style={actions}>
-          {flyerSpacingPresets.map(preset => <Button key={preset.id} variant={styling.spacing === preset.id ? 'primary' : 'secondary'}
-            aria-pressed={styling.spacing === preset.id} onClick={() => setStyling(current => ({ ...current, spacing: preset.id }))}>{preset.label}</Button>)}
-        </div>
-        <label style={actions}><input type="checkbox" checked={styling.accentLastLine}
-          onChange={event => setStyling(current => ({ ...current, accentLastLine: event.target.checked }))} />Uppercase headline with the last line in the accent colour</label>
-      </fieldset>
-      <FieldGrid>
-        <fieldset style={{ ...stack, border: 0, margin: 0, padding: 0 }}>
-          <legend style={{ ...typography.label, marginBottom: spacing.sm }}>Background colour</legend>
-          <div style={actions}>
-            {[...new Map([[background, 'Current background'], ...paletteOptions])].map(([hex, label]) =>
-              <ControlButton key={hex} type="button" kind="swatch" swatchColor={hex} selected={(styling.background ?? background).toUpperCase() === hex}
-                aria-pressed={(styling.background ?? background).toUpperCase() === hex} title={`${label} · ${hex}`} aria-label={`Background: ${label} ${hex}`}
-                onClick={() => setStyling(current => ({ ...current, background: hex }))} />)}
-          </div>
-          <div style={actions}><span style={typography.bodySmall}>{(styling.background ?? background).toUpperCase()}</span>
-            {draft.flyerBackgroundColor !== templateBackground &&
-              <Button size="sm" variant="ghost" onClick={() => setStyling(current => ({ ...current, background: templateBackground }))}>Reset</Button>}
-          </div>
-        </fieldset>
-        <div style={stack}><Select label="Accent colour" value={styling.accent ?? ''} onChange={event => setStyling(current => ({ ...current, accent: event.target.value || undefined }))}>
-          <option value="">{`Brand accent · ${colorPreview.accent}`}</option>
-          {colorOptions(styling.accent)}
-        </Select>
-          <div style={actions}><BrandSwatch name="Accent colour" hex={styling.accent ?? colorPreview.accent} />{(styling.accent ?? colorPreview.accent).toUpperCase()}</div>
-        </div>
-      </FieldGrid>
-    </DenseSectionPanel>
     {photoPanel}
+    {logoPanel}
     <DenseSectionPanel title="Content" headingLevel="h2" contentStyle={cardContent}>
       {copyFields}
       <Input label="Footer text (optional)" maxLength={140} value={draft.location} onChange={event => onChange({ location: event.target.value })} />
       <FlyerCopyPolish tenant={tenant} copy={{ headline, supportingText, ctaLabel: draft.ctaLabel }} disabled={!!busy}
         onApply={copy => onChange({ title: copy.headline, flyerHeadline: copy.headline, summary: copy.supportingText,
           flyerSupportingText: copy.supportingText, ctaLabel: copy.ctaLabel })} />
-      <label style={actions}>
-        <input type="checkbox" checked={draft.includeLogo !== false} onChange={event => onChange({ includeLogo: event.target.checked })} />
-        Include school logo
-      </label>
     </DenseSectionPanel>
     {studioArtworkNeedsRegeneration(draft) && <p role="status" style={hint}>Regenerate to include your latest changes.</p>}
-    <Textarea label="What should change? (optional)" rows={3} maxLength={1000} value={designPrompt} disabled={!!busy}
+    <Textarea label="Design direction" rows={3} maxLength={1000} value={designPrompt} disabled={!!busy}
+      placeholder="More playful, darker background, more room around the headline…"
       onChange={event => setDesignPrompt(event.target.value)} />
     {error && <p role="alert" style={{ color: colors.error, margin: 0 }}>{error}</p>}
     {status && <p role="status" style={{ margin: 0 }}>{status}</p>}

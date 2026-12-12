@@ -115,3 +115,17 @@ export function studioArtworkBrief(draft: StudioDraft) {
 export function studioArtworkNeedsRegeneration(draft: StudioDraft) {
   return !!draft.artworkImage && !!draft.artworkBrief && draft.artworkBrief !== studioArtworkBrief(draft)
 }
+
+/**
+ * A revision builds on the artwork before the official logo was composited, so the logo
+ * never re-enters generation and cannot be drawn twice. A different template starts a
+ * fresh composition instead of revising the previous layout.
+ */
+export function artworkRevision(draft: StudioDraft) {
+  if (!draft.artworkImage) return undefined
+  let template: unknown
+  try { template = (JSON.parse(draft.artworkBrief ?? 'null') as { template?: unknown } | null)?.template }
+  catch { template = undefined }
+  if (draft.artworkBrief && template !== draft.flyerTemplate) return undefined
+  return draft.artworkMaster ?? draft.artworkImage
+}

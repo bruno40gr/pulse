@@ -24,6 +24,44 @@ function templateUseLine(template: StudioDraft) {
     : categoryUses[template.templateCategories?.[0] ?? 'social']
 }
 
+export type TemplateChoice = {
+  id: string
+  name: string
+  suggestedUses: string
+  preview: { headline: string; text: string; cta: string }
+  settings: Partial<StudioDraft>
+  categories: TemplateCategory[]
+  saved?: StudioDraft
+}
+
+export function templateChoices(savedTemplates: StudioDraft[] = []): TemplateChoice[] {
+  return [
+    ...flyerTemplateIds.map(id => ({ ...flyerTemplates[id], id, settings: flyerTemplateSettings(id), categories: builtInTemplateCategories[id] })),
+    ...savedTemplates.map(template => ({
+      id: template.id, name: template.title, suggestedUses: templateUseLine(template),
+      preview: { headline: template.title, text: '', cta: '' },
+      settings: { ...designTemplateSettings(template), flyerTemplate: template.id },
+      categories: template.templateCategories ?? ['social' as const], saved: template,
+    })),
+  ]
+}
+
+/** One thumbnail serves the library cards and the selected-template panel. */
+export function TemplateThumbnail({ choice, draft, brand, tenant }: {
+  choice: TemplateChoice
+  draft: StudioDraft
+  brand?: BrandContext
+  tenant?: string
+}) {
+  if (choice.saved?.templateReference && tenant) {
+    // eslint-disable-next-line @next/next/no-img-element -- Authenticated template reference.
+    return <img src={brandPortalUrl(tenant, choice.saved.templateReference)} alt="" style={{ width: '100%', height: '100%', objectFit: 'contain' }} />
+  }
+  return <FlyerCanvas draft={{ ...draft, ...choice.settings, kind: 'announcement' as const, image: '', imageAlt: '',
+    includeLogo: false, flyerOutput: instagramFeedFlyerOutput, flyerHeadline: choice.preview.headline,
+    flyerSupportingText: choice.preview.text, ctaLabel: choice.preview.cta, location: '' }} brand={brand} thumbnail />
+}
+
 export default function FlyerTemplatePicker({ draft, brand, tenant, onChange, savedTemplates = [], onEdit, grouped = !!onEdit }: {
   draft: StudioDraft
   tenant?: string
@@ -34,34 +72,18 @@ export default function FlyerTemplatePicker({ draft, brand, tenant, onChange, sa
   grouped?: boolean
 }) {
   const pickerId = useId()
-  const templates: { id: string; name: string; suggestedUses: string; preview: { headline: string; text: string; cta: string }; settings: Partial<StudioDraft>; categories: TemplateCategory[]; saved?: StudioDraft }[] = [
-    ...flyerTemplateIds.map(id => ({ ...flyerTemplates[id], id, settings: flyerTemplateSettings(id), categories: builtInTemplateCategories[id] })),
-    ...savedTemplates.map(template => ({
-      id: template.id, name: template.title, suggestedUses: templateUseLine(template),
-      preview: { headline: template.title, text: '', cta: '' },
-      settings: { ...designTemplateSettings(template), flyerTemplate: template.id },
-      categories: template.templateCategories ?? ['social' as const], saved: template,
-    })),
-  ]
+  const templates = templateChoices(savedTemplates)
   const cards = (group: typeof templates, groupId: string) => (
     <div className={styles.flyerTemplateGrid}>
-      {group.map(({ id, name, suggestedUses, settings, preview: sample, saved }) => {
+      {group.map(choice => {
+        const { id, name, suggestedUses, settings, saved } = choice
         const selected = draft.flyerTemplate === id
         const descriptionId = `${pickerId}-${groupId}-${id}`
-        const preview = {
-          ...draft, ...settings, kind: 'announcement' as const, image: '', imageAlt: '', includeLogo: false,
-          flyerOutput: instagramFeedFlyerOutput, flyerHeadline: sample.headline,
-          flyerSupportingText: sample.text, ctaLabel: sample.cta, location: '',
-        }
         return <div key={id} className={styles.templateCard}><ControlButton type="button" kind="card" selected={selected} aria-pressed={selected}
           aria-label={name} aria-describedby={descriptionId} onClick={() => onChange(settings)}
           style={{ gridTemplateColumns: 'minmax(0, 1fr)', justifyItems: 'stretch', padding: spacing.sm, gap: spacing.sm }}>
           <div aria-hidden="true" className={styles.flyerTemplatePreview}>
-            {saved?.templateReference && tenant ?
-              // eslint-disable-next-line @next/next/no-img-element -- Authenticated template reference.
-              <img src={brandPortalUrl(tenant, saved.templateReference)} alt="" style={{ width: '100%', height: '100%', objectFit: 'contain' }} /> :
-              <FlyerCanvas draft={preview} brand={brand} thumbnail />}
-
+            <TemplateThumbnail choice={choice} draft={draft} brand={brand} tenant={tenant} />
           </div>
           <span className={styles.templateCardName} style={{ gap: spacing.xs }}>
             <span>{name}</span>

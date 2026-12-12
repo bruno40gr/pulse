@@ -38,7 +38,12 @@ async function setup(overrides = {}) {
 
 test('composition sends the full source and selected actual reference to image generation, preserving exact output dimensions', async () => {
   let calls = 0
+  let stored = 0
   const fixture = await setup({ fetch: async (url, options) => {
+    if (url.includes('image/upload')) {
+      stored++
+      return new Response(JSON.stringify({ public_id: options.body.get('public_id'), asset_id: `stored-${stored}`, format: 'jpg', resource_type: 'image', type: 'authenticated' }))
+    }
     calls++
     assert.equal(url, 'https://api.openai.com/v1/images/edits')
     const images = options.body.getAll('image[]')
@@ -55,10 +60,13 @@ test('composition sends the full source and selected actual reference to image g
   assert.equal(metadata.width, 1080)
   assert.equal(metadata.height, 1350)
   assert.equal(calls, 1)
+  // The master and the raw provider output are stored privately for the same attempt.
+  assert.equal(stored, 2)
   const writes = fixture.harness.getWrites()
   assert.ok(!writes.some(write => ['tenant_student_photos', 'website_content'].includes(write.table)))
   assert.ok(!writes.some(write => write.payload?.photo_preview))
 })
+
 
 test('composition refuses unauthorized photos, references, templates and previous artwork before image dispatch', async () => {
   for (const [overrides, input, status] of [
@@ -106,7 +114,10 @@ test('revisions include the previous artwork, while replacing the photo starts f
     const fixture = await setup({
       fixtures: { website_content_assets: [{ tenant_id: HEAD, id: ids.attempt, cloudinary_asset_id: 'private-artwork', source_photo_crop_id: samePhoto ? ids.crop : ids.reference }] },
       fetch: async (url, options) => {
-        if (url.includes('cloudinary')) { downloaded++; return new Response(fixture.image, { headers: { 'content-type': 'image/jpeg' } }) }
+        if (url.includes('asset/download')) { downloaded++; return new Response(fixture.image, { headers: { 'content-type': 'image/jpeg' } }) }
+        if (url.includes('image/upload')) {
+          return new Response(JSON.stringify({ public_id: options.body.get('public_id'), asset_id: `stored-${Math.random()}`, format: 'jpg', resource_type: 'image', type: 'authenticated' }))
+        }
         imageCalls++
         assert.deepEqual(options.body.getAll('image[]').map(image => image.name), samePhoto
           ? ['source-photo.jpg', 'previous-artwork.jpg', 'selected-template.jpg'] : ['source-photo.jpg', 'selected-template.jpg'])
@@ -248,6 +259,55 @@ test('framing scales the whole artwork and loses no content', async () => {
   const { fillArtworkFrame } = createHarness().load('lib/studio-artwork-server.ts')
   // A 2:3 source with a distinct marker in each corner and the middle.
   const svg = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1536"><rect width="1024" height="1536" fill="#FBF4EB"/><rect x="0" y="0" width="80" height="80" fill="#E20234"/><rect x="944" y="0" width="80" height="80" fill="#E20234"/><rect x="0" y="1456" width="80" height="80" fill="#1E120E"/><rect x="944" y="1456" width="80" height="80" fill="#1E120E"/><circle cx="512" cy="768" r="60" fill="#20304a"/></svg>')
+test('generation stores a private logo-free master and the raw provider output beside the branded artwork', async () => {
+  const sharp = require('sharp')
+  // A flat artwork and a solid logo make it plain which file carries the logo.
+  const artwork = await sharp({ create: { width: 1024, height: 1536, channels: 3, background: '#20304A' } }).jpeg().toBuffer()
+  const logo = await sharp({ create: { width: 200, height: 80, channels: 4, background: '#FF0000' } }).png().toBuffer()
+  const uploads = []
+  const fixture = await setup({
+    fixtures: { tenant_settings: [{ tenant_id: HEAD, logo_on_white_url: 'https://logo.invalid/red.png', logo_on_dark_url: null }] },
+    fetch: async (url, options) => {
+      if (url === 'https://logo.invalid/red.png') return new Response(logo, { headers: { 'content-type': 'image/png' } })
+      if (url.includes('image/upload')) {
+        const file = options.body.get('file')
+        uploads.push(Buffer.from(await file.arrayBuffer()))
+        return new Response(JSON.stringify({ public_id: options.body.get('public_id'), asset_id: `stored-${uploads.length}`, format: 'jpg', resource_type: 'image', type: 'authenticated' }))
+      }
+      return new Response(JSON.stringify({ data: [{ b64_json: artwork.toString('base64') }] }))
+    },
+  })
+  const response = await fixture.post()
+  assert.equal(response.status, 200)
+  const result = await response.json()
+  const privatePath = new RegExp(`^/api/website-content/assets\\?tenant=${HEAD}&id=[0-9a-f-]{36}$`)
+  assert.match(result.master, privatePath)
+  assert.match(result.raw, privatePath)
+  assert.notEqual(result.master, result.raw)
+  assert.equal(uploads.length, 2)
+  const sizes = await Promise.all(uploads.map(upload => sharp(upload).metadata()))
+  // The raw output keeps the provider's own dimensions; the master matches the output size.
+  const raw = uploads[sizes.findIndex(meta => meta.width === 1024 && meta.height === 1536)]
+  const master = uploads[sizes.findIndex(meta => meta.width === 1080 && meta.height === 1350)]
+  assert.ok(raw.equals(artwork), 'the raw output is the provider bytes, untouched')
+  assert.ok(master, 'a framed master exists at the output size')
+  const at = async (buffer, x, y) => {
+    const { data, info } = await sharp(buffer).raw().toBuffer({ resolveWithObject: true })
+    const index = (y * info.width + x) * info.channels
+    return [data[index], data[index + 1], data[index + 2]]
+  }
+  const [mr, mg, mb] = await at(master, 70, 70)
+  assert.ok(!(mr > 150 && mg < 90 && mb < 90), 'the master carries no composited logo')
+  // The delivered artwork does carry it, so the two files really are different.
+  const branded = Buffer.from(result.image.split(',')[1], 'base64')
+  const [br, bg, bb] = await at(branded, 70, 70)
+  assert.ok(br > 150 && bg < 90 && bb < 90, 'the branded artwork carries the logo')
+  const writes = fixture.harness.getWrites().filter(write => write.table === 'website_content_assets' && write.operation === 'insert')
+  assert.equal(writes.length, 2)
+  // Both private records are bound to the approved source crop of the same request.
+  assert.ok(writes.every(write => write.payload.tenant_id === HEAD && write.payload.source_photo_crop_id === ids.crop))
+})
+
   const raw = await sharp(svg).jpeg().toBuffer()
   const framed = await fillArtworkFrame(raw, { width: 1080, height: 1350 })
   const meta = await sharp(framed).metadata()
@@ -259,3 +319,63 @@ test('framing scales the whole artwork and loses no content', async () => {
   for (let i = 0; i < original.length; i += 3) diff += Math.abs(inner[i] - original[i])
   assert.ok(diff / (original.length / 3) < 12, 'framing preserves the artwork content')
 })
+
+test('a revision starts from the logo-free master, and a new template starts a fresh composition', async () => {
+  const { draft, harness } = await setup()
+  const { artworkRevision, studioArtworkBrief } = harness.load('lib/studio-composition.ts')
+  const master = `/api/website-content/assets?tenant=${HEAD}&id=${ids.reference}`
+  const branded = `/api/website-content/assets?tenant=${HEAD}&id=${ids.attempt}`
+  const generated = { ...draft, artworkImage: branded, artworkMaster: master, flyerHeadline: 'Little Rockers' }
+  generated.artworkBrief = studioArtworkBrief(generated)
+  assert.equal(artworkRevision(generated), master)
+  // Choosing a different template replaces the layout instead of revising the old one.
+  assert.equal(artworkRevision({ ...generated, flyerTemplate: 'events' }), undefined)
+  // Designs generated before masters existed still revise from their stored artwork.
+  assert.equal(artworkRevision({ ...generated, artworkMaster: undefined }), branded)
+  assert.equal(artworkRevision({ ...generated, artworkImage: '' }), undefined)
+})
+
+test('the master, raw output and attempt survive save and reopen, and only stored assets are accepted', async () => {
+  const { draft, harness } = await setup()
+  const { studioArtworkBrief } = harness.load('lib/studio-composition.ts')
+  const { contentCommand } = harness.load('lib/website-content.ts')
+  const master = `/api/website-content/assets?tenant=${HEAD}&id=${ids.attempt}`
+  const raw = `/api/website-content/assets?tenant=${HEAD}&id=${ids.reference}`
+  const complete = { ...draft, artworkImage: master, artworkMaster: master, artworkRaw: raw, artworkAttempt: ids.attempt, flyerGenerated: true }
+  complete.artworkBrief = studioArtworkBrief(complete)
+  const saved = contentCommand({ item: complete, action: 'save', revision: 0 }, HEAD).item
+  assert.equal(saved.artworkMaster, master)
+  assert.equal(saved.artworkRaw, raw)
+  assert.equal(saved.artworkAttempt, ids.attempt)
+  assert.equal(saved.artworkImage, master)
+  // A reopened design keeps the same three linked records.
+  const reopened = contentCommand({ item: saved, action: 'save', revision: 1 }, HEAD).item
+  assert.equal(reopened.artworkMaster, master)
+  assert.equal(reopened.artworkRaw, raw)
+  assert.equal(reopened.artworkAttempt, ids.attempt)
+  assert.throws(() => contentCommand({ item: { ...complete, artworkMaster: 'https://elsewhere.invalid/master.jpg' }, action: 'save', revision: 0 }, HEAD), /stored Studio artwork/)
+  assert.throws(() => contentCommand({ item: { ...complete, artworkRaw: `/api/website-content/assets?tenant=${DEMO}&id=${ids.attempt}` }, action: 'save', revision: 0 }, HEAD), /stored Studio artwork/)
+  assert.throws(() => contentCommand({ item: { ...complete, artworkAttempt: 'not-an-attempt' }, action: 'save', revision: 0 }, HEAD), /generation reference/)
+})
+
+test('each dimension keeps the selected platform and placement', () => {
+  const { flyerDimension, flyerOutputForDimension, flyerFormat } = createHarness().load('lib/flyer-formats.ts')
+  // Values cross a module sandbox, so compare their data rather than their prototype.
+  const same = (value, expected) => assert.deepEqual(JSON.parse(JSON.stringify(value)), expected)
+  // A website feed already offers 4:5, so Portrait keeps the website placement.
+  same(flyerOutputForDimension({ platform: 'website', size: 'feed' }, 'portrait'), { platform: 'website', size: 'feed' })
+  assert.equal(flyerDimension({ platform: 'website', size: 'feed' }), 'portrait')
+  // A shape the current placement does not offer moves to the matching Instagram size.
+  same(flyerOutputForDimension({ platform: 'website', size: 'feed' }, 'story'), { platform: 'instagram', size: 'vertical' })
+  assert.equal(flyerDimension({ platform: 'instagram', size: 'vertical' }), 'story')
+  same(flyerOutputForDimension({ platform: 'instagram', size: 'feed' }, 'square'), { platform: 'instagram', size: 'square' })
+  // Custom keeps the current pixel size, so the width and height fields stay meaningful.
+  const custom = flyerOutputForDimension({ platform: 'instagram', size: 'square' }, 'custom')
+  same(custom, { platform: 'custom', width: 1080, height: 1080, use: 'social' })
+  assert.equal(flyerDimension(custom), 'custom')
+  same(flyerFormat({ platform: 'custom', width: 1080, height: 1080, use: 'social' }), { width: 1080, height: 1080, use: 'social', label: 'Custom' })
+  // Sizes outside the three shapes read as Custom rather than as a wrong shape.
+  assert.equal(flyerDimension({ platform: 'print', size: 'letter' }), 'custom')
+  assert.equal(flyerDimension({ platform: 'website', size: 'banner' }), 'custom')
+})
+

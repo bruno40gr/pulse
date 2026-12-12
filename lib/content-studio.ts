@@ -28,6 +28,12 @@ export type StudioDraft = {
   imageFileType?: string
   artworkBrief?: string
   artworkImage?: string
+  /** The same composition without the official logo, sent as the base for revisions. */
+  artworkMaster?: string
+  /** The provider's own output, kept privately so raw and processed can be compared. */
+  artworkRaw?: string
+  /** Which generation attempt produced the artwork, master and raw output. */
+  artworkAttempt?: string
   artworkAlt?: string
   artworkFileName?: string
   artworkFileType?: string

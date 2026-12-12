@@ -1,4 +1,5 @@
 import sharp from 'sharp'
+import { randomUUID } from 'node:crypto'
 import { brandFormatsForContent } from './brand-portal'
 import { callHeadlinerProvider } from './headliner-ai-server'
 import { headlinerImageModel, headlinerImageReservationMicros } from './headliner-ai-usage'
@@ -7,9 +8,9 @@ import { renderStudentPhoto } from './student-photo-server'
 import { supabaseAdmin } from '@/lib/supabase/admin'
 import { isFlyerTemplate, flyerTemplates } from './flyer-templates'
 import type { StudioDraft } from './content-studio'
-import { contentAssetId, uuidPattern } from './website-content'
+import { assetPath, contentAssetId, uuidPattern } from './website-content'
 import { contentJson, limitedBody } from './website-content-server'
-import { downloadContentImage } from './cloudinary-content'
+import { downloadContentImage, uploadContentImage } from './cloudinary-content'
 import { parseComposition } from './studio-composition'
 
 type Context = { tenantId: string; membershipId: string; draftId: string; requestId: string; retryOf: string | null; apiKey: string }
@@ -135,16 +136,51 @@ export async function generateStudioArtwork(input: Record<string, unknown>, cont
       if (typeof encoded !== 'string' || encoded.length > 16_000_000) throw new Error('Invalid artwork')
       const raw = Buffer.from(encoded, 'base64')
       const framed = await fillArtworkFrame(raw, format)
-      // One encode at the end: framing and logo work on lossless buffers, so the artwork is
-      // compressed exactly once, not twice.
+      // Framing and logo work on lossless buffers, so each delivered file is compressed once.
+      const master = await encodeArtwork(framed)
       const branded = input.includeLogo === false ? framed
         : await placeBrandLogo(framed, format, { onWhite: settings.data?.logo_on_white_url ?? undefined, onDark: settings.data?.logo_on_dark_url ?? undefined })
-      const final = await sharp(branded).jpeg({ quality: 95, chromaSubsampling: '4:4:4' }).toBuffer()
+      // A logo-off design has no separate master: the master is the artwork itself.
+      const final = input.includeLogo === false ? master : await encodeArtwork(branded)
       if (final.length > 4 * 1024 * 1024) throw new Error('Artwork too large')
-      return { value: 'data:image/jpeg;base64,' + final.toString('base64') }
+      // Both remain private records of this attempt: the master is what a revision starts
+      // from, and the raw output is what the provider actually returned.
+      const [masterUrl, rawUrl] = await Promise.all([
+        persistArtwork(master, context, crop),
+        persistArtwork(raw, context, crop),
+      ])
+      return { value: { image: 'data:image/jpeg;base64,' + final.toString('base64'), master: masterUrl, raw: rawUrl } }
     },
   })
-  return result.ok ? contentJson({ image: result.value, attempt: result.attempt }) : result.response
+  return result.ok ? contentJson({ ...result.value, attempt: result.attempt }) : result.response
+}
+
+function encodeArtwork(input: Buffer) {
+  return sharp(input).jpeg({ quality: 95, chromaSubsampling: '4:4:4' }).toBuffer()
+}
+
+/**
+ * The master and the raw output are stored exactly like an uploaded artwork: private,
+ * tenant-scoped and bound to the approved crop they were generated from. A storage
+ * failure never discards a finished design; it is reported so the record can be repaired.
+ */
+async function persistArtwork(bytes: Buffer, context: Context, crop: string) {
+  try {
+    const id = randomUUID()
+    const asset = await uploadContentImage(bytes, 'image/jpeg', `odeon/website/${context.tenantId}/${id}`)
+    const { error } = await supabaseAdmin.from('website_content_assets').insert({
+      id, tenant_id: context.tenantId, cloudinary_public_id: asset.publicId, cloudinary_asset_id: asset.assetId,
+      format: asset.format, content_type: 'image/jpeg', created_by: context.membershipId, source_photo_crop_id: crop,
+    })
+    if (error) {
+      console.error('Unattached private Studio artwork:', asset.assetId)
+      return null
+    }
+    return assetPath(context.tenantId, id)
+  } catch (error) {
+    console.error('Private Studio artwork was not stored:', error instanceof Error ? error.message : error)
+    return null
+  }
 }
 
 /**

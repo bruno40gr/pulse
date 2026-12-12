@@ -44,6 +44,51 @@ export function flyerFormat(output: FlyerOutput = defaultFlyerOutput) {
   return platform && size ? { width: size.width, height: size.height, use: platform.use, label: size.label } : null
 }
 
+/**
+ * The four approved output shapes. Each carries its own pixel size so the choice is
+ * readable without knowing platform vocabulary.
+ */
+export const flyerDimensionPresets = [
+  { id: 'square', label: 'Square', width: 1080, height: 1080 },
+  { id: 'portrait', label: 'Portrait', width: 1080, height: 1350 },
+  { id: 'story', label: 'Story/Reel', width: 1080, height: 1920 },
+] as const
+
+export type FlyerDimension = typeof flyerDimensionPresets[number]['id'] | 'custom'
+
+export function flyerDimension(output: FlyerOutput = defaultFlyerOutput): FlyerDimension {
+  if (output.platform === 'custom') return 'custom'
+  const format = flyerFormat(output)
+  const preset = flyerDimensionPresets.find(option => format?.width === option.width && format?.height === option.height)
+  return preset?.id ?? 'custom'
+}
+
+/** Every platform size as plain data, so one lookup serves every platform. */
+function platformSizes() {
+  return flyerPlatforms.map(platform => ({ id: platform.id as string,
+    sizes: platform.sizes.map(size => ({ id: size.id as string, width: size.width, height: size.height })) }))
+}
+
+/**
+ * A dimension keeps the selected platform and placement when that platform already
+ * offers the size, so choosing Square never silently drops the current placement.
+ */
+export function flyerOutputForDimension(output: FlyerOutput, dimension: FlyerDimension): FlyerOutput {
+  const current = flyerFormat(output)
+  if (dimension === 'custom') {
+    return { platform: 'custom', width: current?.width ?? 1080, height: current?.height ?? 1350, use: current?.use ?? 'website' }
+  }
+  const preset = flyerDimensionPresets.find(option => option.id === dimension)
+  if (!preset) return output
+  const platforms = platformSizes()
+  const own = platforms.find(platform => platform.id === output.platform)
+  const ownSize = own?.sizes.find(size => size.width === preset.width && size.height === preset.height)
+  if (own && ownSize) return { platform: own.id as typeof flyerPlatforms[number]['id'], size: ownSize.id }
+  const fallback = platforms.find(platform => platform.id === 'instagram')
+    ?.sizes.find(size => size.width === preset.width && size.height === preset.height)
+  return fallback ? { platform: 'instagram', size: fallback.id } : output
+}
+
 export function parseFlyerOutput(input: unknown): FlyerOutput {
   if (!input || typeof input !== 'object' || Array.isArray(input)) throw new Error('Choose a flyer size.')
   const raw = input as Record<string, unknown>

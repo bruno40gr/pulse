@@ -31,7 +31,7 @@ import ReferenceTemplateEditor, { generateReferenceTemplate, type StudioLayoutBa
 import StudioTemplateReferences, { type TemplateSource } from './StudioTemplateReferences'
 import FlyerCanvas from './FlyerCanvas'
 import { flyerUsageUrl } from '@/lib/headliner-flyer'
-import { flyerFormat, instagramFeedFlyerOutput, websiteOutputFor } from '@/lib/flyer-formats'
+import { flyerDimension, flyerDimensionPresets, flyerFormat, flyerOutputForDimension, instagramFeedFlyerOutput, websiteOutputFor, type FlyerDimension } from '@/lib/flyer-formats'
 import { flyerTemplates, isFlyerTemplate, maxDesignTemplateNameLength, newDesignTemplate, templateCategories } from '@/lib/flyer-templates'
 import { brandPortalUrl, type BrandContext } from '@/lib/brand-portal'
 import StudentPhotoPicker from './StudentPhotoPicker'
@@ -486,6 +486,18 @@ export default function ContentStudio({ connected = false, contentKind }: { conn
     finally { setBusy(false) }
   }
   const imageLayoutControls = draft?.image ? <fieldset className={styles.imageOptions}><legend>Photo placement</legend>{(['separate', 'overlay'] as const).map(value => <label key={value}><input type="radio" name="image-layout" value={value} checked={(draft.imageLayout || 'separate') === value} onChange={() => update({ imageLayout: value })} />{value === 'separate' ? 'Separate' : 'Overlay'}</label>)}</fieldset> : null
+  // A compact shape switch above the preview. Platform and placement stay available in
+  // Details, so choosing a shape never takes the placement away.
+  const dimensions = directEditor && draft?.kind === 'design' && flyerSize ? <div className={styles.dimensions} role="group" aria-label="Dimensions">
+    {[...flyerDimensionPresets.map(preset => ({ id: preset.id as FlyerDimension, label: preset.label, size: `${preset.width} × ${preset.height}` })),
+      { id: 'custom' as FlyerDimension, label: 'Custom', size: `${flyerSize.width} × ${flyerSize.height}` }].map(option => {
+      const selected = flyerDimension(draft.flyerOutput ?? instagramFeedFlyerOutput) === option.id
+      return <ControlButton key={option.id} type="button" kind="toggle" selected={selected} aria-pressed={selected}
+        disabled={generatingDesign || busy} onClick={() => update({ flyerOutput: flyerOutputForDimension(draft.flyerOutput ?? instagramFeedFlyerOutput, option.id) })}>
+        {option.label}<span className={styles.dimensionSize}>{option.size}</span>
+      </ControlButton>
+    })}
+  </div> : null
   const references = <div><label htmlFor="studio-references">Style references</label><div className={styles.upload}><span>Upload references</span><input id="studio-references" type="file" multiple accept="image/jpeg,image/png,image/webp" onChange={uploadReferences} /></div><div className={styles.referenceGrid}>{draft?.styleReferences?.map((reference, index) => <div key={`${reference.name}-${index}`}>
     {/* eslint-disable-next-line @next/next/no-img-element */}
     <img src={reference.image} alt={reference.name} /><Button variant="ghost" size="sm" onClick={() => update({ styleReferences: draft.styleReferences?.filter((_, position) => position !== index) })}>Remove</Button></div>)}</div></div>
@@ -708,6 +720,7 @@ export default function ContentStudio({ connected = false, contentKind }: { conn
         {(!designSetup || generatingDesign) && <aside id="studio-live-preview" className={styles.preview}
           aria-label="Live preview" tabIndex={directEditor ? 0 : undefined}>
           <h2>Preview</h2>
+          {dimensions}
           {designSetup ? <LoadingSkeleton label="Generating design" rows={2} /> : <>
           <div className={directEditor ? styles.printArtwork : undefined} ref={directEditor && studioSection === 'editor' ? printArtworkRef : undefined}
             data-student-photos={directEditor && photoCropId(draft.image, tenant) ? 'true' : undefined}>

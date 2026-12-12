@@ -162,6 +162,11 @@
   aspect-ratio: 4 / 5;
   overflow: hidden;
 }
+.selectedTemplate { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.selectedTemplateThumb { width: 56px; aspect-ratio: 4 / 5; flex-shrink: 0; overflow: hidden; border: 1px solid #E5E7EB; border-radius: 6px; background: #FAFAF9; }
+.dimensions { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 12px; }
+.dimensions > button { flex: 1 1 auto; justify-content: center; }
+.dimensionSize { color: #6B7280; font-weight: 400; }
 .templateCard { display: grid; align-content: start; min-width: 0; }
 .templateCardName { display: grid; min-width: 0; overflow-wrap: anywhere; }
 .templateCardMenu { justify-self: end; }
