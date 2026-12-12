@@ -8,6 +8,7 @@ import { ConfirmActionButton } from '@/components/ui/ConfirmActionButton'
 import { ActionConfirmation } from '@/components/ui/ActionConfirmation'
 import { SectionTitle } from '@/components/ui/SectionTitle'
 import { DenseSectionPanel } from '@/components/ui/DenseSectionPanel'
+import { Notice } from '@/components/ui/Notice'
 import { Select } from '@/components/ui/Select'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { SurfacePanel } from '@/components/ui/SurfacePanel'
@@ -76,6 +77,7 @@ export default function ContentStudio({ connected = false, contentKind }: { conn
   const [tenant, setTenant] = useState('')
   const enabledKinds = connected ? contentKinds.filter(type => type.kind !== 'social') : contentKinds
   const [message, setMessage] = useState('')
+  const [notice, setNotice] = useState('')
   const [errors, setErrors] = useState<string[]>([])
   const activeView = websiteViews.find(view => view.kind === contentKind)
   const visibleItems = items.filter(item => contentKind ? item.kind === contentKind : item.kind !== 'design')
@@ -571,9 +573,12 @@ export default function ContentStudio({ connected = false, contentKind }: { conn
       subtitle={draft || directEditor ? currentTemplate : connected ? activeView ? `Manage your website ${activeView.label.toLowerCase()}. Drafts stay private until you publish.` :
         'All your website content in one place. Choose a content type in the sidebar to create something new.' : 'What are you updating at Headliner?'}
       right={directEditor && draft && studioSection === 'editor' ? <div className={styles.contentActions}>
-        <Button variant="secondary" disabled={(!dirty && savedDesignOpen) || !!flyerPhotoPreview} onClick={() => void save('draft')}>Save as draft</Button>
+        <Button variant="secondary" disabled={(!dirty && savedDesignOpen) || !!flyerPhotoPreview} onClick={async () => {
+          if (dirty || !savedDesignOpen) { if (!await command(draft, 'save')) return }
+          setFlyerPhotoPreview(null); setMessage(''); setNotice('Design saved.'); setStudioSection('designs')
+        }}>Save as draft</Button>
         <Button disabled={!!flyerPhotoPreview || generatingDesign || studioArtworkNeedsRegeneration(draft)} onClick={async () => {
-          if ((!dirty && savedDesignOpen) || await command(draft, 'save')) setStudioSection('designs')
+          if ((!dirty && savedDesignOpen) || await command(draft, 'save')) { setMessage(''); setNotice('Design saved.'); setStudioSection('designs') }
         }}>Save</Button>
       </div> : studioSection === 'export' && exportDesign ? <div className={styles.contentActions}>
         {flyerFormat(exportDesign.flyerOutput)?.use === 'print' &&
@@ -584,6 +589,7 @@ export default function ContentStudio({ connected = false, contentKind }: { conn
         directEditor && ready && studioSection === 'designs' && savedDesigns.length ?
         newDesignAction : connected && !draft && activeView && !directEditor ?
         <Button disabled={!ready || busy} onClick={() => startDraft(activeView.kind)}>Create {activeView.singular}</Button> : undefined} />}
+    {notice && <div style={{ marginBottom: spacing.md }}><Notice variant="success" onDismiss={() => setNotice('')}>{notice}</Notice></div>}
     <div role="status" aria-live="polite">{busy || savingReference ? 'Saving…' : message}</div>
     {connected && studioSection !== 'templateEditor' && (directEditor || !draft) && !!errors.length && <ul role="alert" className={styles.errors}>{errors.map(error => <li key={error}>{error}</li>)}</ul>}
     {directEditor && ready && studioSection === 'designs' && <>

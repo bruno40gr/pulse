@@ -195,7 +195,7 @@ export default function EventFlyerEditor({ draft, tenant, brand, onChange, onPre
         {photoUses.map(use => <option key={use.value} value={use.value}>{use.label}</option>)}
       </Select>}
     </div>
-    {output.platform === 'custom' && <div style={stack}>
+    {output.platform === 'custom' && <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1fr)', gap: spacing.md }}>
       <Input label="Width (px)" type="number" min={minFlyerEdge} max={maxFlyerEdge} value={output.width || ''}
         onChange={event => onChange({ flyerOutput: { ...output, width: Number(event.target.value) } })} />
       <Input label="Height (px)" type="number" min={minFlyerEdge} max={maxFlyerEdge} value={output.height || ''}

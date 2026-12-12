@@ -13,6 +13,8 @@ import { contentJson, limitedBody } from './website-content-server'
 import { downloadContentImage, uploadContentImage } from './cloudinary-content'
 import { parseComposition } from './studio-composition'
 import { providerCanvas } from './provider-canvas'
+import { logoArea, logoAreaOnCanvas } from './logo-area'
+import { logoAreaInk, strayMarks } from './artwork-composition'
 
 type Context = { tenantId: string; membershipId: string; draftId: string; requestId: string; retryOf: string | null; apiKey: string }
 
@@ -109,6 +111,9 @@ export async function generateStudioArtwork(input: Record<string, unknown>, cont
   // Ask for the output's own ratio, so the composition fills the frame instead of being padded into it.
   const canvas = providerCanvas(format)
   form.set('size', `${canvas.width}x${canvas.height}`)
+  // The logo is composited here afterwards, so this exact rectangle must stay empty.
+  const logoRect = logoArea(format)
+  const logoCanvasRect = logoAreaOnCanvas(logoRect, format, canvas)
   form.set('quality', 'high')
   form.set('output_format', 'jpeg')
   form.set('output_compression', '90')
@@ -120,7 +125,8 @@ export async function generateStudioArtwork(input: Record<string, unknown>, cont
     'Remaining images are brand references. Learn their typography, hierarchy, spacing, shapes, colors, photo treatment and graphic language. Do not copy their factual text.',
     'Compose freely to suit the photo and output proportions. You may extend background or use subject cutouts and overlapping panels. Avoid empty oversized text panels.',
     'Render the supplied headline, supporting copy, CTA and footer accurately. Do not invent claims, prices or extra copy.',
-    input.includeLogo === false ? '' : 'Do not draw any logo, wordmark or brand mark anywhere. Leave the upper-left corner clean and empty; the application places the official logo there afterwards.',
+    'Do not draw any logo, wordmark, icon or brand mark anywhere, and let nothing touch the top edge of the canvas. The application places the school logo after generation.',
+    input.includeLogo === false ? 'Leave the upper-left corner clean and empty.' : `Keep this rectangle completely empty of text, shapes and texture: x ${logoCanvasRect.x} to ${logoCanvasRect.x + logoCanvasRect.width}, y ${logoCanvasRect.y} to ${logoCanvasRect.y + logoCanvasRect.height}, measured in canvas pixels from the top-left. The headline and all supporting copy start below y ${logoCanvasRect.y + logoCanvasRect.height}.`,
     `Your canvas is exactly ${canvas.width} by ${canvas.height}, the output ratio. Compose edge to edge: background, panels and shapes must reach all four edges, with no letterboxing, plain bands or empty margins. Keep every headline, supporting line, call to action, face and instrument inside the frame, and leave the upper-left corner clear for the logo.`,
     'Apply the styling values as real art direction: artStyle 0-100 runs from straight and restrained to playful and curved; flyerTypography percentages set headline line spacing, headline letter spacing and the gap between text blocks; flyerBackgroundColor is the dominant field and flyerAccentColor is the highlight used on the emphasising word, rules and the call to action. They guide the design within the reference\u2019s graphic language.',
     'Use the brand palette by role: primaryColor for emphasis, secondaryColor for fields, accentColor for highlights; voice, guidelines and writing examples set wording and tone. They are requirements, not suggestions.',
@@ -139,10 +145,16 @@ export async function generateStudioArtwork(input: Record<string, unknown>, cont
       if (typeof encoded !== 'string' || encoded.length > 16_000_000) throw new Error('Invalid artwork')
       const raw = Buffer.from(encoded, 'base64')
       const framed = await renderArtworkToOutput(raw, format)
+      // Proof, measured on the artwork: the reserved area is empty and no small mark sits along
+      // the top edge. A prompt instruction alone is not evidence.
+      const ink = await logoAreaInk(framed, logoRect)
+      if (ink.fraction > 0.06) throw new Error('The artwork put something where the logo goes')
+      const stray = await strayMarks(framed, Math.max(8, Math.round(format.height * 0.1)))
+      if (stray.count > 0) throw new Error('The artwork drew a mark at the top edge')
       // Framing and logo work on lossless buffers, so each delivered file is compressed once.
       const master = await encodeArtwork(framed)
       const branded = input.includeLogo === false ? framed
-        : await placeBrandLogo(framed, format, { onWhite: settings.data?.logo_on_white_url ?? undefined, onDark: settings.data?.logo_on_dark_url ?? undefined })
+        : await placeBrandLogo(framed, format, { onWhite: settings.data?.logo_on_white_url ?? undefined, onDark: settings.data?.logo_on_dark_url ?? undefined }, logoRect)
       // A logo-off design has no separate master: the master is the artwork itself.
       const final = input.includeLogo === false ? master : await encodeArtwork(branded)
       if (final.length > 4 * 1024 * 1024) throw new Error('Artwork too large')
@@ -228,35 +240,30 @@ export async function withoutLogoPatch(image: Buffer) {
  * The official logo is composited after generation so it is always the school's own
  * artwork, and the variant is chosen from the tone it sits on.
  */
-export async function placeBrandLogo(artwork: Buffer, format: { width: number; height: number }, logos: { onWhite?: string; onDark?: string }) {
+export async function placeBrandLogo(artwork: Buffer, format: { width: number; height: number }, logos: { onWhite?: string; onDark?: string }, area = logoArea(format)) {
   const candidates = [logos.onWhite, logos.onDark].filter((url): url is string => !!url)
   if (!candidates.length) return artwork
-  const margin = Math.round(format.width * 0.055)
-  const width = Math.round(format.width * 0.2)
-  const backdrop = await sharp(artwork).extract({ left: margin, top: margin, width, height: Math.round(width * 0.4) })
+  // The logo is drawn inside the reserved rectangle and never larger than it.
+  const fit = (bytes: Buffer) => sharp(bytes)
+    .resize({ width: area.width, height: area.height, fit: 'inside', withoutEnlargement: false }).png().toBuffer()
+  const backdrop = await sharp(artwork).extract({ left: area.x, top: area.y, width: area.width, height: area.height })
     .greyscale().stats().then(s => s.channels[0].mean)
-  let best: { input: Buffer; left: number; top: number; contrast: number } | null = null
-  for (const url of candidates) {
+  const options = await Promise.all(candidates.map(async url => {
     try {
-      const resized = await sharp(await (await fetch(url)).arrayBuffer())
-        .resize({ width, withoutEnlargement: true }).png().toBuffer()
+      const input = await fit(await sharp(await (await fetch(url)).arrayBuffer()).png().toBuffer())
       // Judge the logo by its own ink, so a filename or URL convention is never assumed.
-      const ink = await sharp(resized).greyscale().stats().then(s => s.channels[0].mean)
-      const contrast = Math.abs(ink - backdrop)
-      const candidate = { input: resized, left: margin, top: margin, contrast }
-      if (!best || contrast > best.contrast) best = candidate
-    } catch { /* A missing logo never blocks the artwork. */ }
-  }
-  if (!best) return artwork
-  // Above roughly 30 levels the two variants are equally safe; prefer the darker ink on light grounds.
-  if (best.contrast < 30 && backdrop > 128) {
-    const darker = await Promise.all(candidates.map(async url => {
-      const bytes = await sharp(await (await fetch(url)).arrayBuffer()).resize({ width, withoutEnlargement: true }).png().toBuffer()
-      return { bytes, ink: await sharp(bytes).greyscale().stats().then(s => s.channels[0].mean) }
-    }))
-    const pick = darker.sort((a, b) => a.ink - b.ink)[0]
-    if (pick) best = { input: pick.bytes, left: margin, top: margin, contrast: best.contrast }
-  }
-  const { input, left, top } = best
-  return sharp(artwork).composite([{ input, left, top }]).png().toBuffer()
+      const ink = await sharp(input).greyscale().stats().then(s => s.channels[0].mean)
+      const meta = await sharp(input).metadata()
+      return { input, ink, width: meta.width ?? area.width, height: meta.height ?? area.height, contrast: Math.abs(ink - backdrop) }
+    } catch { return null } // A missing logo never blocks the artwork.
+  }))
+  const usable = options.filter((option): option is NonNullable<typeof option> => !!option)
+  if (!usable.length) return artwork
+  // Above roughly 30 levels of contrast the variants are equally safe; on light grounds the
+  // darker ink wins, so a white logo never disappears into a pale header.
+  const pick = usable.sort((a, b) => b.contrast - a.contrast)[0]
+  const chosen = pick.contrast < 30 && backdrop > 128 ? [...usable].sort((a, b) => a.ink - b.ink)[0] : pick
+  const left = area.x + Math.max(0, Math.round((area.width - chosen.width) / 2))
+  const top = area.y + Math.max(0, Math.round((area.height - chosen.height) / 2))
+  return sharp(artwork).composite([{ input: chosen.input, left, top }]).png().toBuffer()
 }
