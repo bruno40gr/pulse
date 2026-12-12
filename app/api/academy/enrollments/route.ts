@@ -25,11 +25,10 @@ async function createsHousehold(tenantId: string, proposal: { contact: { id: str
   const payer = await supabaseAdmin.from('account_holders').select('account_id').eq('tenant_id', tenantId).eq('person_id', proposal.contact.id).limit(2)
   if (payer.data?.length) return false
   // A student already on an account would let the enrolment reuse that household.
-  for (const student of proposal.students) {
-    const row = await supabaseAdmin.from('students').select('account_id').eq('tenant_id', tenantId).eq('person_id', student.id).not('account_id', 'is', null).limit(1)
-    if (row.data?.length) return false
-  }
-  return true
+  const ids = proposal.students.map(student => student.id).filter(id => /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(id))
+  if (!ids.length) return true
+  const students = await supabaseAdmin.from('students').select('id').eq('tenant_id', tenantId).in('person_id', ids).not('account_id', 'is', null).limit(1)
+  return !students.data?.length
 }
 
 export async function GET(request: Request) {
