@@ -161,7 +161,7 @@ export default function StaffProfile({ tenantId, personId, onClose }: { tenantId
 
   return (
     <PageContainer>
-      <PageHeader title={name} />
+      <PageHeader title={name} breadcrumbs={[{ label: 'Teachers & staff', href: '/dashboard/staff' }]} />
       <Tabs ariaLabel="Staff profile sections" activeKey={tab} onChange={setTab} items={[
         { key: 'info', label: 'Details' },
         { key: 'business', label: 'Qualifications' },

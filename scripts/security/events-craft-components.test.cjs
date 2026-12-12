@@ -138,3 +138,15 @@ test('one breadcrumb component owns depth, links and the current page', () => {
   const linked = Breadcrumbs({ current: 'Detail', items: [{ label: 'Events', href: '/dashboard/events' }] })
   assert.equal(linked.props.children.flat()[0].props.children.filter(Boolean)[0].type, 'a')
 })
+
+
+test('pages that sit under a section carry the shared trail', () => {
+  const pages = {
+    'components/inbox/Conversations.tsx': /breadcrumbs=\{!openBroadcast && !standalone && location\.view !== 'contacts'/,
+    'app/dashboard/staff/[personId]/StaffProfile.tsx': /breadcrumbs=\{\[\{ label: 'Teachers & staff', href: '\/dashboard\/staff' \}\]\}/,
+    'app/dashboard/settings/SettingsClient.tsx': /breadcrumbs=\{tabs\.length > 1 && tab !== tabs\[0\]\.key/,
+  }
+  for (const [file, pattern] of Object.entries(pages)) assert.match(read(file), pattern, file)
+  // Single-level pages keep a plain title: no invented parent.
+  assert.doesNotMatch(read('components/leads/LeadsView.tsx'), /breadcrumbs=\{\[\{ label: 'Home'|label: 'Dashboard'/)
+})

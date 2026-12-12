@@ -128,6 +128,7 @@ export default function SettingsClient({ section }: { section?: Tab } = {}) {
       <PageHeader
         title={tabs.find(item => item.key === tab)?.label || 'Settings'}
         subtitle="Manage access, integrations, brand preferences, and your personal account."
+        breadcrumbs={tabs.length > 1 && tab !== tabs[0].key ? [{ label: 'Settings', onClick: () => setTab(tabs[0].key) }] : undefined}
       />
 
       {contextLoading ? (
