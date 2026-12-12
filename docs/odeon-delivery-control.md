@@ -1,14 +1,16 @@
 ## Studio handoff — session limit, 13 December 2026
 
-State: branch `feature/operational-events`, head `a0b6bb03`, staging review on
-port 3294 (worktree `/private/tmp/pulse-studio-generate`). Suite 1716 passing,
+State: branch `feature/operational-events`. The running review server (port 3294,
+worktree `/private/tmp/pulse-studio-generate`) uses code revision `a0b6bb03`; the
+later commit `68f33d19` is documentation only and changes no runtime behaviour. Suite 1716 passing,
 `tsc` clean. Production untouched; staging allowances raised earlier (80 edits/day,
 $15 monthly) and not raised again.
 
 Measured, not hypothesis:
 - The export screen re-drew the design with `FlyerCanvas`, which re-flows copy and
-draws its own logo. That is where clipped text/CTA and the second logo came from in
-exported files. `5bf3fa9e` renders the stored artwork and downloads that file
+draws its own logo. That is a confirmed defect and a possible contributor to the
+clipped text/CTA and the second logo in exported files; the remaining clipping cause
+stays unresolved until raw-versus-processed comparison proves it. `5bf3fa9e` renders the stored artwork and downloads that file
 directly; `a0b6bb03` names the file with its real type (stored JPEG downloads as
 .jpg, not .png).
 - Framing places a 900×1350 artwork inside 1080×1350 with 90px side bands; a test
