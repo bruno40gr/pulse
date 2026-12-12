@@ -1,3 +1,39 @@
+## Studio handoff — session limit, 13 December 2026
+
+State: branch `feature/operational-events`, head `a0b6bb03`, staging review on
+port 3294 (worktree `/private/tmp/pulse-studio-generate`). Suite 1716 passing,
+`tsc` clean. Production untouched; staging allowances raised earlier (80 edits/day,
+$15 monthly) and not raised again.
+
+Measured, not hypothesis:
+- The export screen re-drew the design with `FlyerCanvas`, which re-flows copy and
+draws its own logo. That is where clipped text/CTA and the second logo came from in
+exported files. `5bf3fa9e` renders the stored artwork and downloads that file
+directly; `a0b6bb03` names the file with its real type (stored JPEG downloads as
+.jpg, not .png).
+- Framing places a 900×1350 artwork inside 1080×1350 with 90px side bands; a test
+proves the inner region matches the source (the earlier failure was the test reading
+RGBA as RGB).
+- Previous build encoded twice at q90 with 4:2:0. Now framing and logo work on PNG
+buffers with one final q95 4:4:4 encode. The claim that this fixes muted colour is
+unproven: no before/after of one generation exists.
+
+Not built (authorized, unfinished):
+1. Persist the raw provider image privately. In `lib/studio-artwork-server.ts` the raw
+   bytes exist in `decode()` before `fillArtworkFrame`; store them through the
+   existing asset path. No schema change expected.
+2. Logo-free revision master. Revisions still send `artworkImage`, which already has
+   the composited logo. Store the master before `placeBrandLogo` and send that as
+   `previous`.
+3. Target-ratio composition with explicit safe margins (keep the selected output
+   ratio; padding remains a fallback).
+4. One real verification run: raw → processed → preview → downloaded file, checking
+   dimensions, complete text/CTA, safe margins, one logo; then a revision from the
+   master. Export filename/type is now correct but unverified live.
+
+Open cause: the repeated left-edge clipping is not fully explained. Compare raw vs
+processed for the same attempt once (1) exists.
+
 # Odeon delivery control
 
 ## Events poster and shared People Picker — December 10, 2026
