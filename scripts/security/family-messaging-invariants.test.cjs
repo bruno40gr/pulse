@@ -153,3 +153,19 @@ test('control: an account named for someone else still routes to its holders', (
   const resolved = resolveCommunicationRecipients(contacts, 'sms')
   assert.deepEqual([...resolved.recipients].map(r => r.destination), ['+16174613187'])
 })
+
+test('a shared destination belongs to the household holder, not the first id', () => {
+  // Reese shape: the student id sorts first, but the message must land on Dave.
+  const student = { ...person('aaa-brianna', null, [routed('reese-account', '+19169065168')]), account_holders: [] }
+  const holder = { ...person('zzz-dave', '+19169065168'), account_holders: [{ account_id: 'reese-account', is_primary: true }] }
+  const resolved = resolveCommunicationRecipients([student, holder], 'sms')
+  assert.equal(resolved.recipients.length, 1)
+  assert.equal(resolved.recipients[0].contactIds[0], 'zzz-dave', 'the holder leads the household')
+})
+
+test('a primary holder outranks a co-holder for the same number', () => {
+  const coHolder = { ...person('aaa-alexandra', '+19162571078'), account_holders: [{ account_id: 'aguilar', is_primary: false }] }
+  const primary = { ...person('zzz-rob', '+19162571078'), account_holders: [{ account_id: 'aguilar', is_primary: true }] }
+  const resolved = resolveCommunicationRecipients([coHolder, primary], 'sms')
+  assert.equal(resolved.recipients[0].contactIds[0], 'zzz-rob')
+})

@@ -88,15 +88,19 @@ export async function POST(request: Request) {
     if (previousMessage?.contact_id) {
       contactId = previousMessage.contact_id
     } else {
-      const { data: person, error: personError } = await supabaseAdmin
+      // A shared number belongs to the household: prefer its primary holder, then
+      // any co-holder, so replies land on the same person every time.
+      const { data: matches, error: personError } = await supabaseAdmin
         .from('people')
-        .select('id')
+        .select('id,account_holders(account_id,is_primary)')
         .eq('tenant_id', tenantId)
         .or(`phone.eq.${from},phone.eq.${fromDigits}`)
-        .limit(1)
-        .maybeSingle()
+        .limit(10)
       if (personError) throw personError
-      if (person?.id) contactId = person.id
+      const ranked = (matches || []).map(row => ({ id: row.id as string, holders: (row.account_holders || []) as { is_primary?: boolean }[] }))
+        .sort((a, b) => Number(b.holders.some(h => h.is_primary)) - Number(a.holders.some(h => h.is_primary))
+          || b.holders.length - a.holders.length || a.id.localeCompare(b.id))
+      if (ranked.length) contactId = ranked[0].id
     }
 
     // STOP / START opt-out handling

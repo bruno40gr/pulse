@@ -1,6 +1,7 @@
 export type RecipientAccount = { name?: string | null; email?: string | null; phone?: string | null }
 export type RecipientContact = {
   id: string; first_name?: string | null; last_name?: string | null; email?: string | null; phone?: string | null; opted_out?: boolean | null
+  account_holders?: { account_id?: string | null; is_primary?: boolean | null }[] | null
   students?: Array<{
     is_minor?: boolean | null; message_routing?: string | null
     accounts?: RecipientAccount | RecipientAccount[] | null
@@ -39,7 +40,15 @@ export const smsDestination = (value?: string | null) => {
 export function resolveCommunicationRecipients(contacts: RecipientContact[], channel: 'email' | 'sms', suppressedContacts: RecipientContact[] = []): RecipientResolution {
   const destinations = new Map<string, ResolvedRecipient>()
   const excluded: RecipientResolution['excluded'] = []
-  const uniqueContacts = [...new Map(contacts.map(contact => [contact.id, contact])).values()].sort((a, b) => a.id.localeCompare(b.id))
+  // Identity order, not id order: a household's shared destination belongs to its
+  // holder first, so a message never lands on whichever member sorted earliest.
+  const holderRank = (contact: RecipientContact) => {
+    const holders = contact.account_holders || []
+    if (holders.some(holder => holder.is_primary)) return 0
+    return holders.length ? 1 : 2
+  }
+  const uniqueContacts = [...new Map(contacts.map(contact => [contact.id, contact])).values()]
+    .sort((a, b) => holderRank(a) - holderRank(b) || a.id.localeCompare(b.id))
   const blocked = new Set<string>()
   for (const contact of [...uniqueContacts, ...suppressedContacts].filter(contact => contact.opted_out)) {
     const accounts = recipientAccounts(contact.students || [])
