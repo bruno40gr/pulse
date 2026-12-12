@@ -177,12 +177,10 @@ export default function EventFlyerEditor({ draft, tenant, brand, onChange, onPre
   const headline = draft.flyerHeadline ?? draft.title.slice(0, 100)
   const supportingText = draft.flyerSupportingText ?? draft.summary.slice(0, 240)
   const cardContent = { ...stack, gap: spacing.xl }
-  // A field grid measures its own inline size, so the track it sits in must be definite
-  // rather than sized from its content, or the whole section collapses to zero width.
-  const dimensionContent = { ...cardContent, gridTemplateColumns: 'minmax(0, 1fr)' }
 
+  // Stacked, so every field keeps its width inside the narrow editor column.
   const platformFields = <>
-    <FieldGrid>
+    <div style={stack}>
       <Select label="Platform" value={output.platform} onChange={event => changePlatform(event.target.value)}>
         {flyerPlatforms.map(platform => <option key={platform.id} value={platform.id}>{platform.label}</option>)}
         <option value="custom">Custom size</option>
@@ -197,13 +195,13 @@ export default function EventFlyerEditor({ draft, tenant, brand, onChange, onPre
       }}>
         {photoUses.map(use => <option key={use.value} value={use.value}>{use.label}</option>)}
       </Select>}
-    </FieldGrid>
-    {output.platform === 'custom' && <FieldGrid>
+    </div>
+    {output.platform === 'custom' && <div style={stack}>
       <Input label="Width (px)" type="number" min={minFlyerEdge} max={maxFlyerEdge} value={output.width || ''}
         onChange={event => onChange({ flyerOutput: { ...output, width: Number(event.target.value) } })} />
       <Input label="Height (px)" type="number" min={minFlyerEdge} max={maxFlyerEdge} value={output.height || ''}
         onChange={event => onChange({ flyerOutput: { ...output, height: Number(event.target.value) } })} />
-    </FieldGrid>}
+    </div>}
     {!format && <p role="status" style={{ margin: 0 }}>Use 128 to 4,096 pixels per side, up to 16 million pixels.</p>}
   </>
 
@@ -328,8 +326,8 @@ export default function EventFlyerEditor({ draft, tenant, brand, onChange, onPre
         })}
       </div>
     </DenseSectionPanel>}
-    <DenseSectionPanel title="Dimensions" headingLevel="h2" contentStyle={dimensionContent}>
-      <div style={{ display: 'block', minWidth: 0 }}>{platformFields}</div>
+    <DenseSectionPanel title="Dimensions" headingLevel="h2" contentStyle={cardContent}>
+      {platformFields}
     </DenseSectionPanel>
     {photoPanel}
     {logoPanel}
@@ -360,9 +358,9 @@ export default function EventFlyerEditor({ draft, tenant, brand, onChange, onPre
       {choosingTemplate && <FlyerTemplatePicker tenant={tenant} draft={{ ...draft, flyerTemplate: undefined }} brand={brand} savedTemplates={savedTemplates}
         onChange={settings => { onChange(settings); setChoosingTemplate(false) }} />}
     </DenseSectionPanel>
-    <DenseSectionPanel title="Dimensions" headingLevel="h2" contentStyle={dimensionContent}
+    <DenseSectionPanel title="Dimensions" headingLevel="h2" contentStyle={cardContent}
       actions={onCreateAnotherSize && <Button variant="secondary" size="sm" disabled={!!busy} onClick={onCreateAnotherSize}>Create another size</Button>}>
-      <div style={{ display: 'block', minWidth: 0 }}>{platformFields}</div>
+      {platformFields}
     </DenseSectionPanel>
     {photoPanel}
     {logoPanel}
