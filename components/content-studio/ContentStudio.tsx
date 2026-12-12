@@ -424,10 +424,13 @@ export default function ContentStudio({ connected = false, contentKind }: { conn
         // The generated artwork is the deliverable: download the stored file untouched.
         const response = await fetch(storedArtwork, { cache: 'no-store' })
         if (!response.ok) throw new Error('The artwork could not be downloaded.')
-        const url = URL.createObjectURL(await response.blob())
+        const blob = await response.blob()
+        // The stored artwork is a JPEG, so the file must carry the extension it really is.
+        const extension = blob.type === 'image/png' ? 'png' : blob.type === 'image/webp' ? 'webp' : 'jpg'
+        const url = URL.createObjectURL(blob)
         const link = document.createElement('a')
         link.href = url
-        link.download = `${item.title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 80) || 'design'}-${size?.width ?? 0}x${size?.height ?? 0}.png`
+        link.download = `${item.title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 80) || 'design'}-${size?.width ?? 0}x${size?.height ?? 0}.${extension}`
         link.click()
         void fetch(flyerUsageUrl(tenant), {
           method: 'POST', headers: { 'Content-Type': 'application/json' },
