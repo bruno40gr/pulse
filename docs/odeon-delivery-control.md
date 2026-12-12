@@ -1,3 +1,27 @@
+### Studio editor: agreed changes not yet built — 13 December 2026
+
+Owner-approved, ordered. None of these is implemented yet:
+
+1. Template panel shows the selected thumbnail and name with a small Change action;
+   drop the regeneration explanation.
+2. A compact dimensions control sits above the preview: Square, Portrait, Story/Reel,
+   Custom, each with its pixel size. Replace the short/long wording.
+3. Remove the Manual styling section and the uppercase toggle. They overlap with
+   prompting and imply precision the image model does not guarantee; brand rules
+   stay behind generation.
+4. Move Include logo to sit below Photo and above Content.
+5. Rename the prompt field to Design direction with a placeholder such as “More
+   playful, darker background, more room around the headline…”, kept beside
+   Generate/Regenerate.
+6. Remove the “Artwork regenerated.” status line; the updated preview is the
+   success signal. Keep loading and error states.
+7. Changing templates keeps the entered content and photo, selects the new reference,
+   and waits for Generate/Regenerate.
+
+Still open from the previous note: the logo-free revision master, raw output
+persistence, and any decision on target-ratio composition. Padding remains an
+unaccepted fallback.
+
 ### Studio framing fix accepted — 13 December 2026
 
 `3bc41760` keeps the whole artwork at every output ratio: the fitted image is centred
