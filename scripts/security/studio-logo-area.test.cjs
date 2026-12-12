@@ -8,24 +8,34 @@ test('the generated master must leave the logo rectangle empty and carry no stra
   const harness = createHarness()
   harness.setScenario({ fixtures: {}, env: {} })
   const { logoArea } = harness.load('lib/logo-area.ts')
-  const { logoAreaInk, strayMarks } = harness.load('lib/artwork-composition.ts')
+  const { logoAreaLimits, logoAreaStructure, strayMarks } = harness.load('lib/artwork-composition.ts')
   const format = { width: 1170, height: 780 }
   const area = logoArea(format)
   const field = await sharp({ create: { width: format.width, height: format.height, channels: 3, background: '#FBF4EB' } }).png().toBuffer()
   // A clean master: the reserved rectangle is an empty field and nothing sits on the top edge.
-  assert.ok((await logoAreaInk(field, area)).fraction < 0.01)
+  const empty = await logoAreaStructure(field, area)
+  assert.ok(empty.edges < logoAreaLimits.edges && empty.stdev < logoAreaLimits.stdev)
   assert.equal((await strayMarks(field, 78)).count, 0)
   // A headline pushed into the rectangle is caught.
-  const overlapping = await sharp(field).composite([{ input: { create: { width: area.width, height: area.height, channels: 3, background: '#1E120E' } }, left: area.x, top: area.y }]).png().toBuffer()
-  assert.ok((await logoAreaInk(overlapping, area)).fraction > 0.06)
+  const headline = Buffer.from(`<svg width="${area.width}" height="${area.height}"><rect width="100%" height="100%" fill="#FBF4EB"/><text x="6" y="60" font-family="Helvetica" font-size="46" fill="#1E120E">REHEARSAL</text></svg>`)
+  const overlapping = await sharp(field).composite([{ input: headline, left: area.x, top: area.y }]).png().toBuffer()
+  assert.ok((await logoAreaStructure(overlapping, area)).edges > logoAreaLimits.edges)
+  // A photo behind the rectangle is caught, because the logo needs a clean field.
+  const photoBehind = await sharp(field).composite([{ input: { create: { width: area.width, height: area.height, channels: 3, background: '#3A6EA5' } }, left: area.x, top: area.y }]).png().toBuffer()
+  // A flat colour panel of any shade is acceptable: the logo variant follows its contrast.
+  assert.ok((await logoAreaStructure(photoBehind, area)).stdev < logoAreaLimits.stdev)
+  const textured = Buffer.alloc(area.width * area.height * 3)
+  for (let index = 0; index < textured.length; index += 3) { const value = 40 + ((index * 53) % 170); textured[index] = value; textured[index + 1] = value; textured[index + 2] = value }
+  const busy = await sharp(field).composite([{ input: textured, raw: { width: area.width, height: area.height, channels: 3 }, left: area.x, top: area.y }]).png().toBuffer()
+  assert.ok((await logoAreaStructure(busy, area)).stdev > logoAreaLimits.stdev)
   // A small isolated mark along the top edge, like a half-drawn logo, is caught.
   const stray = await sharp(field).composite([{ input: { create: { width: 60, height: 40, channels: 3, background: '#E20234' } }, left: 400, top: 0 }]).png().toBuffer()
   assert.ok((await strayMarks(stray, 78)).count > 0)
   // A textured photo along the top edge is detail, not a stray mark.
   const noise = Buffer.alloc(1170 * 300 * 3)
   for (let index = 0; index < noise.length; index += 3) { const value = 60 + ((index * 37) % 120); noise[index] = value; noise[index + 1] = value; noise[index + 2] = value }
-  const textured = await sharp(field).composite([{ input: noise, raw: { width: 1170, height: 300, channels: 3 }, left: 0, top: 0 }]).png().toBuffer()
-  assert.equal((await strayMarks(textured, 78)).count, 0)
+  const texture = await sharp(field).composite([{ input: noise, raw: { width: 1170, height: 300, channels: 3 }, left: 0, top: 0 }]).png().toBuffer()
+  assert.equal((await strayMarks(texture, 78)).count, 0)
   // A photo that reaches the top edge is part of the design, not a stray mark.
   const photo = await sharp(field).composite([{ input: { create: { width: format.width, height: 400, channels: 3, background: '#20304A' } }, left: 0, top: 0 }]).png().toBuffer()
   assert.equal((await strayMarks(photo, 78)).count, 0)

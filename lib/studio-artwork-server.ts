@@ -14,7 +14,7 @@ import { downloadContentImage, uploadContentImage } from './cloudinary-content'
 import { parseComposition } from './studio-composition'
 import { providerCanvas } from './provider-canvas'
 import { logoArea, logoAreaOnCanvas } from './logo-area'
-import { logoAreaInk, strayMarks } from './artwork-composition'
+import { logoAreaLimits, logoAreaStructure, strayMarks } from './artwork-composition'
 
 type Context = { tenantId: string; membershipId: string; draftId: string; requestId: string; retryOf: string | null; apiKey: string }
 
@@ -161,11 +161,11 @@ export async function generateStudioArtwork(input: Record<string, unknown>, cont
       ])
       // Proof, measured on the artwork: the reserved area is empty and no small mark sits along
       // the top edge. A prompt instruction alone is not evidence.
-      const ink = await logoAreaInk(framed, logoRect)
+      const space = await logoAreaStructure(framed, logoRect)
       const stray = await strayMarks(framed, Math.max(8, Math.round(format.height * 0.1)))
       console.warn('[composition]', JSON.stringify({ attempt: context.requestId, format: `${format.width}x${format.height}`,
-        ink: ink.fraction, marks: stray.count, area: logoRect, master: masterUrl }))
-      if (ink.fraction > 0.06) throw new Error('The artwork put something where the logo goes. Generate again.')
+        edges: Number(space.edges.toFixed(4)), stdev: Math.round(space.stdev), marks: stray.count, area: logoRect, master: masterUrl }))
+      if (space.edges > logoAreaLimits.edges || space.stdev > logoAreaLimits.stdev) throw new Error('The artwork put something where the logo goes. Generate again.')
       if (stray.count > 0) throw new Error('The artwork drew a mark at the top edge. Generate again.')
       return { value: { image: 'data:image/jpeg;base64,' + final.toString('base64'), master: masterUrl, raw: rawUrl } }
     },

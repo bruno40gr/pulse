@@ -7,6 +7,7 @@ import type { LogoArea } from './logo-area'
  * isolated mark may sit along the top edge where a stray logo would appear.
  */
 const inkThreshold = 48
+export const logoAreaLimits = { edges: 0.02, stdev: 14 }
 
 function medianOf(values: Uint8Array) {
   const histogram = new Uint32Array(256)
@@ -26,18 +27,35 @@ function inkMask(pixels: Uint8Array, reference: number) {
   return mask
 }
 
-export async function logoAreaInk(artwork: Buffer, area: LogoArea) {
-  // The artwork's own field is the reference, so a block or a headline in the reserved area
-  // reads as ink even when it is a single flat colour.
-  const field = await sharp(artwork).greyscale().resize({ width: 160 }).raw().toBuffer()
-  const reference = medianOf(new Uint8Array(field))
+/**
+ * An empty panel is flat: whatever its colour, it has no letters, rules or shapes in it. Height
+ * of variation and the share of pixels that change sharply across a neighbour measure exactly
+ * that, so a clean dark panel passes and a headline on a light one fails.
+ */
+export async function logoAreaStructure(artwork: Buffer, area: LogoArea) {
   const { data, info } = await sharp(artwork)
     .extract({ left: area.x, top: area.y, width: area.width, height: area.height })
     .greyscale().raw().toBuffer({ resolveWithObject: true })
-  const mask = inkMask(new Uint8Array(data), reference)
-  let ink = 0
-  for (const value of mask) ink += value
-  return { fraction: ink / Math.max(1, info.width * info.height), width: info.width, height: info.height }
+  const pixels = data
+  const width = info.width
+  const height = info.height
+  let sum = 0
+  let squares = 0
+  let edges = 0
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const index = y * width + x
+      const value = pixels[index]
+      sum += value
+      squares += value * value
+      const right = x + 1 < width ? Math.abs(value - pixels[index + 1]) : 0
+      const below = y + 1 < height ? Math.abs(value - pixels[index + width]) : 0
+      if (Math.max(right, below) > inkThreshold) edges += 1
+    }
+  }
+  const count = Math.max(1, width * height)
+  const mean = sum / count
+  return { edges: edges / count, stdev: Math.sqrt(Math.max(0, squares / count - mean * mean)), width, height }
 }
 
 /**
