@@ -177,6 +177,9 @@ export default function EventFlyerEditor({ draft, tenant, brand, onChange, onPre
   const headline = draft.flyerHeadline ?? draft.title.slice(0, 100)
   const supportingText = draft.flyerSupportingText ?? draft.summary.slice(0, 240)
   const cardContent = { ...stack, gap: spacing.xl }
+  // A field grid measures its own inline size, so the track it sits in must be definite
+  // rather than sized from its content, or the whole section collapses to zero width.
+  const dimensionContent = { ...cardContent, gridTemplateColumns: 'minmax(0, 1fr)' }
 
   const platformFields = <>
     <FieldGrid>
@@ -325,7 +328,7 @@ export default function EventFlyerEditor({ draft, tenant, brand, onChange, onPre
         })}
       </div>
     </DenseSectionPanel>}
-    <DenseSectionPanel title="Dimensions" headingLevel="h2" contentStyle={cardContent}>
+    <DenseSectionPanel title="Dimensions" headingLevel="h2" contentStyle={dimensionContent}>
       {platformFields}
     </DenseSectionPanel>
     {photoPanel}
@@ -357,7 +360,7 @@ export default function EventFlyerEditor({ draft, tenant, brand, onChange, onPre
       {choosingTemplate && <FlyerTemplatePicker tenant={tenant} draft={{ ...draft, flyerTemplate: undefined }} brand={brand} savedTemplates={savedTemplates}
         onChange={settings => { onChange(settings); setChoosingTemplate(false) }} />}
     </DenseSectionPanel>
-    <DenseSectionPanel title="Dimensions" headingLevel="h2" contentStyle={cardContent}
+    <DenseSectionPanel title="Dimensions" headingLevel="h2" contentStyle={dimensionContent}
       actions={onCreateAnotherSize && <Button variant="secondary" size="sm" disabled={!!busy} onClick={onCreateAnotherSize}>Create another size</Button>}>
       {platformFields}
     </DenseSectionPanel>
