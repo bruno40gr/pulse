@@ -682,7 +682,7 @@ export default function ContentStudio({ connected = false, contentKind }: { conn
         {draft.kind === 'social' && <>{field('socialUrl', 'Original Instagram / TikTok post URL', 'url')}<label><input type="checkbox" checked={draft.permission} onChange={event => update({ permission: event.target.checked })} /> Permission confirmed</label><label><input type="checkbox" checked={draft.featured} onChange={event => update({ featured: event.target.checked })} /> Feature on homepage</label></>}
       </section>}
       {(directEditor || step === 1) && <div className={directEditor ? `${styles.workspace} ${styles.designWorkspace}${designSetup ? ` ${styles.workspaceSingle}` : ''}` : styles.workspace}>
-        {designSetup && dimensions}
+        {designSetup && !generatingDesign && dimensions}
         <section className={directEditor ? undefined : `${styles.panel} ${styles.fields}`} aria-label="Content design" tabIndex={directEditor ? 0 : undefined}>
           {!directEditor && connected && supportsFlyer(draft.kind) && <div className={styles.actions}>
             <Button variant={studioFlyer ? 'primary' : 'secondary'} aria-pressed={studioFlyer} onClick={() => {
@@ -727,7 +727,10 @@ export default function ContentStudio({ connected = false, contentKind }: { conn
           aria-label="Live preview" tabIndex={directEditor ? 0 : undefined}>
           <h2>Preview</h2>
           {dimensions}
-          {designSetup ? <LoadingSkeleton label="Generating design" rows={2} /> : <>
+          {designSetup
+            // The preview keeps the chosen shape while the artwork is on its way.
+            ? <div className={styles.artworkSkeleton} style={{ aspectRatio: `${flyerSize?.width ?? 4} / ${flyerSize?.height ?? 5}` }} aria-hidden="true" />
+            : <>
           <div className={directEditor ? styles.printArtwork : undefined} ref={directEditor && studioSection === 'editor' ? printArtworkRef : undefined}
             data-student-photos={directEditor && photoCropId(draft.image, tenant) ? 'true' : undefined}>
             <ContentPreview draft={studioFlyer && flyerPhotoPreview ? { ...draft, image: flyerPhotoPreview } : draft}

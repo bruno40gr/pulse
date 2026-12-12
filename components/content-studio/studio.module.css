@@ -167,6 +167,7 @@
 .dimensions { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 12px; }
 .dimensions > button { flex: 1 1 auto; justify-content: center; }
 .dimensionSize { color: #6B7280; font-weight: 400; }
+.artworkSkeleton { width: 100%; border-radius: 10px; background: #F1F3F4; border: 1px solid #E5E7EB; }
 .templateCard { display: grid; align-content: start; min-width: 0; }
 .templateCardName { display: grid; min-width: 0; overflow-wrap: anywhere; }
 .templateCardMenu { justify-self: end; }

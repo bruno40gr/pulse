@@ -9,7 +9,7 @@ import { DenseSectionPanel } from '@/components/ui/DenseSectionPanel'
 import { Disclosure } from '@/components/ui/Disclosure'
 import { FieldGrid } from '@/components/ui/FieldGrid'
 import { Input } from '@/components/ui/Input'
-import { LoadingSkeleton } from '@/components/ui/LoadingSkeleton'
+import { LoadingSkeleton, SkeletonBlock } from '@/components/ui/LoadingSkeleton'
 import { Select } from '@/components/ui/Select'
 import { Textarea } from '@/components/ui/Textarea'
 import FlyerCopyPolish from './FlyerCopyPolish'
@@ -280,11 +280,30 @@ export default function EventFlyerEditor({ draft, tenant, brand, onChange, onPre
     </fieldset>
   }
 
-  if (!generated && busy === 'compose') return <fieldset disabled style={{ ...cardContent, border: 0, padding: 0, margin: 0 }}>
-    <DenseSectionPanel title="Generating your design" headingLevel="h2" contentStyle={cardContent}>
-      <LoadingSkeleton label="Generating your design" rows={2} variant="cards" />
-      <p role="status" style={{ margin: 0, color: colors.textSecondary }}>Laying out your template, photo and copy.</p>
+  if (!generated && busy === 'compose') return <fieldset disabled style={{ ...cardContent, border: 0, padding: 0, margin: 0 }} aria-busy="true">
+    {/* The wait mirrors the editor that is about to appear, not the setup panels it replaces. */}
+    <DenseSectionPanel title="Template" headingLevel="h2" contentStyle={stack}>
+      <div className={styles.selectedTemplate} aria-hidden="true">
+        <div className={styles.selectedTemplateThumb}><SkeletonBlock width="100%" height="100%" /></div>
+        <SkeletonBlock width="45%" height={16} />
+      </div>
     </DenseSectionPanel>
+    <DenseSectionPanel title="Photo" headingLevel="h2" contentStyle={cardContent}>
+      <SkeletonBlock width={88} height={72} />
+    </DenseSectionPanel>
+    <DenseSectionPanel title="Logo" headingLevel="h2" contentStyle={stack}>
+      <SkeletonBlock width="48%" height={14} />
+    </DenseSectionPanel>
+    <DenseSectionPanel title="Content" headingLevel="h2" contentStyle={cardContent}>
+      <SkeletonBlock height={64} />
+      <SkeletonBlock height={80} />
+      <SkeletonBlock width="62%" height={44} />
+    </DenseSectionPanel>
+    <div style={stack} aria-hidden="true">
+      <SkeletonBlock width="32%" height={12} />
+      <SkeletonBlock height={64} />
+    </div>
+    <p role="status" style={{ margin: 0, color: colors.textSecondary }}>Laying out your template, photo and copy.</p>
   </fieldset>
 
   if (!generated) return <fieldset disabled={!!busy} style={{ ...cardContent, border: 0, padding: 0, margin: 0 }}>

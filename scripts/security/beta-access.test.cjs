@@ -34,4 +34,18 @@ for (const path of ['/odeon-demo', '/odeon-demo/school-setup', '/beta']) {
     }
     assert.equal(h.getWrites().length, 0)
   })
+
+test('an anonymous redirect keeps the host the browser used', async () => {
+  const h = createHarness(); h.setScenario({})
+  const url = new URL('http://localhost:3294/dashboard/website-content/studio')
+  const request = new Request(url, { headers: { host: '127.0.0.1:3294' } })
+  request.nextUrl = url
+  request.cookies = { get: () => undefined, getAll: () => [], set: () => {} }
+  const response = await h.load('middleware.ts').middleware(request)
+  assert.equal(response.status, 307)
+  // Cookies are per host, so a redirect across loopback aliases would ask a signed-in
+  // reviewer to sign in again.
+  assert.match(response.headers.get('location'), /^http:\/\/127\.0\.0\.1:3294\/login\?/)
+})
+
 }

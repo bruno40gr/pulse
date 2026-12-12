@@ -154,6 +154,10 @@ export async function middleware(request: NextRequest) {
 
   if (!isPublicPath && !isAuthorized) {
     const loginUrl = new URL('/login', request.url)
+    // Keep the host the browser used. Redirecting 127.0.0.1 to localhost (or the reverse)
+    // is a different site for cookies, so a signed-in reviewer would be asked to sign in again.
+    const host = request.headers.get('host')
+    if (host) loginUrl.host = host
     loginUrl.searchParams.set('next', pathname + request.nextUrl.search)
     return NextResponse.redirect(loginUrl)
   }
