@@ -37,13 +37,13 @@ export default function ArticlePolishField({ tenant, field, label, value, rows, 
         body: JSON.stringify({ field, text: source }), signal: controller.current.signal,
       })
       const result = await response.json()
-      if (!response.ok) throw new Error(result.error || 'AI Polish couldn’t finish. Please try again.')
-      if (typeof result.text !== 'string' || !result.text.trim()) throw new Error('AI Polish couldn’t finish. Your writing hasn’t changed.')
+      if (!response.ok) throw new Error(result.error || 'AI Polish could not finish. Try again.')
+      if (typeof result.text !== 'string' || !result.text.trim()) throw new Error('AI Polish could not finish. Try again.')
       if (latest.current !== source) throw new Error('You edited this text while AI Polish was working. Your changes have been kept. Try again to polish the latest version.')
       setOriginal(source)
       onChange(result.text)
     } catch (issue) {
-      if (!controller.current?.signal.aborted) setError(issue instanceof Error ? issue.message : 'AI Polish couldn’t finish. Your writing hasn’t changed.')
+      if (!controller.current?.signal.aborted) setError(issue instanceof Error ? issue.message : 'AI Polish could not finish. Try again.')
     } finally { setBusy(false) }
   }
 

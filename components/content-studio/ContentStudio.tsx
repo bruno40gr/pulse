@@ -8,6 +8,7 @@ import { ConfirmActionButton } from '@/components/ui/ConfirmActionButton'
 import { ActionConfirmation } from '@/components/ui/ActionConfirmation'
 import { SectionTitle } from '@/components/ui/SectionTitle'
 import { DenseSectionPanel } from '@/components/ui/DenseSectionPanel'
+import { Select } from '@/components/ui/Select'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { SurfacePanel } from '@/components/ui/SurfacePanel'
 import { Badge } from '@/components/ui/Badge'
@@ -31,7 +32,7 @@ import ReferenceTemplateEditor, { generateReferenceTemplate, type StudioLayoutBa
 import StudioTemplateReferences, { type TemplateSource } from './StudioTemplateReferences'
 import FlyerCanvas from './FlyerCanvas'
 import { flyerUsageUrl } from '@/lib/headliner-flyer'
-import { flyerFormat, instagramFeedFlyerOutput, websiteOutputFor } from '@/lib/flyer-formats'
+import { flyerFormat, flyerPlatforms, instagramFeedFlyerOutput, maxFlyerEdge, minFlyerEdge, websiteOutputFor, type FlyerOutput } from '@/lib/flyer-formats'
 import { flyerTemplates, isFlyerTemplate, maxDesignTemplateNameLength, newDesignTemplate, templateCategories } from '@/lib/flyer-templates'
 import { brandPortalUrl, type BrandContext } from '@/lib/brand-portal'
 import StudentPhotoPicker from './StudentPhotoPicker'
@@ -61,6 +62,7 @@ export default function ContentStudio({ connected = false, contentKind }: { conn
   const [savingReference, setSavingReference] = useState(false)
   const [openedReferences, setOpenedReferences] = useState(false)
   const [exportDesign, setExportDesign] = useState<StudioDraft | null>(null)
+  const [exportOutput, setExportOutput] = useState<FlyerOutput | null>(null)
   const [flyerPhotoPreview, setFlyerPhotoPreview] = useState<string | null>(null)
   const [uploadingPhoto, setUploadingPhoto] = useState(false)
   const [generatingDesign, setGeneratingDesign] = useState(false)
@@ -87,6 +89,9 @@ export default function ContentStudio({ connected = false, contentKind }: { conn
     (draft.kind === 'event' || draft.kind === 'design' || !!draft.flyerOutput)
   const contextualFlyer = studioFlyer && !directEditor
   const flyerSize = studioFlyer ? flyerFormat(draft.flyerOutput) : null
+  const exportFormat = flyerFormat(exportDesign?.flyerOutput ?? instagramFeedFlyerOutput)
+  const exportPlatform = exportOutput && exportOutput.platform !== 'custom'
+    ? flyerPlatforms.find(platform => platform.id === exportOutput.platform) : undefined
   const legacyArticleCover = draft?.kind === 'article' && !draft.flyerOutput
   const clearLegacyArticleCover = legacyArticleCover ? { image: '', imageAlt: '', imageFileName: '', imageFileType: '' } : {}
   const currentTemplate = draft?.flyerTemplate
@@ -490,11 +495,11 @@ export default function ContentStudio({ connected = false, contentKind }: { conn
     } catch (failure) { setErrors([failure instanceof Error ? failure.message : 'The artwork could not be attached.']) }
     finally { setBusy(false) }
   }
+  // Another size starts from a saved design at export time and waits for Generate.
   const createAnotherSize = async () => {
-    if (!draft || busy) return
-    // The original is saved first, so it keeps its artwork and dimensions whatever happens next.
-    if (dirty && !await command(draft, 'save')) return
-    const next = anotherSizeDraft(draft, visibleItems)
+    if (!exportDesign || !exportOutput || busy) return
+    if (!flyerFormat(exportOutput)) { setErrors(['Choose a valid size.']); return }
+    const next = { ...anotherSizeDraft(exportDesign, visibleItems), flyerOutput: exportOutput }
     if (!await command(next, 'save', true)) return
     setFlyerPhotoPreview(null)
     setMessage('')
@@ -573,7 +578,7 @@ export default function ContentStudio({ connected = false, contentKind }: { conn
       </div> : studioSection === 'export' && exportDesign ? <div className={styles.contentActions}>
         {flyerFormat(exportDesign.flyerOutput)?.use === 'print' &&
           <Button variant="secondary" onClick={() => void exportFlyer(false, exportDesign)}>Print or save PDF</Button>}
-        <Button onClick={() => void exportFlyer(true, exportDesign)}>Download PNG</Button>
+        <Button onClick={() => void exportFlyer(true, exportDesign)}>Download</Button>
       </div> : directEditor && studioSection === 'templates' ?
         <Button onClick={() => { setOpenedReferences(true); setStudioSection('references') }}>Create template</Button> :
         directEditor && ready && studioSection === 'designs' && savedDesigns.length ?
@@ -587,7 +592,8 @@ export default function ContentStudio({ connected = false, contentKind }: { conn
         return <li key={item.id}><DenseSectionPanel title={item.title || 'Untitled design'}
           actions={<div className={styles.contentActions}>
             <Button variant="secondary" onClick={() => {
-              setErrors([]); setMessage(''); setExportDesign(item); setStudioSection('export')
+              setErrors([]); setMessage(''); setExportDesign(item)
+              setExportOutput(item.flyerOutput ?? instagramFeedFlyerOutput); setStudioSection('export')
             }}>Export</Button>
             <Button variant="secondary" onClick={async () => {
               if (draft && dirty && !await command(draft, 'save')) return
@@ -601,7 +607,7 @@ export default function ContentStudio({ connected = false, contentKind }: { conn
         </DenseSectionPanel></li>
       })}</ul> : <EmptyState density="compact" title="No saved designs yet." action={newDesignAction} />}
     </>}
-    {studioSection === 'export' && exportDesign && <div className={styles.eventEditor}>
+    {studioSection === 'export' && exportDesign && <div className={styles.eventEditor} style={{ display: 'grid', gap: spacing.xl }}>
       <section className={styles.final} aria-label="Saved artwork preview">
         <div className={styles.printArtwork} ref={printArtworkRef}
           data-student-photos={photoCropId(exportDesign.image, tenant) ? 'true' : undefined}>
@@ -613,6 +619,34 @@ export default function ContentStudio({ connected = false, contentKind }: { conn
             : <FlyerCanvas draft={exportDesign} brand={brand.context} />}
         </div>
       </section>
+      {exportOutput && <DenseSectionPanel title="Create another size" headingLevel="h2"
+        contentStyle={{ display: 'grid', gap: spacing.md, minWidth: 0, maxWidth: '32rem' }}>
+        <Select label="Platform" value={exportOutput.platform} onChange={event => {
+          const chosen = flyerPlatforms.find(platform => platform.id === event.target.value)
+          if (event.target.value === 'custom') setExportOutput({ platform: 'custom', width: exportFormat?.width ?? 1080, height: exportFormat?.height ?? 1350, use: exportFormat?.use ?? 'website' })
+          else if (chosen) setExportOutput({ platform: chosen.id, size: chosen.sizes[0].id })
+        }}>
+          {flyerPlatforms.map(platform => <option key={platform.id} value={platform.id}>{platform.label}</option>)}
+          <option value="custom">Custom size</option>
+        </Select>
+        {exportPlatform && exportOutput.platform !== 'custom' && <Select label="Placement and size" value={exportOutput.size}
+          onChange={event => setExportOutput({ platform: exportPlatform.id, size: event.target.value })}>
+          {exportPlatform.sizes.map(size => <option key={size.id} value={size.id}>{size.label} · {size.width} × {size.height}</option>)}
+        </Select>}
+        {exportOutput.platform === 'custom' && <>
+          <Select label="Use this artwork for" value={exportOutput.use} onChange={event => {
+            const use = photoUses.find(option => option.value === event.target.value)
+            if (use) setExportOutput({ ...exportOutput, use: use.value })
+          }}>
+            {photoUses.map(use => <option key={use.value} value={use.value}>{use.label}</option>)}
+          </Select>
+          <Input label="Width (px)" type="number" min={minFlyerEdge} max={maxFlyerEdge} value={exportOutput.width || ''}
+            onChange={event => setExportOutput({ ...exportOutput, width: Number(event.target.value) })} />
+          <Input label="Height (px)" type="number" min={minFlyerEdge} max={maxFlyerEdge} value={exportOutput.height || ''}
+            onChange={event => setExportOutput({ ...exportOutput, height: Number(event.target.value) })} />
+        </>}
+        <div><Button disabled={!flyerFormat(exportOutput)} onClick={() => void createAnotherSize()}>Create another size</Button></div>
+      </DenseSectionPanel>}
     </div>}
     {directEditor && draft && studioSection === 'templates' && <>
       <FlyerTemplatePicker tenant={tenant} draft={{ ...draft, flyerTemplate: undefined }} brand={brand.context} savedTemplates={savedTemplates}
@@ -697,7 +731,6 @@ export default function ContentStudio({ connected = false, contentKind }: { conn
           {studioFlyer ? <EventFlyerEditor key={`${draft.id}:${draft.image}`} draft={draft} tenant={tenant} brand={brand.context} onChange={update}
             onPreview={setFlyerPhotoPreview} onStatus={setMessage} onChoosePhoto={() => setChoosingPhoto(true)}
             uploadingPhoto={uploadingPhoto} onGenerating={setGeneratingDesign}
-            onCreateAnotherSize={directEditor && hasGeneratedDesign(draft) ? () => void createAnotherSize() : undefined}
             savedTemplates={savedTemplates} onUploadPhoto={(file, use) => void uploadStudioPhoto(file, use)} />
             : uploadedArtwork ? <>{imageUpload(true)}{(articleArtwork ? articleCover(draft).src : draft.artworkImage ?? draft.image) && <div>
               <label htmlFor="studio-artworkAlt">Image description</label>

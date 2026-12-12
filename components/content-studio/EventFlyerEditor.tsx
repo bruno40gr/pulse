@@ -36,7 +36,7 @@ const directionLabels = {
   cta: { inline: 'Inline text', band: 'CTA band' },
 } satisfies { [Key in keyof FlyerDirection]: Record<FlyerDirection[Key], string> }
 
-export default function EventFlyerEditor({ draft, tenant, brand, onChange, onPreview, onChoosePhoto, onUploadPhoto, onStatus, savedTemplates, uploadingPhoto = false, onGenerating, onCreateAnotherSize }: {
+export default function EventFlyerEditor({ draft, tenant, brand, onChange, onPreview, onChoosePhoto, onUploadPhoto, onStatus, savedTemplates, uploadingPhoto = false, onGenerating }: {
   draft: StudioDraft
   tenant: string
   brand?: BrandContext
@@ -48,7 +48,6 @@ export default function EventFlyerEditor({ draft, tenant, brand, onChange, onPre
   uploadingPhoto?: boolean
   onGenerating?: (generating: boolean) => void
   onUploadPhoto?: (file: File, use: PhotoUse) => void
-  onCreateAnotherSize?: () => void
 }) {
   const [busy, setBusy] = useState<'compose' | null>(null)
   const [designPrompt, setDesignPrompt] = useState('')
@@ -358,9 +357,16 @@ export default function EventFlyerEditor({ draft, tenant, brand, onChange, onPre
       {choosingTemplate && <FlyerTemplatePicker tenant={tenant} draft={{ ...draft, flyerTemplate: undefined }} brand={brand} savedTemplates={savedTemplates}
         onChange={settings => { onChange(settings); setChoosingTemplate(false) }} />}
     </DenseSectionPanel>
-    <DenseSectionPanel title="Dimensions" headingLevel="h2" contentStyle={cardContent}
-      actions={onCreateAnotherSize && <Button variant="secondary" size="sm" disabled={!!busy} onClick={onCreateAnotherSize}>Create another size</Button>}>
-      {platformFields}
+    <DenseSectionPanel title="Dimensions" headingLevel="h2" contentStyle={stack}>
+      {/* A generated design keeps the size it was made at; another size is a new version. */}
+      <div>
+        <span style={{ ...typography.label, color: colors.textSecondary }}>Platform</span>
+        <p style={{ margin: 0 }}>{platform?.label ?? 'Custom size'}</p>
+      </div>
+      <div>
+        <span style={{ ...typography.label, color: colors.textSecondary }}>Placement and size</span>
+        <p style={{ margin: 0 }}>{format ? `${format.label === 'Custom' ? 'Custom size' : format.label} · ${format.width} × ${format.height}` : 'Not set'}</p>
+      </div>
     </DenseSectionPanel>
     {photoPanel}
     {logoPanel}

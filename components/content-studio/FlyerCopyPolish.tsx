@@ -33,13 +33,13 @@ export default function FlyerCopyPolish({ tenant, copy, onApply, disabled }: {
         body: JSON.stringify({ field: 'flyerContent', ...copy }),
       })
       const result = await response.json()
-      if (!response.ok) throw new Error(result.error || 'AI Polish couldn’t finish. Please try again.')
+      if (!response.ok) throw new Error(result.error || 'AI Polish could not finish. Try again.')
       const content = result.content as Partial<FlyerCopy> | undefined
       if (!content || typeof content.headline !== 'string' || typeof content.supportingText !== 'string' ||
-        typeof content.ctaLabel !== 'string') throw new Error('AI Polish couldn’t finish. Your copy hasn’t changed.')
+        typeof content.ctaLabel !== 'string') throw new Error('AI Polish could not finish. Try again.')
       onApply({ headline: content.headline, supportingText: content.supportingText, ctaLabel: content.ctaLabel })
     } catch (issue) {
-      if (!controller.current?.signal.aborted) setError(issue instanceof Error ? issue.message : 'AI Polish couldn’t finish. Your copy hasn’t changed.')
+      if (!controller.current?.signal.aborted) setError(issue instanceof Error ? issue.message : 'AI Polish could not finish. Try again.')
     } finally { setBusy(false) }
   }
 
