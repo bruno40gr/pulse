@@ -160,21 +160,6 @@ test('artwork storage honors the selected placement while default website checks
   }
 })
 
-test('a differently shaped artwork fills the frame instead of leaving white strips', async () => {
-  const sharp = require('sharp')
-  const { fillArtworkFrame, placeBrandLogo } = createHarness().load('lib/studio-artwork-server.ts')
-  const tall = await sharp({ create: { width: 1024, height: 1536, channels: 3, background: '#20304a' } }).jpeg().toBuffer()
-  const framed = await fillArtworkFrame(tall, { width: 1080, height: 1350 })
-  const meta = await sharp(framed).metadata()
-  assert.equal(meta.width, 1080)
-  assert.equal(meta.height, 1350)
-  const { data } = await sharp(framed).raw().toBuffer({ resolveWithObject: true })
-  const px = (x, y) => { const i = (y * 1080 + x) * 3; return [data[i], data[i + 1], data[i + 2]] }
-  // The added area is a blurred copy of the artwork, never a white bar.
-  assert.ok(!px(2, 675).every(v => v > 245))
-  assert.ok(!px(1077, 675).every(v => v > 245))
-  assert.deepEqual(await placeBrandLogo(framed, { width: 1080, height: 1350 }, {}), framed)
-})
 
 test('references and previous artwork lose their embedded logo before generation', async () => {
   const sharp = require('sharp')
@@ -190,55 +175,6 @@ test('references and previous artwork lose their embedded logo before generation
   assert.ok(px(200, 540)[2] > 40, 'the rest of the image is preserved')
 })
 
-test('framing keeps the whole artwork at every supported output ratio', async () => {
-  const sharp = require('sharp')
-  const { fillArtworkFrame } = createHarness().load('lib/studio-artwork-server.ts')
-  // Distinct markers in all four corners plus a centre marker and edge text.
-  const svg = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1536">'
-    + '<rect width="1024" height="1536" fill="#FBF4EB"/>'
-    + '<rect x="0" y="0" width="70" height="70" fill="#E20234"/>'
-    + '<rect x="954" y="0" width="70" height="70" fill="#E20234"/>'
-    + '<rect x="0" y="1466" width="70" height="70" fill="#E20234"/>'
-    + '<rect x="954" y="1466" width="70" height="70" fill="#E20234"/>'
-    + '<text x="8" y="760" font-family="Arial" font-size="72" fill="#1E120E">JOIN</text>'
-    + '<text x="8" y="1200" font-family="Arial" font-size="72" fill="#1E120E">CALL</text>'
-    + '<circle cx="512" cy="768" r="56" fill="#20304A"/></svg>')
-  const raw = await sharp(svg).jpeg({ quality: 95 }).toBuffer()
-  const targets = [
-    { width: 1080, height: 1350 }, // 4:5
-    { width: 1080, height: 1920 }, // 9:16
-    { width: 1080, height: 1080 }, // square
-    { width: 1920, height: 1080 }, // landscape
-    { width: 1024, height: 1530 }, // near-matching ratio
-  ]
-  for (const target of targets) {
-    const framed = await fillArtworkFrame(raw, target)
-    const meta = await sharp(framed).metadata()
-    assert.deepEqual([meta.width, meta.height], [target.width, target.height], 'exact output size ' + target.width + 'x' + target.height)
-    const fittedBuffer = await sharp(raw).resize({ width: target.width, height: target.height, fit: 'inside' }).png().toBuffer()
-    const fittedMeta = await sharp(fittedBuffer).metadata()
-    const fitted = { width: fittedMeta.width, height: fittedMeta.height }
-    const left = Math.max(0, Math.floor((target.width - fitted.width) / 2))
-    const top = Math.max(0, Math.floor((target.height - fitted.height) / 2))
-    const inner = await sharp(framed).extract({ left, top, width: fitted.width, height: fitted.height }).removeAlpha()
-    const { data, info } = await inner.raw().toBuffer({ resolveWithObject: true })
-    const at = (x, y) => { const i = (y * info.width + x) * info.channels; return [data[i], data[i + 1], data[i + 2]] }
-    const red = ([r, g, b]) => r > 150 && g < 90 && b < 90
-    // All four corner markers survive the fit, so nothing was cropped away.
-    for (const [x, y] of [[6, 6], [fitted.width - 7, 6], [6, fitted.height - 7], [fitted.width - 7, fitted.height - 7]]) {
-      assert.ok(red(at(x, y)), 'corner marker kept at ' + x + ',' + y + ' for ' + target.width + 'x' + target.height)
-    }
-    // The edge text starts at the very left edge, which is where clipping showed up.
-    let dark = 0
-    for (let y = Math.round(fitted.height * 0.45); y < Math.round(fitted.height * 0.82); y++) {
-      for (let x = 1; x < Math.round(fitted.width * 0.03); x++) {
-        const [, g] = at(x, y)
-        if (g < 120) { dark++; break }
-      }
-    }
-    assert.ok(dark > 0, 'edge text present on the left edge for ' + target.width + 'x' + target.height)
-  }
-})
 
 test('references and previous artwork lose their embedded logo before generation', async () => {
   const sharp = require('sharp')
@@ -254,15 +190,11 @@ test('references and previous artwork lose their embedded logo before generation
   assert.ok(px(200, 540)[2] > 40, 'the rest of the image is preserved')
 })
 
-test('framing scales the whole artwork and loses no content', async () => {
-  const sharp = require('sharp')
-  const { fillArtworkFrame } = createHarness().load('lib/studio-artwork-server.ts')
-  // A 2:3 source with a distinct marker in each corner and the middle.
-  const svg = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1536"><rect width="1024" height="1536" fill="#FBF4EB"/><rect x="0" y="0" width="80" height="80" fill="#E20234"/><rect x="944" y="0" width="80" height="80" fill="#E20234"/><rect x="0" y="1456" width="80" height="80" fill="#1E120E"/><rect x="944" y="1456" width="80" height="80" fill="#1E120E"/><circle cx="512" cy="768" r="60" fill="#20304a"/></svg>')
+test('studio artwork records and the files they carry', async () => {
 test('generation stores a private logo-free master and the raw provider output beside the branded artwork', async () => {
   const sharp = require('sharp')
-  // A flat artwork and a solid logo make it plain which file carries the logo.
-  const artwork = await sharp({ create: { width: 1024, height: 1536, channels: 3, background: '#20304A' } }).jpeg().toBuffer()
+  // The provider composes the 4:5 canvas it is asked for; a solid logo shows where it lands.
+  const artwork = await sharp({ create: { width: 1088, height: 1360, channels: 3, background: '#20304A' } }).jpeg().toBuffer()
   const logo = await sharp({ create: { width: 200, height: 80, channels: 4, background: '#FF0000' } }).png().toBuffer()
   const uploads = []
   const fixture = await setup({
@@ -286,8 +218,8 @@ test('generation stores a private logo-free master and the raw provider output b
   assert.notEqual(result.master, result.raw)
   assert.equal(uploads.length, 2)
   const sizes = await Promise.all(uploads.map(upload => sharp(upload).metadata()))
-  // The raw output keeps the provider's own dimensions; the master matches the output size.
-  const raw = uploads[sizes.findIndex(meta => meta.width === 1024 && meta.height === 1536)]
+  // The raw output keeps the composed canvas; the master matches the output size.
+  const raw = uploads[sizes.findIndex(meta => meta.width === 1088 && meta.height === 1360)]
   const master = uploads[sizes.findIndex(meta => meta.width === 1080 && meta.height === 1350)]
   assert.ok(raw.equals(artwork), 'the raw output is the provider bytes, untouched')
   assert.ok(master, 'a framed master exists at the output size')
@@ -308,16 +240,6 @@ test('generation stores a private logo-free master and the raw provider output b
   assert.ok(writes.every(write => write.payload.tenant_id === HEAD && write.payload.source_photo_crop_id === ids.crop))
 })
 
-  const raw = await sharp(svg).jpeg().toBuffer()
-  const framed = await fillArtworkFrame(raw, { width: 1080, height: 1350 })
-  const meta = await sharp(framed).metadata()
-  assert.deepEqual([meta.width, meta.height], [1080, 1350])
-  // The artwork occupies 900x1350 inside the frame, so every source pixel survives.
-  const inner = await sharp(framed).extract({ left: 90, top: 0, width: 900, height: 1350 }).removeAlpha().resize(128, 192, { fit: 'fill' }).raw().toBuffer()
-  const original = await sharp(raw).resize(128, 192, { fit: 'fill' }).raw().toBuffer()
-  let diff = 0
-  for (let i = 0; i < original.length; i += 3) diff += Math.abs(inner[i] - original[i])
-  assert.ok(diff / (original.length / 3) < 12, 'framing preserves the artwork content')
 })
 
 test('a reordered snapshot does not ask for a regeneration, but a real change does', async () => {
@@ -417,9 +339,10 @@ test('a Studio upload is approved for every use a Studio placement can produce',
 test('a photo restricted to website use is still refused when a design asks for another placement', async () => {
   const sharp = require('sharp')
 
-test('a Story/Reel request is delivered at Story/Reel pixels, not at the provider size', async () => {
+test('a Story/Reel request is composed and delivered at Story/Reel pixels', async () => {
   const sharp = require('sharp')
   const uploads = []
+  const storyRender = await sharp({ create: { width: 864, height: 1536, channels: 3, background: '#20304A' } }).jpeg().toBuffer()
   const fixture = await setup({
     fetch: async (url, options) => {
       if (url.includes('image/upload')) {
@@ -427,12 +350,12 @@ test('a Story/Reel request is delivered at Story/Reel pixels, not at the provide
         uploads.push(Buffer.from(await file.arrayBuffer()))
         return new Response(JSON.stringify({ public_id: options.body.get('public_id'), asset_id: `stored-${uploads.length}`, format: 'jpg', resource_type: 'image', type: 'authenticated' }))
       }
-      // The provider only offers its own three sizes, here a 2:3 image.
-      assert.equal(options.body.get('size'), '1024x1536')
-      return new Response(JSON.stringify({ data: [{ b64_json: fixture.image.toString('base64') }] }))
+      // The provider is asked for a 9:16 canvas and composes the whole frame.
+      assert.equal(options.body.get('size'), '864x1536')
+      return new Response(JSON.stringify({ data: [{ b64_json: storyRender.toString('base64') }] }))
     },
   })
-  // Story/Reel on Instagram: the placement offers 9:16, and the provider answers with 2:3.
+  // Story/Reel on Instagram: the placement offers 9:16, and the provider composes 9:16.
   const output = { platform: 'instagram', size: 'vertical' }
   const response = await fixture.post({ output })
   assert.equal(response.status, 200)
@@ -559,3 +482,38 @@ test('a Studio upload answers to Studio access, not Brand Settings, and only add
   assert.equal(providerCalls, 1)
 })
 
+test('the artwork is delivered at exactly the requested pixels, with nothing cropped or filled', async () => {
+  const sharp = require('sharp')
+  const { renderArtworkToOutput } = createHarness().load('lib/studio-artwork-server.ts')
+  // Four corner markers on a 4:5 render prove the whole picture survives the scale.
+  const svg = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="1088" height="1360">'
+    + '<rect width="1088" height="1360" fill="#FBF4EB"/>'
+    + '<rect x="0" y="0" width="48" height="48" fill="#E20234"/><rect x="1040" y="0" width="48" height="48" fill="#E20234"/>'
+    + '<rect x="0" y="1312" width="48" height="48" fill="#E20234"/><rect x="1040" y="1312" width="48" height="48" fill="#E20234"/></svg>')
+  const render = await sharp(svg).jpeg({ quality: 95 }).toBuffer()
+  const delivered = await renderArtworkToOutput(render, { width: 1080, height: 1350 })
+  const meta = await sharp(delivered).metadata()
+  assert.deepEqual([meta.width, meta.height], [1080, 1350], 'exactly the requested pixels')
+  const { data, info } = await sharp(delivered).removeAlpha().raw().toBuffer({ resolveWithObject: true })
+  const at = (x, y) => { const i = (y * info.width + x) * info.channels; return [data[i], data[i + 1], data[i + 2]] }
+  const red = ([r, g, b]) => r > 150 && g < 90 && b < 90
+  for (const [x, y] of [[3, 3], [1076, 3], [3, 1346], [1076, 1346]]) {
+    assert.ok(red(at(x, y)), 'the artwork reaches the corner at ' + x + ',' + y + ', so no band was added')
+  }
+  const square = await sharp({ create: { width: 1024, height: 1024, channels: 3, background: '#20304A' } }).jpeg().toBuffer()
+  await assert.rejects(() => renderArtworkToOutput(square, { width: 1080, height: 1350 }), /different shape/)
+})
+
+test('the provider canvas keeps the output ratio and is divisible by sixteen', () => {
+  const { providerCanvas } = createHarness().load('lib/provider-canvas.ts')
+  const same = (value, expected) => assert.deepEqual(JSON.parse(JSON.stringify(value)), expected)
+  same(providerCanvas({ width: 1080, height: 1350 }), { width: 1088, height: 1360 })
+  same(providerCanvas({ width: 1080, height: 1920 }), { width: 864, height: 1536 })
+  for (const [width, height] of [[1080, 1350], [1080, 1920], [1080, 1080], [1200, 675], [2550, 3300]]) {
+    const canvas = providerCanvas({ width, height })
+    assert.equal(canvas.width % 16, 0, `${width}x${height} width is divisible by 16`)
+    assert.equal(canvas.height % 16, 0, `${width}x${height} height is divisible by 16`)
+    assert.ok(Math.abs(canvas.width / canvas.height - width / height) < 1e-9, `${width}x${height} keeps its exact ratio`)
+    assert.ok(canvas.width * canvas.height <= 1_600_000, `${width}x${height} stays inside the pixel budget`)
+  }
+})

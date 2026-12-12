@@ -603,7 +603,7 @@ export default function ContentStudio({ connected = false, contentKind }: { conn
               }}>Save as new version</Button>
               <Button variant="secondary" onClick={() => void openDesign(item.id)}>Open design</Button>
             </> : <>
-              <Button variant="secondary" disabled={busy} onClick={() => void openDesign(item.id)}>Continue</Button>
+              <Button variant="secondary" disabled={busy} onClick={() => void openDesign(item.id)}>Resume</Button>
               <Button variant="ghost" disabled={busy} onClick={async () => {
                 if (await command(item, 'archive')) setMessage('Draft removed.')
               }}>Remove</Button>
