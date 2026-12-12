@@ -1,3 +1,21 @@
+### Studio framing fix accepted — 13 December 2026
+
+`3bc41760` keeps the whole artwork at every output ratio: the fitted image is centred
+using horizontal and vertical offsets from its own dimensions, with no `cover` fallback
+and no near-ratio shortcut. A synthetic-marker test covers 4:5, 9:16, square, landscape
+and a near-matching ratio, asserting exact output size, all four corner markers and
+left-edge text. Suite 1718 passing, `tsc` and lint clean. Pushed; the review server on
+port 3294 serves it.
+
+Still unfinished and not to be treated as accepted:
+- Padding: leftover frame is a flat field sampled from the artwork edges. It is a
+  temporary fallback; the target-ratio composition approach is a separate decision.
+- Logo-free revision master: revisions still send the composited artwork, so the
+  official logo can re-enter generation. Plan: return the logo-free framed buffer
+  alongside the branded one, store it on the draft, and send it as `previous`.
+- Raw provider output is not persisted. Plan: upload the raw bytes from `decode()`
+  through `uploadContentImage` and record the asset id for diagnosis.
+
 ## Studio handoff — session limit, 13 December 2026
 
 State: branch `feature/operational-events`. The running review server (port 3294,
