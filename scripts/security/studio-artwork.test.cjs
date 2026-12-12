@@ -358,24 +358,64 @@ test('the master, raw output and attempt survive save and reopen, and only store
   assert.throws(() => contentCommand({ item: { ...complete, artworkAttempt: 'not-an-attempt' }, action: 'save', revision: 0 }, HEAD), /generation reference/)
 })
 
-test('each dimension keeps the selected platform and placement', () => {
+test('each dimension changes the pixel size only and keeps the chosen placement and use', () => {
   const { flyerDimension, flyerOutputForDimension, flyerFormat } = createHarness().load('lib/flyer-formats.ts')
   // Values cross a module sandbox, so compare their data rather than their prototype.
   const same = (value, expected) => assert.deepEqual(JSON.parse(JSON.stringify(value)), expected)
-  // A website feed already offers 4:5, so Portrait keeps the website placement.
+  // A placement that offers the shape keeps its own placement.
   same(flyerOutputForDimension({ platform: 'website', size: 'feed' }, 'portrait'), { platform: 'website', size: 'feed' })
   assert.equal(flyerDimension({ platform: 'website', size: 'feed' }), 'portrait')
-  // A shape the current placement does not offer moves to the matching Instagram size.
-  same(flyerOutputForDimension({ platform: 'website', size: 'feed' }, 'story'), { platform: 'instagram', size: 'vertical' })
-  assert.equal(flyerDimension({ platform: 'instagram', size: 'vertical' }), 'story')
   same(flyerOutputForDimension({ platform: 'instagram', size: 'feed' }, 'square'), { platform: 'instagram', size: 'square' })
-  // Custom keeps the current pixel size, so the width and height fields stay meaningful.
+  // A placement without that shape becomes custom at the same intended use. It never
+  // switches platform, so the promised use and its approvals stay exactly as chosen.
+  same(flyerOutputForDimension({ platform: 'website', size: 'feed' }, 'story'),
+    { platform: 'custom', width: 1080, height: 1920, use: 'website' })
+  same(flyerOutputForDimension({ platform: 'print', size: 'letter' }, 'square'),
+    { platform: 'custom', width: 1080, height: 1080, use: 'print' })
+  same(flyerOutputForDimension({ platform: 'tiktok', size: 'vertical' }, 'square'),
+    { platform: 'custom', width: 1080, height: 1080, use: 'social' })
+  assert.equal(flyerDimension({ platform: 'custom', width: 1080, height: 1920, use: 'website' }), 'custom')
+  // Custom keeps the current pixel size so the width and height fields stay meaningful.
   const custom = flyerOutputForDimension({ platform: 'instagram', size: 'square' }, 'custom')
   same(custom, { platform: 'custom', width: 1080, height: 1080, use: 'social' })
-  assert.equal(flyerDimension(custom), 'custom')
   same(flyerFormat({ platform: 'custom', width: 1080, height: 1080, use: 'social' }), { width: 1080, height: 1080, use: 'social', label: 'Custom' })
   // Sizes outside the three shapes read as Custom rather than as a wrong shape.
   assert.equal(flyerDimension({ platform: 'print', size: 'letter' }), 'custom')
   assert.equal(flyerDimension({ platform: 'website', size: 'banner' }), 'custom')
+})
+
+test('a Studio upload is approved for every use a Studio placement can produce', () => {
+  const harness = createHarness()
+  const { flyerPlatforms, studioPhotoUses } = harness.load('lib/flyer-formats.ts')
+  const { photoUses } = harness.load('lib/student-photos.ts')
+  const placements = [...new Set(flyerPlatforms.map(platform => platform.use))]
+  assert.deepEqual([...studioPhotoUses].sort(), [...placements].sort())
+  assert.deepEqual([...studioPhotoUses].sort(), ['advertising', 'print', 'social', 'website'])
+  // A new placement use cannot appear without the upload approving it too.
+  assert.deepEqual([...studioPhotoUses].sort(), [...new Set(photoUses.map(use => use.value))].sort())
+})
+
+test('a photo restricted to website use is still refused when a design asks for another placement', async () => {
+  const sharp = require('sharp')
+  const image = await sharp({ create: { width: 120, height: 150, channels: 3, background: '#FF2244' } }).jpeg().toBuffer()
+  let providerCalls = 0
+  const fixture = await setup({
+    fixtures: { tenant_student_photos_eligible: [{ tenant_id: HEAD, id: ids.photo, image_base64: image.toString('base64'), effective_uses: ['website'] }] },
+    fetch: async (url, options) => {
+      if (url.includes('image/upload')) {
+        return new Response(JSON.stringify({ public_id: options.body.get('public_id'), asset_id: `stored-${Math.random()}`, format: 'jpg', resource_type: 'image', type: 'authenticated' }))
+      }
+      providerCalls++
+      return new Response(JSON.stringify({ data: [{ b64_json: image.toString('base64') }] }))
+    },
+  })
+  // Instagram is a social placement, which this record does not approve.
+  const refused = await fixture.post({ output: { platform: 'instagram', size: 'feed' } })
+  assert.equal(refused.status, 409)
+  assert.match((await refused.json()).error, /approved for the selected placement/)
+  assert.equal(providerCalls, 0)
+  // The same record still works for the use it does approve.
+  assert.equal((await fixture.post({ output: { platform: 'website', size: 'feed' } })).status, 200)
+  assert.equal(providerCalls, 1)
 })
 

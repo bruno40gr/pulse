@@ -63,6 +63,9 @@ export function flyerDimension(output: FlyerOutput = defaultFlyerOutput): FlyerD
   return preset?.id ?? 'custom'
 }
 
+/** Every use a Studio placement can produce. A Studio upload is approved for all of them. */
+export const studioPhotoUses: PhotoUse[] = [...new Set(flyerPlatforms.map(platform => platform.use))]
+
 /** Every platform size as plain data, so one lookup serves every platform. */
 function platformSizes() {
   return flyerPlatforms.map(platform => ({ id: platform.id as string,
@@ -70,23 +73,25 @@ function platformSizes() {
 }
 
 /**
- * A dimension keeps the selected platform and placement when that platform already
- * offers the size, so choosing Square never silently drops the current placement.
+ * A dimension changes the pixel size only. The platform, placement and intended use are
+ * kept: when the chosen platform already offers the size, its own placement is selected,
+ * and when it does not, the size becomes custom with the same intended use. Nothing ever
+ * switches platform behind the user's back.
  */
 export function flyerOutputForDimension(output: FlyerOutput, dimension: FlyerDimension): FlyerOutput {
   const current = flyerFormat(output)
+  const use = current?.use ?? 'website'
   if (dimension === 'custom') {
-    return { platform: 'custom', width: current?.width ?? 1080, height: current?.height ?? 1350, use: current?.use ?? 'website' }
+    return { platform: 'custom', width: current?.width ?? 1080, height: current?.height ?? 1350, use }
   }
   const preset = flyerDimensionPresets.find(option => option.id === dimension)
   if (!preset) return output
-  const platforms = platformSizes()
-  const own = platforms.find(platform => platform.id === output.platform)
-  const ownSize = own?.sizes.find(size => size.width === preset.width && size.height === preset.height)
-  if (own && ownSize) return { platform: own.id as typeof flyerPlatforms[number]['id'], size: ownSize.id }
-  const fallback = platforms.find(platform => platform.id === 'instagram')
-    ?.sizes.find(size => size.width === preset.width && size.height === preset.height)
-  return fallback ? { platform: 'instagram', size: fallback.id } : output
+  if (output.platform !== 'custom') {
+    const own = platformSizes().find(platform => platform.id === output.platform)
+    const ownSize = own?.sizes.find(size => size.width === preset.width && size.height === preset.height)
+    if (own && ownSize) return { platform: own.id as typeof flyerPlatforms[number]['id'], size: ownSize.id }
+  }
+  return { platform: 'custom', width: preset.width, height: preset.height, use }
 }
 
 export function parseFlyerOutput(input: unknown): FlyerOutput {

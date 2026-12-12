@@ -31,7 +31,7 @@ import ReferenceTemplateEditor, { generateReferenceTemplate, type StudioLayoutBa
 import StudioTemplateReferences, { type TemplateSource } from './StudioTemplateReferences'
 import FlyerCanvas from './FlyerCanvas'
 import { flyerUsageUrl } from '@/lib/headliner-flyer'
-import { flyerDimension, flyerDimensionPresets, flyerFormat, flyerOutputForDimension, instagramFeedFlyerOutput, websiteOutputFor, type FlyerDimension } from '@/lib/flyer-formats'
+import { flyerDimension, flyerDimensionPresets, flyerFormat, flyerOutputForDimension, instagramFeedFlyerOutput, studioPhotoUses, websiteOutputFor, type FlyerDimension } from '@/lib/flyer-formats'
 import { flyerTemplates, isFlyerTemplate, maxDesignTemplateNameLength, newDesignTemplate, templateCategories } from '@/lib/flyer-templates'
 import { brandPortalUrl, type BrandContext } from '@/lib/brand-portal'
 import StudentPhotoPicker from './StudentPhotoPicker'
@@ -369,8 +369,10 @@ export default function ContentStudio({ connected = false, contentKind }: { conn
     form.set('image', file)
     form.set('title', title)
     form.set('tags', '')
-    form.set('approval_note', 'Uploaded from Studio for the selected placement.')
-    form.append('approved_uses', use)
+    // Uploading here is the approval: the photo is authorised for every Studio placement,
+    // so a later dimension, revision or export never asks the owner to approve it again.
+    form.set('approval_note', 'Uploaded in Studio and approved for website, print, social and advertising use.')
+    for (const approved of studioPhotoUses) form.append('approved_uses', approved)
     setBusy(true)
     setUploadingPhoto(true)
     setErrors([])
@@ -677,6 +679,7 @@ export default function ContentStudio({ connected = false, contentKind }: { conn
         {draft.kind === 'social' && <>{field('socialUrl', 'Original Instagram / TikTok post URL', 'url')}<label><input type="checkbox" checked={draft.permission} onChange={event => update({ permission: event.target.checked })} /> Permission confirmed</label><label><input type="checkbox" checked={draft.featured} onChange={event => update({ featured: event.target.checked })} /> Feature on homepage</label></>}
       </section>}
       {(directEditor || step === 1) && <div className={directEditor ? `${styles.workspace} ${styles.designWorkspace}${designSetup ? ` ${styles.workspaceSingle}` : ''}` : styles.workspace}>
+        {designSetup && dimensions}
         <section className={directEditor ? undefined : `${styles.panel} ${styles.fields}`} aria-label="Content design" tabIndex={directEditor ? 0 : undefined}>
           {!directEditor && connected && supportsFlyer(draft.kind) && <div className={styles.actions}>
             <Button variant={studioFlyer ? 'primary' : 'secondary'} aria-pressed={studioFlyer} onClick={() => {
