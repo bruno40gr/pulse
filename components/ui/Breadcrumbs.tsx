@@ -12,8 +12,11 @@ export type BreadcrumbItem = { label: string; onClick?: () => void; href?: strin
 /** Rules: ancestors only, three at most, and a slash between each step. */
 export const BREADCRUMB_MAX_LINKS = 3
 
+/** The page's own heading family, so the trail and the h1 read as one line. */
+const headingFont = 'var(--font-baloo-2), sans-serif'
+
 const nameStyle: CSSProperties = {
-  fontFamily: typography.fontSans,
+  fontFamily: headingFont,
   fontSize: typography.sizeMd,
   fontWeight: typography.weightSemibold,
   color: colors.text,
@@ -54,6 +57,6 @@ export function Breadcrumbs({ items, current, maxLinks = BREADCRUMB_MAX_LINKS }:
         <span aria-hidden="true" style={{ color: colors.textMuted }}>/</span>
       </span>
     })}
-    {current !== undefined && <h1 aria-current="page" style={{ ...typography.h2, fontSize: typography.sizeXl, fontWeight: typography.weightBold, color: colors.text, margin: 0, minWidth: 0 }}>{current}</h1>}
+    {current !== undefined && <h1 aria-current="page" style={{ ...typography.h1, fontSize: typography.sizeXl, fontWeight: typography.weightBold, fontFamily: headingFont, color: colors.text, margin: 0, minWidth: 0 }}>{current}</h1>}
   </nav>
 }
