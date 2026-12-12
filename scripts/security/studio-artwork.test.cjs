@@ -179,6 +179,70 @@ test('references and previous artwork lose their embedded logo before generation
   assert.ok(px(200, 540)[2] > 40, 'the rest of the image is preserved')
 })
 
+test('framing keeps the whole artwork at every supported output ratio', async () => {
+  const sharp = require('sharp')
+  const { fillArtworkFrame } = createHarness().load('lib/studio-artwork-server.ts')
+  // Distinct markers in all four corners plus a centre marker and edge text.
+  const svg = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1536">'
+    + '<rect width="1024" height="1536" fill="#FBF4EB"/>'
+    + '<rect x="0" y="0" width="70" height="70" fill="#E20234"/>'
+    + '<rect x="954" y="0" width="70" height="70" fill="#E20234"/>'
+    + '<rect x="0" y="1466" width="70" height="70" fill="#E20234"/>'
+    + '<rect x="954" y="1466" width="70" height="70" fill="#E20234"/>'
+    + '<text x="8" y="760" font-family="Arial" font-size="72" fill="#1E120E">JOIN</text>'
+    + '<text x="8" y="1200" font-family="Arial" font-size="72" fill="#1E120E">CALL</text>'
+    + '<circle cx="512" cy="768" r="56" fill="#20304A"/></svg>')
+  const raw = await sharp(svg).jpeg({ quality: 95 }).toBuffer()
+  const targets = [
+    { width: 1080, height: 1350 }, // 4:5
+    { width: 1080, height: 1920 }, // 9:16
+    { width: 1080, height: 1080 }, // square
+    { width: 1920, height: 1080 }, // landscape
+    { width: 1024, height: 1530 }, // near-matching ratio
+  ]
+  for (const target of targets) {
+    const framed = await fillArtworkFrame(raw, target)
+    const meta = await sharp(framed).metadata()
+    assert.deepEqual([meta.width, meta.height], [target.width, target.height], 'exact output size ' + target.width + 'x' + target.height)
+    const fittedBuffer = await sharp(raw).resize({ width: target.width, height: target.height, fit: 'inside' }).png().toBuffer()
+    const fittedMeta = await sharp(fittedBuffer).metadata()
+    const fitted = { width: fittedMeta.width, height: fittedMeta.height }
+    const left = Math.max(0, Math.floor((target.width - fitted.width) / 2))
+    const top = Math.max(0, Math.floor((target.height - fitted.height) / 2))
+    const inner = await sharp(framed).extract({ left, top, width: fitted.width, height: fitted.height }).removeAlpha()
+    const { data, info } = await inner.raw().toBuffer({ resolveWithObject: true })
+    const at = (x, y) => { const i = (y * info.width + x) * info.channels; return [data[i], data[i + 1], data[i + 2]] }
+    const red = ([r, g, b]) => r > 150 && g < 90 && b < 90
+    // All four corner markers survive the fit, so nothing was cropped away.
+    for (const [x, y] of [[6, 6], [fitted.width - 7, 6], [6, fitted.height - 7], [fitted.width - 7, fitted.height - 7]]) {
+      assert.ok(red(at(x, y)), 'corner marker kept at ' + x + ',' + y + ' for ' + target.width + 'x' + target.height)
+    }
+    // The edge text starts at the very left edge, which is where clipping showed up.
+    let dark = 0
+    for (let y = Math.round(fitted.height * 0.45); y < Math.round(fitted.height * 0.82); y++) {
+      for (let x = 1; x < Math.round(fitted.width * 0.03); x++) {
+        const [, g] = at(x, y)
+        if (g < 120) { dark++; break }
+      }
+    }
+    assert.ok(dark > 0, 'edge text present on the left edge for ' + target.width + 'x' + target.height)
+  }
+})
+
+test('references and previous artwork lose their embedded logo before generation', async () => {
+  const sharp = require('sharp')
+  const { withoutLogoPatch } = createHarness().load('lib/studio-artwork-server.ts')
+  const svg = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="400" height="600"><rect width="400" height="600" fill="#FBF4EB"/><rect x="20" y="20" width="160" height="60" fill="#E20234"/><rect x="0" y="480" width="400" height="120" fill="#20304a"/></svg>')
+  const image = await sharp(svg).png().toBuffer()
+  const cleaned = await withoutLogoPatch(image)
+  const { data } = await sharp(cleaned).raw().toBuffer({ resolveWithObject: true })
+  const px = (x, y) => { const i = (y * 400 + x) * 3; return [data[i], data[i + 1], data[i + 2]] }
+  const red = px(60, 40)
+  assert.ok(!(red[0] > 150 && red[1] < 80), 'the embedded logo patch is gone')
+  assert.ok(px(200, 40)[0] > 200, 'the surrounding field is untouched')
+  assert.ok(px(200, 540)[2] > 40, 'the rest of the image is preserved')
+})
+
 test('framing scales the whole artwork and loses no content', async () => {
   const sharp = require('sharp')
   const { fillArtworkFrame } = createHarness().load('lib/studio-artwork-server.ts')

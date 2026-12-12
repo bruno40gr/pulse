@@ -148,34 +148,33 @@ export async function generateStudioArtwork(input: Record<string, unknown>, cont
 }
 
 /**
- * The provider offers 1024x1024, 1536x1024 and 1024x1536 only, so a 4:5 flyer
- * arrives as 2:3. The artwork is kept whole and the frame is completed by mirroring
- * its own edges, which adds no new graphic treatment and crops nobody.
+ * The whole artwork is kept at every output ratio: it is fitted inside the target,
+ * centred, and any leftover frame is filled with the artwork's own edge colour.
+ * Nothing is cropped, so edge text and the call to action always survive.
  */
 export async function fillArtworkFrame(raw: Buffer, format: { width: number; height: number }) {
-  const image = sharp(raw, { limitInputPixels: 25_000_000 })
-  const meta = await image.metadata()
-  const target = format.width / format.height
-  const actual = (meta.width ?? 1) / (meta.height ?? 1)
-  const fitted = await sharp(raw, { limitInputPixels: 25_000_000 })
-    .resize(format.width, format.height, { fit: 'cover' }).toBuffer()
-  if (Math.abs(target - actual) < 0.02) return sharp(fitted).png().toBuffer()
-  const foreground = await sharp(raw, { limitInputPixels: 25_000_000 })
-    .resize({ height: format.height, width: format.width, fit: 'inside' }).toBuffer()
+  const source = sharp(raw, { limitInputPixels: 25_000_000 })
+  const foreground = await source.clone()
+    .resize({ width: format.width, height: format.height, fit: 'inside' }).png().toBuffer()
   const fg = await sharp(foreground).metadata()
   const width = fg.width ?? format.width
-  const gap = Math.round((format.width - width) / 2)
-  if (gap < 8) return sharp(fitted).png().toBuffer()
-  // Extend with the artwork's own edge colour. A flat field leaves no seam and repeats nobody.
-  const strip = Math.max(1, Math.round(format.width * 0.004))
-  const edges = await Promise.all([
-    sharp(foreground).extract({ left: 0, top: 0, width: strip, height: format.height }).stats(),
-    sharp(foreground).extract({ left: width - strip, top: 0, width: strip, height: format.height }).stats(),
+  const height = fg.height ?? format.height
+  // Both offsets come from the fitted image itself, so no ratio can be cropped.
+  const left = Math.max(0, Math.floor((format.width - width) / 2))
+  const top = Math.max(0, Math.floor((format.height - height) / 2))
+  if (left === 0 && top === 0) return sharp(foreground).png().toBuffer()
+  const bandX = Math.max(1, Math.round(width * 0.004))
+  const bandY = Math.max(1, Math.round(height * 0.004))
+  const strips = await Promise.all([
+    sharp(foreground).extract({ left: 0, top: 0, width: bandX, height }).stats(),
+    sharp(foreground).extract({ left: width - bandX, top: 0, width: bandX, height }).stats(),
+    sharp(foreground).extract({ left: 0, top: 0, width, height: bandY }).stats(),
+    sharp(foreground).extract({ left: 0, top: height - bandY, width, height: bandY }).stats(),
   ])
-  const channel = (index: number) => Math.round((edges[0].channels[index].mean + edges[1].channels[index].mean) / 2)
-  const field = { r: channel(0), g: channel(1), b: channel(2), alpha: 1 }
+  const mean = (index: number) => Math.round(strips.reduce((sum, strip) => sum + strip.channels[index].mean, 0) / strips.length)
+  const field = { r: mean(0), g: mean(1), b: mean(2), alpha: 1 }
   return sharp({ create: { width: format.width, height: format.height, channels: 3, background: field } })
-    .composite([{ input: foreground, left: gap, top: 0 }]).png().toBuffer()
+    .composite([{ input: foreground, left, top }]).png().toBuffer()
 }
 
 /**
