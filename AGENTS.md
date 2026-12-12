@@ -33,6 +33,25 @@ optional or superseded by an implementation detail.
   examples, they are evidence of a pattern, never its scope. Quantify the pattern
   across the whole database (counts, not anecdotes), find the systemic cause and
   fix that. A report that only explains the named families is incomplete.
+- **Family messaging is intricate; do not flatten it.** ODE-80 and its comments
+  hold decisions that a refactor must preserve:
+  - **Identity is not destination.** A phone is a delivery address, not a family
+    key. Two unrelated families may share one number and must stay separate; one
+    family may hold several numbers.
+  - **Routing is per student**, not per household: a student routed to an account
+    holder never becomes its own destination, and a minor never falls back to
+    their own number.
+  - **Two account holders with their own verified numbers mean two texts.** One
+    household destination means one text. Never one per member row.
+  - **Only the family row shows the household number.** Member rows show their own
+    number or none, stay visible, and are unselectable without one. Searching a
+    linked person returns the whole household, including co-holders.
+  - **Never infer** a destination from a surname, a payer, a shared account or
+    another member's number; correct wrong attributions from source evidence only.
+  - **Co-holders are holders**, not students and not dependents; a co-holder
+    without a verified number is a real state, not an error to paper over.
+  - Cleanup passes must never split a family or drop an adult: run the standing
+    checks in ODE-80 before and after touching accounts.
 - **Prove it before claiming it.** Every statement about behaviour ships with the
   query or code path that shows it. Never conclude "this works" from a sample, a
   recent window or a passing check. Missing, split or intermittent message history
