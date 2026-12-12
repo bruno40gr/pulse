@@ -183,3 +183,11 @@ test('a send that cannot start says why instead of doing nothing', () => {
   assert.match(bulk, /Recipients could not be verified/)
   assert.match(bulk, /Choose an organisation sender before sending/)
 })
+
+
+test('a disabled Send says which field is blocking it', () => {
+  const composer = read('components/inbox/PrototypeEmailComposer.tsx')
+  assert.match(composer, /Complete the placeholder/)
+  assert.match(composer, /Add a recipient from this account who has an email address/)
+  assert.match(composer, /role="status"/)
+})

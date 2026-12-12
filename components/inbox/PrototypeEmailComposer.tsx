@@ -10,7 +10,7 @@ import { emailFooterOptions } from '@/lib/conversation-signature'
 import { EmailComposerFields } from './EmailComposerFields'
 import styles from './EmailComposer.module.css'
 import { ControlButton } from '@/components/ui/ControlButton'
-import { colors, spacing } from '@/lib/tokens'
+import { colors, spacing, typography } from '@/lib/tokens'
 import { PROTOTYPE_EMAIL } from '@/lib/conversations-prototype'
 import { prototypeHtmlText, prototypePreviewDocument, sanitizePrototypeHtml } from '@/lib/conversations-prototype-html'
 import { unresolvedEmailPlaceholders } from '@/lib/headliner-email-templates'
@@ -80,6 +80,12 @@ export default function PrototypeEmailComposer({ name, email, student, draft, on
     onChange({ ...draft, html: target.innerHTML })
   }
 
+  // A disabled Send button must say what is missing; silence reads as a broken app.
+  const sendBlockedReason = disabled ? ''
+    : placeholders.length ? `Complete the placeholder ${placeholders.join(', ')} before sending.`
+      : draft.recipients && !validMockEmailRecipients(draft.recipients, people, allowBccOnly) ? 'Add a recipient from this account who has an email address.'
+        : ''
+
   const sendAction = !hideSendAction && <div aria-label="Email actions" style={{ ...line, justifyContent: 'flex-end', flexWrap: 'nowrap', flexShrink: 0 }}>
       <Button style={{ whiteSpace: 'nowrap' }} disabled={disabled || placeholders.length > 0 || !!draft.recipients && !validMockEmailRecipients(draft.recipients, people, allowBccOnly) || !draft.subject.trim() || !prototypeHtmlText(draft.html).trim()} onClick={() => { if (placeholders.length) return; const content = messageHtml(); onSend(prototypeHtmlText(content, trustedImages), content) }}><Send size={14} />{cancelProfileCompose ? 'Send' : sendLabel}</Button>
     </div>
@@ -87,6 +93,7 @@ export default function PrototypeEmailComposer({ name, email, student, draft, on
   return <section aria-label="Email composer" style={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0, width: '100%', minWidth: 0, maxWidth: '100%', overflowWrap: 'anywhere' }}>
     {cancelProfileCompose ? <ProfileComposerToolbar channel="email" onCancel={cancelProfileCompose}>{sendAction}</ProfileComposerToolbar> : title ? <PageHeader title={title} onBack={onBack} backLabel="Back to Communications" right={sendAction} singleLine /> : !hideSendAction && !footerLeadingAction && <div style={{ padding: `${spacing.lg} ${spacing.xl}` }}>{sendAction}</div>}
     <div data-email-composer-body style={{ flex: 1, minHeight: 0, overflowY: 'auto', padding: `${spacing.lg} ${spacing.xl} ${spacing.xl}` }}>
+      {sendBlockedReason && <p role="status" style={{ margin: `0 0 ${spacing.md}`, fontSize: typography.sizeSm, color: colors.textSecondary }}>{sendBlockedReason}</p>}
       <EmailComposerFields from={fromControl || <>{senderName} &lt;{senderEmail}&gt;</>} recipients={recipientSummary ? [{ label: 'To', content: recipientSummary }] : draft.recipients && !draft.contactOnly
         ? (['to', 'cc', 'bcc'] as const).filter(field => field === 'to' || draft.recipients![field].length).map(field => ({
           label: field === 'to' ? 'To' : field === 'cc' ? 'Cc' : 'Bcc',
