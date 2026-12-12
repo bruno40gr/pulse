@@ -329,7 +329,7 @@ export default function EventFlyerEditor({ draft, tenant, brand, onChange, onPre
       </div>
     </DenseSectionPanel>}
     <DenseSectionPanel title="Dimensions" headingLevel="h2" contentStyle={dimensionContent}>
-      {platformFields}
+      <div style={{ display: 'block', minWidth: 0 }}>{platformFields}</div>
     </DenseSectionPanel>
     {photoPanel}
     {logoPanel}
@@ -362,7 +362,7 @@ export default function EventFlyerEditor({ draft, tenant, brand, onChange, onPre
     </DenseSectionPanel>
     <DenseSectionPanel title="Dimensions" headingLevel="h2" contentStyle={dimensionContent}
       actions={onCreateAnotherSize && <Button variant="secondary" size="sm" disabled={!!busy} onClick={onCreateAnotherSize}>Create another size</Button>}>
-      {platformFields}
+      <div style={{ display: 'block', minWidth: 0 }}>{platformFields}</div>
     </DenseSectionPanel>
     {photoPanel}
     {logoPanel}
