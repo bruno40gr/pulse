@@ -320,6 +320,25 @@ test('generation stores a private logo-free master and the raw provider output b
   assert.ok(diff / (original.length / 3) < 12, 'framing preserves the artwork content')
 })
 
+test('a reordered snapshot does not ask for a regeneration, but a real change does', async () => {
+  const { draft, harness } = await setup()
+  const { studioArtworkBrief, studioArtworkNeedsRegeneration } = harness.load('lib/studio-composition.ts')
+  const complete = { ...draft, flyerGenerated: true, artworkImage: `/api/website-content/assets?tenant=${HEAD}&id=${ids.attempt}`,
+    flyerOutput: { platform: 'instagram', size: 'vertical' } }
+  complete.artworkBrief = studioArtworkBrief(complete)
+  assert.equal(studioArtworkNeedsRegeneration(complete), false)
+  // Storage returns jsonb with its own key order; that is not a change the owner made.
+  const reordered = JSON.parse(complete.artworkBrief)
+  const shuffled = JSON.stringify({ ...reordered, output: { size: reordered.output.size, platform: reordered.output.platform },
+    styling: Object.fromEntries(Object.entries(reordered.styling).reverse()) })
+  assert.notEqual(shuffled, complete.artworkBrief)
+  assert.equal(studioArtworkNeedsRegeneration({ ...complete, artworkBrief: shuffled }), false)
+  // Choosing a different shape is a change.
+  assert.equal(studioArtworkNeedsRegeneration({ ...complete, flyerOutput: { platform: 'instagram', size: 'feed' } }), true)
+  // A snapshot that cannot be read is treated as stale rather than trusted.
+  assert.equal(studioArtworkNeedsRegeneration({ ...complete, artworkBrief: 'not json' }), true)
+})
+
 test('a revision starts from the logo-free master, and a new template starts a fresh composition', async () => {
   const { draft, harness } = await setup()
   const { artworkRevision, studioArtworkBrief } = harness.load('lib/studio-composition.ts')

@@ -112,8 +112,23 @@ export function studioArtworkBrief(draft: StudioDraft) {
     styling })
 }
 
+/** Key order carries no meaning, and a saved draft comes back from storage reordered. */
+function canonical(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(canonical)
+  if (value && typeof value === 'object') {
+    const source = value as Record<string, unknown>
+    return Object.fromEntries(Object.keys(source).sort().map(key => [key, canonical(source[key])]))
+  }
+  return value
+}
+
 export function studioArtworkNeedsRegeneration(draft: StudioDraft) {
-  return !!draft.artworkImage && !!draft.artworkBrief && draft.artworkBrief !== studioArtworkBrief(draft)
+  if (!draft.artworkImage || !draft.artworkBrief) return false
+  const current = studioArtworkBrief(draft)
+  if (current === draft.artworkBrief) return false
+  try {
+    return JSON.stringify(canonical(JSON.parse(current))) !== JSON.stringify(canonical(JSON.parse(draft.artworkBrief)))
+  } catch { return true }
 }
 
 /**

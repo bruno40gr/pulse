@@ -1,3 +1,48 @@
+### Studio: the dimensions question, private files and Studio uploads — 12 December 2026
+
+**What the 1080×1920 question actually was.** The attempt in the first note
+(`4bbcd7a5`) recorded `{"platform":"custom","use":"website","width":1080,"height":1350}`
+as its saved output, sent exactly that in the generation request, and produced a
+1080×1350 file that downloaded as `approved-flow-review-1080x1350.jpg` with 1080×1350
+pixels. The Story/Reel click happened earlier in the same run and the script then chose
+Portrait again before pressing Generate, so no attempt ever asked for 1080×1920 and got
+1080×1350. The wording of the first note implied otherwise; that wording was the error.
+
+**A real defect found while checking it.** A saved design came back from storage with its
+JSON keys in a different order (`jsonb` sorts them), and the "needs regeneration" check
+compared the snapshot as text. After a save and reopen, every design therefore looked
+stale: export refused with "Regenerate to include your latest changes before exporting."
+and Save was disabled for a change nobody made. The check now compares the snapshot by
+value. `1e37e0ec` fixed the private files and the upload path; this fix follows in the
+same batch.
+
+**Live Story/Reel evidence** (design "Story ratio review"): Story/Reel chosen in the
+dimensions control left Platform on Instagram with `Story / Reels cover · 1080 × 1920`; the
+generation request carried `{"platform":"instagram","size":"vertical"}`; the saved output
+matched; the stored artwork decoded to 1080×1920; the download carried the same pixels.
+The provider answers 9:16 requests with its own 1024×1536 file, which is fitted to the
+selected size — that fit is the padding still listed as unaccepted.
+
+**Private working files cannot leave the building.** The logo-free master and the raw
+provider output are uploaded to their own folder (`odeon/studio/<tenant>/<id>`, Cloudinary
+`type: authenticated`). Publishing removes all three private fields from the snapshot, a
+draft may not store one as the picture it shows, and public delivery refuses any file in
+that folder even if a saved record points at it. Tests cover the publish strip, the draft
+guard, the folder refusal next to a delivered artwork that still loads, and the public
+projection that never names them.
+
+**Studio uploads answer to Studio access.** `POST /api/student-photos?action=studio` is
+authorised by the same access that opens Studio, records the four Studio approvals itself,
+and can only add a new photo. Uploading no longer requires Brand Settings, so the design
+path no longer depends on a settings permission. Editing an existing photo stays a Brand
+Settings action, which keeps restricted library records restricted. Live: the Studio
+upload and its crop both returned 201 with no approval prompt. Fixtures: an admin with no
+settings permissions can upload and the stored record carries all four uses; a staff role
+is refused; a Studio upload that tries to edit a record is refused.
+
+**Cost.** Four live image generations in total for this work, about $0.36 estimated, of
+which one was lost when a run ended before saving.
+
 ### Studio editor: the agreed changes are built — 12 December 2026
 
 Owner-approved work, implemented on `feature/operational-events` and left running for
