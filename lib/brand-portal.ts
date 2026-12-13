@@ -26,7 +26,7 @@ export function brandFontStack(name: string, fallback: string, css?: CSSStyleDec
 
 export const maxExtraBrandColors = 5
 export type BrandPaletteColor = { name: string; hex: string }
-export const maxBrandPalettes = 6
+export const maxBrandPalettes = 12
 export const minPaletteColors = 3
 export const maxPaletteColors = 5
 /** A named group of colours for one programme category, kept in the school's brand library. */

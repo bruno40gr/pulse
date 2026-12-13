@@ -84,7 +84,7 @@ export function refinementRequest(draft: StudioDraft, direction: StudioRefinemen
     switched ? 'Start fresh from the newly selected template. Use its visual direction instead of the old layout.' : '',
     freedomInstructions[freedom],
     ...active.map(label => suggestions[label]),
-    paletteChoice && `Use this school colour palette: ${paletteChoice.colors.join(', ')}. Decide how to distribute those colours across background, headline, supporting text and accents so the composition stays legible, and keep the exact copy.`,
+    paletteChoice && `Use this school colour palette, listed from dominant to accent: ${paletteChoice.colors.join(', ')}. Decide how to distribute those colours across background, headline, supporting text and accents so the composition stays legible, and keep the exact copy.`,
     color && `Give the selected brand color ${color} greater prominence throughout the composition for emphasis. Maintain contrast and readability. Keep the other brand colors as support.`,
     notes.trim() && 'Written directions override conflicting suggestions. Combine compatible ideas. Mandatory copy, photo, identity, logo, safety and output rules always apply.',
     notes.trim() && `Written directions: ${notes}`,

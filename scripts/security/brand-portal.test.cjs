@@ -258,7 +258,7 @@ test('the brand library stores named colour palettes for programme categories', 
   assert.throws(() => lib.parseBrandDesign({ ...legacy, palettes: [{ ...palette, colors: ['#AABBCC', '#BBCCDD'] }] }), /between 3 and 5/)
   assert.throws(() => lib.parseBrandDesign({ ...legacy, palettes: [{ ...palette, colors: ['#AABBCC', '#BBCCDD', 'red'] }] }), /six-digit/)
   assert.throws(() => lib.parseBrandDesign({ ...legacy, palettes: [{ ...palette, name: '' }] }), /name/)
-  assert.throws(() => lib.parseBrandDesign({ ...legacy, palettes: Array.from({ length: 7 }, () => palette) }), /up to 6/)
+  assert.throws(() => lib.parseBrandDesign({ ...legacy, palettes: Array.from({ length: 13 }, () => palette) }), /up to 12/)
 })
 
 test('existing visual identities load with room for five additional named colors', () => {
