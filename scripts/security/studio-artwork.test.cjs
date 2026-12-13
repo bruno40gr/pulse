@@ -229,10 +229,10 @@ test('generation stores a private logo-free master and the raw provider output b
     const index = (y * info.width + x) * info.channels
     return [data[index], data[index + 1], data[index + 2]]
   }
-  const probe = fixture.harness.load('lib/logo-area.ts').logoArea({ width: 1080, height: 1350 }, 0.3)
+  const probe = fixture.harness.load('lib/logo-area.ts').logoArea({ width: 1080, height: 1350 })
   const cx = probe.x + Math.round(probe.width / 2)
   const cy = probe.y + Math.round(probe.height / 2)
-  assert.equal(result.logoReserve, 30, 'a larger logo reserves 30%')
+  assert.equal(result.logoReserve, 22, 'standard is the default and reserves 22%')
   const [mr, mg, mb] = await at(master, cx, cy)
   assert.ok(!(mr > 150 && mg < 90 && mb < 90), 'the master carries no composited logo')
   // The delivered artwork does carry it, so the two files really are different.
@@ -713,7 +713,9 @@ test('logo-only updates keep the 22% standard and grow to 30% across formats wit
       assert.equal(standardResponse.status, 200, JSON.stringify(standard))
       assert.equal(standard.logoReserve, 22, `${kind} ${format.label} keeps the 22% standard`)
       const standardPixels = await drawn(standard)
-      assert.ok(standardPixels.width <= Math.round(format.width * 0.22) && standardPixels.width > 0)
+      // Standard renders across the 22% band; the reserve and the visible width match.
+      assert.ok(Math.abs(standardPixels.width - Math.round(format.width * 0.22)) <= 2,
+        `${kind} ${format.label} standard renders at 22% (${standardPixels.width}px)`)
       const larger = await fixture.post({ ...body, logoSize: 'larger' })
       if (larger.status === 409) {
         // A busy photo cannot give up more room; the design is untouched and nothing was charged.
@@ -722,7 +724,9 @@ test('logo-only updates keep the 22% standard and grow to 30% across formats wit
         const grown = await larger.json()
         assert.equal(grown.logoReserve, 30)
         const grownPixels = await drawn(grown)
-        assert.ok(grownPixels.width > standardPixels.width && grownPixels.width <= Math.round(format.width * 0.3))
+        assert.ok(Math.abs(grownPixels.width - Math.round(format.width * 0.3)) <= 2,
+          `${kind} ${format.label} larger renders at 30% (${grownPixels.width}px)`)
+        assert.ok(grownPixels.width > standardPixels.width)
       }
       assert.equal(model, 0, `${kind} ${format.label} never asks the provider`)
     }

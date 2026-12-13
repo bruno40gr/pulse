@@ -135,7 +135,8 @@ export async function generateStudioArtwork(input: Record<string, unknown>, cont
   const canvas = providerCanvas(format)
   form.set('size', `${canvas.width}x${canvas.height}`)
   // The logo is composited here afterwards, so this exact rectangle must stay empty.
-  const share = size === 1 ? 0.3 : 0.22
+  // Reserve the band the requested size needs: 22% standard, 30% only for an explicit Larger.
+  const share = input.logoSize === 'larger' ? 0.3 : 0.22
   const logoRect = logoArea(format, share)
   const logoCanvasRect = logoAreaOnCanvas(logoRect, format, canvas)
   form.set('quality', 'high')
@@ -237,7 +238,7 @@ export async function brandSavedArtwork(input: Record<string, unknown>, context:
   const saved = assetPath(context.tenantId, id)
   const stored = typeof input.logoReserve === 'number' && Number.isInteger(input.logoReserve) ? Math.min(Math.max(input.logoReserve, 15), 35) : 22
   // Standard never exceeds the 22% standard, even on artwork that reserved more for a larger logo.
-  const target = size === 1 ? Math.max(stored, 30) : Math.min(stored, 22)
+  const target = input.logoSize === 'larger' ? Math.max(stored, 30) : Math.min(stored, 22)
   const targetShare = target / 100
   const meta = await sharp(bytes).metadata()
   if (meta.width !== format.width || meta.height !== format.height) return contentJson({ error: 'The saved artwork has a different size.' }, 409)
@@ -261,15 +262,17 @@ export async function brandSavedArtwork(input: Record<string, unknown>, context:
   const settings = await supabaseAdmin.from('tenant_settings').select('logo_on_white_url, logo_on_dark_url')
     .eq('tenant_id', context.tenantId).maybeSingle()
   const branded = await placeBrandLogo(bytes, format, {
-    onWhite: settings.data?.logo_on_white_url ?? undefined, onDark: settings.data?.logo_on_dark_url ?? undefined }, area, size === 1 ? 1 : size)
+    onWhite: settings.data?.logo_on_white_url ?? undefined, onDark: settings.data?.logo_on_dark_url ?? undefined }, area, size)
   if (branded === bytes) return contentJson({ error: 'The official school logo is unavailable. Your design is unchanged.' }, 409)
   const final = await encodeArtwork(branded)
   return contentJson({ image: 'data:image/jpeg;base64,' + final.toString('base64'), master: saved, placed: true, logoReserve: target })
 }
 
 function logoScale(size: unknown) {
-  if (size === undefined || size === 'larger') return 1
-  return size === 'standard' ? 0.84 : size === 'smaller' ? 0.68 : null
+  // Standard and Larger fill the band they reserved, so the rendered width matches the
+  // reserve (22% or 30%). Smaller renders within the 22% band at roughly 15%.
+  if (size === undefined || size === 'standard' || size === 'larger') return 1
+  return size === 'smaller' ? 0.68 : null
 }
 
 function encodeArtwork(input: Buffer) {

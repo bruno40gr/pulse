@@ -30,6 +30,18 @@ function generated(studio, composition, overrides = {}) {
     artworkAttempt: attempt, artworkBrief: composition.studioArtworkBrief(draft), flyerGenerated: true }
 }
 
+test('standard is the default logo size and the reserve is stored with the artwork', () => {
+  const { studio, refinement } = load()
+  assert.equal(refinement.logoSizeOf({}), 'standard')
+  assert.deepEqual(Array.from(refinement.logoSizes, size => size.key), ['smaller', 'standard', 'larger'])
+  assert.equal(refinement.logoSizeOf({ logoSize: 'standard' }), 'standard')
+  assert.equal(refinement.logoSizeOf({ logoSize: 'larger' }), 'larger')
+  // Existing artwork stores its reserve; legacy artwork keeps the 22% standard.
+  assert.equal(refinement.logoReserveOf({}), 22)
+  assert.equal(refinement.logoReserveOf({ logoReserve: 30 }), 30)
+  assert.equal(studio.newStudioDraft('design').logoSize, undefined)
+})
+
 test('creative shortcuts toggle independently, resolving only direct conflicts', () => {
   const { refinement: r, studio, composition } = load()
   const current = generated(studio, composition)

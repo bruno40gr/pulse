@@ -4,9 +4,11 @@ import { artworkBriefChanges, artworkRevision, compositionState, studioArtworkNe
 
 export const maxRefinementPrompt = 1000
 export const logoSizes = [{ key: 'smaller', label: 'Smaller' }, { key: 'standard', label: 'Standard' }, { key: 'larger', label: 'Larger' }] as const
-// Legacy artwork was already fitted to the entire protected rectangle.
+// Standard is the default: a new design reserves 22% of the width and renders the logo
+// across that width. Larger reserves and renders 30%, and is only used when explicitly chosen.
+// Legacy artwork keeps its stored 22% reserve and can only grow into empty space.
 export function logoSizeOf(draft: StudioDraft) {
-  return draft.logoSize ?? 'larger'
+  return draft.logoSize ?? 'standard'
 }
 /** The reserve a new composition must keep clear for the requested logo size. */
 export function logoShareFor(size: unknown) {

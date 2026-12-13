@@ -37,8 +37,16 @@ test('either provider key turns polish on, and the reply shapes are read the sam
   // A school that already pays for one vendor should not have to buy the other.
   assert.equal(writingProvider.polishProvider({ ANTHROPIC_API_KEY: 'a' }), 'anthropic')
   assert.equal(writingProvider.polishProvider({ OPENAI_API_KEY: 'o' }), 'openai')
-  assert.equal(writingProvider.polishProvider({ ANTHROPIC_API_KEY: 'a', OPENAI_API_KEY: 'o' }), 'anthropic')
+  // OpenAI is preferred when both keys exist: it is the path the suite exercises.
+  assert.equal(writingProvider.polishProvider({ ANTHROPIC_API_KEY: 'a', OPENAI_API_KEY: 'o' }), 'openai')
   assert.equal(writingProvider.polishProvider({}), null)
+  // The route tries OpenAI first, then Anthropic, and only the configured ones.
+  assert.deepEqual(Array.from(writingProvider.polishProviders({ ANTHROPIC_API_KEY: 'a', OPENAI_API_KEY: 'o' })), ['openai', 'anthropic'])
+  assert.deepEqual(Array.from(writingProvider.polishProviders({ ANTHROPIC_API_KEY: 'a' })), ['anthropic'])
+  assert.deepEqual(Array.from(writingProvider.polishProviders({ OPENAI_API_KEY: 'o' })), ['openai'])
+  assert.deepEqual(Array.from(writingProvider.polishProviders({})), [])
+  // The retired, unverified model id must never come back.
+  assert.equal(writingProvider.ANTHROPIC_POLISH_MODEL, 'claude-3-5-haiku-latest')
   // The OpenAI request carries the same prompt, the JSON reply format and a token ceiling.
   const request = writingProvider.openAiPolishRequest({ system: 'rules', user: '{"text":"x"}', maxTokens: 1500 })
   assert.ok(request.url.endsWith('/v1/chat/completions'), request.url)

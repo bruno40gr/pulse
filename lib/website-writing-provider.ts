@@ -2,19 +2,28 @@
  * One writing service, two providers.
  *
  * The polish route was written against one vendor; a school that already pays for a key
- * elsewhere should not have to buy a second one. Anthropic wins when both keys exist,
- * because that is the path this has been rehearsed on.
+ * elsewhere should not have to buy a second one. OpenAI is preferred when both keys exist
+ * because it is the path covered by the test suite; Anthropic is the fallback and the only
+ * option when it is the only key configured.
  */
 export type PolishProvider = 'anthropic' | 'openai'
 
 export function polishProvider(env: Record<string, string | undefined>): PolishProvider | null {
-  if (env.ANTHROPIC_API_KEY) return 'anthropic'
   if (env.OPENAI_API_KEY) return 'openai'
+  if (env.ANTHROPIC_API_KEY) return 'anthropic'
   return null
+}
+
+/** Every configured provider, in the order the route should try them. */
+export function polishProviders(env: Record<string, string | undefined>): PolishProvider[] {
+  return (['openai', 'anthropic'] as const).filter(provider => provider === 'openai' ? !!env.OPENAI_API_KEY : !!env.ANTHROPIC_API_KEY)
 }
 
 /** Cheap, adequate for rewriting a paragraph, and the model the route has always used. */
 export const OPENAI_POLISH_MODEL = 'gpt-4o-mini'
+
+/** Used only when no OpenAI key exists. The alias tracks the current Haiku release. */
+export const ANTHROPIC_POLISH_MODEL = 'claude-3-5-haiku-latest'
 
 /** The request body only; the system prompt is the route's, so both providers see one. */
 export function openAiPolishRequest({ system, user, maxTokens }: { system: string; user: string; maxTokens: number }) {
