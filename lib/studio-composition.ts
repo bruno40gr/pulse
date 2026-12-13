@@ -1,6 +1,6 @@
 import { brandColorPattern, type BrandContext } from './brand-portal'
 import { eventThemes, type StudioDraft } from './content-studio'
-import { defaultFlyerDirection, flyerDirectionOptions, flyerTypeControls } from './flyer-direction'
+import { defaultFlyerDirection, flyerDirectionOptions, flyerTypeControls, type FlyerDirection, type FlyerTypography } from './flyer-direction'
 
 const properties: Record<string, Record<string, unknown>> = {
   designId: { type: ['string', 'null'], enum: [...eventThemes.map(theme => theme.id), null] },
@@ -129,6 +129,75 @@ export function studioArtworkNeedsRegeneration(draft: StudioDraft) {
   try {
     return JSON.stringify(canonical(JSON.parse(current))) !== JSON.stringify(canonical(JSON.parse(draft.artworkBrief)))
   } catch { return true }
+}
+
+type ArtworkBrief = { photo?: unknown; template?: unknown; output?: unknown; headline?: unknown; supportingText?: unknown
+  cta?: unknown; footer?: unknown; styling?: unknown }
+
+function readArtworkBrief(value?: string): ArtworkBrief | null {
+  if (!value) return null
+  try {
+    const brief = JSON.parse(value)
+    return brief && typeof brief === 'object' && !Array.isArray(brief) ? brief as ArtworkBrief : null
+  } catch { return null }
+}
+
+/** What the draft says now that the generated artwork does not: copy, source photo, template. */
+export function artworkBriefChanges(draft: StudioDraft) {
+  const brief = readArtworkBrief(draft.artworkBrief)
+  if (!brief) return []
+  const changes: string[] = []
+  if ((draft.flyerHeadline ?? draft.title).trim() !== brief.headline ||
+    (draft.flyerSupportingText ?? draft.summary).trim() !== brief.supportingText ||
+    draft.ctaLabel.trim() !== brief.cta || draft.location.trim() !== brief.footer) changes.push('Updated wording')
+  if (draft.image !== brief.photo) changes.push('New photo')
+  if (draft.flyerTemplate !== brief.template) changes.push('New template')
+  return changes
+}
+
+/**
+ * The complete state that produced the artwork on screen: the delivered picture, its logo-free
+ * master, the raw provider output and attempt, and the copy and settings saved beside them.
+ * Restoring it is local work, so a previous design comes back without another model call.
+ */
+export function artworkRestorePoint(draft: StudioDraft): Partial<StudioDraft> | null {
+  if (!draft.artworkImage) return null
+  const brief = readArtworkBrief(draft.artworkBrief)
+  if (!brief) return null
+  const styling = brief.styling && typeof brief.styling === 'object' && !Array.isArray(brief.styling)
+    ? brief.styling as Record<string, unknown> : {}
+  const number = (value: unknown) => typeof value === 'number' ? value : undefined
+  const hex = (value: unknown) => typeof value === 'string' && brandColorPattern.test(value) ? value.toUpperCase() : undefined
+  const text = (value: unknown) => typeof value === 'string' ? value : ''
+  const choices = Object.entries(flyerDirectionOptions).flatMap(([key, options]) => {
+    const value = styling[key]
+    return (options as readonly unknown[]).includes(value) ? [[key, value] as const] : []
+  })
+  const typography = Object.fromEntries(Object.keys(flyerTypeControls)
+    .flatMap(key => typeof styling[key] === 'number' ? [[key, styling[key] as number]] : [])) as FlyerTypography
+  const photo = text(brief.photo)
+  return {
+    ...(typeof brief.photo === 'string' ? { image: photo, ...(photo === draft.image ? {} : { imageFileName: undefined, imageFileType: undefined }) } : {}),
+    flyerTemplate: text(brief.template) || undefined,
+    ...(brief.output && typeof brief.output === 'object' ? { flyerOutput: brief.output as StudioDraft['flyerOutput'] } : {}),
+    title: text(brief.headline), flyerHeadline: text(brief.headline),
+    summary: text(brief.supportingText), flyerSupportingText: text(brief.supportingText),
+    ctaLabel: text(brief.cta), location: text(brief.footer),
+    // All four directions are written together, so a partial set cannot be rebuilt faithfully.
+    flyerDirection: choices.length === Object.keys(flyerDirectionOptions).length
+      ? Object.fromEntries(choices) as FlyerDirection : undefined,
+    flyerTypography: Object.keys(typography).length ? typography : undefined,
+    flyerStyle: number(styling.flyerStyle),
+    flyerPhotoShare: number(styling.flyerPhotoShare),
+    flyerPhotoX: number(styling.flyerPhotoX),
+    flyerPhotoY: number(styling.flyerPhotoY),
+    flyerBackgroundColor: hex(styling.flyerBackgroundColor),
+    flyerAccentColor: hex(styling.flyerAccentColor),
+    designId: eventThemes.find(theme => theme.id === styling.designId)?.id,
+    imageLayout: styling.imageLayout === 'overlay' ? 'overlay' : styling.imageLayout === 'separate' ? 'separate' : undefined,
+    artworkImage: draft.artworkImage, artworkMaster: draft.artworkMaster, artworkRaw: draft.artworkRaw,
+    artworkAttempt: draft.artworkAttempt, artworkBrief: draft.artworkBrief, flyerGenerated: true,
+  }
 }
 
 /**

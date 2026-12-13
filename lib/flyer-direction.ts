@@ -23,9 +23,9 @@ export const flyerStylePresets = [
 ] as const
 
 export const flyerSpacingPresets = [
-  { id: 'tight', label: 'Tighten', typography: { lineSpacing: 92, letterSpacing: -1, textGap: 78 } },
+  { id: 'tight', label: 'Tighter', typography: { lineSpacing: 92, letterSpacing: -1, textGap: 78 } },
   { id: 'balanced', label: 'Balanced', typography: { lineSpacing: 100, letterSpacing: 0, textGap: 100 } },
-  { id: 'wide', label: 'Widen', typography: { lineSpacing: 116, letterSpacing: 2, textGap: 140 } },
+  { id: 'wide', label: 'Airier', typography: { lineSpacing: 116, letterSpacing: 2, textGap: 140 } },
 ] as const
 
 export function parseFlyerStyle(input: unknown): number {

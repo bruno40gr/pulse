@@ -585,13 +585,10 @@ export default function ContentStudio({ connected = false, contentKind }: { conn
       subtitle={draft || directEditor ? currentTemplate : connected ? activeView ? `Manage your website ${activeView.label.toLowerCase()}. Drafts stay private until you publish.` :
         'All your website content in one place. Choose a content type in the sidebar to create something new.' : 'What are you updating at Headliner?'}
       right={directEditor && draft && studioSection === 'editor' ? <div className={styles.contentActions}>
-        <Button variant="secondary" disabled={(!dirty && savedDesignOpen) || !!flyerPhotoPreview} onClick={async () => {
+        <Button variant="secondary" disabled={(!dirty && savedDesignOpen) || !!flyerPhotoPreview || generatingDesign} onClick={async () => {
           if (dirty || !savedDesignOpen) { if (!await command(draft, 'save')) return }
           setFlyerPhotoPreview(null); setMessage(''); setNotice('Design saved.'); setStudioSection('designs')
         }}>Save as draft</Button>
-        <Button disabled={!!flyerPhotoPreview || generatingDesign || studioArtworkNeedsRegeneration(draft)} onClick={async () => {
-          if ((!dirty && savedDesignOpen) || await command(draft, 'save')) { setMessage(''); setNotice('Design saved.'); setStudioSection('designs') }
-        }}>Save</Button>
       </div> : studioSection === 'export' && exportDesign ? <div className={styles.contentActions}>
         {flyerFormat(exportDesign.flyerOutput)?.use === 'print' &&
           <Button variant="secondary" onClick={() => void exportFlyer(false, exportDesign)}>Print or save PDF</Button>}
