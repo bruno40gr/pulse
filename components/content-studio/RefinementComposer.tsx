@@ -66,6 +66,9 @@ export function RefinementComposer({ value, onChange, brand }: {
     {group('Suggestions', <div role="group" aria-label="Suggestions" style={{ ...wrap, display: 'grid', gridTemplateColumns: 'repeat(2,minmax(0,1fr))', justifyItems: 'start' }}>
       {suggestionLabels.map(label => <ControlButton key={label} kind="toggle" selected={active.includes(label)} aria-pressed={active.includes(label)} onClick={() => toggle(label)}>{label}</ControlButton>)}
     </div>)}
+    {palettes.length === 0 && group('Color palettes', <p style={{ ...typography.body, color: colors.textSecondary, margin: 0 }}>
+      Add color palettes in Settings → Brand.
+    </p>)}
     {palettes.length > 0 && group('Color palettes', <div role="group" aria-label="Color palettes" style={{ ...wrap, gap: spacing.sm }}>
       {palettes.map(option => {
         const selected = paletteChoice?.name === option.name
