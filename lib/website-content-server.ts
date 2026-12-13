@@ -11,8 +11,8 @@ export async function contentAccess(request: Request, mutation = false) {
   return { ...access, context: access.context }
 }
 
-export function contentJson(data: unknown, status = 200) {
-  return NextResponse.json(data, { status, headers: { 'Cache-Control': 'private, no-store' } })
+export function contentJson(data: unknown, status = 200, headers: Record<string, string> = {}) {
+  return NextResponse.json(data, { status, headers: { 'Cache-Control': 'private, no-store', ...headers } })
 }
 
 export async function limitedBody(request: Pick<Request, 'headers' | 'body'>, max: number) {

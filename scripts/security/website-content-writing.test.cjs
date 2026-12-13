@@ -45,8 +45,9 @@ test('either provider key turns polish on, and the reply shapes are read the sam
   assert.deepEqual(Array.from(writingProvider.polishProviders({ ANTHROPIC_API_KEY: 'a' })), ['anthropic'])
   assert.deepEqual(Array.from(writingProvider.polishProviders({ OPENAI_API_KEY: 'o' })), ['openai'])
   assert.deepEqual(Array.from(writingProvider.polishProviders({})), [])
-  // The retired, unverified model id must never come back.
-  assert.equal(writingProvider.ANTHROPIC_POLISH_MODEL, 'claude-3-5-haiku-latest')
+  // Claude 3.5 Haiku retired on 19 February 2026; this is Anthropic's named replacement.
+  assert.equal(writingProvider.ANTHROPIC_POLISH_MODEL, 'claude-haiku-4-5-20251001')
+  assert.notEqual(writingProvider.ANTHROPIC_POLISH_MODEL, 'claude-3-5-haiku-latest')
   // The OpenAI request carries the same prompt, the JSON reply format and a token ceiling.
   const request = writingProvider.openAiPolishRequest({ system: 'rules', user: '{"text":"x"}', maxTokens: 1500 })
   assert.ok(request.url.endsWith('/v1/chat/completions'), request.url)
@@ -60,6 +61,41 @@ test('either provider key turns polish on, and the reply shapes are read the sam
   assert.equal(writingProvider.openAiPolishText({ choices: [{ message: { content: 'not json' } }] }), null)
   assert.equal(writingProvider.openAiPolishText({ choices: [{ message: { content: '{"text":"  "}' } }] }), null)
   assert.equal(writingProvider.openAiPolishText({}), null)
+})
+
+test('a fenced or prefixed JSON reply is accepted from either provider', async () => {
+  for (const reply of ['```json\n{"text":"Students played together at the showcase. Families attended."}\n```',
+    'Here is the polished text:\n{"text":"Students played together at the showcase. Families attended."}']) {
+    const h = createHarness()
+    h.setScenario({ ...scenario(), syntheticAIText: reply })
+    const response = await h.load(routePath).POST(request())
+    assert.equal(response.status, 200, reply.slice(0, 20))
+    assert.deepEqual(await response.json(), { text: 'Students played together at the showcase. Families attended.' })
+  }
+})
+
+test('polish names the provider that served it and falls back once when the first fails', async () => {
+  const openAiText = JSON.stringify({ text: 'Students played together at the showcase. Families attended.' })
+  const anthropicText = JSON.stringify({ text: 'Pupils performed together at the showcase. Families came.' })
+  // Both keys: OpenAI is first and its reply is the one returned, and the header says so.
+  const first = createHarness()
+  first.setScenario({ ...scenario(), env: { ANTHROPIC_API_KEY: 'a', OPENAI_API_KEY: 'o' }, syntheticAIText: anthropicText,
+    syntheticFetch: async () => new Response(JSON.stringify({ choices: [{ message: { content: openAiText } }] }),
+      { headers: { 'content-type': 'application/json' } }) })
+  const served = await first.load(routePath).POST(request())
+  assert.equal(served.status, 200)
+  assert.equal(served.headers.get('x-polish-provider'), 'openai')
+  assert.deepEqual(await served.json(), { text: JSON.parse(openAiText).text })
+
+  // OpenAI refuses; the configured fallback handles it and the header names Anthropic.
+  const second = createHarness()
+  second.setScenario({ ...scenario(), env: { ANTHROPIC_API_KEY: 'a', OPENAI_API_KEY: 'o' }, syntheticAIText: anthropicText,
+    syntheticFetch: async () => new Response(JSON.stringify({ error: { type: 'invalid_request_error', code: 'invalid_api_key' } }),
+      { status: 401, headers: { 'content-type': 'application/json' } }) })
+  const fell = await second.load(routePath).POST(request())
+  assert.equal(fell.status, 200)
+  assert.equal(fell.headers.get('x-polish-provider'), 'anthropic')
+  assert.deepEqual(await fell.json(), { text: JSON.parse(anthropicText).text })
 })
 
 test('polish rejects foreign origins, empty text, unsupported fields and oversized input', async () => {

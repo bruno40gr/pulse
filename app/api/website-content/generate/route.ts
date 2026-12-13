@@ -6,6 +6,13 @@ import { ANTHROPIC_POLISH_MODEL, openAiPolishRequest, openAiPolishText, polishPr
 // Per-process backstop only; not a distributed spending quota.
 const attempts = new Map<string, number>()
 
+/** Stage, provider, HTTP status and provider code only. Never prompt or school content. */
+function failureDetail(error: unknown) {
+  const value = error as { status?: unknown; code?: unknown } | null
+  return { status: typeof value?.status === 'number' ? value.status : null,
+    code: typeof value?.code === 'string' ? value.code.slice(0, 40) : null }
+}
+
 export async function POST(request: Request) {
   const access = await contentAccess(request, true)
   if (!access.ok) return contentJson({ error: access.error }, access.status)
@@ -92,19 +99,21 @@ Return only a JSON object with one string field: text (at most ${field === 'summ
      * One safe diagnostic per failed attempt: stage, provider, HTTP status and provider code.
      * Never the prompt, the school's words or the provider's message.
      */
-    const failureDetail = (error: unknown) => {
-      const value = error as { status?: unknown; code?: unknown } | null
-      return { status: typeof value?.status === 'number' ? value.status : null,
-        code: typeof value?.code === 'string' ? value.code.slice(0, 40) : null }
-    }
+    const provenance = (): Record<string, string> => served ? { 'x-polish-provider': served } : {}
+    let served: PolishProvider | null = null
     const askBoth = async (systemPrompt: string, userPayload: string) => {
       let last: unknown
       for (const candidate of providers) {
+        const started = Date.now()
         try {
-          return await ask(candidate, systemPrompt, userPayload)
+          const answer = await ask(candidate, systemPrompt, userPayload)
+          served = candidate
+          // Attribution only: which provider served the request, never its content.
+          console.info('[polish]', JSON.stringify({ field, provider: candidate, stage: 'provider', outcome: 'ok', ms: Date.now() - started }))
+          return answer
         } catch (error) {
           last = error
-          console.error('[polish]', JSON.stringify({ field, provider: candidate, stage: 'provider', ...failureDetail(error) }))
+          console.error('[polish]', JSON.stringify({ field, provider: candidate, stage: 'provider', outcome: 'failed', ms: Date.now() - started, ...failureDetail(error) }))
         }
       }
       throw last instanceof Error ? last : new Error('Provider refused the polish')
@@ -123,12 +132,12 @@ Return only a JSON object with one string field: text (at most ${field === 'summ
           const supportingText = typeof values?.supportingText === 'string' ? values.supportingText.trim() : null
           const ctaLabel = typeof values?.cta === 'string' ? values.cta.trim() : ''
           if (headline === null || supportingText === null || headline.length > 100 || supportingText.length > 240 ||
-            ctaLabel.length > 140 || (!headline && !supportingText) || (copy.ctaLabel && !ctaLabel)) throw new Error('Invalid polish')
+            ctaLabel.length > 140 || (!headline && !supportingText) || (copy.ctaLabel && !ctaLabel)) throw Object.assign(new Error('Invalid polish'), { code: 'invalid_shape' })
           return { headline, supportingText, ctaLabel }
         }
       : (values: Record<string, unknown>) => {
           const text = typeof values?.text === 'string' ? values.text.trim() : ''
-          if (!text || text.length > hardLimit) throw new Error('Invalid polish')
+          if (!text || text.length > hardLimit) throw Object.assign(new Error('Invalid polish'), { code: 'invalid_shape' })
           return { text }
         }
     const headlineLimit = copy ? allowRoom(copy.headline, 100) : 0
@@ -136,8 +145,26 @@ Return only a JSON object with one string field: text (at most ${field === 'summ
     const ctaLimit = copy ? allowRoom(copy.ctaLabel, 140) : 0
     const textLimit = copy ? 0 : allowRoom(text, hardLimit)
     const overLength = (value: unknown, limit: number) => typeof value === 'string' && tooLong(value.trim(), limit)
+    // A reply that is not JSON or not the agreed shape is its own stage, so the log can
+    // tell it apart from the provider refusing the request.
+    const parseReply = () => {
+      // Providers disagree about formatting: OpenAI's JSON mode returns one object, while
+      // Anthropic often wraps the same object in a ```json fence or a sentence. Normalise
+      // before parsing so a well-formed answer is never thrown away.
+      const trimmed = output.trim()
+      const fenced = trimmed.match(/^```(?:json)?\s*([\s\S]*?)\s*```$/i)
+      const body = fenced ? fenced[1].trim() : trimmed
+      const candidates = [body]
+      const start = body.indexOf('{')
+      const end = body.lastIndexOf('}')
+      if (start >= 0 && end > start) candidates.push(body.slice(start, end + 1))
+      for (const candidate of candidates) {
+        try { return JSON.parse(candidate) as Record<string, unknown> } catch { /* try the next shape */ }
+      }
+      throw Object.assign(new Error('Reply was not JSON'), { code: 'invalid_json' })
+    }
     const over = () => {
-      const parsed = JSON.parse(output) as Record<string, unknown>
+      const parsed = parseReply()
       return copy
         ? overLength(parsed?.headline, headlineLimit) || overLength(parsed?.supportingText, supportingLimit) || overLength(parsed?.cta, ctaLimit)
         : overLength(parsed?.text, textLimit)
@@ -151,31 +178,31 @@ Return only a JSON object with one string field: text (at most ${field === 'summ
       if (over()) {
         console.warn('[polish]', JSON.stringify({ field, reason: 'still longer than the user wrote',
           limits: { headlineLimit, supportingLimit, ctaLimit, textLimit } }))
-        const parsed = hard(JSON.parse(output) as Record<string, unknown>)
+        const parsed = hard(parseReply())
         const keep = (value: unknown, original: string, limit: number) =>
           typeof value === 'string' && value.trim() && !tooLong(value.trim(), limit) ? value.trim() : original
         // Whatever came back longer keeps the owner's words, and the reply says so, so the
         // screen never presents an unchanged part as a rewrite.
         if (!copy) {
           const kept = keep((parsed as { text: string }).text, text, textLimit)
-          return contentJson({ text: kept, kept: kept === text.trim() ? ['text'] : [] })
+          return contentJson({ text: kept, kept: kept === text.trim() ? ['text'] : [] }, 200, provenance())
         }
         const first = parsed as { headline: string; supportingText: string; ctaLabel: string }
         const headline = keep(first.headline, copy.headline, headlineLimit)
         const supportingText = keep(first.supportingText, copy.supportingText, supportingLimit)
         const ctaLabel = keep(first.ctaLabel, copy.ctaLabel, ctaLimit)
-        if (!headline && !supportingText) throw new Error('Invalid polish')
+        if (!headline && !supportingText) throw Object.assign(new Error('Invalid polish'), { code: 'invalid_shape' })
         const kept: string[] = []
         if (copy.headline && headline === copy.headline) kept.push('headline')
         if (copy.supportingText && supportingText === copy.supportingText) kept.push('supportingText')
         if (copy.ctaLabel && ctaLabel === copy.ctaLabel) kept.push('ctaLabel')
-        return contentJson({ content: { headline, supportingText, ctaLabel }, kept })
+        return contentJson({ content: { headline, supportingText, ctaLabel }, kept }, 200, provenance())
       }
     }
-    const result = hard(JSON.parse(output) as Record<string, unknown>)
-    return copy ? contentJson({ content: result }) : contentJson({ text: (result as { text: string }).text })
-  } catch {
-    console.error('[polish]', JSON.stringify({ field, stage: 'reply' }))
+    const result = hard(parseReply())
+    return copy ? contentJson({ content: result }, 200, provenance()) : contentJson({ text: (result as { text: string }).text }, 200, provenance())
+  } catch (error) {
+    console.error('[polish]', JSON.stringify({ field, stage: 'reply', ...failureDetail(error) }))
     return contentJson({ error: 'AI Polish could not finish. Try again.' }, 503)
   }
 }

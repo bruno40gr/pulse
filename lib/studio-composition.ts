@@ -1,4 +1,5 @@
 import { brandColorPattern, type BrandContext } from './brand-portal'
+import { colors } from './tokens'
 import { eventThemes, type StudioDraft } from './content-studio'
 import { defaultFlyerDirection, flyerDirectionOptions, flyerTypeControls, type FlyerDirection, type FlyerTypography } from './flyer-direction'
 
@@ -73,14 +74,44 @@ export function compositionChanges(value: unknown, draft: StudioDraft): Partial<
   return changes as Partial<StudioDraft>
 }
 
+export type StudioPalette = { name: string; background: string; accent: string }
+
+/**
+ * Colour combinations from the design system, always available beside the school's own
+ * brand colours. Each pair is a background and the accent used for headline and CTA, drawn
+ * only from the tokens: teals, greens, yellows, crimson, espresso and the link blues.
+ * Dark accents on light grounds and light accents on dark grounds keep copy legible.
+ */
+export const designPalettes: StudioPalette[] = [
+  { name: 'Teal on cream', background: colors.cream, accent: colors.tealInk },
+  { name: 'Cream on teal', background: colors.teal, accent: colors.cream },
+  { name: 'Green on cream', background: colors.cream, accent: colors.green },
+  { name: 'Cream on green', background: colors.green, accent: colors.cream },
+  { name: 'Espresso on yellow', background: colors.yellow, accent: colors.espresso },
+  { name: 'Yellow on espresso', background: colors.espresso, accent: colors.yellow },
+  { name: 'Crimson on cream', background: colors.cream, accent: colors.crimsonDark },
+  { name: 'Cream on crimson', background: colors.crimson, accent: colors.cream },
+  { name: 'Espresso on cream', background: colors.cream, accent: colors.espresso },
+  { name: 'Cream on espresso', background: colors.espresso, accent: colors.cream },
+  { name: 'Teal on espresso', background: colors.espresso, accent: colors.teal },
+  { name: 'Info blue on cream', background: colors.cream, accent: colors.info },
+  { name: 'Cream on link blue', background: colors.link, accent: colors.cream },
+]
+
 export function studioPalettes(brand?: BrandContext) {
-  if (!brand) return []
-  const { primaryColor, secondaryColor, accentColor, extraColors } = brand.design
-  const candidates = [
-    { name: 'Brand', background: primaryColor, accent: accentColor || secondaryColor },
-    ...(extraColors ?? []).map(color => ({ name: color.name, background: color.hex, accent: accentColor || primaryColor })),
-  ]
-  return candidates.filter(color => brandColorPattern.test(color.background) && brandColorPattern.test(color.accent) && color.background.toUpperCase() !== color.accent.toUpperCase())
+  const brandPalettes = brand ? [
+    { name: 'Brand', background: brand.design.primaryColor, accent: brand.design.accentColor || brand.design.secondaryColor },
+    ...(brand.design.extraColors ?? []).map(color => ({ name: color.name, background: color.hex, accent: brand.design.accentColor || brand.design.primaryColor })),
+  ] : []
+  const seen = new Set<string>()
+  return [...brandPalettes, ...designPalettes]
+    .filter(color => brandColorPattern.test(color.background) && brandColorPattern.test(color.accent) && color.background.toUpperCase() !== color.accent.toUpperCase())
+    .filter(color => {
+      const key = `${color.background.toUpperCase()}:${color.accent.toUpperCase()}`
+      if (seen.has(key)) return false
+      seen.add(key)
+      return true
+    })
 }
 
 /** Older saved designs already have artwork; explicit false keeps new setup drafts in setup. */

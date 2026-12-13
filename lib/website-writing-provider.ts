@@ -22,8 +22,9 @@ export function polishProviders(env: Record<string, string | undefined>): Polish
 /** Cheap, adequate for rewriting a paragraph, and the model the route has always used. */
 export const OPENAI_POLISH_MODEL = 'gpt-4o-mini'
 
-/** Used only when no OpenAI key exists. The alias tracks the current Haiku release. */
-export const ANTHROPIC_POLISH_MODEL = 'claude-3-5-haiku-latest'
+/** Used only when no OpenAI key exists. Claude 3.5 Haiku was retired on 19 February 2026;
+ * Anthropic names claude-haiku-4-5-20251001 as its replacement, so that is the supported id. */
+export const ANTHROPIC_POLISH_MODEL = 'claude-haiku-4-5-20251001'
 
 /** The request body only; the system prompt is the route's, so both providers see one. */
 export function openAiPolishRequest({ system, user, maxTokens }: { system: string; user: string; maxTokens: number }) {

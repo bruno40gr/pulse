@@ -52,9 +52,18 @@ test('composition validates sparse changes and preserves all unrelated draft con
     { ...unchanged, flyerBackgroundColor: 'red' }, { ...unchanged, composition: 'imaginary' }, {}]) {
     assert.throws(() => parseComposition(bad))
   }
-  assert.deepEqual(JSON.parse(JSON.stringify(studioPalettes({ design: { primaryColor: '#112233', accentColor: '#FFFFFF', extraColors: [{ name: 'Earth', hex: '#AABBCC' }] } }))), [
+  const palettes = JSON.parse(JSON.stringify(studioPalettes({ design: { primaryColor: '#112233', accentColor: '#FFFFFF', extraColors: [{ name: 'Earth', hex: '#AABBCC' }] } })))
+  // The school's own colours come first, then the design-system combinations.
+  assert.deepEqual(palettes.slice(0, 2), [
     { name: 'Brand', background: '#112233', accent: '#FFFFFF' }, { name: 'Earth', background: '#AABBCC', accent: '#FFFFFF' },
   ])
+  const pairs = new Set(palettes.map(palette => palette.background + ':' + palette.accent))
+  assert.equal(pairs.size, palettes.length, 'no duplicated combination')
+  for (const name of ['Teal on cream', 'Green on cream', 'Cream on green', 'Espresso on yellow', 'Cream on crimson', 'Cream on espresso']) {
+    assert.ok(palettes.some(palette => palette.name === name), name)
+  }
+  // Without a brand the design-system combinations are still offered.
+  assert.ok(studioPalettes().length >= 10)
   assert.match(photoEditPrompt('Replace the faces'), /Explicitly requested face replacement is allowed, including children/)
   assert.match(photoEditPrompt('Clear clutter'), /Never infer face replacement/)
 })
