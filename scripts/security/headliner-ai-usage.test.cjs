@@ -93,6 +93,27 @@ test('caps and replay avoid the provider, and an ambiguous provider failure stay
   assert.equal(settled.payload.result, 'failed')
 })
 
+test('a rejected provider request exposes only allowlisted diagnostic labels, without retrying or pricing it', async () => {
+  let calls = 0
+  const error = { type: 'invalid_request_error', code: 'invalid_value', param: 'size', message: 'private text' }
+  const { harness, flyer } = setup({ syntheticFetch: async () => {
+    calls++
+    return Response.json({ error }, { status: 400 })
+  } })
+  const { providerFailureLabels } = harness.load('lib/headliner-ai-server.ts')
+  assert.deepEqual({ ...providerFailureLabels(error) }, { type: error.type, code: error.code, param: error.param })
+  for (const bad of [null, 'private text', { type: 'private text', code: 'private text', param: 'private text' }]) {
+    assert.deepEqual({ ...providerFailureLabels(bad) }, { type: 'unknown', code: 'unknown', param: 'unknown' })
+  }
+  const response = await flyer.POST(post(url, input))
+  assert.equal(response.status, 503)
+  assert.equal(calls, 1)
+  const receipt = harness.getWrites().find(write => write.payload.settled_at).payload
+  assert.equal(receipt.provider_status, 400)
+  assert.equal(receipt.estimated_micros, null)
+  assert.doesNotMatch(JSON.stringify([receipt, await response.json()]), /private text/)
+})
+
 test('monthly reporting and first PNG export are scoped to the signed-in school', async () => {
   const { usage, harness } = setup()
   const response = await usage.GET(new Request(usageUrl))

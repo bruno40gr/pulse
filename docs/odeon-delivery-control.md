@@ -1,3 +1,35 @@
+### Studio and Events release preflight — December 2026
+
+The combined feature line includes `2d02fbb5` and `5f0eec73`. The latter centers
+Refine and Approve below the image, protects approved versions and keeps generated
+drafts resumable. Older artwork without review metadata retains its prior export
+access. Staging save, reload, resume and approval preserved the original. The
+earlier slow save's database cause remains unknown.
+
+- Production read-only catalog: Events tables and `band_profiles.logo_url` exist.
+  Studio brand, photo and allowance tables and the asset crop binding were absent.
+  Do not replay the Events migrations or infer installation from numeric IDs:
+  five Studio files share version numbers with Events.
+- Rehearsed the six Studio files in order: `202612090006_brand_portal`,
+  `202612090007_student_photo_library`, `202612090008_headliner_flyer_photo_edits`,
+  `202612090009_headliner_ai_usage`, `202612090010_brand_portal_review`,
+  `202612110301_website_studio_artwork`. The private single-transaction SQL at
+  `/Users/brunowong/odeon-private/studio-preflight.0gMDLj/studio.sql` has SHA-256
+  `7ba250fb3335437563dca1484a5cdf88c71fe86979f7862534597e156c84ba68`.
+  Docker on the December 5 schema baseline passed rollback, strict application,
+  RLS, role access and service reads. The separate 134-file replay passed its
+  public-object check. Neither run installed anything in production.
+- The last staging HTTP 400 has no stored reason or usage estimate. The configured
+  model was listed. Future JSON rejections log only fixed diagnostic labels plus
+  attempt and HTTP status. No automatic retry. A live success remains unverified.
+- Hold promotion until Vercel access is restored, production configuration is
+  verified (Events, Studio flags, provider and private storage), live generation
+  is checked, and the exact production migration and release scope are authorized.
+  Recheck schema before applying. Roll back the transaction on error. After commit,
+  retain private assets, approvals and usage records; rehearse a targeted forward
+  repair if necessary. For an app regression restore the previously verified
+  production deployment, then check its domain and read paths. No blanket SQL push.
+
 ### Studio: the artwork is composed at the output's own ratio — 12 December 2026
 
 This replaces the padding fallback described in the two entries below. Those notes stay as

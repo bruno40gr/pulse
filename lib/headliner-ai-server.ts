@@ -21,6 +21,19 @@ type HeadlinerProviderRequest<T> = {
 
 const genericError = 'The AI request could not finish. You can keep editing the flyer.'
 
+// Provider messages can echo prompts and filenames. Only emit known, fixed labels.
+export function providerFailureLabels(value: unknown) {
+  const error = value && typeof value === 'object' ? value as Record<string, unknown> : {}
+  const pick = (field: unknown, allowed: string[]) => typeof field === 'string' && allowed.includes(field) ? field : 'unknown'
+  return {
+    type: pick(error.type, ['invalid_request_error', 'server_error', 'image_generation_user_error', 'rate_limit_error']),
+    code: pick(error.code, ['invalid_value', 'invalid_image', 'invalid_image_format', 'invalid_image_size', 'image_too_large',
+      'unsupported_parameter', 'unsupported_value', 'unknown_parameter', 'string_above_max_length', 'model_not_found',
+      'content_policy_violation', 'moderation_blocked', 'billing_hard_limit_reached', 'insufficient_quota']),
+    param: pick(error.param, ['image', 'image[]', 'model', 'size', 'prompt', 'quality', 'output_format', 'output_compression']),
+  }
+}
+
 function reservationResponse(receipt: { status?: string; attemptId?: string; result?: string } | null) {
   const messages = {
     school_daily: 'This school has reached its daily flyer AI allowance. Manual editing is still available.',
@@ -74,7 +87,10 @@ export async function callHeadlinerProvider<T>(input: HeadlinerProviderRequest<T
     providerRequestId = response.headers.get('x-request-id')?.slice(0, 200) ?? null
     const reply = await response.json()
     meter = measureHeadlinerUsage(input.operation, reply?.usage)
-    if (!response.ok) throw new Error('The provider refused the request.')
+    if (!response.ok) {
+      console.warn('[studio-provider]', { attempt, status: providerStatus, ...providerFailureLabels(reply?.error) })
+      throw new Error('The provider refused the request.')
+    }
     result = await input.decode(reply)
   } catch {
     // Provider failures and timeouts can still incur a charge. An unpriced attempt retains its reserve.
