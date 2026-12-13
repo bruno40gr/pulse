@@ -13,7 +13,7 @@ import BrandWebsiteImport, { BrandSwatch } from './BrandWebsiteImport'
 import { Textarea } from '@/components/ui/Textarea'
 import {
   brandColorFields, brandColorPattern, brandFontStack, brandFonts, brandFormats, brandImageTypes, brandPortalUrl, maxBrandImageBytes,
-  maxExtraBrandColors, requestBrandSource,
+  requestBrandSource,
   type BrandDesign, type BrandPortal, type BrandReference,
 } from '@/lib/brand-portal'
 import { colors, radius, spacing, typography } from '@/lib/tokens'
@@ -46,6 +46,11 @@ export default function BrandPortalPanels({ tenant, initial, logo, writingExampl
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   const [status, setStatus] = useState('')
+  // Every colour the school has set, in the order the pickers below define.
+  const palette = [
+    ...brandColorFields.map(({ key, label }) => ({ name: label, hex: design[key] })),
+    ...design.extraColors,
+  ].filter(color => brandColorPattern.test(color.hex))
   const formId = useId()
 
   const change = (patch: Partial<BrandDesign>) => {
@@ -106,6 +111,12 @@ export default function BrandPortalPanels({ tenant, initial, logo, writingExampl
             {design.website && <a href={design.website} target="_blank" rel="noreferrer" style={{ overflowWrap: 'anywhere' }}>
               Visual identity source · {design.website}
             </a>}
+            {palette.length > 0 && <div aria-label="Brand colors" style={{ ...row, flexWrap: 'wrap', gap: spacing.md }}>
+              {palette.map(({ name, hex }, index) => <span key={`${name}:${index}`} style={{ display: 'inline-flex', alignItems: 'center', gap: spacing.sm, minWidth: 0 }}>
+                <BrandSwatch name={name || `Color ${index + 1}`} hex={hex} />
+                <span style={{ ...typography.label, color: colors.textSecondary }}>{name || hex}</span>
+              </span>)}
+            </div>}
             <FieldGrid>
               {brandColorFields.map(({ key, label }) => <ColorField key={key} label={label}
                 value={design[key]} onChange={value => change({ [key]: value })} />)}
@@ -125,9 +136,9 @@ export default function BrandPortalPanels({ tenant, initial, logo, writingExampl
                 </Button></div>
               </div>
             })}
-            {design.extraColors.length < maxExtraBrandColors && <div><Button type="button" variant="secondary" onClick={() => change({
+            <div><Button type="button" variant="secondary" onClick={() => change({
               extraColors: [...design.extraColors, { name: '', hex: '' }],
-            })}>Add color</Button></div>}
+            })}>Add color</Button></div>
             <FieldGrid>
               <FontChoice label="Heading font" value={design.headingFont} onChange={headingFont => change({ headingFont })} />
               <FontChoice label="Body font" value={design.bodyFont} onChange={bodyFont => change({ bodyFont })} />

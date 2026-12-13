@@ -253,7 +253,8 @@ test('existing visual identities load with room for five additional named colors
   const saved = lib.parseBrandDesign({ ...legacy, extraColors: palette, website: 'https://academy.example.com/' })
   assert.equal(saved.extraColors.length, 5)
   assert.equal(saved.extraColors[0].hex, '#ABCDEF')
-  assert.throws(() => lib.parseBrandDesign({ ...legacy, extraColors: [...palette, palette[0]] }), /eight/)
+  const many = Array.from({ length: 12 }, (_, index) => ({ name: `Tone ${index + 1}`, hex: '#abcdef' }))
+  assert.equal(lib.parseBrandDesign({ ...legacy, extraColors: many }).extraColors.length, 12)
   assert.throws(() => lib.parseBrandDesign({ ...legacy, extraColors: [{ name: '', hex: 'red' }] }))
   for (const invalid of ['http://studio.com', 'https://127.0.0.1', 'https://[::1]', 'https://test.local', 'https://you:password@studio.com']) {
     assert.equal(lib.brandWebsiteUrl(invalid), null)
