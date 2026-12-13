@@ -59,9 +59,13 @@ test('composition validates sparse changes and preserves all unrelated draft con
   ])
   const pairs = new Set(palettes.map(palette => palette.background + ':' + palette.accent))
   assert.equal(pairs.size, palettes.length, 'no duplicated combination')
-  for (const name of ['Teal on cream', 'Green on cream', 'Cream on green', 'Espresso on yellow', 'Cream on crimson', 'Cream on espresso']) {
+  for (const name of ['Teal on cream', 'Green on cream', 'Cream on green', 'Espresso on yellow', 'Cream on crimson', 'Cream on espresso', 'Teal on espresso']) {
     assert.ok(palettes.some(palette => palette.name === name), name)
   }
+  // Interface and semantic colours never become creative choices.
+  const interfaceColors = ['#1D4ED8', '#2563EB', '#1A1A1A', '#6B7280', '#9CA3AF', '#E5E7EB', '#FFFFFF', '#FBFDFC', '#DC2626', '#16A34A']
+  const creative = JSON.parse(JSON.stringify(studioPalettes()))
+  assert.ok(!creative.some(palette => interfaceColors.includes(palette.background.toUpperCase()) || interfaceColors.includes(palette.accent.toUpperCase())))
   // Without a brand the design-system combinations are still offered.
   assert.ok(studioPalettes().length >= 10)
   assert.match(photoEditPrompt('Replace the faces'), /Explicitly requested face replacement is allowed, including children/)

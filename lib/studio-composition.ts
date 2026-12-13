@@ -79,7 +79,9 @@ export type StudioPalette = { name: string; background: string; accent: string }
 /**
  * Colour combinations from the design system, always available beside the school's own
  * brand colours. Each pair is a background and the accent used for headline and CTA, drawn
- * only from the tokens: teals, greens, yellows, crimson, espresso and the link blues.
+ * only from the brand tokens: teals, greens, yellows, crimson and espresso. Interface
+ * and semantic colours (text, border, surface, background, info, link, error, success,
+ * warning) never become creative choices.
  * Dark accents on light grounds and light accents on dark grounds keep copy legible.
  */
 export const designPalettes: StudioPalette[] = [
@@ -94,8 +96,6 @@ export const designPalettes: StudioPalette[] = [
   { name: 'Espresso on cream', background: colors.cream, accent: colors.espresso },
   { name: 'Cream on espresso', background: colors.espresso, accent: colors.cream },
   { name: 'Teal on espresso', background: colors.espresso, accent: colors.teal },
-  { name: 'Info blue on cream', background: colors.cream, accent: colors.info },
-  { name: 'Cream on link blue', background: colors.link, accent: colors.cream },
 ]
 
 export function studioPalettes(brand?: BrandContext) {

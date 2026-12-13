@@ -73,6 +73,26 @@ test('creative shortcuts toggle independently, resolving only direct conflicts',
   assert.equal(JSON.stringify(current), before)
 })
 
+test('a colour combination guides the model without forcing styling fields', () => {
+  const { refinement: r, studio, composition } = load()
+  const current = generated(studio, composition)
+  const before = JSON.stringify(current)
+  const pair = Array.from(composition.designPalettes).find(option => option.name === 'Teal on cream')
+  const request = r.refinementRequest(current, { ...r.emptyRefinement, palette: pair.name }, current)
+  // The pairing is instruction, not a forced background/accent field.
+  assert.match(request.prompt, /design-system colour combination/)
+  assert.ok(request.prompt.includes(pair.background) && request.prompt.includes(pair.accent))
+  assert.equal(request.current.flyerBackgroundColor, current.flyerBackgroundColor)
+  assert.equal(request.current.flyerAccentColor, current.flyerAccentColor)
+  assert.equal(JSON.stringify(current), before)
+  assert.equal(request.pending, true)
+  assert.equal(request.logoOnly, false)
+  // A stale or unknown name changes nothing.
+  const unknown = r.refinementRequest(current, { ...r.emptyRefinement, palette: 'Not a palette' }, current)
+  assert.ok(!unknown.prompt.includes('colour combination'))
+  assert.equal(unknown.pending, false)
+})
+
 test('brand swatches only expose unique usable saved colors', () => {
   const { refinement: r } = load()
   assert.equal(r.brandSwatches().length, 0)
