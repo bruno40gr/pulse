@@ -229,11 +229,15 @@ test('generation stores a private logo-free master and the raw provider output b
     const index = (y * info.width + x) * info.channels
     return [data[index], data[index + 1], data[index + 2]]
   }
-  const [mr, mg, mb] = await at(master, 70, 70)
+  const probe = fixture.harness.load('lib/logo-area.ts').logoArea({ width: 1080, height: 1350 }, 0.3)
+  const cx = probe.x + Math.round(probe.width / 2)
+  const cy = probe.y + Math.round(probe.height / 2)
+  assert.equal(result.logoReserve, 30, 'a larger logo reserves 30%')
+  const [mr, mg, mb] = await at(master, cx, cy)
   assert.ok(!(mr > 150 && mg < 90 && mb < 90), 'the master carries no composited logo')
   // The delivered artwork does carry it, so the two files really are different.
   const branded = Buffer.from(result.image.split(',')[1], 'base64')
-  const [br, bg, bb] = await at(branded, 70, 70)
+  const [br, bg, bb] = await at(branded, cx, cy)
   assert.ok(br > 150 && bg < 90 && bb < 90, 'the branded artwork carries the logo')
   const writes = fixture.harness.getWrites().filter(write => write.table === 'website_content_assets' && write.operation === 'insert')
   assert.equal(writes.length, 2)
@@ -604,23 +608,125 @@ test('logo-only changes reuse the original master at three bounded sizes, withou
     throw new Error('Unexpected provider call')
   } })
   const body = { action: 'brand', master: `/api/website-content/assets?tenant=${HEAD}&id=${ids.reference}` }
-  const area = harness.load('lib/logo-area.ts').logoArea({ width: 1080, height: 1350 })
+  const { logoArea, standardLogoShare, largeLogoShare, maximumLogoShare } = harness.load('lib/logo-area.ts')
+  const format = { width: 1080, height: 1350 }
+  const standard = logoArea(format)
+  const large = logoArea(format, largeLogoShare)
+  assert.equal(standard.width, Math.round(1080 * standardLogoShare))
+  assert.equal(large.width, Math.round(1080 * largeLogoShare))
+  assert.deepEqual(logoArea(format, 0.9), logoArea(format, maximumLogoShare), 'no reserve exceeds the ceiling')
+  const width = async result => (await sharp(Buffer.from(result.image.split(',')[1], 'base64')).trim({ threshold: 40 }).toBuffer({ resolveWithObject: true })).info.width
   let previous = 0
-  for (const logoSize of ['smaller', 'standard', 'larger']) {
-    const response = await post({ ...body, logoSize })
-    assert.equal(response.status, 200)
-    const result = await response.json()
-    const image = sharp(Buffer.from(result.image.split(',')[1], 'base64'))
-    const { info } = await image.trim({ threshold: 40 }).toBuffer({ resolveWithObject: true })
-    assert.ok(info.width > previous && info.width <= area.width && info.height <= area.height)
-    previous = info.width
-    const saved = harness.load('lib/website-content.ts').contentCommand({ item: { ...draft, logoSize }, action: 'save', revision: 0 }, HEAD)
-    assert.equal(saved.item.logoSize, logoSize)
+  for (const logoSize of ['smaller', 'standard']) {
+    const result = await (await post({ ...body, logoSize })).json()
+    const drawn = await width(result)
+    assert.ok(drawn > previous && drawn <= standard.width)
+    assert.equal(result.logoReserve, 22)
+    previous = drawn
   }
+  // A legacy artwork stores no reserve. Asking for a larger logo grows into the extra band
+  // only because this master is empty there; nothing is regenerated and nothing is charged.
+  const larger = await post({ ...body, logoSize: 'larger' })
+  assert.equal(larger.status, 200)
+  const grown = await larger.json()
+  assert.equal(grown.logoReserve, 30)
+  const drawn = await width(grown)
+  assert.ok(drawn > standard.width && drawn <= large.width)
+  const saved = harness.load('lib/website-content.ts').contentCommand({ item: { ...draft, logoSize: 'larger', logoReserve: grown.logoReserve }, action: 'save', revision: 0 }, HEAD)
+  assert.equal(saved.item.logoReserve, 30)
   assert.equal((await (await post({ ...body, includeLogo: false })).json()).image, 'data:image/jpeg;base64,' + bytes.toString('base64'))
   assert.equal((await post({ ...body, logoSize: 'huge' })).status, 400)
   assert.equal((await post({ ...body, photo: 'wrong' })).status, 409)
   assert.equal(model, 0)
+})
+
+test('a larger logo is refused when the extra reserve is already occupied, without charging', async () => {
+  const letters = Buffer.from('<svg width="300" height="200"><rect width="100%" height="100%" fill="#ffffff"/><text x="0" y="70" font-family="Helvetica" font-size="54" fill="#1E120E">REHEARSAL</text></svg>')
+  const bytes = await sharp({ create: { width: 1080, height: 1350, channels: 3, background: '#ffffff' } })
+    .composite([{ input: letters, left: 310, top: 55 }]).jpeg().toBuffer()
+  const logo = await sharp({ create: { width: 400, height: 100, channels: 4, background: '#111111' } }).png().toBuffer()
+  let model = 0
+  const { post } = await setup({ fixtures: {
+    website_content_assets: [{ tenant_id: HEAD, id: ids.reference, cloudinary_asset_id: 'master', source_photo_crop_id: ids.crop }],
+    tenant_settings: [{ tenant_id: HEAD, logo_on_white_url: 'https://logo.invalid/official.png' }],
+  }, fetch: async url => {
+    if (String(url).includes('asset/download')) return new Response(bytes, { headers: { 'content-type': 'image/jpeg' } })
+    if (url === 'https://logo.invalid/official.png') return new Response(logo)
+    model++
+    throw new Error('Unexpected provider call')
+  } })
+  const body = { action: 'brand', master: `/api/website-content/assets?tenant=${HEAD}&id=${ids.reference}`, includeLogo: true }
+  assert.equal((await post({ ...body, logoSize: 'standard' })).status, 200, 'the stored 22% reserve is still clear')
+  const refused = await post({ ...body, logoSize: 'larger' })
+  assert.equal(refused.status, 409)
+  const result = await refused.json()
+  assert.match(result.error, /no unoccupied room for a larger logo/)
+  assert.equal(result.logoReserve, 22)
+  assert.equal(model, 0)
+})
+
+test('logo-only updates keep the 22% standard and grow to 30% across formats without a provider call', async () => {
+  const logo = await sharp({ create: { width: 400, height: 100, channels: 4, background: '#111111' } }).png().toBuffer()
+  const formats = [{ width: 1080, height: 1350, label: 'portrait' }, { width: 1170, height: 780, label: 'landscape' },
+    { width: 1080, height: 1080, label: 'square' }, { width: 1080, height: 1920, label: 'story' }]
+  for (const format of formats) {
+    // Photo-led: a busy picture fills everything below the top third; reference-style: a flat cream field.
+    const photo = await sharp({ create: { width: format.width, height: format.height, channels: 3, background: '#FBF4EB' } })
+      .composite([{ input: { create: { width: format.width, height: Math.round(format.height * 0.7), channels: 3, background: '#C2410C' } },
+        left: 0, top: Math.round(format.height * 0.3) }]).jpeg().toBuffer()
+    const reference = await sharp({ create: { width: format.width, height: format.height, channels: 3, background: '#FBF4EB' } })
+      .composite([{ input: Buffer.from(`<svg width="${format.width}" height="200"><text x="40" y="120" font-family="Helvetica" font-size="72" fill="#1E120E">REHEARSAL</text></svg>`),
+        left: 0, top: Math.round(format.height * 0.4) }]).jpeg().toBuffer()
+    for (const [kind, bytes] of [['photo-led', photo], ['reference', reference]]) {
+      let model = 0
+      const fixture = await setup({
+        fixtures: { tenant_settings: [{ tenant_id: HEAD, logo_on_white_url: 'https://logo.invalid/official.png' }],
+          website_content_assets: [{ tenant_id: HEAD, id: ids.reference, cloudinary_asset_id: 'master', source_photo_crop_id: ids.crop }] },
+        fetch: async url => {
+          if (String(url).includes('asset/download')) return new Response(bytes, { headers: { 'content-type': 'image/jpeg' } })
+          if (url === 'https://logo.invalid/official.png') return new Response(logo)
+          model++
+          throw new Error('Unexpected provider call')
+        },
+      })
+      const body = { action: 'brand', master: `/api/website-content/assets?tenant=${HEAD}&id=${ids.reference}`,
+        output: { platform: 'custom', width: format.width, height: format.height, use: 'social' } }
+      // The logo is the only difference between the master and the delivered artwork.
+      const master = await sharp(bytes).raw().toBuffer({ resolveWithObject: true })
+      const drawn = async result => {
+        const output = await sharp(Buffer.from(result.image.split(',')[1], 'base64')).raw().toBuffer({ resolveWithObject: true })
+        let x0 = output.info.width, y0 = output.info.height, x1 = -1, y1 = -1
+        for (let y = 0; y < output.info.height; y++) for (let x = 0; x < output.info.width; x++) {
+          const index = (y * output.info.width + x) * output.info.channels
+          if (Math.abs(master.data[index] - output.data[index]) + Math.abs(master.data[index + 1] - output.data[index + 1])
+            + Math.abs(master.data[index + 2] - output.data[index + 2]) > 30) {
+            if (x < x0) x0 = x
+            if (y < y0) y0 = y
+            if (x > x1) x1 = x
+            if (y > y1) y1 = y
+          }
+        }
+        return { width: x1 - x0 + 1, height: y1 - y0 + 1 }
+      }
+      const standardResponse = await fixture.post({ ...body, logoSize: 'standard' })
+      const standard = await standardResponse.json()
+      assert.equal(standardResponse.status, 200, JSON.stringify(standard))
+      assert.equal(standard.logoReserve, 22, `${kind} ${format.label} keeps the 22% standard`)
+      const standardPixels = await drawn(standard)
+      assert.ok(standardPixels.width <= Math.round(format.width * 0.22) && standardPixels.width > 0)
+      const larger = await fixture.post({ ...body, logoSize: 'larger' })
+      if (larger.status === 409) {
+        // A busy photo cannot give up more room; the design is untouched and nothing was charged.
+        assert.match((await larger.json()).error, /no unoccupied room for a larger logo/)
+      } else {
+        const grown = await larger.json()
+        assert.equal(grown.logoReserve, 30)
+        const grownPixels = await drawn(grown)
+        assert.ok(grownPixels.width > standardPixels.width && grownPixels.width <= Math.round(format.width * 0.3))
+      }
+      assert.equal(model, 0, `${kind} ${format.label} never asks the provider`)
+    }
+  }
 })
 
 test('oversized brand context fits the final provider prompt without cutting copy, direction or rules', async () => {

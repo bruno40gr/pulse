@@ -51,6 +51,8 @@ export type StudioDraft = {
   bodyImages?: { src: string; alt: string; caption?: string }[]
   includeLogo?: boolean
   logoSize?: 'smaller' | 'standard' | 'larger'
+  /** Percentage of the artwork width reserved for the official logo. */
+  logoReserve?: number
   eventTheme?: EventTheme | 'auto'
   posterLayout?: 'stage' | 'instruments' | 'portrait' | 'ensemble' | 'workshop'
   designId?: EventTheme

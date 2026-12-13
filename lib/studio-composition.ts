@@ -195,6 +195,7 @@ export function artworkRestorePoint(draft: StudioDraft): Partial<StudioDraft> | 
     flyerAccentColor: hex(styling.flyerAccentColor),
     designId: eventThemes.find(theme => theme.id === styling.designId)?.id,
     imageLayout: styling.imageLayout === 'overlay' ? 'overlay' : styling.imageLayout === 'separate' ? 'separate' : undefined,
+    ...(typeof draft.logoReserve === 'number' ? { logoReserve: draft.logoReserve } : {}),
     artworkImage: draft.artworkImage, artworkMaster: draft.artworkMaster, artworkRaw: draft.artworkRaw,
     artworkAttempt: draft.artworkAttempt, artworkBrief: draft.artworkBrief, flyerGenerated: true,
   }

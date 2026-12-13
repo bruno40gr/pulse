@@ -34,9 +34,9 @@ export type TemplateChoice = {
   saved?: StudioDraft
 }
 
-export function templateChoices(savedTemplates: StudioDraft[] = []): TemplateChoice[] {
+export function templateChoices(savedTemplates: StudioDraft[] = [], includePlaceholders = true): TemplateChoice[] {
   return [
-    ...flyerTemplateIds.map(id => ({ ...flyerTemplates[id], id, settings: flyerTemplateSettings(id), categories: builtInTemplateCategories[id] })),
+    ...(includePlaceholders ? flyerTemplateIds.map(id => ({ ...flyerTemplates[id], id, settings: flyerTemplateSettings(id), categories: builtInTemplateCategories[id] })) : []),
     ...savedTemplates.map(template => ({
       id: template.id, name: template.title, suggestedUses: templateUseLine(template),
       preview: { headline: template.title, text: '', cta: '' },
@@ -62,7 +62,7 @@ export function TemplateThumbnail({ choice, draft, brand, tenant }: {
     flyerSupportingText: choice.preview.text, ctaLabel: choice.preview.cta, location: '' }} brand={brand} thumbnail />
 }
 
-export default function FlyerTemplatePicker({ draft, brand, tenant, onChange, savedTemplates = [], onEdit, inline = false, grouped = !!onEdit }: {
+export default function FlyerTemplatePicker({ draft, brand, tenant, onChange, savedTemplates = [], onEdit, inline = false, placeholders = true, grouped = !!onEdit }: {
   draft: StudioDraft
   tenant?: string
   brand?: BrandContext
@@ -70,10 +70,12 @@ export default function FlyerTemplatePicker({ draft, brand, tenant, onChange, sa
   savedTemplates?: StudioDraft[]
   onEdit?: (template: StudioDraft) => void
   inline?: boolean
+  /** Built-in placeholder templates are development fixtures; the library hides them. */
+  placeholders?: boolean
   grouped?: boolean
 }) {
   const pickerId = useId()
-  const templates = templateChoices(savedTemplates)
+  const templates = templateChoices(savedTemplates, placeholders)
   const cards = (group: typeof templates, groupId: string) => (
     <div className={styles.flyerTemplateGrid}>
       {group.map(choice => {

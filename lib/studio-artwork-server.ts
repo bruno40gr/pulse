@@ -135,7 +135,8 @@ export async function generateStudioArtwork(input: Record<string, unknown>, cont
   const canvas = providerCanvas(format)
   form.set('size', `${canvas.width}x${canvas.height}`)
   // The logo is composited here afterwards, so this exact rectangle must stay empty.
-  const logoRect = logoArea(format)
+  const share = size === 1 ? 0.3 : 0.22
+  const logoRect = logoArea(format, share)
   const logoCanvasRect = logoAreaOnCanvas(logoRect, format, canvas)
   form.set('quality', 'high')
   form.set('output_format', 'jpeg')
@@ -210,7 +211,7 @@ export async function generateStudioArtwork(input: Record<string, unknown>, cont
   if (layout === 'logo area') return contentJson({ charged: true, master: artwork.master, attempt: result.attempt,
     reason: layout, canPlaceLogo: false,
     error: 'This artwork put a headline or picture where the logo goes. Your design is unchanged. The image was generated and billed to your AI allowance, and the saved artwork is kept so you can look at it.' }, 409)
-  return contentJson({ ...artwork, attempt: result.attempt, ...(layout === 'top edge' ? { reviewTopEdge: true } : {}) })
+  return contentJson({ ...artwork, attempt: result.attempt, logoReserve: Math.round(share * 100), ...(layout === 'top edge' ? { reviewTopEdge: true } : {}) })
 }
 
 /**
@@ -234,23 +235,35 @@ export async function brandSavedArtwork(input: Record<string, unknown>, context:
   const download = await downloadContentImage(row.cloudinary_asset_id)
   const bytes = Buffer.from(await download.arrayBuffer())
   const saved = assetPath(context.tenantId, id)
+  const stored = typeof input.logoReserve === 'number' && Number.isInteger(input.logoReserve) ? Math.min(Math.max(input.logoReserve, 15), 35) : 22
+  const target = size === 1 ? Math.max(stored, 30) : stored
+  const targetShare = target / 100
   const meta = await sharp(bytes).metadata()
   if (meta.width !== format.width || meta.height !== format.height) return contentJson({ error: 'The saved artwork has a different size.' }, 409)
-  if (input.includeLogo === false) return contentJson({ image: 'data:image/jpeg;base64,' + bytes.toString('base64'), master: saved, placed: false })
+  if (input.includeLogo === false) return contentJson({ image: 'data:image/jpeg;base64,' + bytes.toString('base64'), master: saved, placed: false, logoReserve: stored })
   // Never cover the design: the same heuristic that rejected it decides whether the logo has
   // clear space here, and a busy rectangle is reported instead of painted over.
-  const space = await logoAreaStructure(bytes, logoArea(format))
-  if (space.edges > logoAreaLimits.edges || space.stdev > logoAreaLimits.stdev) {
+  // The stored reserve must still be clear; growing is only allowed into genuinely empty space.
+  const storedSpace = await logoAreaStructure(bytes, logoArea(format, stored / 100))
+  if (storedSpace.edges > logoAreaLimits.edges || storedSpace.stdev > logoAreaLimits.stdev) {
     return contentJson({ error: 'This saved artwork has no clear space for the logo, so your design is unchanged. It stays available to inspect.',
-      master: saved, placed: false }, 409)
+      master: saved, placed: false, logoReserve: stored }, 409)
+  }
+  const area = logoArea(format, targetShare)
+  if (target > stored) {
+    const grownSpace = await logoAreaStructure(bytes, area)
+    if (grownSpace.edges > logoAreaLimits.edges || grownSpace.stdev > logoAreaLimits.stdev) {
+      return contentJson({ error: 'This artwork has no unoccupied room for a larger logo, so your design is unchanged. Choose a smaller size or generate a new design.',
+        master: saved, placed: false, logoReserve: stored }, 409)
+    }
   }
   const settings = await supabaseAdmin.from('tenant_settings').select('logo_on_white_url, logo_on_dark_url')
     .eq('tenant_id', context.tenantId).maybeSingle()
   const branded = await placeBrandLogo(bytes, format, {
-    onWhite: settings.data?.logo_on_white_url ?? undefined, onDark: settings.data?.logo_on_dark_url ?? undefined }, logoArea(format), size)
+    onWhite: settings.data?.logo_on_white_url ?? undefined, onDark: settings.data?.logo_on_dark_url ?? undefined }, area, size === 1 ? 1 : size)
   if (branded === bytes) return contentJson({ error: 'The official school logo is unavailable. Your design is unchanged.' }, 409)
   const final = await encodeArtwork(branded)
-  return contentJson({ image: 'data:image/jpeg;base64,' + final.toString('base64'), master: saved, placed: true })
+  return contentJson({ image: 'data:image/jpeg;base64,' + final.toString('base64'), master: saved, placed: true, logoReserve: target })
 }
 
 function logoScale(size: unknown) {

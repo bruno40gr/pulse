@@ -8,17 +8,32 @@ export const logoSizes = [{ key: 'smaller', label: 'Smaller' }, { key: 'standard
 export function logoSizeOf(draft: StudioDraft) {
   return draft.logoSize ?? 'larger'
 }
+/** The reserve a new composition must keep clear for the requested logo size. */
+export function logoShareFor(size: unknown) {
+  return size === 'larger' ? 0.3 : 0.22
+}
+export function logoReserveOf(draft: StudioDraft) {
+  return typeof draft.logoReserve === 'number' ? draft.logoReserve : 22
+}
+export const suggestionPairs = [
+  ['More playful', 'More serious'],
+  ['More contrast', 'Softer contrast'],
+  ['Larger headline', 'Smaller headline'],
+  ['Roomier', 'Tighter'],
+] as const
 export const suggestions = {
   'More playful': 'Introduce more expressive typography, softer geometry and playful visual rhythm while respecting the school’s visual identity.',
   'More serious': 'Use more restrained typography, straighter geometry and a more deliberate, sophisticated composition.',
   'More contrast': 'Strengthen visual contrast between typography, background and supporting elements while preserving readability and brand identity.',
+  'Softer contrast': 'Reduce harsh contrast between typography, background and supporting elements while keeping every word and face legible.',
   'Larger headline': 'Give the headline greater visual prominence while maintaining safe margins and preserving the complete wording.',
-  'Tighter spacing': 'Reduce excessive gaps between related elements while retaining intentional hierarchy, legibility and appropriate kerning.',
-  'More whitespace': 'Increase breathing room between content groups and simplify the visual composition without unnecessarily reducing readability.',
+  'Smaller headline': 'Reduce the headline so supporting content and imagery breathe, while keeping it the first thing a reader notices.',
+  Roomier: 'Increase breathing room between content groups and simplify the composition without reducing readability.',
+  Tighter: 'Reduce excessive gaps between related elements while retaining hierarchy, legibility and appropriate kerning.',
 } as const
 export type Suggestion = keyof typeof suggestions
 export const suggestionLabels = Object.keys(suggestions) as Suggestion[]
-const conflicts: Suggestion[][] = [['More playful', 'More serious'], ['Tighter spacing', 'More whitespace']]
+const conflicts: Suggestion[][] = suggestionPairs.map(pair => [...pair])
 export function toggleSuggestion(active: Suggestion[], label: Suggestion) {
   if (active.includes(label)) return active.filter(value => value !== label)
   const conflict = conflicts.find(pair => pair.includes(label))

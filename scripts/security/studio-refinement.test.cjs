@@ -42,8 +42,16 @@ test('creative shortcuts toggle independently, resolving only direct conflicts',
     assert.ok(req.pending && !req.logoOnly)
     assert.equal(r.toggleSuggestion(active, label).length, 0)
   }
-  const active = ['More playful', 'More contrast', 'Larger headline', 'More serious', 'Tighter spacing', 'More whitespace'].reduce(r.toggleSuggestion, [])
-  assert.deepEqual([...active], ['More contrast', 'Larger headline', 'More serious', 'More whitespace'])
+  assert.equal(r.suggestionLabels.length, 8)
+  assert.equal(r.emptyRefinement.active.length, 0, 'nothing is selected by default')
+  for (const [first, second] of r.suggestionPairs) {
+    const chosen = r.toggleSuggestion(r.toggleSuggestion([], first), second)
+    assert.deepEqual([...chosen], [second], `${first} and ${second} are mutually exclusive`)
+    assert.deepEqual([...r.toggleSuggestion(chosen, second)], [], 'choosing the active option clears the pair')
+    assert.deepEqual([...r.toggleSuggestion(chosen, first)], [first], 'the other half replaces it')
+  }
+  const active = ['More playful', 'More contrast', 'Larger headline', 'More serious'].reduce(r.toggleSuggestion, [])
+  assert.deepEqual([...active], ['More contrast', 'Larger headline', 'More serious'])
   const combined = r.refinementRequest(current, { ...r.emptyRefinement, notes, active, color: '#ABCDEF' }, current)
   assert.ok(combined.prompt.endsWith(notes))
   assert.match(combined.prompt, /Written directions override conflicting suggestions/)

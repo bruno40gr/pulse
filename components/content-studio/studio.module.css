@@ -262,3 +262,6 @@
 @media screen and (min-width: 821px) and (prefers-reduced-motion: no-preference) {
   .imageReview { transition: padding-inline-end var(--review-motion); }
 }
+
+.generationLabel { position: absolute; inset: auto 0 50%; margin: 0; text-align: center; font-family: var(--font-baloo-2), sans-serif; font-size: 1.25rem; font-weight: 700; letter-spacing: -0.015em; color: #1A130F; }
+.editArtwork > .generationFrame, .generationFrame { isolation: isolate; }

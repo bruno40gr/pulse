@@ -37,7 +37,7 @@ test('breadcrumb header keeps one restrained page heading and actionable parent'
   const { PageHeader } = load('components/ui/PageHeader.tsx')
   let navigated = false
   const header = PageHeader({ title: 'Workshop', breadcrumbs: [{ label: 'Events', onClick() { navigated = true } }] })
-  const trail = header.props.children[0]
+  const trail = header.props.children[0].props.children[0]
   assert.equal(trail.type.name, 'Breadcrumbs')
   assert.equal(trail.props.current, 'Workshop')
   trail.props.items[0].onClick()

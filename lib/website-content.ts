@@ -96,6 +96,10 @@ export function contentCommand(body: unknown, tenant: string) {
       if (raw.logoSize !== 'smaller' && raw.logoSize !== 'standard' && raw.logoSize !== 'larger') throw new Error('Choose a valid logo size.')
       item.logoSize = raw.logoSize
     }
+    if (raw.logoReserve !== undefined) {
+      if (typeof raw.logoReserve !== 'number' || !Number.isInteger(raw.logoReserve) || raw.logoReserve < 15 || raw.logoReserve > 35) throw new Error('Choose a valid logo reserve.')
+      item.logoReserve = raw.logoReserve
+    }
     if (typeof raw.includeLogo === 'boolean') item.includeLogo = raw.includeLogo
     for (const [key, limit] of [['flyerHeadline', 100], ['flyerSupportingText', 240]] as const) {
       if (raw[key] === undefined) continue

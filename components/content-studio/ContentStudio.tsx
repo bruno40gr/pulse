@@ -19,7 +19,6 @@ import { Input } from '@/components/ui/Input'
 import { Textarea } from '@/components/ui/Textarea'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { DashboardFocusContext } from '@/components/layout/DashboardFocusContext'
-import { WorkspaceBreadcrumbs } from '@/components/ui/WorkspaceHeader'
 import { colors, interaction, motion, spacing, typography } from '@/lib/tokens'
 import { canonicalCommunityUrl } from '@/lib/community-posts'
 import { anotherSizeDraft, articleCover, contentKinds, newStudioDraft, nextDesignVersion, placements, publishErrors, studioSteps, studioStepErrors, safeCta, eventThemes, eventTreatment, eventTimes, posterLogoFilter, websiteStatus, supportsFlyer, type StudioDraft } from '@/lib/content-studio'
@@ -56,6 +55,7 @@ export default function ContentStudio({ connected = false, contentKind }: { conn
   const [studioSection, setStudioSection] = useState<StudioSection>('designs')
   const [step, setStep] = useState(0)
   const [ready, setReady] = useState(false)
+  const [recovered, setRecovered] = useState(false)
   const [busy, setBusy] = useState(false)
   const [choosingPhoto, setChoosingPhoto] = useState(false)
   const [templateSession, setTemplateSession] = useState<TemplateSession | null>(null)
@@ -174,16 +174,13 @@ export default function ContentStudio({ connected = false, contentKind }: { conn
               setStep(Number.isInteger(recovered.step) && recovered.step >= 0 && recovered.step <= 2 ? recovered.step : 0)
             }
           } catch { /* Ignore invalid or unavailable recovery data. */ }
-          if (directEditor && !recoveredDraft) {
-            newDesignBaseline.current = { ...newStudioDraft('design'), flyerOutput: instagramFeedFlyerOutput, flyerGenerated: false }
-            setDraft(newDesignBaseline.current)
-          } else if (recoveredDraft) {
+          if (recoveredDraft) {
             setDraft(recoveredDraft)
-            const recovered = JSON.stringify(recoveredDraft)
-            const needsRecovery = !result.items.some((item: StudioDraft) => item.id === recoveredDraft.id && JSON.stringify(item) === recovered)
-            if (!directEditor || needsRecovery) {
-              if (directEditor) setStudioSection('editor')
-            }
+            const recoveredJson = JSON.stringify(recoveredDraft)
+            const needsRecovery = !result.items.some((item: StudioDraft) => item.id === recoveredDraft.id && JSON.stringify(item) === recoveredJson)
+            // Studio opens on Designs. Uncommitted work waits behind Resume, never an automatic jump.
+            if (directEditor) setRecovered(needsRecovery)
+            else if (needsRecovery) setStudioSection('editor')
           }
           setReady(true)
         }
@@ -612,14 +609,10 @@ export default function ContentStudio({ connected = false, contentKind }: { conn
 
   return <div className={focusedDesign ? `${styles.light} ${styles.focusDesign}` : styles.light}><fieldset disabled={busy || savingReference} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}><main className={styles.shell}>
     {!directEditor && <div className={styles.notice}>{connected ? <><strong>Website Content</strong> · Drafts are private. Publishing updates the public website. Design a flyer or upload finished artwork.</> : <><strong>Prototype</strong> · Publishing is simulated.</>}</div>}
-    {directEditor && studioAncestors.length > 0 && <div style={{ marginBottom: spacing.md }}>
-      <WorkspaceBreadcrumbs items={[
-        ...studioAncestors.map(section => ({ label: studioTitles[section], disabled: generatingDesign || templateWorking || generatingTemplate || busy || savingReference,
-          onClick: () => navigateStudio(section) })),
-        ...(studioSection === 'editor' ? [] : [{ label: studioTitles[studioSection] }]),
-      ]} />
-    </div>}
-    {studioSection !== 'templateEditor' && <PageHeader title={directEditor ? studioTitles[studioSection] : draft ? contentKinds.find(item => item.kind === draft.kind)?.label || 'Content' :
+    {studioSection !== 'templateEditor' && <PageHeader
+      breadcrumbs={directEditor && studioAncestors.length > 0 ? studioAncestors.map(section => ({ label: studioTitles[section],
+        onClick: generatingDesign || templateWorking || generatingTemplate || busy || savingReference ? undefined : () => navigateStudio(section) })) : undefined}
+      title={directEditor ? (studioSection === 'editor' ? draft?.title?.trim() || 'Design Editor' : studioTitles[studioSection]) : draft ? contentKinds.find(item => item.kind === draft.kind)?.label || 'Content' :
       connected ? activeView?.label || 'All content' : 'Content Studio'}
       subtitle={draft || directEditor ? currentTemplate : connected ? activeView ? `Manage your website ${activeView.label.toLowerCase()}. Drafts stay private until you publish.` :
         'All your website content in one place. Choose a content type in the sidebar to create something new.' : 'What are you updating at Headliner?'}
@@ -644,6 +637,13 @@ export default function ContentStudio({ connected = false, contentKind }: { conn
       {focusedDesign && draft && retry && <Button size="sm" variant="secondary" style={{ marginLeft: spacing.sm }}
         onClick={() => void saveDesign(draft, retry)}>Retry</Button>}
     </Notice> : <ul role="alert" className={styles.errors}>{errors.map(error => <li key={error}>{error}</li>)}</ul>)}
+    {directEditor && ready && studioSection === 'designs' && recovered && draft && <DenseSectionPanel title="Unsaved changes in this tab"
+      actions={<div className={styles.contentActions}>
+        <Button variant="secondary" onClick={() => setStudioSection('editor')}>Resume</Button>
+        <Button variant="ghost" onClick={() => { setDraft(null); setRecovered(false); try { sessionStorage.removeItem(recoveryKey) } catch { /* nothing to clear */ } }}>Discard</Button>
+      </div>}>
+      <p className={styles.small}>{draft.title?.trim() || 'Untitled design'} was not saved before this tab closed.</p>
+    </DenseSectionPanel>}
     {directEditor && ready && studioSection === 'designs' && <>
       {savedDesigns.length ? <ul className={styles.list}>{savedDesigns.map(item => {
         const size = flyerFormat(item.flyerOutput)
@@ -724,7 +724,7 @@ export default function ContentStudio({ connected = false, contentKind }: { conn
     </div>}
     {directEditor && draft && studioSection === 'templates' && <>
       <FlyerTemplatePicker tenant={tenant} draft={{ ...draft, flyerTemplate: undefined }} brand={brand.context} savedTemplates={savedTemplates}
-        onEdit={template => editTemplate({ template, returnTo: 'templates' })} onChange={settings => void openDesign(undefined, settings)} />
+        onEdit={template => editTemplate({ template, returnTo: 'templates' })} placeholders={false} onChange={settings => void openDesign(undefined, settings)} />
       {!!templateDrafts.length && <DenseSectionPanel title="Template drafts" headingLevel="h2">
         <ul className={styles.list}>{templateDrafts.map(item => <li key={item.id}><DenseSectionPanel title={item.title}
           actions={<Button variant="secondary" size="sm" onClick={() => editTemplate({ template: item, returnTo: 'templates' })}>Continue editing</Button>}>
@@ -845,6 +845,7 @@ export default function ContentStudio({ connected = false, contentKind }: { conn
               style={{ '--art-ratio': flyerSize.width / flyerSize.height, '--glow': interaction.selected,
                 '--shine': colors.surface } as CSSProperties} aria-hidden="true">
               {!hasGeneratedDesign(draft) && <SkeletonBlock height="100%" />}
+              <p className={styles.generationLabel}>{hasGeneratedDesign(draft) ? 'Refining your design…' : 'Creating your design…'}</p>
               <div className={styles.lightSweep}>
                 <Sparkle size={20} fill="currentColor" /><Sparkle size={12} fill="currentColor" /><Sparkle size={16} fill="currentColor" />
               </div>

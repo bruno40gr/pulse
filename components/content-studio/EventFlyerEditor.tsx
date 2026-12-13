@@ -76,6 +76,7 @@ export default function EventFlyerEditor({ draft: original, tenant, brand, onCha
   const [busy, setBusy] = useState<'compose' | null>(null)
   const [section, setSection] = useState<string>()
   const [library, setLibrary] = useState(false)
+  const [pickerOpen, setPickerOpen] = useState(false)
   const [status, setStatus] = useState('')
   const [error, setError] = useState('')
   // A rejected layout keeps its saved master, so the logo can be placed without paying again.
@@ -179,7 +180,7 @@ export default function EventFlyerEditor({ draft: original, tenant, brand, onCha
     }
   }
 
-  const acceptArtwork = async (result: { image: string; reviewTopEdge?: boolean; master?: string; raw?: string; attempt?: string }) => {
+  const acceptArtwork = async (result: { image: string; logoReserve?: number; reviewTopEdge?: boolean; master?: string; raw?: string; attempt?: string }) => {
     if (typeof result.image !== 'string' || !result.image.startsWith('data:image/jpeg;base64,')) throw new Error('The generated artwork is unavailable.')
     setPhase('Saving your artwork…')
     const bytes = await fetch(result.image).then(response => response.blob())
@@ -198,7 +199,7 @@ export default function EventFlyerEditor({ draft: original, tenant, brand, onCha
     const next = draft
     const prior = studioArtworkNeedsRegeneration(original) ? artworkRestorePoint(original) : original
     setPrevious(generated && prior ? { ...original, ...prior } : null)
-    onReplace({ ...next, designReview: 'draft', artworkImage: asset.url, artworkMaster: result.master ?? undefined, artworkRaw: result.raw ?? undefined,
+    onReplace({ ...next, designReview: 'draft', ...(typeof result.logoReserve === 'number' ? { logoReserve: result.logoReserve } : {}), artworkImage: asset.url, artworkMaster: result.master ?? undefined, artworkRaw: result.raw ?? undefined,
       artworkAttempt: typeof result.attempt === 'string' ? result.attempt : undefined,
       artworkBrief: studioArtworkBrief(next), flyerGenerated: true })
     resetPanel()
@@ -222,7 +223,7 @@ export default function EventFlyerEditor({ draft: original, tenant, brand, onCha
             throw new Error('The logo-free artwork is unavailable. Your design is unchanged.')
           }
           const result = await send({ action: 'brand', master: original.artworkMaster, photo: original.image,
-            includeLogo: draft.includeLogo, logoSize: logoSizeOf(draft), output })
+            includeLogo: draft.includeLogo, logoSize: logoSizeOf(draft), logoReserve: original.logoReserve, output })
           await acceptArtwork({ ...result, master: original.artworkMaster, raw: original.artworkRaw,
             attempt: original.artworkAttempt, reviewTopEdge: markedImages.has(original.artworkImage ?? '') })
           return
@@ -390,7 +391,7 @@ export default function EventFlyerEditor({ draft: original, tenant, brand, onCha
       </Disclosure>
     </>
     return <fieldset disabled={busy === 'compose'} style={{ ...stack, border: 0, padding: 0, margin: 0 }}>
-      <FlyerTemplatePicker tenant={tenant} draft={draft} brand={brand} onChange={onChange} savedTemplates={savedTemplates} />
+      <FlyerTemplatePicker placeholders={!design} tenant={tenant} draft={draft} brand={brand} onChange={onChange} savedTemplates={savedTemplates} />
       <DenseSectionPanel title="Flyer details" contentStyle={stack}>{details}</DenseSectionPanel>
       {photoPanel}
       <DenseSectionPanel title="Content" contentStyle={stack}>{copyFields}
@@ -405,10 +406,21 @@ export default function EventFlyerEditor({ draft: original, tenant, brand, onCha
     </fieldset>
   }
 
-  if (busy) return <GenerationStatus phase={phase} summary={summary} />
+  // The artwork carries the progress; the event flyer keeps its rail status.
+  if (busy) return design ? <div aria-busy="true" /> : <GenerationStatus phase={phase} summary={summary} />
 
   if (!generated) return <fieldset disabled={uploadingPhoto} style={{ ...cardContent, border: 0, padding: 0, margin: 0 }}>
-    <FlyerTemplatePicker tenant={tenant} draft={draft} brand={brand} onChange={onChange} savedTemplates={savedTemplates} />
+    {/* The template was chosen on the way in; the picker only reappears when asked for. */}
+    {design && draft.flyerTemplate && !pickerOpen
+      ? <div style={{ ...stack, gap: spacing.sm }}>
+          <span style={typography.label}>Template</span>
+          <div style={{ ...actions, justifyContent: 'space-between' }}>
+            <span style={typography.body}>{templateName}</span>
+            <Button size="sm" variant="secondary" onClick={() => setPickerOpen(true)}>Change template</Button>
+          </div>
+        </div>
+      : <FlyerTemplatePicker placeholders={!design} tenant={tenant} draft={draft} brand={brand} savedTemplates={savedTemplates}
+          onChange={settings => { onChange(settings); setPickerOpen(false) }} />}
     {!!studioPalettes(brand).length && <DenseSectionPanel title="Colors" headingLevel="h2" contentStyle={stack}>
       <div style={actions} role="group" aria-label="Palette combinations">
         {studioPalettes(brand).map(palette => {
