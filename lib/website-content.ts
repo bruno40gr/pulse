@@ -41,6 +41,10 @@ export function contentCommand(body: unknown, tenant: string) {
     item.flyerGenerated = raw.flyerGenerated
   }
   if (item.kind === 'design' && input.action === 'publish') throw new Error('Download your design from Studio.')
+  if (item.kind === 'design' && raw.designReview !== undefined) {
+    if (raw.designReview !== 'draft' && raw.designReview !== 'approved') throw new Error('Invalid design review state.')
+    item.designReview = raw.designReview
+  }
   if (item.kind === 'design' && raw.designVersion !== undefined) {
     const version = raw.designVersion as Partial<NonNullable<StudioDraft['designVersion']>> | null
     if (typeof version?.originalId !== 'string' || !uuidPattern.test(version.originalId) ||

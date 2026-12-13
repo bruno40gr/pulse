@@ -159,3 +159,22 @@ test('legacy artwork with no brief still treats new content as pending', () => {
     assert.equal(r.refinementRequest({ ...base, ...patch }, r.emptyRefinement, base).pending, true)
   }
 })
+
+test('generated drafts stay resumable, and a new revision preserves the approved ID and artwork', () => {
+  const { composition, studio, harness } = load()
+  const { contentCommand } = harness.load('lib/website-content.ts')
+  const approved = { ...generated(studio, composition), designReview: 'approved' }
+  const next = studio.nextDesignVersion(approved, [approved])
+  assert.notEqual(next.id, approved.id)
+  assert.equal(next.designVersion.originalId, approved.id)
+  assert.equal(next.artworkImage, approved.artworkImage)
+  assert.equal(composition.isApprovedDesign(approved), true)
+  assert.equal(composition.isApprovedDesign(next), false)
+  assert.equal(composition.hasGeneratedDesign(next), true)
+  for (const designReview of ['approved', 'draft']) {
+    const item = { ...designDraft(studio), flyerGenerated: true, designReview }
+    const saved = contentCommand({ action: 'save', revision: 0, item }, HEAD).item
+    assert.equal(saved.designReview, designReview)
+    assert.equal(composition.isApprovedDesign(saved), designReview === 'approved')
+  }
+})

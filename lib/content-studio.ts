@@ -67,6 +67,7 @@ export type StudioDraft = {
   flyerPhotoX?: number
   flyerPhotoY?: number
   flyerGenerated?: boolean
+  designReview?: 'draft' | 'approved'
   styleReferences?: { name: string; image: string }[]
   designVersion?: { originalId: string; number: number }
   isDesignTemplate?: true
@@ -134,6 +135,7 @@ export function nextDesignVersion(draft: StudioDraft, designs: StudioDraft[]) {
     hasPublishedVersion: false,
     publishedAt: '',
     slug: undefined,
+    designReview: 'draft' as const,
     designVersion: { originalId, number: latestNumber + 1 },
   }
 }

@@ -213,3 +213,8 @@ export function artworkRevision(draft: StudioDraft) {
   if (draft.artworkBrief && template !== draft.flyerTemplate) return undefined
   return draft.artworkMaster && draft.artworkMaster !== draft.artworkImage ? draft.artworkMaster : undefined
 }
+
+/** Older artwork predates explicit approval. Keep it accessible and protect it on revision. */
+export function isApprovedDesign(item: StudioDraft) {
+  return hasGeneratedDesign(item) && item.designReview !== 'draft' && !studioArtworkNeedsRegeneration(item)
+}

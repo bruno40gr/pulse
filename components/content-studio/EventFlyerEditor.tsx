@@ -50,7 +50,7 @@ const directionLabels = {
   cta: { inline: 'Inline text', band: 'CTA band' },
 } satisfies { [Key in keyof FlyerDirection]: Record<FlyerDirection[Key], string> }
 
-export default function EventFlyerEditor({ draft: original, tenant, brand, onChange: update, onReplace, approving, onPreview, onChoosePhoto, onUploadPhoto, onStatus, savedTemplates, uploadingPhoto = false, onGenerating, onApprove }: {
+export default function EventFlyerEditor({ draft: original, tenant, brand, onChange: update, onReplace, approving, onPreview, onChoosePhoto, onUploadPhoto, onStatus, savedTemplates, uploadingPhoto = false, onGenerating, onApprove, onRefining }: {
   draft: StudioDraft
   tenant: string
   brand?: BrandContext
@@ -60,6 +60,7 @@ export default function EventFlyerEditor({ draft: original, tenant, brand, onCha
   onStatus: (message: string) => void
   savedTemplates?: StudioDraft[]
   uploadingPhoto?: boolean
+  onRefining: (open: boolean) => void
   onGenerating?: (generating: boolean) => void
   onReplace: (draft: StudioDraft) => void
   approving: boolean
@@ -83,6 +84,10 @@ export default function EventFlyerEditor({ draft: original, tenant, brand, onCha
   // The first result offers Approve design or Refine. Refining builds the next request from
   // presets and free text; nothing is generated until Regenerate is pressed.
   const [improving, setImproving] = useState(false)
+  useEffect(() => {
+    onRefining(improving)
+    return () => onRefining(false)
+  }, [improving, onRefining])
   const [refinement, setRefinement] = useState<StudioRefinement>(emptyRefinement)
   // The state that produced the artwork before this revision, restored without a model call.
   const [previous, setPrevious] = useState<StudioDraft | null>(null)
@@ -193,7 +198,7 @@ export default function EventFlyerEditor({ draft: original, tenant, brand, onCha
     const next = draft
     const prior = studioArtworkNeedsRegeneration(original) ? artworkRestorePoint(original) : original
     setPrevious(generated && prior ? { ...original, ...prior } : null)
-    onReplace({ ...next, artworkImage: asset.url, artworkMaster: result.master ?? undefined, artworkRaw: result.raw ?? undefined,
+    onReplace({ ...next, designReview: 'draft', artworkImage: asset.url, artworkMaster: result.master ?? undefined, artworkRaw: result.raw ?? undefined,
       artworkAttempt: typeof result.attempt === 'string' ? result.attempt : undefined,
       artworkBrief: studioArtworkBrief(next), flyerGenerated: true })
     resetPanel()
@@ -461,17 +466,19 @@ export default function EventFlyerEditor({ draft: original, tenant, brand, onCha
     setSection(undefined)
   }
   const cancel = () => { if (!uploadingPhoto) resetPanel() }
-  return <div style={{ ...stack, opacity: improving ? 0 : 1 }}>
+  return <div style={{ ...stack, justifyItems: 'center', opacity: improving ? 0 : 1 }}>
     {original.artworkImage && markedImages.has(original.artworkImage) && <p role="status" style={hint}>
       Check the top edge for a small mark. If it looks right, you can approve this design.
     </p>}
-    <LoadingButton size="lg" loading={approving} loadingLabel="Approving…" disabled={pending || uploadingPhoto}
-      onClick={async () => {
-        if (!pending && await onApprove?.(original)) { setPrevious(null); setStatus('') }
-      }}>{approving ? 'Approving…' : 'Approve design'}</LoadingButton>
-    <Button variant="secondary" size="lg" aria-haspopup="dialog" onClick={() => {
-      setStatus(''); setRecover(null); setError(''); setImproving(true)
-    }}>Refine</Button>
+    <div style={{ ...actions, justifyContent: 'center' }}>
+      <Button variant="secondary" size="lg" aria-haspopup="dialog" onClick={() => {
+        setStatus(''); setRecover(null); setError(''); setImproving(true)
+      }}>Refine</Button>
+      <LoadingButton size="lg" loading={approving} loadingLabel="Approving…" disabled={pending || uploadingPhoto}
+        onClick={async () => {
+          if (!pending && await onApprove?.(original)) { setPrevious(null); setStatus('') }
+        }}>{approving ? 'Approving…' : 'Approve design'}</LoadingButton>
+    </div>
     {previous && <Button variant="ghost" size="sm" onClick={() => {
       onReplace(previous); setPrevious(null); resetPanel(); setStatus('Previous design restored.')
     }}>Restore previous</Button>}

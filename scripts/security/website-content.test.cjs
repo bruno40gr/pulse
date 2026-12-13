@@ -154,3 +154,12 @@ test('published feed is consumed by the website and stays empty after unpublish'
   assert.deepEqual(removed.publications, [])
   assert.deepEqual(removed.posters, [])
 })
+
+test('failed Studio design saves return a retryable plain-language error', async () => {
+  const h = createHarness()
+  h.setScenario({ ...scenario(), rpcErrors: { website_content_command: { code: '57014', message: 'private database detail' } } })
+  const response = await h.load('app/api/website-content/route.ts').POST(request({ action: 'save', revision: 0,
+    item: { id: base.id, kind: 'design', title: 'Test', designReview: 'draft' } }))
+  assert.equal(response.status, 503)
+  assert.equal((await response.json()).error, "We couldn't save your design. Try again.")
+})
