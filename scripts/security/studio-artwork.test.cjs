@@ -622,3 +622,27 @@ test('logo-only changes reuse the original master at three bounded sizes, withou
   assert.equal((await post({ ...body, photo: 'wrong' })).status, 409)
   assert.equal(model, 0)
 })
+
+test('oversized brand context fits the final provider prompt without cutting copy, direction or rules', async () => {
+  const notes = 'Keep the headline together. '.repeat(80)
+  let prompt = ''
+  const fixture = await setup({ fixtures: {
+    tenant_settings: [{ tenant_id: HEAD, brand_voice: 'Voice '.repeat(1550), brand_markdown: 'Rules "🎸"\n'.repeat(2300), brand_writing_examples: 'Example' }],
+    tenant_brand_design: [{ tenant_id: HEAD, design: { primaryColor: '#E20234' } }],
+  }, fetch: async (url, options) => {
+    if (url.includes('image/upload')) return Response.json({ public_id: options.body.get('public_id'), asset_id: 'stored', format: 'jpg', resource_type: 'image', type: 'authenticated' })
+    prompt = options.body.get('prompt')
+    return Response.json({ data: [{ b64_json: fixture.image.toString('base64') }] })
+  } })
+  assert.equal((await fixture.post({ prompt: notes })).status, 200)
+  assert.ok(prompt.length <= 32000)
+  assert.match(prompt, /Do not draw any logo/)
+  const brief = JSON.parse(prompt.split('\n').at(-1))
+  assert.equal(brief.request, notes)
+  assert.equal(brief.copy.headline, 'Little Rockers')
+  assert.equal(brief.copy.callToAction, 'Join us')
+  assert.equal(brief.brand.design.primaryColor, '#E20234')
+  assert.equal(brief.brand.writingExamples, 'Example')
+  assert.match(brief.brand.guidelines, /^Rules/)
+  assert.match(brief.templateGuidance, /Tightly set/)
+})
