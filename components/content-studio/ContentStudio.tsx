@@ -634,7 +634,7 @@ export default function ContentStudio({ connected = false, contentKind }: { conn
         <Button onClick={() => { setOpenedReferences(true); setStudioSection('references') }}>Create template</Button> :
         directEditor && ready && studioSection === 'designs' ?
         <div className={styles.contentActions}>
-          <Button variant="secondary" onClick={() => { window.location.href = `/dashboard/website-content/studio/video?tenant=${encodeURIComponent(tenant)}` }}>Video Studio</Button>
+          {process.env.NODE_ENV !== 'production' && <Button variant="secondary" onClick={() => { window.location.href = `/dashboard/website-content/studio/video?tenant=${encodeURIComponent(tenant)}` }}>Video Studio</Button>}
           {!!savedDesigns.length && newDesignAction}
         </div> : connected && !draft && activeView && !directEditor ?
         <Button disabled={!ready || busy} onClick={() => startDraft(activeView.kind)}>Create {activeView.singular}</Button> : undefined} />}

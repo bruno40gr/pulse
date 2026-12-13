@@ -635,7 +635,7 @@ test('oversized brand context fits the final provider prompt without cutting cop
     return Response.json({ data: [{ b64_json: fixture.image.toString('base64') }] })
   } })
   assert.equal((await fixture.post({ prompt: notes })).status, 200)
-  assert.ok(prompt.length <= 32000)
+  assert.ok(Buffer.byteLength(prompt.replace(/\r\n|\r|\n/g, '\r\n'), 'utf8') <= 24000)
   assert.match(prompt, /Do not draw any logo/)
   const brief = JSON.parse(prompt.split('\n').at(-1))
   assert.equal(brief.request, notes)

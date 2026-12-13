@@ -153,18 +153,21 @@ export async function generateStudioArtwork(input: Record<string, unknown>, cont
         guidelines: excerpt(settings.data?.brand_markdown), writingExamples: excerpt(settings.data?.brand_writing_examples) },
       references: (references.data ?? []).map(({ title, notes }) => ({ title, notes: excerpt(notes) })) })
   }
-  const maxPrompt = 32_000
+  // Leave headroom below the published character limit. Multipart normalizes
+  // line breaks to CRLF, and non-ASCII text may take several bytes per character.
+  const maxPrompt = 24_000
+  const fits = (text: string) => Buffer.byteLength(text.replace(/\r\n|\r|\n/g, '\r\n'), 'utf8') <= maxPrompt
   let prompt = buildPrompt()
-  if (prompt.length > maxPrompt) {
+  if (!fits(prompt)) {
     let low = 0
     let high = maxPrompt
     while (low < high) {
       const mid = Math.ceil((low + high) / 2)
-      if (buildPrompt(mid).length <= maxPrompt) low = mid
+      if (fits(buildPrompt(mid))) low = mid
       else high = mid - 1
     }
     prompt = buildPrompt(low)
-    if (prompt.length > maxPrompt) return contentJson({ error: 'The design brief is too long. Shorten the template guidance and try again.' }, 400)
+    if (!fits(prompt)) return contentJson({ error: 'The design brief is too long. Shorten the template guidance and try again.' }, 400)
   }
   form.set('prompt', prompt)
   const result = await callHeadlinerProvider({
