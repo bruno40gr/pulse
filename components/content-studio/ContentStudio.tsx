@@ -619,7 +619,7 @@ export default function ContentStudio({ connected = false, contentKind }: { conn
             <SectionTitle as="h3" variant="card">{title}</SectionTitle>
             {size && <span style={{ ...typography.helper, color: colors.textSecondary }}>{size.label} · {size.width} × {size.height}</span>}
           </div>
-        </div>} contentStyle={{ display: 'contents' }}
+        </div>} contentStyle={{ display: !generated || item.designVersion || designsWithVersions.has(item.id) ? 'flex' : 'none', flexWrap: 'wrap', gap: spacing.sm }}
           actions={<div className={styles.contentActions}>
             {generated ? <>
               <Button disabled={studioArtworkNeedsRegeneration(item)} variant="secondary" onClick={() => {
