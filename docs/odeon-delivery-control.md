@@ -4109,3 +4109,54 @@ remain available.
   request's charge fields, placement refused on a busy rectangle with zero model
   calls, placement allowed after a stray mark, and save/reopen/publish of a
   recovered artwork.
+
+## Headliner Studio review and refinement — December 12, 2026
+
+When a design has been generated, I see the whole artwork, and I can either use it or describe a change.
+The reviewer keeps the design on the left and a narrow rail on the right: **Approve design**, **Refine**, the
+platform and dimensions as quiet read-only text, and **Save as draft** alone in the header. Choosing Refine
+shows Style (Straight / Balanced / Playful), Spacing (Tighter / Balanced / Airier), color combinations from
+the school's saved brand, Photo framing (Show more photo / More room for text) and an optional
+"Anything else?" note. Content, Template, Photo and Logo stay available in collapsed sections beneath
+them. One line lists the selections next to one Regenerate button. No art-style or spacing sliders and no
+Size section: a different size remains a step in the existing export flow.
+
+After a regeneration the rail offers the same two decisions plus a quiet **Restore previous**. Restoring
+brings back the earlier artwork, its logo-free master, its raw output and attempt, and the copy and settings
+that produced them, from the saved input snapshot; it makes no model call and leaves the draft complete
+enough to export. A failed attempt keeps the design on screen, and copy that has not been generated cannot
+be approved (Approve is unavailable with the line "Regenerate to include your changes.") or exported.
+
+- Presets are instructions, not canvas edits. Selecting one changes nothing and generates nothing: the
+  request carries the preset values in its styling, plus the reader's words and the draft's own copy,
+  template and photo. Only a successful generation writes the chosen art style, spacing, colors and photo
+  share to the draft, so saved copy and settings always describe the picture beside them.
+- The misleading Reject action is gone. It only reopened the controls; reopening them is now what Refine
+  and Close do.
+- Local implementation `306d8ed7` on `feature/operational-events`. The suite passes 1,767 security tests,
+  including six new checks in `scripts/security/studio-refinement.test.cjs` for preset requests, the summary,
+  and a restore that rebuilds the prior state and then needs no regeneration. TypeScript and changed-file
+  lint are clean in a clean worktree of the commit.
+- Browser review on the isolated staging review at `127.0.0.1:3294` (staging `xpnygavujqmzkdmcktdm`), using
+  saved artwork and intercepted responses for every case except one live regeneration. At 1440x900 the
+  artwork is shown whole (539x673 within a 900px viewport), at 1366x768 it is 433x541 inside a 959x580
+  preview, and 390px stacks the rail above the artwork; none of the three scrolls sideways. The first
+  result was approved and downloaded as stored (SHA-256 match, 1080x1350). Selecting every preset produced
+  zero generation requests and the request then carried style 100, line spacing 116, photo share 62 and the
+  typed note. A fixture revision became reviewable, Restore previous returned the earlier artwork with zero
+  model calls, and a fixture 409 left the design unchanged with its saved-artwork link. One live staging
+  regeneration returned 200 in 38 seconds; its revision was approved, the export screen showed that
+  artwork, and the download matched it byte for byte (454,755 bytes).
+- Staging image usage for this slice: one `edit` attempt, reserved 300,000 micros ($0.30) held during the
+  call and settled, with the rate-card estimate 103,391 micros ($0.103391) — reservation and estimate are
+  separate figures and neither is a confirmed charge. No production request, deployment, migration or
+  configuration write was made.
+- Private evidence: `/Users/brunowong/odeon-private/studio-refine-initial-{1440,1366,390}.png`,
+  `studio-refine-open-{1440,1366,390}.png`, `studio-refine-revised-{1440,1366,390}.png`,
+  `studio-refine-live-revised-{1440,390}.png`, `studio-refine-failure-1440.png`,
+  `studio-refine-ungenerated-1440.png`, the two export screenshots, and the run logs in
+  `/private/tmp/studio-review-{a1,a2,b,c}.log`. The 1366 revised capture uses a fixture picture for
+  layout only; the live revision is the 1440/390 pair.
+- Still open: owner visual acceptance of the revised rail, real-photo quality of a regenerated design, and
+  the existing migration-history reconciliation. The mobile stack places the decision rail above the
+  artwork, unchanged from the previous revision of this editor.
