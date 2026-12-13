@@ -803,7 +803,7 @@ export default function ContentStudio({ connected = false, contentKind }: { conn
             <Button variant={draft.artwork === 'upload' ? 'primary' : 'secondary'} aria-pressed={draft.artwork === 'upload'} onClick={() => update({ artwork: 'upload' })}>Upload image</Button>
           </div>}
           {banner && !connected && <div className={styles.actions}>{(['template', 'upload'] as const).map(value => <Button key={value} variant={draft.artwork === value ? 'primary' : 'secondary'} aria-pressed={draft.artwork === value} onClick={() => update({ artwork: value })}>{value === 'template' ? 'Use Template' : 'Upload artwork'}</Button>)}</div>}
-          {studioFlyer ? <EventFlyerEditor key={directEditor ? 'studio-design' : `${draft.id}:${draft.image}`} draft={draft}
+          {studioFlyer ? <EventFlyerEditor key={focusedDesign ? 'studio-design' : `${draft.id}:${draft.image}`} draft={draft}
             onRefining={setRefining} onReplace={next => {
               setRetry(null); setErrors([])
               const protect = directEditor && next.designReview === 'draft' && savedDesigns.some(item => item.id === next.id && isApprovedDesign(item))
