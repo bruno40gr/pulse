@@ -1,7 +1,7 @@
 'use client'
 
 import { useContext, useEffect, useLayoutEffect, useRef, useState, type ChangeEvent, type ReactNode, type CSSProperties } from 'react'
-import { CalendarDays, Clock, Megaphone, Newspaper, Link as LinkIcon, ArrowLeft, Guitar, Drum, Mic, NotebookPen } from 'lucide-react'
+import { Sparkle, CalendarDays, Clock, Megaphone, Newspaper, Link as LinkIcon, ArrowLeft, Guitar, Drum, Mic, NotebookPen } from 'lucide-react'
 import { Button } from '@/components/ui/Button'
 import { LoadingButton } from '@/components/ui/LoadingButton'
 import { ControlButton } from '@/components/ui/ControlButton'
@@ -20,7 +20,7 @@ import { Textarea } from '@/components/ui/Textarea'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { DashboardFocusContext } from '@/components/layout/DashboardFocusContext'
 import { WorkspaceBreadcrumbs } from '@/components/ui/WorkspaceHeader'
-import { colors, spacing, typography } from '@/lib/tokens'
+import { colors, interaction, spacing, typography } from '@/lib/tokens'
 import { canonicalCommunityUrl } from '@/lib/community-posts'
 import { anotherSizeDraft, articleCover, contentKinds, newStudioDraft, nextDesignVersion, placements, publishErrors, studioSteps, studioStepErrors, safeCta, eventThemes, eventTreatment, eventTimes, posterLogoFilter, websiteStatus, supportsFlyer, type StudioDraft } from '@/lib/content-studio'
 import LocationField from './LocationField'
@@ -612,7 +612,14 @@ export default function ContentStudio({ connected = false, contentKind }: { conn
       {savedDesigns.length ? <ul className={styles.list}>{savedDesigns.map(item => {
         const size = flyerFormat(item.flyerOutput)
         const generated = hasGeneratedDesign(item)
-        return <li key={item.id}><DenseSectionPanel title={item.title || 'Untitled design'}
+        const title = item.title || 'Untitled design'
+        return <li key={item.id}><DenseSectionPanel headerAlignment="center" title={<div className={styles.contentSummary} style={{ gap: spacing.lg }}>
+          {generated && item.artworkImage && <DesignThumbnail key={item.artworkImage} src={item.artworkImage} />}
+          <div style={{ minWidth: 0 }}>
+            <SectionTitle as="h3" variant="card">{title}</SectionTitle>
+            {size && <span style={{ ...typography.helper, color: colors.textSecondary }}>{size.label} · {size.width} × {size.height}</span>}
+          </div>
+        </div>} contentStyle={{ display: 'contents' }}
           actions={<div className={styles.contentActions}>
             {generated ? <>
               <Button disabled={studioArtworkNeedsRegeneration(item)} variant="secondary" onClick={() => {
@@ -634,7 +641,6 @@ export default function ContentStudio({ connected = false, contentKind }: { conn
           {!generated && <Badge size="sm">Draft</Badge>}
           {item.designVersion && <Badge size="sm">Version {item.designVersion.number}</Badge>}
           {designsWithVersions.has(item.id) && <Badge size="sm">Original</Badge>}
-          {size && <p className={styles.small}>{size.label} · {size.width} × {size.height}</p>}
         </DenseSectionPanel></li>
       })}</ul> : <EmptyState density="compact" title="No saved designs yet." action={newDesignAction} />}
     </>}
@@ -801,10 +807,17 @@ export default function ContentStudio({ connected = false, contentKind }: { conn
           {!directEditor && <h2>Preview</h2>}
           <div className={directEditor ? `${styles.printArtwork} ${styles.fitArtwork}` : undefined} ref={directEditor && studioSection === 'editor' ? printArtworkRef : undefined}
             data-student-photos={directEditor && photoCropId(draft.image, tenant) ? 'true' : undefined}>
-            {directEditor && generatingDesign && !hasGeneratedDesign(draft) && flyerSize
-              ? <div className={styles.generationFrame} style={{ aspectRatio: `${flyerSize.width} / ${flyerSize.height}` }}><SkeletonBlock height="100%" /></div>
-              : <ContentPreview draft={studioFlyer && flyerPhotoPreview ? { ...draft, image: flyerPhotoPreview } : draft}
-              mode={draft.kind === 'article' ? 'story' : 'digital'} studioFlyer={studioFlyer} brand={brand.context} />}
+            {directEditor && generatingDesign && flyerSize && <div className={styles.generationFrame}
+              style={{ '--art-ratio': flyerSize.width / flyerSize.height, '--glow': interaction.selected,
+                '--shine': colors.surface } as CSSProperties} aria-hidden="true">
+              {!hasGeneratedDesign(draft) && <SkeletonBlock height="100%" />}
+              <div className={styles.lightSweep}>
+                <Sparkle size={20} fill="currentColor" /><Sparkle size={12} fill="currentColor" /><Sparkle size={16} fill="currentColor" />
+              </div>
+            </div>}
+            {(!directEditor || !generatingDesign || hasGeneratedDesign(draft) || !flyerSize) &&
+              <ContentPreview draft={studioFlyer && flyerPhotoPreview ? { ...draft, image: flyerPhotoPreview } : draft}
+                mode={draft.kind === 'article' ? 'story' : 'digital'} studioFlyer={studioFlyer} brand={brand.context} />}
           </div>
           {directEditor && flyerSize && <span style={{ ...typography.helper, color: colors.textSecondary, textAlign: 'center' }}>
             {flyerPlatforms.find(item => item.id === draft.flyerOutput?.platform)?.label ?? 'Custom'} · {flyerSize.width} × {flyerSize.height}
@@ -871,4 +884,15 @@ function EventPoster({ draft }: { draft: StudioDraft }) {
       </div>}
     </div>
   </article>
+}
+
+function DesignThumbnail({ src }: { src: string }) {
+  const [state, setState] = useState<'loading' | 'ready' | 'failed'>('loading')
+  if (state === 'failed') return null
+  return <div className={styles.thumbnail} style={{ position: 'relative', display: 'block', background: colors.surfaceMuted }}>
+    {state === 'loading' && <SkeletonBlock height="100%" />}
+    {/* eslint-disable-next-line @next/next/no-img-element -- Authenticated finished artwork, never a raw or source photo. */}
+    <img src={src} alt="" loading="lazy" decoding="async" onLoad={() => setState('ready')} onError={() => setState('failed')}
+      style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'contain' }} />
+  </div>
 }

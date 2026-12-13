@@ -57,6 +57,7 @@ test('composition sends the full source and selected actual reference to image g
   assert.equal(response.status, 200)
   const result = await response.json()
   const metadata = await sharp(Buffer.from(result.image.split(',')[1], 'base64')).metadata()
+  assert.equal(result.reviewTopEdge, undefined)
   assert.equal(metadata.width, 1080)
   assert.equal(metadata.height, 1350)
   assert.equal(calls, 1)
@@ -519,27 +520,31 @@ test('the provider canvas keeps the output ratio and is divisible by sixteen', (
 })
 
 
-test('a stray mark at the top is recoverable, because the logo rectangle itself is clear', async () => {
+test('a possible top-edge mark returns reviewable artwork when logo placement is clear', async () => {
   const marked = await sharp({ create: { width: 1088, height: 1360, channels: 3, background: '#FBF4EB' } })
     .composite([{ input: { create: { width: 70, height: 50, channels: 3, background: '#E20234' } }, left: 500, top: 0 }]).jpeg().toBuffer()
   const logo = await sharp({ create: { width: 200, height: 80, channels: 4, background: '#FF0000' } }).png().toBuffer()
+  let calls = 0
   const fixture = await setup({
     fixtures: { tenant_settings: [{ tenant_id: HEAD, logo_on_white_url: 'https://logo.invalid/red.png', logo_on_dark_url: null }] },
     fetch: async (url, options) => {
       if (url === 'https://logo.invalid/red.png') return new Response(logo, { headers: { 'content-type': 'image/png' } })
       if (url.includes('image/upload')) return new Response(JSON.stringify({ public_id: options.body.get('public_id'), asset_id: 'stored', format: 'jpg', resource_type: 'image', type: 'authenticated' }))
+      calls++
       return new Response(JSON.stringify({ data: [{ b64_json: marked.toString('base64') }] }))
     },
   })
   const response = await fixture.post()
-  assert.equal(response.status, 409)
+  assert.equal(response.status, 200)
   const result = await response.json()
-  // Placement is safe, but the mark the check found is still in the artwork: recovery is not a
-  // clean export and the message must not imply one.
-  assert.equal(result.reason, 'top edge')
-  assert.equal(result.canPlaceLogo, true)
-  assert.match(result.error, /stray logo mark/)
-  assert.doesNotMatch(result.error, /ready/)
+  assert.equal(calls, 1)
+  assert.equal(result.reviewTopEdge, true)
+  assert.equal(result.error, undefined)
+  assert.ok(result.master && result.raw && result.attempt)
+  assert.match(result.image, /^data:image\/jpeg;base64,/)
+  const image = sharp(Buffer.from(result.image.split(',')[1], 'base64'))
+  const { width, height } = await image.metadata()
+  assert.deepEqual([width, height], [1080, 1350])
   assert.equal(fixture.harness.getWrites().filter(write => write.table === 'website_content').length, 0)
 })
 

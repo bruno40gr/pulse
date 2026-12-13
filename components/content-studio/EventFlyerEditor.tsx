@@ -74,6 +74,7 @@ export default function EventFlyerEditor({ draft: original, tenant, brand, onCha
   const [status, setStatus] = useState('')
   const [error, setError] = useState('')
   // A rejected layout keeps its saved master, so the logo can be placed without paying again.
+  const [markedImages, setMarkedImages] = useState<Set<string>>(() => new Set())
   const [recover, setRecover] = useState<{ master: string; canPlace: boolean; strayMark: boolean; attempt?: string; raw?: string } | null>(null)
   const [choosingTemplate, setChoosingTemplate] = useState(false)
   // The first result offers Approve design or Refine. Refining builds the next request from
@@ -172,7 +173,7 @@ export default function EventFlyerEditor({ draft: original, tenant, brand, onCha
     }
   }
 
-  const acceptArtwork = async (result: { image: string; master?: string; raw?: string; attempt?: string }) => {
+  const acceptArtwork = async (result: { image: string; reviewTopEdge?: boolean; master?: string; raw?: string; attempt?: string }) => {
     if (typeof result.image !== 'string' || !result.image.startsWith('data:image/jpeg;base64,')) throw new Error('The generated artwork is unavailable.')
     setPhase('Saving your artwork…')
     const bytes = await fetch(result.image).then(response => response.blob())
@@ -187,6 +188,7 @@ export default function EventFlyerEditor({ draft: original, tenant, brand, onCha
     preview.src = asset.url
     await preview.decode().catch(() => { throw new Error('The saved artwork could not be loaded.') })
     if (!mounted.current) return
+    if (result.reviewTopEdge === true) setMarkedImages(current => new Set(current).add(asset.url))
     const next = { ...draft, ...refinementChanges(selections) }
     const prior = studioArtworkNeedsRegeneration(original) ? artworkRestorePoint(original) : original
     setPrevious(generated && prior ? { ...original, ...prior } : null)
@@ -250,12 +252,8 @@ export default function EventFlyerEditor({ draft: original, tenant, brand, onCha
     setError('')
     try {
       const result = await send({ action: 'brand', master: recover.master, output })
-      await acceptArtwork({ ...result, master: recover.master, attempt: recover.attempt, raw: recover.raw })
-      setStatus(recover.strayMark
-        // The logo is placed, but the mark the check found is still in the picture: this is not
-        // a clean, finished design and must not be described as one.
-        ? 'Logo placed on the saved artwork. A stray mark still shows at the top of this picture.'
-        : '')
+      await acceptArtwork({ ...result, master: recover.master, attempt: recover.attempt, raw: recover.raw,
+        reviewTopEdge: recover.strayMark })
     } catch (failure) {
       if (mounted.current) setError(failure instanceof Error ? failure.message : 'The saved artwork could not be used.')
     } finally {
@@ -446,6 +444,9 @@ export default function EventFlyerEditor({ draft: original, tenant, brand, onCha
   </div>
   const cancel = () => { if (!uploadingPhoto) resetPanel() }
   return <div style={{ ...stack, opacity: improving ? 0 : 1 }}>
+    {original.artworkImage && markedImages.has(original.artworkImage) && <p role="status" style={hint}>
+      Check the top edge for a small mark. If it looks right, you can approve this design.
+    </p>}
     <LoadingButton size="lg" loading={approving} loadingLabel="Approving…" disabled={pending || uploadingPhoto}
       onClick={async () => {
         if (!pending && await onApprove?.(original)) { setPrevious(null); setStatus('') }
@@ -527,17 +528,8 @@ export default function EventFlyerEditor({ draft: original, tenant, brand, onCha
 }
 
 function GenerationStatus({ phase, summary }: { phase: string; summary: string }) {
-  const [seconds, setSeconds] = useState(0)
-  useEffect(() => {
-    const start = Date.now()
-    const timer = setInterval(() => setSeconds(Math.floor((Date.now() - start) / 1000)), 1000)
-    return () => clearInterval(timer)
-  }, [])
-  return <div style={stack}>
-    <div role="status" style={stack}>
-      <LoadingButton loading loadingLabel={phase} size="lg">{phase}</LoadingButton>
-      {summary && <p style={hint}>{summary}</p>}
-    </div>
-    <span role="timer" style={{ ...hint, fontVariantNumeric: 'tabular-nums' }}>{seconds}s elapsed</span>
+  return <div role="status" style={stack}>
+    <SectionTitle as="h2" variant="card">{phase}</SectionTitle>
+    {summary && <p style={hint}>{summary}</p>}
   </div>
 }

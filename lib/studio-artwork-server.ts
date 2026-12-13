@@ -173,16 +173,12 @@ export async function generateStudioArtwork(input: Record<string, unknown>, cont
   })
   if (!result.ok) return result.response
   const { layout, ...artwork } = result.value
-  // The design is left exactly as it was: nothing is regenerated, and the saved master gives
-  // the reader a way to place the logo without paying for a second image.
-  if (layout) return contentJson({ charged: true, master: artwork.master, attempt: result.attempt, reason: layout,
-    // Only a clean rectangle can take the logo locally. A busy one would cover the design,
-    // so the saved artwork is offered for inspection only.
-    canPlaceLogo: layout === 'top edge',
-    error: layout === 'top edge'
-      ? 'A stray logo mark appeared at the top of this artwork. Your design is unchanged. The image was generated and billed to your AI allowance; you can place the logo on the saved artwork without generating again.'
-      : 'This artwork put a headline or picture where the logo goes. Your design is unchanged. The image was generated and billed to your AI allowance, and the saved artwork is kept so you can look at it.' }, 409)
-  return contentJson({ ...artwork, attempt: result.attempt })
+  // The top-band check cannot distinguish a decorative detail from a logo fragment.
+  // Only an obstructed logo rectangle blocks delivery of the composited image.
+  if (layout === 'logo area') return contentJson({ charged: true, master: artwork.master, attempt: result.attempt,
+    reason: layout, canPlaceLogo: false,
+    error: 'This artwork put a headline or picture where the logo goes. Your design is unchanged. The image was generated and billed to your AI allowance, and the saved artwork is kept so you can look at it.' }, 409)
+  return contentJson({ ...artwork, attempt: result.attempt, ...(layout === 'top edge' ? { reviewTopEdge: true } : {}) })
 }
 
 /**
