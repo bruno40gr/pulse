@@ -78,11 +78,17 @@ export default function ContentStudio({ connected = false, contentKind }: { conn
   const enabledKinds = connected ? contentKinds.filter(type => type.kind !== 'social') : contentKinds
   const [message, setMessage] = useState('')
   const [notice, setNotice] = useState('')
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
   // A confirmation is a moment, not a status line: it clears itself.
+  const flash = (text: string) => {
+    setMessage(text)
+    if (timer.current) clearTimeout(timer.current)
+    timer.current = setTimeout(() => setMessage(current => current === text ? '' : current), 4000)
+  }
   useEffect(() => {
     if (!notice) return
-    const timer = setTimeout(() => setNotice(''), 4000)
-    return () => clearTimeout(timer)
+    const hide = setTimeout(() => setNotice(''), 4000)
+    return () => clearTimeout(hide)
   }, [notice])
   const [errors, setErrors] = useState<string[]>([])
   const activeView = websiteViews.find(view => view.kind === contentKind)
@@ -209,7 +215,7 @@ export default function ContentStudio({ connected = false, contentKind }: { conn
       setDraft(current => openVersion || current?.id === item.id ? saved : current)
       setErrors([])
       if (action === 'publish') setPublishedResult(result.items.find((row: StudioDraft) => row.id === item.id) || item)
-      setMessage(openVersion ? `Version ${item.designVersion?.number} saved.` : item.isDesignTemplate ? (item.templateApproval ? 'Template draft saved.' : 'Template saved.') : item.kind === 'design' && action === 'save' ? 'Design saved.' :
+      flash(openVersion ? `Version ${item.designVersion?.number} saved.` : item.isDesignTemplate ? (item.templateApproval ? 'Template draft saved.' : 'Template saved.') : item.kind === 'design' && action === 'save' ? 'Design saved.' :
         action === 'publish' ? '' : item.kind === 'design' && action === 'archive' ? 'Draft removed.' : action === 'unpublish' || action === 'archive' ? 'Removed from the live website.' : 'Draft saved. Any previously published version is unchanged.')
       return true
     } catch (error) { setErrors([error instanceof Error ? error.message : 'Content could not be saved.']); return false }
