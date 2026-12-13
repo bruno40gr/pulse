@@ -445,7 +445,7 @@ export default function EventFlyerEditor({ draft: original, tenant, brand, onCha
     <div style={actions}>{controls}</div>
   </div>
   const cancel = () => { if (!uploadingPhoto) resetPanel() }
-  return <div style={stack}>
+  return <div style={{ ...stack, opacity: improving ? 0 : 1 }}>
     <LoadingButton size="lg" loading={approving} loadingLabel="Approving…" disabled={pending || uploadingPhoto}
       onClick={async () => {
         if (!pending && await onApprove?.(original)) { setPrevious(null); setStatus('') }
