@@ -8,7 +8,6 @@ import { RecipientChip } from '@/components/ui/RecipientChip'
 import { Tabs } from '@/components/ui/Tabs'
 import type { BrandContext } from '@/lib/brand-portal'
 import { brandSwatches, freedomOptions, maxRefinementPrompt, suggestionLabels, toggleSuggestion, type StudioRefinement, type Suggestion } from '@/lib/studio-refinement'
-import { designPalettes } from '@/lib/studio-composition'
 import { colors, spacing, radius, typography } from '@/lib/tokens'
 
 const group = (label: string, children: ReactNode) => <div style={{ display: 'grid', gap: spacing.sm, minWidth: 0 }}>
@@ -26,11 +25,10 @@ export function RefinementComposer({ value, onChange, brand }: {
   const input = useRef<HTMLTextAreaElement>(null)
   const { active, notes, color, palette, freedom } = value
   const swatches = brandSwatches(brand)
-  const palettePair = designPalettes.find(option => option.name === palette)
-  // Two dots show the background and the accent this combination would use.
-  const dots = (background: string, accent: string) => <span aria-hidden style={{ display: 'inline-flex', gap: 2 }}>
-    <span style={{ background, width: spacing.sm, height: spacing.sm, borderRadius: radius.full, border: `1px solid ${colors.border}` }} />
-    <span style={{ background: accent, width: spacing.sm, height: spacing.sm, borderRadius: radius.full, border: `1px solid ${colors.border}` }} />
+  const palettes = (brand?.design.palettes ?? []).filter(option => option.colors.length >= 3)
+  const paletteChoice = palettes.find(option => option.name === palette?.name)
+  const paletteStrip = (hexes: string[]) => <span aria-hidden style={{ display: 'inline-flex', border: `1px solid ${colors.border}`, borderRadius: radius.sm, overflow: 'hidden' }}>
+    {hexes.map(hex => <span key={hex} style={{ background: hex, width: spacing.lg, height: spacing.sm }} />)}
   </span>
   const change = (patch: Partial<StudioRefinement>) => onChange({ ...value, ...patch })
   const toggle = (label: Suggestion) => change({ active: toggleSuggestion(active, label) })
@@ -52,11 +50,11 @@ export function RefinementComposer({ value, onChange, brand }: {
         <Textarea id={id} ref={input} rows={4} value={notes} maxLength={maxRefinementPrompt}
           style={{ border: 0, resize: 'none', maxHeight: '35dvh' }} placeholder="Describe the changes you'd like to see…"
           onChange={event => change({ notes: event.target.value })} />
-        {(active.length > 0 || color || palettePair) && <div style={{ ...wrap, padding: spacing.sm }}>
+        {(active.length > 0 || color || paletteChoice) && <div style={{ ...wrap, padding: spacing.sm }}>
           {active.map(label => <RecipientChip key={label} name={label} removeLabel={`Remove ${label}`} onRemove={() => toggle(label)} />)}
-          {palettePair && <ControlButton kind="toggle" selected aria-label={`Remove color combination ${palettePair.name}`} onClick={() => change({ palette: undefined })}>
-            {dots(palettePair.background, palettePair.accent)}
-            {palettePair.name} ×
+          {paletteChoice && <ControlButton kind="toggle" selected aria-label={`Remove colour palette ${paletteChoice.name}`} onClick={() => change({ palette: undefined })}>
+            {paletteStrip(paletteChoice.colors)}
+            {paletteChoice.name} ×
           </ControlButton>}
           {color && <ControlButton kind="toggle" selected aria-label={`Remove color ${color}`} onClick={() => change({ color: undefined })}>
             <span aria-hidden style={{ background: color, width: spacing.lg, height: spacing.lg, borderRadius: radius.full, border: `1px solid ${colors.border}` }} />
@@ -68,14 +66,14 @@ export function RefinementComposer({ value, onChange, brand }: {
     {group('Suggestions', <div role="group" aria-label="Suggestions" style={{ ...wrap, display: 'grid', gridTemplateColumns: 'repeat(2,minmax(0,1fr))', justifyItems: 'start' }}>
       {suggestionLabels.map(label => <ControlButton key={label} kind="toggle" selected={active.includes(label)} aria-pressed={active.includes(label)} onClick={() => toggle(label)}>{label}</ControlButton>)}
     </div>)}
-    {group('Color combinations', <div role="group" aria-label="Color combinations" style={{ ...wrap, gap: spacing.sm }}>
-      {designPalettes.map(pair => {
-        const selected = palettePair?.name === pair.name
-        return <ControlButton key={pair.name} kind="toggle" selected={selected} aria-pressed={selected}
-          aria-label={`${pair.name}: background ${pair.background}, accent ${pair.accent}`}
-          onClick={() => change({ palette: selected ? undefined : pair.name })}>
-          {dots(pair.background, pair.accent)}
-          {pair.name}
+    {palettes.length > 0 && group('Color palettes', <div role="group" aria-label="Color palettes" style={{ ...wrap, gap: spacing.sm }}>
+      {palettes.map(option => {
+        const selected = paletteChoice?.name === option.name
+        return <ControlButton key={option.name} kind="toggle" selected={selected} aria-pressed={selected}
+          aria-label={`${option.name}: ${option.colors.join(', ')}`}
+          onClick={() => change({ palette: selected ? undefined : { name: option.name, colors: option.colors } })}>
+          {paletteStrip(option.colors)}
+          {option.name}
         </ControlButton>
       })}
     </div>)}

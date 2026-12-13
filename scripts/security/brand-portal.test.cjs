@@ -245,9 +245,28 @@ test('brand reference uploads validate image bytes and save the image and metada
   assert.equal(write.payload.image_base64, image.toString('base64'))
 })
 
+test('the brand library stores named colour palettes for programme categories', () => {
+  const { lib } = setup()
+  const legacy = JSON.parse(JSON.stringify(lib.emptyBrandDesign))
+  delete legacy.palettes
+  delete legacy.website
+  assert.equal(lib.parseBrandDesign(legacy).palettes.length, 0)
+  const palette = { name: 'Early Childhood', program: 'Early years', colors: ['#aabbcc', '#bbccdd', '#ccddee'] }
+  const saved = lib.parseBrandDesign({ ...legacy, palettes: [palette] })
+  assert.deepEqual(JSON.parse(JSON.stringify(saved.palettes)), [{ name: 'Early Childhood', program: 'Early years',
+    colors: ['#AABBCC', '#BBCCDD', '#CCDDEE'] }])
+  assert.throws(() => lib.parseBrandDesign({ ...legacy, palettes: [{ ...palette, colors: ['#AABBCC', '#BBCCDD'] }] }), /between 3 and 5/)
+  assert.throws(() => lib.parseBrandDesign({ ...legacy, palettes: [{ ...palette, colors: ['#AABBCC', '#BBCCDD', 'red'] }] }), /six-digit/)
+  assert.throws(() => lib.parseBrandDesign({ ...legacy, palettes: [{ ...palette, name: '' }] }), /name/)
+  assert.throws(() => lib.parseBrandDesign({ ...legacy, palettes: Array.from({ length: 7 }, () => palette) }), /up to 6/)
+})
+
 test('existing visual identities load with room for five additional named colors', () => {
   const { lib } = setup()
-  const { extraColors, website, ...legacy } = lib.emptyBrandDesign
+  const legacy = JSON.parse(JSON.stringify(lib.emptyBrandDesign))
+  delete legacy.extraColors
+  delete legacy.website
+  delete legacy.palettes
   assert.equal(lib.parseBrandDesign(legacy).extraColors.length, 0)
   const palette = Array.from({ length: 5 }, (_, index) => ({ name: `Tone ${index + 1}`, hex: '#abcdef' }))
   const saved = lib.parseBrandDesign({ ...legacy, extraColors: palette, website: 'https://academy.example.com/' })

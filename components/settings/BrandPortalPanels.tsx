@@ -13,8 +13,8 @@ import BrandWebsiteImport, { BrandSwatch } from './BrandWebsiteImport'
 import { Textarea } from '@/components/ui/Textarea'
 import {
   brandColorFields, brandColorPattern, brandFontStack, brandFonts, brandFormats, brandImageTypes, brandPortalUrl, maxBrandImageBytes,
-  maxExtraBrandColors, requestBrandSource,
-  type BrandDesign, type BrandPortal, type BrandReference,
+  maxBrandPalettes, maxExtraBrandColors, maxPaletteColors, minPaletteColors, requestBrandSource,
+  type BrandDesign, type BrandPalette, type BrandPortal, type BrandReference,
 } from '@/lib/brand-portal'
 import { colors, radius, spacing, typography } from '@/lib/tokens'
 
@@ -128,6 +128,37 @@ export default function BrandPortalPanels({ tenant, initial, logo, writingExampl
             {design.extraColors.length < maxExtraBrandColors && <div><Button type="button" variant="secondary" onClick={() => change({
               extraColors: [...design.extraColors, { name: '', hex: '' }],
             })}>Add color</Button></div>}
+            <div style={stack}>
+              <span style={typography.label}>Color palettes</span>
+              {design.palettes.map((palette, index) => {
+                const edit = (patch: Partial<BrandPalette>) => change({
+                  palettes: design.palettes.map((item, position) => position === index ? { ...item, ...patch } : item),
+                })
+                return <div key={index} style={{ ...stack, gap: spacing.md, padding: spacing.lg,
+                  border: `1px solid ${colors.border}`, borderRadius: radius.md }}>
+                  <FieldGrid>
+                    <Input label={`Palette ${index + 1} name`} value={palette.name} maxLength={40} onChange={event => edit({ name: event.target.value })} />
+                    <Input label="Program or category" value={palette.program} maxLength={40} onChange={event => edit({ program: event.target.value })} />
+                  </FieldGrid>
+                  <FieldGrid>
+                    {palette.colors.map((hex, position) => <ColorField key={position} label={`Color ${position + 1}`} value={hex}
+                      onChange={value => edit({ colors: palette.colors.map((item, at) => at === position ? value : item) })} />)}
+                  </FieldGrid>
+                  <div style={row}>
+                    {palette.colors.length < maxPaletteColors && <Button type="button" variant="secondary" size="sm"
+                      onClick={() => edit({ colors: [...palette.colors, ''] })}>Add color</Button>}
+                    {palette.colors.length > minPaletteColors && <Button type="button" variant="ghost" size="sm"
+                      onClick={() => edit({ colors: palette.colors.slice(0, -1) })}>Remove last color</Button>}
+                    <Button type="button" variant="ghost" size="sm" onClick={() => change({
+                      palettes: design.palettes.filter((_, position) => position !== index),
+                    })}>Remove {palette.name || `palette ${index + 1}`}</Button>
+                  </div>
+                </div>
+              })}
+              {design.palettes.length < maxBrandPalettes && <div><Button type="button" variant="secondary" onClick={() => change({
+                palettes: [...design.palettes, { name: '', program: '', colors: ['', '', ''] }],
+              })}>Add palette</Button></div>}
+            </div>
             <FieldGrid>
               <FontChoice label="Heading font" value={design.headingFont} onChange={headingFont => change({ headingFont })} />
               <FontChoice label="Body font" value={design.bodyFont} onChange={bodyFont => change({ bodyFont })} />

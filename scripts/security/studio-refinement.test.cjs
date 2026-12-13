@@ -73,23 +73,25 @@ test('creative shortcuts toggle independently, resolving only direct conflicts',
   assert.equal(JSON.stringify(current), before)
 })
 
-test('a colour combination guides the model without forcing styling fields', () => {
+test('a colour palette guides the model without forcing styling fields', () => {
   const { refinement: r, studio, composition } = load()
   const current = generated(studio, composition)
   const before = JSON.stringify(current)
-  const pair = Array.from(composition.designPalettes).find(option => option.name === 'Teal on cream')
-  const request = r.refinementRequest(current, { ...r.emptyRefinement, palette: pair.name }, current)
-  // The pairing is instruction, not a forced background/accent field.
-  assert.match(request.prompt, /design-system colour combination/)
-  assert.ok(request.prompt.includes(pair.background) && request.prompt.includes(pair.accent))
+  const palette = { name: 'Early Childhood', colors: ['#AABBCC', '#BBCCDD', '#CCDDEE'] }
+  const request = r.refinementRequest(current, { ...r.emptyRefinement, palette }, current)
+  // The palette is instruction, not a forced background/accent field, and the model chooses
+  // how to distribute the colours.
+  assert.match(request.prompt, /school colour palette/)
+  assert.match(request.prompt, /Decide how to distribute/)
+  for (const hex of palette.colors) assert.ok(request.prompt.includes(hex), hex)
   assert.equal(request.current.flyerBackgroundColor, current.flyerBackgroundColor)
   assert.equal(request.current.flyerAccentColor, current.flyerAccentColor)
   assert.equal(JSON.stringify(current), before)
   assert.equal(request.pending, true)
   assert.equal(request.logoOnly, false)
-  // A stale or unknown name changes nothing.
-  const unknown = r.refinementRequest(current, { ...r.emptyRefinement, palette: 'Not a palette' }, current)
-  assert.ok(!unknown.prompt.includes('colour combination'))
+  // A palette with too few valid colours changes nothing.
+  const unknown = r.refinementRequest(current, { ...r.emptyRefinement, palette: { name: 'Broken', colors: ['#123456'] } }, current)
+  assert.ok(!unknown.prompt.includes('school colour palette'))
   assert.equal(unknown.pending, false)
 })
 

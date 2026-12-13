@@ -1,6 +1,6 @@
 import { brandColorFields, brandColorPattern, type BrandContext } from './brand-portal'
 import type { StudioDraft } from './content-studio'
-import { artworkBriefChanges, artworkRevision, compositionState, designPalettes, studioArtworkNeedsRegeneration } from './studio-composition'
+import { artworkBriefChanges, artworkRevision, compositionState, studioArtworkNeedsRegeneration } from './studio-composition'
 
 export const maxRefinementPrompt = 1000
 export const logoSizes = [{ key: 'smaller', label: 'Smaller' }, { key: 'standard', label: 'Standard' }, { key: 'larger', label: 'Larger' }] as const
@@ -49,9 +49,9 @@ const freedomInstructions = {
 }
 export type Freedom = keyof typeof freedomInstructions
 export const freedomOptions = (Object.keys(freedomInstructions) as Freedom[]).map(key => ({ key, label: key }))
-/** `color` emphasises one brand colour; `palette` names a design-system background/accent
- * pairing. Both are creative guidance for the model, never a forced styling field. */
-export type StudioRefinement = { active: Suggestion[]; color?: string; palette?: string; freedom: Freedom; notes: string }
+/** `color` emphasises one brand colour; `palette` carries a school palette. Both are
+ * creative guidance for the model, never a forced styling field. */
+export type StudioRefinement = { active: Suggestion[]; color?: string; palette?: { name: string; colors: string[] }; freedom: Freedom; notes: string }
 export const emptyRefinement: StudioRefinement = { active: [], freedom: 'Moderate', notes: '' }
 
 export function brandSwatches(brand?: BrandContext) {
@@ -74,8 +74,9 @@ export function refinementRequest(draft: StudioDraft, direction: StudioRefinemen
   const fresh = switched || replaced || freedom === 'Reimagine'
   const logo = !!original && ((draft.includeLogo !== false) !== (original.includeLogo !== false) ||
     (draft.includeLogo !== false && logoSizeOf(draft) !== logoSizeOf(original)))
-  const palettePair = designPalettes.find(option => option.name === palette)
-  const creative = !!original && (active.length > 0 || !!color || !!palettePair || !!notes.trim() || freedom !== 'Moderate' || switched || replaced ||
+  const paletteColors = (palette?.colors ?? []).filter(color => brandColorPattern.test(color))
+  const paletteChoice = palette && paletteColors.length >= 3 && paletteColors.length <= 5 ? { name: palette.name, colors: paletteColors } : null
+  const creative = !!original && (active.length > 0 || !!color || !!paletteChoice || !!notes.trim() || freedom !== 'Moderate' || switched || replaced ||
     (draft.flyerHeadline ?? draft.title) !== (original.flyerHeadline ?? original.title) ||
     (draft.flyerSupportingText ?? draft.summary) !== (original.flyerSupportingText ?? original.summary) ||
     draft.ctaLabel !== original.ctaLabel || draft.location !== original.location || studioArtworkNeedsRegeneration(original))
@@ -83,7 +84,7 @@ export function refinementRequest(draft: StudioDraft, direction: StudioRefinemen
     switched ? 'Start fresh from the newly selected template. Use its visual direction instead of the old layout.' : '',
     freedomInstructions[freedom],
     ...active.map(label => suggestions[label]),
-    palettePair && `Use this design-system colour combination across the composition: background ${palettePair.background}, accent ${palettePair.accent}. Keep every word legible and let the school’s other brand colours support it.`,
+    paletteChoice && `Use this school colour palette: ${paletteChoice.colors.join(', ')}. Decide how to distribute those colours across background, headline, supporting text and accents so the composition stays legible, and keep the exact copy.`,
     color && `Give the selected brand color ${color} greater prominence throughout the composition for emphasis. Maintain contrast and readability. Keep the other brand colors as support.`,
     notes.trim() && 'Written directions override conflicting suggestions. Combine compatible ideas. Mandatory copy, photo, identity, logo, safety and output rules always apply.',
     notes.trim() && `Written directions: ${notes}`,

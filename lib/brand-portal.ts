@@ -26,6 +26,11 @@ export function brandFontStack(name: string, fallback: string, css?: CSSStyleDec
 
 export const maxExtraBrandColors = 5
 export type BrandPaletteColor = { name: string; hex: string }
+export const maxBrandPalettes = 6
+export const minPaletteColors = 3
+export const maxPaletteColors = 5
+/** A named group of colours for one programme category, kept in the school's brand library. */
+export type BrandPalette = { name: string; program: string; colors: string[] }
 export const maxVoiceSourceLength = 50000
 
 export const emptyBrandDesign = {
@@ -37,6 +42,7 @@ export const emptyBrandDesign = {
   layoutRules: '',
   voiceExamples: '',
   extraColors: [] as BrandPaletteColor[],
+  palettes: [] as BrandPalette[],
   website: '',
 }
 
@@ -115,6 +121,21 @@ export function parseBrandDesign(value: unknown): BrandDesign {
     const hex = textField(entry?.hex, 7, 'Color').toUpperCase()
     if (!name || !brandColorPattern.test(hex)) throw new Error('Give each additional color a name and a six-digit hex code.')
     return { name, hex }
+  })
+  const palettes = input.palettes ?? []
+  if (!Array.isArray(palettes) || palettes.length > maxBrandPalettes) throw new Error(`Use up to ${maxBrandPalettes} colour palettes.`)
+  design.palettes = palettes.map((item: unknown) => {
+    const entry = item as Partial<BrandPalette> | null
+    const name = textField(entry?.name, 40, 'Palette name')
+    const program = textField(entry?.program ?? '', 40, 'Program')
+    const colors = Array.isArray(entry?.colors) ? entry.colors : []
+    if (!name) throw new Error('Give each colour palette a name.')
+    if (colors.length < minPaletteColors || colors.length > maxPaletteColors) throw new Error(`Use between ${minPaletteColors} and ${maxPaletteColors} colours in a palette.`)
+    return { name, program, colors: colors.map((color: unknown) => {
+      const hex = textField(color, 7, `${name} colour`).toUpperCase()
+      if (!brandColorPattern.test(hex)) throw new Error('Palette colours must be six-digit hex codes, such as #17324D.')
+      return hex
+    }) }
   })
   const website = textField(input.website ?? '', 2048, 'Website')
   if (website && !brandWebsiteUrl(website)) throw new Error('Use a public HTTPS website URL.')
