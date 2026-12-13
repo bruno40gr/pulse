@@ -78,6 +78,12 @@ export default function ContentStudio({ connected = false, contentKind }: { conn
   const enabledKinds = connected ? contentKinds.filter(type => type.kind !== 'social') : contentKinds
   const [message, setMessage] = useState('')
   const [notice, setNotice] = useState('')
+  // A confirmation is a moment, not a status line: it clears itself.
+  useEffect(() => {
+    if (!notice) return
+    const timer = setTimeout(() => setNotice(''), 4000)
+    return () => clearTimeout(timer)
+  }, [notice])
   const [errors, setErrors] = useState<string[]>([])
   const activeView = websiteViews.find(view => view.kind === contentKind)
   const visibleItems = items.filter(item => contentKind ? item.kind === contentKind : item.kind !== 'design')
@@ -729,7 +735,7 @@ export default function ContentStudio({ connected = false, contentKind }: { conn
         {banner && field('ctaLabel', 'Banner CTA (optional)')}
         {draft.kind === 'social' && <>{field('socialUrl', 'Original Instagram / TikTok post URL', 'url')}<label><input type="checkbox" checked={draft.permission} onChange={event => update({ permission: event.target.checked })} /> Permission confirmed</label><label><input type="checkbox" checked={draft.featured} onChange={event => update({ featured: event.target.checked })} /> Feature on homepage</label></>}
       </section>}
-      {(directEditor || step === 1) && <div className={directEditor ? `${styles.workspace} ${styles.designWorkspace}${designSetup ? ` ${styles.workspaceSingle}` : ''}` : styles.workspace}>
+      {(directEditor || step === 1) && <div className={directEditor ? `${styles.workspace} ${styles.designWorkspace}${designSetup ? ` ${styles.workspaceSingle}` : ` ${styles.reviewWorkspace}`}` : styles.workspace}>
         <section className={directEditor ? undefined : `${styles.panel} ${styles.fields}`} aria-label="Content design" tabIndex={directEditor ? 0 : undefined}>
           {!directEditor && connected && supportsFlyer(draft.kind) && <div className={styles.actions}>
             <Button variant={studioFlyer ? 'primary' : 'secondary'} aria-pressed={studioFlyer} onClick={() => {
@@ -744,6 +750,11 @@ export default function ContentStudio({ connected = false, contentKind }: { conn
           </div>}
           {banner && !connected && <div className={styles.actions}>{(['template', 'upload'] as const).map(value => <Button key={value} variant={draft.artwork === value ? 'primary' : 'secondary'} aria-pressed={draft.artwork === value} onClick={() => update({ artwork: value })}>{value === 'template' ? 'Use Template' : 'Upload artwork'}</Button>)}</div>}
           {studioFlyer ? <EventFlyerEditor key={`${draft.id}:${draft.image}`} draft={draft} tenant={tenant} brand={brand.context} onChange={update}
+            onApprove={async approved => {
+              // Approving saves the design and opens the export screen for it.
+              if (!await command(approved, 'save')) return
+              setExportDesign(approved); setExportOutput(approved.flyerOutput ?? instagramFeedFlyerOutput); setStudioSection('export')
+            }}
             onPreview={setFlyerPhotoPreview} onStatus={setMessage} onChoosePhoto={() => setChoosingPhoto(true)}
             uploadingPhoto={uploadingPhoto} onGenerating={setGeneratingDesign}
             savedTemplates={savedTemplates} onUploadPhoto={(file, use) => void uploadStudioPhoto(file, use)} />

@@ -16,7 +16,7 @@ import FlyerCopyPolish from './FlyerCopyPolish'
 import FlyerTemplatePicker, { TemplateThumbnail, templateChoices } from './FlyerTemplatePicker'
 import { flyerColors } from './FlyerCanvas'
 import { eventThemes, type EventTheme, type StudioDraft } from '@/lib/content-studio'
-import { defaultFlyerDirection, type FlyerDirection } from '@/lib/flyer-direction'
+import { defaultFlyerDirection, defaultFlyerStyle, flyerSpacingPresets, flyerStylePresets, type FlyerDirection } from '@/lib/flyer-direction'
 import { defaultFlyerOutput, flyerFormat, flyerPlatforms, maxFlyerEdge, minFlyerEdge } from '@/lib/flyer-formats'
 import { flyerRequestUrl } from '@/lib/headliner-flyer'
 import { flyerTemplates, isFlyerTemplate } from '@/lib/flyer-templates'
@@ -36,7 +36,7 @@ const directionLabels = {
   cta: { inline: 'Inline text', band: 'CTA band' },
 } satisfies { [Key in keyof FlyerDirection]: Record<FlyerDirection[Key], string> }
 
-export default function EventFlyerEditor({ draft, tenant, brand, onChange, onPreview, onChoosePhoto, onUploadPhoto, onStatus, savedTemplates, uploadingPhoto = false, onGenerating }: {
+export default function EventFlyerEditor({ draft, tenant, brand, onChange, onPreview, onChoosePhoto, onUploadPhoto, onStatus, savedTemplates, uploadingPhoto = false, onGenerating, onApprove }: {
   draft: StudioDraft
   tenant: string
   brand?: BrandContext
@@ -48,6 +48,7 @@ export default function EventFlyerEditor({ draft, tenant, brand, onChange, onPre
   uploadingPhoto?: boolean
   onGenerating?: (generating: boolean) => void
   onUploadPhoto?: (file: File, use: PhotoUse) => void
+  onApprove?: (draft: StudioDraft) => void | Promise<void>
 }) {
   const [busy, setBusy] = useState<'compose' | null>(null)
   const [designPrompt, setDesignPrompt] = useState('')
@@ -56,6 +57,10 @@ export default function EventFlyerEditor({ draft, tenant, brand, onChange, onPre
   // A rejected layout keeps its saved master, so the logo can be placed without paying again.
   const [recover, setRecover] = useState<{ master: string; canPlace: boolean; strayMark: boolean } | null>(null)
   const [choosingTemplate, setChoosingTemplate] = useState(false)
+  // v1 offers Approve or Improve; a regeneration from the Improve panel becomes v2, which
+  // offers Approve or Reject.
+  const [improving, setImproving] = useState(false)
+  const [revised, setRevised] = useState(false)
   const mounted = useRef(false)
   const fileInput = useRef<HTMLInputElement>(null)
   const design = draft.kind === 'design'
@@ -154,6 +159,8 @@ export default function EventFlyerEditor({ draft, tenant, brand, onChange, onPre
           artworkBrief: studioArtworkBrief(draft), flyerGenerated: true })
         // The updated preview is the success signal for a revision.
         setStatus(initial ? 'Your design is ready.' : '')
+        setRevised(!initial)
+        setImproving(false)
         setDesignPrompt('')
         setChoosingTemplate(false)
         return
@@ -387,48 +394,74 @@ export default function EventFlyerEditor({ draft, tenant, brand, onChange, onPre
     }}>{busy === 'compose' ? 'Generating…' : 'Generate'}</Button>
   </fieldset>
 
+  // A generated design is reviewed first: the poster holds the room and the rail offers a
+  // decision. Everything the design can be changed with lives inside Improve, so the first
+  // screen stays two choices.
+  const artStylePanel = <DenseSectionPanel title="Art style" headingLevel="h2" contentStyle={stack}>
+    <div style={actions} role="group" aria-label="Art style">
+      {flyerStylePresets.map(preset => <ControlButton key={preset.id} kind="toggle" selected={(draft.flyerStyle ?? defaultFlyerStyle) === preset.value}
+        aria-pressed={(draft.flyerStyle ?? defaultFlyerStyle) === preset.value} onClick={() => onChange({ flyerStyle: preset.value })}>{preset.label}</ControlButton>)}
+    </div>
+    <div style={actions} role="group" aria-label="Text spacing">
+      {flyerSpacingPresets.map(preset => {
+        const current = draft.flyerTypography ?? {}
+        const selected = (current.lineSpacing ?? 100) === preset.typography.lineSpacing
+        return <ControlButton key={preset.id} kind="toggle" selected={selected} aria-pressed={selected}
+          onClick={() => onChange({ flyerTypography: { ...preset.typography } })}>{preset.label}</ControlButton>
+      })}
+    </div>
+  </DenseSectionPanel>
+
   return <fieldset disabled={busy === 'compose'} style={{ ...cardContent, border: 0, padding: 0, margin: 0 }}>
-    <DenseSectionPanel title="Template" headingLevel="h2" contentStyle={stack} actions={<Button variant="secondary" size="sm" disabled={!!busy}
-      onClick={() => setChoosingTemplate(current => !current)}>{choosingTemplate ? 'Cancel' : 'Change'}</Button>}>
-      <div className={styles.selectedTemplate}>
-        {selectedTemplate && <div className={styles.selectedTemplateThumb} aria-hidden="true">
-          <TemplateThumbnail choice={selectedTemplate} draft={draft} brand={brand} tenant={tenant} />
-        </div>}
-        <span>{templateName}</span>
-      </div>
-      {choosingTemplate && <FlyerTemplatePicker tenant={tenant} draft={{ ...draft, flyerTemplate: undefined }} brand={brand} savedTemplates={savedTemplates}
-        onChange={settings => { onChange(settings); setChoosingTemplate(false) }} />}
-    </DenseSectionPanel>
-    <DenseSectionPanel title="Dimensions" headingLevel="h2" contentStyle={stack}>
-      {/* A generated design keeps the size it was made at; another size is a new version. */}
-      <div>
-        <span style={{ ...typography.label, color: colors.textSecondary }}>Platform</span>
-        <p style={{ margin: 0 }}>{platform?.label ?? 'Custom size'}</p>
-      </div>
-      <div>
-        <span style={{ ...typography.label, color: colors.textSecondary }}>Placement and size</span>
-        <p style={{ margin: 0 }}>{format ? `${format.label === 'Custom' ? 'Custom size' : format.label} · ${format.width} × ${format.height}` : 'Not set'}</p>
-      </div>
-    </DenseSectionPanel>
-    {photoPanel}
-    {logoPanel}
-    <DenseSectionPanel title="Content" headingLevel="h2" contentStyle={cardContent}>
-      {copyFields}
-      <Input label="Footer text (optional)" maxLength={140} value={draft.location} onChange={event => onChange({ location: event.target.value })} />
-      <FlyerCopyPolish tenant={tenant} copy={{ headline, supportingText, ctaLabel: draft.ctaLabel }} disabled={!!busy}
-        onApply={copy => onChange({ title: copy.headline, flyerHeadline: copy.headline, summary: copy.supportingText,
-          flyerSupportingText: copy.supportingText, ctaLabel: copy.ctaLabel })} />
-    </DenseSectionPanel>
-    {studioArtworkNeedsRegeneration(draft) && <p role="status" style={hint}>Regenerate to include your latest changes.</p>}
-    <Textarea label="Design direction" rows={3} maxLength={1000} value={designPrompt} disabled={!!busy}
-      placeholder="More playful, darker background, more room around the headline…"
-      onChange={event => setDesignPrompt(event.target.value)} />
+    <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1fr)', gap: spacing.sm }}>
+      <Button size="lg" disabled={!!busy} onClick={() => void onApprove?.(draft)}>Approve</Button>
+      <Button variant="secondary" size="lg" disabled={!!busy} onClick={() => { setError(''); setStatus(''); setImproving(current => !current) }}>
+        {improving ? 'Close' : revised ? 'Reject' : 'Improve'}
+      </Button>
+    </div>
+    {revised && !improving && <p role="status" style={hint}>This is the revised design. Approve it, or reject it and change the direction.</p>}
+    {format && !improving && <p style={hint}>{platform?.label ?? 'Custom size'} · {format.width} × {format.height}</p>}
+    {studioArtworkNeedsRegeneration(draft) && !improving && <p role="status" style={hint}>Improve and regenerate to include your latest changes.</p>}
     {error && <p role="alert" style={{ color: colors.error, margin: 0 }}>{error}</p>}
     {recover?.canPlace && <Button variant="secondary" disabled={!!busy} onClick={() => void placeLogoOnSavedArtwork()}>{busy === 'compose' ? 'Using the saved artwork…' : 'Use the saved artwork'}</Button>}
-{recover && !recover.canPlace && <a href={recover.master} target="_blank" rel="noreferrer">View the saved artwork</a>}
-    {status && <p role="status" style={{ margin: 0 }}>{status}</p>}
-    <Button size="lg" disabled={!!busy || !format || !headline.trim()} onClick={() => void compose()}>
-      {busy === 'compose' ? 'Regenerating…' : 'Regenerate'}
-    </Button>
+    {recover && !recover.canPlace && <a href={recover.master} target="_blank" rel="noreferrer">View the saved artwork</a>}
+    {status && !improving && <p role="status" style={{ margin: 0 }}>{status}</p>}
+
+    {improving && <>
+      <DenseSectionPanel title="Design direction" headingLevel="h2" contentStyle={stack}>
+        <Textarea label="What should change" rows={3} maxLength={1000} value={designPrompt} disabled={!!busy}
+          placeholder="More playful, darker background, more room around the headline…"
+          onChange={event => setDesignPrompt(event.target.value)} />
+        <p style={hint}>Your photo, copy and size stay as they are unless you change them below.</p>
+      </DenseSectionPanel>
+      <DenseSectionPanel title="Content" headingLevel="h2" contentStyle={cardContent}>
+        {copyFields}
+        <Input label="Footer text (optional)" maxLength={140} value={draft.location} onChange={event => onChange({ location: event.target.value })} />
+        <FlyerCopyPolish tenant={tenant} copy={{ headline, supportingText, ctaLabel: draft.ctaLabel }} disabled={!!busy}
+          onApply={copy => onChange({ title: copy.headline, flyerHeadline: copy.headline, summary: copy.supportingText,
+            flyerSupportingText: copy.supportingText, ctaLabel: copy.ctaLabel })} />
+      </DenseSectionPanel>
+      <DenseSectionPanel title="Template" headingLevel="h2" contentStyle={stack} actions={<Button variant="secondary" size="sm" disabled={!!busy}
+        onClick={() => setChoosingTemplate(current => !current)}>{choosingTemplate ? 'Cancel' : 'Change'}</Button>}>
+        <div className={styles.selectedTemplate}>
+          {selectedTemplate && <div className={styles.selectedTemplateThumb} aria-hidden="true">
+            <TemplateThumbnail choice={selectedTemplate} draft={draft} brand={brand} tenant={tenant} />
+          </div>}
+          <span>{templateName}</span>
+        </div>
+        {choosingTemplate && <FlyerTemplatePicker tenant={tenant} draft={{ ...draft, flyerTemplate: undefined }} brand={brand} savedTemplates={savedTemplates}
+          onChange={settings => { onChange(settings); setChoosingTemplate(false) }} />}
+      </DenseSectionPanel>
+      {photoPanel}
+      {logoPanel}
+      {artStylePanel}
+      <DenseSectionPanel title="Size" headingLevel="h2" contentStyle={stack}>
+        {/* A generated design keeps the size it was made at; another size is a new version. */}
+        <p style={{ margin: 0 }}>{platform?.label ?? 'Custom size'} · {format ? `${format.width} × ${format.height}` : 'Not set'}</p>
+      </DenseSectionPanel>
+      <Button size="lg" disabled={!!busy || !format || !headline.trim()} onClick={() => void compose()}>
+        {busy === 'compose' ? 'Regenerating…' : 'Regenerate'}
+      </Button>
+    </>}
   </fieldset>
 }

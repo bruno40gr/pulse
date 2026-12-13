@@ -195,6 +195,9 @@
   .focusDesign .eventEditor { flex: 1; min-height: 0; }
   .focusDesign .designWorkspace { height: 100%; grid-template-columns: minmax(15rem, 1fr) minmax(0, 3fr); align-items: stretch; gap: 24px; }
   .focusDesign .designWorkspace.workspaceSingle { grid-template-columns: minmax(0, 1fr); }
+  /* Reviewing a generated design: the poster holds the room, the decision sits in a rail. */
+  .focusDesign .designWorkspace.reviewWorkspace { grid-template-columns: minmax(0, 3fr) minmax(17rem, 1fr); }
+  .focusDesign .designWorkspace.reviewWorkspace > .preview { order: -1; }
   .designWorkspace > section, .designWorkspace > .preview { min-height: 0; overflow-y: auto; overscroll-behavior-y: contain; scrollbar-gutter: stable; }
   .designWorkspace > .preview { position: static; }
   .designWorkspace .printArtwork { max-width: 44rem; margin-inline: auto; }
