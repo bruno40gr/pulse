@@ -4199,3 +4199,14 @@ CapCut editing and Remotion rendering remain unwired.
   `/tmp/video-shell-browser*.log`. Unit/full/type/lint evidence:
   `/tmp/video-shell-{unit2,full-suite,types5,lint5}.log`.
 - No provider calls, connected Drive access, production data writes or deployments.
+
+Verification for code commit `def5df39`: clean detached checkout passes 1,773 tests,
+TypeScript and changed-file lint. Browser checks pass at 1440×900, 1366×768 and
+390px, including a visibly sized player, no horizontal overflow, zero service calls
+on preset selection, failure preservation, pending-copy approval protection,
+restore without a call, and the supplied download callback. Source links and
+pending directions survive draft hydration. Fixture readiness is explicitly awaited
+before interaction; no claim of real footage analysis, rendered edits or MP4 export.
+Final evidence: `/tmp/video-shell-committed-{suite,types,lint}.log` and
+`/tmp/video-shell-browser-final.log`. Review captures are copied to
+`/workspace/shared/video-studio-shell/` (setup-desktop, refine-desktop, refine-mobile).
