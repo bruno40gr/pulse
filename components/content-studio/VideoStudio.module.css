@@ -1,0 +1,11 @@
+.playerArea { display: flex; flex: 1; min-height: 0; width: 100%; align-items: center; justify-content: center; overflow: hidden; }
+.player { display: block; width: min(100%, calc(100cqh * var(--video-ratio))); height: auto; aspect-ratio: var(--video-ratio); max-width: 100%; max-height: 100%; object-fit: contain; }
+.emptyFrame { display: flex; align-items: center; justify-content: center; flex-direction: column; width: min(100%, calc(100cqh * var(--video-ratio))); max-height: 100%; aspect-ratio: var(--video-ratio); }
+.rail { container-type: inline-size; }
+.linkRow { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; min-width: 0; }
+.linkText { min-width: 0; flex: 1; overflow-wrap: anywhere; }
+.sources { list-style: none; padding: 0; margin: 0; display: grid; }
+@media screen and (max-width: 820px) {
+  .playerArea { height: 52dvh; min-height: 16rem; flex: none; }
+  .emptyFrame { width: auto; height: 100%; max-width: 100%; }
+}

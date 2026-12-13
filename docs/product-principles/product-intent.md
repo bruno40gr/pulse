@@ -168,3 +168,12 @@ implementation gaps live in `docs/odeon-delivery-control.md`.
   is resolved; historical notes, issue text and passing tests cannot manufacture
   approval. Future sessions must read those records, not rely on chat memory.
 
+
+- **Video Studio shares Studio's review flow.** The owner approved an initial UI
+  shell: platform/placement and duration before the first cut, linked Google Drive
+  footage, inspiration links, a prominent player and an Approve/Refine rail.
+  Refinement presets express pacing, subject focus, captions and audio direction;
+  selections make no editing calls. Keep the last successful cut through failures
+  and allow restoration of its prior brief and result. Source files remain linked.
+  CapCut editing, Remotion rendering and footage analysis are future connections;
+  the shell must not manufacture successful renders or charge for disconnected actions.

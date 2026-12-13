@@ -4160,3 +4160,42 @@ be approved (Approve is unavailable with the line "Regenerate to include your ch
 - Still open: owner visual acceptance of the revised rail, real-photo quality of a regenerated design, and
   the existing migration-history reconciliation. The mobile stack places the decision rail above the
   artwork, unchanged from the previous revision of this editor.
+
+
+## Video Studio UI shell — December 12, 2026 (Pacific)
+
+When preparing a school video, the owner wants the same first-result → Approve /
+Refine experience as image Studio, using Drive footage and reusable brand assets.
+This slice builds the shell; footage analysis, Drive authorization/content listing,
+CapCut editing and Remotion rendering remain unwired.
+
+- Entry: Designs header → Video Studio, route
+  `/dashboard/website-content/studio/video`. The existing website administrator
+  middleware gate and owner/admin account check apply. Dashboard navigation is
+  hidden through the same focus context as image Studio.
+- Actual reuse: the image workspace/fit-to-preview styles, focus context and shared
+  UI controls. Video-specific state and player are a new composition using those
+  primitives; the photo/image generation path is unchanged.
+- Setup includes platform/placement, duration, video type, Drive folder/file links
+  and direct hosted footage links, content, logo inclusion and inspiration links
+  with notes. No multi-GB file upload. A direct hosted clip can be previewed as
+  source footage; a Drive link does not claim to enumerate or import files.
+- A service adapter owns first-cut/revision/render and export operations. The
+  default route has no adapter: Create first cut is disabled with a plain
+  disconnected state. No fabricated cut, CapCut connection or generation call.
+- A supplied result activates Approve video / Refine, pacing/focus/captions/audio
+  presets, free text, pending-copy protection and Restore previous. Selected
+  instructions do not mutate rendered settings or call a service until explicit
+  creation. Failed renders keep the last successful cut; Cancel restores its brief.
+- Drafts save links, content, pending refinements and review/restore metadata to
+  browser localStorage scoped by tenant. This is one local draft per tenant in
+  that browser, not a server-backed project library. A private/signed direct video
+  link can expire. Local filesystem paths are not remote footage sources.
+- Automated tests cover accepted/unsafe links, safe draft hydration, by-value
+  comparison, pending refinements and instruction construction. Isolated browser
+  verification uses the actual component with a fictional local-service adapter
+  and a synthetic test clip; it is not evidence of AI editing or a real connector.
+- Browser images and logs: `/tmp/video-studio-{setup,review,refine}-*.png`,
+  `/tmp/video-shell-browser*.log`. Unit/full/type/lint evidence:
+  `/tmp/video-shell-{unit2,full-suite,types5,lint5}.log`.
+- No provider calls, connected Drive access, production data writes or deployments.

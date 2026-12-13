@@ -602,8 +602,11 @@ export default function ContentStudio({ connected = false, contentKind }: { conn
         <LoadingButton loading={operation === 'download'} loadingLabel="Downloading…" onClick={() => void exportFlyer(true, exportDesign)}>{operation === 'download' ? 'Downloading…' : 'Download'}</LoadingButton>
       </div> : directEditor && studioSection === 'templates' ?
         <Button onClick={() => { setOpenedReferences(true); setStudioSection('references') }}>Create template</Button> :
-        directEditor && ready && studioSection === 'designs' && savedDesigns.length ?
-        newDesignAction : connected && !draft && activeView && !directEditor ?
+        directEditor && ready && studioSection === 'designs' ?
+        <div className={styles.contentActions}>
+          <Button variant="secondary" onClick={() => { window.location.href = `/dashboard/website-content/studio/video?tenant=${encodeURIComponent(tenant)}` }}>Video Studio</Button>
+          {!!savedDesigns.length && newDesignAction}
+        </div> : connected && !draft && activeView && !directEditor ?
         <Button disabled={!ready || busy} onClick={() => startDraft(activeView.kind)}>Create {activeView.singular}</Button> : undefined} />}
     {notice && <div style={{ marginBottom: spacing.md }}><Notice variant="success" onDismiss={() => setNotice('')}>{notice}</Notice></div>}
     <div role="status" aria-live="polite">{directEditor ? message : busy || savingReference ? 'Saving…' : message}</div>
