@@ -627,7 +627,8 @@ test('oversized brand context fits the final provider prompt without cutting cop
   const notes = 'Keep the headline together. '.repeat(80)
   let prompt = ''
   const fixture = await setup({ fixtures: {
-    tenant_settings: [{ tenant_id: HEAD, brand_voice: 'Voice '.repeat(1550), brand_markdown: 'Rules "🎸"\n'.repeat(2300), brand_writing_examples: 'Example' }],
+    tenant_settings: [{ tenant_id: HEAD, brand_voice: 'Warm and clear. '.repeat(550),
+      brand_markdown: 'Rules "🎸"\n'.repeat(2300) + 'Always keep the headline legible.', brand_writing_examples: 'Example' }],
     tenant_brand_design: [{ tenant_id: HEAD, design: { primaryColor: '#E20234' } }],
   }, fetch: async (url, options) => {
     if (url.includes('image/upload')) return Response.json({ public_id: options.body.get('public_id'), asset_id: 'stored', format: 'jpg', resource_type: 'image', type: 'authenticated' })
@@ -635,7 +636,7 @@ test('oversized brand context fits the final provider prompt without cutting cop
     return Response.json({ data: [{ b64_json: fixture.image.toString('base64') }] })
   } })
   assert.equal((await fixture.post({ prompt: notes })).status, 200)
-  assert.ok(Buffer.byteLength(prompt.replace(/\r\n|\r|\n/g, '\r\n'), 'utf8') <= 24000)
+  assert.ok(Buffer.byteLength(prompt.replace(/\r\n|\r|\n/g, '\r\n'), 'utf8') < 6000)
   assert.match(prompt, /Do not draw any logo/)
   const brief = JSON.parse(prompt.split('\n').at(-1))
   assert.equal(brief.request, notes)
@@ -643,6 +644,7 @@ test('oversized brand context fits the final provider prompt without cutting cop
   assert.equal(brief.copy.callToAction, 'Join us')
   assert.equal(brief.brand.design.primaryColor, '#E20234')
   assert.equal(brief.brand.writingExamples, 'Example')
-  assert.match(brief.brand.guidelines, /^Rules/)
+  assert.equal(brief.brand.guidelines, 'Rules "🎸"\nAlways keep the headline legible.')
+  assert.equal(brief.brand.voice, 'Warm and clear.')
   assert.match(brief.templateGuidance, /Tightly set/)
 })
