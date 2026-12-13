@@ -272,8 +272,8 @@ test('a revision starts from the logo-free master, and a new template starts a f
   assert.equal(artworkRevision(generated), master)
   // Choosing a different template replaces the layout instead of revising the old one.
   assert.equal(artworkRevision({ ...generated, flyerTemplate: 'events' }), undefined)
-  // Designs generated before masters existed still revise from their stored artwork.
-  assert.equal(artworkRevision({ ...generated, artworkMaster: undefined }), branded)
+  // Legacy branded artwork must never be used as a logo-free reference.
+  assert.equal(artworkRevision({ ...generated, artworkMaster: undefined }), undefined)
   assert.equal(artworkRevision({ ...generated, artworkImage: '' }), undefined)
 })
 
@@ -588,4 +588,37 @@ test('website content keeps a recovered picture on publish, and a standalone Stu
   // Context two: a standalone Studio design has no website page, so publish is refused outright.
   assert.throws(() => contentCommand({ action: 'publish', revision: 1, item: { id: ids.draft, kind: 'design', title: 'Little Rockers', ...assets } }, HEAD),
     /Download your design from Studio/)
+})
+
+test('logo-only changes reuse the original master at three bounded sizes, without a provider request', async () => {
+  const bytes = await sharp({ create: { width: 1080, height: 1350, channels: 3, background: '#ffffff' } }).jpeg().toBuffer()
+  const logo = await sharp({ create: { width: 400, height: 100, channels: 4, background: '#111111' } }).png().toBuffer()
+  let model = 0
+  const { post, harness, draft } = await setup({ fixtures: {
+    website_content_assets: [{ tenant_id: HEAD, id: ids.reference, cloudinary_asset_id: 'master', source_photo_crop_id: ids.crop }],
+    tenant_settings: [{ tenant_id: HEAD, logo_on_white_url: 'https://logo.invalid/official.png' }],
+  }, fetch: async url => {
+    if (String(url).includes('asset/download')) return new Response(bytes, { headers: { 'content-type': 'image/jpeg' } })
+    if (url === 'https://logo.invalid/official.png') return new Response(logo)
+    model++
+    throw new Error('Unexpected provider call')
+  } })
+  const body = { action: 'brand', master: `/api/website-content/assets?tenant=${HEAD}&id=${ids.reference}` }
+  const area = harness.load('lib/logo-area.ts').logoArea({ width: 1080, height: 1350 })
+  let previous = 0
+  for (const logoSize of ['smaller', 'standard', 'larger']) {
+    const response = await post({ ...body, logoSize })
+    assert.equal(response.status, 200)
+    const result = await response.json()
+    const image = sharp(Buffer.from(result.image.split(',')[1], 'base64'))
+    const { info } = await image.trim({ threshold: 40 }).toBuffer({ resolveWithObject: true })
+    assert.ok(info.width > previous && info.width <= area.width && info.height <= area.height)
+    previous = info.width
+    const saved = harness.load('lib/website-content.ts').contentCommand({ item: { ...draft, logoSize }, action: 'save', revision: 0 }, HEAD)
+    assert.equal(saved.item.logoSize, logoSize)
+  }
+  assert.equal((await (await post({ ...body, includeLogo: false })).json()).image, 'data:image/jpeg;base64,' + bytes.toString('base64'))
+  assert.equal((await post({ ...body, logoSize: 'huge' })).status, 400)
+  assert.equal((await post({ ...body, photo: 'wrong' })).status, 409)
+  assert.equal(model, 0)
 })

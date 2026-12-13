@@ -23,15 +23,18 @@ import { LoadingSkeleton } from '@/components/ui/LoadingSkeleton'
 import { Select } from '@/components/ui/Select'
 import { Textarea } from '@/components/ui/Textarea'
 import FlyerCopyPolish from './FlyerCopyPolish'
-import FlyerTemplatePicker, { TemplateThumbnail, templateChoices } from './FlyerTemplatePicker'
+import { Tabs } from '@/components/ui/Tabs'
+import StudentPhotoPicker from './StudentPhotoPicker'
+import { RefinementComposer } from './RefinementComposer'
+import FlyerTemplatePicker from './FlyerTemplatePicker'
 import { flyerColors } from './FlyerCanvas'
 import { eventThemes, type EventTheme, type StudioDraft } from '@/lib/content-studio'
-import { defaultFlyerDirection, flyerSpacingPresets, flyerStylePresets, type FlyerDirection, type FlyerTypography } from '@/lib/flyer-direction'
+import { defaultFlyerDirection, type FlyerDirection } from '@/lib/flyer-direction'
 import { defaultFlyerOutput, flyerFormat, flyerPlatforms, maxFlyerEdge, minFlyerEdge } from '@/lib/flyer-formats'
 import { flyerRequestUrl } from '@/lib/headliner-flyer'
 import { flyerTemplates, isFlyerTemplate } from '@/lib/flyer-templates'
-import { artworkRestorePoint, artworkRevision, compositionChanges, hasGeneratedDesign, studioPalettes, studioArtworkBrief, studioArtworkNeedsRegeneration } from '@/lib/studio-composition'
-import { maxRefinementPrompt, photoFramingPresets, refinementChanges, refinementRequest, refinementSummary, type StudioRefinement } from '@/lib/studio-refinement'
+import { artworkRestorePoint, compositionChanges, hasGeneratedDesign, studioPalettes, studioArtworkBrief, studioArtworkNeedsRegeneration } from '@/lib/studio-composition'
+import { emptyRefinement, logoSizeOf, logoSizes, refinementRequest, type StudioRefinement } from '@/lib/studio-refinement'
 import { photoCropId, photoTypes, photoUses, type PhotoUse } from '@/lib/student-photos'
 import { colors, spacing, typography } from '@/lib/tokens'
 import styles from './studio.module.css'
@@ -70,17 +73,17 @@ export default function EventFlyerEditor({ draft: original, tenant, brand, onCha
   const [polishing, setPolishing] = useState(false)
   const [photoError, setPhotoError] = useState('')
   const [busy, setBusy] = useState<'compose' | null>(null)
-  const [designPrompt, setDesignPrompt] = useState('')
+  const [section, setSection] = useState<string>()
+  const [library, setLibrary] = useState(false)
   const [status, setStatus] = useState('')
   const [error, setError] = useState('')
   // A rejected layout keeps its saved master, so the logo can be placed without paying again.
   const [markedImages, setMarkedImages] = useState<Set<string>>(() => new Set())
   const [recover, setRecover] = useState<{ master: string; canPlace: boolean; strayMark: boolean; attempt?: string; raw?: string } | null>(null)
-  const [choosingTemplate, setChoosingTemplate] = useState(false)
   // The first result offers Approve design or Refine. Refining builds the next request from
   // presets and free text; nothing is generated until Regenerate is pressed.
   const [improving, setImproving] = useState(false)
-  const [refinement, setRefinement] = useState<StudioRefinement>({})
+  const [refinement, setRefinement] = useState<StudioRefinement>(emptyRefinement)
   // The state that produced the artwork before this revision, restored without a model call.
   const [previous, setPrevious] = useState<StudioDraft | null>(null)
   useEffect(() => {
@@ -99,23 +102,21 @@ export default function EventFlyerEditor({ draft: original, tenant, brand, onCha
   }
   const resetPanel = () => {
     setImproving(false)
-    setChoosingTemplate(false)
-    setRefinement({})
-    setDesignPrompt('')
+    setSection(undefined)
+    setLibrary(false)
+    setRefinement(emptyRefinement)
     setEdits({})
     setPhotoError('')
     setRecover(null)
     setError('')
   }
-  const selections = { ...refinement, notes: designPrompt }
-  const summary = refinementSummary(draft, selections, original)
-  const request = refinementRequest(draft, selections, generated ? original : undefined)
-  const tooLong = request.prompt.length > maxRefinementPrompt
+  const request = refinementRequest(draft, refinement, generated ? original : undefined)
+  const { pending, logoOnly } = request
+  const summary = [...refinement.active, refinement.color, refinement.notes.trim().slice(0, 90)].filter(Boolean).join(' · ')
   const templateName = draft.flyerTemplate
     ? isFlyerTemplate(draft.flyerTemplate) ? flyerTemplates[draft.flyerTemplate].name
       : savedTemplates?.find(template => template.id === draft.flyerTemplate)?.title
     : undefined
-  const selectedTemplate = templateChoices(savedTemplates).find(choice => choice.id === draft.flyerTemplate)
   const direction = draft.flyerDirection ?? defaultFlyerDirection
   function changeDirection<Key extends keyof FlyerDirection>(key: Key, value: FlyerDirection[Key]) {
     onChange({
@@ -189,7 +190,7 @@ export default function EventFlyerEditor({ draft: original, tenant, brand, onCha
     await preview.decode().catch(() => { throw new Error('The saved artwork could not be loaded.') })
     if (!mounted.current) return
     if (result.reviewTopEdge === true) setMarkedImages(current => new Set(current).add(asset.url))
-    const next = { ...draft, ...refinementChanges(selections) }
+    const next = draft
     const prior = studioArtworkNeedsRegeneration(original) ? artworkRestorePoint(original) : original
     setPrevious(generated && prior ? { ...original, ...prior } : null)
     onReplace({ ...next, artworkImage: asset.url, artworkMaster: result.master ?? undefined, artworkRaw: result.raw ?? undefined,
@@ -199,11 +200,11 @@ export default function EventFlyerEditor({ draft: original, tenant, brand, onCha
   }
 
   const compose = async () => {
-    if (busy || tooLong || uploadingPhoto || polishing) return
+    if (busy || uploadingPhoto || polishing) return
     const initial = !generated
     setImproving(false)
     setRecover(null)
-    setPhase(initial ? 'Creating your design…' : 'Refining your design…')
+    setPhase(initial ? 'Creating your design…' : logoOnly ? 'Updating the logo…' : 'Refining your design…')
     setBusy('compose')
     onGenerating?.(true)
     setError('')
@@ -211,8 +212,18 @@ export default function EventFlyerEditor({ draft: original, tenant, brand, onCha
     onStatus('')
     try {
       if (design && draft.image) {
-        const result = await send({ action: 'artwork', ...request,
-          permission: true, photo: draft.image, previous: initial || draft.image !== original.image ? undefined : artworkRevision(draft),
+        if (logoOnly) {
+          if (!original.artworkMaster || original.artworkMaster === original.artworkImage) {
+            throw new Error('The logo-free artwork is unavailable. Your design is unchanged.')
+          }
+          const result = await send({ action: 'brand', master: original.artworkMaster, photo: original.image,
+            includeLogo: draft.includeLogo, logoSize: logoSizeOf(draft), output })
+          await acceptArtwork({ ...result, master: original.artworkMaster, raw: original.artworkRaw,
+            attempt: original.artworkAttempt, reviewTopEdge: markedImages.has(original.artworkImage ?? '') })
+          return
+        }
+        const result = await send({ action: 'artwork', current: request.current, prompt: request.prompt,
+          permission: true, photo: draft.image, previous: request.previous, logoSize: draft.logoSize,
           templateId: draft.flyerTemplate, includeLogo: draft.includeLogo, title: draft.flyerHeadline ?? draft.title,
           supportingText: draft.flyerSupportingText ?? draft.summary, cta: draft.ctaLabel,
           location: draft.location, output })
@@ -226,9 +237,8 @@ export default function EventFlyerEditor({ draft: original, tenant, brand, onCha
       const changes = compositionChanges(result.composition, draft)
       onReplace({ ...draft, ...changes, flyerGenerated: true })
       setStatus(initial ? 'Your design is ready.' : describeChanges(result.composition ?? {}))
-      setDesignPrompt('')
-      setRefinement({})
-      setChoosingTemplate(false)
+      setRefinement(emptyRefinement)
+      setSection(undefined)
       const photoChange = typeof result.composition?.photoChange === 'string' ? result.composition.photoChange.trim() : ''
       if (photoChange && draft.image) await changePhoto(photoChange)
     } catch (failure) {
@@ -251,7 +261,7 @@ export default function EventFlyerEditor({ draft: original, tenant, brand, onCha
     setPhase('Placing the logo…')
     setError('')
     try {
-      const result = await send({ action: 'brand', master: recover.master, output })
+      const result = await send({ action: 'brand', master: recover.master, logoSize: draft.logoSize, output })
       await acceptArtwork({ ...result, master: recover.master, attempt: recover.attempt, raw: recover.raw,
         reviewTopEdge: recover.strayMark })
     } catch (failure) {
@@ -428,20 +438,28 @@ export default function EventFlyerEditor({ draft: original, tenant, brand, onCha
     }}>Generate</Button>
   </fieldset>
 
-  const styleValue = refinement.style
-  const spacingValue = refinement.spacing?.lineSpacing
-  const paletteChoices = studioPalettes(brand)
-  const paletteValue = refinement.palette
-  const pending = !!summary || studioArtworkNeedsRegeneration(original)
-  const chooseStyle = (value: number) => setRefinement(current => ({ ...current, style: current.style === value ? undefined : value }))
-  const chooseSpacing = (typography: FlyerTypography) => setRefinement(current => ({ ...current,
-    spacing: current.spacing?.lineSpacing === typography.lineSpacing ? undefined : { ...typography } }))
-  const chooseFraming = (framing: StudioRefinement['framing']) => setRefinement(current => ({ ...current,
-    framing: current.framing === framing ? undefined : framing }))
-  const group = (label: string, controls: ReactNode) => <div style={{ ...stack, gap: spacing.xs }} role="group" aria-label={label}>
-    <span style={typography.label} aria-hidden="true">{label}</span>
-    <div style={actions}>{controls}</div>
-  </div>
+  const row = (name: string, action: string, body: ReactNode, detail?: string) => {
+    const expanded = section === name
+    return <div style={{ ...stack, borderTop: `1px solid ${colors.borderLight}`, paddingBlock: spacing.sm }}>
+      <div style={{ ...actions, alignItems: 'center', justifyContent: 'space-between' }}>
+        <span style={typography.bodySmall}>{name}</span>
+        <Button size="sm" variant="ghost" aria-expanded={expanded} aria-controls={`studio-${name}`}
+          onClick={() => setSection(expanded ? undefined : name)}>{action}</Button>
+      </div>
+      {detail && <span style={hint}>{detail}</span>}
+      <div id={`studio-${name}`} hidden={!expanded}>{expanded && <div style={stack}>{body}</div>}</div>
+    </div>
+  }
+  const selectTemplate = (settings: Partial<StudioDraft>) => {
+    if (settings.flyerTemplate === original.flyerTemplate) {
+      onChange({ flyerTemplate: original.flyerTemplate, designId: original.designId, flyerDirection: original.flyerDirection,
+        imageLayout: original.imageLayout, flyerTypography: original.flyerTypography, flyerStyle: original.flyerStyle,
+        flyerPhotoShare: original.flyerPhotoShare, flyerBackgroundColor: original.flyerBackgroundColor, flyerAccentColor: original.flyerAccentColor })
+    } else {
+      onChange({ ...settings, includeLogo: draft.includeLogo, flyerPhotoShare: undefined })
+    }
+    setSection(undefined)
+  }
   const cancel = () => { if (!uploadingPhoto) resetPanel() }
   return <div style={{ ...stack, opacity: improving ? 0 : 1 }}>
     {original.artworkImage && markedImages.has(original.artworkImage) && <p role="status" style={hint}>
@@ -464,60 +482,39 @@ export default function EventFlyerEditor({ draft: original, tenant, brand, onCha
     {status === 'Previous design restored.' ? <div role="status"><Toast visible message={status} /></div>
       : status && <Notice variant="warning">{status}</Notice>}
     <SlidePanel isOpen={improving} onClose={cancel} width={mobile ? '100%' : 'min(40vw, 26rem)'} overlayOpacity={0.08}>
-      <SlidePanelHeader title="What do you want to improve?" onClose={cancel} />
+      <SlidePanelHeader title="Refine design" onClose={cancel} />
       <SlidePanelContent density="compact" tone="default" style={{ overflowWrap: 'anywhere' }}>
-        <SectionTitle as="h3" variant="card">Look and feel</SectionTitle>
-        {group('Style', flyerStylePresets.map(preset => <ControlButton key={preset.id} kind="toggle" selected={styleValue === preset.value}
-          aria-pressed={styleValue === preset.value} onClick={() => chooseStyle(preset.value)}>{preset.label}</ControlButton>))}
-        {group('Spacing', flyerSpacingPresets.map(preset => <ControlButton key={preset.id} kind="toggle" selected={spacingValue === preset.typography.lineSpacing}
-          aria-pressed={spacingValue === preset.typography.lineSpacing}
-          onClick={() => chooseSpacing(preset.typography)}>{preset.label}</ControlButton>))}
-        {!!paletteChoices.length && group('Colors', paletteChoices.map(palette => {
-          const selected = paletteValue?.background.toUpperCase() === palette.background.toUpperCase() &&
-            paletteValue?.accent.toUpperCase() === palette.accent.toUpperCase()
-          return <ControlButton key={palette.name + palette.background} kind="toggle" selected={selected} aria-pressed={selected}
-             onClick={() => setRefinement(current => ({ ...current,
-              palette: selected ? undefined : { ...palette } }))}>
-            <BrandSwatch name={`${palette.name} background`} hex={palette.background} />
-            <BrandSwatch name={`${palette.name} accent`} hex={palette.accent} />{palette.name}
-          </ControlButton>
-        }))}
-        <SectionTitle as="h3" variant="card">Photo</SectionTitle>
-        {group('Photo framing', photoFramingPresets.map(preset => <ControlButton key={preset.id} kind="toggle" selected={refinement.framing === preset.id}
-          aria-pressed={refinement.framing === preset.id}
-          onClick={() => chooseFraming(preset.id)}>{preset.label}</ControlButton>))}
-        <Disclosure summary="Change photo"><div style={{ ...stack, paddingBlock: spacing.sm }}>
-          {!draft.image && <Button variant="secondary" onClick={onChoosePhoto}>Choose from library</Button>}
-          {onUploadPhoto && <LoadingButton variant="secondary" loading={uploadingPhoto} loadingLabel="Uploading…" disabled={!format}
-            onClick={() => fileInput.current?.click()}>{uploadingPhoto ? 'Uploading…' : 'Replace photo'}</LoadingButton>}
-          {photoControls}
-        </div></Disclosure>
-        <Disclosure summary="Wording"><div style={{ ...stack, paddingBlock: spacing.sm }}>{contentControls}</div></Disclosure>
-        <SectionTitle as="h3" variant="card">Layout and branding</SectionTitle>
-        <Disclosure summary="Template"><div style={{ ...stack, paddingBlock: spacing.sm }}>
-          <div className={styles.selectedTemplate}>
-            {selectedTemplate && <div className={styles.selectedTemplateThumb} aria-hidden="true">
-              <TemplateThumbnail choice={selectedTemplate} draft={draft} brand={brand} tenant={tenant} />
-            </div>}
-            <span>{templateName}</span>
-          </div>
-          <div style={actions}><Button variant="secondary" size="sm" disabled={!!busy}
-            onClick={() => setChoosingTemplate(current => !current)}>{choosingTemplate ? 'Keep template' : 'Change'}</Button></div>
-          {choosingTemplate && <FlyerTemplatePicker tenant={tenant} draft={{ ...draft, flyerTemplate: undefined }} brand={brand} savedTemplates={savedTemplates}
-            onChange={settings => { onChange({ flyerTemplate: settings.flyerTemplate }); setChoosingTemplate(false) }} />}
-        </div></Disclosure>
-        <Disclosure summary="Logo"><Checkbox label="Include school logo" checked={draft.includeLogo !== false}
-          onChange={event => onChange({ includeLogo: event.target.checked })} /></Disclosure>
-        <Textarea label="Anything else? (optional)" rows={2} maxLength={maxRefinementPrompt} value={designPrompt}
-          onChange={event => setDesignPrompt(event.target.value)} />
+        <RefinementComposer value={refinement} onChange={setRefinement} brand={brand} />
+        <div style={{ borderTop: `1px solid ${colors.border}` }}>
+          {row('Content', 'Edit', contentControls)}
+          {row('Photo', 'Replace', <>
+            <div style={actions}>
+              {onUploadPhoto && <LoadingButton loading={uploadingPhoto} loadingLabel="Uploading…" variant="secondary" disabled={!format}
+                onClick={() => fileInput.current?.click()}>{uploadingPhoto ? 'Uploading…' : 'Upload photo'}</LoadingButton>}
+              <Button variant="secondary" disabled={uploadingPhoto || !format} onClick={() => setLibrary(true)}>Choose from library</Button>
+            </div>
+            {photoControls}
+          </>, draft.image !== original.image ? draft.imageFileName : undefined)}
+          {row('Template', 'Change', <FlyerTemplatePicker inline tenant={tenant} draft={draft} brand={brand} savedTemplates={savedTemplates}
+            onChange={selectTemplate} />, original.flyerTemplate !== draft.flyerTemplate ? templateName : undefined)}
+          {row('Logo', 'Adjust', <>
+            <Checkbox label="Include school logo" checked={draft.includeLogo !== false}
+              onChange={event => onChange({ includeLogo: event.target.checked })} />
+            {draft.includeLogo !== false && <Tabs compact variant="prominent" ariaLabel="Logo size" items={[...logoSizes]}
+              activeKey={logoSizeOf(draft)} onChange={logoSize => onChange({ logoSize })} />}
+          </>)}
+        </div>
+        {library && format && <StudentPhotoPicker tenant={tenant} portrait={false} keepFullFrame requestedUse={format.use}
+          onClose={() => setLibrary(false)} onChoose={({ url, title }) => {
+            onChange({ image: url, imageFileName: title, imageFileType: 'image/jpeg', imageAlt: '', flyerPhotoX: 50, flyerPhotoY: 50 })
+            setPhotoError(''); setLibrary(false)
+          }} />}
       </SlidePanelContent>
       <SlidePanelActionBar isMobile={mobile}>
-        <div style={{ ...stack, width: '100%', overflowWrap: 'anywhere' }}>
-          {summary && <p role="status" style={hint}>{summary}</p>}
-          {tooLong && <Notice variant="error">Shorten your note by {request.prompt.length - maxRefinementPrompt} characters.</Notice>}
+        <div style={{ ...stack, width: '100%' }}>
           {!headline.trim() && <Notice variant="error">Add a headline.</Notice>}
           <div style={actions}>
-            <Button disabled={!pending || polishing || uploadingPhoto || tooLong || !format || !headline.trim() || !draft.image || !draft.flyerTemplate}
+            <Button disabled={!pending || polishing || uploadingPhoto || !format || !headline.trim() || !draft.image || !draft.flyerTemplate}
               onClick={() => void compose()}>Regenerate</Button>
             <Button variant="ghost" disabled={uploadingPhoto} onClick={cancel}>Cancel</Button>
           </div>

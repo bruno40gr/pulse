@@ -88,6 +88,10 @@ export function contentCommand(body: unknown, tenant: string) {
       item.designId = theme.id
     }
     if (raw.imageLayout === 'separate' || raw.imageLayout === 'overlay') item.imageLayout = raw.imageLayout
+    if (item.kind === 'design' && raw.logoSize !== undefined) {
+      if (raw.logoSize !== 'smaller' && raw.logoSize !== 'standard' && raw.logoSize !== 'larger') throw new Error('Choose a valid logo size.')
+      item.logoSize = raw.logoSize
+    }
     if (typeof raw.includeLogo === 'boolean') item.includeLogo = raw.includeLogo
     for (const [key, limit] of [['flyerHeadline', 100], ['flyerSupportingText', 240]] as const) {
       if (raw[key] === undefined) continue

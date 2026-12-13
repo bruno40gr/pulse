@@ -83,6 +83,7 @@ export default function ContentStudio({ connected = false, contentKind }: { conn
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
   // A confirmation is a moment, not a status line: it clears itself.
   const flash = (text: string) => {
+    if (directEditor) { setNotice(text); return }
     setMessage(text)
     if (timer.current) clearTimeout(timer.current)
     timer.current = setTimeout(() => setMessage(current => current === text ? '' : current), 4000)
@@ -180,7 +181,6 @@ export default function ContentStudio({ connected = false, contentKind }: { conn
             const needsRecovery = !result.items.some((item: StudioDraft) => item.id === recoveredDraft.id && JSON.stringify(item) === recovered)
             if (!directEditor || needsRecovery) {
               if (directEditor) setStudioSection('editor')
-              setMessage('Restored your editor from this tab.')
             }
           }
           setReady(true)
@@ -595,7 +595,7 @@ export default function ContentStudio({ connected = false, contentKind }: { conn
           setOperation(null)
           if (!saved) return
           setFlyerPhotoPreview(null); setMessage(''); setNotice('Draft saved.'); setStudioSection('designs')
-        }}>{operation === 'save' ? 'Saving…' : 'Save draft'}</LoadingButton>
+        }}>{operation === 'save' ? 'Saving…' : 'Save as draft'}</LoadingButton>
       </div> : studioSection === 'export' && exportDesign ? <div className={styles.contentActions}>
         {flyerFormat(exportDesign.flyerOutput)?.use === 'print' &&
           <Button variant="secondary" onClick={() => void exportFlyer(false, exportDesign)}>Print or save PDF</Button>}
@@ -609,7 +609,7 @@ export default function ContentStudio({ connected = false, contentKind }: { conn
         </div> : connected && !draft && activeView && !directEditor ?
         <Button disabled={!ready || busy} onClick={() => startDraft(activeView.kind)}>Create {activeView.singular}</Button> : undefined} />}
     {notice && <div style={{ marginBottom: spacing.md }}><Notice variant="success" onDismiss={() => setNotice('')}>{notice}</Notice></div>}
-    <div role="status" aria-live="polite">{directEditor ? message : busy || savingReference ? 'Saving…' : message}</div>
+    {!directEditor && (busy || savingReference || message) && <Notice variant="info">{busy || savingReference ? 'Saving…' : message}</Notice>}
     {connected && studioSection !== 'templateEditor' && (directEditor || !draft) && !!errors.length && (directEditor ? <Notice variant="error">{errors.join(' ')}</Notice> : <ul role="alert" className={styles.errors}>{errors.map(error => <li key={error}>{error}</li>)}</ul>)}
     {directEditor && ready && studioSection === 'designs' && <>
       {savedDesigns.length ? <ul className={styles.list}>{savedDesigns.map(item => {
@@ -637,7 +637,7 @@ export default function ContentStudio({ connected = false, contentKind }: { conn
             </> : <>
               <Button variant="secondary" disabled={busy} onClick={() => void openDesign(item.id)}>Resume</Button>
               <Button variant="ghost" disabled={busy} onClick={async () => {
-                if (await command(item, 'archive')) setMessage('Draft removed.')
+                await command(item, 'archive')
               }}>Remove</Button>
             </>}
           </div>}>

@@ -62,13 +62,14 @@ export function TemplateThumbnail({ choice, draft, brand, tenant }: {
     flyerSupportingText: choice.preview.text, ctaLabel: choice.preview.cta, location: '' }} brand={brand} thumbnail />
 }
 
-export default function FlyerTemplatePicker({ draft, brand, tenant, onChange, savedTemplates = [], onEdit, grouped = !!onEdit }: {
+export default function FlyerTemplatePicker({ draft, brand, tenant, onChange, savedTemplates = [], onEdit, inline = false, grouped = !!onEdit }: {
   draft: StudioDraft
   tenant?: string
   brand?: BrandContext
   onChange: (patch: Partial<StudioDraft>) => void
   savedTemplates?: StudioDraft[]
   onEdit?: (template: StudioDraft) => void
+  inline?: boolean
   grouped?: boolean
 }) {
   const pickerId = useId()
@@ -95,6 +96,7 @@ export default function FlyerTemplatePicker({ draft, brand, tenant, onChange, sa
       })}
     </div>
   )
+  if (inline) return cards(templates, 'all')
   if (!grouped) return <DenseSectionPanel title="Templates" contentStyle={{ containerType: 'inline-size' }}>{cards(templates, 'all')}</DenseSectionPanel>
   return <div style={{ display: 'grid', gap: spacing.lg }}>
     {templateCategories.map(category => {

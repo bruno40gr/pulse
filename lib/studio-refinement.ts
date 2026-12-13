@@ -1,126 +1,72 @@
+import { brandColorFields, brandColorPattern, type BrandContext } from './brand-portal'
 import type { StudioDraft } from './content-studio'
-import { flyerSpacingPresets, flyerStylePresets, type FlyerTypography } from './flyer-direction'
-import { artworkBriefChanges, compositionState } from './studio-composition'
+import { artworkBriefChanges, artworkRevision, compositionState, studioArtworkNeedsRegeneration } from './studio-composition'
 
-/**
- * Selected refinement controls. They describe the next generation request and change nothing
- * on the canvas or in the draft until that generation succeeds.
- */
-export type StudioRefinement = {
-  style?: number
-  spacing?: FlyerTypography
-  palette?: { name: string; background: string; accent: string }
-  framing?: 'photo' | 'text'
-  notes?: string
-}
-
-/** The service rejects instructions over 1,000 characters. */
 export const maxRefinementPrompt = 1000
-
-export const photoFramingPresets = [
-  { id: 'photo', label: 'Show more photo', share: 62 },
-  { id: 'text', label: 'More room for text', share: 35 },
-] as const
-
-const styleInstructions: Record<string, string> = {
-  straight: 'Keep the art direction straight and restrained.',
-  balanced: 'Balance the art direction between restrained and playful.',
-  playful: 'Make the art direction playful and curved.',
+export const logoSizes = [{ key: 'smaller', label: 'Smaller' }, { key: 'standard', label: 'Standard' }, { key: 'larger', label: 'Larger' }] as const
+// Legacy artwork was already fitted to the entire protected rectangle.
+export function logoSizeOf(draft: StudioDraft) {
+  return draft.logoSize ?? 'larger'
+}
+export const suggestions = {
+  'More playful': 'Introduce more expressive typography, softer geometry and playful visual rhythm while respecting the school’s visual identity.',
+  'More serious': 'Use more restrained typography, straighter geometry and a more deliberate, sophisticated composition.',
+  'More contrast': 'Strengthen visual contrast between typography, background and supporting elements while preserving readability and brand identity.',
+  'Larger headline': 'Give the headline greater visual prominence while maintaining safe margins and preserving the complete wording.',
+  'Tighter spacing': 'Reduce excessive gaps between related elements while retaining intentional hierarchy, legibility and appropriate kerning.',
+  'More whitespace': 'Increase breathing room between content groups and simplify the visual composition without unnecessarily reducing readability.',
+} as const
+export type Suggestion = keyof typeof suggestions
+export const suggestionLabels = Object.keys(suggestions) as Suggestion[]
+const conflicts: Suggestion[][] = [['More playful', 'More serious'], ['Tighter spacing', 'More whitespace']]
+export function toggleSuggestion(active: Suggestion[], label: Suggestion) {
+  if (active.includes(label)) return active.filter(value => value !== label)
+  const conflict = conflicts.find(pair => pair.includes(label))
+  return [...active.filter(value => !conflict?.includes(value)), label]
 }
 
-const spacingInstructions: Record<string, string> = {
-  tight: 'Set the text tighter.',
-  balanced: 'Keep balanced text spacing.',
-  wide: 'Give the text more air.',
+const freedomInstructions = {
+  Subtle: 'Stay as close as possible to the current composition. Keep layout, type hierarchy, identity, photo composition and colors. Apply only requested changes.',
+  Moderate: 'Preserve the recognizable design direction. Adjust composition, spacing, typography, photo treatment and hierarchy as needed for the request.',
+  Reimagine: 'Create a substantially different interpretation with a fresh arrangement and alternative hierarchy. Use the template as inspiration. Keep the selected source photo, exact copy, dimensions, school identity and brand rules.',
+}
+export type Freedom = keyof typeof freedomInstructions
+export const freedomOptions = (Object.keys(freedomInstructions) as Freedom[]).map(key => ({ key, label: key }))
+export type StudioRefinement = { active: Suggestion[]; color?: string; freedom: Freedom; notes: string }
+export const emptyRefinement: StudioRefinement = { active: [], freedom: 'Moderate', notes: '' }
+
+export function brandSwatches(brand?: BrandContext) {
+  if (!brand) return []
+  const colors = [...brandColorFields.map(({ key, label }) => ({ name: label, hex: brand.design[key] })), ...(brand.design.extraColors ?? [])]
+  const seen = new Set<string>()
+  return colors.flatMap(({ hex, name }) => {
+    if (!hex || !brandColorPattern.test(hex) || seen.has(hex.toUpperCase())) return []
+    seen.add(hex.toUpperCase())
+    return [{ name, hex: hex.toUpperCase() }]
+  })
 }
 
-export function stylePreset(style?: number) {
-  return flyerStylePresets.find(preset => preset.value === style)
-}
-
-export function spacingPreset(spacing?: FlyerTypography) {
-  return flyerSpacingPresets.find(preset => preset.typography.lineSpacing === spacing?.lineSpacing)
-}
-
-export function photoFramingPreset(framing?: StudioRefinement['framing']) {
-  return photoFramingPresets.find(preset => preset.id === framing)
-}
-
-/** Only the selected presets become composition values; everything else keeps the draft's. */
-export function refinementOverrides(refinement: StudioRefinement): Record<string, string | number> {
-  const overrides: Record<string, string | number> = {}
-  if (refinement.style !== undefined) overrides.flyerStyle = refinement.style
-  if (refinement.spacing) Object.assign(overrides, refinement.spacing)
-  if (refinement.palette) {
-    overrides.flyerBackgroundColor = refinement.palette.background.toUpperCase()
-    overrides.flyerAccentColor = refinement.palette.accent.toUpperCase()
-  }
-  const framing = photoFramingPreset(refinement.framing)
-  if (framing) overrides.flyerPhotoShare = framing.share
-  return overrides
-}
-
-/** The same selections, written to the draft once the artwork they asked for arrives. */
-export function refinementChanges(refinement: StudioRefinement): Partial<StudioDraft> {
-  const changes: Partial<StudioDraft> = {}
-  if (refinement.style !== undefined) changes.flyerStyle = refinement.style
-  if (refinement.spacing) changes.flyerTypography = { ...refinement.spacing }
-  if (refinement.palette) {
-    changes.flyerBackgroundColor = refinement.palette.background.toUpperCase()
-    changes.flyerAccentColor = refinement.palette.accent.toUpperCase()
-  }
-  const framing = photoFramingPreset(refinement.framing)
-  if (framing) changes.flyerPhotoShare = framing.share
-  return changes
-}
-
-/** Plain language the image model receives alongside the styling values. */
-export function refinementInstructions(refinement: StudioRefinement) {
-  const instructions: string[] = []
-  const style = stylePreset(refinement.style)
-  if (style) instructions.push(styleInstructions[style.id])
-  const spacing = spacingPreset(refinement.spacing)
-  if (spacing) instructions.push(spacingInstructions[spacing.id])
-  if (refinement.palette) {
-    instructions.push(`Use the ${refinement.palette.name} colors: ${refinement.palette.background.toUpperCase()} background with ${refinement.palette.accent.toUpperCase()} accents.`)
-  }
-  const framing = photoFramingPreset(refinement.framing)
-  if (framing) instructions.push(framing.id === 'photo' ? 'Give the photo more of the artwork.' : 'Leave more room for text than the photo.')
-  const notes = refinement.notes?.trim()
-  if (notes) instructions.push(notes)
-  return instructions
-}
-
-/** The request body a Regenerate sends: selected presets, free text, and the draft's own copy. */
-export function refinementRequest(draft: StudioDraft, refinement: StudioRefinement, original?: StudioDraft) {
-  const instructions = refinementInstructions(refinement)
-  if (original) instructions.unshift('Apply only the requested changes and supplied updates. Preserve everything else.')
-  return {
-    current: { ...compositionState(draft), ...refinementOverrides(refinement) },
-    prompt: instructions.join(' '),
-  }
-}
-
-/** Every choice the reader made, in the order they made it. */
-export function refinementSummary(draft: StudioDraft, refinement: StudioRefinement, original?: StudioDraft) {
-  const parts: string[] = []
-  const style = stylePreset(refinement.style)
-  if (style) parts.push(style.label)
-  const spacing = spacingPreset(refinement.spacing)
-  if (spacing) parts.push(`${spacing.label} text`)
-  if (refinement.palette) parts.push(`${refinement.palette.name} colors`)
-  const framing = photoFramingPreset(refinement.framing)
-  if (framing) parts.push(framing.label)
-  const baseline = original ?? draft
-  const changes = artworkBriefChanges(draft)
-  if ((draft.flyerHeadline ?? draft.title).trim() !== (baseline.flyerHeadline ?? baseline.title).trim() ||
-      (draft.flyerSupportingText ?? draft.summary).trim() !== (baseline.flyerSupportingText ?? baseline.summary).trim() ||
-      draft.ctaLabel.trim() !== baseline.ctaLabel.trim() || draft.location.trim() !== baseline.location.trim()) changes.push('Updated wording')
-  if (draft.image !== baseline.image) changes.push('New photo')
-  if (draft.flyerTemplate !== baseline.flyerTemplate) changes.push('New template')
-  if ((draft.includeLogo !== false) !== (baseline.includeLogo !== false)) changes.push(draft.includeLogo === false ? 'Remove logo' : 'Include logo')
-  parts.push(...new Set(changes))
-  const notes = refinement.notes?.trim()
-  if (notes) parts.push(notes.length > 60 ? `“${notes.slice(0, 60).trimEnd()}…”` : `“${notes}”`)
-  return parts.join(' · ')
+export function refinementRequest(draft: StudioDraft, direction: StudioRefinement, original?: StudioDraft) {
+  const { active, freedom, color, notes } = direction
+  const current = compositionState(draft)
+  const changes = original ? artworkBriefChanges(draft) : []
+  const switched = !!original && (draft.flyerTemplate !== original.flyerTemplate || changes.includes('New template'))
+  const replaced = !!original && (draft.image !== original.image || changes.includes('New photo'))
+  const fresh = switched || replaced || freedom === 'Reimagine'
+  const logo = !!original && ((draft.includeLogo !== false) !== (original.includeLogo !== false) ||
+    (draft.includeLogo !== false && logoSizeOf(draft) !== logoSizeOf(original)))
+  const creative = !!original && (active.length > 0 || !!color || !!notes.trim() || freedom !== 'Moderate' || switched || replaced ||
+    (draft.flyerHeadline ?? draft.title) !== (original.flyerHeadline ?? original.title) ||
+    (draft.flyerSupportingText ?? draft.summary) !== (original.flyerSupportingText ?? original.summary) ||
+    draft.ctaLabel !== original.ctaLabel || draft.location !== original.location || studioArtworkNeedsRegeneration(original))
+  const prompt = !original ? '' : [
+    switched ? 'Start fresh from the newly selected template. Use its visual direction instead of the old layout.' : '',
+    freedomInstructions[freedom],
+    ...active.map(label => suggestions[label]),
+    color && `Give the selected brand color ${color} greater prominence throughout the composition for emphasis. Maintain contrast and readability. Keep the other brand colors as support.`,
+    notes.trim() && 'Written directions override conflicting suggestions. Combine compatible ideas. Mandatory copy, photo, identity, logo, safety and output rules always apply.',
+    notes.trim() && `Written directions: ${notes}`,
+  ].filter(Boolean).join('\n')
+  return { current, prompt, previous: original && !fresh ? artworkRevision(draft) : undefined,
+    pending: creative || logo, logoOnly: logo && !creative }
 }

@@ -30,78 +30,61 @@ function generated(studio, composition, overrides = {}) {
     artworkAttempt: attempt, artworkBrief: composition.studioArtworkBrief(draft), flyerGenerated: true }
 }
 
-test('style presets become generation instructions and leave every other setting alone', () => {
-  const { refinement, direction, studio } = load()
-  const draft = designDraft(studio)
-  const before = JSON.stringify(draft)
-  const baseline = refinement.refinementRequest(draft, {}).current
+test('creative shortcuts toggle independently, resolving only direct conflicts', () => {
+  const { refinement: r, studio, composition } = load()
+  const current = generated(studio, composition)
+  const before = JSON.stringify(current)
+  const notes = 'Keep playful shapes but use restrained type.'
+  for (const label of r.suggestionLabels) {
+    const active = r.toggleSuggestion([], label)
+    const req = r.refinementRequest(current, { ...r.emptyRefinement, active }, current)
+    assert.ok(req.prompt.includes(r.suggestions[label]))
+    assert.ok(req.pending && !req.logoOnly)
+    assert.equal(r.toggleSuggestion(active, label).length, 0)
+  }
+  const active = ['More playful', 'More contrast', 'Larger headline', 'More serious', 'Tighter spacing', 'More whitespace'].reduce(r.toggleSuggestion, [])
+  assert.deepEqual([...active], ['More contrast', 'Larger headline', 'More serious', 'More whitespace'])
+  const combined = r.refinementRequest(current, { ...r.emptyRefinement, notes, active, color: '#ABCDEF' }, current)
+  assert.ok(combined.prompt.endsWith(notes))
+  assert.match(combined.prompt, /Written directions override conflicting suggestions/)
+  assert.match(combined.prompt, /#ABCDEF/)
+  assert.equal(combined.current.flyerBackgroundColor, current.flyerBackgroundColor)
+  assert.equal(combined.current.flyerAccentColor, current.flyerAccentColor)
+  assert.equal(JSON.stringify(current), before)
+})
+
+test('brand swatches only expose unique usable saved colors', () => {
+  const { refinement: r } = load()
+  assert.equal(r.brandSwatches().length, 0)
+  const swatches = r.brandSwatches({ design: { primaryColor: '#abcdef', secondaryColor: '', accentColor: 'blue',
+    extraColors: [{ name: 'Also blue', hex: '#ABCDEF' }, { name: 'Ink', hex: '#112233' }] } })
+  assert.deepEqual(Array.from(swatches, c => c.hex), ['#ABCDEF', '#112233'])
+})
+
+test('freedom controls reference selection and only isolated logo changes use the compositor', () => {
+  const { refinement: r, studio, composition } = load()
+  const original = generated(studio, composition)
+  const build = (patch, direction) => r.refinementRequest({ ...original, ...patch }, { ...r.emptyRefinement, ...direction }, original)
+  assert.equal(build({}).pending, false)
   const prompts = new Set()
-  for (const preset of direction.flyerStylePresets) {
-    const request = refinement.refinementRequest(draft, { style: preset.value })
-    assert.equal(request.current.flyerStyle, preset.value)
-    assert.ok(request.prompt.length > 0, preset.id)
+  for (const { key } of r.freedomOptions) {
+    const request = build({}, { freedom: key, notes: 'Emphasize the date' })
+    assert.ok(request.pending)
     prompts.add(request.prompt)
-    for (const key of Object.keys(baseline)) if (key !== 'flyerStyle') assert.deepEqual(request.current[key], baseline[key], key)
-    assert.deepEqual({ ...refinement.refinementChanges({ style: preset.value }) }, { flyerStyle: preset.value })
+    assert.equal(request.previous, key === 'Reimagine' ? undefined : original.artworkMaster)
   }
-  // Straight, Balanced and Playful ask for three different things.
-  assert.equal(prompts.size, direction.flyerStylePresets.length)
-  assert.equal(JSON.stringify(draft), before)
+  assert.equal(prompts.size, 3)
+  assert.equal(build({ flyerTemplate: 'events' }).previous, undefined)
+  assert.equal(build({ image: 'different' }).previous, undefined)
+  assert.equal(build({ artworkMaster: undefined }, { notes: 'Revise' }).previous, undefined)
+  assert.equal(build({ logoSize: 'smaller' }).logoOnly, true)
+  assert.equal(build({ includeLogo: false }).logoOnly, true)
+  assert.equal(build({ includeLogo: false, location: 'New footer' }).logoOnly, false)
+  assert.equal(build({ logoSize: 'smaller' }, { active: ['More contrast'] }).logoOnly, false)
 })
-
-test('spacing, colour and photo framing presets each raise the request they describe', () => {
-  const { refinement, direction, studio } = load()
-  const draft = designDraft(studio)
-  const baseline = refinement.refinementRequest(draft, {}).current
-  const prompts = new Set()
-  for (const preset of direction.flyerSpacingPresets) {
-    const request = refinement.refinementRequest(draft, { spacing: preset.typography })
-    for (const [key, value] of Object.entries(preset.typography)) assert.equal(request.current[key], value, `${preset.id} ${key}`)
-    prompts.add(request.prompt)
-  }
-  assert.equal(prompts.size, direction.flyerSpacingPresets.length)
-  const palette = { name: 'Brand', background: '#faef16', accent: '#123456' }
-  const coloured = refinement.refinementRequest(draft, { palette })
-  assert.equal(coloured.current.flyerBackgroundColor, '#FAEF16')
-  assert.equal(coloured.current.flyerAccentColor, '#123456')
-  assert.match(coloured.prompt, /#FAEF16/)
-  assert.match(coloured.prompt, /#123456/)
-  const framing = new Map()
-  for (const preset of refinement.photoFramingPresets) {
-    const request = refinement.refinementRequest(draft, { framing: preset.id })
-    assert.equal(request.current.flyerPhotoShare, preset.share)
-    framing.set(preset.id, request.prompt)
-  }
-  assert.notEqual(framing.get('photo'), framing.get('text'))
-  // Nothing selected means nothing written: the request still carries the whole current design.
-  assert.deepEqual({ ...refinement.refinementChanges({}) }, {})
-  assert.deepEqual({ ...refinement.refinementRequest(draft, {}).current }, { ...baseline })
-  assert.equal(refinement.refinementRequest(draft, {}).prompt, '')
-})
-
-
-test('free text and pending draft changes join the summary beside one Regenerate request', () => {
-  const { refinement, composition, studio } = load()
-  const saved = generated(studio, composition)
-  const revised = { ...saved, title: 'Spring showcase', flyerHeadline: 'Spring showcase', flyerStyle: 100 }
-  const summary = refinement.refinementSummary(revised, { style: 100, notes: 'Less text in the corner', framing: 'text' })
-  assert.match(summary, /Playful/)
-  assert.match(summary, /More room for text/)
-  assert.match(summary, /Updated wording/)
-  assert.match(summary, /“Less text in the corner”/)
-  assert.equal(refinement.refinementSummary(saved, {}), '')
-  const long = refinement.refinementSummary(saved, { notes: 'x'.repeat(120) })
-  assert.ok(long.length <= 66, long)
-  const request = refinement.refinementRequest(saved, { style: 0, spacing: { lineSpacing: 116, letterSpacing: 2, textGap: 140 },
-    palette: { name: 'Brand', background: '#000000', accent: '#FFFFFF' }, framing: 'photo', notes: 'y'.repeat(1200) })
-  assert.ok(request.prompt.length > refinement.maxRefinementPrompt)
-  assert.ok(request.prompt.endsWith('y'.repeat(1200)))
-  assert.match(request.prompt, /straight and restrained/)
-})
-
 
 test('a revision can be undone to the artwork, master, raw output and copy that produced it', () => {
-  const { composition, refinement, studio, harness } = load()
+  const { composition, studio, harness } = load()
   const saved = generated(studio, composition)
   const revised = { ...saved, title: 'Summer showcase', flyerHeadline: 'Summer showcase', summary: 'A new line of copy.',
     flyerSupportingText: 'A new line of copy.', flyerStyle: 100, flyerPhotoShare: 62,
@@ -113,7 +96,6 @@ test('a revision can be undone to the artwork, master, raw output and copy that 
       summary: 'A new line of copy.', flyerSupportingText: 'A new line of copy.', flyerStyle: 100 }) }
   // Copy that has moved on since the picture was made is refused for export; restoring clears that.
   assert.equal(composition.studioArtworkNeedsRegeneration({ ...revised, artworkBrief: saved.artworkBrief }), true)
-  assert.equal(refinement.refinementSummary(revised, {}), '')
   const restore = composition.artworkRestorePoint(saved)
   assert.ok(restore)
   // Local state only: no promise, no database write, no provider call.
@@ -170,11 +152,10 @@ test('there is nothing to restore without saved artwork or its input snapshot', 
 })
 
 
-test('pending photo, template, wording and logo edits are summarized even for a legacy design', () => {
-  const { studio, refinement } = load()
+test('legacy artwork with no brief still treats new content as pending', () => {
+  const { studio, refinement: r } = load()
   const base = designDraft(studio)
-  const next = { ...base, title: 'New title', image: 'replacement', flyerTemplate: 'events', includeLogo: false }
-  assert.equal(refinement.refinementSummary(next, {}, base), 'Updated wording · New photo · New template · Remove logo')
-  assert.equal(refinement.refinementSummary(base, {}, base), '')
-  assert.match(refinement.refinementRequest(next, {}, base).prompt, /Preserve everything else/)
+  for (const patch of [{ title: 'New' }, { image: 'new' }, { flyerTemplate: 'events' }, { ctaLabel: 'Join' }]) {
+    assert.equal(r.refinementRequest({ ...base, ...patch }, r.emptyRefinement, base).pending, true)
+  }
 })

@@ -211,5 +211,5 @@ export function artworkRevision(draft: StudioDraft) {
   try { template = (JSON.parse(draft.artworkBrief ?? 'null') as { template?: unknown } | null)?.template }
   catch { template = undefined }
   if (draft.artworkBrief && template !== draft.flyerTemplate) return undefined
-  return draft.artworkMaster ?? draft.artworkImage
+  return draft.artworkMaster && draft.artworkMaster !== draft.artworkImage ? draft.artworkMaster : undefined
 }

@@ -26,8 +26,10 @@ type Context = { tenantId: string; membershipId: string; draftId: string; reques
 const logoSourcedReferences = new Set(['b22757d6-c090-45e9-9112-bd3dc0dbe742'])
 
 export async function generateStudioArtwork(input: Record<string, unknown>, context: Context, format: { width: number; height: number; use: string }) {
+  const size = logoScale(input.logoSize)
+  if (!size) return contentJson({ error: 'Choose a valid logo size.' }, 400)
   const crop = typeof input.photo === 'string' ? photoCropId(input.photo, context.tenantId) : null
-  if (!crop || input.permission !== true || typeof input.prompt !== 'string' || input.prompt.length > 1000 ||
+  if (!crop || input.permission !== true || typeof input.prompt !== 'string' || input.prompt.length > 2500 ||
       typeof input.title !== 'string' || !input.title.trim() || input.title.length > 100 ||
       typeof input.supportingText !== 'string' || input.supportingText.length > 240 ||
       typeof input.cta !== 'string' || input.cta.length > 140 ||
@@ -123,8 +125,8 @@ export async function generateStudioArtwork(input: Record<string, unknown>, cont
     hasPrior ? 'The second image is the previous artwork. Revise it according to the request while preserving successful visual choices.' : '',
     selectedReference ? `Image ${hasPrior ? 3 : 2} is the selected template reference. Follow its composition and graphic language as the primary visual starting point; adapt its photo and copy to the supplied brief.` : '',
     'Remaining images are brand references. Learn their typography, hierarchy, spacing, shapes, colors, photo treatment and graphic language. Do not copy their factual text.',
-    'Compose freely to suit the photo and output proportions. You may extend background or use subject cutouts and overlapping panels. Avoid empty oversized text panels.',
-    'Render the supplied headline, supporting copy, CTA and footer accurately. Do not invent claims, prices or extra copy.',
+    input.prompt ? 'Follow the requested degree of creative freedom. Keep the source photo intact.' : 'Compose freely to suit the photo and output proportions. You may extend background or use subject cutouts and overlapping panels. Avoid empty oversized text panels.',
+    'Render the supplied headline, supporting copy, CTA and footer verbatim, preserving all wording. Never add text. Creative directions cannot override the copy, source identity, safety, logo or output constraints.',
     'Do not draw any logo, wordmark, icon or brand mark anywhere, and let nothing touch the top edge of the canvas. The application places the school logo after generation.',
     input.includeLogo === false ? 'Leave the upper-left corner clean and empty.' : `Keep this rectangle completely empty of text, shapes and texture: x ${logoCanvasRect.x} to ${logoCanvasRect.x + logoCanvasRect.width}, y ${logoCanvasRect.y} to ${logoCanvasRect.y + logoCanvasRect.height}, measured in canvas pixels from the top-left. The headline and all supporting copy start below y ${logoCanvasRect.y + logoCanvasRect.height}.`,
     `Your canvas is exactly ${canvas.width} by ${canvas.height}, the output ratio. Compose edge to edge: background, panels and shapes must reach all four edges, with no letterboxing, plain bands or empty margins. Keep every headline, supporting line, call to action, face and instrument inside the frame, and leave the upper-left corner clear for the logo.`,
@@ -148,7 +150,7 @@ export async function generateStudioArtwork(input: Record<string, unknown>, cont
       // Framing and logo work on lossless buffers, so each delivered file is compressed once.
       const master = await encodeArtwork(framed)
       const branded = input.includeLogo === false ? framed
-        : await placeBrandLogo(framed, format, { onWhite: settings.data?.logo_on_white_url ?? undefined, onDark: settings.data?.logo_on_dark_url ?? undefined }, logoRect)
+        : await placeBrandLogo(framed, format, { onWhite: settings.data?.logo_on_white_url ?? undefined, onDark: settings.data?.logo_on_dark_url ?? undefined }, logoRect, size)
       // A logo-off design has no separate master: the master is the artwork itself.
       const final = input.includeLogo === false ? master : await encodeArtwork(branded)
       if (final.length > 4 * 1024 * 1024) throw new Error('Artwork too large')
@@ -187,15 +189,24 @@ export async function generateStudioArtwork(input: Record<string, unknown>, cont
  * until they choose this.
  */
 export async function brandSavedArtwork(input: Record<string, unknown>, context: Context, format: { width: number; height: number }) {
+  const size = logoScale(input.logoSize)
+  if (!size) return contentJson({ error: 'Choose a valid logo size.' }, 400)
   const id = typeof input.master === 'string' ? contentAssetId(input.master, context.tenantId) : null
   if (!id) return contentJson({ error: 'Choose the saved artwork for this design.' }, 400)
-  const { data: row, error } = await supabaseAdmin.from('website_content_assets').select('cloudinary_asset_id')
+  const { data: row, error } = await supabaseAdmin.from('website_content_assets').select('cloudinary_asset_id,source_photo_crop_id')
     .eq('tenant_id', context.tenantId).eq('id', id).maybeSingle()
   if (error) throw new Error('Saved artwork unavailable')
   if (!row?.cloudinary_asset_id) return contentJson({ error: 'That saved artwork is no longer available.' }, 409)
+  if (input.photo !== undefined) {
+    const crop = typeof input.photo === 'string' && photoCropId(input.photo, context.tenantId)
+    if (!crop || crop !== row.source_photo_crop_id) return contentJson({ error: 'The original photo does not match this artwork.' }, 409)
+  }
   const download = await downloadContentImage(row.cloudinary_asset_id)
   const bytes = Buffer.from(await download.arrayBuffer())
   const saved = assetPath(context.tenantId, id)
+  const meta = await sharp(bytes).metadata()
+  if (meta.width !== format.width || meta.height !== format.height) return contentJson({ error: 'The saved artwork has a different size.' }, 409)
+  if (input.includeLogo === false) return contentJson({ image: 'data:image/jpeg;base64,' + bytes.toString('base64'), master: saved, placed: false })
   // Never cover the design: the same heuristic that rejected it decides whether the logo has
   // clear space here, and a busy rectangle is reported instead of painted over.
   const space = await logoAreaStructure(bytes, logoArea(format))
@@ -206,9 +217,15 @@ export async function brandSavedArtwork(input: Record<string, unknown>, context:
   const settings = await supabaseAdmin.from('tenant_settings').select('logo_on_white_url, logo_on_dark_url')
     .eq('tenant_id', context.tenantId).maybeSingle()
   const branded = await placeBrandLogo(bytes, format, {
-    onWhite: settings.data?.logo_on_white_url ?? undefined, onDark: settings.data?.logo_on_dark_url ?? undefined }, logoArea(format))
+    onWhite: settings.data?.logo_on_white_url ?? undefined, onDark: settings.data?.logo_on_dark_url ?? undefined }, logoArea(format), size)
+  if (branded === bytes) return contentJson({ error: 'The official school logo is unavailable. Your design is unchanged.' }, 409)
   const final = await encodeArtwork(branded)
   return contentJson({ image: 'data:image/jpeg;base64,' + final.toString('base64'), master: saved, placed: true })
+}
+
+function logoScale(size: unknown) {
+  if (size === undefined || size === 'larger') return 1
+  return size === 'standard' ? 0.84 : size === 'smaller' ? 0.68 : null
 }
 
 function encodeArtwork(input: Buffer) {
@@ -281,12 +298,12 @@ export async function withoutLogoPatch(image: Buffer) {
  * The official logo is composited after generation so it is always the school's own
  * artwork, and the variant is chosen from the tone it sits on.
  */
-export async function placeBrandLogo(artwork: Buffer, format: { width: number; height: number }, logos: { onWhite?: string; onDark?: string }, area = logoArea(format)) {
+export async function placeBrandLogo(artwork: Buffer, format: { width: number; height: number }, logos: { onWhite?: string; onDark?: string }, area = logoArea(format), scale = 1) {
   const candidates = [logos.onWhite, logos.onDark].filter((url): url is string => !!url)
   if (!candidates.length) return artwork
   // The logo is drawn inside the reserved rectangle and never larger than it.
   const fit = (bytes: Buffer) => sharp(bytes)
-    .resize({ width: area.width, height: area.height, fit: 'inside', withoutEnlargement: false }).png().toBuffer()
+    .resize({ width: Math.max(1, Math.floor(area.width * Math.min(scale, 1))), height: Math.max(1, Math.floor(area.height * Math.min(scale, 1))), fit: 'inside', withoutEnlargement: false }).png().toBuffer()
   const backdrop = await sharp(artwork).extract({ left: area.x, top: area.y, width: area.width, height: area.height })
     .greyscale().stats().then(s => s.channels[0].mean)
   const options = await Promise.all(candidates.map(async url => {

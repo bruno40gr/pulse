@@ -50,6 +50,7 @@ export type StudioDraft = {
   publicationDate?: string
   bodyImages?: { src: string; alt: string; caption?: string }[]
   includeLogo?: boolean
+  logoSize?: 'smaller' | 'standard' | 'larger'
   eventTheme?: EventTheme | 'auto'
   posterLayout?: 'stage' | 'instruments' | 'portrait' | 'ensemble' | 'workshop'
   designId?: EventTheme
