@@ -3,25 +3,35 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { type BrandContext } from '@/lib/brand-portal'
 import { BrandSwatch } from '@/components/settings/BrandWebsiteImport'
+import { SlidePanel } from '@/components/ui/SlidePanel'
+import { SlidePanelHeader } from '@/components/ui/SlidePanelHeader'
+import { SlidePanelContent } from '@/components/ui/SlidePanelContent'
+import { SlidePanelActionBar } from '@/components/ui/SlidePanelActionBar'
+import { LoadingButton } from '@/components/ui/LoadingButton'
+import { Toast } from '@/components/ui/Toast'
+import { Notice } from '@/components/ui/Notice'
+import { SectionTitle } from '@/components/ui/SectionTitle'
+import { useIsMobile } from '@/lib/useMediaQuery'
+import { Checkbox } from '@/components/ui/Checkbox'
 import { Button } from '@/components/ui/Button'
 import { ControlButton } from '@/components/ui/ControlButton'
 import { DenseSectionPanel } from '@/components/ui/DenseSectionPanel'
 import { Disclosure } from '@/components/ui/Disclosure'
 import { FieldGrid } from '@/components/ui/FieldGrid'
 import { Input } from '@/components/ui/Input'
-import { LoadingSkeleton, SkeletonBlock } from '@/components/ui/LoadingSkeleton'
+import { LoadingSkeleton } from '@/components/ui/LoadingSkeleton'
 import { Select } from '@/components/ui/Select'
 import { Textarea } from '@/components/ui/Textarea'
 import FlyerCopyPolish from './FlyerCopyPolish'
 import FlyerTemplatePicker, { TemplateThumbnail, templateChoices } from './FlyerTemplatePicker'
 import { flyerColors } from './FlyerCanvas'
 import { eventThemes, type EventTheme, type StudioDraft } from '@/lib/content-studio'
-import { defaultFlyerDirection, defaultFlyerStyle, flyerSpacingPresets, flyerStylePresets, type FlyerDirection, type FlyerTypography } from '@/lib/flyer-direction'
+import { defaultFlyerDirection, flyerSpacingPresets, flyerStylePresets, type FlyerDirection, type FlyerTypography } from '@/lib/flyer-direction'
 import { defaultFlyerOutput, flyerFormat, flyerPlatforms, maxFlyerEdge, minFlyerEdge } from '@/lib/flyer-formats'
 import { flyerRequestUrl } from '@/lib/headliner-flyer'
 import { flyerTemplates, isFlyerTemplate } from '@/lib/flyer-templates'
 import { artworkRestorePoint, artworkRevision, compositionChanges, hasGeneratedDesign, studioPalettes, studioArtworkBrief, studioArtworkNeedsRegeneration } from '@/lib/studio-composition'
-import { photoFramingPresets, refinementChanges, refinementRequest, refinementSummary, type StudioRefinement } from '@/lib/studio-refinement'
+import { maxRefinementPrompt, photoFramingPresets, refinementChanges, refinementRequest, refinementSummary, type StudioRefinement } from '@/lib/studio-refinement'
 import { photoCropId, photoTypes, photoUses, type PhotoUse } from '@/lib/student-photos'
 import { colors, spacing, typography } from '@/lib/tokens'
 import styles from './studio.module.css'
@@ -37,7 +47,7 @@ const directionLabels = {
   cta: { inline: 'Inline text', band: 'CTA band' },
 } satisfies { [Key in keyof FlyerDirection]: Record<FlyerDirection[Key], string> }
 
-export default function EventFlyerEditor({ draft, tenant, brand, onChange, onPreview, onChoosePhoto, onUploadPhoto, onStatus, savedTemplates, uploadingPhoto = false, onGenerating, onApprove }: {
+export default function EventFlyerEditor({ draft: original, tenant, brand, onChange: update, onReplace, approving, onPreview, onChoosePhoto, onUploadPhoto, onStatus, savedTemplates, uploadingPhoto = false, onGenerating, onApprove }: {
   draft: StudioDraft
   tenant: string
   brand?: BrandContext
@@ -48,26 +58,58 @@ export default function EventFlyerEditor({ draft, tenant, brand, onChange, onPre
   savedTemplates?: StudioDraft[]
   uploadingPhoto?: boolean
   onGenerating?: (generating: boolean) => void
-  onUploadPhoto?: (file: File, use: PhotoUse) => void
-  onApprove?: (draft: StudioDraft) => void | Promise<void>
+  onReplace: (draft: StudioDraft) => void
+  approving: boolean
+  onUploadPhoto?: (file: File, use: PhotoUse, apply?: (changes: Partial<StudioDraft>) => void) => Promise<void>
+  onApprove?: (draft: StudioDraft) => Promise<boolean>
 }) {
+  const mobile = useIsMobile(820)
+  const [edits, setEdits] = useState<Partial<StudioDraft>>({})
+  const draft = { ...original, ...edits }
+  const [phase, setPhase] = useState('')
+  const [polishing, setPolishing] = useState(false)
+  const [photoError, setPhotoError] = useState('')
   const [busy, setBusy] = useState<'compose' | null>(null)
   const [designPrompt, setDesignPrompt] = useState('')
   const [status, setStatus] = useState('')
   const [error, setError] = useState('')
   // A rejected layout keeps its saved master, so the logo can be placed without paying again.
-  const [recover, setRecover] = useState<{ master: string; canPlace: boolean; strayMark: boolean } | null>(null)
+  const [recover, setRecover] = useState<{ master: string; canPlace: boolean; strayMark: boolean; attempt?: string; raw?: string } | null>(null)
   const [choosingTemplate, setChoosingTemplate] = useState(false)
   // The first result offers Approve design or Refine. Refining builds the next request from
   // presets and free text; nothing is generated until Regenerate is pressed.
   const [improving, setImproving] = useState(false)
   const [refinement, setRefinement] = useState<StudioRefinement>({})
   // The state that produced the artwork before this revision, restored without a model call.
-  const [previous, setPrevious] = useState<Partial<StudioDraft> | null>(null)
+  const [previous, setPrevious] = useState<StudioDraft | null>(null)
+  useEffect(() => {
+    if (status !== 'Previous design restored.') return
+    const timer = setTimeout(() => setStatus(''), 4000)
+    return () => clearTimeout(timer)
+  }, [status])
   const mounted = useRef(false)
   const fileInput = useRef<HTMLInputElement>(null)
   const design = draft.kind === 'design'
-  const generated = design && hasGeneratedDesign(draft)
+  const generated = design && hasGeneratedDesign(original)
+  const onChange = (changes: Partial<StudioDraft>) => {
+    setRecover(null)
+    if (generated) setEdits(current => ({ ...current, ...changes }))
+    else update(changes)
+  }
+  const resetPanel = () => {
+    setImproving(false)
+    setChoosingTemplate(false)
+    setRefinement({})
+    setDesignPrompt('')
+    setEdits({})
+    setPhotoError('')
+    setRecover(null)
+    setError('')
+  }
+  const selections = { ...refinement, notes: designPrompt }
+  const summary = refinementSummary(draft, selections, original)
+  const request = refinementRequest(draft, selections, generated ? original : undefined)
+  const tooLong = request.prompt.length > maxRefinementPrompt
   const templateName = draft.flyerTemplate
     ? isFlyerTemplate(draft.flyerTemplate) ? flyerTemplates[draft.flyerTemplate].name
       : savedTemplates?.find(template => template.id === draft.flyerTemplate)?.title
@@ -103,6 +145,8 @@ export default function EventFlyerEditor({ draft, tenant, brand, onChange, onPre
     if (!mounted.current) throw new Error('The flyer editor has closed.')
     if (!response.ok) throw Object.assign(new Error(typeof data.error === 'string' ? data.error : 'The flyer could not be updated.'),
       { master: typeof data.master === 'string' ? data.master : undefined, canPlace: data.canPlaceLogo === true,
+        attempt: typeof data.attempt === 'string' ? data.attempt : undefined,
+        raw: typeof data.raw === 'string' ? data.raw : undefined,
         reason: typeof data.reason === 'string' ? data.reason : undefined })
     return data
   }
@@ -128,16 +172,36 @@ export default function EventFlyerEditor({ draft, tenant, brand, onChange, onPre
     }
   }
 
+  const acceptArtwork = async (result: { image: string; master?: string; raw?: string; attempt?: string }) => {
+    if (typeof result.image !== 'string' || !result.image.startsWith('data:image/jpeg;base64,')) throw new Error('The generated artwork is unavailable.')
+    setPhase('Saving your artwork…')
+    const bytes = await fetch(result.image).then(response => response.blob())
+    const crop = photoCropId(draft.image, tenant)
+    const upload = await fetch(`/api/website-content/assets?tenant=${tenant}`, {
+      method: 'POST', body: bytes, headers: { 'Content-Type': bytes.type, 'x-studio-photo-use': format?.use ?? 'website', ...(crop ? { 'x-studio-photo-crop': crop } : {}) },
+    })
+    const asset = await upload.json()
+    if (!upload.ok || !asset.url) throw new Error(asset.error || 'The artwork could not be saved.')
+    setPhase('Finishing up…')
+    const preview = new Image()
+    preview.src = asset.url
+    await preview.decode().catch(() => { throw new Error('The saved artwork could not be loaded.') })
+    if (!mounted.current) return
+    const next = { ...draft, ...refinementChanges(selections) }
+    const prior = studioArtworkNeedsRegeneration(original) ? artworkRestorePoint(original) : original
+    setPrevious(generated && prior ? { ...original, ...prior } : null)
+    onReplace({ ...next, artworkImage: asset.url, artworkMaster: result.master ?? undefined, artworkRaw: result.raw ?? undefined,
+      artworkAttempt: typeof result.attempt === 'string' ? result.attempt : undefined,
+      artworkBrief: studioArtworkBrief(next), flyerGenerated: true })
+    resetPanel()
+  }
+
   const compose = async () => {
-    if (busy) return
+    if (busy || tooLong || uploadingPhoto || polishing) return
     const initial = !generated
-    const refinementInput = { ...refinement, notes: designPrompt }
-    const request = refinementRequest(draft, refinementInput)
-    // A first Generate always composes; only a regenerate needs something to act on.
-    if (!request.prompt && generated && !draft.artworkImage) {
-      setError('Describe a change, then regenerate.')
-      return
-    }
+    setImproving(false)
+    setRecover(null)
+    setPhase(initial ? 'Creating your design…' : 'Refining your design…')
     setBusy('compose')
     onGenerating?.(true)
     setError('')
@@ -145,35 +209,12 @@ export default function EventFlyerEditor({ draft, tenant, brand, onChange, onPre
     onStatus('')
     try {
       if (design && draft.image) {
-        // Captured before the request so the design on screen can come back without a
-        // second model call.
-        const restore = initial ? null : artworkRestorePoint(draft)
-        const result = await send({ action: 'artwork', current: request.current, prompt: request.prompt,
-          permission: true, photo: draft.image, previous: initial ? undefined : artworkRevision(draft),
+        const result = await send({ action: 'artwork', ...request,
+          permission: true, photo: draft.image, previous: initial || draft.image !== original.image ? undefined : artworkRevision(draft),
           templateId: draft.flyerTemplate, includeLogo: draft.includeLogo, title: draft.flyerHeadline ?? draft.title,
           supportingText: draft.flyerSupportingText ?? draft.summary, cta: draft.ctaLabel,
           location: draft.location, output })
-        if (typeof result.image !== 'string' || !result.image.startsWith('data:image/jpeg;base64,')) throw new Error('The generated artwork is unavailable.')
-        const bytes = await fetch(result.image).then(response => response.blob())
-        const crop = photoCropId(draft.image, tenant)
-        const upload = await fetch(`/api/website-content/assets?tenant=${tenant}`, {
-          method: 'POST', body: bytes, headers: { 'Content-Type': bytes.type, 'x-studio-photo-use': format?.use ?? 'website', ...(crop ? { 'x-studio-photo-crop': crop } : {}) },
-        })
-        const asset = await upload.json()
-        if (!upload.ok) throw new Error(asset.error || 'The artwork could not be saved.')
-        // The selected presets become design settings only now that the picture showing them
-        // exists, so saved copy and settings always describe the artwork beside them.
-        const applied = refinementChanges(refinementInput)
-        onChange({ ...applied, artworkImage: asset.url, artworkMaster: result.master ?? undefined, artworkRaw: result.raw ?? undefined,
-          artworkAttempt: typeof result.attempt === 'string' ? result.attempt : undefined,
-          artworkBrief: studioArtworkBrief({ ...draft, ...applied }), flyerGenerated: true })
-        // The updated preview is the success signal for a revision.
-        setStatus(initial ? 'Your design is ready.' : '')
-        setPrevious(restore)
-        setImproving(false)
-        setRefinement({})
-        setDesignPrompt('')
-        setChoosingTemplate(false)
+        await acceptArtwork(result)
         return
       }
       const result = await send({ action: 'compose', current: request.current, prompt: request.prompt,
@@ -181,7 +222,7 @@ export default function EventFlyerEditor({ draft, tenant, brand, onChange, onPre
         title: draft.flyerHeadline ?? draft.title, supportingText: draft.flyerSupportingText ?? draft.summary,
         location: draft.location, date: draft.date, time: draft.time, output, hasPhoto: !!draft.image })
       const changes = compositionChanges(result.composition, draft)
-      onChange({ ...changes, flyerGenerated: true })
+      onReplace({ ...draft, ...changes, flyerGenerated: true })
       setStatus(initial ? 'Your design is ready.' : describeChanges(result.composition ?? {}))
       setDesignPrompt('')
       setRefinement({})
@@ -191,8 +232,8 @@ export default function EventFlyerEditor({ draft, tenant, brand, onChange, onPre
     } catch (failure) {
       if (mounted.current) {
         setError(failure instanceof Error ? failure.message : 'The design could not be regenerated.')
-        const kept = failure as { master?: string; canPlace?: boolean }
-        setRecover(kept.master ? { master: kept.master, canPlace: kept.canPlace === true,
+        const kept = failure as { master?: string; canPlace?: boolean; attempt?: string; raw?: string }
+        setRecover(kept.master ? { master: kept.master, attempt: kept.attempt, raw: kept.raw, canPlace: kept.canPlace === true,
           strayMark: (kept as { reason?: string }).reason === 'top edge' } : null)
       }
     } finally {
@@ -204,28 +245,21 @@ export default function EventFlyerEditor({ draft, tenant, brand, onChange, onPre
   const placeLogoOnSavedArtwork = async () => {
     if (!recover?.canPlace || busy) return
     setBusy('compose')
+    onGenerating?.(true)
+    setPhase('Placing the logo…')
     setError('')
     try {
       const result = await send({ action: 'brand', master: recover.master, output })
-      if (typeof result.image !== 'string' || !result.image.startsWith('data:image/jpeg;base64,')) throw new Error('The saved artwork is unavailable.')
-      const bytes = await fetch(result.image).then(response => response.blob())
-      const crop = photoCropId(draft.image, tenant)
-      const upload = await fetch(`/api/website-content/assets?tenant=${tenant}`, {
-        method: 'POST', body: bytes, headers: { 'Content-Type': bytes.type, 'x-studio-photo-use': format?.use ?? 'website', ...(crop ? { 'x-studio-photo-crop': crop } : {}) },
-      })
-      const asset = await upload.json()
-      if (!upload.ok) throw new Error(asset.error || 'The artwork could not be saved.')
-      onChange({ artworkImage: asset.url, artworkMaster: result.master ?? recover.master, flyerGenerated: true, artworkBrief: studioArtworkBrief(draft) })
-      setRecover(null)
+      await acceptArtwork({ ...result, master: recover.master, attempt: recover.attempt, raw: recover.raw })
       setStatus(recover.strayMark
         // The logo is placed, but the mark the check found is still in the picture: this is not
         // a clean, finished design and must not be described as one.
         ? 'Logo placed on the saved artwork. A stray mark still shows at the top of this picture.'
-        : 'Your design is ready.')
+        : '')
     } catch (failure) {
       if (mounted.current) setError(failure instanceof Error ? failure.message : 'The saved artwork could not be used.')
     } finally {
-      if (mounted.current) setBusy(null)
+      if (mounted.current) { setBusy(null); onGenerating?.(false) }
     }
   }
 
@@ -262,11 +296,15 @@ export default function EventFlyerEditor({ draft, tenant, brand, onChange, onPre
   </>
 
   const photoControls = <>
+    {photoError && <Notice variant="error">{photoError}</Notice>}
     {uploadingPhoto && <LoadingSkeleton label="Uploading photo" rows={1} />}
     {onUploadPhoto && <input ref={fileInput} type="file" hidden accept={photoTypes.join(',')} onChange={event => {
       const file = event.target.files?.[0]
       event.target.value = ''
-      if (file && format) onUploadPhoto(file, format.use)
+      if (file && format) {
+        setPhotoError('')
+        void onUploadPhoto(file, format.use, onChange).catch(issue => setPhotoError(issue.message))
+      }
     }} />}
     {draft.image && !uploadingPhoto && <>
       {/* eslint-disable-next-line @next/next/no-img-element -- Authenticated photo thumbnail. */}
@@ -302,7 +340,7 @@ export default function EventFlyerEditor({ draft, tenant, brand, onChange, onPre
   const contentControls = <>
     {copyFields}
     <Input label="Footer text (optional)" maxLength={140} value={draft.location} onChange={event => onChange({ location: event.target.value })} />
-    <FlyerCopyPolish tenant={tenant} copy={{ headline, supportingText, ctaLabel: draft.ctaLabel }} disabled={!!busy}
+    <FlyerCopyPolish onBusyChange={setPolishing} tenant={tenant} copy={{ headline, supportingText, ctaLabel: draft.ctaLabel }} disabled={!!busy}
       onApply={copy => onChange({ title: copy.headline, flyerHeadline: copy.headline, summary: copy.supportingText,
         flyerSupportingText: copy.supportingText, ctaLabel: copy.ctaLabel })} />
   </>
@@ -348,43 +386,15 @@ export default function EventFlyerEditor({ draft, tenant, brand, onChange, onPre
           Include school logo
         </label>
       </DenseSectionPanel>
-      {error && <p role="alert" style={{ color: colors.error, margin: 0 }}>{error}</p>}
-      {recover?.canPlace && <Button variant="secondary" disabled={!!busy} onClick={() => void placeLogoOnSavedArtwork()}>{busy === 'compose' ? 'Using the saved artwork…' : 'Use the saved artwork'}</Button>}
+      {error && <Notice variant="error">{error}</Notice>}
+      {recover?.canPlace && <Button variant="secondary" onClick={() => void placeLogoOnSavedArtwork()}>Use the saved artwork</Button>}
 {recover && !recover.canPlace && <a href={recover.master} target="_blank" rel="noreferrer">View the saved artwork</a>}
     </fieldset>
   }
 
-  if (!generated && busy === 'compose') return <fieldset disabled style={{ ...cardContent, border: 0, padding: 0, margin: 0 }} aria-busy="true">
-    {/* The wait mirrors the editor that is about to appear, not the setup panels it replaces. */}
-    <DenseSectionPanel title="Template" headingLevel="h2" contentStyle={stack}>
-      <div className={styles.selectedTemplate} aria-hidden="true">
-        <div className={styles.selectedTemplateThumb}><SkeletonBlock width="100%" height="100%" /></div>
-        <SkeletonBlock width="45%" height={16} />
-      </div>
-    </DenseSectionPanel>
-    <DenseSectionPanel title="Photo" headingLevel="h2" contentStyle={cardContent}>
-      <SkeletonBlock width={88} height={72} />
-    </DenseSectionPanel>
-    <DenseSectionPanel title="Logo" headingLevel="h2" contentStyle={stack}>
-      <SkeletonBlock width="48%" height={14} />
-    </DenseSectionPanel>
-    <DenseSectionPanel title="Content" headingLevel="h2" contentStyle={cardContent}>
-      <SkeletonBlock height={64} />
-      <SkeletonBlock height={80} />
-      <SkeletonBlock width="62%" height={44} />
-    </DenseSectionPanel>
-    <div style={stack} aria-hidden="true">
-      <SkeletonBlock width="32%" height={12} />
-      <SkeletonBlock height={64} />
-    </div>
-    <p role="status" style={{ margin: 0, color: colors.textSecondary }}>Laying out your template, photo and copy.</p>
-    <section aria-label="Preview" aria-hidden="true" style={stack}>
-      <h2 style={{ margin: 0 }}>Preview</h2>
-      <div className={styles.artworkSkeleton} style={{ aspectRatio: `${format?.width ?? 4} / ${format?.height ?? 5}` }} />
-    </section>
-  </fieldset>
+  if (busy) return <GenerationStatus phase={phase} summary={summary} />
 
-  if (!generated) return <fieldset disabled={!!busy} style={{ ...cardContent, border: 0, padding: 0, margin: 0 }}>
+  if (!generated) return <fieldset disabled={uploadingPhoto} style={{ ...cardContent, border: 0, padding: 0, margin: 0 }}>
     <FlyerTemplatePicker tenant={tenant} draft={draft} brand={brand} onChange={onChange} savedTemplates={savedTemplates} />
     {!!studioPalettes(brand).length && <DenseSectionPanel title="Colors" headingLevel="h2" contentStyle={stack}>
       <div style={actions} role="group" aria-label="Palette combinations">
@@ -405,103 +415,129 @@ export default function EventFlyerEditor({ draft, tenant, brand, onChange, onPre
     {logoPanel}
     <DenseSectionPanel title="Content" headingLevel="h2" contentStyle={cardContent}>
       {copyFields}
-      <FlyerCopyPolish tenant={tenant} copy={{ headline, supportingText, ctaLabel: draft.ctaLabel }} disabled={!!busy}
+      <FlyerCopyPolish onBusyChange={setPolishing} tenant={tenant} copy={{ headline, supportingText, ctaLabel: draft.ctaLabel }} disabled={!!busy}
         onApply={copy => onChange({ title: copy.headline, flyerHeadline: copy.headline, summary: copy.supportingText,
           flyerSupportingText: copy.supportingText, ctaLabel: copy.ctaLabel })} />
     </DenseSectionPanel>
-    {error && <p role="alert" style={{ color: colors.error, margin: 0 }}>{error}</p>}
-    {recover?.canPlace && <Button variant="secondary" disabled={!!busy} onClick={() => void placeLogoOnSavedArtwork()}>{busy === 'compose' ? 'Using the saved artwork…' : 'Use the saved artwork'}</Button>}
+    {error && <Notice variant="error">{error}</Notice>}
+    {recover?.canPlace && <Button variant="secondary" onClick={() => void placeLogoOnSavedArtwork()}>Use the saved artwork</Button>}
 {recover && !recover.canPlace && <a href={recover.master} target="_blank" rel="noreferrer">View the saved artwork</a>}
-    <Button size="lg" disabled={!!busy || uploadingPhoto} onClick={() => {
+    <Button size="lg" disabled={polishing || uploadingPhoto} onClick={() => {
       if (!draft.flyerTemplate || !format || !draft.image || !headline.trim()) {
         setError('Choose a template, a valid size, a photo, and add a headline before generating.'); return
       }
       void compose()
-    }}>{busy === 'compose' ? 'Generating…' : 'Generate'}</Button>
+    }}>Generate</Button>
   </fieldset>
 
-  // A generated design is reviewed first: the complete artwork holds the room and the rail
-  // offers a decision. Refining builds the next request from presets; nothing is generated
-  // until Regenerate is pressed.
-  const styleValue = refinement.style ?? draft.flyerStyle ?? defaultFlyerStyle
-  const spacingValue = (refinement.spacing ?? draft.flyerTypography)?.lineSpacing ?? 100
+  const styleValue = refinement.style
+  const spacingValue = refinement.spacing?.lineSpacing
   const paletteChoices = studioPalettes(brand)
-  const paletteValue = refinement.palette ?? { name: '', background: colorPreview.background, accent: colorPreview.accent }
-  const summary = refinementSummary(draft, { ...refinement, notes: designPrompt })
-  const pending = studioArtworkNeedsRegeneration(draft)
+  const paletteValue = refinement.palette
+  const pending = !!summary || studioArtworkNeedsRegeneration(original)
   const chooseStyle = (value: number) => setRefinement(current => ({ ...current, style: current.style === value ? undefined : value }))
   const chooseSpacing = (typography: FlyerTypography) => setRefinement(current => ({ ...current,
     spacing: current.spacing?.lineSpacing === typography.lineSpacing ? undefined : { ...typography } }))
   const chooseFraming = (framing: StudioRefinement['framing']) => setRefinement(current => ({ ...current,
     framing: current.framing === framing ? undefined : framing }))
-  const group = (label: string, controls: ReactNode) => <div style={stack} role="group" aria-label={label}>
-    <span className={styles.eyebrow} aria-hidden="true">{label}</span>
+  const group = (label: string, controls: ReactNode) => <div style={{ ...stack, gap: spacing.xs }} role="group" aria-label={label}>
+    <span style={typography.label} aria-hidden="true">{label}</span>
     <div style={actions}>{controls}</div>
   </div>
-
-  return <fieldset disabled={busy === 'compose'} style={{ ...cardContent, border: 0, padding: 0, margin: 0 }}>
-    <div style={stack}>
-      <Button size="lg" disabled={!!busy || pending} onClick={() => void onApprove?.(draft)}>Approve design</Button>
-      <Button variant="secondary" size="lg" aria-expanded={improving} disabled={!!busy}
-        onClick={() => { setError(''); setStatus(''); setImproving(current => !current) }}>{improving ? 'Close' : 'Refine'}</Button>
-    </div>
-    {format && <p style={hint}>{platform?.label ?? 'Custom size'} · {format.width} × {format.height}</p>}
-    {pending && <p role="status" style={hint}>Regenerate to include your changes.</p>}
-    {previous && <div style={actions}><Button variant="ghost" size="sm" disabled={!!busy} onClick={() => {
-      onChange(previous)
-      setPrevious(null)
-      setError('')
-      setStatus('Previous design restored.')
-    }}>Restore previous</Button></div>}
-    {error && <p role="alert" style={{ color: colors.error, margin: 0 }}>{error}</p>}
-    {recover?.canPlace && <Button variant="secondary" disabled={!!busy} onClick={() => void placeLogoOnSavedArtwork()}>{busy === 'compose' ? 'Using the saved artwork…' : 'Use the saved artwork'}</Button>}
+  const cancel = () => { if (!uploadingPhoto) resetPanel() }
+  return <div style={stack}>
+    <LoadingButton size="lg" loading={approving} loadingLabel="Approving…" disabled={pending || uploadingPhoto}
+      onClick={async () => {
+        if (!pending && await onApprove?.(original)) { setPrevious(null); setStatus('') }
+      }}>{approving ? 'Approving…' : 'Approve design'}</LoadingButton>
+    <Button variant="secondary" size="lg" aria-haspopup="dialog" onClick={() => {
+      setStatus(''); setRecover(null); setError(''); setImproving(true)
+    }}>Refine</Button>
+    {previous && <Button variant="ghost" size="sm" onClick={() => {
+      onReplace(previous); setPrevious(null); resetPanel(); setStatus('Previous design restored.')
+    }}>Restore previous</Button>}
+    {pending && !error && !improving && <p role="status" style={hint}>Regenerate to include your changes.</p>}
+    {error && <Notice variant="error">{error}</Notice>}
+    {recover?.canPlace && <Button variant="secondary" onClick={() => void placeLogoOnSavedArtwork()}>Use the saved artwork</Button>}
     {recover && !recover.canPlace && <a href={recover.master} target="_blank" rel="noreferrer">View the saved artwork</a>}
-    {status && <p role="status" style={{ margin: 0 }}>{status}</p>}
-
-    {improving && <>
-      {group('Style', flyerStylePresets.map(preset => <ControlButton key={preset.id} kind="toggle" selected={styleValue === preset.value}
-        aria-pressed={styleValue === preset.value} disabled={!!busy} onClick={() => chooseStyle(preset.value)}>{preset.label}</ControlButton>))}
-      {group('Spacing', flyerSpacingPresets.map(preset => <ControlButton key={preset.id} kind="toggle" selected={spacingValue === preset.typography.lineSpacing}
-        aria-pressed={spacingValue === preset.typography.lineSpacing} disabled={!!busy}
-        onClick={() => chooseSpacing(preset.typography)}>{preset.label}</ControlButton>))}
-      {!!paletteChoices.length && group('Colors', paletteChoices.map(palette => {
-        const selected = paletteValue.background.toUpperCase() === palette.background.toUpperCase() &&
-          paletteValue.accent.toUpperCase() === palette.accent.toUpperCase()
-        return <ControlButton key={palette.name + palette.background} kind="toggle" selected={selected} aria-pressed={selected}
-          disabled={!!busy} onClick={() => setRefinement(current => ({ ...current,
-            palette: selected ? undefined : { ...palette } }))}>
-          <BrandSwatch name={`${palette.name} background`} hex={palette.background} />
-          <BrandSwatch name={`${palette.name} accent`} hex={palette.accent} />{palette.name}
-        </ControlButton>
-      }))}
-      {group('Photo framing', photoFramingPresets.map(preset => <ControlButton key={preset.id} kind="toggle" selected={refinement.framing === preset.id}
-        aria-pressed={refinement.framing === preset.id} disabled={!!busy}
-        onClick={() => chooseFraming(preset.id)}>{preset.label}</ControlButton>))}
-      <Textarea label="Anything else? (optional)" rows={3} maxLength={1000} value={designPrompt} disabled={!!busy}
-        onChange={event => setDesignPrompt(event.target.value)} />
-      <Disclosure summary="Content"><div style={{ ...stack, paddingBlock: spacing.sm }}>{contentControls}</div></Disclosure>
-      <Disclosure summary="Template"><div style={{ ...stack, paddingBlock: spacing.sm }}>
-        <div className={styles.selectedTemplate}>
-          {selectedTemplate && <div className={styles.selectedTemplateThumb} aria-hidden="true">
-            <TemplateThumbnail choice={selectedTemplate} draft={draft} brand={brand} tenant={tenant} />
-          </div>}
-          <span>{templateName}</span>
+    {status === 'Previous design restored.' ? <div role="status"><Toast visible message={status} /></div>
+      : status && <Notice variant="warning">{status}</Notice>}
+    <SlidePanel isOpen={improving} onClose={cancel} width={mobile ? '100%' : 'min(40vw, 26rem)'} overlayOpacity={0.08}>
+      <SlidePanelHeader title="What do you want to improve?" onClose={cancel} />
+      <SlidePanelContent density="compact" tone="default" style={{ overflowWrap: 'anywhere' }}>
+        <SectionTitle as="h3" variant="card">Look and feel</SectionTitle>
+        {group('Style', flyerStylePresets.map(preset => <ControlButton key={preset.id} kind="toggle" selected={styleValue === preset.value}
+          aria-pressed={styleValue === preset.value} onClick={() => chooseStyle(preset.value)}>{preset.label}</ControlButton>))}
+        {group('Spacing', flyerSpacingPresets.map(preset => <ControlButton key={preset.id} kind="toggle" selected={spacingValue === preset.typography.lineSpacing}
+          aria-pressed={spacingValue === preset.typography.lineSpacing}
+          onClick={() => chooseSpacing(preset.typography)}>{preset.label}</ControlButton>))}
+        {!!paletteChoices.length && group('Colors', paletteChoices.map(palette => {
+          const selected = paletteValue?.background.toUpperCase() === palette.background.toUpperCase() &&
+            paletteValue?.accent.toUpperCase() === palette.accent.toUpperCase()
+          return <ControlButton key={palette.name + palette.background} kind="toggle" selected={selected} aria-pressed={selected}
+             onClick={() => setRefinement(current => ({ ...current,
+              palette: selected ? undefined : { ...palette } }))}>
+            <BrandSwatch name={`${palette.name} background`} hex={palette.background} />
+            <BrandSwatch name={`${palette.name} accent`} hex={palette.accent} />{palette.name}
+          </ControlButton>
+        }))}
+        <SectionTitle as="h3" variant="card">Photo</SectionTitle>
+        {group('Photo framing', photoFramingPresets.map(preset => <ControlButton key={preset.id} kind="toggle" selected={refinement.framing === preset.id}
+          aria-pressed={refinement.framing === preset.id}
+          onClick={() => chooseFraming(preset.id)}>{preset.label}</ControlButton>))}
+        <Disclosure summary="Change photo"><div style={{ ...stack, paddingBlock: spacing.sm }}>
+          {!draft.image && <Button variant="secondary" onClick={onChoosePhoto}>Choose from library</Button>}
+          {onUploadPhoto && <LoadingButton variant="secondary" loading={uploadingPhoto} loadingLabel="Uploading…" disabled={!format}
+            onClick={() => fileInput.current?.click()}>{uploadingPhoto ? 'Uploading…' : 'Replace photo'}</LoadingButton>}
+          {photoControls}
+        </div></Disclosure>
+        <Disclosure summary="Wording"><div style={{ ...stack, paddingBlock: spacing.sm }}>{contentControls}</div></Disclosure>
+        <SectionTitle as="h3" variant="card">Layout and branding</SectionTitle>
+        <Disclosure summary="Template"><div style={{ ...stack, paddingBlock: spacing.sm }}>
+          <div className={styles.selectedTemplate}>
+            {selectedTemplate && <div className={styles.selectedTemplateThumb} aria-hidden="true">
+              <TemplateThumbnail choice={selectedTemplate} draft={draft} brand={brand} tenant={tenant} />
+            </div>}
+            <span>{templateName}</span>
+          </div>
+          <div style={actions}><Button variant="secondary" size="sm" disabled={!!busy}
+            onClick={() => setChoosingTemplate(current => !current)}>{choosingTemplate ? 'Keep template' : 'Change'}</Button></div>
+          {choosingTemplate && <FlyerTemplatePicker tenant={tenant} draft={{ ...draft, flyerTemplate: undefined }} brand={brand} savedTemplates={savedTemplates}
+            onChange={settings => { onChange({ flyerTemplate: settings.flyerTemplate }); setChoosingTemplate(false) }} />}
+        </div></Disclosure>
+        <Disclosure summary="Logo"><Checkbox label="Include school logo" checked={draft.includeLogo !== false}
+          onChange={event => onChange({ includeLogo: event.target.checked })} /></Disclosure>
+        <Textarea label="Anything else? (optional)" rows={2} maxLength={maxRefinementPrompt} value={designPrompt}
+          onChange={event => setDesignPrompt(event.target.value)} />
+      </SlidePanelContent>
+      <SlidePanelActionBar isMobile={mobile}>
+        <div style={{ ...stack, width: '100%', overflowWrap: 'anywhere' }}>
+          {summary && <p role="status" style={hint}>{summary}</p>}
+          {tooLong && <Notice variant="error">Shorten your note by {request.prompt.length - maxRefinementPrompt} characters.</Notice>}
+          {!headline.trim() && <Notice variant="error">Add a headline.</Notice>}
+          <div style={actions}>
+            <Button disabled={!pending || polishing || uploadingPhoto || tooLong || !format || !headline.trim() || !draft.image || !draft.flyerTemplate}
+              onClick={() => void compose()}>Regenerate</Button>
+            <Button variant="ghost" disabled={uploadingPhoto} onClick={cancel}>Cancel</Button>
+          </div>
         </div>
-        <div style={actions}><Button variant="secondary" size="sm" disabled={!!busy}
-          onClick={() => setChoosingTemplate(current => !current)}>{choosingTemplate ? 'Cancel' : 'Change'}</Button></div>
-        {choosingTemplate && <FlyerTemplatePicker tenant={tenant} draft={{ ...draft, flyerTemplate: undefined }} brand={brand} savedTemplates={savedTemplates}
-          onChange={settings => { onChange(settings); setChoosingTemplate(false) }} />}
-      </div></Disclosure>
-      <Disclosure summary="Photo"><div style={{ ...stack, paddingBlock: spacing.sm }}>
-        {!draft.image && <Button variant="secondary" disabled={!!busy} onClick={onChoosePhoto}>Choose from library</Button>}
-        {onUploadPhoto && <div style={actions}><Button variant="secondary" disabled={!!busy || !format} onClick={() => fileInput.current?.click()}>{draft.image ? 'Replace photo' : 'Upload photo'}</Button></div>}
-        {photoControls}
-      </div></Disclosure>
-      <Disclosure summary="Logo"><div style={{ ...stack, paddingBlock: spacing.sm }}>{logoControls}</div></Disclosure>
-      {summary && <p role="status" style={hint}>{summary}</p>}
-      <Button size="lg" disabled={!!busy || !format || !headline.trim()} onClick={() => void compose()}>
-        {busy === 'compose' ? 'Regenerating…' : 'Regenerate'}
-      </Button>
-    </>}
-  </fieldset>
+      </SlidePanelActionBar>
+    </SlidePanel>
+  </div>
+}
+
+function GenerationStatus({ phase, summary }: { phase: string; summary: string }) {
+  const [seconds, setSeconds] = useState(0)
+  useEffect(() => {
+    const start = Date.now()
+    const timer = setInterval(() => setSeconds(Math.floor((Date.now() - start) / 1000)), 1000)
+    return () => clearInterval(timer)
+  }, [])
+  return <div style={stack}>
+    <div role="status" style={stack}>
+      <LoadingButton loading loadingLabel={phase} size="lg">{phase}</LoadingButton>
+      {summary && <p style={hint}>{summary}</p>}
+    </div>
+    <span role="timer" style={{ ...hint, fontVariantNumeric: 'tabular-nums' }}>{seconds}s elapsed</span>
+  </div>
 }

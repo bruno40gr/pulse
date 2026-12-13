@@ -94,7 +94,8 @@ test('free text and pending draft changes join the summary beside one Regenerate
   assert.ok(long.length <= 66, long)
   const request = refinement.refinementRequest(saved, { style: 0, spacing: { lineSpacing: 116, letterSpacing: 2, textGap: 140 },
     palette: { name: 'Brand', background: '#000000', accent: '#FFFFFF' }, framing: 'photo', notes: 'y'.repeat(1200) })
-  assert.ok(request.prompt.length <= refinement.maxRefinementPrompt)
+  assert.ok(request.prompt.length > refinement.maxRefinementPrompt)
+  assert.ok(request.prompt.endsWith('y'.repeat(1200)))
   assert.match(request.prompt, /straight and restrained/)
 })
 
@@ -168,3 +169,12 @@ test('there is nothing to restore without saved artwork or its input snapshot', 
   assert.equal(composition.artworkBriefChanges(designDraft(studio)).length, 0)
 })
 
+
+test('pending photo, template, wording and logo edits are summarized even for a legacy design', () => {
+  const { studio, refinement } = load()
+  const base = designDraft(studio)
+  const next = { ...base, title: 'New title', image: 'replacement', flyerTemplate: 'events', includeLogo: false }
+  assert.equal(refinement.refinementSummary(next, {}, base), 'Updated wording · New photo · New template · Remove logo')
+  assert.equal(refinement.refinementSummary(base, {}, base), '')
+  assert.match(refinement.refinementRequest(next, {}, base).prompt, /Preserve everything else/)
+})

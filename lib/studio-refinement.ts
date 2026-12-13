@@ -92,15 +92,17 @@ export function refinementInstructions(refinement: StudioRefinement) {
 }
 
 /** The request body a Regenerate sends: selected presets, free text, and the draft's own copy. */
-export function refinementRequest(draft: StudioDraft, refinement: StudioRefinement) {
+export function refinementRequest(draft: StudioDraft, refinement: StudioRefinement, original?: StudioDraft) {
+  const instructions = refinementInstructions(refinement)
+  if (original) instructions.unshift('Apply only the requested changes and supplied updates. Preserve everything else.')
   return {
     current: { ...compositionState(draft), ...refinementOverrides(refinement) },
-    prompt: refinementInstructions(refinement).join(' ').slice(0, maxRefinementPrompt),
+    prompt: instructions.join(' '),
   }
 }
 
 /** Every choice the reader made, in the order they made it. */
-export function refinementSummary(draft: StudioDraft, refinement: StudioRefinement) {
+export function refinementSummary(draft: StudioDraft, refinement: StudioRefinement, original?: StudioDraft) {
   const parts: string[] = []
   const style = stylePreset(refinement.style)
   if (style) parts.push(style.label)
@@ -109,7 +111,15 @@ export function refinementSummary(draft: StudioDraft, refinement: StudioRefineme
   if (refinement.palette) parts.push(`${refinement.palette.name} colors`)
   const framing = photoFramingPreset(refinement.framing)
   if (framing) parts.push(framing.label)
-  parts.push(...artworkBriefChanges(draft))
+  const baseline = original ?? draft
+  const changes = artworkBriefChanges(draft)
+  if ((draft.flyerHeadline ?? draft.title).trim() !== (baseline.flyerHeadline ?? baseline.title).trim() ||
+      (draft.flyerSupportingText ?? draft.summary).trim() !== (baseline.flyerSupportingText ?? baseline.summary).trim() ||
+      draft.ctaLabel.trim() !== baseline.ctaLabel.trim() || draft.location.trim() !== baseline.location.trim()) changes.push('Updated wording')
+  if (draft.image !== baseline.image) changes.push('New photo')
+  if (draft.flyerTemplate !== baseline.flyerTemplate) changes.push('New template')
+  if ((draft.includeLogo !== false) !== (baseline.includeLogo !== false)) changes.push(draft.includeLogo === false ? 'Remove logo' : 'Include logo')
+  parts.push(...new Set(changes))
   const notes = refinement.notes?.trim()
   if (notes) parts.push(notes.length > 60 ? `“${notes.slice(0, 60).trimEnd()}…”` : `“${notes}”`)
   return parts.join(' · ')
