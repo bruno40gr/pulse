@@ -236,7 +236,8 @@ export async function brandSavedArtwork(input: Record<string, unknown>, context:
   const bytes = Buffer.from(await download.arrayBuffer())
   const saved = assetPath(context.tenantId, id)
   const stored = typeof input.logoReserve === 'number' && Number.isInteger(input.logoReserve) ? Math.min(Math.max(input.logoReserve, 15), 35) : 22
-  const target = size === 1 ? Math.max(stored, 30) : stored
+  // Standard never exceeds the 22% standard, even on artwork that reserved more for a larger logo.
+  const target = size === 1 ? Math.max(stored, 30) : Math.min(stored, 22)
   const targetShare = target / 100
   const meta = await sharp(bytes).metadata()
   if (meta.width !== format.width || meta.height !== format.height) return contentJson({ error: 'The saved artwork has a different size.' }, 409)
