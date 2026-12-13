@@ -24,7 +24,6 @@ export function brandFontStack(name: string, fallback: string, css?: CSSStyleDec
   return name ? `${JSON.stringify(name)}, ${fallback}` : fallback
 }
 
-export const maxExtraBrandColors = 5
 export type BrandPaletteColor = { name: string; hex: string }
 export const maxBrandPalettes = 12
 export const minPaletteColors = 3
@@ -114,7 +113,7 @@ export function parseBrandDesign(value: unknown): BrandDesign {
   design.layoutRules = textField(input.layoutRules, 10000, 'Visual guidelines')
   design.voiceExamples = textField(input.voiceExamples, 10000, 'Writing examples')
   const extras = input.extraColors ?? []
-  if (!Array.isArray(extras) || extras.length > maxExtraBrandColors) throw new Error('Use up to eight palette colors.')
+  if (!Array.isArray(extras)) throw new Error('Colors must be a list.')
   design.extraColors = extras.map((item: unknown) => {
     const entry = item as Partial<BrandPaletteColor> | null
     const name = textField(entry?.name, 40, 'Color name')
