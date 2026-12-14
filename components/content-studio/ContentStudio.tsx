@@ -604,7 +604,9 @@ export default function ContentStudio({ connected = false, contentKind }: { conn
     setErrors([])
     setStudioSection(destination)
   }
-  const newDesignAction = <Button onClick={() => setStudioSection('templates')}>New design</Button>
+  // A new design starts in the editor. Templates are chosen there, so starting a design
+  // never sends the reader into the template library or away from what they just saved.
+  const newDesignAction = <Button disabled={!ready || busy} onClick={() => void openDesign()}>New design</Button>
   const designSetup = directEditor && !!draft && draft.kind === 'design' && !hasGeneratedDesign(draft) && !generatingDesign
 
   return <div className={focusedDesign ? `${styles.light} ${styles.focusDesign}` : styles.light}><fieldset disabled={busy || savingReference} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}><main className={styles.shell}>
@@ -628,6 +630,7 @@ export default function ContentStudio({ connected = false, contentKind }: { conn
         directEditor && ready && studioSection === 'designs' ?
         <div className={styles.contentActions}>
           {process.env.NODE_ENV !== 'production' && <Button variant="secondary" onClick={() => { window.location.href = `/dashboard/website-content/studio/video?tenant=${encodeURIComponent(tenant)}` }}>Video Studio</Button>}
+          <Button variant="secondary" onClick={() => navigateStudio('templates')}>Templates</Button>
           {!!savedDesigns.length && newDesignAction}
         </div> : connected && !draft && activeView && !directEditor ?
         <Button disabled={!ready || busy} onClick={() => startDraft(activeView.kind)}>Create {activeView.singular}</Button> : undefined} />}

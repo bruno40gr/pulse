@@ -93,3 +93,28 @@ test('the Templates screen reads the workspace, not an open design', () => {
   assert.match(section, /draft=\{\{ \.\.\.\(draft \?\? libraryDraft\)/)
 })
 
+test('New design starts a design and leaves the template library where it is', () => {
+  const studio = read('components/content-studio/ContentStudio.tsx')
+  const action = studio.slice(studio.indexOf('const newDesignAction'), studio.indexOf('\n', studio.indexOf('const newDesignAction')))
+  assert.match(action, /onClick=\{\(\) => void openDesign\(\)\}/)
+  assert.doesNotMatch(action, /setStudioSection\('templates'\)/)
+  // Templates keeps its own entry on Designs, so the library is still reachable.
+  assert.match(studio, /<Button variant="secondary" onClick=\{\(\) => navigateStudio\('templates'\)\}>Templates<\/Button>/)
+  // Starting from a library card carries the saved template into the new design.
+  assert.match(studio, /setDraft\(template \? \{ \.\.\.next, \.\.\.template \} : next\)/)
+  assert.match(read('components/content-studio/FlyerTemplatePicker.tsx'),
+    /settings: \{ \.\.\.designTemplateSettings\(template\), flyerTemplate: template\.id \}/)
+})
+
+test('a saved template keeps the layout settings a new design needs', () => {
+  const harness = createHarness()
+  const { designTemplateSettings } = harness.load('lib/flyer-templates.ts')
+  const saved = { ...template, status: 'draft', flyerTypography: { lineSpacing: 110, letterSpacing: 1, textGap: 90 }, imageLayout: 'overlay' }
+  const settings = { ...designTemplateSettings(saved), flyerTemplate: saved.id }
+  assert.equal(settings.flyerTemplate, saved.id)
+  assert.equal(settings.designId, 'concert')
+  assert.deepEqual({ ...settings.flyerDirection }, { ...saved.flyerDirection })
+  assert.deepEqual({ ...settings.flyerTypography }, { ...saved.flyerTypography })
+  assert.equal(settings.imageLayout, 'overlay')
+})
+
