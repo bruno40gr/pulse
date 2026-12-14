@@ -10,7 +10,7 @@ const { renderToStaticMarkup } = require('react-dom/server')
 
 const root = path.join(__dirname, '../..')
 const source = fs.readFileSync(path.join(root, 'app/dashboard/settings/SettingsClient.tsx'), 'utf8')
-const owner = { canManageRoles: true, canManageIntegrations: true, canManageBrand: true, canAccessDesignSystem: false, canUpdateCredentials: false, email: 'owner@example.com' }
+const owner = { isOwner: true, canManageRoles: true, canManageIntegrations: true, canManageBrand: true, canAccessDesignSystem: false, canUpdateCredentials: false, email: 'owner@example.com' }
 
 function render(tab, context = owner, runtime = {}) {
   const loaded = { exports: {} }
@@ -66,6 +66,9 @@ test('Integrations holds connections, sender configuration and flyer usage', () 
   for (const name of ['GmailConnections', 'OrganisationEmailSettings']) assert.ok(html.includes(`data-panel="${name}"`), name)
   assert.ok(html.includes('Flyer AI usage'))
   assert.ok(!html.includes('data-panel="EmailSignatureSettings"'), 'Personal signature stays personal')
+  // Provider spend is ours, not the school's: admins with integration access do not see it.
+  const admin = render('integrations', { ...owner, isOwner: false })
+  assert.ok(!admin.includes('Flyer AI usage'))
 })
 
 test('Brand is not a settings destination any more', () => {
@@ -134,4 +137,11 @@ test('brand lives in its own module and does not depend on the settings client',
   assert.match(page, /from '@\/components\/settings\/BrandTab'/)
   assert.doesNotMatch(page, /SettingsClient/)
   assert.doesNotMatch(source, /export function BrandTab/)
+})
+
+test('the flyer usage endpoint refuses anyone but the owner, server side', () => {
+  const route = fs.readFileSync(path.join(root, 'app/api/website-content/flyer/usage/route.ts'), 'utf8')
+  assert.match(route, /access\.context\?\.roleKey !== 'owner'/, 'Owner check runs after authorization')
+  assert.match(route, /Owner access required\./)
+  assert.match(route, /PERMISSIONS\.tenantSettingsManage/, 'Authorization still requires the settings permission first')
 })
