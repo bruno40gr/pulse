@@ -69,7 +69,7 @@ export default function StudioTemplateReferences({ onGenerate }: {
             if (localUrls.current.delete(row.preview)) URL.revokeObjectURL(row.preview)
             setRows(previous => previous.filter(item => item.key !== row.key))
           }}>Remove</Button>
-          <Button size="sm" onClick={() => onGenerate(row)}>Add template</Button>
+          <Button size="sm" onClick={() => onGenerate(row)}>Create template from this</Button>
         </div>
       </li>)}</ul>
     </>}
