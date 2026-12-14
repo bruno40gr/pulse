@@ -4,6 +4,36 @@
 This version has breaking changes — APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` before writing any code. Heed deprecation notices.
 <!-- END:nextjs-agent-rules -->
 
+## Ownership: brand colour, typography and palettes
+
+Three owners, in this order of authority. A change belongs to exactly one of them.
+
+1. **Headliner Design System** owns the canonical brand colours, typography and
+   program palettes. It decides what the values are.
+2. **Pulse Brand Portal** owns brand configuration, storage and management: the
+   fields a school edits, how they are validated, and where they persist.
+3. **Studio** consumes that configuration and extends it with video-specific
+   styling, motion and templates. It never redefines a canonical value or a
+   stored brand record.
+
+Working rules:
+
+- A new or changed canonical colour, font or program palette is a design-system
+  change. Do not introduce it in the portal or in Studio first.
+- Only the brand portal reads and writes brand configuration storage:
+  `lib/brand-portal.ts`, `components/settings/BrandPortalPanels.tsx`,
+  `components/settings/BrandWebsiteImport.tsx`, `app/api/brand/**`, and the
+  brand tables and migrations.
+- Studio may keep its own presentation state (motion, video templates,
+  per-project overrides). It must not write brand records, fork the colour or
+  font lists, or add a second store for a brand-wide value.
+- If a value is needed but the portal does not store it, raise it. Adding a
+  parallel list in the consuming surface is the defect, not the fix.
+- Before editing files outside your area, hand off instead of overlapping. When
+  two sessions must touch the same file, the owning session makes the change.
+
+<!-- Owner declaration, 13 December 2026. -->
+
 ## Product principles
 
 - Read `docs/product-principles/README.md` and
