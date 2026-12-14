@@ -13,11 +13,9 @@ import GmailConnections from '@/components/settings/GmailConnections'
 import EmailSignatureSettings from '@/components/settings/EmailSignatureSettings'
 import BrandVoiceSettings, { type BrandVoice } from '@/components/settings/BrandVoiceSettings'
 import BrandPortalPanels from '@/components/settings/BrandPortalPanels'
-import StudentPhotoLibrary from '@/components/settings/StudentPhotoLibrary'
 import HeadlinerUsagePanel from '@/components/settings/HeadlinerUsagePanel'
 import { brandPortalUrl, type BrandPortal } from '@/lib/brand-portal'
 import { interaction, colors, typography, radius, spacing } from '@/lib/tokens'
-import type { MediaAsset } from '@/lib/media-catalog'
 import { settingsStyles, type SettingsStyles } from '@/components/settings/settings-styles'
 import { createClient } from '@/lib/supabase/client'
 import { applyDisplayFontSize, readDisplayFontSize } from '@/lib/display-preferences'
@@ -94,12 +92,15 @@ export default function SettingsClient({ section }: { section?: Tab } = {}) {
         <>
           {tab === 'roles' && accountContext?.canManageRoles && <AccessManagementClient tenantId={tenantId} embedded />}
           {tab === 'permissions' && accountContext?.canManageRoles && <AccessManagementClient tenantId={tenantId} embedded view="permissions" />}
-          {tab === 'integrations' && accountContext?.canManageIntegrations && <IntegrationsTab tenantId={tenantId} inputS={inputS} labelS={labelS} hintS={hintS} cardS={cardS} sectionTitleS={sectionTitleS} sectionSubS={sectionSubS} />}
+          {tab === 'integrations' && accountContext?.canManageIntegrations && <>
+            <IntegrationsTab tenantId={tenantId} inputS={inputS} labelS={labelS} hintS={hintS} cardS={cardS} sectionTitleS={sectionTitleS} sectionSubS={sectionSubS} />
+            <GmailConnections tenantId={tenantId} />
+            <OrganisationEmailSettings tenantId={tenantId} signedInEmail={accountContext.email} />
+            <HeadlinerUsagePanel tenant={tenantId} />
+          </>}
           {tab === 'brand' && accountContext?.canManageBrand && <BrandTab key={tenantId} tenantId={tenantId} canAccessDesignSystem={accountContext.canAccessDesignSystem} inputS={inputS} labelS={labelS} hintS={hintS} cardS={cardS} sectionTitleS={sectionTitleS} sectionSubS={sectionSubS} />}
           {tab === 'account' && accountContext && <>
-            {accountContext.canManageIntegrations && <GmailConnections tenantId={tenantId} />}
             <EmailSignatureSettings tenantId={tenantId} />
-            {accountContext.canManageIntegrations && <OrganisationEmailSettings tenantId={tenantId} signedInEmail={accountContext.email} />}
             <AccountSettingsTab context={accountContext} inputS={inputS} labelS={labelS} hintS={hintS} cardS={cardS} sectionTitleS={sectionTitleS} sectionSubS={sectionSubS} />
           </>}
         </>
@@ -232,14 +233,6 @@ function IntegrationsTab({ tenantId, inputS, labelS, hintS, cardS, sectionTitleS
         )}
       </div>
 
-      {/* EmailJS */}
-      <div style={cardS}>
-        <h2 style={sectionTitleS}>EmailJS</h2>
-        <div style={{ marginTop: spacing.xl, padding: spacing['2xl'], border: `1px dashed ${colors.border}`, borderRadius: radius.lg, textAlign: 'center', color: colors.textMuted, fontSize: typography.sizeBase }}>
-          Coming soon
-        </div>
-      </div>
-
       <DangerZone tenantId={tenantId} cardS={cardS} sectionTitleS={sectionTitleS} sectionSubS={sectionSubS} />
     </>
   )
@@ -252,7 +245,6 @@ export function BrandTab({ tenantId, canAccessDesignSystem, inputS, labelS, hint
   const [darkLogoUrl, setDarkLogoUrl] = useState('')
   const [brandVoice, setBrandVoice] = useState<BrandVoice>({ voice: '', text: '', source: '', examples: '' })
   const [uploadingLogo, setUploadingLogo] = useState(false)
-  const [approvedImages, setApprovedImages] = useState<MediaAsset[] | null>(null)
   const [portal, setPortal] = useState<BrandPortal | null>(null)
   const [loadError, setLoadError] = useState('')
   const [loading, setLoading] = useState(true)
@@ -270,9 +262,8 @@ export function BrandTab({ tenantId, canAccessDesignSystem, inputS, labelS, hint
     }
     void Promise.allSettled([
       load(`/api/brand-settings?tenant=${encodeURIComponent(tenantId)}&view=portal`),
-      load(`/api/media-suggestions?tenant=${encodeURIComponent(tenantId)}&source=manual`),
       load(brandPortalUrl(tenantId)),
-    ]).then(([brand, media, portalData]) => {
+    ]).then(([brand, portalData]) => {
       if (controller.signal.aborted) return
       if (brand.status === 'fulfilled') {
         const data = brand.value
@@ -282,7 +273,6 @@ export function BrandTab({ tenantId, canAccessDesignSystem, inputS, labelS, hint
       } else {
         setLoadError('Brand settings could not be loaded. Reload the page to try again.')
       }
-      if (media.status === 'fulfilled') setApprovedImages(media.value.approvedImages ?? [])
       if (portalData.status === 'fulfilled') setPortal(portalData.value)
       setLoading(false)
     })
@@ -380,47 +370,10 @@ export function BrandTab({ tenantId, canAccessDesignSystem, inputS, labelS, hint
         ? <BrandPortalPanels tenant={tenantId} initial={portal} logo={logoUrl} writingExample={brandVoice.examples} />
         : <p role="alert" style={{ color: colors.error }}>The visual identity and reference designs could not be loaded.</p>}
 
-      <StudentPhotoLibrary tenant={tenantId} />
-      <HeadlinerUsagePanel tenant={tenantId} />
-
-      <div style={cardS}>
-        <h2 style={sectionTitleS}>Media library</h2>
-        <p style={sectionSubS}>Brand-approved images that appear first in Compose. Use this library to keep media on-brand and easy to reuse across messages.</p>
-
-        <div style={{ marginTop: spacing.xl, display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: spacing.md }}>
-          {approvedImages === null && <p role="alert" style={{ color: colors.error }}>The media library could not be loaded.</p>}
-          {approvedImages?.map(asset => (
-            <div key={asset.id} style={{ border: `1px solid ${colors.border}`, borderRadius: radius.lg, padding: spacing.sm, background: colors.surfaceMuted }}>
-              <img src={asset.url} alt={asset.title} style={{ width: '100%', aspectRatio: '4 / 3', objectFit: 'cover', borderRadius: radius.md, background: colors.surface }} />
-              <div style={{ marginTop: spacing.sm }}>
-                <div style={{ fontSize: typography.sizeSm, fontWeight: typography.weightSemibold, color: colors.text }}>{asset.title}</div>
-                <div style={{ fontSize: typography.sizeXs, color: colors.textMuted, marginTop: 2 }}>{asset.category}</div>
-              </div>
-            </div>
-          ))}
-        </div>
-
-        <div style={{ marginTop: spacing.xl, padding: spacing.lg, border: `1px dashed ${colors.border}`, borderRadius: radius.lg, background: colors.surface }}>
-          <div style={{ fontSize: typography.sizeSm, fontWeight: typography.weightSemibold, color: colors.text }}>Manage your media</div>
-          <p style={{ fontSize: typography.sizeSm, color: colors.textSecondary, lineHeight: 1.6, margin: `${spacing.xs} 0 ${spacing.md}` }}>
-            Add, review, and retire approved images used across Compose.
-          </p>
-          <div style={{ display: 'flex', gap: spacing.sm, flexWrap: 'wrap' }}>
-            <Button variant="secondary" disabled>Add approved image</Button>
-            <Button variant="ghost" disabled>Manage image links</Button>
-          </div>
-        </div>
-      </div>
-
       <div id="ai-highlights" style={{ scrollMarginTop: spacing['2xl'] }}>
         <HighlightsSettings tenantId={tenantId} cardS={cardS} sectionTitleS={sectionTitleS} />
       </div>
 
-      {canAccessDesignSystem && (
-        <p style={{ margin: `${spacing['2xl']} 0 0`, color: colors.textSecondary, fontSize: typography.sizeBase }}>
-          Access the <Link href="/dashboard/design" style={{ color: colors.link, fontWeight: typography.weightSemibold }}>Design System</Link>.
-        </p>
-      )}
     </>
   )
 }

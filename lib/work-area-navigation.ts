@@ -81,7 +81,10 @@ export function workAreasForAccess(access: NavigationAccess): WorkArea[] {
       ...websiteViews.filter(view => view.kind !== 'design').map(view => ({ group: 'Publishing', href: `/dashboard/website-content/${view.slug}`, label: view.label })),
       { group: 'Publishing', href: '/dashboard/community', label: 'Community posts' },
       // Creative resources: the school's identity and the media that carries it.
-      ...(access.canManageBrand ? [{ group: 'Creative resources', href: '/dashboard/content/brand', label: 'Brand' }] : []),
+      ...(access.canManageBrand ? [
+        { group: 'Creative resources', href: '/dashboard/content/brand', label: 'Brand' },
+        { group: 'Creative resources', href: '/dashboard/content/assets', label: 'Asset library' },
+      ] : []),
     ] },
   ]
 }
