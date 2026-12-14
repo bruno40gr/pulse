@@ -46,10 +46,10 @@ import styles from './studio.module.css'
 
 const icons = [CalendarDays, Clock, Megaphone, Newspaper, LinkIcon]
 const storageKey = 'pulse-content-studio-prototype-v1'
-type StudioSection = 'designs' | 'templates' | 'createTemplate' | 'editor' | 'reviewTemplate' | 'export'
+type StudioSection = 'designs' | 'newDesign' | 'templates' | 'createTemplate' | 'editor' | 'reviewTemplate' | 'export'
 // A template is the saved output; the uploaded image it comes from is an input in the create flow.
 type TemplateSession = { template: StudioDraft; source?: TemplateSource; reference?: StudioDraft['templateReference']; review?: StudioLayoutBatch }
-const studioTitles: Record<StudioSection, string> = { designs: 'Designs', templates: 'Templates', createTemplate: 'Create template', editor: 'Design Editor', reviewTemplate: 'Review template', export: 'Export design' }
+const studioTitles: Record<StudioSection, string> = { designs: 'Designs', newDesign: 'New design', templates: 'Templates', createTemplate: 'Create template', editor: 'Design Editor', reviewTemplate: 'Review template', export: 'Export design' }
 
 export default function ContentStudio({ connected = false, contentKind }: { connected?: boolean; contentKind?: WebsiteViewKind }) {
   const [items, setItems] = useState<StudioDraft[]>([])
@@ -604,9 +604,9 @@ export default function ContentStudio({ connected = false, contentKind }: { conn
     setErrors([])
     setStudioSection(destination)
   }
-  // A new design starts in the editor. Templates are chosen there, so starting a design
-  // never sends the reader into the template library or away from what they just saved.
-  const newDesignAction = <Button disabled={!ready || busy} onClick={() => void openDesign()}>New design</Button>
+  // New design starts from the template library; creating a template is its own workflow
+  // under Templates, so the two never share a screen.
+  const newDesignAction = <Button disabled={!ready || busy} onClick={() => navigateStudio('newDesign')}>New design</Button>
   const designSetup = directEditor && !!draft && draft.kind === 'design' && !hasGeneratedDesign(draft) && !generatingDesign
 
   return <div className={focusedDesign ? `${styles.light} ${styles.focusDesign}` : styles.light}><fieldset disabled={busy || savingReference} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}><main className={styles.shell}>
@@ -616,7 +616,7 @@ export default function ContentStudio({ connected = false, contentKind }: { conn
         onClick: generatingDesign || templateWorking || generatingTemplate || busy || savingReference ? undefined : () => navigateStudio(section) })) : undefined}
       title={directEditor ? (studioSection === 'editor' ? draft?.title?.trim() || 'Design Editor' : studioTitles[studioSection]) : draft ? contentKinds.find(item => item.kind === draft.kind)?.label || 'Content' :
       connected ? activeView?.label || 'All content' : 'Content Studio'}
-      subtitle={draft || directEditor ? currentTemplate : connected ? activeView ? `Manage your website ${activeView.label.toLowerCase()}. Drafts stay private until you publish.` :
+      subtitle={directEditor && studioSection === 'newDesign' ? undefined : draft || directEditor ? currentTemplate : connected ? activeView ? `Manage your website ${activeView.label.toLowerCase()}. Drafts stay private until you publish.` :
         'All your website content in one place. Choose a content type in the sidebar to create something new.' : 'What are you updating at Headliner?'}
       right={directEditor && draft && studioSection === 'editor' ? <div className={styles.contentActions}>
         {dirty && <LoadingButton variant="ghost" loading={operation === 'save'} loadingLabel="Saving…" disabled={!!flyerPhotoPreview || generatingDesign}
@@ -725,6 +725,11 @@ export default function ContentStudio({ connected = false, contentKind }: { conn
         <div><Button disabled={!flyerFormat(exportOutput)} onClick={() => void createAnotherSize()}>Create another size</Button></div>
       </DenseSectionPanel>}
     </div>}
+    {directEditor && ready && studioSection === 'newDesign' && (savedTemplates.length
+      ? <FlyerTemplatePicker tenant={tenant} draft={{ ...(draft ?? libraryDraft), flyerTemplate: undefined }} brand={brand.context}
+          savedTemplates={savedTemplates} placeholders={false} onChange={settings => void openDesign(undefined, settings)} />
+      : <EmptyState density="compact" title="No templates yet."
+          action={<Button onClick={() => navigateStudio('templates')}>Go to Templates</Button>} />)}
     {directEditor && ready && studioSection === 'templates' && <>
       <FlyerTemplatePicker tenant={tenant} draft={{ ...(draft ?? libraryDraft), flyerTemplate: undefined }} brand={brand.context} savedTemplates={savedTemplates}
         onEdit={template => editTemplate({ template })} placeholders={false} onChange={settings => void openDesign(undefined, settings)} />

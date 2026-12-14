@@ -93,17 +93,41 @@ test('the Templates screen reads the workspace, not an open design', () => {
   assert.match(section, /draft=\{\{ \.\.\.\(draft \?\? libraryDraft\)/)
 })
 
-test('New design starts a design and leaves the template library where it is', () => {
+test('New design opens the template picker, and template creation stays under Templates', () => {
   const studio = read('components/content-studio/ContentStudio.tsx')
   const action = studio.slice(studio.indexOf('const newDesignAction'), studio.indexOf('\n', studio.indexOf('const newDesignAction')))
-  assert.match(action, /onClick=\{\(\) => void openDesign\(\)\}/)
-  assert.doesNotMatch(action, /setStudioSection\('templates'\)/)
-  // Templates keeps its own entry on Designs, so the library is still reachable.
-  assert.match(studio, /<Button variant="secondary" onClick=\{\(\) => navigateStudio\('templates'\)\}>Templates<\/Button>/)
+  assert.match(action, /onClick=\{\(\) => navigateStudio\('newDesign'\)\}/)
+  assert.doesNotMatch(action, /setStudioSection\('(templates|createTemplate)'\)/)
+  // The picker selects a saved template and opens the editor; it offers no create or edit action.
+  const picker = studio.slice(studio.indexOf("studioSection === 'newDesign' && (savedTemplates.length"),
+    studio.indexOf("studioSection === 'templates' && <>"))
+  assert.match(picker, /savedTemplates=\{savedTemplates\} placeholders=\{false\}/)
+  assert.match(picker, /onChange=\{settings => void openDesign\(undefined, settings\)\}/)
+  assert.doesNotMatch(picker, /onEdit|Create template|createTemplate/)
+  // Creating a template is reached only from the Templates screen.
+  assert.equal((studio.match(/setStudioSection\('createTemplate'\)/g) || []).length, 1)
+  assert.match(studio, /studioSection === 'templates' \?\n\s*<Button onClick=\{\(\) => setStudioSection\('createTemplate'\)\}>Create template<\/Button>/)
+  // An empty library still leads somewhere, and it is not the create flow's upload step.
+  assert.match(picker, /title="No templates yet\."/)
+  assert.match(picker, /navigateStudio\('templates'\)\}>Go to Templates</)
   // Starting from a library card carries the saved template into the new design.
   assert.match(studio, /setDraft\(template \? \{ \.\.\.next, \.\.\.template \} : next\)/)
-  assert.match(read('components/content-studio/FlyerTemplatePicker.tsx'),
-    /settings: \{ \.\.\.designTemplateSettings\(template\), flyerTemplate: template\.id \}/)
+})
+
+test('the same saved list feeds the library and the picker, so a new template needs no refresh', async () => {
+  const library = await save(template)
+  const { templateChoices } = createHarness().load('lib/studio-library.ts')
+  // The Templates library and the New design picker both build from this one list.
+  const choices = templateChoices(library.templates, false)
+  assert.deepEqual(Array.from(choices, choice => choice.name), [template.title])
+  assert.equal(choices[0].settings.flyerTemplate, template.id)
+  assert.equal(choices[0].saved.templateReference.id, reference.id)
+  // Nothing is fetched again: the save response replaces the workspace items it reads.
+  const studio = read('components/content-studio/ContentStudio.tsx')
+  assert.match(studio, /setItems\(result\.items\); revision\.current = result\.revision/)
+  const saveTemplate = studio.slice(studio.indexOf('const saveTemplate'), studio.indexOf('const uploadStudioPhoto'))
+  assert.match(saveTemplate, /if \(await command\(\{ \.\.\.template, \.\.\.settings/, 'the library waits for the save response')
+  assert.match(saveTemplate, /setStudioSection\('templates'\)/)
 })
 
 test('a saved template keeps the layout settings a new design needs', () => {

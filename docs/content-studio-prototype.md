@@ -62,3 +62,12 @@ This refinement passed scoped lint, TypeScript, production build, ten synthetic 
 - Production still needs permission enforcement, persistence, uploads, text-fitting limits, tested print/export rendering, and actual website publishing.
 
 Validation of this refinement: eight synthetic tests, scoped lint, TypeScript and production build; a loopback browser harness exercised all five themes, event wizard back/next, blocked empty details/artwork, uploaded artwork, simulated publication and same-tab persistence at 1440px/390px with dark system preference, without horizontal overflow or runtime errors. The real route remains protected; authenticated production-route interaction still needs an Owner/Admin session.
+
+## Studio templates and designs (owner decision, 14 December 2026)
+
+Templates and designs are two separate workflows.
+
+- **Creating a template:** Templates -> Create template -> upload a reference -> Review template -> save -> back to the Templates library.
+- **Creating a design:** Designs -> New design -> select a saved template -> enter content and photo -> Generate -> approve or refine.
+
+The New design step is a picker only: it lists saved templates with their uploaded reference image, and selecting one opens the design editor. It never creates a template. The Templates library owns creating and editing templates. Design guidance is not an editable field on the review screen; the uploaded reference explains what is being selected, and guidance is applied through the refine dialog.
