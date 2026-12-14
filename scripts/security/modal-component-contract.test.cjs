@@ -53,7 +53,7 @@ test('Settings separates staff roles from permission editing and uses the shared
   const access = source('components/access/AccessManagementClient.tsx')
   assert.match(settings, /label: 'Roles'/)
   assert.match(settings, /label: 'Permissions'/)
-  assert.match(settings, /view="permissions"/)
+  assert.match(settings, /view={accessView}/)
   assert.doesNotMatch(settings, /maxWidth="1100px"/)
   assert.doesNotMatch(access, /<Tabs|Add account|<table/)
   assert.match(access, /<ResponsiveDataTable<Membership, string>/)

@@ -20,7 +20,7 @@ export type WorkArea = { id: WorkAreaId; label: string; description: string; lin
 export const websiteStudioHref = '/dashboard/website-content/studio'
 export const websiteViews = [
   { slug: 'studio', kind: 'design', label: 'Studio', singular: 'design' },
-  { slug: 'events', kind: 'event', label: 'Events', singular: 'event' },
+  { slug: 'events', kind: 'event', label: 'Event highlights', singular: 'event' },
   { slug: 'deadlines', kind: 'deadline', label: 'Deadlines', singular: 'deadline' },
   { slug: 'announcements', kind: 'announcement', label: 'Announcements', singular: 'announcement' },
   { slug: 'articles', kind: 'article', label: 'Articles', singular: 'article' },

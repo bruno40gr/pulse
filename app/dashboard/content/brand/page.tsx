@@ -5,7 +5,7 @@ import { PageContainer, PageHeader } from '@/components/ui'
 import { LoadingSkeleton } from '@/components/ui/LoadingSkeleton'
 import { getActiveTenantId } from '@/lib/tenant'
 import { loadAccountContext } from '@/lib/account-context-client'
-import { BrandTab } from '@/app/dashboard/settings/SettingsClient'
+import { BrandTab } from '@/components/settings/BrandTab'
 import { settingsStyles } from '@/components/settings/settings-styles'
 import { colors } from '@/lib/tokens'
 

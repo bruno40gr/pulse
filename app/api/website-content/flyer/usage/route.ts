@@ -6,6 +6,8 @@ import { contentAccess, contentJson, limitedBody } from '@/lib/website-content-s
 
 export async function GET(request: Request) {
   const access = await authorizeTenantRequest(request, { permission: PERMISSIONS.tenantSettingsManage })
+  // Flyer AI usage is our provider spend, not the school's data. Owner only.
+  if (access.ok && access.context?.roleKey !== 'owner') return contentJson({ error: 'Owner access required.' }, 403)
   if (!access.ok) return contentJson({ error: access.error }, access.status)
   const { data, error } = await supabaseAdmin.rpc('headliner_ai_monthly_usage', { p_tenant: access.tenantId })
   if (error || !data) return contentJson({ error: 'Flyer AI usage could not be loaded.' }, 503)

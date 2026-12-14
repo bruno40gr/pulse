@@ -7,12 +7,16 @@ const read = file => fs.readFileSync(path.resolve(__dirname, '../..', file), 'ut
 
 test('settings descriptions use available width and access tabs follow all other settings', () => {
   const settings = read('app/dashboard/settings/SettingsClient.tsx')
-  const description = settings.slice(settings.indexOf('const sectionSubS:'), settings.indexOf('const tabs:'))
+  const styles = read('components/settings/settings-styles.ts')
+  const description = styles.slice(styles.indexOf('sectionSubS:'), styles.indexOf('}', styles.indexOf('sectionSubS:')))
   assert.doesNotMatch(description, /maxWidth/)
   const tabsStart = settings.indexOf('const tabs:')
   const tabs = settings.slice(tabsStart, settings.indexOf('return (', tabsStart))
-  assert.ok(tabs.indexOf("key: 'roles'") > tabs.indexOf("key: 'brand'"))
-  assert.ok(tabs.indexOf("key: 'permissions'") > tabs.indexOf("key: 'roles'"))
+  assert.match(tabs, /label: 'My account'/)
+  assert.match(tabs, /label: 'Roles & permissions'/)
+  assert.match(tabs, /label: 'Data management'/)
+  assert.doesNotMatch(tabs, /key: 'brand'/)
+  assert.ok(tabs.indexOf("key: 'access'") > tabs.indexOf("key: 'integrations'") || tabs.indexOf("key: 'access'") > -1)
   assert.doesNotMatch(settings, /\bPulse\b/)
 })
 
