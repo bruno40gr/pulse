@@ -14,7 +14,7 @@ export function canAccessBeta(access: NavigationAccess) {
 }
 
 export type WorkAreaId = 'operations' | 'beta' | 'onboarding' | 'funding' | 'website' | 'settings'
-export type NavigationLink = { href: string; label: string; /** A parent links to its first child; the caret reveals the rest. */ children?: { href: string; label: string }[] }
+export type NavigationLink = { href: string; label: string; /** A parent links to its first child; the caret reveals the rest. */ children?: { href: string; label: string }[]; /** Purpose groups keep a workspace ordered the same way for every role. */ group?: string }
 export type WorkArea = { id: WorkAreaId; label: string; description: string; links: NavigationLink[] }
 
 export const websiteStudioHref = '/dashboard/website-content/studio'
@@ -30,28 +30,30 @@ export type WebsiteViewKind = typeof websiteViews[number]['kind']
 export function workAreasForAccess(access: NavigationAccess): WorkArea[] {
   return [
     { id: 'operations', label: 'Operations', description: 'Run your day-to-day work', links: [
-      // Daily work first: the notes you read every morning, then the people you work with.
-      { href: '/dashboard/notes', label: 'Notes' },
-      { href: '/dashboard/contacts', label: 'Contacts', children: [
-        { href: '/dashboard/contacts', label: 'Members' },
-        { href: '/dashboard/leads', label: 'Prospects' },
-      ] },
-      // Enrolments and the bookings they create; everyone signed in reaches it.
-      { href: '/dashboard/enrollment', label: 'Enrolments and bookings' },
-      { href: '/dashboard/events', label: 'Events' },
-      { href: '/dashboard/calendar', label: 'Calendar', children: [
+      // Daily work first: what everyone opens before anything else.
+      { group: 'Daily work', href: '/dashboard/teacher', label: 'My day' },
+      { group: 'Daily work', href: '/dashboard/notes', label: 'Notes' },
+      { group: 'Daily work', href: '/dashboard/calendar', label: 'Calendar', children: [
         { href: '/dashboard/calendar', label: 'Academy Calendar' },
         { href: '/dashboard/admin-duties', label: 'Administrative Calendar' },
       ] },
-      { href: '/dashboard/teacher', label: 'My teacher day' },
-      { href: '/dashboard/inbox', label: 'Communications', children: [
+      { group: 'Daily work', href: '/dashboard/inbox', label: 'Communications', children: [
         { href: '/dashboard/inbox?channel=sms', label: 'SMS' },
         { href: '/dashboard/inbox?channel=email', label: 'Emails' },
         { href: '/dashboard/history', label: 'Campaigns' },
       ] },
-      { href: '/dashboard', label: 'Insights' },
-      { href: '/dashboard/staff', label: 'Teachers & staff' },
-      ...(bandWorkspaceEnabled() ? [{ href: '/dashboard/bands', label: 'BandOS' }] : []),
+      // School operations: the records the school runs on.
+      { group: 'School operations', href: '/dashboard/contacts', label: 'Contacts', children: [
+        { href: '/dashboard/contacts', label: 'Members' },
+        { href: '/dashboard/leads', label: 'Prospects' },
+      ] },
+      // Enrolments and the bookings they create; everyone signed in reaches it.
+      { group: 'School operations', href: '/dashboard/enrollment', label: 'Enrolments & bookings' },
+      { group: 'School operations', href: '/dashboard/events', label: 'Events' },
+      ...(bandWorkspaceEnabled() ? [{ group: 'School operations', href: '/dashboard/bands', label: 'BandOS' }] : []),
+      // Management: for the people who run the school, kept last.
+      { group: 'Management', href: '/dashboard/staff', label: 'Teachers & staff' },
+      { group: 'Management', href: '/dashboard', label: 'Insights' },
     ] },
     // Beta screens use fictional sample data. They belong here, never in Operations,
     // where navigation means the real school and its real records.

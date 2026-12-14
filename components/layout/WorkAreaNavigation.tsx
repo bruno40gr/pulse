@@ -67,14 +67,16 @@ export default function WorkAreaNavigation({ access, leadCount, leadCountError =
         options[event.key === 'Home' ? 0 : event.key === 'End' ? options.length - 1 : (index + (event.key === 'ArrowDown' ? 1 : -1) + options.length) % options.length]?.focus()
       }}>{areas.map(item => { const AreaIcon = icons[item.id as keyof typeof icons]; return <Link key={item.id} data-area-option href={rememberedAreaHref(item, remembered[item.id] || null)} onClick={event => { if (onBeforeNavigate && !onBeforeNavigate()) { event.preventDefault(); return }; setOpen(false); onNavigate() }} className={styles.title} style={{ padding: '12px 10px', borderRadius: 6, textDecoration: 'none', color: colors.text, background: item.id === areaId ? colors.surfaceMuted : undefined }}><AreaIcon size={18} /><span className={styles.areaText}><strong>{item.label}</strong><small>{item.description}</small></span>{item.id === areaId && <Check size={16} />}</Link> })}<Link data-area-option href="/dashboard/settings" className={styles.title} style={{ padding: '12px 10px', color: colors.text, textDecoration: 'none' }} onClick={event => { if (onBeforeNavigate && !onBeforeNavigate()) { event.preventDefault(); return }; setOpen(false); onNavigate() }}><Settings size={18} />Settings</Link></div>}
     </div>
-    {!switcherOnly && <><nav className={styles.links} aria-label={areaLabel}>{links.map(link => {
+    {!switcherOnly && <><nav className={styles.links} aria-label={areaLabel}>{links.flatMap((link, index) => {
+      // A hairline separates each purpose group. No heading: the grouping is felt, not read.
+      const divider = link.group && link.group !== links[index - 1]?.group && index > 0 ? [<div key={`group:${link.group}`} aria-hidden="true" className={styles.divider} />] : []
       const count = link.href === '/dashboard/leads' ? leadCount : link.href === '/dashboard/inbox' ? conversationCount : 0
       const badge = (hue: string, value: number) => value > 0 && <span className={styles.count} aria-label={`${value} ${hue}`}>{value}</span>
       if (link.children) {
         const active = activeNavigationGroup(link, pathname)
         const open = expanded[link.href] ?? active
         const childCount = (href: string) => href === '/dashboard/leads' ? leadCount : 0
-        return <div key={link.href} className={styles.group} data-open={open ? '' : undefined}>
+        return [...divider, <div key={link.href} className={styles.group} data-open={open ? '' : undefined}>
           <div className={styles.groupRow}>
             <Link href={link.href} className={styles.link} aria-current={active ? 'page' : undefined} onClick={onNavigate}>
               {link.label}{badge(link.href === '/dashboard/leads' ? 'new leads' : 'unread messages', count)}
@@ -85,13 +87,13 @@ export default function WorkAreaNavigation({ access, leadCount, leadCountError =
             aria-current={activeNavigationLink(child.href.split('?')[0], pathname) && (child.href === '/dashboard/leads' || link.href === '/dashboard/calendar') ? 'page' : undefined} onClick={onNavigate}>
             {child.label}{badge('new leads', childCount(child.href))}
           </Link>)}</div>}
-        </div>
+        </div>]
       }
-      return <Link key={link.href} href={link.href} className={styles.link} aria-current={activeNavigationLink(link.href, pathname) ? 'page' : undefined} onClick={event => {
+      return [...divider, <Link key={link.href} href={link.href} className={styles.link} aria-current={activeNavigationLink(link.href, pathname) ? 'page' : undefined} onClick={event => {
         if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
         if (link.href === '/dashboard/inbox' && pathname === link.href) { event.preventDefault(); window.dispatchEvent(new CustomEvent(CONVERSATIONS_HOME_EVENT)) }
         onNavigate()
-      }}>{link.label}{badge(link.href === '/dashboard/leads' ? 'new leads' : 'unread messages', count)}{link.href === '/dashboard/leads' && leadCountError && <span role="status" aria-label="Lead count unavailable" title="Lead count unavailable; open Leads to review inquiries">!</span>}</Link>
+      }}>{link.label}{badge(link.href === '/dashboard/leads' ? 'new leads' : 'unread messages', count)}{link.href === '/dashboard/leads' && leadCountError && <span role="status" aria-label="Lead count unavailable" title="Lead count unavailable; open Leads to review inquiries">!</span>}</Link>]
     })}</nav>
     <div className={styles.footer}>
       <Link href="/odeon-demo?screen=calendar" aria-label="BETA academy preview" onClick={onNavigate} className={styles.link} style={{ justifyContent: 'space-between', background: colors.yellow, color: colors.espresso, fontWeight: 700 }}><span>BETA</span><span style={{ fontSize: 12, fontWeight: 500 }}>Academy preview</span></Link>

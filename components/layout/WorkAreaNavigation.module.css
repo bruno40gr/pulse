@@ -23,3 +23,4 @@
 .childLink[aria-current='page'] { background: rgba(255,255,255,.08); color: white; font-weight: 600; }
 .count { margin-left: auto; min-width: 19px; height: 19px; padding: 0 5px; border-radius: 20px; color: white; background: var(--nav-alert); font-size: 10px; font-weight: 700; line-height: 19px; text-align: center; }
 .footer { padding: 12px 8px 0; border-top: 1px solid rgba(255,255,255,.08); }
+.divider { height: 1px; margin: 10px 12px; background: rgba(255, 255, 255, 0.12); }
