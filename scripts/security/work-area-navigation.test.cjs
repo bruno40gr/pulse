@@ -122,8 +122,9 @@ test('website and settings links retain existing access gates', () => {
   assert.equal(creative.map(link => link.label).join('|'), 'Brand|Asset library')
   assert.equal(creative.map(link => link.href).join('|'), '/dashboard/content/brand|/dashboard/content/assets')
   assert.equal(settingsLinks({}).length, 1)
-  assert.equal(settingsLinks({ canManageRoles: true }).length, 3)
-  assert.equal(settingsLinks({ canManageRoles: true, canManageIntegrations: true, canManageBrand: true }).length, 4)
+  assert.equal(settingsLinks({ canManageRoles: true }).length, 2)
+  assert.equal(settingsLinks({ canManageRoles: true, canManageIntegrations: true, canManageBrand: true }).length, 3)
+  assert.equal(settingsLinks({ canManageRoles: true }).find(link => link.label === 'Roles & permissions').href, '/dashboard/settings/roles')
   assert.ok(!settingsLinks({ canManageBrand: true }).some(link => link.label === 'Brand'), 'Brand left the settings utility')
 })
 

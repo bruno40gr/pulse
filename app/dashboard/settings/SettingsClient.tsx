@@ -6,7 +6,7 @@ import { useState, useEffect } from 'react'
 import Link from 'next/link'
 import { getActiveTenantId } from '@/lib/tenant'
 import { loadAccountContext } from '@/lib/account-context-client'
-import { Button, PageContainer, PageHeader } from '@/components/ui'
+import { Button, PageContainer, PageHeader, Tabs } from '@/components/ui'
 import AccessManagementClient from '@/components/access/AccessManagementClient'
 import OrganisationEmailSettings from '@/components/settings/OrganisationEmailSettings'
 import GmailConnections from '@/components/settings/GmailConnections'
@@ -20,7 +20,8 @@ import { settingsStyles, type SettingsStyles } from '@/components/settings/setti
 import { createClient } from '@/lib/supabase/client'
 import { applyDisplayFontSize, readDisplayFontSize } from '@/lib/display-preferences'
 
-type Tab = 'roles' | 'permissions' | 'integrations' | 'brand' | 'account'
+type Tab = 'access' | 'integrations' | 'brand' | 'account'
+type AccessView = 'roles' | 'permissions'
 
 type AccountContext = {
   canManageRoles: boolean
@@ -37,9 +38,10 @@ const FOCUS_OPTIONS = [
   { value: 'growth', label: 'Growth' },
 ]
 
-export default function SettingsClient({ section }: { section?: Tab } = {}) {
+export default function SettingsClient({ section }: { section?: Tab | 'roles' | 'permissions' } = {}) {
   const tenantId = getActiveTenantId()
   const [tab, setTab] = useState<Tab>('account')
+  const [accessView, setAccessView] = useState<AccessView>('roles')
   const [accountContext, setAccountContext] = useState<AccountContext | null>(null)
   const [contextLoading, setContextLoading] = useState(true)
 
@@ -52,9 +54,9 @@ export default function SettingsClient({ section }: { section?: Tab } = {}) {
         setAccountContext(data)
         const requestedTab = section || new URLSearchParams(window.location.search).get('tab')
         if (requestedTab === 'account') setTab('account')
-        else if (requestedTab === 'permissions' && data.canManageRoles) setTab('permissions')
+        else if (requestedTab === 'permissions' && data.canManageRoles) { setTab('access'); setAccessView('permissions') }
         else if (requestedTab === 'integrations' && data.canManageIntegrations) setTab('integrations')
-        else if (requestedTab === 'roles' && data.canManageRoles) setTab('roles')
+        else if (requestedTab === 'roles' && data.canManageRoles) { setTab('access'); setAccessView('roles') }
         else setTab('account')
       })
       .catch(() => { if (!cancelled) setAccountContext({
@@ -72,9 +74,9 @@ export default function SettingsClient({ section }: { section?: Tab } = {}) {
   const { inputS, labelS, hintS, cardS, sectionTitleS, sectionSubS } = settingsStyles
 
   const tabs: { key: Tab; label: string }[] = [
-    { key: 'account', label: 'Account settings' },
+    { key: 'account', label: 'My account' },
     ...(accountContext?.canManageIntegrations ? [{ key: 'integrations' as const, label: 'Integrations' }] : []),
-    ...(accountContext?.canManageRoles ? [{ key: 'roles' as const, label: 'Roles' }, { key: 'permissions' as const, label: 'Permissions' }] : []),
+    ...(accountContext?.canManageRoles ? [{ key: 'access' as const, label: 'Roles & permissions' }] : []),
   ]
 
   return (
@@ -90,8 +92,10 @@ export default function SettingsClient({ section }: { section?: Tab } = {}) {
         <LoadingSkeleton label="Loading settings" />
       ) : (
         <>
-          {tab === 'roles' && accountContext?.canManageRoles && <AccessManagementClient tenantId={tenantId} embedded />}
-          {tab === 'permissions' && accountContext?.canManageRoles && <AccessManagementClient tenantId={tenantId} embedded view="permissions" />}
+          {tab === 'access' && accountContext?.canManageRoles && <>
+            <Tabs ariaLabel="Access sections" items={[{ key: 'roles', label: 'Roles' }, { key: 'permissions', label: 'Permissions' }]} activeKey={accessView} onChange={key => setAccessView(key)} />
+            <AccessManagementClient key={accessView} tenantId={tenantId} embedded view={accessView} />
+          </>}
           {tab === 'integrations' && accountContext?.canManageIntegrations && <>
             <IntegrationsTab tenantId={tenantId} inputS={inputS} labelS={labelS} hintS={hintS} cardS={cardS} sectionTitleS={sectionTitleS} sectionSubS={sectionSubS} />
             <GmailConnections tenantId={tenantId} />

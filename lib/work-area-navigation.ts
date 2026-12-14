@@ -93,10 +93,7 @@ export function settingsLinks(access: NavigationAccess): NavigationLink[] {
   return [
     { href: '/dashboard/settings', label: 'Account settings' },
     ...(access.canManageIntegrations ? [{ href: '/dashboard/settings/integrations', label: 'Integrations' }] : []),
-    ...(access.canManageRoles ? [
-      { href: '/dashboard/settings/roles', label: 'Roles' },
-      { href: '/dashboard/settings/permissions', label: 'Permissions' },
-    ] : []),
+    ...(access.canManageRoles ? [{ href: '/dashboard/settings/roles', label: 'Roles & permissions' }] : []),
   ]
 }
 
