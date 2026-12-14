@@ -16,6 +16,13 @@ Three owners, in this order of authority. A change belongs to exactly one of the
    styling, motion and templates. It never redefines a canonical value or a
    stored brand record.
 
+**Studio stays brand-agnostic at the engine level.** Headliner is a brand
+configuration, not a compiled-in dependency. Its name, colours, fonts, palettes,
+copy and asset paths reach Studio only through the brand configuration for the
+active school. The engine, compositing and template layers must behave the same
+for any school's configuration. This is what lets Odeon offer Studio to other
+music schools later: one engine, many brand configurations.
+
 Working rules:
 
 - A new or changed canonical colour, font or program palette is a design-system
@@ -27,6 +34,13 @@ Working rules:
 - Studio may keep its own presentation state (motion, video templates,
   per-project overrides). It must not write brand records, fork the colour or
   font lists, or add a second store for a brand-wide value.
+- No Headliner-specific constant in Studio code: no school name, colour, font
+  stack, palette, logo path or brand copy. Those are read from the active
+  school's brand configuration. A hardcoded Headliner value in the engine is a
+  defect even when it currently renders correctly.
+- Test Studio against a second, deliberately different brand configuration
+  (colours, fonts, name). Anything that only works for Headliner is a
+  dependency that has leaked into the engine.
 - If a value is needed but the portal does not store it, raise it. Adding a
   parallel list in the consuming surface is the defect, not the fix.
 - Before editing files outside your area, hand off instead of overlapping. When
