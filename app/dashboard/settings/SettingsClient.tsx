@@ -20,7 +20,7 @@ import { settingsStyles, type SettingsStyles } from '@/components/settings/setti
 import { createClient } from '@/lib/supabase/client'
 import { applyDisplayFontSize, readDisplayFontSize } from '@/lib/display-preferences'
 
-type Tab = 'access' | 'integrations' | 'brand' | 'account'
+type Tab = 'access' | 'integrations' | 'brand' | 'data' | 'account'
 type AccessView = 'roles' | 'permissions'
 
 type AccountContext = {
@@ -57,6 +57,7 @@ export default function SettingsClient({ section }: { section?: Tab | 'roles' | 
         else if (requestedTab === 'permissions' && data.canManageRoles) { setTab('access'); setAccessView('permissions') }
         else if (requestedTab === 'integrations' && data.canManageIntegrations) setTab('integrations')
         else if (requestedTab === 'roles' && data.canManageRoles) { setTab('access'); setAccessView('roles') }
+        else if (requestedTab === 'data' && data.canManageRoles) setTab('data')
         else setTab('account')
       })
       .catch(() => { if (!cancelled) setAccountContext({
@@ -77,6 +78,7 @@ export default function SettingsClient({ section }: { section?: Tab | 'roles' | 
     { key: 'account', label: 'My account' },
     ...(accountContext?.canManageIntegrations ? [{ key: 'integrations' as const, label: 'Integrations' }] : []),
     ...(accountContext?.canManageRoles ? [{ key: 'access' as const, label: 'Roles & permissions' }] : []),
+    ...(accountContext?.canManageRoles ? [{ key: 'data' as const, label: 'Data management' }] : []),
   ]
 
   return (
@@ -95,6 +97,14 @@ export default function SettingsClient({ section }: { section?: Tab | 'roles' | 
           {tab === 'access' && accountContext?.canManageRoles && <>
             <Tabs ariaLabel="Access sections" items={[{ key: 'roles', label: 'Roles' }, { key: 'permissions', label: 'Permissions' }]} activeKey={accessView} onChange={key => setAccessView(key)} />
             <AccessManagementClient key={accessView} tenantId={tenantId} embedded view={accessView} />
+          </>}
+          {tab === 'data' && accountContext?.canManageRoles && <>
+            <div style={cardS}>
+              <h2 style={sectionTitleS}>Imports</h2>
+              <p style={sectionSubS}>History of imported records and the files they came from.</p>
+              <p style={{ marginTop: spacing.lg }}><Link href="/dashboard/imports" style={{ color: colors.link, fontWeight: typography.weightSemibold }}>Open imports</Link></p>
+            </div>
+            <DangerZone tenantId={tenantId} cardS={cardS} sectionTitleS={sectionTitleS} sectionSubS={sectionSubS} />
           </>}
           {tab === 'integrations' && accountContext?.canManageIntegrations && <>
             <IntegrationsTab tenantId={tenantId} inputS={inputS} labelS={labelS} hintS={hintS} cardS={cardS} sectionTitleS={sectionTitleS} sectionSubS={sectionSubS} />
@@ -237,7 +247,7 @@ function IntegrationsTab({ tenantId, inputS, labelS, hintS, cardS, sectionTitleS
         )}
       </div>
 
-      <DangerZone tenantId={tenantId} cardS={cardS} sectionTitleS={sectionTitleS} sectionSubS={sectionSubS} />
+
     </>
   )
 }

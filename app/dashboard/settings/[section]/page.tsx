@@ -1,7 +1,7 @@
 import { notFound, redirect } from 'next/navigation'
 import SettingsClient from '../SettingsClient'
 
-const sections = ['integrations', 'brand', 'roles', 'permissions'] as const
+const sections = ['integrations', 'brand', 'roles', 'permissions', 'data'] as const
 
 export default async function SettingsSectionPage({ params }: { params: Promise<{ section: string }> }) {
   const { section } = await params

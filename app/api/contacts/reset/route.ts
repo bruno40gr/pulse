@@ -3,12 +3,12 @@ import { resetTenantContactData } from '@/lib/reset-contact-data'
 import { requirePermission } from '@/lib/request-context'
 import { PERMISSIONS } from '@/lib/permissions'
 
-const DEFAULT_TENANT_ID = '00000000-0000-0000-0000-000000000001'
-
 export async function POST(request: Request) {
   try {
     const url = new URL(request.url)
-    const tenantId = url.searchParams.get('tenant') || DEFAULT_TENANT_ID
+    const tenantId = url.searchParams.get('tenant')
+    // Destructive work names its tenant explicitly; no silent fallback to a default school.
+    if (!tenantId) return NextResponse.json({ error: 'Choose the workspace to reset.' }, { status: 400 })
 
     const permission = await requirePermission(request, tenantId, PERMISSIONS.contactsDelete)
     if (!permission.ok) return NextResponse.json({ error: permission.error }, { status: permission.status })
