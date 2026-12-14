@@ -92,6 +92,10 @@ export function contentCommand(body: unknown, tenant: string) {
       item.designId = theme.id
     }
     if (raw.imageLayout === 'separate' || raw.imageLayout === 'overlay') item.imageLayout = raw.imageLayout
+    if (item.kind === 'design' && raw.studioPaletteKey !== undefined) {
+      if (typeof raw.studioPaletteKey !== 'string' || raw.studioPaletteKey.length > 600) throw new Error('Invalid design palette.')
+      item.studioPaletteKey = raw.studioPaletteKey
+    }
     if (item.kind === 'design' && raw.logoSize !== undefined) {
       if (raw.logoSize !== 'smaller' && raw.logoSize !== 'standard' && raw.logoSize !== 'larger') throw new Error('Choose a valid logo size.')
       item.logoSize = raw.logoSize

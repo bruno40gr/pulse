@@ -151,7 +151,7 @@ export async function generateStudioArtwork(input: Record<string, unknown>, cont
     'Print only the supplied copy verbatim. Creative freedom cannot override copy, identity, safety, logo or output rules.',
     'Do not draw any logo, icon, wordmark or brand mark. Keep the top edge clear. The app adds the official logo.',
     input.includeLogo === false ? 'Keep the upper-left corner empty.' : `Leave x=${logoCanvasRect.x}–${logoCanvasRect.x + logoCanvasRect.width}, y=${logoCanvasRect.y}–${logoCanvasRect.y + logoCanvasRect.height} completely blank and texture-free (pixels from top left). All copy starts below y=${logoCanvasRect.y + logoCanvasRect.height}.`,
-    'Use primary for emphasis, secondary for fields and accent for highlights. Honor explicit styling and requested changes within the school identity.',
+    'When a school palette is requested, prioritize it over default colors. Otherwise use primary for emphasis, secondary for fields and accent for highlights. Honor explicit styling and requested changes within the school identity.',
     current.flyerStyle != null ? 'Style 0–100: restrained to playful.' : '',
   ].filter(Boolean).join('\n')
   const brief = { templateGuidance, request: input.prompt || 'Compose using the template and brand.',

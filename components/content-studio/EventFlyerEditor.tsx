@@ -25,7 +25,7 @@ import { Textarea } from '@/components/ui/Textarea'
 import FlyerCopyPolish from './FlyerCopyPolish'
 import { Tabs } from '@/components/ui/Tabs'
 import StudentPhotoPicker from './StudentPhotoPicker'
-import { RefinementComposer } from './RefinementComposer'
+import { PalettePicker, RefinementComposer } from './RefinementComposer'
 import FlyerTemplatePicker from './FlyerTemplatePicker'
 import { flyerColors } from './FlyerCanvas'
 import { eventThemes, type EventTheme, type StudioDraft } from '@/lib/content-studio'
@@ -34,7 +34,7 @@ import { defaultFlyerOutput, flyerFormat, flyerPlatforms, maxFlyerEdge, minFlyer
 import { flyerRequestUrl } from '@/lib/headliner-flyer'
 import { flyerTemplates, isFlyerTemplate } from '@/lib/flyer-templates'
 import { artworkRestorePoint, compositionChanges, hasGeneratedDesign, studioPalettes, studioArtworkBrief, studioArtworkNeedsRegeneration } from '@/lib/studio-composition'
-import { emptyRefinement, logoSizeOf, logoSizes, refinementRequest, type StudioRefinement } from '@/lib/studio-refinement'
+import { studioPaletteChoices, emptyRefinement, logoSizeOf, logoSizes, refinementRequest, type StudioRefinement } from '@/lib/studio-refinement'
 import { photoCropId, photoTypes, photoUses, type PhotoUse } from '@/lib/student-photos'
 import { colors, spacing, typography } from '@/lib/tokens'
 import styles from './studio.module.css'
@@ -116,7 +116,8 @@ export default function EventFlyerEditor({ draft: original, tenant, brand, onCha
     setRecover(null)
     setError('')
   }
-  const request = refinementRequest(draft, refinement, generated ? original : undefined)
+  const refinementInput = { ...refinement, palette: studioPaletteChoices(brand).find(option => option.key === draft.studioPaletteKey) }
+  const request = refinementRequest(draft, refinementInput, generated ? original : undefined)
   const { pending, logoOnly } = request
   const summary = [...refinement.active, refinement.color, refinement.notes.trim().slice(0, 90)].filter(Boolean).join(' · ')
   const templateName = draft.flyerTemplate
@@ -421,7 +422,8 @@ export default function EventFlyerEditor({ draft: original, tenant, brand, onCha
         </div>
       : <FlyerTemplatePicker placeholders={!design} tenant={tenant} draft={draft} brand={brand} savedTemplates={savedTemplates}
           onChange={settings => { onChange(settings); setPickerOpen(false) }} />}
-    {!!studioPalettes(brand).length && <DenseSectionPanel title="Colors" headingLevel="h2" contentStyle={stack}>
+    {design ? <PalettePicker brand={brand} selectedKey={draft.studioPaletteKey}
+      onSelect={studioPaletteKey => onChange({ studioPaletteKey })} /> : !!studioPalettes(brand).length && <DenseSectionPanel title="Colors" headingLevel="h2" contentStyle={stack}>
       <div style={actions} role="group" aria-label="Palette combinations">
         {studioPalettes(brand).map(palette => {
           const selected = colorPreview.background.toUpperCase() === palette.background.toUpperCase() && colorPreview.accent.toUpperCase() === palette.accent.toUpperCase()
@@ -503,7 +505,10 @@ export default function EventFlyerEditor({ draft: original, tenant, brand, onCha
     <SlidePanel isOpen={improving} onClose={cancel} width={mobile ? '100%' : 'min(40vw, 26rem)'} overlayOpacity={0.08}>
       <SlidePanelHeader title="Refine design" onClose={cancel} />
       <SlidePanelContent density="compact" tone="default" style={{ overflowWrap: 'anywhere' }}>
-        <RefinementComposer value={refinement} onChange={setRefinement} brand={brand} />
+        <RefinementComposer value={refinementInput} brand={brand} onChange={({ palette, ...changes }) => {
+          setRefinement(changes)
+          if (palette?.key !== refinementInput.palette?.key) onChange({ studioPaletteKey: palette?.key })
+        }} />
         <div style={{ borderTop: `1px solid ${colors.border}` }}>
           {row('Content', 'Edit', contentControls)}
           {row('Photo', 'Replace', <>

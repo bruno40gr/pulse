@@ -1,4 +1,4 @@
-import { brandColorFields, brandColorPattern, type BrandContext } from './brand-portal'
+import { maxPaletteColors, minPaletteColors, brandColorFields, brandColorPattern, type BrandContext } from './brand-portal'
 import type { StudioDraft } from './content-studio'
 import { artworkBriefChanges, artworkRevision, compositionState, studioArtworkNeedsRegeneration } from './studio-composition'
 
@@ -51,7 +51,7 @@ export type Freedom = keyof typeof freedomInstructions
 export const freedomOptions = (Object.keys(freedomInstructions) as Freedom[]).map(key => ({ key, label: key }))
 /** `color` emphasises one brand colour; `palette` carries a school palette. Both are
  * creative guidance for the model, never a forced styling field. */
-export type StudioRefinement = { active: Suggestion[]; color?: string; palette?: { name: string; colors: string[] }; freedom: Freedom; notes: string }
+export type StudioRefinement = { active: Suggestion[]; color?: string; palette?: { key?: string; name: string; colors: string[] }; freedom: Freedom; notes: string }
 export const emptyRefinement: StudioRefinement = { active: [], freedom: 'Moderate', notes: '' }
 
 export function brandSwatches(brand?: BrandContext) {
@@ -65,6 +65,17 @@ export function brandSwatches(brand?: BrandContext) {
   })
 }
 
+// Brand palettes have no id. Match the exact saved selection, never an array position.
+export function studioPaletteChoices(brand?: BrandContext) {
+  const choices = (brand?.design.palettes ?? []).filter(({ name, colors }) =>
+    name.trim() && colors.length >= minPaletteColors && colors.length <= maxPaletteColors &&
+    colors.every(hex => brandColorPattern.test(hex)))
+  return [...new Map(choices.map(option => {
+    const key = JSON.stringify([option.name, option.program, ...option.colors])
+    return [key, { ...option, key }]
+  })).values()]
+}
+
 export function refinementRequest(draft: StudioDraft, direction: StudioRefinement, original?: StudioDraft) {
   const { active, freedom, color, palette, notes } = direction
   const current = compositionState(draft)
@@ -76,15 +87,20 @@ export function refinementRequest(draft: StudioDraft, direction: StudioRefinemen
     (draft.includeLogo !== false && logoSizeOf(draft) !== logoSizeOf(original)))
   const paletteColors = (palette?.colors ?? []).filter(color => brandColorPattern.test(color))
   const paletteChoice = palette && paletteColors.length >= 3 && paletteColors.length <= 5 ? { name: palette.name, colors: paletteColors } : null
-  const creative = !!original && (active.length > 0 || !!color || !!paletteChoice || !!notes.trim() || freedom !== 'Moderate' || switched || replaced ||
+  const paletteChanged = draft.studioPaletteKey !== original?.studioPaletteKey ||
+    (!!paletteChoice && !draft.studioPaletteKey)
+  const creative = !!original && (active.length > 0 || !!color || paletteChanged || !!notes.trim() || freedom !== 'Moderate' || switched || replaced ||
     (draft.flyerHeadline ?? draft.title) !== (original.flyerHeadline ?? original.title) ||
     (draft.flyerSupportingText ?? draft.summary) !== (original.flyerSupportingText ?? original.summary) ||
     draft.ctaLabel !== original.ctaLabel || draft.location !== original.location || studioArtworkNeedsRegeneration(original))
-  const prompt = !original ? '' : [
+  const paletteInstruction = paletteChoice
+    ? `Prefer the school colour palette ${JSON.stringify(paletteChoice.name)} (${paletteChoice.colors.join(', ')}). Decide how to distribute the colours for legibility. Use only the colours needed, in any order. Preserve exact copy.`
+    : ''
+  const prompt = !original ? paletteInstruction : [
     switched ? 'Start fresh from the newly selected template. Use its visual direction instead of the old layout.' : '',
     freedomInstructions[freedom],
     ...active.map(label => suggestions[label]),
-    paletteChoice && `Use this school colour palette, listed from dominant to accent: ${paletteChoice.colors.join(', ')}. Decide how to distribute those colours across background, headline, supporting text and accents so the composition stays legible, and keep the exact copy.`,
+    paletteInstruction,
     color && `Give the selected brand color ${color} greater prominence throughout the composition for emphasis. Maintain contrast and readability. Keep the other brand colors as support.`,
     notes.trim() && 'Written directions override conflicting suggestions. Combine compatible ideas. Mandatory copy, photo, identity, logo, safety and output rules always apply.',
     notes.trim() && `Written directions: ${notes}`,

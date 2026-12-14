@@ -220,3 +220,25 @@ test('generated drafts stay resumable, and a new revision preserves the approved
     assert.equal(composition.isApprovedDesign(saved), designReview === 'approved')
   }
 })
+
+test('saved program palettes guide setup and revisions without making unchanged artwork stale', () => {
+  const { harness, studio, composition, refinement: r } = load()
+  const { contentCommand } = harness.load('lib/website-content.ts')
+  const school = (name, headingFont, colors) => ({ name, design: { headingFont, palettes: [{ name: 'Spring', program: 'Choir', colors }] } })
+  const [choice] = r.studioPaletteChoices(school('North', 'Georgia', ['#112200', '#334400', '#556600']))
+  const other = r.studioPaletteChoices(school('South', 'Arial', ['#000033', '#8888ff', '#ffffff']))
+  assert.equal(other.some(p => p.key === choice.key), false)
+  assert.equal(r.studioPaletteChoices({ design: { extraColors: [{ name: 'Red', hex: '#ff0000' }] } }).length, 0)
+  const input = { ...r.emptyRefinement, palette: choice }
+  const draft = designDraft(studio, { id: attempt, studioPaletteKey: choice.key })
+  const saved = contentCommand({ action: 'save', revision: 1, item: draft }, HEAD).item
+  assert.equal(saved.studioPaletteKey, choice.key)
+  const setup = r.refinementRequest(saved, input)
+  for (const text of [choice.name, ...choice.colors]) assert.ok(setup.prompt.includes(text))
+  const current = generated(studio, { ...composition }, { studioPaletteKey: saved.studioPaletteKey })
+  assert.equal(r.refinementRequest(current, input, current).pending, false)
+  assert.equal(r.refinementRequest({ ...current, logoSize: 'larger' }, input, current).logoOnly, true)
+  const cleared = { ...current, studioPaletteKey: undefined }
+  assert.equal(r.refinementRequest(cleared, r.emptyRefinement, current).pending, true)
+  assert.equal(composition.artworkRestorePoint(cleared).studioPaletteKey, choice.key)
+})

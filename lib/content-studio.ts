@@ -50,6 +50,7 @@ export type StudioDraft = {
   publicationDate?: string
   bodyImages?: { src: string; alt: string; caption?: string }[]
   includeLogo?: boolean
+  studioPaletteKey?: string
   logoSize?: 'smaller' | 'standard' | 'larger'
   /** Percentage of the artwork width reserved for the official logo. */
   logoReserve?: number

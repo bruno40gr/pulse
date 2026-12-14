@@ -116,7 +116,7 @@ export function studioArtworkBrief(draft: StudioDraft) {
   for (const key of ['flyerBackgroundColor', 'flyerAccentColor']) {
     if (typeof styling[key] === 'string') styling[key] = styling[key].toUpperCase()
   }
-  return JSON.stringify({ version: 1, photo: draft.image, template: draft.flyerTemplate,
+  return JSON.stringify({ version: 1, palette: draft.studioPaletteKey, photo: draft.image, template: draft.flyerTemplate,
     output: draft.flyerOutput, headline: (draft.flyerHeadline ?? draft.title).trim(),
     supportingText: (draft.flyerSupportingText ?? draft.summary).trim(), cta: draft.ctaLabel.trim(), footer: draft.location.trim(),
     styling })
@@ -141,7 +141,7 @@ export function studioArtworkNeedsRegeneration(draft: StudioDraft) {
   } catch { return true }
 }
 
-type ArtworkBrief = { photo?: unknown; template?: unknown; output?: unknown; headline?: unknown; supportingText?: unknown
+type ArtworkBrief = { palette?: unknown; photo?: unknown; template?: unknown; output?: unknown; headline?: unknown; supportingText?: unknown
   cta?: unknown; footer?: unknown; styling?: unknown }
 
 function readArtworkBrief(value?: string): ArtworkBrief | null {
@@ -188,6 +188,7 @@ export function artworkRestorePoint(draft: StudioDraft): Partial<StudioDraft> | 
   const photo = text(brief.photo)
   return {
     ...(typeof brief.photo === 'string' ? { image: photo, ...(photo === draft.image ? {} : { imageFileName: undefined, imageFileType: undefined }) } : {}),
+    studioPaletteKey: text(brief.palette) || undefined,
     flyerTemplate: text(brief.template) || undefined,
     ...(brief.output && typeof brief.output === 'object' ? { flyerOutput: brief.output as StudioDraft['flyerOutput'] } : {}),
     title: text(brief.headline), flyerHeadline: text(brief.headline),
