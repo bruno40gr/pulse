@@ -734,7 +734,7 @@ export default function ContentStudio({ connected = false, contentKind }: { conn
         </li>)}</ul>
       </DenseSectionPanel>}
     </>}
-    {directEditor && draft && openedReferences && <div hidden={studioSection !== 'references'}>
+    {directEditor && (openedReferences || studioSection === 'references') && <div hidden={studioSection !== 'references'}>
       <StudioTemplateReferences onGenerate={source => void openReferenceTemplate(source)} />
     </div>}
     {directEditor && studioSection === 'templateEditor' && templateSession && <ReferenceTemplateEditor key={templateSession.template.id}
