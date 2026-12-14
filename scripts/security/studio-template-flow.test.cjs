@@ -3,6 +3,7 @@ const { test } = require('node:test')
 const assert = require('node:assert/strict')
 const fs = require('node:fs')
 const path = require('node:path')
+const { createHarness, HEAD } = require('./synthetic-harness.cjs')
 const read = file => fs.readFileSync(path.resolve(__dirname, '../..', file), 'utf8')
 
 test('the reference upload is an input to the create flow, which sits under Templates', () => {
@@ -37,3 +38,58 @@ test('the review screen carries the Templates trail', () => {
   const review = read('components/content-studio/ReferenceTemplateEditor.tsx')
   assert.match(review, /<PageHeader breadcrumbs=\{breadcrumbs\} title="Review template"/)
 })
+
+const reference = { id: '10000000-0000-0000-0000-000000000005', revision: '10000000-0000-0000-0000-000000000006',
+  title: 'Drum showcase source', observations: 'Bold red headline, neutral ground.', prompt: 'Tightly set bold type.' }
+const template = { id: '10000000-0000-0000-0000-000000000009', kind: 'design', title: 'Drum Showcase Poster',
+  isDesignTemplate: true, templateCategories: ['banners'], templateReference: reference, designId: 'concert',
+  flyerDirection: { composition: 'standard', panel: 'dark', headline: 'plain', cta: 'band' } }
+// The workspace read and the save both return the stored draft rows. This mirrors the
+// database's `saved := p_item || status` and its jsonb workspace projection.
+function owner(action = 'save') {
+  return { authUser: { id: 'auth' }, fixtures: {
+    tenant_memberships: [{ id: 'membership', tenant_id: HEAD, person_id: 'staff', auth_user_id: 'auth', role_id: 'role', status: 'active' }],
+    roles: [{ id: 'role', tenant_id: HEAD, key: 'owner' }], role_permissions: [], permissions: [],
+  }, rpcResult: ({ name, payload }) => name === 'website_content_command' ? { data: {
+    revision: Number(payload.p_revision) + 1,
+    items: [{ ...payload.p_item, status: action === 'archive' ? 'archived' : 'draft' }],
+  }, error: null } : null }
+}
+async function save(item, action = 'save') {
+  const harness = createHarness()
+  harness.setScenario(owner(action))
+  const response = await harness.load('app/api/website-content/route.ts').POST(new Request(
+    `http://synthetic.invalid/api/website-content?tenant=${HEAD}`,
+    { method: 'POST', headers: { origin: 'http://synthetic.invalid', 'content-type': 'application/json' },
+      body: JSON.stringify({ action, revision: 0, item }) }))
+  assert.equal(response.status, 200)
+  const { templateLibrary } = harness.load('lib/studio-library.ts')
+  return templateLibrary((await response.json()).items)
+}
+
+test('a template saved from the review reads back into the Templates library', async () => {
+  const library = await save(template)
+  assert.deepEqual(library.templates.map(row => row.id), [template.id])
+  assert.equal(library.drafts.length, 0)
+  assert.ok(library.templates[0].templateReference, 'the saved template keeps the reference it came from')
+  assert.deepEqual(Array.from(library.templates[0].templateCategories), ['banners'])
+})
+
+test('an unfinished template is offered back as a draft, and a removed one leaves the library', async () => {
+  const draft = await save({ ...template, templateApproval: 'draft' })
+  assert.equal(draft.templates.length, 0)
+  assert.deepEqual(draft.drafts.map(row => row.id), [template.id])
+  const archived = await save({ ...template, status: 'archived' }, 'archive')
+  assert.equal(archived.templates.length + archived.drafts.length, 0)
+})
+
+test('the Templates screen reads the workspace, not an open design', () => {
+  const studio = read('components/content-studio/ContentStudio.tsx')
+  assert.match(studio, /const \{ templates: savedTemplates, drafts: templateDrafts \} = templateLibrary\(items\)/)
+  const section = studio.slice(studio.indexOf("directEditor && ready && studioSection === 'templates' && <>"))
+  assert.ok(section, 'the templates library renders on its own, without an open design')
+  assert.match(section.slice(0, section.indexOf('\n')), /directEditor && ready && studioSection === 'templates' && <>$/,
+    'the library must not need an open design')
+  assert.match(section, /draft=\{\{ \.\.\.\(draft \?\? libraryDraft\)/)
+})
+

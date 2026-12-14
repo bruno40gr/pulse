@@ -36,6 +36,7 @@ import { flyerUsageUrl } from '@/lib/headliner-flyer'
 import { flyerFormat, flyerPlatforms, instagramFeedFlyerOutput, maxFlyerEdge, minFlyerEdge, websiteOutputFor, type FlyerOutput } from '@/lib/flyer-formats'
 import { flyerTemplates, isFlyerTemplate, maxDesignTemplateNameLength, newDesignTemplate, templateCategories } from '@/lib/flyer-templates'
 import { brandPortalUrl, type BrandContext } from '@/lib/brand-portal'
+import { templateLibrary } from '@/lib/studio-library'
 import StudentPhotoPicker from './StudentPhotoPicker'
 import { maxPhotoBytes, photoCropId, photoLibraryUrl, photoPaths, photoTypes, photoUses, type PhotoUse } from '@/lib/student-photos'
 import { pastedImage } from '@/lib/clipboard-image'
@@ -64,6 +65,9 @@ export default function ContentStudio({ connected = false, contentKind }: { conn
   const [generatingTemplate, setGeneratingTemplate] = useState(false)
   const [savingReference, setSavingReference] = useState(false)
   const [exportDesign, setExportDesign] = useState<StudioDraft | null>(null)
+  // Templates stay readable before a design is open; the picker still previews itself
+  // against a draft, so give it a neutral one rather than hiding the library.
+  const [libraryDraft] = useState<StudioDraft>(() => newStudioDraft('design'))
   const [exportOutput, setExportOutput] = useState<FlyerOutput | null>(null)
   const [flyerPhotoPreview, setFlyerPhotoPreview] = useState<string | null>(null)
   const [uploadingPhoto, setUploadingPhoto] = useState(false)
@@ -99,8 +103,7 @@ export default function ContentStudio({ connected = false, contentKind }: { conn
   const activeView = websiteViews.find(view => view.kind === contentKind)
   const visibleItems = items.filter(item => contentKind ? item.kind === contentKind : item.kind !== 'design')
   const savedDesigns = directEditor ? visibleItems.filter(item => item.status !== 'archived' && !item.isDesignTemplate) : []
-  const savedTemplates = items.filter(item => item.kind === 'design' && item.status !== 'archived' && item.isDesignTemplate && !item.templateApproval)
-  const templateDrafts = directEditor ? visibleItems.filter(item => item.status !== 'archived' && item.isDesignTemplate && item.templateApproval === 'draft') : []
+  const { templates: savedTemplates, drafts: templateDrafts } = templateLibrary(items)
   const designsWithVersions = new Set(savedDesigns.map(item => item.designVersion?.originalId))
   const savedDesignOpen = !!draft && savedDesigns.some(item => item.id === draft.id)
   const recoveryKey = `pulse:website-editor:${tenant}:${contentKind || 'all'}`
@@ -719,8 +722,8 @@ export default function ContentStudio({ connected = false, contentKind }: { conn
         <div><Button disabled={!flyerFormat(exportOutput)} onClick={() => void createAnotherSize()}>Create another size</Button></div>
       </DenseSectionPanel>}
     </div>}
-    {directEditor && draft && studioSection === 'templates' && <>
-      <FlyerTemplatePicker tenant={tenant} draft={{ ...draft, flyerTemplate: undefined }} brand={brand.context} savedTemplates={savedTemplates}
+    {directEditor && ready && studioSection === 'templates' && <>
+      <FlyerTemplatePicker tenant={tenant} draft={{ ...(draft ?? libraryDraft), flyerTemplate: undefined }} brand={brand.context} savedTemplates={savedTemplates}
         onEdit={template => editTemplate({ template })} placeholders={false} onChange={settings => void openDesign(undefined, settings)} />
       {!!templateDrafts.length && <DenseSectionPanel title="Template drafts" headingLevel="h2">
         <ul className={styles.list}>{templateDrafts.map(item => <li key={item.id}><DenseSectionPanel title={item.title}
