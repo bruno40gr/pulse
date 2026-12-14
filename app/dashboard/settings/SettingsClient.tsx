@@ -32,12 +32,6 @@ type AccountContext = {
   email: string | null
 }
 
-const FOCUS_OPTIONS = [
-  { value: 'retention', label: 'Retention' },
-  { value: 'billing', label: 'Billing' },
-  { value: 'growth', label: 'Growth' },
-]
-
 export default function SettingsClient({ section }: { section?: Tab | 'roles' | 'permissions' } = {}) {
   const tenantId = getActiveTenantId()
   const [tab, setTab] = useState<Tab>('account')
@@ -293,12 +287,6 @@ export function BrandTab({ tenantId, canAccessDesignSystem, inputS, labelS, hint
     return () => controller.abort()
   }, [tenantId])
 
-  useEffect(() => {
-    if (loading || window.location.hash !== '#ai-highlights') return
-    const frame = window.requestAnimationFrame(() => document.getElementById('ai-highlights')?.scrollIntoView({ behavior: 'smooth', block: 'start' }))
-    return () => window.cancelAnimationFrame(frame)
-  }, [loading])
-
   const saveBrand = async (changes: Record<string, string>) => {
     const response = await fetch(`/api/brand-settings?tenant=${encodeURIComponent(tenantId)}&view=portal`, {
       method: 'PUT',
@@ -384,125 +372,11 @@ export function BrandTab({ tenantId, canAccessDesignSystem, inputS, labelS, hint
         ? <BrandPortalPanels tenant={tenantId} initial={portal} logo={logoUrl} writingExample={brandVoice.examples} />
         : <p role="alert" style={{ color: colors.error }}>The visual identity and reference designs could not be loaded.</p>}
 
-      <div id="ai-highlights" style={{ scrollMarginTop: spacing['2xl'] }}>
-        <HighlightsSettings tenantId={tenantId} cardS={cardS} sectionTitleS={sectionTitleS} />
-      </div>
-
     </>
   )
 }
 
 /* ───────────────────────── AI highlights ───────────────────────── */
-
-function HighlightsSettings({ tenantId, cardS, sectionTitleS }: { tenantId: string; cardS: React.CSSProperties; sectionTitleS: React.CSSProperties }) {
-  const [threshold, setThreshold] = useState(3)
-  const [focusAreas, setFocusAreas] = useState<string[]>(['retention', 'billing', 'growth'])
-  const [storedBaseFontSize, setStoredBaseFontSize] = useState(16)
-  const [loading, setLoading] = useState(true)
-  const [saving, setSaving] = useState(false)
-  const [saved, setSaved] = useState(false)
-  const [error, setError] = useState('')
-
-  useEffect(() => {
-    fetch(`/api/pulse-settings?tenant=${tenantId}`)
-      .then(r => r.json())
-      .then(data => {
-        if (data && !data.error) {
-          setThreshold(data.highlight_threshold ?? 3)
-          setFocusAreas(data.focus_areas?.length ? data.focus_areas : ['retention', 'billing', 'growth'])
-          setStoredBaseFontSize(data.base_font_size ?? 16)
-        }
-        setLoading(false)
-      })
-      .catch(() => setLoading(false))
-  }, [tenantId])
-
-  const handleSave = async () => {
-    setSaving(true)
-    setError('')
-    setSaved(false)
-    try {
-      const res = await fetch(`/api/pulse-settings?tenant=${tenantId}`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ highlight_threshold: threshold, focus_areas: focusAreas, base_font_size: storedBaseFontSize }),
-      })
-      const data = await res.json()
-      if (!res.ok) throw new Error(data.error)
-      setSaved(true)
-      setTimeout(() => setSaved(false), 3000)
-    } catch (error) {
-      setError(errorMessage(error))
-    } finally {
-      setSaving(false)
-    }
-  }
-
-  const toggleFocus = (value: string) => {
-    setFocusAreas(prev => prev.includes(value) ? prev.filter(f => f !== value) : [...prev, value])
-  }
-
-  return (
-    <div style={cardS}>
-      <h2 style={sectionTitleS}>AI Highlights</h2>
-
-      {loading ? (
-        <LoadingSkeleton label="Loading settings" />
-      ) : (
-        <div style={{ marginTop: spacing.xl }}>
-            {/* Threshold */}
-            <div style={{ marginBottom: spacing.xl }}>
-              <div style={{ fontSize: typography.sizeSm, fontWeight: typography.weightMedium, color: colors.text }}>
-                Highlight threshold: {threshold}
-              </div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: spacing.md, marginTop: spacing.sm, maxWidth: '480px' }}>
-                <span style={{ fontSize: typography.sizeXs, color: colors.textMuted, whiteSpace: 'nowrap' }}>Catch more</span>
-                <input
-                  type="range"
-                  min={1}
-                  max={5}
-                  value={threshold}
-                  onChange={e => setThreshold(Number(e.target.value))}
-                  style={{ flex: 1, accentColor: interaction.selected, cursor: 'pointer' }}
-                />
-                <span style={{ fontSize: typography.sizeXs, color: colors.textMuted, whiteSpace: 'nowrap' }}>Only clear signals</span>
-              </div>
-            </div>
-
-            {/* Focus areas */}
-            <div style={{ marginBottom: spacing.xl }}>
-              <div style={{ fontSize: typography.sizeSm, fontWeight: typography.weightMedium, color: colors.text, marginBottom: spacing.sm }}>
-                Focus areas
-              </div>
-              <div style={{ display: 'flex', gap: spacing.sm, flexWrap: 'wrap' }}>
-                {FOCUS_OPTIONS.map(f => {
-                  const active = focusAreas.includes(f.value)
-                  return (
-                    <ControlButton kind="tab" selected={active}
-                      key={f.value}
-                      onClick={() => toggleFocus(f.value)}
-
-                    >
-                      {f.label}
-                    </ControlButton>
-                  )
-                })}
-              </div>
-            </div>
-
-            {error && <p style={{ color: colors.error, fontSize: typography.sizeBase }}>{error}</p>}
-            {saved && <p style={{ color: colors.success, fontSize: typography.sizeBase }}>Saved</p>}
-
-          <Button variant="primary" onClick={handleSave} disabled={saving || focusAreas.length === 0}>
-            {saving ? 'Saving...' : 'Save highlights'}
-          </Button>
-        </div>
-      )}
-    </div>
-  )
-}
-
-/* ───────────────────────── Personal account ───────────────────────── */
 
 function AccountSettingsTab({ context, inputS, labelS, hintS, cardS, sectionTitleS, sectionSubS }: { context: AccountContext } & SettingsStyles) {
   const [email, setEmail] = useState(context.email || '')

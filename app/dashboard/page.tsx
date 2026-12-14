@@ -4,6 +4,7 @@ import { useRouter } from 'next/navigation'
 import { loadAccountContext } from '@/lib/account-context-client'
 import Link from 'next/link'
 import { SyncButton } from '@/components/ui/SyncButton'
+import { AiInsightsSettingsButton } from '@/components/insights/AiHighlightsSettings'
 import { getActiveTenantId, shouldUseDemoPhotos, getContactDemoAvatarUrl, getStaffDemoAvatarUrl } from '@/lib/tenant'
 import { trackDemoEvent } from '@/lib/demo-analytics'
 import { Button, Badge, SlidePanel, SlidePanelHeader, PageHeader } from '@/components/ui'
@@ -411,11 +412,7 @@ export default function DashboardPage() {
         subtitle="Here is what is worth your attention today."
         right={
           <div style={{ display: 'flex', alignItems: 'center', gap: spacing.sm, flexWrap: 'wrap' }}>
-            {canManageHighlights && (
-              <Link href="/dashboard/settings?tab=brand#ai-highlights" style={{ color: colors.link, fontSize: typography.sizeSm, fontWeight: typography.weightSemibold, textDecoration: 'none' }}>
-                AI Highlights settings
-              </Link>
-            )}
+            {canManageHighlights && <AiInsightsSettingsButton tenantId={getActiveTenantId()} />}
             <SyncButton
             syncing={refreshing}
             label="Refresh insights"
