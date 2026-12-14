@@ -73,13 +73,15 @@ export function workAreasForAccess(access: NavigationAccess): WorkArea[] {
       { href: '/dashboard/funding/students', label: 'Funded students' },
       { href: '/dashboard/funding/programs', label: 'Funding programs' },
     ] },
-    { id: 'website', label: 'Website', description: 'Manage your public content', links: [
-      ...(access.canAccessDesignSystem ? [
-        { href: websiteStudioHref, label: 'Studio' },
-        { href: '/dashboard/website-content', label: 'All content' },
-        ...websiteViews.filter(view => view.kind !== 'design').map(view => ({ href: `/dashboard/website-content/${view.slug}`, label: view.label })),
-      ] : []),
-      { href: '/dashboard/community', label: 'Community posts' },
+    { id: 'website', label: 'Content & Creative', description: 'Create, publish and keep the school on brand', links: [
+      // Creation: where the work starts.
+      ...(access.canAccessDesignSystem ? [{ group: 'Creation', href: websiteStudioHref, label: 'Studio' }] : []),
+      { group: 'Creation', href: '/dashboard/website-content', label: 'All content' },
+      // Publishing: what goes out to the public.
+      ...websiteViews.filter(view => view.kind !== 'design').map(view => ({ group: 'Publishing', href: `/dashboard/website-content/${view.slug}`, label: view.label })),
+      { group: 'Publishing', href: '/dashboard/community', label: 'Community posts' },
+      // Creative resources: the school's identity and the media that carries it.
+      ...(access.canManageBrand ? [{ group: 'Creative resources', href: '/dashboard/content/brand', label: 'Brand' }] : []),
     ] },
   ]
 }
@@ -88,7 +90,6 @@ export function settingsLinks(access: NavigationAccess): NavigationLink[] {
   return [
     { href: '/dashboard/settings', label: 'Account settings' },
     ...(access.canManageIntegrations ? [{ href: '/dashboard/settings/integrations', label: 'Integrations' }] : []),
-    ...(access.canManageBrand ? [{ href: '/dashboard/settings/brand', label: 'Brand' }] : []),
     ...(access.canManageRoles ? [
       { href: '/dashboard/settings/roles', label: 'Roles' },
       { href: '/dashboard/settings/permissions', label: 'Permissions' },
@@ -101,7 +102,7 @@ export function workAreaForPath(pathname: string): WorkAreaId {
   if (pathname === '/odeon-demo' || pathname.startsWith('/odeon-demo/') || pathname === '/beta' || pathname.startsWith('/beta/')) return 'beta'
   if (pathname === '/dashboard/settings' || pathname.startsWith('/dashboard/settings/')) return 'settings'
   if (pathname.startsWith('/dashboard/funding/') || pathname === '/dashboard/funded-cases') return 'funding'
-  if (pathname === '/dashboard/community' || pathname.startsWith('/dashboard/community/') || pathname === '/dashboard/website-content' || pathname.startsWith('/dashboard/website-content/')) return 'website'
+  if (pathname === '/dashboard/community' || pathname.startsWith('/dashboard/community/') || pathname === '/dashboard/website-content' || pathname.startsWith('/dashboard/website-content/') || pathname === '/dashboard/content' || pathname.startsWith('/dashboard/content/')) return 'website'
   return 'operations'
 }
 

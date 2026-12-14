@@ -18,6 +18,7 @@ import HeadlinerUsagePanel from '@/components/settings/HeadlinerUsagePanel'
 import { brandPortalUrl, type BrandPortal } from '@/lib/brand-portal'
 import { interaction, colors, typography, radius, spacing } from '@/lib/tokens'
 import type { MediaAsset } from '@/lib/media-catalog'
+import { settingsStyles, type SettingsStyles } from '@/components/settings/settings-styles'
 import { createClient } from '@/lib/supabase/client'
 import { applyDisplayFontSize, readDisplayFontSize } from '@/lib/display-preferences'
 
@@ -55,7 +56,6 @@ export default function SettingsClient({ section }: { section?: Tab } = {}) {
         if (requestedTab === 'account') setTab('account')
         else if (requestedTab === 'permissions' && data.canManageRoles) setTab('permissions')
         else if (requestedTab === 'integrations' && data.canManageIntegrations) setTab('integrations')
-        else if (requestedTab === 'brand' && data.canManageBrand) setTab('brand')
         else if (requestedTab === 'roles' && data.canManageRoles) setTab('roles')
         else setTab('account')
       })
@@ -71,54 +71,11 @@ export default function SettingsClient({ section }: { section?: Tab } = {}) {
     return () => { cancelled = true }
   }, [tenantId, section])
 
-  // ── Shared styles ──
-  const inputS: React.CSSProperties = {
-    width: '100%',
-    padding: `${spacing.md} ${spacing.lg}`,
-    border: `1px solid ${colors.border}`,
-    borderRadius: radius.lg,
-    fontSize: typography.sizeBase,
-    fontFamily: typography.fontSans,
-    boxSizing: 'border-box',
-    outline: 'none',
-    background: colors.surface,
-  }
-  const labelS: React.CSSProperties = {
-    ...typography.label,
-    color: colors.text,
-    display: 'block',
-    marginTop: spacing.xl,
-  }
-  const hintS: React.CSSProperties = {
-    ...typography.helper,
-    color: colors.textMuted,
-    marginTop: spacing.xs,
-    display: 'block',
-  }
-  const cardS: React.CSSProperties = {
-    ...typography.body,
-    background: colors.surface,
-    border: `1px solid ${colors.border}`,
-    borderRadius: radius.xl,
-    padding: spacing['3xl'],
-    marginBottom: spacing.xl,
-  }
-  const sectionTitleS: React.CSSProperties = {
-    ...typography.h2,
-    color: colors.text,
-    margin: `0 0 ${spacing.md}`,
-  }
-  const sectionSubS: React.CSSProperties = {
-    ...typography.body,
-    color: colors.textSecondary,
-    margin: 0,
-    lineHeight: 1.6,
-  }
+  const { inputS, labelS, hintS, cardS, sectionTitleS, sectionSubS } = settingsStyles
 
   const tabs: { key: Tab; label: string }[] = [
     { key: 'account', label: 'Account settings' },
     ...(accountContext?.canManageIntegrations ? [{ key: 'integrations' as const, label: 'Integrations' }] : []),
-    ...(accountContext?.canManageBrand ? [{ key: 'brand' as const, label: 'Brand' }] : []),
     ...(accountContext?.canManageRoles ? [{ key: 'roles' as const, label: 'Roles' }, { key: 'permissions' as const, label: 'Permissions' }] : []),
   ]
 
@@ -127,7 +84,7 @@ export default function SettingsClient({ section }: { section?: Tab } = {}) {
       {/* Header */}
       <PageHeader
         title={tabs.find(item => item.key === tab)?.label || 'Settings'}
-        subtitle="Manage access, integrations, brand preferences, and your personal account."
+        subtitle="Manage access, integrations, and your personal account."
         breadcrumbs={tabs.length > 1 && tab !== tabs[0].key ? [{ label: 'Settings', onClick: () => setTab(tabs[0].key) }] : undefined}
       />
 
@@ -152,15 +109,6 @@ export default function SettingsClient({ section }: { section?: Tab } = {}) {
 }
 
 /* ───────────────────────── Account ───────────────────────── */
-
-interface SettingsStyles {
-  inputS: React.CSSProperties
-  labelS: React.CSSProperties
-  hintS: React.CSSProperties
-  cardS: React.CSSProperties
-  sectionTitleS: React.CSSProperties
-  sectionSubS: React.CSSProperties
-}
 
 type TwilioConfig = {
   account_sid: string
@@ -299,7 +247,7 @@ function IntegrationsTab({ tenantId, inputS, labelS, hintS, cardS, sectionTitleS
 
 /* ───────────────────────── Brand ───────────────────────── */
 
-function BrandTab({ tenantId, canAccessDesignSystem, inputS, labelS, hintS, cardS, sectionTitleS, sectionSubS }: { tenantId: string; canAccessDesignSystem: boolean } & SettingsStyles) {
+export function BrandTab({ tenantId, canAccessDesignSystem, inputS, labelS, hintS, cardS, sectionTitleS, sectionSubS }: { tenantId: string; canAccessDesignSystem: boolean } & SettingsStyles) {
   const [logoUrl, setLogoUrl] = useState('')
   const [darkLogoUrl, setDarkLogoUrl] = useState('')
   const [brandVoice, setBrandVoice] = useState<BrandVoice>({ voice: '', text: '', source: '', examples: '' })
