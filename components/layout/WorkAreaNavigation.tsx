@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
-import { Briefcase, Check, ChevronDown, FlaskConical, Globe, GraduationCap, Settings, Wallet } from 'lucide-react'
+import { Briefcase, Check, ChevronDown, Globe, GraduationCap, Settings, Wallet } from 'lucide-react'
 import { ControlButton } from '@/components/ui/ControlButton'
 import { colors } from '@/lib/tokens'
 import { getActiveTenantId } from '@/lib/tenant'
@@ -11,7 +11,7 @@ import { CONVERSATIONS_HOME_EVENT } from '@/lib/conversation-display'
 import { activeNavigationGroup, activeNavigationLink, rememberedAreaHref, settingsLinks, workAreaForPath, workAreasForAccess, type NavigationAccess } from '@/lib/work-area-navigation'
 import styles from './WorkAreaNavigation.module.css'
 
-const icons = { operations: Briefcase, beta: FlaskConical, onboarding: GraduationCap, funding: Wallet, website: Globe }
+const icons = { operations: Briefcase, onboarding: GraduationCap, funding: Wallet, website: Globe }
 
 export default function WorkAreaNavigation({ access, leadCount, leadCountError = false, conversationCount, onNavigate, switcherOnly = false, light = false, onBeforeNavigate }: {
   access: NavigationAccess; leadCount: number; leadCountError?: boolean; conversationCount: number; onNavigate: () => void; switcherOnly?: boolean; light?: boolean; onBeforeNavigate?: () => boolean
@@ -65,7 +65,7 @@ export default function WorkAreaNavigation({ access, leadCount, leadCountError =
         const options = Array.from(event.currentTarget.querySelectorAll<HTMLAnchorElement>('[data-area-option]'))
         const index = options.indexOf(document.activeElement as HTMLAnchorElement)
         options[event.key === 'Home' ? 0 : event.key === 'End' ? options.length - 1 : (index + (event.key === 'ArrowDown' ? 1 : -1) + options.length) % options.length]?.focus()
-      }}>{areas.map(item => { const AreaIcon = icons[item.id as keyof typeof icons]; return <Link key={item.id} data-area-option href={rememberedAreaHref(item, remembered[item.id] || null)} onClick={event => { if (onBeforeNavigate && !onBeforeNavigate()) { event.preventDefault(); return }; setOpen(false); onNavigate() }} className={styles.title} style={{ padding: '12px 10px', borderRadius: 6, textDecoration: 'none', color: colors.text, background: item.id === areaId ? colors.surfaceMuted : undefined }}><AreaIcon size={18} /><span className={styles.areaText}><strong>{item.label}</strong><small>{item.description}</small></span>{item.id === areaId && <Check size={16} />}</Link> })}<Link data-area-option href="/dashboard/settings" className={styles.title} style={{ padding: '12px 10px', color: colors.text, textDecoration: 'none' }} onClick={event => { if (onBeforeNavigate && !onBeforeNavigate()) { event.preventDefault(); return }; setOpen(false); onNavigate() }}><Settings size={18} />Settings</Link></div>}
+      }}>{areas.map(item => { const AreaIcon = icons[item.id as keyof typeof icons]; return <Link key={item.id} data-area-option href={rememberedAreaHref(item, remembered[item.id] || null)} onClick={event => { if (onBeforeNavigate && !onBeforeNavigate()) { event.preventDefault(); return }; setOpen(false); onNavigate() }} className={styles.title} style={{ padding: '12px 10px', borderRadius: 6, textDecoration: 'none', color: colors.text, background: item.id === areaId ? colors.surfaceMuted : undefined }}><AreaIcon size={18} /><span className={styles.areaText}><strong>{item.label}</strong><small>{item.description}</small></span>{item.id === areaId && <Check size={16} />}</Link> })}<Link data-area-option href="/dashboard/settings" className={styles.title} style={{ padding: '12px 10px', color: colors.text, textDecoration: 'none' }} onClick={event => { if (onBeforeNavigate && !onBeforeNavigate()) { event.preventDefault(); return }; setOpen(false); onNavigate() }}><Settings size={18} /><strong>Settings</strong></Link></div>}
     </div>
     {!switcherOnly && <><nav className={styles.links} aria-label={areaLabel}>{links.flatMap((link, index) => {
       // A hairline separates each purpose group. No heading: the grouping is felt, not read.
@@ -96,7 +96,7 @@ export default function WorkAreaNavigation({ access, leadCount, leadCountError =
       }}>{link.label}{badge(link.href === '/dashboard/leads' ? 'new leads' : 'unread messages', count)}{link.href === '/dashboard/leads' && leadCountError && <span role="status" aria-label="Lead count unavailable" title="Lead count unavailable; open Leads to review inquiries">!</span>}</Link>]
     })}</nav>
     <div className={styles.footer}>
-      <Link href="/odeon-demo?screen=calendar" aria-label="BETA academy preview" onClick={onNavigate} className={styles.link} style={{ justifyContent: 'space-between', background: colors.yellow, color: colors.espresso, fontWeight: 700 }}><span>BETA</span><span style={{ fontSize: 12, fontWeight: 500 }}>Academy preview</span></Link>
+
       <Link href="/dashboard/settings" className={styles.link} aria-current={areaId === 'settings' ? 'page' : undefined} onClick={onNavigate}><Settings size={16} />Settings</Link>
     </div></>}
   </div>

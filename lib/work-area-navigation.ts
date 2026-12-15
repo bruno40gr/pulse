@@ -8,12 +8,7 @@ export type NavigationAccess = {
   canManageRoles?: boolean
 }
 
-export function canAccessBeta(access: NavigationAccess) {
-  // Fictional sample data, so any signed-in member of the school may preview it.
-  return access.roleKey === 'owner' || access.roleKey === 'admin' || access.roleKey === 'staff'
-}
-
-export type WorkAreaId = 'operations' | 'beta' | 'onboarding' | 'funding' | 'website' | 'settings'
+export type WorkAreaId = 'operations' | 'onboarding' | 'funding' | 'website' | 'settings'
 export type NavigationLink = { href: string; label: string; /** A parent links to its first child; the caret reveals the rest. */ children?: { href: string; label: string }[]; /** Purpose groups keep a workspace ordered the same way for every role. */ group?: string }
 export type WorkArea = { id: WorkAreaId; label: string; description: string; links: NavigationLink[] }
 
@@ -55,17 +50,6 @@ export function workAreasForAccess(access: NavigationAccess): WorkArea[] {
       { group: 'Management', href: '/dashboard/staff', label: 'Teachers & staff' },
       { group: 'Management', href: '/dashboard', label: 'Insights' },
     ] },
-    // Beta screens use fictional sample data. They belong here, never in Operations,
-    // where navigation means the real school and its real records.
-    ...(canAccessBeta(access) ? [{
-      id: 'beta' as const,
-      label: 'Beta',
-      description: 'Preview with fictional sample data — never a real school',
-      links: [
-        { href: '/odeon-demo?screen=teacher', label: 'Teacher day preview' },
-        { href: '/odeon-demo?screen=calendar', label: 'Calendar' },
-      ],
-    }] : []),
     { id: 'onboarding', label: 'School onboarding', description: 'Set up your school', links: [
       { href: '/school-setup', label: 'School onboarding' },
     ] },
@@ -99,8 +83,7 @@ export function settingsLinks(access: NavigationAccess): NavigationLink[] {
 }
 
 export function workAreaForPath(pathname: string): WorkAreaId {
-  if (pathname === '/school-setup' || pathname === '/odeon-demo/school-setup') return 'onboarding'
-  if (pathname === '/odeon-demo' || pathname.startsWith('/odeon-demo/') || pathname === '/beta' || pathname.startsWith('/beta/')) return 'beta'
+  if (pathname === '/school-setup') return 'onboarding'
   if (pathname === '/dashboard/settings' || pathname.startsWith('/dashboard/settings/')) return 'settings'
   if (pathname.startsWith('/dashboard/funding/') || pathname === '/dashboard/funded-cases') return 'funding'
   if (pathname === '/dashboard/community' || pathname.startsWith('/dashboard/community/') || pathname === '/dashboard/website-content' || pathname.startsWith('/dashboard/website-content/') || pathname === '/dashboard/content' || pathname.startsWith('/dashboard/content/')) return 'website'

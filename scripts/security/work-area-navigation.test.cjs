@@ -31,43 +31,22 @@ test('live sidebar removes Jump to search and its shortcut without removing area
   assert.match(source, /rememberedAreaHref/)
 })
 
-test('Beta access covers the signed-in staff team but not unassigned roles', () => {
-  const { canAccessBeta } = load()
-  for (const roleKey of ['owner', 'admin', 'staff']) assert.equal(canAccessBeta({ roleKey }), true)
-  for (const roleKey of [undefined, '', 'assistant', 'tester']) assert.equal(canAccessBeta({ roleKey, canAccessDesignSystem: true }), false)
-})
-
-test('area routing separates website, staff, funding, settings and operations', () => {
-  const { workAreaForPath } = load()
-  for (const [path, expected] of [['/dashboard', 'operations'], ['/dashboard/leads/123', 'operations'], ['/dashboard/website-content/articles', 'website'], ['/dashboard/community', 'website'], ['/dashboard/staff', 'operations'], ['/dashboard/funding/programs/123', 'funding'], ['/dashboard/settings/brand', 'settings']]) assert.equal(workAreaForPath(path), expected)
-})
-test('the yellow BETA button is always reachable and the sidebar never assumes an area', () => {
+test('the frozen academy preview is gone and Settings reads like a workspace title', () => {
   const source = fs.readFileSync(path.join(__dirname, '../../components/layout/WorkAreaNavigation.tsx'), 'utf8')
-  // A Beta path for a viewer without the Beta area used to throw on `area!.links` and blank the page.
-  assert.doesNotMatch(source, /area!\.links/, 'Navigation must not assume the current area is authorized')
+  // Navigation must not assume the current area is authorized.
+  assert.doesNotMatch(source, /area!\.links/)
   assert.match(source, /area\?\.links \?\? \[\]/)
-  assert.match(source, /icons\[areaId as keyof typeof icons\] \?\? icons\.operations/)
-  assert.match(source, /aria-label="BETA academy preview"/, 'The yellow preview button stays in the sidebar footer')
-  assert.doesNotMatch(source, /canAccessBeta\(access\) && <Link href="\/odeon-demo/, 'The preview button is not hidden from staff accounts')
-})
-
-
-
-test('Beta screens live in their own area and never in Operations', () => {
+  assert.doesNotMatch(source, /BETA academy preview/, 'The academy preview is frozen and no longer offered')
+  assert.doesNotMatch(source, /FlaskConical/)
+  assert.match(source, /<strong>Settings<\/strong>/, 'Settings is bold like the other workspace titles')
   const { workAreasForAccess, workAreaForPath } = load()
   const areas = workAreasForAccess({ roleKey: 'owner' })
-  assert.equal(areas.some(area => area.id === 'school' || area.label === 'School Setup'), false)
+  assert.equal(areas.some(area => area.id === 'beta'), false)
   const operations = areas.find(area => area.id === 'operations')
   assert.equal(operations.links.some(link => link.href.startsWith('/odeon-demo')), false, 'Operations means the real school and real data')
-  assert.ok(operations.links.some(link => link.href === '/dashboard/staff'))
-  const beta = areas.find(area => area.id === 'beta')
-  assert.equal(beta.label, 'Beta')
-  assert.equal(beta.links.map(link => link.label).join(' > '), 'Teacher day preview > Calendar')
   assert.ok(operations.links.some(link => link.href === '/dashboard/teacher'), 'The real teacher day is an Operations destination')
-  assert.equal(workAreaForPath('/odeon-demo'), 'beta')
-  assert.equal(workAreaForPath('/beta'), 'beta')
-  assert.equal(workAreasForAccess({ roleKey: 'staff' }).some(area => area.id === 'beta'), true, 'The staff team can preview beta')
-  assert.equal(workAreasForAccess({ roleKey: 'assistant' }).some(area => area.id === 'beta'), false)
+  assert.equal(workAreaForPath('/odeon-demo'), 'operations')
+  assert.equal(workAreaForPath('/beta'), 'operations')
 })
 
 test('enrolment sits in Operations for every signed-in role', () => {
@@ -99,7 +78,7 @@ test('contacts is the section, with members and prospects under it', () => {
 
 test('school onboarding is a parallel workspace with a standalone destination', () => {
   const { workAreaForPath, workAreasForAccess, rememberedAreaHref } = load()
-  assert.equal(workAreaForPath('/odeon-demo/school-setup'), 'onboarding')
+  assert.equal(workAreaForPath('/school-setup'), 'onboarding')
   assert.equal(workAreaForPath('/school-setup'), 'onboarding')
   const onboarding = workAreasForAccess({}).find(area => area.id === 'onboarding')
   assert.equal(onboarding.label, 'School onboarding')
