@@ -46,7 +46,7 @@ export function Breadcrumbs({ items, current, maxLinks = BREADCRUMB_MAX_LINKS, v
     const shown = ancestors.length <= limit ? ancestors : limit === 1 ? ancestors.slice(-1) : [ancestors[0], ...ancestors.slice(-(limit - 1))]
     const collapsed = shown.length < ancestors.length
     const single = ancestors.length === 1
-    const destinationStyle: CSSProperties = { ...nameStyle, color: colors.textSecondary, whiteSpace: 'normal', overflowWrap: 'anywhere', minHeight: 44, display: 'inline-flex', alignItems: 'center' }
+    const destinationStyle: CSSProperties = { ...typography.body, color: colors.text, textDecoration: 'none', whiteSpace: 'normal', overflowWrap: 'anywhere', minHeight: 44, display: 'inline-flex', alignItems: 'center' }
     return <div style={{ display: 'grid', gap: spacing.sm, minWidth: 0 }}>
       {!!ancestors.length && <nav aria-label="Breadcrumb">
         <ol style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', columnGap: spacing.sm, listStyle: 'none', padding: 0, margin: 0, minWidth: 0 }}>
@@ -61,7 +61,7 @@ export function Breadcrumbs({ items, current, maxLinks = BREADCRUMB_MAX_LINKS, v
           </li>)}
         </ol>
       </nav>}
-      {page !== undefined && <h1 aria-current="page" style={{ ...typography.h1, fontFamily: headingFont, color: colors.text, margin: 0, minWidth: 0, overflowWrap: 'anywhere' }}>{page}</h1>}
+      {page !== undefined && <h1 aria-current="page" style={{ ...typography.h1, fontSize: '1.8rem', fontFamily: headingFont, color: colors.text, margin: 0, minWidth: 0, overflowWrap: 'anywhere' }}>{page}</h1>}
     </div>
   }
   const trail = named

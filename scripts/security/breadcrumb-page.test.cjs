@@ -11,7 +11,7 @@ function loadBreadcrumbs() {
   const code = ts.transpileModule(fs.readFileSync(file, 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX } }).outputText
   vm.runInNewContext(code, { exports, require(id) {
     if (id === './ControlButton') return { ControlButton: 'button' }
-    if (id === '@/lib/tokens') return { colors: {}, spacing: { sm: '8px' }, typography: { h1: { fontSize: '2rem' } } }
+    if (id === '@/lib/tokens') return { colors: { text: '#171717' }, spacing: { sm: '8px' }, typography: { h1: { fontSize: '2rem' }, body: { fontFamily: 'var(--font-dm-sans), sans-serif', fontSize: '0.9375rem', fontWeight: 400 } } }
     return require(id)
   } })
   return exports
@@ -25,9 +25,13 @@ test('page breadcrumbs separate the explicit destination and one full-size curre
   assert.equal(nav.props['aria-label'], 'Breadcrumb')
   assert.equal(heading.type, 'h1')
   assert.equal(heading.props.children, 'Image Editor')
-  assert.equal(heading.props.style.fontSize, '2rem')
+  assert.equal(heading.props.style.fontSize, '1.8rem')
   const control = nav.props.children.props.children[0].props.children.flat().filter(Boolean).at(-1)
   control.props.onClick()
+  assert.equal(control.props.style.fontFamily, 'var(--font-dm-sans), sans-serif')
+  assert.equal(control.props.style.fontSize, '0.9375rem')
+  assert.equal(control.props.style.fontWeight, 400)
+  assert.equal(control.props.style.color, '#171717')
   assert.equal(clicked, true)
   assert.equal(control.props.children.join(''), 'Back to Studio')
   assert.doesNotMatch(JSON.stringify(page), /Chevron|BackControl/)

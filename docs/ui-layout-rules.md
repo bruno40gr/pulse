@@ -126,12 +126,14 @@ renders the same component with the last crumb as the current page.
 An opt-in `variant="page"` (`PageHeader.breadcrumbVariant="page"`) is under
 review in the design-system Breadcrumbs examples. It shows one parent as
 a text-only `Back to …` destination, or multiple parents as a slash-separated trail,
-above a normal-sized h1, with no title-adjacent
+above a 1.8rem h1, with no title-adjacent
 chevron or repeated current crumb. It uses the same type family, controls and
 tokens. Existing inline trails remain the default; this review does not authorize
 changing operational pages. Root pages retain their title alone.
 The showcase currently previews Asap via the scoped `--breadcrumb-heading-font`
 variable; this does not change the application's default heading font.
+All showcase examples use the full-page treatment. Ancestor destinations use the
+standard body role (DM Sans, 15px, regular weight) and normal text color.
 
 - **Depth: three ancestors at most** — Section / Record / Sub-view (for example
   `BandOS / SunKast / Compose message`). A longer trail keeps the section and the
