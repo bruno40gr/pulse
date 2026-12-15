@@ -197,8 +197,14 @@ export function TypographyEditor({ initial, onClose, onSave }: {
     <Input label={label} list="brand-font-options" value={faces[key]} hint={hint} style={{ fontFamily: font(faces[key]) }}
       onChange={event => setTypography({ faces: { ...faces, [key]: event.target.value } })} />
 
+  const defaultRole = (key: BrandTypeRoleKey): BrandTypeRole => ({
+    key, face: key === 'body' || key === 'caption' || key === 'eyebrow' ? 'body' : 'expressive',
+    weight: 700, tracking: 0, leading: key === 'body' ? 1.5 : 1.1, transform: 'none', purpose: '',
+  })
   const updateRole = (key: BrandTypeRoleKey, patch: Partial<BrandTypeRole>) => setTypography({
-    roles: typeSettings.roles.map(role => role.key === key ? { ...role, ...patch } : role),
+    roles: typeSettings.roles.some(role => role.key === key)
+      ? typeSettings.roles.map(role => role.key === key ? { ...role, ...patch } : role)
+      : [...typeSettings.roles, { ...defaultRole(key), ...patch }],
   })
   const addRole = (key: BrandTypeRoleKey) => setTypography({ roles: [...typeSettings.roles, {
     key, face: key === 'body' || key === 'eyebrow' || key === 'caption' ? 'body' : 'expressive',
@@ -206,14 +212,10 @@ export function TypographyEditor({ initial, onClose, onSave }: {
   }] })
   const removeRole = (key: BrandTypeRoleKey) => setTypography({ roles: typeSettings.roles.filter(role => role.key !== key) })
 
-  const roleEditor = (key: BrandTypeRoleKey) => {
-    const role = typeSettings.roles.find(item => item.key === key)
+  const roleEditor = (key: BrandTypeRoleKey, open = false) => {
+    // Display and Body are editable straight away; the rest start when opened.
+    const role = typeSettings.roles.find(item => item.key === key) ?? defaultRole(key)
     const label = typeRoleLabel(key)
-    if (!role) return <Disclosure key={key} summary={<span>{label} · not set</span>}>
-      <div style={{ padding: `${spacing.md} 0` }}>
-        <Button variant="secondary" size="sm" type="button" onClick={() => addRole(key)}>Add {label.toLowerCase()} role</Button>
-      </div>
-    </Disclosure>
     const faceName = faces[role.face] || (role.face === 'body' ? faces.body : faces.expressive)
     return <Disclosure key={key} summary={<span style={{ display: 'grid', gap: 2, minWidth: 0 }}>
       <span>{label} · {faceName || 'Default font'} · {role.weight}</span>
@@ -259,9 +261,9 @@ export function TypographyEditor({ initial, onClose, onSave }: {
 
   return <BrandPanel title="Edit typography" onClose={onClose} onSave={() => void save()} saving={saving} dirty={dirty} error={error}>
     <datalist id="brand-font-options">{brandFonts.map(name => <option key={name} value={name} />)}</datalist>
-    {fontChoice('expressive', 'Expressive display font', 'For childhood and expressive pages.')}
-    {fontChoice('serious', 'Serious display font', 'For grounded, professional pages. Leave not set to use the expressive face.')}
-    {fontChoice('body', 'Body font', 'Body copy, labels and interface text.')}
+    {fontChoice('expressive', 'Display font', 'Headlines and large type.')}
+    {fontChoice('serious', 'Alternate display font', 'An optional second face for other programs.')}
+    {fontChoice('body', 'Body font', 'Body copy and labels.')}
     <Select label="Kerning" value={typeSettings.kerning} onChange={event => setTypography({ kerning: event.target.value as BrandTypography['kerning'] })}>
       <option value="">Default</option>
       <option value="normal">Normal</option>
@@ -269,8 +271,8 @@ export function TypographyEditor({ initial, onClose, onSave }: {
     </Select>
     <div style={{ ...stack, gap: spacing.sm }}>
       <span style={{ ...typography.label, color: colors.text }}>Type roles</span>
-      {roleEditor('display')}
-      {roleEditor('body')}
+      {roleEditor('display', true)}
+      {roleEditor('body', true)}
       <Disclosure summary="Advanced roles">
         <div style={{ display: 'grid', gap: spacing.sm, padding: `${spacing.sm} 0` }}>
           {roleEditor('heading')}
