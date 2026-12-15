@@ -5,7 +5,7 @@ import { useContext, useState } from 'react'
 import { InlineWorkspaceContext } from './InlineWorkspaceContext'
 import { Button, DenseSectionPanel, DetailField, EmptyState, FieldGrid, Input, Modal, ModalHeader, ModalBody, NotesSection, Select, Textarea } from '@/components/academy/ui'
 import { OverflowMenu } from '@/components/academy/ui/OverflowMenu'
-import { ArrowRight } from 'lucide-react'
+import { ArrowRight, CalendarPlus, LockKeyhole, Receipt, Users } from 'lucide-react'
 import { InvoiceHistoryFilter, filterInvoiceHistory, type InvoiceHistoryView } from './InvoiceHistoryFilter'
 import { InvoiceCard, InvoicePreview, paymentEntryLabel } from './InvoicePreview'
 import billingStyles from './InvoicePreview.module.css'
@@ -79,7 +79,7 @@ export function WorkspaceSections(props: WorkspaceSectionProps) {
   if (props.location.section === 'enrollments' || props.location.section === 'scheduling') return <Enrollments {...props} />
   if (props.location.section === 'makeups') return <MakeupBins {...props} />
   if (props.location.section === 'billing') return <Billing {...props} />
-  if (props.location.section === 'notes') return parent ? <EmptyState title="Not available in family view" /> : <StudentNotes {...props} />
+  if (props.location.section === 'notes') return parent ? <EmptyState icon={<LockKeyhole />} title="Not available in family view" /> : <StudentNotes {...props} />
   return <StudentCommunication {...props} />
 }
 
@@ -107,7 +107,7 @@ function ContactContext(props: WorkspaceSectionProps) {
       <SectionHeader actions={!parent ? <Button variant="secondary" size="md" onClick={() => onManage({ kind: 'child' })}>Add Dependent</Button> : undefined}><SectionTitle as="h3" variant="card">Dependents</SectionTitle></SectionHeader>
       {family.map(child => <section key={child.id} aria-label={`${previewStudentName(child)} family details`} style={stack}>
         <ContactEditor title={previewStudentName(child)} contact={child} accountId={account.id} onApply={props.onApply} />
-      </section>)}{!family.length && <EmptyState title="No children added" />}
+      </section>)}{!family.length && <EmptyState icon={<Users />} title="No children added" />}
     </section>}
     {!parent && !props.previewV2 && <FollowUp key={`${account.id}:${location.studentId}`} {...props} />}
     </section>
@@ -148,7 +148,7 @@ function MakeupBins(props: WorkspaceSectionProps) {
         <LessonStatus status="Awaiting scheduling" />
     </DenseSectionPanel>)}
     </div>
-    {!props.makeups.some(item => item.studentId === student.id && !item.booking) && <EmptyState title="No unused makeups" />}
+    {!props.makeups.some(item => item.studentId === student.id && !item.booking) && <EmptyState icon={<CalendarPlus />} title="No unused makeups" />}
   </section>)}</div>
 }
 
@@ -175,7 +175,7 @@ function Billing({ account, data, students, location, onManage, onApply, onPayme
     <section aria-label="Invoices" style={stack}><div className={cardStyles.toolbar}><SectionTitle as="h3" variant="card">Invoices</SectionTitle><div className={cardStyles.actions}>{canManageBilling && <><OverflowMenu label="Billing actions" items={[...(invoices.length >= 2 ? [{ label: 'Create statement', onSelect: () => onManage({ kind: 'statement' as const }) }] : []), ...(enrollments.length ? [{ label: 'Create invoice', onSelect: () => onManage({ kind: 'invoice' as const }) }] : [])]} />{unpaid.length > 1 && <Button variant="secondary" size="md" className={billingStyles.paymentButton} onClick={() => setPayment({ kind: 'pay-all', invoiceIds: unpaid.map(invoice => invoice.id) })}>{paymentEntryLabel(open)}<ArrowRight size={16} aria-hidden="true" /></Button>}</>}</div></div>
       <InvoiceHistoryFilter value={invoiceView} onChange={setInvoiceView} />
       {filterInvoiceHistory(invoices, invoiceView).map(invoice => <InvoiceCard key={invoice.id} invoice={invoice} onView={() => setInvoiceId(invoice.id)} onPay={canPay ? () => setPayment({ kind: 'pay', invoiceId: invoice.id }) : undefined} />)}
-      {!filterInvoiceHistory(invoices, invoiceView).length && <EmptyState title={invoiceView === 'past' ? 'No past invoices' : invoiceView === 'unpaid' ? 'No unpaid invoices' : 'No invoices'} />}
+      {!filterInvoiceHistory(invoices, invoiceView).length && <EmptyState icon={<Receipt />} title={invoiceView === 'past' ? 'No past invoices' : invoiceView === 'unpaid' ? 'No unpaid invoices' : 'No invoices'} />}
     </section>
     {canManageBilling && <BillingArrangements data={data} accountId={account.id} onApply={onApply} />}
     {paymentDialog}

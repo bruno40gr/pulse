@@ -1,5 +1,6 @@
 'use client'
 
+import { Megaphone } from 'lucide-react'
 import { LoadingSkeleton } from '@/components/ui/LoadingSkeleton'
 import { ControlButton } from '@/components/ui/ControlButton'
 import { useState, useEffect } from 'react'
@@ -86,7 +87,7 @@ export default function HistoryPage() {
 
       {/* Empty state */}
       {!loading && !loadError && campaigns.length === 0 && (
-        <EmptyState
+        <EmptyState icon={<Megaphone />}
           title="No SMS campaigns yet"
           description="Once you send your first message, it will appear here with delivery stats."
           action={<Button variant="primary" onClick={() => router.push('/dashboard/contacts')}>Send a message</Button>}

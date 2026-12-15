@@ -1,5 +1,6 @@
 'use client'
 
+import { CalendarDays } from 'lucide-react'
 import { useState } from 'react'
 import { Button, DenseSectionPanel, DetailField, EmptyState, FieldGrid } from '@/components/academy/ui'
 import { formatScheduleDate, formatScheduleTime, shiftDate, weekStart } from '@/lib/academy/academy-enrollment-schedule'
@@ -63,7 +64,7 @@ export function WeeklySchedule({ data, makeups, location, initialDate, onEnsure,
         </div>
       }} />
     {!taskLayout && !compact && <p style={typography.bodySmall}>America/Los_Angeles · Select a lesson for details and actions. Today uses the preview date, {formatScheduleDate(makeupPreviewNow.slice(0, 10))}.</p>}
-    {!entries.length && <EmptyState title={weekEntries.length ? 'No lessons match the selected teachers' : 'No upcoming lessons this week'} />}
+    {!entries.length && <EmptyState icon={<CalendarDays />} title={weekEntries.length ? 'No lessons match the selected teachers' : 'No upcoming lessons this week'} />}
     {!taskLayout && !compact && details}
     </div>
   </section>

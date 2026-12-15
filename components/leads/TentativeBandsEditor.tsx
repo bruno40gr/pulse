@@ -3,6 +3,7 @@
 import { LoadingSkeleton } from '@/components/ui/LoadingSkeleton'
 import { useEffect, useState } from 'react'
 import { Button } from '@/components/ui/Button'
+import { emptyTextStyle } from '@/components/ui/EmptyState'
 import { Checkbox } from '@/components/ui/Checkbox'
 import { Notice } from '@/components/ui/Notice'
 import { Input } from '@/components/ui/Input'
@@ -57,7 +58,7 @@ export default function TentativeBandsEditor({ tenantId, leadId, onClose, onSave
     <ModalHeader title="Edit tentative bands" onClose={saving ? undefined : onClose} />
     <ModalBody>{error && <Notice variant="error">{error}</Notice>}{loading ? <LoadingSkeleton label="Loading band details" /> : !loadFailed && <>
       <p>Select any tentative bands. This does not enroll the student.</p>
-      {!groups.length && <Notice>No tentative bands are available yet.</Notice>}
+      {!groups.length && <p style={emptyTextStyle}>No tentative bands are available yet.</p>}
       {groups.map(group => <Checkbox key={group.id} label={group.name} checked={selected.includes(group.id)} onChange={event => setSelected(current => event.target.checked ? [...current, group.id] : current.filter(id => id !== group.id))} />)}
       <Input label="New tentative band name" value={newName} onChange={event => setNewName(event.target.value)} maxLength={200} disabled={saving} />
       <Button variant="secondary" onClick={() => void createGroup()} disabled={saving || !newName.trim()}>Create tentative band</Button>

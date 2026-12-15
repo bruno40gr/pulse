@@ -1,5 +1,6 @@
 'use client'
 
+import { Users } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
 import { Tabs } from '@/components/ui/Tabs'
 import { PageHeader } from '@/components/ui/PageHeader'
@@ -66,7 +67,7 @@ export default function GroupsWorkspace({ academy, people, events, staff, onChan
     {view === 'matching' ? matchingQueue : <>
     {notice && <Notice variant="success" onDismiss={() => setNotice('')}>{notice}</Notice>}
     {creationDrafts}
-    <ResponsiveDataTable rows={academy.groups} getRowKey={row => row.id} ariaLabel="Groups" minDesktopWidth={650} emptyContent={<EmptyState title="No groups yet" />} columns={[
+    <ResponsiveDataTable rows={academy.groups} getRowKey={row => row.id} ariaLabel="Groups" minDesktopWidth={650} emptyContent={<EmptyState icon={<Users />} title="No groups yet" />} columns={[
       { id: 'name', header: 'Group', width: '1.5fr', render: row => <PersonName as="button" onClick={() => onOpenBand ? onOpenBand(row.id) : setDraft({ ...row, memberIds: [...row.memberIds] })}>{row.name}</PersonName> },
       { id: 'type', header: 'Type', width: '1fr', render: row => academy.groupTypes.find(item => item.id === row.typeId)?.name || 'Unassigned' },
       { id: 'members', header: 'Members', width: '.7fr', render: row => academy.kind === 'music' ? `${row.memberIds.length} confirmed · ${(row.pendingMemberIds || []).length} pending` : row.formation ? row.memberIds.length : `${row.memberIds.length} / ${row.capacity}` },
@@ -88,7 +89,7 @@ export default function GroupsWorkspace({ academy, people, events, staff, onChan
         </FieldGrid>
       </section>
       <section className={styles.stack} aria-label="Group members"><SectionTitle>Students</SectionTitle>
-        <ResponsiveDataTable rows={students} getRowKey={row => row.id} ariaLabel="Group students" minDesktopWidth={500} emptyContent={<EmptyState title="No enrolled students" />} selection={{
+        <ResponsiveDataTable rows={students} getRowKey={row => row.id} ariaLabel="Group students" minDesktopWidth={500} emptyContent={<EmptyState icon={<Users />} title="No enrolled students" />} selection={{
           selectedKeys: new Set(draft.memberIds), allSelected: students.length > 0 && students.every(person => draft.memberIds.includes(person.id)),
           onToggle: row => update({ memberIds: draft.memberIds.includes(row.id) ? draft.memberIds.filter(id => id !== row.id) : [...draft.memberIds, row.id] }),
           onToggleAll: () => update({ memberIds: students.every(person => draft.memberIds.includes(person.id)) ? [] : students.map(person => person.id) }),

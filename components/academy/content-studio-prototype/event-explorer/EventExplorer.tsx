@@ -9,7 +9,7 @@ import { usePortalQueue } from '@/lib/academy/usePortalQueue'
 import type { PortalQueue } from '@/lib/academy/academy-portal-queue'
 import type { SetStateAction } from 'react'
 import Image from 'next/image'
-import { Music, Users, CalendarDays, Sparkles } from 'lucide-react'
+import { CalendarDays, GraduationCap, Inbox, Music, Sparkles, Users } from 'lucide-react'
 import { Modal, ModalHeader, ModalBody } from '@/components/ui/Modal'
 import WorkflowEditor from './WorkflowEditor'
 import BandEnrollment from './BandEnrollment'
@@ -67,7 +67,7 @@ type Screen = 'events' | 'people' | 'opportunities' | 'book' | 'groups' | 'setup
 type EventTab = 'details' | 'activities' | 'registration' | 'policies' | 'sharing' | 'participants'
 const eventTabs: { key: EventTab; label: string }[] = [{ key: 'details', label: 'Details & image' }, { key: 'activities', label: 'Activities & schedule' }, { key: 'registration', label: 'Registration' }, { key: 'policies', label: 'Policies & forms' }, { key: 'sharing', label: 'Booking page & sharing' }, { key: 'participants', label: 'Participants' }]
 function Table<Row extends { id: string }>({ rows, columns, label }: { rows: Row[]; columns: DataTableColumn<Row, string>[]; label: string }) {
-  return <ResponsiveDataTable rows={rows} columns={columns} getRowKey={row => row.id} ariaLabel={label} minDesktopWidth={680} getRowStyle={(_, index) => ({ background: index % 2 ? colors.background : colors.surface })} emptyContent={<EmptyState title="Nothing here yet" description="No records match this view." />} />
+  return <ResponsiveDataTable rows={rows} columns={columns} getRowKey={row => row.id} ariaLabel={label} minDesktopWidth={680} getRowStyle={(_, index) => ({ background: index % 2 ? colors.background : colors.surface })} emptyContent={<EmptyState icon={<Inbox />} title="Nothing here yet" description="No records match this view." />} />
 }
 function Stats({ items }: { items: [string, number][] }) {
   return <div className={styles.stats}>{items.map(([label, count]) => <DenseSectionPanel key={label}><span className={styles.muted}>{label}</span><strong className={styles.stat}>{count}</strong></DenseSectionPanel>)}</div>
@@ -489,7 +489,7 @@ export default function EventExplorer({ embedded = false, initialScreen = 'event
     const rows = [...workflowRows, ...bandRows]
     content = <>
       <PageHeader title="Enroll & Book" right={<Button onClick={() => calendarEnrollment?.openBooking ? calendarEnrollment.openBooking() : setLessonChooser(true)}>Add booking</Button>} />
-      <ResponsiveDataTable rows={rows} getRowKey={record => record.id} ariaLabel="Enrollments" minDesktopWidth={700} emptyContent={<EmptyState title="No enrollments" />} columns={[
+      <ResponsiveDataTable rows={rows} getRowKey={record => record.id} ariaLabel="Enrollments" minDesktopWidth={700} emptyContent={<EmptyState icon={<GraduationCap />} title="No enrollments" />} columns={[
         { id: 'name', header: 'People', width: '1.5fr', render: record => <PersonName as="button" onClick={record.open}>{record.name}</PersonName> },
         { id: 'payment', header: 'Payment', width: '1fr', render: record => record.payment },
         { id: 'type', header: 'Type', width: '1fr', render: record => record.type },
@@ -502,7 +502,7 @@ export default function EventExplorer({ embedded = false, initialScreen = 'event
   }
   const bandMemberships = (id: string) => {
     const bands = academy.groups.filter(group => group.memberIds.includes(id) || group.pendingMemberIds?.includes(id))
-    return <div className={styles.stack}>{bands.length ? bands.map(group => <DenseSectionPanel key={group.id} title={group.name} actions={group.memberIds.includes(id) ? <Button variant="secondary" onClick={() => { setStudentPanelId(null); setBandPanelId(group.id) }}>View band</Button> : <Button onClick={() => startBandEnrollment(id, group.id)}>Complete band enrollment</Button>}><p>{group.memberIds.includes(id) ? 'Confirmed' : 'Pending'} · {group.memberIds.length} confirmed members</p>{bandEnrollments.filter(record => record.completedAt && record.studentId === id && record.bandId === group.id).map(record => <p key={record.id}>{record.pricing?.recurring === false ? 'Enrollment paid' : 'Subscription active'} · ${Number(record.monthlyPrice).toFixed(2)} {record.pricing?.unit || '/ month'} · Visa ending in 4242</p>)}</DenseSectionPanel>) : <EmptyState title="No band enrollments" />}</div>
+    return <div className={styles.stack}>{bands.length ? bands.map(group => <DenseSectionPanel key={group.id} title={group.name} actions={group.memberIds.includes(id) ? <Button variant="secondary" onClick={() => { setStudentPanelId(null); setBandPanelId(group.id) }}>View band</Button> : <Button onClick={() => startBandEnrollment(id, group.id)}>Complete band enrollment</Button>}><p>{group.memberIds.includes(id) ? 'Confirmed' : 'Pending'} · {group.memberIds.length} confirmed members</p>{bandEnrollments.filter(record => record.completedAt && record.studentId === id && record.bandId === group.id).map(record => <p key={record.id}>{record.pricing?.recurring === false ? 'Enrollment paid' : 'Subscription active'} · ${Number(record.monthlyPrice).toFixed(2)} {record.pricing?.unit || '/ month'} · Visa ending in 4242</p>)}</DenseSectionPanel>) : <EmptyState icon={<Users />} title="No band enrollments" />}</div>
   }
   const selectedBand = academy.kind === 'music' ? academy.groups.find(group => group.id === bandPanelId) : undefined
   const selectedStudent = studentPanelId ? profileUpdates[studentPanelId] || explorerContactDirectory(state.people, [studentPanelId], state.registrations).contacts.find(contact => contact.id === studentPanelId) : undefined

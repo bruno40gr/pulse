@@ -8,7 +8,7 @@ import { EnrollmentLayout } from '@/components/ui/EnrollmentLayout'
 import { spacing } from '@/lib/tokens'
 import { SectionTitle } from '@/components/ui/SectionTitle'
 import { Button } from '@/components/ui/Button'
-import { ArrowLeft, ArrowRight, Plus } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Plus, Users } from 'lucide-react'
 import { SurfacePanel } from '@/components/ui/SurfacePanel'
 import enrollmentStyles from '../enrollment/enrollment.module.css'
 import { DenseSectionPanel } from '@/components/ui/DenseSectionPanel'
@@ -92,7 +92,7 @@ export default function WorkflowEditor({ initial, context, staff, onSave, onUpda
     if (record.kind === 'group') patch({ ...record, data: { ...record.data, memberIds } })
     if (record.kind === 'membership') patch({ ...record, data: { ...record.data, memberIds } })
   }
-  const members = <ResponsiveDataTable rows={students} getRowKey={row => row.id} ariaLabel="Group students" emptyContent={<EmptyState title="No enrolled students" />} minDesktopWidth={500} selection={{ selectedKeys: new Set(selectedIds), allSelected: students.length > 0 && students.every(person => selectedIds.includes(person.id)), onToggle: row => {
+  const members = <ResponsiveDataTable rows={students} getRowKey={row => row.id} ariaLabel="Group students" emptyContent={<EmptyState icon={<Users />} title="No enrolled students" />} minDesktopWidth={500} selection={{ selectedKeys: new Set(selectedIds), allSelected: students.length > 0 && students.every(person => selectedIds.includes(person.id)), onToggle: row => {
     updateMembers(selectedIds.includes(row.id) ? selectedIds.filter(id => id !== row.id) : [...selectedIds, row.id])
   }, onToggleAll: () => {
     updateMembers(students.every(person => selectedIds.includes(person.id)) ? selectedIds.filter(id => !students.some(person => person.id === id)) : [...new Set([...selectedIds, ...students.map(person => person.id)])])

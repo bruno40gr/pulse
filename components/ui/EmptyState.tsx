@@ -10,8 +10,8 @@ import { colors, typography, spacing, radius } from '@/lib/tokens'
  * - Descriptions are one plain sentence ending in a full stop, saying what will appear
  *   or what to do next. Actions are the next step that actually exists.
  * - One icon names the missing record. It is decorative (`aria-hidden`), muted, and sized
- *   here: 28px on a page or table empty, 24px inside a compact panel. A filtered result
- *   uses the search icon; inline notes and add slots have none.
+ *   here: 28px on a page, 24px inside a compact panel. A filtered result uses the search
+ *   icon; the title-only table empty, inline notes and add slots have none.
  * - A small sub-section inside an otherwise populated panel uses `emptyTextStyle`
  *   instead: one muted line, no box.
  * - Never render an empty state before its request settles, and never use one to

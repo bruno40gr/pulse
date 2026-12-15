@@ -2,7 +2,7 @@
 
 import { LessonSummary } from '@/components/ui/LessonSummary'
 
-import { ChevronLeft, ChevronRight } from 'lucide-react'
+import { CalendarDays, ChevronLeft, ChevronRight } from 'lucide-react'
 import { useContext, useState } from 'react'
 import { InlineWorkspaceContext } from './AccountWorkspace'
 import { WeeklySchedule } from './WeeklySchedule'
@@ -78,6 +78,6 @@ export function UpcomingBookings({ data, makeups, location, onEnsure, onLesson, 
         </>}
       />
     })}
-    {!bookings.length && <EmptyState title="No lessons in this date range" />}</>}
+    {!bookings.length && <EmptyState icon={<CalendarDays />} title="No lessons in this date range" />}</>}
   </section>
 }

@@ -1,5 +1,6 @@
 'use client'
 
+import { Receipt, Repeat } from 'lucide-react'
 import { ConfirmActionButton } from './ConfirmActionButton'
 import { IssueInvoice } from './IssueInvoice'
 
@@ -40,7 +41,7 @@ function SubscriptionManagement(props: Props) {
   const [confirmCancel, setConfirmCancel] = useState(false)
   const student = accountStudents(props.data, props.account).find(person => person.enrollments.some(item => item.id === props.intent.enrollmentId))
   const enrollment = student?.enrollments.find(item => item.id === props.intent.enrollmentId)
-  if (!student || !enrollment) return <EmptyState title="Subscription unavailable" />
+  if (!student || !enrollment) return <EmptyState icon={<Repeat />} title="Subscription unavailable" />
   function change(action: FamilyAction) { const message = props.onApply(action); setError(message || ''); if (!message) props.onClose() }
   return <div className={`${styles.subscriptionManagement} ${inline ? styles.subscriptionManagementInline : ''}`}>
     <DenseSectionPanel title={`${enrollment.program} • ${enrollment.duration} min`} actions={props.onRecurringSchedule && <Button variant="secondary" disabled={enrollment.frequency !== 'Weekly' || Boolean(enrollment.lifecycle) || enrollment.status !== 'active'} onClick={() => props.onRecurringSchedule?.(enrollment.id)}>Change recurring schedule</Button>}>
@@ -66,7 +67,7 @@ function SubscriptionManagement(props: Props) {
 export function PayInvoiceForm({ data, account, intent, onApply, onClose, onOpenBillingAccount, payerOptions }: Props) {
   const invoices = data.invoices.filter(item => item.accountId === account.id && (intent.kind === 'pay-all' ? intent.invoiceIds?.includes(item.id) : item.id === intent.invoiceId))
   const [error, setError] = useState('')
-  if (!invoices.length || invoices.some(invoice => invoice.status !== 'Open')) return <EmptyState title="No payable invoices" />
+  if (!invoices.length || invoices.some(invoice => invoice.status !== 'Open')) return <EmptyState icon={<Receipt />} title="No payable invoices" />
   const combined = { ...statementInvoice(invoices), payerId: invoices[0].payerId }
   return <DenseSectionPanel title="Payment review">
     <div style={{ ...stack, marginBottom: spacing.lg }}>{invoices.map(invoice => <div key={invoice.id} style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: spacing.sm }}><div><div>{invoice.id} · {invoice.payerName}</div><div>For {Array.from(new Set(invoice.lines.map(line => line.studentName))).join(', ')}</div></div><strong>{previewMoney(invoiceOutstanding(invoice), 'USD')}</strong></div>)}</div>
@@ -93,7 +94,7 @@ function StatementForm({ data, account }: Props) {
         <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: spacing.md }}><FieldValue>{previewMoney(invoiceTotal(statement), 'USD')}</FieldValue></div>
       </DenseSectionPanel>
       <Button onClick={() => downloadInvoice(statement)}>Download statement</Button>
-    </> : <EmptyState title="Select invoices to combine" />}
+    </> : <EmptyState icon={<Receipt />} title="Select invoices to combine" />}
   </>
 }
 

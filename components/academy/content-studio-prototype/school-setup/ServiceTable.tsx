@@ -1,7 +1,7 @@
 'use client'
 
 import { useState } from 'react'
-import { Pencil } from 'lucide-react'
+import { Pencil, Tag } from 'lucide-react'
 import { Button } from '@/components/academy/ui/Button'
 import { EmptyState } from '@/components/academy/ui/EmptyState'
 import { ResponsiveDataTable } from '@/components/academy/ui/DataGridTable'
@@ -49,7 +49,7 @@ export default function ServiceTable({ services, plans, levelNames, enabledLevel
     .map(group => ({ ...group, rows: services.filter(service => groupOf(service.values) === group.id) }))
     .filter(group => group.rows.length)
 
-  if (!groups.length) return <EmptyState variant="panel" density="compact" title="No services yet" description="Add a service to set its lengths, formats and price." />
+  if (!groups.length) return <EmptyState icon={<Tag />} variant="panel" density="compact" title="No services yet" description="Add a service to set its lengths, formats and price." />
 
   return <div className={styles.serviceGroups}>
     <TableResultsSlot
@@ -83,7 +83,7 @@ export default function ServiceTable({ services, plans, levelNames, enabledLevel
           selectAllLabel: 'Select all services',
           getRowLabel: service => String(service.values.name || 'service'),
         }}
-        emptyContent={<EmptyState variant="embedded" density="compact" title="No services in this group" description="Add a service to set its lengths, formats and price." />}
+        emptyContent={<EmptyState icon={<Tag />} variant="embedded" density="compact" title="No services in this group" description="Add a service to set its lengths, formats and price." />}
         columns={[
           { id: 'name', header: 'Service', width: 'minmax(140px, 1.2fr)', render: service => <strong>{service.values.name}</strong> },
           { id: 'lengths', header: 'Lengths', width: 'minmax(100px, .8fr)', render: service => stacked(serviceDurations(service.values).map(minutes => `${minutes} min`)) },

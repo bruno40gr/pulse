@@ -1,7 +1,7 @@
 'use client'
 
 import { useState } from 'react'
-import { BookOpen, FileText, Plus, Trash2 } from 'lucide-react'
+import { BookOpen, FileText, Plus, Tag, Trash2 } from 'lucide-react'
 import { Button } from '@/components/academy/ui/Button'
 import { ControlButton } from '@/components/academy/ui/ControlButton'
 import { Input } from '@/components/academy/ui/Input'
@@ -111,7 +111,7 @@ export default function ServiceEditor({ values, levelNames, enabledLevels = leve
         // A plan name is derived from its prices, so a school never reads a stale one.
         const label = plans.some(item => item.id === plan.id) ? planLabelFor(plan, values) : plan.values.name
         return <Checkbox key={plan.id} label={label} aria-label={label} checked={selection(values.planIds).includes(plan.id)} onChange={event => toggle('planIds', plan.id, event.target.checked)} />
-      })}</div> : <EmptyState variant="embedded" density="compact" title="No pricing models yet" description="Create a model in Plans & prices, then select it here." />}
+      })}</div> : <EmptyState icon={<Tag />} variant="embedded" density="compact" title="No pricing models yet" description="Create a model in Plans & prices, then select it here." />}
       </div>
     </DenseSectionPanel>
     <DenseSectionPanel title="Levels and curriculum" headingLevel="h2" contentStyle={{ minWidth: 0 }}>

@@ -1,7 +1,8 @@
 'use client'
 
 import { useRef, useState } from 'react'
-import { Button, Input, Textarea, Notice, Modal, ModalBody, ModalFooter, ModalHeader } from '@/components/ui'
+import { FileText } from 'lucide-react'
+import { Button, EmptyState, Input, Textarea, Notice, Modal, ModalBody, ModalFooter, ModalHeader } from '@/components/ui'
 import { OptionGallery } from '@/components/ui/OptionGallery'
 import { colors, spacing, typography } from '@/lib/tokens'
 import { SurfacePanel } from '@/components/ui/SurfacePanel'
@@ -81,7 +82,7 @@ export default function PrototypeEmailTemplates({ channel, templates, onApply, o
           {preview.html ? <iframe title="Template content" sandbox="" referrerPolicy="no-referrer" srcDoc={prototypePreviewDocument(managementOnly ? preview.html : fillMockTemplate(preview.html, person))} style={{ width: '100%', height: 260, border: 0 }} /> : <p style={{ ...typography.body, whiteSpace: 'pre-wrap' }}>{managementOnly ? preview.body : fillMockTemplate(preview.body, person)}</p>}
         </SurfacePanel></section> : available.length > 0 ? <p style={{ ...typography.bodySmall, color: colors.textSecondary }}>Select a template.</p> : null}
         {confirmReplace && <Notice variant="warning" style={{ marginTop: spacing.lg }}>Replace your current email draft?</Notice>}
-        {!available.length && !canManage && <Notice>No email templates yet.</Notice>}
+        {!available.length && !canManage && <EmptyState icon={<FileText />} variant="embedded" density="compact" title="No email templates yet" />}
         {confirmRemove && <Notice variant="warning">Remove this template for everyone? Existing emails and drafts will not change.</Notice>}
         {createError && <Notice variant="error">{createError}</Notice>}
       </ModalBody>

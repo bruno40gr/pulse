@@ -8,7 +8,7 @@ import { familyActionConfirmation, useActionConfirmation } from './useActionConf
 
 import { ConfirmActionButton } from './ConfirmActionButton'
 
-import { List, Grid2X2, ArrowLeft } from 'lucide-react'
+import { ArrowLeft, CalendarDays, Grid2X2, List, Receipt } from 'lucide-react'
 
 import { useEffect, useRef, useState } from 'react'
 import { Button, DenseSectionPanel, DetailField, EmptyState, Modal, ModalBody, ModalHeader, Select } from '@/components/academy/ui'
@@ -138,7 +138,7 @@ export function ParentPortal({ data, account, makeups, notes, onSaveNote, onData
     return rows.length ? rows.map(lesson => <div className={styles.row} key={lesson.id}>
       <div className={styles.rowText}><strong>{previewStudentName(lesson.student)} · {lesson.program}{lesson.makeup ? ' · Makeup' : ''}</strong><span>{formatScheduleDate(lesson.date, { weekday: 'short', month: 'short', day: 'numeric' })} · {formatScheduleTime(lesson.time)} · {lesson.duration} min</span><span className={styles.muted}>{lesson.teacher} · {lesson.room} · {lesson.status}</span></div>
       <div className={styles.lessonActions}><Button variant="secondary" size="sm" onClick={() => { navigate('lessons'); openLesson(lesson.id) }} aria-label={`View ${lesson.student.firstName} ${lesson.program} ${lesson.date}`}>View lesson</Button>{section === 'lessons' && lesson.status === 'Scheduled' && <Button variant="secondary" size="sm" aria-label={`Reschedule ${lesson.student.firstName} ${lesson.program} lesson ${lesson.date}`} onClick={() => startMove(lesson.id)}>Reschedule lesson</Button>}</div>
-    </div>) : <EmptyState title="No upcoming lessons" />
+    </div>) : <EmptyState icon={<CalendarDays />} title="No upcoming lessons" />
   }
   function openMakeups() {
     navigate('makeups')
@@ -198,7 +198,7 @@ export function ParentPortal({ data, account, makeups, notes, onSaveNote, onData
       </> : section === 'billing' ? <>
         <div className={styles.intro}><div><h1>Billing</h1><p>Invoices billed to {account.holderName}.</p></div>{billingActions}</div>
         <DenseSectionPanel title={`${previewMoney(balance, 'USD')} due`} headingLevel="h2" actions={open.length > 1 ? <Button variant="secondary" onClick={() => setPayment({ kind: 'pay-all', invoiceIds: open.map(invoice => invoice.id) })}>Pay total</Button> : undefined}><span className={styles.muted}>Payments use the saved payment method you choose. You’ll review before confirming.</span></DenseSectionPanel>
-        <section aria-label="Your invoices" className={styles.stack}><InvoiceHistoryFilter value={invoiceView} onChange={setInvoiceView} />{filterInvoiceHistory(visible.invoices, invoiceView).map(invoice => <InvoiceCard key={invoice.id} invoice={invoice} onView={() => setInvoiceId(invoice.id)} onPay={() => setPayment({ kind: 'pay', invoiceId: invoice.id })} />)}{!filterInvoiceHistory(visible.invoices, invoiceView).length && <EmptyState title={invoiceView === 'past' ? 'No past invoices' : invoiceView === 'unpaid' ? 'No unpaid invoices' : 'No invoices'} />}</section>
+        <section aria-label="Your invoices" className={styles.stack}><InvoiceHistoryFilter value={invoiceView} onChange={setInvoiceView} />{filterInvoiceHistory(visible.invoices, invoiceView).map(invoice => <InvoiceCard key={invoice.id} invoice={invoice} onView={() => setInvoiceId(invoice.id)} onPay={() => setPayment({ kind: 'pay', invoiceId: invoice.id })} />)}{!filterInvoiceHistory(visible.invoices, invoiceView).length && <EmptyState icon={<Receipt />} title={invoiceView === 'past' ? 'No past invoices' : invoiceView === 'unpaid' ? 'No unpaid invoices' : 'No invoices'} />}</section>
       </> : <>
         <BackControl label="Back to billing" showLabel onClick={() => navigate('billing')} /><div className={styles.intro}><div><h1>Payment methods</h1><p>Saved for {account.holderName}. A different name on a card does not change your account.</p></div></div>
         <DenseSectionPanel title="Your saved cards" headingLevel="h2"><Cards data={visible} account={account} intent={{ kind: 'cards' }} payerOptions={payers} onApply={apply} onClose={() => navigate('billing')} /></DenseSectionPanel>

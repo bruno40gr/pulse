@@ -1,5 +1,6 @@
 'use client'
 
+import { emptyTextStyle } from '@/components/ui/EmptyState'
 import { useState } from 'react'
 import { Button, DenseSectionPanel, Input, Notice, Select, Textarea } from '@/components/ui'
 import { Checkbox } from '@/components/ui/Checkbox'
@@ -58,7 +59,7 @@ export default function PerformanceWorkspace({ event, people, onChange }: { even
       <div style={{ maxHeight: 220, overflowY: 'auto' }}>
         {matching.map(person => <Checkbox key={person.id} label={person.name} description={[person.family, person.instruments?.join(', ')].filter(Boolean).join(' · ') || undefined} checked={inviteIds.includes(person.id)}
           onChange={event => setSelected(current => event.target.checked ? [...new Set([...current, person.id])] : current.filter(id => id !== person.id))} />)}
-        {!matching.length && <p className={styles.muted}>No matching students available to invite.</p>}
+        {!matching.length && <p style={emptyTextStyle}>No matching students available to invite.</p>}
       </div>
     </DenseSectionPanel>
     <DenseSectionPanel title="Responses" contentStyle={{ display: 'grid', gap: spacing.md }}>
@@ -72,10 +73,10 @@ export default function PerformanceWorkspace({ event, people, onChange }: { even
         <Button size="sm" variant="secondary" onClick={() => { setResponding(item.id); setResponse(null) }} aria-label={`Preview response for ${name(item.id)}`}>Preview family response</Button>
         {item.response === 'Interested' && <Button size="sm" variant="secondary" onClick={() => onChange(confirmPerformer(state, item.id, !item.confirmed))}>{item.confirmed ? 'Remove from lineup' : 'Confirm performer'}</Button>}
       </div>)}
-      {!state.performers.length && <p className={styles.muted}>No invitations yet.</p>}
+      {!state.performers.length && <p style={emptyTextStyle}>No invitations yet.</p>}
     </DenseSectionPanel>
     <DenseSectionPanel title="Running order" contentStyle={{ display: 'grid', gap: spacing.lg }}>
-      {!lineup.length && <p className={styles.muted}>Confirm an interested student to add them to the lineup.</p>}
+      {!lineup.length && <p style={emptyTextStyle}>Confirm an interested student to add them to the lineup.</p>}
       {lineup.map((item, index) => <section key={item.id} aria-label={`Running order: ${name(item.id)}`} style={{ display: 'grid', gap: spacing.sm }}>
         <div style={rowStyle}><strong>{index + 1}. {name(item.id)}</strong>
           <Button size="sm" variant="secondary" aria-label={`Move ${name(item.id)} up`} disabled={!index} onClick={() => onChange(movePerformer(state, item.id, -1))}>Move up</Button>
@@ -90,7 +91,7 @@ export default function PerformanceWorkspace({ event, people, onChange }: { even
       {lineup.some(item => item.minutes) && <p className={styles.muted}>Estimated playing time: {lineup.reduce((sum, item) => sum + (item.minutes ?? 0), 0)} minutes</p>}
     </DenseSectionPanel>
     <DenseSectionPanel title="Email activity" contentStyle={{ display: 'grid', gap: spacing.md }}>
-      {!state.mail.length && <p className={styles.muted}>No preview emails recorded.</p>}
+      {!state.mail.length && <p style={emptyTextStyle}>No preview emails recorded.</p>}
       {[...state.mail].reverse().map(mail => <div key={mail.id}><strong>{mail.subject}</strong><div className={styles.muted}>{mail.kind === 'invitation' ? 'Invitation' : 'Follow-up'} · {mail.studentIds.map(name).join(', ')} · Preview only</div></div>)}
       {notice && <p role="status">{notice}</p>}
     </DenseSectionPanel>

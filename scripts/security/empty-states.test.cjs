@@ -132,6 +132,20 @@ test('small sections use one muted line instead of inventing a second empty trea
   }
 })
 
+test('every empty state names its record with one icon', () => {
+  const offenders = []
+  for (const file of live) {
+    if (file.endsWith('components/ui/DataGridTable.tsx')) continue // E3: the title-only table empty
+    const source = fs.readFileSync(file, 'utf8')
+    for (const match of source.matchAll(/<EmptyState\b[\s\S]*?\/>/g)) {
+      if (/\bicon=/.test(match[0])) continue
+      const title = (match[0].match(/title=(?:"([^"]*)"|\{([^}]*)\})/) || []).slice(1).filter(Boolean).join(' ').slice(0, 70)
+      offenders.push(`${path.relative(root, file)}: ${title}`)
+    }
+  }
+  assert.deepEqual(offenders, [])
+})
+
 test('an empty-state icon is decorative, muted and sized by the component', () => {
   const load = loader({ react: React, '@/lib/tokens': tokens })
   const { EmptyState } = load(path.join(root, 'components/ui/EmptyState.tsx'))

@@ -1,5 +1,6 @@
 'use client'
 
+import { DoorOpen } from 'lucide-react'
 import { ResponsiveDataTable } from '@/components/academy/ui/DataGridTable'
 import { EmptyState } from '@/components/academy/ui/EmptyState'
 import type { SetupRecord, SetupRoom } from './setup-content'
@@ -11,7 +12,7 @@ export default function RoomTable({ rooms, services, locationName }: { rooms: Se
     getRowKey={room => room.id}
     minDesktopWidth={560}
     mobileBreakpoint={0}
-    emptyContent={<EmptyState variant="embedded" density="compact" title="No rooms yet" description="Add rooms to set their capacity and available services." />}
+    emptyContent={<EmptyState icon={<DoorOpen />} variant="embedded" density="compact" title="No rooms yet" description="Add rooms to set their capacity and available services." />}
     columns={[
       { id: 'name', header: 'Room', width: 'minmax(140px, 1fr)', render: room => <strong>{room.name}</strong> },
       { id: 'capacity', header: 'Capacity', width: '90px', render: room => room.capacity },

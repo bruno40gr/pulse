@@ -1,6 +1,7 @@
 'use client'
 
 
+import { CalendarDays } from 'lucide-react'
 import { useState } from 'react'
 import { Button, DenseSectionPanel, DetailField, EmptyState, FieldGrid, Input, Select, SectionTitle } from '@/components/academy/ui'
 import { ControlButton } from '@/components/academy/ui/ControlButton'
@@ -39,7 +40,7 @@ export function LessonsBrowser(props: WorkspaceSectionProps) {
           <div role="list" aria-label="Upcoming lesson dates">{entries.map((item, index) => <div key={item.id} role="listitem">
             {(index === 0 || entries[index - 1].date.slice(0, 7) !== item.date.slice(0, 7)) && <SectionTitle as="h4" variant="card">{formatScheduleDate(item.date, { month: 'long', year: 'numeric' })}</SectionTitle>}
             <ControlButton kind="row" className={styles.lessonRow} selected={selectedId === item.id} aria-pressed={selectedId === item.id} aria-label={`Select ${item.student.firstName} ${item.program} lesson ${item.date}${item.makeup ? ', makeup lesson' : ''}`} onClick={() => select(item.id)}><span>{formatScheduleDate(item.date, { weekday: 'short', month: 'short', day: 'numeric' })}<br /><span style={{ color: colors.textSecondary }}>{formatScheduleTime(item.time)}</span></span><span>{item.program}{!props.location.studentId && ` · ${item.student.firstName}`}<br /><span style={{ ...typography.bodySmall, color: colors.textSecondary }}>{item.teacher}</span></span><span style={typography.bodySmall}>{item.status === 'Absent' ? 'Cancelled' : item.makeup ? 'Makeup' : item.status}</span></ControlButton>
-          </div>)}</div>{!entries.length && <EmptyState title="No lessons in this date range" />}
+          </div>)}</div>{!entries.length && <EmptyState icon={<CalendarDays />} title="No lessons in this date range" />}
         </DenseSectionPanel>
       </div>
       <aside className={styles.lessonDetail} aria-label="Selected lesson">
@@ -47,7 +48,7 @@ export function LessonsBrowser(props: WorkspaceSectionProps) {
           <FieldGrid><DetailField label="Student" value={`${selected.student.firstName} ${selected.student.lastName}`} /><DetailField label="Date" value={formatScheduleDate(selected.date, { weekday: 'long', month: 'short', day: 'numeric', year: 'numeric' })} /><DetailField label="Time" value={`${formatScheduleTime(selected.time)} · ${selected.duration} min`} /><DetailField label="Instructor" value={selected.teacher} /><DetailField label="Location" value={selected.room || 'Not specified'} /><DetailField label="Status" value={selected.status === 'Absent' ? 'Cancelled' : selected.status} /></FieldGrid>
           {confirmCancel && <div role="alert"><p>{absenceEligible(selected.date, selected.time) ? 'Cancelling this lesson adds a makeup credit.' : 'Less than 24 hours away: no makeup credit will be granted.'} Only this lesson is affected.</p><Button variant="destructive" onClick={() => { if (selected.makeup || !props.onCancelLesson) { props.onLesson(selected.id); return } const message = props.onCancelLesson(selected.id); setError(message || ''); if (!message) setConfirmCancel(false) }}>Confirm cancel lesson</Button><Button variant="secondary" onClick={() => setConfirmCancel(false)}>Keep lesson</Button></div>}
           {error && <p role="alert">{error}</p>}
-        </DenseSectionPanel></> : <EmptyState title="Select a lesson" description="Choose a date on the left to see details, move it, or cancel just that lesson." />}
+        </DenseSectionPanel></> : <EmptyState icon={<CalendarDays />} title="Select a lesson" description="Choose a date on the left to see details, move it, or cancel just that lesson." />}
       </aside>
     </div>
   </section>

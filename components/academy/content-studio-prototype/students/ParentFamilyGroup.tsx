@@ -1,5 +1,6 @@
 'use client'
 
+import { Users } from 'lucide-react'
 import { ConfirmActionButton } from './ConfirmActionButton'
 import { OverflowMenu } from '@/components/ui/OverflowMenu'
 import { PersonName } from '@/components/ui/PersonName'
@@ -51,7 +52,7 @@ export function ParentFamilyGroup({ account, students, onApply, canvas, onBack, 
     }}>
       <FieldGrid>{(['firstName', 'lastName', 'email', 'phone', 'birthday'] as const).map(field => <Input key={field} label={{ firstName: 'First name', lastName: 'Last name', email: 'Email', phone: 'Phone', birthday: 'Birthday' }[field]} required={field === 'firstName' || field === 'lastName'} type={field === 'email' ? 'email' : field === 'phone' ? 'tel' : field === 'birthday' ? 'date' : 'text'} value={draft[field]} onChange={event => setDraft(current => ({ ...current, [field]: event.target.value }))} />)}</FieldGrid>
     </form></DenseSectionPanel></>}
-    {!students.length && view !== 'add' && <EmptyState title="No dependents" />}
+    {!students.length && view !== 'add' && <EmptyState icon={<Users />} title="No dependents" />}
     {view === 'manage' && accountHolderContent}
     {error && !removing && <p role="alert">{error}</p>}
     <Modal size="sm" layout="content" isOpen={Boolean(removing)} onClose={() => { setRemovingId(null); setError('') }} ariaLabel="Remove from Family Group">

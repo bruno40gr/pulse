@@ -17,9 +17,9 @@ and it never explains how the system works.
 2. **A failure is not an empty state.** A failed request shows the error and its retry. “No
    funding programs yet” next to a failed load is a lie the reader cannot see through.
 3. **Name the missing thing, not the absence of everything.** “No events yet”, not “No data” or
-   “Nothing to display”. One muted line icon names the record: 28px on a page or table empty, 24px
-   inside a compact panel. A filtered result uses the search icon. Inline lines and add slots have
-   none.
+   “Nothing to display”. One muted line icon names the record: 28px on a page empty or an
+   `EmptyState` node in a table, 24px inside a compact panel. A filtered result uses the search
+   icon. A title-only table empty (E3), an inline line and an add slot carry none.
 4. **Separate an empty collection from a filtered one.** Unfiltered list: “No <things> yet”.
    Filters or search with no matches: “No matching <things>” or “No <things> match your search”,
    with the way back (Clear filters).

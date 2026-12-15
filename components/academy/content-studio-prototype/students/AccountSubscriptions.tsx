@@ -1,6 +1,6 @@
 'use client'
 
-import { CreditCard } from 'lucide-react'
+import { CreditCard, Repeat } from 'lucide-react'
 import { useState } from 'react'
 import { Avatar, Button, DenseSectionPanel, DetailField, EmptyState, FieldGrid, SlidePanel, SlidePanelHeader } from '@/components/academy/ui'
 import { SubscriptionCard } from './SubscriptionCard'
@@ -43,9 +43,9 @@ export function AccountSubscriptions({ students, location, onManage, data, accou
           <span>Paid by {payer ? payer.name.split(' ')[0] : 'Unassigned'} {last4 ? `with ***${last4}` : '· No card on file'}</span></div>
           } />
       })}
-      {!student.enrollments.length && <EmptyState title="No current subscriptions" />}
+      {!student.enrollments.length && <EmptyState icon={<Repeat />} title="No current subscriptions" />}
       </DenseSectionPanel></section>)}
-      {!subscriptions.length && <EmptyState title="No current subscriptions" />}
+      {!subscriptions.length && <EmptyState icon={<Repeat />} title="No current subscriptions" />}
     </section>
     {instructor && <SlidePanel isOpen onClose={() => setInstructor(null)} width={PROFILE_PANEL_WIDTH} fullScreen={isMobile}>
       <SlidePanelHeader title={instructor} subtitle="Instructor profile · Local preview" avatar={{ firstName: instructor.split(' ')[0], lastName: instructor.split(' ').slice(1).join(' '), src: getStaffAvatarUrl(tenantId, instructor) }} onClose={() => setInstructor(null)} onBack={() => setInstructor(null)} backLabel="Back to account" />

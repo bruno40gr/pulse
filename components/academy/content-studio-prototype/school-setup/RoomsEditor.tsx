@@ -1,7 +1,7 @@
 'use client'
 
 import { useState } from 'react'
-import { Plus, Trash2 } from 'lucide-react'
+import { DoorOpen, Plus, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/Button'
 import { Checkbox } from '@/components/ui/Checkbox'
 import { EmptyState } from '@/components/ui/EmptyState'
@@ -73,14 +73,14 @@ export default function RoomsEditor({ rooms, services, onChange }: { rooms: Setu
     />
 
     {!rooms.length
-      ? <EmptyState variant="panel" density="compact" title="No rooms yet" description="Add a room and set its capacity and available services." />
+      ? <EmptyState icon={<DoorOpen />} variant="panel" density="compact" title="No rooms yet" description="Add a room and set its capacity and available services." />
       : <ResponsiveDataTable
           ariaLabel="Rooms"
           rows={rooms}
           getRowKey={room => room.id}
           minDesktopWidth={700}
           onRowClick={room => setOpenId(room.id)}
-          emptyContent={<EmptyState variant="panel" density="compact" title="No rooms yet" description="Add a room and set its capacity and available services." />}
+          emptyContent={<EmptyState icon={<DoorOpen />} variant="panel" density="compact" title="No rooms yet" description="Add a room and set its capacity and available services." />}
           selection={{
             selectedKeys: selected,
             isSelectable: () => true,

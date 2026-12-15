@@ -1,5 +1,6 @@
 'use client'
 
+import { Mail } from 'lucide-react'
 import { useContext, useState, type ReactNode } from 'react'
 import { Button, EmptyState, FieldValue, SlidePanel, SlidePanelHeader, SurfacePanel } from '@/components/academy/ui'
 import { ControlButton } from '@/components/academy/ui/ControlButton'
@@ -86,7 +87,7 @@ export function CommunicationCanvas({ person, channel, smsThread, threads, draft
             <div style={{ ...typography.bodySmall, color: colors.text, marginTop: spacing.sm }}>{formatScheduleDate(latest.timestamp.slice(0, 10))}</div>
             <strong style={{ display: 'block', marginTop: spacing.md }}>{thread.subject}</strong><p className={styles.emailSnippet}>{latest.text}</p>
           </ControlButton> })}
-          {!threads.length && !emailHistoryPending && <EmptyState title="No emails yet" />}
+          {!threads.length && !emailHistoryPending && <EmptyState icon={<Mail />} title="No emails yet" />}
         </aside>
         <section aria-label="Email reader" className={styles.emailReader}>
           <div className={styles.emailBack}><Button variant="secondary" size="md" onClick={() => setMobileReader(false)}>Back to emails</Button></div>
@@ -102,7 +103,7 @@ export function CommunicationCanvas({ person, channel, smsThread, threads, draft
               <div className={styles.emailMessageHeader}><h4>Reply to {person.name}</h4><Button variant="secondary" size="md" onClick={() => setReplyingTo(null)}>Close reply</Button></div>
               {composer(replyDraft, replyKey, true)}
             </section> : <Button variant="secondary" size="md" onClick={() => openComposer(true)}>{replyDraft.subject || replyDraft.html ? 'Continue reply' : 'Reply'}</Button>}
-          </> : <EmptyState title="Select an email to read" />}
+          </> : <EmptyState icon={<Mail />} title="Select an email to read" />}
         </section>
       </div>
     </SurfacePanel>}
