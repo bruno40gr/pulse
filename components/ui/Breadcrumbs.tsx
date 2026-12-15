@@ -8,6 +8,7 @@ import { colors, spacing, typography } from '@/lib/tokens'
  * page heading, so it cannot be a link to itself.
  */
 export type BreadcrumbItem = { label: string; onClick?: () => void; href?: string }
+export type BreadcrumbVariant = 'inline' | 'page'
 
 /** Rules: ancestors only, three at most, and a slash between each step. */
 export const BREADCRUMB_MAX_LINKS = 3
@@ -34,15 +35,34 @@ const nameStyle: CSSProperties = {
  * - The current page is never a link. Pass `current` and it renders as the h1;
  *   omit it and the last item becomes the current page.
  */
-export function Breadcrumbs({ items, current, maxLinks = BREADCRUMB_MAX_LINKS }: {
-  items: readonly BreadcrumbItem[]; current?: string; maxLinks?: number
+export function Breadcrumbs({ items, current, maxLinks = BREADCRUMB_MAX_LINKS, variant = 'inline' }: {
+  items: readonly BreadcrumbItem[]; current?: string; maxLinks?: number; variant?: BreadcrumbVariant
 }) {
   const named = items.map(item => ({ ...item, label: item.label.trim() })).filter(item => item.label)
-  const limit = Math.max(1, maxLinks)
-  const trail = current === undefined ? named : named
+  if (variant === 'page') {
+    const page = current ?? named.at(-1)?.label
+    const ancestors = current === undefined ? named.slice(0, -1) : named
+    const destinationStyle: CSSProperties = { ...nameStyle, color: colors.textSecondary, whiteSpace: 'normal', overflowWrap: 'anywhere', minHeight: 44, display: 'inline-flex', alignItems: 'center' }
+    return <div style={{ display: 'grid', gap: spacing.sm, minWidth: 0 }}>
+      {!!ancestors.length && <nav aria-label="Breadcrumb">
+        <ol style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', columnGap: spacing.sm, listStyle: 'none', padding: 0, margin: 0, minWidth: 0 }}>
+          {ancestors.slice(-1).map(item => <li key={item.label} style={{ minWidth: 0 }}>
+            {item.href && !item.onClick
+              ? <a href={item.href} style={destinationStyle}>Back to {item.label}</a>
+              : item.onClick
+                ? <ControlButton kind="name" onClick={item.onClick} style={destinationStyle}>Back to {item.label}</ControlButton>
+                : <span style={destinationStyle}>{item.label}</span>}
+          </li>)}
+        </ol>
+      </nav>}
+      {page !== undefined && <h1 aria-current="page" style={{ ...typography.h1, color: colors.text, margin: 0, minWidth: 0, overflowWrap: 'anywhere' }}>{page}</h1>}
+    </div>
+  }
+  const limit = Math.max(1, Math.floor(maxLinks))
+  const trail = named
   const shown = trail.length <= limit
     ? trail
-    : [trail[0], ...trail.slice(trail.length - (limit - 1))]
+    : limit === 1 ? trail.slice(-1) : [trail[0], ...trail.slice(trail.length - (limit - 1))]
   const collapsed = shown.length < trail.length
   return <nav aria-label="Breadcrumb" style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: spacing.sm, minWidth: 0 }}>
     {shown.map((item, index) => {

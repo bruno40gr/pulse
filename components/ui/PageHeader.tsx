@@ -1,6 +1,6 @@
 'use client'
 import { BackControl } from './BackControl'
-import { Breadcrumbs, type BreadcrumbItem } from './Breadcrumbs'
+import { Breadcrumbs, type BreadcrumbItem, type BreadcrumbVariant } from './Breadcrumbs'
 import { colors, typography, spacing } from '@/lib/tokens'
 
 interface PageHeaderProps {
@@ -14,15 +14,16 @@ interface PageHeaderProps {
   density?: 'default' | 'compact'
   /** Section / Record / Sub-view. The title is always the current page. */
   breadcrumbs?: readonly BreadcrumbItem[]
+  breadcrumbVariant?: BreadcrumbVariant
 }
 
-export function PageHeader({ title, subtitle, right, titleAction, onBack, backLabel = 'Back', singleLine = false, density = 'default', breadcrumbs }: PageHeaderProps) {
+export function PageHeader({ title, subtitle, right, titleAction, onBack, backLabel = 'Back', singleLine = false, density = 'default', breadcrumbs, breadcrumbVariant = 'inline' }: PageHeaderProps) {
   if (breadcrumbs) return <header style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: spacing.lg, flexWrap: 'wrap', minWidth: 0, marginBottom: density === 'compact' ? spacing.lg : spacing['3xl'] }}>
     <div style={{ minWidth: 0 }}>
-      <Breadcrumbs items={breadcrumbs} current={title} />
+      <Breadcrumbs items={breadcrumbs} current={title} variant={breadcrumbVariant} />
       {subtitle && <p style={{ color: colors.textSecondary, fontSize: typography.sizeMd, marginTop: spacing.xs, marginBottom: 0 }}>{subtitle}</p>}
     </div>
-    {right}
+    {breadcrumbVariant === 'page' ? <div style={{ alignSelf: 'flex-end', minWidth: 0 }}>{right}</div> : right}
   </header>
   const marginBottom = density === 'compact' ? spacing.lg : spacing['3xl']
   if (right) {

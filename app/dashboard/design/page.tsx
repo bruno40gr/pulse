@@ -13,6 +13,7 @@ import { ModalShowcase } from '@/components/design-system/ModalShowcase'
 import { LeadToolbarShowcase } from '@/components/design-system/LeadToolbarShowcase'
 import { InteractionShowcase } from '@/components/design-system/InteractionShowcase'
 import { FollowUpShowcase } from '@/components/design-system/FollowUpShowcase'
+import { BreadcrumbShowcase } from '@/components/design-system/BreadcrumbShowcase'
 import { colors, typography, radius, spacing } from '@/lib/tokens'
 
 export default function DesignPage() {
@@ -24,6 +25,7 @@ export default function DesignPage() {
 
       <p style={{ marginBottom: spacing.xl }}><a href="#empty-states" style={{ color: colors.link }}>Empty states →</a></p>
       <InteractionShowcase />
+      <BreadcrumbShowcase />
       <ModalShowcase />
       <FollowUpShowcase />
       <p style={{ marginBottom: spacing.xl }}><a href="/dashboard/design/contacts-table" style={{ color: colors.link }}>Open interactive Contacts table shell →</a></p>

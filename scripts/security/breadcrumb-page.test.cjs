@@ -1,0 +1,52 @@
+/* eslint-disable @typescript-eslint/no-require-imports -- Offline shared header contracts. */
+const { test } = require('node:test')
+const assert = require('node:assert/strict')
+const fs = require('node:fs')
+const path = require('node:path')
+const vm = require('node:vm')
+const ts = require('typescript')
+function loadBreadcrumbs() {
+  const exports = {}
+  const file = path.resolve(__dirname, '../../components/ui/Breadcrumbs.tsx')
+  const code = ts.transpileModule(fs.readFileSync(file, 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX } }).outputText
+  vm.runInNewContext(code, { exports, require(id) {
+    if (id === './ControlButton') return { ControlButton: 'button' }
+    if (id === '@/lib/tokens') return { colors: {}, spacing: { sm: '8px' }, typography: { h1: { fontSize: '2rem' } } }
+    return require(id)
+  } })
+  return exports
+}
+
+test('page breadcrumbs separate the explicit destination and one full-size current heading', () => {
+  const { Breadcrumbs } = loadBreadcrumbs()
+  let clicked = false
+  const page = Breadcrumbs({ variant: 'page', current: 'Image Editor', items: [{ label: 'Studio', onClick: () => { clicked = true } }] })
+  const [nav, heading] = page.props.children
+  assert.equal(nav.props['aria-label'], 'Breadcrumb')
+  assert.equal(heading.type, 'h1')
+  assert.equal(heading.props.children, 'Image Editor')
+  assert.equal(heading.props.style.fontSize, '2rem')
+  const control = nav.props.children.props.children[0].props.children
+  control.props.onClick()
+  assert.equal(clicked, true)
+  assert.equal(control.props.children.join(''), 'Back to Studio')
+  assert.doesNotMatch(JSON.stringify(page), /Chevron|BackControl/)
+})
+
+test('page variant preserves real links, handles roots and infers current page without repeating it', () => {
+  const { Breadcrumbs } = loadBreadcrumbs()
+  const page = Breadcrumbs({ variant: 'page', items: [{ label: 'Studio', href: '/studio' }, { label: 'Image Editor' }] })
+  const link = page.props.children[0].props.children.props.children[0].props.children
+  assert.equal(link.type, 'a')
+  assert.equal(link.props.href, '/studio')
+  assert.equal(page.props.children[1].props.children, 'Image Editor')
+  const root = Breadcrumbs({ variant: 'page', current: 'Studio', items: [] })
+  assert.equal(root.props.children[0], false)
+  assert.equal(root.props.children[1].props.children, 'Studio')
+})
+
+test('single-link limit really limits deep inline trails to one ancestor', () => {
+  const { Breadcrumbs } = loadBreadcrumbs()
+  const page = Breadcrumbs({ maxLinks: 1, current: 'Editor', items: ['A', 'B', 'C'].map(label => ({ label })) })
+  assert.equal(page.props.children[0].length, 1)
+})

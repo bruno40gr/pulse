@@ -123,6 +123,13 @@ One component owns every trail: `components/ui/Breadcrumbs.tsx`. `PageHeader`
 renders it with the page title as the current page; `WorkspaceBreadcrumbs`
 renders the same component with the last crumb as the current page.
 
+An opt-in `variant="page"` (`PageHeader.breadcrumbVariant="page"`) is under
+review in the design-system Breadcrumbs examples. It shows the nearest parent as
+a text-only `Back to …` destination above a normal-sized h1, with no title-adjacent
+chevron or repeated current crumb. It uses the same type family, controls and
+tokens. Existing inline trails remain the default; this review does not authorize
+changing operational pages. Root pages retain their title alone.
+
 - **Depth: three ancestors at most** — Section / Record / Sub-view (for example
   `BandOS / SunKast / Compose message`). A longer trail keeps the section and the
   nearest ancestors and marks the gap with `…`; a page must never grow a chain of
