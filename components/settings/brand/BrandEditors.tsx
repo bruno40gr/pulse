@@ -161,13 +161,15 @@ export function ColorsEditor({ tenant, initial, onClose, onSave }: {
 
   return <BrandPanel title="Edit brand colors" onClose={onClose} onSave={() => void save()} saving={saving} dirty={dirty} error={error}>
     <div style={{ padding: `${spacing.md} 0` }}>
-      <BrandWebsiteImport tenant={tenant} website={design.website} onApply={(identity: { url: string; colors: string[] }) => setDesign(current => ({
+      <BrandWebsiteImport tenant={tenant} website={design.website} onApply={(identity: { url: string; colors: string[]; heading?: string; body?: string }) => setDesign(current => ({
         ...current,
         website: identity.url,
         ...(identity.colors[0] ? { primaryColor: identity.colors[0].toUpperCase() } : {}),
         ...(identity.colors[1] ? { secondaryColor: identity.colors[1].toUpperCase() } : {}),
         ...(identity.colors[2] ? { accentColor: identity.colors[2].toUpperCase() } : {}),
         ...(identity.colors.length > 3 ? { extraColors: identity.colors.slice(3).map((hex, index) => ({ name: `Color ${index + 4}`, hex: hex.toUpperCase() })) } : {}),
+        ...(identity.heading ? { headingFont: identity.heading, typography: { ...current.typography, faces: { ...current.typography.faces, expressive: identity.heading } } } : {}),
+        ...(identity.body ? { bodyFont: identity.body, typography: { ...current.typography, faces: { ...current.typography.faces, body: identity.body } } } : {}),
       }))} />
     </div>
     {brandColorFields.map(({ key, label }) => colorRow(key, label, design[key]))}
