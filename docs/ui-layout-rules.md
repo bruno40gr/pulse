@@ -27,29 +27,17 @@ Control selection/focus colors and primitive ownership follow `docs/ui-interacti
 
 ## Empty states
 
-One component, one voice. `components/ui/EmptyState.tsx` owns the convention and exports
-both treatments.
+The full rule, the eight patterns (E1–E8), the do/don't pairs and the live catalogue are in
+`docs/empty-states.md`. The catalogue renders the real components at `/dashboard/design` →
+**Empty states**.
 
-- **A collection region uses `EmptyState`.** That is a table, a list of cards or a grid whose
-  whole content is the collection. Tables pass a plain-text title to `emptyContent` and the
-  table renders it as a compact `EmptyState` inside a `role="status"` region, so every table
-  speaks the same way and the result is announced. Pass a node only when the region needs a
-  description or an action.
-- **Inside a card or panel** use `variant="embedded" density="compact"`. Page-level empties use
-  the default variant and density.
-- **Titles are labels**: sentence case, no trailing full stop. An empty collection reads
-  “No <things> yet”. A filtered or searched result reads “No matching <things>” or
-  “No <things> match your search”. Do not write “No records found.” with a full stop.
-- **Descriptions** are one plain sentence ending in a full stop that says what will appear here
-  or what to do next. **Actions** are the next step that actually exists, in the shared `Button`.
-- **A small sub-section inside an otherwise populated panel** (notes, activity, follow-up, a photo
-  list) uses `emptyTextStyle`: one muted line, no box. A dashed box is reserved for a repeatable
-  slot that is also the drop or add target, and it composes with `emptyTextStyle` for its text.
-- **Never render an empty state before its request settles.** Track the initial load and show the
-  destination's skeleton; a table's own `loading` rows are not an empty state either. A failed
-  request must not appear as an empty success: show the error and its retry instead.
-- **A prompt is not an empty state.** “Select a lesson” or “Search for a contact” guides a choice;
-  it does not claim the collection is empty, so it does not use “No …” copy.
+- One component owns the treatment: `components/ui/EmptyState.tsx` (`EmptyState`, plus
+  `emptyTextStyle` for a one-line note inside a populated panel).
+- Tables take a plain-text title (rendered as the compact `EmptyState` inside `role="status"`) or
+  an `EmptyState` node when the region needs a description or an action.
+- Titles are labels with no trailing full stop; descriptions are one plain sentence; the action is
+  the next step that actually exists.
+- Never render an empty state before its request settles, and never use one to report a failure.
 
 ## Flat surfaces
 

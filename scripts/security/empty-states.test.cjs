@@ -30,20 +30,15 @@ const tokens = {
   interaction: {},
 }
 
-/** Renders the real table with its chrome mocked, so the empty region itself is real. */
-function renderTable(props) {
+/** Loads these components with their chrome mocked, so the rendered markup is the real thing. */
+function loader(overrides) {
   const cache = new Map()
-  const overrides = {
-    react: React,
-    'react/jsx-runtime': require('react/jsx-runtime'),
-    '@/lib/tokens': tokens,
-    '@/lib/useMediaQuery': { useIsMobile: () => false },
-    './Checkbox': { CheckboxInput: () => null },
-    '@/components/ui/ButtonBase': { ButtonBase: () => null },
-    './DataGridTable.module.css': {},
-  }
   const resolve = (id, from) => {
     if (id in overrides) return overrides[id]
+    if (id.endsWith('.css')) return { default: new Proxy({}, { get: (_, key) => String(key) }) }
+    if (id === 'react/jsx-runtime') return require('react/jsx-runtime')
+    if (id === 'lucide-react') return new Proxy({}, { get: () => () => React.createElement('svg', { 'data-icon': '' }) })
+    if (id === 'next/link') return { default: ({ href, children }) => React.createElement('a', { href }, children) }
     const candidate = id.startsWith('@/') ? path.join(root, id.slice(2)) : path.resolve(path.dirname(from), id)
     for (const suffix of ['', '.ts', '.tsx', '/index.ts']) {
       if (fs.existsSync(candidate + suffix) && fs.statSync(candidate + suffix).isFile()) return load(candidate + suffix)
@@ -64,6 +59,17 @@ function renderTable(props) {
     }))
     return loaded.exports
   }
+  return load
+}
+
+function renderTable(props) {
+  const load = loader({
+    react: React,
+    '@/lib/tokens': tokens,
+    '@/lib/useMediaQuery': { useIsMobile: () => false },
+    './Checkbox': { CheckboxInput: () => null },
+    '@/components/ui/ButtonBase': { ButtonBase: () => null },
+  })
   const { ResponsiveDataTable } = load(path.join(root, 'components/ui/DataGridTable.tsx'))
   return renderToStaticMarkup(React.createElement(ResponsiveDataTable, props))
 }
@@ -111,3 +117,27 @@ test('small sections use one muted line instead of inventing a second empty trea
     assert.doesNotMatch(source, /color: colors\.textSecondary }>No /, `${file} uses the shared muted line`)
   }
 })
+
+test('the design page shows every empty-state pattern with the real components', () => {
+  const load = loader({ react: React, '@/lib/tokens': tokens })
+  const { EmptyStateShowcase } = load(path.join(root, 'components/design-system/EmptyStateShowcase.tsx'))
+  const html = renderToStaticMarkup(React.createElement(EmptyStateShowcase))
+  for (const pattern of ['E1 · Page empty', 'E2 · Panel empty', 'E3 · Table empty, title',
+    'E4 · Table empty, next step', 'E5 · Filtered result', 'E6 · Inline line', 'E7 · Add slot', 'E8 · Not an empty state']) {
+    assert.ok(html.includes(pattern), pattern)
+  }
+  // The examples are the shared components, not pictures of them.
+  for (const rendered of ['No funding programs yet', 'Add funding program', 'No allocations yet', 'No contacts found',
+    'No enrolments yet', 'No matching contacts', 'Clear filters', 'No follow-up scheduled.', 'No siblings added yet.',
+    'Loading templates', 'Content could not be loaded.']) {
+    assert.ok(html.includes(rendered), rendered)
+  }
+  assert.match(html, /role="status"/, 'the table example keeps the announced empty region')
+  assert.ok(html.includes('Do') && html.includes('Don&#x27;t'), 'the rule is shown beside the patterns')
+
+  const page = fs.readFileSync(path.join(root, 'app/dashboard/design/page.tsx'), 'utf8')
+  assert.match(page, /<EmptyStateShowcase \/>/)
+  const doc = fs.readFileSync(path.join(root, 'docs/empty-states.md'), 'utf8')
+  for (const code of ['E1', 'E2', 'E3', 'E4', 'E5', 'E6', 'E7', 'E8']) assert.match(doc, new RegExp(`\\| \\*\\*${code}\\*\\* \\|`), code)
+})
+

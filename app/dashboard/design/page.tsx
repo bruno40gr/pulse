@@ -5,10 +5,10 @@ import { Avatar } from '@/components/ui/Avatar'
 import { Input } from '@/components/ui/Input'
 import { Textarea } from '@/components/ui/Textarea'
 import { Toast } from '@/components/ui/Toast'
-import { EmptyState } from '@/components/ui/EmptyState'
 import { SectionLabel } from '@/components/ui/SectionLabel'
 import { Pill } from '@/components/ui/Pill'
 import { FieldRow } from '@/components/ui/FieldRow'
+import { EmptyStateShowcase } from '@/components/design-system/EmptyStateShowcase'
 import { ModalShowcase } from '@/components/design-system/ModalShowcase'
 import { LeadToolbarShowcase } from '@/components/design-system/LeadToolbarShowcase'
 import { InteractionShowcase } from '@/components/design-system/InteractionShowcase'
@@ -22,6 +22,7 @@ export default function DesignPage() {
       <p style={{ fontSize: '14px', color: colors.textSecondary, marginBottom: '48px' }}>Component library — built on Headliner brand tokens.</p>
       <p style={{ marginBottom: spacing.xl }}><a href="/dashboard/design/back-navigation" style={{ color: colors.link }}>Open Back navigation lab →</a></p>
 
+      <p style={{ marginBottom: spacing.xl }}><a href="#empty-states" style={{ color: colors.link }}>Empty states →</a></p>
       <InteractionShowcase />
       <ModalShowcase />
       <FollowUpShowcase />
@@ -187,17 +188,8 @@ export default function DesignPage() {
         </div>
       </section>
 
-      {/* EMPTY STATE */}
-      <section style={{ marginBottom: '48px' }}>
-        <SectionLabel>Empty state</SectionLabel>
-        <div style={{ marginTop: '16px', border: `1px solid ${colors.border}`, borderRadius: radius.xl, background: colors.surface }}>
-          <EmptyState
-            title="No contacts yet"
-            description="Import a spreadsheet or add contacts manually to get started."
-            action={<Button variant="primary">Import Contacts</Button>}
-          />
-        </div>
-      </section>
+      {/* EMPTY STATES */}
+      <EmptyStateShowcase />
 
       {/* SPACING */}
       <section style={{ marginBottom: '48px' }}>
