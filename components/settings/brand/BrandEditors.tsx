@@ -1,11 +1,14 @@
 'use client'
 
-import { useEffect, useState, type ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { ArrowDown, ArrowUp, Plus, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/Button'
 import { Disclosure } from '@/components/ui/Disclosure'
 import BrandWebsiteImport from '@/components/settings/BrandWebsiteImport'
 import { Input } from '@/components/ui/Input'
+import { BrandFontStyles } from './BrandFontStyles'
+import { parseBrandFontLink } from '@/lib/brand-fonts'
+import { applyWebsiteIdentity } from '@/lib/brand-website'
 import { LoadingButton } from '@/components/ui/LoadingButton'
 import { Select } from '@/components/ui/Select'
 import { SlidePanel } from '@/components/ui/SlidePanel'
@@ -36,7 +39,7 @@ export function BrandPanel({ title, onClose, onSave, saving, dirty, saveLabel = 
 }) {
   const mobile = useIsMobile(820)
   return <SlidePanel isOpen onClose={saving ? () => {} : onClose} ariaLabel={title}>
-    <SlidePanelHeader title={title} onClose={onClose} />
+    <SlidePanelHeader title={title} onClose={saving ? () => {} : onClose} />
     <SlidePanelContent density="compact">
       <div style={{ ...stack, paddingBottom: spacing.xl }}>
         {children}
@@ -161,16 +164,8 @@ export function ColorsEditor({ tenant, initial, onClose, onSave }: {
 
   return <BrandPanel title="Edit brand colors" onClose={onClose} onSave={() => void save()} saving={saving} dirty={dirty} error={error}>
     <div style={{ padding: `${spacing.md} 0` }}>
-      <BrandWebsiteImport tenant={tenant} website={design.website} onApply={(identity: { url: string; colors: string[]; heading?: string; body?: string }) => setDesign(current => ({
-        ...current,
-        website: identity.url,
-        ...(identity.colors[0] ? { primaryColor: identity.colors[0].toUpperCase() } : {}),
-        ...(identity.colors[1] ? { secondaryColor: identity.colors[1].toUpperCase() } : {}),
-        ...(identity.colors[2] ? { accentColor: identity.colors[2].toUpperCase() } : {}),
-        ...(identity.colors.length > 3 ? { extraColors: identity.colors.slice(3).map((hex, index) => ({ name: `Color ${index + 4}`, hex: hex.toUpperCase() })) } : {}),
-        ...(identity.heading ? { headingFont: identity.heading, typography: { ...current.typography, faces: { ...current.typography.faces, expressive: identity.heading } } } : {}),
-        ...(identity.body ? { bodyFont: identity.body, typography: { ...current.typography, faces: { ...current.typography.faces, body: identity.body } } } : {}),
-      }))} />
+      <BrandWebsiteImport tenant={tenant} website={design.website} applyLabel="Use in draft"
+        onApply={identity => setDesign(current => applyWebsiteIdentity(current, identity))} />
     </div>
     {brandColorFields.map(({ key, label }) => colorRow(key, label, design[key]))}
     {design.extraColors.map((color, index) => colorRow(`extra-${index}`, color.name, color.hex, index))}
@@ -192,23 +187,16 @@ export function TypographyEditor({ initial, onClose, onSave }: {
   const [googleLink, setGoogleLink] = useState('')
   const [adobeLink, setAdobeLink] = useState('')
   const fontLinks = design.fontLinks ?? []
-  useEffect(() => {
-    const nodes = fontLinks.map(link => {
-      const element = document.createElement('link')
-      element.rel = 'stylesheet'
-      element.href = link.url
-      document.head.appendChild(element)
-      return element
-    })
-    return () => nodes.forEach(node => node.remove())
-  }, [JSON.stringify(fontLinks)])
   const addLink = (kind: 'google' | 'adobe') => {
-    const url = (kind === 'google' ? googleLink : adobeLink).trim()
-    if (!/^https:\/\//.test(url)) return
-    const match = kind === 'google' ? url.match(/[?&]family=([^&:]+)/) : null
-    const family = match ? decodeURIComponent(match[1]).replace(/\+/g, ' ') : ''
-    setDesign(current => ({ ...current, fontLinks: [...(current.fontLinks ?? []), { kind, url, family }] }))
-    if (kind === 'google') setGoogleLink(''); else setAdobeLink('')
+    setError('')
+    try {
+      const link = parseBrandFontLink(kind === 'google' ? googleLink : adobeLink)
+      if (link.kind !== kind) throw new Error('Use the matching font source.')
+      if (fontLinks.some(saved => saved.url === link.url)) throw new Error('This font source is already added.')
+      if (fontLinks.length >= 10) throw new Error('Add up to ten font sources.')
+      setDesign(current => ({ ...current, fontLinks: [...(current.fontLinks ?? []), link] }))
+      if (kind === 'google') setGoogleLink(''); else setAdobeLink('')
+    } catch (failure) { setError(failure instanceof Error ? failure.message : 'Check the font link.') }
   }
   const dirty = JSON.stringify(design) !== JSON.stringify(initial)
   const typeSettings: BrandTypography = design.typography ?? { kerning: '', faces: { expressive: '', serious: '', body: '' }, roles: [] }
@@ -283,6 +271,7 @@ export function TypographyEditor({ initial, onClose, onSave }: {
   }
 
   return <BrandPanel title="Edit typography" onClose={onClose} onSave={() => void save()} saving={saving} dirty={dirty} error={error}>
+    <BrandFontStyles links={fontLinks} />
     <datalist id="brand-font-options">{[...brandFonts, ...fontLinks.map(link => link.family).filter(Boolean)].map(name => <option key={name} value={name} />)}</datalist>
     {fontChoice('expressive', 'Display font', 'Headlines and large type.')}
     {fontChoice('serious', 'Alternate display font', 'An optional second face for other programs.')}

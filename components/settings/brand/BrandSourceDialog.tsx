@@ -10,10 +10,11 @@ import { Select } from '@/components/ui/Select'
 import { Textarea } from '@/components/ui/Textarea'
 import BrandWebsiteImport from '@/components/settings/BrandWebsiteImport'
 import { maxVoiceSourceLength, requestBrandSource } from '@/lib/brand-portal'
+import type { WebsiteIdentity } from '@/lib/brand-website'
+export type { WebsiteIdentity } from '@/lib/brand-website'
 import { colors, radius, spacing, typography } from '@/lib/tokens'
 
 type SourceMethod = 'github' | 'upload' | 'paste' | 'website'
-export type WebsiteIdentity = { url: string; canEmbed: boolean; colors: string[]; heading: string; body: string }
 
 const excerpt = (text: string) => {
   const trimmed = text.trim()
@@ -26,20 +27,18 @@ export function BrandSourceDialog({ tenant, website, onClose, onUseWriting, onAp
   website: string
   onClose: () => void
   onUseWriting: (source: { text: string; source: string; name: string }) => void
-  onApplyWebsite: (identity: WebsiteIdentity) => Promise<void>
+  onApplyWebsite: (identity: WebsiteIdentity, replace: boolean) => Promise<void>
 }) {
-  const [method, setMethod] = useState<SourceMethod>('github')
+  const [method, setMethod] = useState<SourceMethod>('website')
   const [githubUrl, setGithubUrl] = useState('')
   const [token, setToken] = useState('')
   const [pasted, setPasted] = useState('')
   const [review, setReview] = useState<{ text: string; source: string; name: string } | null>(null)
-  const [identity, setIdentity] = useState<WebsiteIdentity | null>(null)
   const [busy, setBusy] = useState<'github' | ''>('')
-  const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
 
   const choose = (next: SourceMethod) => {
-    setMethod(next); setError(''); setReview(null); setIdentity(null)
+    setMethod(next); setError(''); setReview(null)
   }
 
   const importGithub = async () => {
@@ -67,15 +66,8 @@ export function BrandSourceDialog({ tenant, website, onClose, onUseWriting, onAp
     } catch { setError('Choose a readable Markdown or text document up to 50,000 characters.') }
   }
 
-  const applyWebsite = async () => {
-    if (!identity) return
-    setSaving(true); setError('')
-    try { await onApplyWebsite(identity) } catch (failure) { setError(failure instanceof Error ? failure.message : 'The website could not be applied.') }
-    finally { setSaving(false) }
-  }
-
-  return <Modal isOpen onClose={busy || saving ? undefined : onClose} layout="fixed" ariaLabel="Add source">
-    <ModalHeader title="Add source" onClose={onClose} />
+  return <Modal isOpen onClose={busy ? undefined : onClose} layout="fixed" ariaLabel="Add source">
+    <ModalHeader title="Add source" onClose={busy ? undefined : onClose} />
     <ModalBody>
       <div style={{ display: 'grid', gap: spacing.lg }}>
         <Select label="Add from" value={method} onChange={event => choose(event.target.value as SourceMethod)}>
@@ -106,13 +98,7 @@ export function BrandSourceDialog({ tenant, website, onClose, onUseWriting, onAp
           </Button></div>
         </div>}
         {method === 'website' && <div style={{ display: 'grid', gap: spacing.md }}>
-          <BrandWebsiteImport tenant={tenant} website={website} onApply={setIdentity} />
-          {identity && <div style={{ padding: spacing.md, border: `1px solid ${colors.border}`, borderRadius: radius.md, display: 'grid', gap: spacing.xs }}>
-            <span style={{ ...typography.label, color: colors.text, overflowWrap: 'anywhere' }}>{identity.url}</span>
-            <span style={{ ...typography.helper, color: colors.textMuted }}>
-              {identity.colors.length} colors · {identity.heading || 'default heading font'} · {identity.body || 'default body font'}
-            </span>
-          </div>}
+          <BrandWebsiteImport tenant={tenant} website={website} onApply={next => onApplyWebsite(next, false)} />
         </div>}
         {review && <div style={{ display: 'grid', gap: spacing.sm, padding: spacing.md, border: `1px solid ${colors.border}`, borderRadius: radius.md }}>
           <span style={{ ...typography.label, color: colors.text, overflowWrap: 'anywhere' }}>{review.name}</span>
@@ -123,12 +109,8 @@ export function BrandSourceDialog({ tenant, website, onClose, onUseWriting, onAp
       </div>
     </ModalBody>
     <ModalFooter>
-      <Button variant="secondary" onClick={onClose} disabled={!!busy || saving}>Cancel</Button>
-      {method === 'website'
-        ? <LoadingButton loading={saving} loadingLabel="Applying…" disabled={!identity || saving} onClick={() => void applyWebsite()}>
-          Apply to visual identity
-        </LoadingButton>
-        : <Button disabled={!review || !!busy} onClick={() => review && onUseWriting(review)}>Use this source</Button>}
+      <Button variant="secondary" onClick={onClose} disabled={!!busy}>Cancel</Button>
+      {method !== 'website' && <Button disabled={!review || !!busy} onClick={() => review && onUseWriting(review)}>Use this source</Button>}
     </ModalFooter>
   </Modal>
 }

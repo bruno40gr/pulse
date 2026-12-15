@@ -1,3 +1,5 @@
+import { parseBrandFontLink } from '@/lib/brand-fonts'
+
 export const brandFormats = [
   { value: 'flyer', label: 'Flyer' },
   { value: 'banner', label: 'Banner' },
@@ -205,10 +207,9 @@ export function parseBrandDesign(value: unknown): BrandDesign {
   design.fontLinks = fontLinks.map((item: unknown) => {
     const entry = item as { kind?: string; url?: string; family?: string } | null
     if (entry?.kind !== 'google' && entry?.kind !== 'adobe') throw new Error('Choose a font source.')
-    const url = textField(entry?.url, 2048, 'Font link')
-    if (!/^https:\/\//.test(url)) throw new Error('Use an HTTPS font link.')
-    const family = entry?.kind === 'google' ? textField(entry?.family, 100, 'Font family') : ''
-    return { kind: entry.kind, url, family }
+    const link = parseBrandFontLink(textField(entry?.url, 2048, 'Font link'))
+    if (link.kind !== entry.kind) throw new Error('The font link must match its source.')
+    return { ...link, family: link.family || textField(entry?.family ?? '', 100, 'Font family') }
   })
   const typographyInput = input.typography
   if (typographyInput !== undefined && (!typographyInput || typeof typographyInput !== 'object' || Array.isArray(typographyInput))) {

@@ -14,6 +14,9 @@ import { BrandSourceDialog, type WebsiteIdentity } from '@/components/settings/b
 import type { BrandWriting } from '@/lib/brand-book'
 import { brandPortalUrl, emptyBrandDesign, type BrandDesign, type BrandPortal, type BrandReference } from '@/lib/brand-portal'
 import { colors, spacing, typography } from '@/lib/tokens'
+import { applyWebsiteIdentity } from '@/lib/brand-website'
+import { BrandFontStyles } from './brand/BrandFontStyles'
+import BrandWebsiteImport from './BrandWebsiteImport'
 
 const emptyWriting: BrandWriting = { voice: '', text: '', source: '', examples: '' }
 
@@ -70,7 +73,7 @@ export function BrandTab({ tenantId }: { tenantId: string }) {
 
   const open = (section: BrandBookSection) => { setNotice(''); setEditor(section) }
 
-  const saveLogos = async (next: { light: string; dark: string }) => {
+  const saveLogos = async (next: { light: string; dark: string }, close = true) => {
     const response = await fetch(`/api/brand-settings?tenant=${encodeURIComponent(tenantId)}&view=portal`, {
       method: 'PUT', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ logo_on_white_url: next.light, logo_on_dark_url: next.dark }),
@@ -79,7 +82,7 @@ export function BrandTab({ tenantId }: { tenantId: string }) {
     if (!response.ok) throw new Error(data.error)
     setLogos(next)
     setNotice('Logos saved.')
-    setEditor(null)
+    if (close) setEditor(null)
   }
 
   const saveWriting = async (next: BrandWriting) => {
@@ -110,15 +113,12 @@ export function BrandTab({ tenantId }: { tenantId: string }) {
     setEditor(null)
   }
 
-  const applyWebsite = async (identity: WebsiteIdentity) => {
-    const hex = identity.colors.map(color => color.toUpperCase())
-    const next: BrandDesign = { ...design, website: identity.url }
-    if (hex[0]) next.primaryColor = hex[0]
-    if (hex[1]) next.secondaryColor = hex[1]
-    if (hex[2]) next.accentColor = hex[2]
-    if (hex.length > 3) next.extraColors = hex.slice(3).map((value, index) => ({ name: `Color ${index + 4}`, hex: value }))
-    if (identity.heading) next.headingFont = identity.heading
-    if (identity.body) next.bodyFont = identity.body
+  const applyWebsite = async (identity: WebsiteIdentity, replace = false) => {
+    const next = applyWebsiteIdentity(design, identity, replace)
+    const candidate = identity.logos?.length === 1 ? identity.logos[0] : undefined
+    const logo = candidate && !/white|inverse|on[-_]dark/i.test(candidate.url) ? candidate.url : undefined
+    // One website logo is a candidate for light backgrounds; never invent its dark-background variant.
+    if (logo && !logos.light) await saveLogos({ ...logos, light: logo }, false)
     await saveDesign(next)
     setEditor(null)
   }
@@ -128,6 +128,7 @@ export function BrandTab({ tenantId }: { tenantId: string }) {
 
   const writingDraft = pendingWriting ?? writing
   return <>
+    <BrandFontStyles links={design.fontLinks ?? []} />
     {notice && <div style={{ marginBottom: spacing.xl }}><Notice variant="success" onDismiss={() => setNotice('')}>{notice}</Notice></div>}
     {visualError && <div style={{ marginBottom: spacing.xl }}><Notice variant="warning" title="Visual identity unavailable">
       Logos and writing guidelines are shown from their saved settings. Reload to try the visual identity again.
@@ -135,6 +136,7 @@ export function BrandTab({ tenantId }: { tenantId: string }) {
     <p style={{ margin: `0 0 ${spacing.lg}`, ...typography.body, color: colors.textSecondary }}>
       Your colors and fonts are used in flyers, artwork and emails.
     </p>
+    <div style={{ marginBottom: spacing.lg }}><BrandWebsiteImport tenant={tenantId} website={design.website} onApply={applyWebsite} /></div>
     <BrandBook tenant={tenantId} data={{ logos, design, writing, references }} onEdit={open} />
     {editor === 'logos' && <LogosEditor tenant={tenantId} initial={logos} onClose={() => setEditor(null)} onSave={saveLogos} />}
     {editor === 'colors' && <ColorsEditor tenant={tenantId} initial={design} onClose={() => setEditor(null)} onSave={saveDesign} />}
