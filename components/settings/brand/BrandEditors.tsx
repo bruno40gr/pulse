@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { ArrowDown, ArrowUp, Plus, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/Button'
 import { Disclosure } from '@/components/ui/Disclosure'
@@ -187,6 +187,27 @@ export function TypographyEditor({ initial, onClose, onSave }: {
   const [design, setDesign] = useState(initial)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
+  const [googleLink, setGoogleLink] = useState('')
+  const [adobeLink, setAdobeLink] = useState('')
+  const fontLinks = design.fontLinks ?? []
+  useEffect(() => {
+    const nodes = fontLinks.map(link => {
+      const element = document.createElement('link')
+      element.rel = 'stylesheet'
+      element.href = link.url
+      document.head.appendChild(element)
+      return element
+    })
+    return () => nodes.forEach(node => node.remove())
+  }, [JSON.stringify(fontLinks)])
+  const addLink = (kind: 'google' | 'adobe') => {
+    const url = (kind === 'google' ? googleLink : adobeLink).trim()
+    if (!/^https:\/\//.test(url)) return
+    const match = kind === 'google' ? url.match(/[?&]family=([^&:]+)/) : null
+    const family = match ? decodeURIComponent(match[1]).replace(/\+/g, ' ') : ''
+    setDesign(current => ({ ...current, fontLinks: [...(current.fontLinks ?? []), { kind, url, family }] }))
+    if (kind === 'google') setGoogleLink(''); else setAdobeLink('')
+  }
   const dirty = JSON.stringify(design) !== JSON.stringify(initial)
   const typeSettings: BrandTypography = design.typography ?? { kerning: '', faces: { expressive: '', serious: '', body: '' }, roles: [] }
   const faces = typeSettings.faces
@@ -260,7 +281,7 @@ export function TypographyEditor({ initial, onClose, onSave }: {
   }
 
   return <BrandPanel title="Edit typography" onClose={onClose} onSave={() => void save()} saving={saving} dirty={dirty} error={error}>
-    <datalist id="brand-font-options">{brandFonts.map(name => <option key={name} value={name} />)}</datalist>
+    <datalist id="brand-font-options">{[...brandFonts, ...fontLinks.map(link => link.family).filter(Boolean)].map(name => <option key={name} value={name} />)}</datalist>
     {fontChoice('expressive', 'Display font', 'Headlines and large type.')}
     {fontChoice('serious', 'Alternate display font', 'An optional second face for other programs.')}
     {fontChoice('body', 'Body font', 'Body copy and labels.')}
@@ -269,6 +290,18 @@ export function TypographyEditor({ initial, onClose, onSave }: {
       <option value="normal">Normal</option>
       <option value="none">None</option>
     </Select>
+    <div style={{ ...stack, gap: spacing.sm }}>
+      <span style={{ ...typography.label, color: colors.text }}>Add a font</span>
+      <Input label="Google Fonts link" value={googleLink} placeholder="https://fonts.googleapis.com/css2?family=Asap&display=swap" onChange={event => setGoogleLink(event.target.value)} />
+      <div><Button variant="secondary" size="sm" type="button" onClick={() => addLink('google')}>Add Google font</Button></div>
+      <Input label="Adobe Fonts kit link" value={adobeLink} placeholder="https://use.typekit.net/your-kit.css" onChange={event => setAdobeLink(event.target.value)} />
+      <div><Button variant="secondary" size="sm" type="button" onClick={() => addLink('adobe')}>Add Adobe font</Button></div>
+      {fontLinks.map((link, index) => <div key={index} style={{ display: 'flex', gap: spacing.sm, alignItems: 'baseline', flexWrap: 'wrap' }}>
+        <span style={{ ...typography.helper, color: colors.text }}>{link.family || link.kind}</span>
+        <span style={{ ...typography.helper, color: colors.textMuted, overflowWrap: 'anywhere' }}>{link.url}</span>
+        <Button variant="ghost" size="sm" type="button" onClick={() => setDesign(current => ({ ...current, fontLinks: (current.fontLinks ?? []).filter((_, at) => at !== index) }))}>Remove</Button>
+      </div>)}
+    </div>
     <div style={{ ...stack, gap: spacing.sm }}>
       <span style={{ ...typography.label, color: colors.text }}>Type roles</span>
       {roleEditor('display', true)}
@@ -437,21 +470,10 @@ export function PalettesEditor({ initial, onClose, onSave }: {
             </span>
           </div>
         </div> : <div style={{ ...stack, gap: spacing.sm }}>
-          {palette.colors.map((hex, position) => <div key={position} style={{ display: 'flex', gap: spacing.sm, alignItems: 'end', flexWrap: 'wrap' }}>
-            <div style={{ flex: '1 1 150px', minWidth: 0 }}>
-              <Select label={`Color ${position + 1}`} value={saved.some(color => color.hex === hex) ? hex : ''}
-                onChange={event => { if (event.target.value) edit(index, { colors: palette.colors.map((item, at) => at === position ? event.target.value : item) }) }}>
-                {colorOptions(hex)}
-              </Select>
-            </div>
-            <div style={{ flex: '0 1 120px', minWidth: 0 }}>
-              <Input label="HEX" maxLength={7} value={hex}
-                onChange={event => edit(index, { colors: palette.colors.map((item, at) => at === position ? event.target.value.toUpperCase() : item) })} />
-            </div>
-            <Button variant="ghost" size="sm" type="button" aria-label={`Move color ${position + 1} up`} disabled={position === 0}
-              onClick={() => { const colors = [...palette.colors]; [colors[position], colors[position - 1]] = [colors[position - 1], colors[position]]; edit(index, { colors }) }}><ArrowUp size={14} /></Button>
-            <Button variant="ghost" size="sm" type="button" aria-label={`Move color ${position + 1} down`} disabled={position === palette.colors.length - 1}
-              onClick={() => { const colors = [...palette.colors]; [colors[position], colors[position + 1]] = [colors[position + 1], colors[position]]; edit(index, { colors }) }}><ArrowDown size={14} /></Button>
+          {palette.colors.map((hex, position) => <div key={position} style={{ display: 'flex', gap: spacing.md, alignItems: 'center' }}>
+            <input aria-label={`Color ${position + 1}`} type="color" value={brandColorPattern.test(hex) ? hex : '#000000'}
+              onChange={event => edit(index, { colors: palette.colors.map((item, at) => at === position ? event.target.value.toUpperCase() : item) })}
+              style={{ width: 52, height: 44, padding: 2, border: `1px solid ${colors.border}`, borderRadius: radius.sm, background: colors.surface, cursor: 'pointer' }} />
             <Button variant="ghost" size="sm" type="button" aria-label={`Remove color ${position + 1}`} disabled={palette.colors.length <= minPaletteColors}
               onClick={() => edit(index, { colors: palette.colors.filter((_, at) => at !== position) })}><Trash2 size={14} /></Button>
           </div>)}
@@ -469,8 +491,7 @@ export function PalettesEditor({ initial, onClose, onSave }: {
       </div>
     })}
     {palettes.length < maxBrandPalettes && <div><Button variant="secondary" type="button"
-      onClick={() => setPalettes(current => [...current, { name: '', program: '',
-        roles: brandPaletteRoleKeys.slice(0, minPaletteColors).map(key => ({ key, color: '', pct: 0, application: '' })), colors: ['', '', ''] }])}>
+      onClick={() => setPalettes(current => [...current, { name: '', program: '', colors: ['', '', ''] }])}>
       <Plus size={14} />Add palette
     </Button></div>}
   </BrandPanel>
