@@ -42,7 +42,7 @@ export default function AssetLibraryPage() {
     return () => controller.abort()
   }, [allowed, tenantId])
 
-  const header = <PageHeader title="Asset library" breadcrumbs={[{ label: 'Content & Creative', href: '/dashboard/website-content' }]} />
+  const header = <PageHeader title="Asset library" />
 
   if (allowed === null) return <PageContainer>{header}<LoadingSkeleton label="Loading assets" rows={3} /></PageContainer>
   if (!allowed) return <PageContainer>{header}<p role="alert" style={{ color: colors.error }}>You do not have access to the asset library.</p></PageContainer>

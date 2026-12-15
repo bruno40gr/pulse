@@ -16,6 +16,7 @@ import { Textarea } from '@/components/ui/Textarea'
 import { loadAccountContext } from '@/lib/account-context-client'
 import { brandPortalUrl, type BrandRenderContext } from '@/lib/brand-portal'
 import { getActiveTenantId } from '@/lib/tenant'
+import { loadVideoProjects, saveVideoProject } from '@/lib/video-studio-library'
 import { colors, spacing, typography } from '@/lib/tokens'
 import { inspirationUrl, newVideoSession, parseVideoSession, validVideoCut, videoBriefErrors, videoFormat, videoLink,
   videoBrandContext, videoNeedsRender, videoPlatforms, videoRefinementInstructions, type VideoBrief, type VideoCut, type VideoRefinement, type VideoSession } from '@/lib/video-studio'
@@ -31,13 +32,13 @@ export type VideoStudioServices = {
 const stack: CSSProperties = { display: 'grid', alignContent: 'start', gap: spacing.lg, minWidth: 0 }
 const actions: CSSProperties = { display: 'flex', gap: spacing.sm, flexWrap: 'wrap', alignItems: 'center' }
 const quiet: CSSProperties = { ...typography.bodySmall, color: colors.textSecondary, margin: 0 }
-const storageKey = (tenant: string) => `pulse:video-studio:${tenant}:v1`
 
 export default function VideoStudio() {
   const [tenant, setTenant] = useState('')
   const [ready, setReady] = useState(false)
   const [error, setError] = useState('')
   const [initial, setInitial] = useState<VideoSession>(newVideoSession)
+  const [projectId, setProjectId] = useState('')
   const [brand, setBrand] = useState<BrandRenderContext>()
   useEffect(() => {
     let active = true
@@ -45,12 +46,13 @@ export default function VideoStudio() {
     void loadAccountContext(selected).then(account => {
       if (!active) return
       if (!['owner', 'admin'].includes(account.roleKey ?? '')) throw new Error('Owner or Admin access required.')
-      const saved = window.localStorage.getItem(storageKey(selected))
-      if (saved) {
-        const project = parseVideoSession(JSON.parse(saved))
-        if (!project) throw new Error('The saved video draft could not be opened.')
-        setInitial(project)
-      }
+      const query = new URLSearchParams(window.location.search)
+      const projects = loadVideoProjects(window.localStorage, selected)
+      const id = query.get('project')
+      const project = id ? projects.find(item => item.id === id) : query.has('new') ? undefined : projects[0]
+      if (id && !project) throw new Error('This saved video could not be found in this browser.')
+      if (project) setInitial(project.session)
+      setProjectId(project?.id ?? crypto.randomUUID())
       setTenant(selected)
       setReady(true)
       // The shared brand configuration is passed to the renderer; it never blocks the shell.
@@ -67,11 +69,12 @@ export default function VideoStudio() {
     return () => { active = false }
   }, [])
   return !ready ? <LoadingSkeleton label="Loading Video Studio" variant="cards" rows={2} /> : error
-    ? <p role="alert">{error}</p> : <VideoStudioWorkspace key={tenant} tenant={tenant} initial={initial} brand={brand} />
+    ? <p role="alert">{error}</p> : <VideoStudioWorkspace key={projectId} tenant={tenant} projectId={projectId} initial={initial} brand={brand} />
 }
 
 /** The actual shell is also used with isolated service fixtures for interaction verification. */
-export function VideoStudioWorkspace({ tenant, initial, services, brand }: { tenant: string; initial: VideoSession; services?: VideoStudioServices; brand?: BrandRenderContext }) {
+export function VideoStudioWorkspace({ tenant, projectId, initial, services, brand }: { tenant: string; projectId?: string; initial: VideoSession; services?: VideoStudioServices; brand?: BrandRenderContext }) {
+  const [id] = useState(() => projectId ?? crypto.randomUUID())
   const [session, setSession] = useState(initial)
   const [refining, setRefining] = useState(!!initial.pendingRefinement)
   const [refinement, setRefinement] = useState<VideoRefinement>(initial.pendingRefinement ?? { notes: '' })
@@ -107,7 +110,13 @@ export function VideoStudioWorkspace({ tenant, initial, services, brand }: { ten
   const persist = (value: VideoSession, message: string) => {
     const saved = { ...value, pendingRefinement: !value.approved && refining && cut ? refinement : undefined }
     if (!parseVideoSession(saved)) { setError('Choose a valid platform and a duration from 5 to 120 seconds before saving.'); return false }
-    try { window.localStorage.setItem(storageKey(tenant), JSON.stringify(saved)); setDirty(false); setNotice(message); return true }
+    try {
+      saveVideoProject(window.localStorage, tenant, { id, updatedAt: new Date().toISOString(), session: saved })
+      const url = new URL(window.location.href)
+      url.searchParams.delete('new'); url.searchParams.set('project', id)
+      window.history.replaceState(window.history.state, '', url)
+      setDirty(false); setNotice(message); return true
+    }
     catch { setError('The draft could not be saved in this browser. Keep this page open.'); return false }
   }
   const addSource = () => {
@@ -213,7 +222,10 @@ export function VideoStudioWorkspace({ tenant, initial, services, brand }: { ten
 
   return <div className={`${workspace.light} ${workspace.focusDesign}`}>
     <fieldset disabled={busy} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}><main className={workspace.shell}>
-      <PageHeader title="Video Studio" subtitle={brief.name || undefined} breadcrumbs={[{ label: 'Studio', href: '/dashboard/website-content/studio' }]}
+      <PageHeader title="Video Editor" subtitle={brief.name || undefined} backLabel="Back to Studio" onBack={() => {
+        if (dirty && !window.confirm('Leave this editor? Your changes are unsaved.')) return
+        window.location.href = `/dashboard/website-content/studio?tenant=${encodeURIComponent(tenant)}`
+      }}
         right={<Button variant="secondary" disabled={busy} onClick={() => persist(session, 'Video draft saved in this browser.')}>Save draft</Button>} />
       <div className={workspace.eventEditor}><div className={`${workspace.workspace} ${workspace.designWorkspace} ${workspace.reviewWorkspace}`}>
         <aside className={workspace.preview} aria-label="Video preview" style={{ gap: spacing.md }}>

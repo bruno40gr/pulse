@@ -194,8 +194,13 @@ export function extractWebsiteIdentity(html: string, sheets: string[], source = 
   return { colors: rankedColors, heading: headingFont, body: bodyFont, roles, logos, fontLinks, layoutRules }
 }
 
+export function websiteImportUrl(input: string) {
+  const address = input.trim()
+  return brandWebsiteUrl(/^[a-z][a-z\d+.-]*:/i.test(address) ? address : `https://${address}`)
+}
+
 export async function inspectBrandWebsite(input: string) {
-  const url = brandWebsiteUrl(input)
+  const url = websiteImportUrl(input)
   if (!url) throw new Error('Use a public HTTPS website URL.')
   const page = await publicPage(url, 'text/html')
   const stylesheets = [...page.text.matchAll(/<link\b[^>]*>/gi)].map(match => attributes(match[0]))

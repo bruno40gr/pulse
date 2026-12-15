@@ -9,6 +9,16 @@ function setup() {
     ...harness.load('lib/brand-fonts.ts'), ...harness.load('lib/brand-website-server.ts') }
 }
 
+test('website import accepts a bare domain without weakening public HTTPS validation', () => {
+  const { websiteImportUrl } = setup()
+  assert.equal(websiteImportUrl('  academy.example.com  ').href, 'https://academy.example.com/')
+  assert.equal(websiteImportUrl('www.academy.example.com/about').href, 'https://www.academy.example.com/about')
+  assert.equal(websiteImportUrl('https://academy.example.com/').href, 'https://academy.example.com/')
+  for (const value of ['', 'localhost', 'school.local', 'javascript:alert(1)', 'http://academy.example.com', 'https://user:pass@academy.example.com']) {
+    assert.equal(websiteImportUrl(value), null, value)
+  }
+})
+
 test('website import fills both structured faces together and survives validation and reopen', () => {
   const lib = setup()
   const initial = lib.parseBrandDesign(lib.emptyBrandDesign)

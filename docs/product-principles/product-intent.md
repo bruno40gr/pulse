@@ -177,3 +177,10 @@ implementation gaps live in `docs/odeon-delivery-control.md`.
   and allow restoration of its prior brief and result. Source files remain linked.
   CapCut editing, Remotion rendering and footage analysis are future connections;
   the shell must not manufacture successful renders or charge for disconnected actions.
+
+- **Studio is the shared creative library.** Its homepage brings saved images and
+  videos together with New Image and New Video actions. Image Editor and Video
+  Editor are siblings. New Image opens a fullscreen workspace containing template
+  selection and template creation. Studio editors, Brand guidelines and Asset
+  library have no breadcrumbs; editor back controls return to Studio explicitly.
+  Brand website import accepts a school domain without requiring a typed protocol.

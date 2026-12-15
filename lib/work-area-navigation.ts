@@ -59,7 +59,10 @@ export function workAreasForAccess(access: NavigationAccess): WorkArea[] {
     ] },
     { id: 'website', label: 'Content & Creative', description: 'Create, publish and keep the school on brand', links: [
       // Creation: where the work starts.
-      ...(access.canAccessDesignSystem ? [{ group: 'Creation', href: websiteStudioHref, label: 'Studio' }] : []),
+      ...(access.canAccessDesignSystem ? [{ group: 'Creation', href: websiteStudioHref, label: 'Studio', children: [
+        { href: `${websiteStudioHref}/image`, label: 'Image Editor' },
+        { href: `${websiteStudioHref}/video`, label: 'Video Editor' },
+      ] }] : []),
       { group: 'Creation', href: '/dashboard/website-content', label: 'All content' },
       // Publishing: what goes out to the public.
       ...websiteViews.filter(view => view.kind !== 'design').map(view => ({ group: 'Publishing', href: `/dashboard/website-content/${view.slug}`, label: view.label })),

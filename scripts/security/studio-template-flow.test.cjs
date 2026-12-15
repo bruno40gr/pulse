@@ -6,16 +6,16 @@ const path = require('node:path')
 const { createHarness, HEAD } = require('./synthetic-harness.cjs')
 const read = file => fs.readFileSync(path.resolve(__dirname, '../..', file), 'utf8')
 
-test('the reference upload is an input to the create flow, which sits under Templates', () => {
+test('the reference upload is an input to creating a template from New Image', () => {
   const studio = read('components/content-studio/ContentStudio.tsx')
   // Reference designs are inputs, not a destination beside Templates.
   assert.doesNotMatch(studio, /'Reference designs'/)
   assert.doesNotMatch(studio, /studioSection === 'references'/)
   assert.doesNotMatch(studio, /returnTo/)
-  // The create flow and the review trail both start at Templates.
+  // Template creation remains the actual reference workflow, entered from New Image.
   assert.match(studio, /createTemplate: 'Create template'/)
   assert.match(studio, /reviewTemplate: 'Review template'/)
-  assert.match(studio, /studioSection === 'createTemplate' \|\| studioSection === 'reviewTemplate' \? \['templates'\]/)
+  assert.match(studio, /studioSection === 'newDesign' \|\| studioSection === 'templates'/)
   assert.match(studio, /setStudioSection\('createTemplate'\)/)
   assert.match(studio, /studioSection === 'createTemplate' && <StudioTemplateReferences/)
 })
@@ -32,11 +32,12 @@ test('a reference reads as an uploaded input and the review is not called an edi
   assert.match(review, /Refine guidance/)
 })
 
-test('the review screen carries the Templates trail', () => {
+test('the review screen returns explicitly to New Image without a breadcrumb trail', () => {
   const studio = read('components/content-studio/ContentStudio.tsx')
-  assert.match(studio, /breadcrumbs=\{\[\{ label: studioTitles\.templates, onClick:/)
+  assert.doesNotMatch(studio, /breadcrumbs=/)
+  assert.match(studio, /onBack=\{\(\) => \{ if \(!busy.*navigateStudio\('newDesign'\)/)
   const review = read('components/content-studio/ReferenceTemplateEditor.tsx')
-  assert.match(review, /<PageHeader breadcrumbs=\{breadcrumbs\} title="Review template"/)
+  assert.match(review, /onBack=\{onBack\} backLabel="Back to New Image" title="Review template"/)
 })
 
 const reference = { id: '10000000-0000-0000-0000-000000000005', revision: '10000000-0000-0000-0000-000000000006',
@@ -86,30 +87,30 @@ test('an unfinished template is offered back as a draft, and a removed one leave
 test('the Templates screen reads the workspace, not an open design', () => {
   const studio = read('components/content-studio/ContentStudio.tsx')
   assert.match(studio, /const \{ templates: savedTemplates, drafts: templateDrafts \} = templateLibrary\(items\)/)
-  const section = studio.slice(studio.indexOf("directEditor && ready && studioSection === 'templates' && <>"))
+  const section = studio.slice(studio.indexOf("directEditor && ready && (studioSection === 'newDesign' || studioSection === 'templates') && <>"))
   assert.ok(section, 'the templates library renders on its own, without an open design')
-  assert.match(section.slice(0, section.indexOf('\n')), /directEditor && ready && studioSection === 'templates' && <>$/,
+  assert.match(section.slice(0, section.indexOf('\n')), /directEditor && ready && \(studioSection === 'newDesign' \|\| studioSection === 'templates'\) && <>$/,
     'the library must not need an open design')
   assert.match(section, /draft=\{\{ \.\.\.\(draft \?\? libraryDraft\)/)
 })
 
-test('New design opens the template picker, and template creation stays under Templates', () => {
+test('New Image opens the template picker and offers template creation in the same workspace', () => {
   const studio = read('components/content-studio/ContentStudio.tsx')
   const action = studio.slice(studio.indexOf('const newDesignAction'), studio.indexOf('\n', studio.indexOf('const newDesignAction')))
   assert.match(action, /onClick=\{\(\) => navigateStudio\('newDesign'\)\}/)
   assert.doesNotMatch(action, /setStudioSection\('(templates|createTemplate)'\)/)
   // The picker selects a saved template and opens the editor; it offers no create or edit action.
   const picker = studio.slice(studio.indexOf("studioSection === 'newDesign' && (savedTemplates.length"),
-    studio.indexOf("studioSection === 'templates' && <>"))
-  assert.match(picker, /savedTemplates=\{savedTemplates\} placeholders=\{false\}/)
+    studio.indexOf("studioSection === 'newDesign' || studioSection === 'templates') && <>"))
+  assert.match(picker, /savedTemplates=\{savedTemplates\}/)
   assert.match(picker, /onChange=\{settings => void openDesign\(undefined, settings\)\}/)
-  assert.doesNotMatch(picker, /onEdit|Create template|createTemplate/)
+  assert.match(picker, /onEdit=/)
   // Creating a template is reached only from the Templates screen.
   assert.equal((studio.match(/setStudioSection\('createTemplate'\)/g) || []).length, 1)
-  assert.match(studio, /studioSection === 'templates' \?\n\s*<Button onClick=\{\(\) => setStudioSection\('createTemplate'\)\}>Create template<\/Button>/)
+  assert.match(studio, /studioSection === 'newDesign' \|\| studioSection === 'templates'\) \?\n\s*<Button onClick=\{\(\) => setStudioSection\('createTemplate'\)\}>Create template<\/Button>/)
   // An empty library still leads somewhere, and it is not the create flow's upload step.
   assert.match(picker, /title="No templates yet"/)
-  assert.match(picker, /navigateStudio\('templates'\)\}>Go to Templates</)
+  assert.doesNotMatch(picker, /Go to Templates/)
   // Starting from a library card carries the saved template into the new design.
   assert.match(studio, /setDraft\(template \? \{ \.\.\.next, \.\.\.template \} : next\)/)
 })

@@ -40,7 +40,7 @@ export default function BrandWebsiteImport({ tenant, website, onApply }: {
   }
 
   return <div style={{ ...stack, paddingBlock: spacing.md }}>
-      <Input label="Website" type="url" placeholder="https://your-school.com" maxLength={2048}
+      <Input label="Website" type="text" inputMode="url" autoCapitalize="none" autoCorrect="off" placeholder="your-school.com" maxLength={2048}
         value={url} disabled={busy} onChange={event => { setUrl(event.target.value); setError('') }} />
       <div><Button type="button" variant="secondary" disabled={busy || !url.trim()} onClick={() => void inspect()}>
         {busy ? 'Importing brand…' : 'Import brand'}

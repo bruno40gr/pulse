@@ -37,7 +37,7 @@ export async function generateReferenceTemplate(tenant: string, image: File) {
   return { ...review, layouts: [{ ...layoutFromTemplate(newStudioDraft('design')), name: review.name }] }
 }
 
-export default function ReferenceTemplateEditor({ tenant, brand, draft, source, initialReview, generating, saving, saveError, onSave, onBusyChange, onReplace, breadcrumbs }: {
+export default function ReferenceTemplateEditor({ tenant, brand, draft, source, initialReview, generating, saving, saveError, onSave, onBusyChange, onReplace, breadcrumbs, onBack }: {
   tenant: string
   brand?: BrandContext
   draft: StudioDraft
@@ -50,6 +50,7 @@ export default function ReferenceTemplateEditor({ tenant, brand, draft, source, 
   onReplace: (source: TemplateSource) => void
   onBusyChange: (busy: boolean) => void
   breadcrumbs?: readonly { label: string; onClick?: () => void }[]
+  onBack?: () => void
 }) {
   const initialLayout = layoutFromTemplate(draft, brand)
   const [editedReview, setReview] = useState<StudioLayoutBatch | null>(null)
@@ -125,7 +126,7 @@ export default function ReferenceTemplateEditor({ tenant, brand, draft, source, 
   const thumbnail = source?.preview ?? (draft.templateReference && brandPortalUrl(tenant, draft.templateReference))
 
   return <>
-    <PageHeader breadcrumbs={breadcrumbs} title="Review template" right={<div className={styles.contentActions}>
+    <PageHeader breadcrumbs={breadcrumbs} onBack={onBack} backLabel="Back to New Image" title="Review template" right={<div className={styles.contentActions}>
       {!existingTemplate && <Button variant="secondary" disabled={!review || busy} onClick={() => submit(false)}>Save draft</Button>}
       <Button disabled={!review || busy} onClick={() => submit(true)}>{saving ? 'Saving…' : existingTemplate ? 'Save changes' : 'Approve & add to library'}</Button>
     </div>} />

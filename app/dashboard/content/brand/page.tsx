@@ -24,7 +24,7 @@ export default function BrandPage() {
     return () => { cancelled = true }
   }, [tenantId])
 
-  const header = <PageHeader title="Brand guidelines" breadcrumbs={[{ label: 'Content & Creative', href: '/dashboard/website-content' }]} />
+  const header = <PageHeader title="Brand guidelines" />
 
   if (allowed === null) return <PageContainer>{header}<LoadingSkeleton label="Loading brand" rows={3} /></PageContainer>
   if (!allowed) return <PageContainer>{header}<p role="alert" style={{ color: colors.error }}>You do not have access to brand settings.</p></PageContainer>

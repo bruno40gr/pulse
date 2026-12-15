@@ -42,6 +42,7 @@ import { maxPhotoBytes, photoCropId, photoLibraryUrl, photoPaths, photoTypes, ph
 import { pastedImage } from '@/lib/clipboard-image'
 import { getActiveTenantId } from '@/lib/tenant'
 import { websiteViews, type WebsiteViewKind } from '@/lib/work-area-navigation'
+import { loadVideoProjects, videoEditorHref, type VideoProject } from '@/lib/video-studio-library'
 import styles from './studio.module.css'
 
 const icons = [CalendarDays, Clock, Megaphone, Newspaper, LinkIcon]
@@ -49,12 +50,14 @@ const storageKey = 'pulse-content-studio-prototype-v1'
 type StudioSection = 'designs' | 'newDesign' | 'templates' | 'createTemplate' | 'editor' | 'reviewTemplate' | 'export'
 // A template is the saved output; the uploaded image it comes from is an input in the create flow.
 type TemplateSession = { template: StudioDraft; source?: TemplateSource; reference?: StudioDraft['templateReference']; review?: StudioLayoutBatch }
-const studioTitles: Record<StudioSection, string> = { designs: 'Designs', newDesign: 'New design', templates: 'Templates', createTemplate: 'Create template', editor: 'Design Editor', reviewTemplate: 'Review template', export: 'Export design' }
+const studioTitles: Record<StudioSection, string> = { designs: 'Studio', newDesign: 'New Image', templates: 'New Image', createTemplate: 'Create template', editor: 'Image Editor', reviewTemplate: 'Review template', export: 'Export design' }
 
-export default function ContentStudio({ connected = false, contentKind }: { connected?: boolean; contentKind?: WebsiteViewKind }) {
+export default function ContentStudio({ connected = false, contentKind, startNewImage = false }: { connected?: boolean; contentKind?: WebsiteViewKind; startNewImage?: boolean }) {
   const [items, setItems] = useState<StudioDraft[]>([])
+  const [videos, setVideos] = useState<VideoProject[]>([])
+  const [videoError, setVideoError] = useState('')
   const [draft, setDraft] = useState<StudioDraft | null>(null)
-  const [studioSection, setStudioSection] = useState<StudioSection>('designs')
+  const [studioSection, setStudioSection] = useState<StudioSection>(startNewImage ? 'newDesign' : 'designs')
   const [step, setStep] = useState(0)
   const [ready, setReady] = useState(false)
   const [recovered, setRecovered] = useState(false)
@@ -79,6 +82,7 @@ export default function ContentStudio({ connected = false, contentKind }: { conn
   const newDesignBaseline = useRef<StudioDraft | null>(null)
   const directEditor = connected && contentKind === 'design'
   const focusedDesign = directEditor && studioSection === 'editor'
+  const focusedWorkspace = directEditor && studioSection !== 'designs'
   const setDashboardFocus = useContext(DashboardFocusContext)
   const [publishedResult, setPublishedResult] = useState<StudioDraft | null>(null)
   const revision = useRef(0)
@@ -125,10 +129,10 @@ export default function ContentStudio({ connected = false, contentKind }: { conn
   const dirty = !!draft && JSON.stringify(draft) !== JSON.stringify(persisted)
 
   useLayoutEffect(() => {
-    if (!focusedDesign || !setDashboardFocus) return
+    if (!focusedWorkspace || !setDashboardFocus) return
     setDashboardFocus(true)
     return () => setDashboardFocus(false)
-  }, [focusedDesign, setDashboardFocus])
+  }, [focusedWorkspace, setDashboardFocus])
 
   // Keep an interrupted editor recoverable when sidebar routes unmount it.
   useEffect(() => {
@@ -160,6 +164,10 @@ export default function ContentStudio({ connected = false, contentKind }: { conn
     if (connected) {
       const selected = new URLSearchParams(window.location.search).get('tenant') || getActiveTenantId()
       setTenant(selected)
+      if (directEditor) {
+        try { setVideos(loadVideoProjects(window.localStorage, selected)); setVideoError('') }
+        catch (failure) { setVideoError(failure instanceof Error ? failure.message : 'Saved videos could not be loaded.') }
+      }
       let cancelled = false
       fetch(`/api/website-content?tenant=${selected}`, { cache: 'no-store' }).then(async response => {
         const result = await response.json()
@@ -594,27 +602,29 @@ export default function ContentStudio({ connected = false, contentKind }: { conn
     {imageUpload()}
     {draft?.image && field('imageAlt', 'Image description')}
   </>
-  // Templates own the create flow: the uploaded image is an input to making a template.
-  const studioAncestors: StudioSection[] = studioSection === 'designs' ? [] :
-    studioSection === 'createTemplate' || studioSection === 'reviewTemplate' ? ['templates'] : ['designs']
   const navigateStudio = (destination: StudioSection) => {
+    if (dirty && !window.confirm('Leave this editor? Your changes are unsaved. A recovery copy is kept in this tab when browser storage is available.')) return
+    if (startNewImage && destination === 'designs') {
+      window.location.href = `/dashboard/website-content/studio?tenant=${encodeURIComponent(tenant)}`
+      return
+    }
     setRetry(null)
     setTemplateSession(null)
     setExportDesign(null)
     setErrors([])
     setStudioSection(destination)
   }
-  // New design starts from the template library; creating a template is its own workflow
-  // under Templates, so the two never share a screen.
-  const newDesignAction = <Button disabled={!ready || busy} onClick={() => navigateStudio('newDesign')}>New design</Button>
+  const newDesignAction = <Button disabled={!ready || busy} onClick={() => navigateStudio('newDesign')}>New Image</Button>
   const designSetup = directEditor && !!draft && draft.kind === 'design' && !hasGeneratedDesign(draft) && !generatingDesign
 
   return <div className={focusedDesign ? `${styles.light} ${styles.focusDesign}` : styles.light}><fieldset disabled={busy || savingReference} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}><main className={styles.shell}>
     {!directEditor && <div className={styles.notice}>{connected ? <><strong>Website Content</strong> · Drafts are private. Publishing updates the public website. Design a flyer or upload finished artwork.</> : <><strong>Prototype</strong> · Publishing is simulated.</>}</div>}
     {studioSection !== 'reviewTemplate' && <PageHeader
-      breadcrumbs={directEditor && studioAncestors.length > 0 ? studioAncestors.map(section => ({ label: studioTitles[section],
-        onClick: generatingDesign || templateWorking || generatingTemplate || busy || savingReference ? undefined : () => navigateStudio(section) })) : undefined}
-      title={directEditor ? (studioSection === 'editor' ? draft?.title?.trim() || 'Design Editor' : studioTitles[studioSection]) : draft ? contentKinds.find(item => item.kind === draft.kind)?.label || 'Content' :
+      onBack={focusedWorkspace ? () => {
+        if (generatingDesign || templateWorking || generatingTemplate || busy || savingReference) return
+        navigateStudio(studioSection === 'createTemplate' ? 'newDesign' : 'designs')
+      } : undefined} backLabel={studioSection === 'createTemplate' ? 'Back to New Image' : 'Back to Studio'}
+      title={directEditor ? (studioSection === 'editor' ? draft?.title?.trim() || 'Image Editor' : studioTitles[studioSection]) : draft ? contentKinds.find(item => item.kind === draft.kind)?.label || 'Content' :
       connected ? activeView?.label || 'All content' : 'Content Studio'}
       subtitle={directEditor && studioSection === 'newDesign' ? undefined : draft || directEditor ? currentTemplate : connected ? activeView ? `Manage your website ${activeView.label.toLowerCase()}. Drafts stay private until you publish.` :
         'All your website content in one place. Choose a content type in the sidebar to create something new.' : 'What are you updating at Headliner?'}
@@ -625,13 +635,12 @@ export default function ContentStudio({ connected = false, contentKind }: { conn
         {flyerFormat(exportDesign.flyerOutput)?.use === 'print' &&
           <Button variant="secondary" onClick={() => void exportFlyer(false, exportDesign)}>Print or save PDF</Button>}
         <LoadingButton loading={operation === 'download'} loadingLabel="Downloading…" onClick={() => void exportFlyer(true, exportDesign)}>{operation === 'download' ? 'Downloading…' : 'Download'}</LoadingButton>
-      </div> : directEditor && studioSection === 'templates' ?
+      </div> : directEditor && (studioSection === 'newDesign' || studioSection === 'templates') ?
         <Button onClick={() => setStudioSection('createTemplate')}>Create template</Button> :
         directEditor && ready && studioSection === 'designs' ?
         <div className={styles.contentActions}>
-          {process.env.NODE_ENV !== 'production' && <Button variant="secondary" onClick={() => { window.location.href = `/dashboard/website-content/studio/video?tenant=${encodeURIComponent(tenant)}` }}>Video Studio</Button>}
-          <Button variant="secondary" onClick={() => navigateStudio('templates')}>Templates</Button>
-          {!!savedDesigns.length && newDesignAction}
+          {newDesignAction}
+          <Button variant="secondary" onClick={() => { window.location.href = videoEditorHref(tenant) }}>New Video</Button>
         </div> : connected && !draft && activeView && !directEditor ?
         <Button disabled={!ready || busy} onClick={() => startDraft(activeView.kind)}>Create {activeView.singular}</Button> : undefined} />}
     {notice && <div style={{ marginBottom: spacing.md }}><Notice variant="success" onDismiss={() => setNotice('')}>{notice}</Notice></div>}
@@ -648,6 +657,7 @@ export default function ContentStudio({ connected = false, contentKind }: { conn
       <p className={styles.small}>{draft.title?.trim() || 'Untitled design'} was not saved before this tab closed.</p>
     </DenseSectionPanel>}
     {directEditor && ready && studioSection === 'designs' && <>
+      {videoError && <Notice variant="error">{videoError}</Notice>}
       {savedDesigns.length ? <ul className={styles.list}>{savedDesigns.map(item => {
         const size = flyerFormat(item.flyerOutput)
         const generated = hasGeneratedDesign(item)
@@ -682,7 +692,13 @@ export default function ContentStudio({ connected = false, contentKind }: { conn
           {item.designVersion && <Badge size="sm">Version {item.designVersion.number}</Badge>}
           {designsWithVersions.has(item.id) && <Badge size="sm">Original</Badge>}
         </DenseSectionPanel></li>
-      })}</ul> : <EmptyState density="compact" icon={<Frame />} title="No saved designs yet" action={newDesignAction} />}
+      })}</ul> : !videos.length && <EmptyState density="compact" icon={<Frame />} title="No saved images or videos yet" />}
+      {!!videos.length && <ul className={styles.list}>{videos.map(project => <li key={project.id}>
+        <DenseSectionPanel title={project.session.brief.name || 'Untitled video'} actions={<Button variant="secondary"
+          onClick={() => { window.location.href = videoEditorHref(tenant, project.id) }}>Open video</Button>}>
+          <Badge size="sm">{project.session.approved ? 'Video' : 'Video draft'}</Badge>
+        </DenseSectionPanel>
+      </li>)}</ul>}
     </>}
     {studioSection === 'export' && exportDesign && <div className={styles.eventEditor} style={{ display: 'grid', gap: spacing.xl }}>
       <section className={styles.final} aria-label="Saved artwork preview">
@@ -727,12 +743,12 @@ export default function ContentStudio({ connected = false, contentKind }: { conn
     </div>}
     {directEditor && ready && studioSection === 'newDesign' && (savedTemplates.length
       ? <FlyerTemplatePicker tenant={tenant} draft={{ ...(draft ?? libraryDraft), flyerTemplate: undefined }} brand={brand.context}
-          savedTemplates={savedTemplates} placeholders={false} onChange={settings => void openDesign(undefined, settings)} />
-      : <EmptyState density="compact" icon={<LayoutTemplate />} title="No templates yet"
-          action={<Button onClick={() => navigateStudio('templates')}>Go to Templates</Button>} />)}
-    {directEditor && ready && studioSection === 'templates' && <>
+          savedTemplates={savedTemplates} onEdit={template => editTemplate({ template })} placeholders={false} onChange={settings => void openDesign(undefined, settings)} />
+      : <EmptyState density="compact" icon={<LayoutTemplate />} title="No templates yet" />)}
+    {directEditor && ready && (studioSection === 'newDesign' || studioSection === 'templates') && <>
+      {studioSection === 'templates' &&
       <FlyerTemplatePicker tenant={tenant} draft={{ ...(draft ?? libraryDraft), flyerTemplate: undefined }} brand={brand.context} savedTemplates={savedTemplates}
-        onEdit={template => editTemplate({ template })} placeholders={false} onChange={settings => void openDesign(undefined, settings)} />
+        onEdit={template => editTemplate({ template })} placeholders={false} onChange={settings => void openDesign(undefined, settings)} />}
       {!!templateDrafts.length && <DenseSectionPanel title="Template drafts" headingLevel="h2">
         <ul className={styles.list}>{templateDrafts.map(item => <li key={item.id}><DenseSectionPanel title={item.title}
           actions={<Button variant="secondary" size="sm" onClick={() => editTemplate({ template: item })}>Continue editing</Button>}>
@@ -746,7 +762,7 @@ export default function ContentStudio({ connected = false, contentKind }: { conn
     {directEditor && studioSection === 'reviewTemplate' && templateSession && <ReferenceTemplateEditor key={templateSession.template.id}
       tenant={tenant} brand={brand.context} draft={templateSession.template} source={templateSession.source}
       initialReview={templateSession.review} generating={generatingTemplate}
-      breadcrumbs={[{ label: studioTitles.templates, onClick: busy || savingReference || templateWorking || generatingTemplate ? undefined : () => navigateStudio('templates') }]}
+      onBack={() => { if (!busy && !savingReference && !templateWorking && !generatingTemplate) navigateStudio('newDesign') }}
       onReplace={source => setTemplateSession(current => current ? { ...current, source, reference: undefined } : current)} saving={busy || savingReference} saveError={errors[0]} onBusyChange={working => { setTemplateWorking(working); if (working) setErrors([]) }} onSave={input => void saveTemplate(input)} />}
     {!draft ? directEditor ? (!ready && !errors.length && <LoadingSkeleton label="Loading Studio" variant="cards" rows={2} />) : <>
       {/* Choosing what to make belongs on All content, where there is no single type to
