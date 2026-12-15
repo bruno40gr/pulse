@@ -11,7 +11,7 @@ function loadBreadcrumbs() {
   const code = ts.transpileModule(fs.readFileSync(file, 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX } }).outputText
   vm.runInNewContext(code, { exports, require(id) {
     if (id === './ControlButton') return { ControlButton: 'button' }
-    if (id === '@/lib/tokens') return { colors: { text: '#171717' }, spacing: { sm: '8px' }, typography: { h1: { fontSize: '2rem' }, body: { fontFamily: 'var(--font-dm-sans), sans-serif', fontSize: '0.9375rem', fontWeight: 400 } } }
+    if (id === '@/lib/tokens') return require('./synthetic-harness.cjs').createHarness().load('lib/tokens.ts')
     return require(id)
   } })
   return exports
@@ -20,7 +20,7 @@ function loadBreadcrumbs() {
 test('page breadcrumbs separate the explicit destination and one full-size current heading', () => {
   const { Breadcrumbs } = loadBreadcrumbs()
   let clicked = false
-  const page = Breadcrumbs({ variant: 'page', current: 'Image Editor', items: [{ label: 'Studio', onClick: () => { clicked = true } }] })
+  const page = Breadcrumbs({ current: 'Image Editor', items: [{ label: 'Studio', onClick: () => { clicked = true } }] })
   const [nav, heading] = page.props.children
   assert.equal(page.props.style.gap, 0)
   assert.equal(nav.props['aria-label'], 'Breadcrumb')
@@ -32,7 +32,7 @@ test('page breadcrumbs separate the explicit destination and one full-size curre
   assert.equal(control.props.style.fontFamily, 'var(--font-dm-sans), sans-serif')
   assert.equal(control.props.style.fontSize, '0.9375rem')
   assert.equal(control.props.style.fontWeight, 400)
-  assert.equal(control.props.style.color, '#171717')
+  assert.equal(control.props.style.color, '#1A1A1A')
   assert.equal(clicked, true)
   assert.equal(control.props.children.join(''), 'Back to Studio')
   assert.doesNotMatch(JSON.stringify(page), /Chevron|BackControl/)
@@ -52,7 +52,7 @@ test('page variant preserves real links, handles roots and infers current page w
 
 test('single-link limit really limits deep inline trails to one ancestor', () => {
   const { Breadcrumbs } = loadBreadcrumbs()
-  const page = Breadcrumbs({ maxLinks: 1, current: 'Editor', items: ['A', 'B', 'C'].map(label => ({ label })) })
+  const page = Breadcrumbs({ variant: 'inline', maxLinks: 1, current: 'Editor', items: ['A', 'B', 'C'].map(label => ({ label })) })
   assert.equal(page.props.children[0].length, 1)
 })
 
@@ -72,5 +72,30 @@ test('full-page multi-parent trail retains parent destinations above the title',
   second.props.onClick()
   assert.equal(selected, 'SunKast')
   assert.equal(page.props.children[1].props.children, 'Compose message')
-  assert.equal(page.props.children[1].props.style.fontFamily.includes('--breadcrumb-heading-font'), true)
+  assert.equal(page.props.children[1].props.style.fontFamily, 'var(--font-asap), sans-serif')
+})
+
+test('PageHeader delegates existing trails to the page default and preserves actions and callbacks', () => {
+  const exports = {}
+  const file = path.resolve(__dirname, '../../components/ui/PageHeader.tsx')
+  const code = ts.transpileModule(fs.readFileSync(file, 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX } }).outputText
+  vm.runInNewContext(code, { exports, require(id) {
+    if (id === './Breadcrumbs') return { Breadcrumbs: 'Breadcrumbs' }
+    if (id === './BackControl') return { BackControl: 'BackControl' }
+    if (id === '@/lib/tokens') return require('./synthetic-harness.cjs').createHarness().load('lib/tokens.ts')
+    return require(id)
+  } })
+  const action = { type: 'button', props: { children: 'Save' } }
+  const onBack = () => {}
+  const items = [{ label: 'Studio', onClick: onBack }]
+  const header = exports.PageHeader({ title: 'Editor', breadcrumbs: items, right: action })
+  const trail = header.props.children[0].props.children[0]
+  assert.equal(trail.props.variant, 'page')
+  assert.equal(trail.props.items, items)
+  assert.equal(trail.props.items[0].onClick, onBack)
+  assert.equal(header.props.children[1].props.children, action)
+  const root = exports.PageHeader({ title: 'Studio' })
+  const heading = root.props.children[0].props.children[1].props.children[0]
+  assert.equal(heading.props.style.fontFamily, 'var(--font-asap), sans-serif')
+  assert.equal(heading.props.style.fontSize, '1.8rem')
 })

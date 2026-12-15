@@ -13,8 +13,8 @@ export type BreadcrumbVariant = 'inline' | 'page'
 /** Rules: ancestors only, three at most, and a slash between each step. */
 export const BREADCRUMB_MAX_LINKS = 3
 
-/** The page's own heading family, so the trail and the h1 read as one line. */
-const headingFont = 'var(--breadcrumb-heading-font, var(--font-baloo-2)), sans-serif'
+/** Retained only for explicitly requested legacy inline trails. */
+const headingFont = typography.h1.fontFamily
 
 const nameStyle: CSSProperties = {
   fontFamily: headingFont,
@@ -35,7 +35,7 @@ const nameStyle: CSSProperties = {
  * - The current page is never a link. Pass `current` and it renders as the h1;
  *   omit it and the last item becomes the current page.
  */
-export function Breadcrumbs({ items, current, maxLinks = BREADCRUMB_MAX_LINKS, variant = 'inline' }: {
+export function Breadcrumbs({ items, current, maxLinks = BREADCRUMB_MAX_LINKS, variant = 'page' }: {
   items: readonly BreadcrumbItem[]; current?: string; maxLinks?: number; variant?: BreadcrumbVariant
 }) {
   const named = items.map(item => ({ ...item, label: item.label.trim() })).filter(item => item.label)
@@ -61,7 +61,7 @@ export function Breadcrumbs({ items, current, maxLinks = BREADCRUMB_MAX_LINKS, v
           </li>)}
         </ol>
       </nav>}
-      {page !== undefined && <h1 aria-current="page" style={{ ...typography.h1, fontSize: '1.8rem', fontFamily: headingFont, color: colors.text, margin: 0, minWidth: 0, overflowWrap: 'anywhere' }}>{page}</h1>}
+      {page !== undefined && <h1 aria-current="page" style={{ ...typography.pageTitle, color: colors.text, margin: 0, minWidth: 0, overflowWrap: 'anywhere' }}>{page}</h1>}
     </div>
   }
   const trail = named

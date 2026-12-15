@@ -10,7 +10,8 @@ export interface WorkspaceCrumb { label: string; onClick?: () => void; disabled?
 
 /** The workspace panel keeps one trail rule: the last crumb is the current page. */
 export function WorkspaceBreadcrumbs({ items }: { items: WorkspaceCrumb[] }) {
-  return <Breadcrumbs items={items.map(item => ({ label: item.label, onClick: item.disabled ? undefined : item.onClick }))} />
+  // Panel headers retain their separate dialog title and compact inline trail.
+  return <Breadcrumbs variant="inline" items={items.map(item => ({ label: item.label, onClick: item.disabled ? undefined : item.onClick }))} />
 }
 
 export function WorkspaceHeader({ title, breadcrumbs, expanded, onTogglePresentation, onClose, children }: {
