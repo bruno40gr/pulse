@@ -108,7 +108,7 @@ test('New design opens the template picker, and template creation stays under Te
   assert.equal((studio.match(/setStudioSection\('createTemplate'\)/g) || []).length, 1)
   assert.match(studio, /studioSection === 'templates' \?\n\s*<Button onClick=\{\(\) => setStudioSection\('createTemplate'\)\}>Create template<\/Button>/)
   // An empty library still leads somewhere, and it is not the create flow's upload step.
-  assert.match(picker, /title="No templates yet\."/)
+  assert.match(picker, /title="No templates yet"/)
   assert.match(picker, /navigateStudio\('templates'\)\}>Go to Templates</)
   // Starting from a library card carries the saved template into the new design.
   assert.match(studio, /setDraft\(template \? \{ \.\.\.next, \.\.\.template \} : next\)/)

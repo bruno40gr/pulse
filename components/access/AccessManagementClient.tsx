@@ -8,7 +8,7 @@ import { getStaffAvatarUrl } from '@/lib/staff-avatars'
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { AlertCircle, Check, LockKeyhole, Plus, RefreshCw, ShieldCheck, UserPlus, Users } from 'lucide-react'
-import { Avatar, Badge, Button, Input, PageContainer, PageHeader, Select, SlidePanel, SlidePanelHeader, SurfacePanel } from '@/components/ui'
+import { Avatar, Badge, Button, EmptyState, Input, PageContainer, PageHeader, Select, SlidePanel, SlidePanelHeader, SurfacePanel } from '@/components/ui'
 import { interaction, colors, radius, spacing, typography } from '@/lib/tokens'
 import { useIsMobile } from '@/lib/useMediaQuery'
 
@@ -518,16 +518,11 @@ function PeopleAccessPanel({
       </div>
 
       <SurfacePanel padding="0" style={{ overflow: 'hidden' }}>
-      {memberships.length === 0 ? (
-        <div style={{ padding: spacing['4xl'], textAlign: 'center' }}>
-          <Users size={28} color={colors.textMuted} style={{ marginBottom: spacing.md }} />
-          <h3 style={{ ...typography.h2, margin: 0, color: colors.text }}>No staff accounts yet</h3>
-          <p style={{ ...typography.bodySmall, color: colors.textSecondary, margin: `${spacing.xs} auto ${spacing.lg}`, maxWidth: 440 }}>
-            Add an existing staff member or create a new staff record to begin managing account access.
-          </p>
-          <Button onClick={onAddAccount}><Plus size={16} />Add Staff</Button>
-        </div>
-      ) : <ResponsiveDataTable<Membership, string>
+      {memberships.length === 0 ? <div style={{ padding: spacing['4xl'] }}>
+        <EmptyState icon={<Users size={28} color={colors.textMuted} />} title="No staff accounts yet"
+          description="Add an existing staff member or create a new staff record to begin managing account access."
+          action={<Button onClick={onAddAccount}><Plus size={16} />Add Staff</Button>} />
+      </div> : <ResponsiveDataTable<Membership, string>
         ariaLabel="Staff roles"
         rows={memberships}
         getRowKey={membership => membership.id}

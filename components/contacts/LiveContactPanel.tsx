@@ -7,7 +7,7 @@ import { ContactBandEnrollmentContext } from './ContactPrototypeContext'
 import PrototypeContactSms from './PrototypeContactSms'
 import { CalendarDays, CreditCard, ExternalLink, Landmark, Mail, MessageSquare, Pencil, Phone, RotateCcw, UserRound } from 'lucide-react'
 import type { Contact } from '@/app/dashboard/contacts/page'
-import { Avatar, Badge, Button, DenseSectionPanel, DetailField, EmptyState, Notice, NotesSection, SlidePanel, SlidePanelHeader, Tabs, StatusBadge } from '@/components/ui'
+import { Avatar, Badge, Button, DenseSectionPanel, DetailField, EmptyState, emptyTextStyle, Notice, NotesSection, SlidePanel, SlidePanelHeader, Tabs, StatusBadge } from '@/components/ui'
 import { ContactRelationshipBadges } from './ContactRelationshipBadges'
 import { ControlButton } from '@/components/ui/ControlButton'
 import { AccountProfileLayout } from '@/components/academy/content-studio-prototype/students/AccountProfileLayout'
@@ -402,7 +402,7 @@ export default function LiveContactPanel({ subject, tenantId, capabilities, init
             <Tabs<NoteKind> ariaLabel="Note types" activeKey={notesTab} onChange={next => { setNoteError(''); setNotesTab(next) }} items={[{ key: 'notes', label: 'Notes' }, { key: 'internal', label: 'Internal notes' }]} />
             {notesTab === 'internal' && <div style={{ ...typography.bodySmall, color: colors.textSecondary }}>Visible to staff only.</div>}
             {noteError && <div role="alert" style={{ color: colors.error }}>{noteError}</div>}
-            {notes.length === 0 && <div style={{ ...typography.bodySmall, color: colors.textSecondary }}>No notes yet.</div>}
+            {notes.length === 0 && <div style={emptyTextStyle}>No notes yet.</div>}
             <NotesSection key={notesTab} title={notesTab === 'internal' ? 'Internal notes' : 'Notes'} notes={notes} showHeader={false} saving={noteSaving}
               avatarInitial={notesTab === 'internal' ? 'T' : 'S'} avatarBg={colors.textMuted} cardBg={colors.surface} mentionsEnabled={!simulated && notesTab === 'internal'} addLabel={notesTab === 'internal' ? 'Add internal note' : 'Add a note'}
               onSave={capabilities.editNotes ? (text, mention_membership_ids) => mutateNote('POST', { text, ...(notesTab === 'internal' ? { mention_membership_ids } : {}) }) : undefined}

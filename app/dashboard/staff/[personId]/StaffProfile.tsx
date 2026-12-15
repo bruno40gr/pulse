@@ -5,6 +5,7 @@ import { PageContainer } from '@/components/ui/PageContainer'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { Tabs } from '@/components/ui/Tabs'
 import { DenseSectionPanel } from '@/components/ui/DenseSectionPanel'
+import { emptyTextStyle } from '@/components/ui/EmptyState'
 import { FieldGrid } from '@/components/ui/FieldGrid'
 import { Input } from '@/components/ui/Input'
 import { Button } from '@/components/ui/Button'
@@ -191,12 +192,12 @@ export default function StaffProfile({ tenantId, personId, onClose }: { tenantId
             </>
             : <DenseSectionPanel title="Teaching qualifications" actions={<Button variant="secondary" onClick={() => setEditingQualifications(true)}>Edit qualifications</Button>}>
               {teaching.length ? <ul style={{ margin: 0, paddingLeft: spacing.lg }}>{teaching.map(item => <li key={item}>{item}</li>)}</ul>
-                : <p style={{ margin: 0 }}>No qualifications assigned yet.</p>}
+                : <p style={emptyTextStyle}>No qualifications assigned yet.</p>}
             </DenseSectionPanel>}
           <DenseSectionPanel title="Additional duties" actions={<><span role="status">{dutyStatus}</span><Button onClick={saveDuties} disabled={saving}>{saving ? 'Saving…' : 'Save'}</Button></>}>
             {availableDuties.length
               ? <div style={{ display: 'grid', gap: spacing.sm }}>{availableDuties.map(duty => <Checkbox key={duty.id} label={duty.values.name} checked={dutyIds.includes(duty.id)} onChange={event => setDutyIds(current => event.target.checked ? [...current, duty.id] : current.filter(id => id !== duty.id))} />)}</div>
-              : <p style={{ margin: 0 }}>No admin duties are set up yet.</p>}
+              : <p style={emptyTextStyle}>No admin duties are set up yet.</p>}
           </DenseSectionPanel>
         </>}
         {tab === 'hours' && <>

@@ -8,7 +8,7 @@ import { ProfileEntryActions } from '@/components/inbox/ProfileComposerLayout'
 import { useContext, useEffect, useState, type CSSProperties, type ReactNode } from 'react'
 import CardSmsComposer from '@/components/inbox/CardSmsComposer'
 import { Copy, Pencil, Phone } from 'lucide-react'
-import { Button, CompactMetaCard, DenseSectionPanel, Input, NotesSection, NotificationCard, SectionTitle, Select, SlidePanelHeader, type NotificationTone } from '@/components/ui'
+import { Button, CompactMetaCard, DenseSectionPanel, emptyTextStyle, Input, NotesSection, NotificationCard, SectionTitle, Select, SlidePanelHeader, type NotificationTone } from '@/components/ui'
 import { FollowUpModal } from '@/components/follow-ups/FollowUpModal'
 import { colors, radius, semanticColors, spacing, typography } from '@/lib/tokens'
 import { formatPhoneNumber } from '@/lib/phone'
@@ -536,7 +536,7 @@ export function LeadDetailPanel({ renderEditor, lead, saving, onPatch, onCall, o
               {serviceEditing ? (
                 <div style={serviceEditorStyle}>
                   <div style={fieldLabelStyle}>Service types</div>
-                  {serviceEditor.types.length === 0 && <div style={emptyFamilyMembersStyle}>No service types added.</div>}
+                  {serviceEditor.types.length === 0 && <div style={emptyTextStyle}>No service types added.</div>}
                   {serviceEditor.types.map((serviceType, index) => (
                     <div key={`${serviceType}-${index}`} style={serviceTypeRowStyle}>
                       <Input
@@ -685,7 +685,6 @@ const sourceSectionStyle: CSSProperties = { order: 5 }
 const followUpSectionStyle: CSSProperties = { flexShrink: 0 }
 const fieldLabelStyle: CSSProperties = { color: colors.textMuted, fontFamily: typography.fontSans, fontSize: typography.sizeXs, marginBottom: spacing.xs }
 const fieldValueStyle: CSSProperties = { minWidth: 0, maxWidth: '100%', whiteSpace: 'normal', overflowWrap: 'anywhere', wordBreak: 'break-word', fontFamily: typography.fontSans, fontSize: typography.sizeBase, fontWeight: typography.weightMedium }
-const emptyFamilyMembersStyle: CSSProperties = { color: colors.textMuted, fontFamily: typography.fontSans, fontSize: typography.sizeSm }
 const serviceEditorStyle: CSSProperties = { display: 'flex', flexDirection: 'column', gap: spacing.sm }
 const serviceTypeRowStyle: CSSProperties = { display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) auto', gap: spacing.sm, alignItems: 'end' }
 const opportunityValueEditorStyle: CSSProperties = { display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) minmax(180px, 0.7fr)', gap: spacing.sm, alignItems: 'start' }

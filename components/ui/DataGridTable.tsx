@@ -7,6 +7,7 @@ import { ButtonBase } from '@/components/ui/ButtonBase'
 import { useEffect, useRef, type CSSProperties, type ChangeEvent, type MouseEvent, type ReactNode } from 'react'
 import { interaction, colors, radius, spacing, typography } from '@/lib/tokens'
 import { useIsMobile } from '@/lib/useMediaQuery'
+import { EmptyState } from './EmptyState'
 import styles from './DataGridTable.module.css'
 
 export type DataTableSortDirection = 'asc' | 'desc'
@@ -260,7 +261,13 @@ export function ResponsiveDataTable<Row, SortKey extends string>({
               </div>
             ))
           ) : rows.length === 0 ? (
-            <div style={emptyStyle}>{emptyContent}</div>
+            // A plain-text empty is a title, so every table speaks with the same voice.
+            // Pass a node instead when the region needs a description or an action.
+            <div style={typeof emptyContent === 'string' ? { ...emptyStyle, padding: 0 } : emptyStyle} role="status">
+              {typeof emptyContent === 'string'
+                ? emptyContent.trim() ? <EmptyState density="compact" title={emptyContent} /> : null
+                : emptyContent}
+            </div>
           ) : rows.map((row, index) => {
             const rowKey = getRowKey(row)
             const selected = selection?.selectedKeys.has(rowKey) || false

@@ -9,6 +9,7 @@ import SignedInUser from '@/components/academy/layout/SignedInUser'
 import { Modal, ModalHeader } from '@/components/academy/ui/Modal'
 import { notificationSummary } from '@/lib/academy/notification-summary'
 import { Button } from '@/components/academy/ui/Button'
+import { emptyTextStyle } from '@/components/academy/ui/EmptyState'
 import { colors, radius, spacing, typography } from '@/lib/academy/tokens'
 
 type NotificationItem = {
@@ -115,7 +116,7 @@ export default function NotificationBell({ inverse = false, variant = 'icon', on
         <div style={{ overflowY: 'auto', padding: spacing.lg }}>
           {error && <p role="alert" style={{ color: colors.crimson }}>{error}</p>}
           {notifications.length > 0 && <Button type="button" size="sm" variant="secondary" disabled={saving} onClick={() => void dismissNotification()} style={{ marginBottom: spacing.md }}>Dismiss all</Button>}
-          {notifications.length === 0 ? <p style={{ color: colors.textMuted }}>No notifications yet.</p> : notifications.map(item => (
+          {notifications.length === 0 ? <p style={emptyTextStyle}>No notifications yet.</p> : notifications.map(item => (
             <div key={item.id} style={{ padding: spacing.md, marginBottom: spacing.sm, border: `1px solid ${colors.border}`, borderRadius: radius.lg, background: item.read_at ? colors.surface : '#F0F9FB' }}>
               <p style={{ margin: 0, color: colors.text, fontSize: typography.sizeBase, lineHeight: 1.5, overflowWrap: 'anywhere' }}>{notificationSummary(item)}</p>
                <div style={{ marginTop: spacing.sm, display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: spacing.sm }}>

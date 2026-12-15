@@ -82,7 +82,7 @@ export function RecipientPicker({ label, people, selected, onChange, query, onQu
     </>}
     {selectedPlacement === 'above' && selectedBlock}
     <div style={{ flex: fill ? 1 : undefined, minHeight: fill ? 0 : undefined, maxHeight: fill ? undefined : 320, overflow: 'auto' }}>
-      <ResponsiveDataTable rows={people} getRowKey={person => person.rowKey || person.id} ariaLabel={`${label} search results`} minDesktopWidth={compactColumns ? 0 : 480} mobileBreakpoint={0} loading={loading} emptyContent="No matching contacts available."
+      <ResponsiveDataTable rows={people} getRowKey={person => person.rowKey || person.id} ariaLabel={`${label} search results`} minDesktopWidth={compactColumns ? 0 : 480} mobileBreakpoint={0} loading={loading} emptyContent="No matching contacts available"
         groupedRows={groupedRows}
         getRowStyle={groupedRows ? (person, index) => ({ background: selectedIds.includes(selectionKey(person)) ? colors.surfaceSelected : index % 2 === 0 ? colors.surface : colors.background }) : undefined}
         getDetailRows={person => (person.children || []).map(child => {

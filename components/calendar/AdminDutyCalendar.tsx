@@ -5,6 +5,7 @@ import { createPortal } from 'react-dom'
 import { CalendarBookingBlock } from '@/components/enrollment/CalendarBookingBlock'
 import { CalendarTimeGrid } from '@/components/enrollment/CalendarTimeGrid'
 import { formatInterval, type Interval } from '@/lib/admin-duty-coverage'
+import { emptyTextStyle } from '@/components/ui/EmptyState'
 import type { DayBlock, StaffDay } from '@/lib/admin-duty-day'
 import { DUTY_STEP, draftDutySlot, dutiesByColumn, dutyGridRange, freeRanges, MAX_DUTY_MINUTES, minimumDutyMinutes, placementInGap } from '@/lib/admin-duty-day'
 import { useAnchoredCard } from '@/lib/use-anchored-card'
@@ -160,8 +161,8 @@ export default function AdminDutyCalendar({ hours, staff, duties, drafts, onAssi
     setDrag(null)
     setPreview(null)
   }
-  if (!duties.length) return <p role="status">No administrative duties are set up yet.</p>
-  if (!staff.length) return <p role="status">No staff are available for this day.</p>
+  if (!duties.length) return <p role="status" style={emptyTextStyle}>No administrative duties are set up yet.</p>
+  if (!staff.length) return <p role="status" style={emptyTextStyle}>No staff are available for this day.</p>
   return <div className={styles.layout}>
     <div ref={gridRef}>
       {/* The card in hand, drawn at the size it will occupy. */}

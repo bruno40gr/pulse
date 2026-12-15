@@ -134,7 +134,7 @@ test('conversation search and date range filter actual latest activity across ch
   assert.ok(!h.html().includes('Open conversation with Morgan Rivera'))
   h.find(node => node.props['aria-label'] === 'Search conversations').props.onChange({ target: { value: '' } }); h.render()
   h.find(node => node.props['aria-label'] === 'From date').props.onChange({ target: { value: '2099-01-01' } }); h.render()
-  assert.ok(h.html().includes('No conversations match your filters.'))
+  assert.ok(h.html().includes('No conversations match your filters'))
   h.click('Clear filters')
   assert.ok(h.html().includes('Open conversation with Morgan Rivera'))
 })

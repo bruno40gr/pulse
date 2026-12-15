@@ -213,7 +213,7 @@ export default function StaffPage() {
         }}
         loading={loading}
         skeletonRows={6}
-        emptyContent="No staff found."
+        emptyContent="No staff found"
         onRowClick={(member) => {
           if (member.person_id) router.push(`/dashboard/staff/${member.person_id}`)
         }}

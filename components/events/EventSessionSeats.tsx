@@ -43,9 +43,9 @@ export function EventSessionSeats({ sessions, people, disabled = false, onAdd, o
     return <DenseSectionPanel unframed key={session.id} title={<div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: spacing.lg }}><h2 style={{ ...typography.h2, margin: 0 }}>{session.name}</h2><span style={{ ...typography.bodySmall, color: colors.textSecondary, fontVariantNumeric: 'tabular-nums' }}>{filled} of {session.capacity} seats filled</span></div>} headingLevel="h2" headerAlignment="center"
       actions={<Button disabled={disabled} onClick={() => onAdd(session.id)}>{filled >= session.capacity ? 'Add to waitlist' : 'Add participant'}</Button>}>
       <div style={{ display: 'grid', gap: spacing.md, minWidth: 0 }}>
-        <ResponsiveDataTable style={{ fontVariantNumeric: 'tabular-nums' }} rowAlignment="center" ariaLabel={`${session.name} seats`} rows={seats} getRowKey={seat => seat.id} minDesktopWidth={960} emptyContent="No seats configured." columns={columns} />
+        <ResponsiveDataTable style={{ fontVariantNumeric: 'tabular-nums' }} rowAlignment="center" ariaLabel={`${session.name} seats`} rows={seats} getRowKey={seat => seat.id} minDesktopWidth={960} emptyContent="No seats configured" columns={columns} />
         {!!waiting.length && <DenseSectionPanel unframed title="Waitlist" headingLevel="h3">
-          <ResponsiveDataTable style={{ fontVariantNumeric: 'tabular-nums' }} rowAlignment="center" ariaLabel={`${session.name} waitlist`} rows={waiting.map((person, index) => ({ id: person.id, number: index + 1, person }))} getRowKey={seat => seat.id} minDesktopWidth={960} emptyContent="No waitlist." columns={columns} />
+          <ResponsiveDataTable style={{ fontVariantNumeric: 'tabular-nums' }} rowAlignment="center" ariaLabel={`${session.name} waitlist`} rows={waiting.map((person, index) => ({ id: person.id, number: index + 1, person }))} getRowKey={seat => seat.id} minDesktopWidth={960} emptyContent="No waitlist" columns={columns} />
         </DenseSectionPanel>}
       </div>
     </DenseSectionPanel>

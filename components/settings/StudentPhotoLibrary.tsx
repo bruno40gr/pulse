@@ -5,6 +5,7 @@ import Link from 'next/link'
 import { Badge } from '@/components/ui/Badge'
 import { Button } from '@/components/ui/Button'
 import { DenseSectionPanel } from '@/components/ui/DenseSectionPanel'
+import { emptyTextStyle } from '@/components/ui/EmptyState'
 import { Input } from '@/components/ui/Input'
 import { LoadingSkeleton } from '@/components/ui/LoadingSkeleton'
 import { Modal, ModalBody, ModalFooter, ModalHeader } from '@/components/ui/Modal'
@@ -43,8 +44,8 @@ export default function StudentPhotoLibrary({ tenant }: { tenant: string }) {
       : photos === null ? <LoadingSkeleton label="Loading student photos" variant="cards" rows={1} />
         : <>
           {photos.length > 0 && <Input type="search" label="Find photos" value={search} onChange={event => setSearch(event.target.value)} />}
-          {!photos.length && <p style={{ margin: 0, color: colors.textSecondary }}>No student photos yet.</p>}
-          {photos.length > 0 && !photos.some(photo => matchesPhoto(photo, search)) && <p style={{ margin: 0, color: colors.textSecondary }}>No photos match your search.</p>}
+          {!photos.length && <p style={emptyTextStyle}>No student photos yet.</p>}
+          {photos.length > 0 && !photos.some(photo => matchesPhoto(photo, search)) && <p style={emptyTextStyle}>No photos match your search.</p>}
           <div style={photoGrid}>
             {photos.filter(photo => matchesPhoto(photo, search)).map(photo => {
               const available = photo.effective_uses ?? photo.approved_uses

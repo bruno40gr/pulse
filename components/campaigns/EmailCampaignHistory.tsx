@@ -70,7 +70,7 @@ function FollowUp({ campaign, tenant }: { campaign: Campaign; tenant: string }) 
     <Notice variant="info">The original send stopped before trying {campaign.unattempted} addresses. That list wasn’t saved, so this table uses the current enrolled roster. Addresses already attempted, including failures, are excluded. {data.closed ? 'This invitation is now closed.' : remaining > 0 && !data.canSend && 'Ask someone with send permission to send to the remaining recipients.'}</Notice>
     <TableSearchControl label="Search remaining recipients" placeholder="Search student, recipient or email" value={input} onChange={setInput} onSearch={() => { setSearch(input); setPage(1) }} onClear={() => { setInput(''); setSearch(''); setPage(1) }} />
     <TableResultCount>{matches.length} matching email addresses</TableResultCount>
-    <ResponsiveDataTable rows={matches.slice((page - 1) * EMAIL_RECIPIENT_PAGE_SIZE, page * EMAIL_RECIPIENT_PAGE_SIZE)} columns={followUpColumns} getRowKey={row => row.destination} emptyContent="No matching follow-up addresses." ariaLabel="Showcase follow-up recipients" />
+    <ResponsiveDataTable rows={matches.slice((page - 1) * EMAIL_RECIPIENT_PAGE_SIZE, page * EMAIL_RECIPIENT_PAGE_SIZE)} columns={followUpColumns} getRowKey={row => row.destination} emptyContent="No matching follow-up addresses" ariaLabel="Showcase follow-up recipients" />
     {matches.length > EMAIL_RECIPIENT_PAGE_SIZE && <TablePagination page={page} pageCount={Math.ceil(matches.length / EMAIL_RECIPIENT_PAGE_SIZE)} onPageChange={setPage} ariaLabel="Follow-up recipient pages" />}
   </section>
 }
@@ -109,7 +109,7 @@ function RecipientList({ campaign, tenant, failedOnly }: { campaign: Campaign; t
       {page > 1 && <div><Button variant="secondary" size="sm" onClick={() => setPage(1)}>Return to page one</Button></div>}
     </> : filtered && <>
       <TableResultCount>{filtered.total} matching recipient records</TableResultCount>
-      <ResponsiveDataTable rows={filtered.recipients} columns={receiptColumns} getRowKey={row => row.destination} emptyContent="No matching attempts." ariaLabel="Original send attempts" />
+      <ResponsiveDataTable rows={filtered.recipients} columns={receiptColumns} getRowKey={row => row.destination} emptyContent="No matching attempts" ariaLabel="Original send attempts" />
       <TablePagination page={page} pageCount={Math.max(page, Math.ceil(filtered.total / EMAIL_RECIPIENT_PAGE_SIZE))} onPageChange={setPage} ariaLabel="Recipient pages" />
     </>}
   </div>

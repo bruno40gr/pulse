@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react'
 import { Button } from '@/components/ui/Button'
+import { emptyTextStyle } from '@/components/ui/EmptyState'
 import { Input } from '@/components/ui/Input'
 import { LoadingSkeleton } from '@/components/ui/LoadingSkeleton'
 import { Modal, ModalBody, ModalFooter, ModalHeader } from '@/components/ui/Modal'
@@ -91,7 +92,7 @@ export default function StudentPhotoPicker({ tenant, portrait, requestedUse, kee
       </> : photos === null ? !error && <LoadingSkeleton label="Loading approved photos" rows={2} />
         : <>
           {photos.length > 0 && <Input type="search" label="Find approved photos" value={search} onChange={event => setSearch(event.target.value)} />}
-          {!photos.length && <p style={{ margin: 0 }}>No photos are approved for this use.</p>}
+          {!photos.length && <p style={emptyTextStyle}>No photos are approved for this use.</p>}
           {photos.length > 0 && !photos.some(photo => matchesPhoto(photo, search)) && <p style={{ margin: 0 }}>No photos match your search.</p>}
           <div style={{ ...stack, gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 11rem), 1fr))' }}>
             {photos.filter(photo => matchesPhoto(photo, search)).map(photo =>

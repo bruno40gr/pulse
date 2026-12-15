@@ -3,7 +3,7 @@
 import { LoadingSkeleton } from '@/components/ui/LoadingSkeleton'
 import { useCallback, useEffect, useState } from 'react'
 import { Lock } from 'lucide-react'
-import { Button, SlidePanel, SlidePanelHeader } from '@/components/ui'
+import { Button, emptyTextStyle, SlidePanel, SlidePanelHeader } from '@/components/ui'
 import MentionTextarea from '@/components/notes/MentionTextarea'
 import { Avatar } from '@/components/ui/Avatar'
 import { getStaffAvatarUrl } from '@/lib/staff-avatars'
@@ -166,7 +166,7 @@ export default function NoteConversationPanel({ note, tenantId, onReplyAdded, on
             {loading ? (
               <LoadingSkeleton label="Loading replies" rows={2} />
             ) : replies.length === 0 ? (
-              <div style={{ color: colors.textMuted, fontFamily: typography.fontSans, fontSize: typography.sizeSm }}>No replies yet. Start the conversation below.</div>
+              <div style={emptyTextStyle}>No replies yet. Start the conversation below.</div>
             ) : replies.map((reply) => (
               <article key={reply.id} style={{ alignSelf: 'flex-start', width: 'min(100%, 500px)', background: colors.surfaceMuted, border: `1px solid ${colors.borderLight}`, borderRadius: radius.md, padding: spacing.lg }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: spacing.sm, marginBottom: spacing.sm }}>

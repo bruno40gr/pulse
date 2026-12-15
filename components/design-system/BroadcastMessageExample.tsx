@@ -77,7 +77,7 @@ export default function BroadcastMessageExample() {
     {view === 'list' ? <>
       <PageHeader title="Communications" />
       <ResponsiveDataTable rows={conversations} getRowKey={row => row.key} ariaLabel="Conversations" minDesktopWidth={440}
-        emptyContent="No conversations yet." onRowClick={row => setView(row.broadcast ? 'broadcast' : 'person')} columns={[
+        emptyContent="No conversations yet" onRowClick={row => setView(row.broadcast ? 'broadcast' : 'person')} columns={[
           { id: 'name', header: 'Name', width: 'minmax(260px, 2fr)', render: row => <div style={{ display: 'flex', alignItems: 'center', gap: spacing.sm, minWidth: 0 }}>
             {row.broadcast
               ? <span style={{ color: colors.tealDark, display: 'inline-flex', flexShrink: 0 }}><Users size={18} aria-hidden="true" /></span>
@@ -100,7 +100,7 @@ export default function BroadcastMessageExample() {
           </div>
           <div style={{ flex: 1, minHeight: 0, overflowY: 'auto' }}>
             <ResponsiveDataTable rows={recipients} getRowKey={row => row.id} ariaLabel="Recipients" minDesktopWidth={380} style={{ border: 'none', borderRadius: 0 }}
-              emptyContent="No recipients." onRowClick={() => setView('person')} columns={[
+              emptyContent="No recipients" onRowClick={() => setView('person')} columns={[
                 { id: 'name', header: 'Contact', width: 'minmax(200px, 1.4fr)', render: row => <div style={{ display: 'flex', alignItems: 'center', gap: spacing.sm, minWidth: 0 }}>
                   {row.awaiting && <span style={{ color: colors.tealDark, display: 'inline-flex', flexShrink: 0 }} title="Awaiting your reply"><ArrowDownLeft size={16} aria-hidden="true" /></span>}
                   <PersonName>{row.name}</PersonName>

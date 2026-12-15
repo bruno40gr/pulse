@@ -200,7 +200,7 @@ export default function StaffPage({ sampleStaff, onOpenSample }: { sampleStaff?:
         }}
         loading={loading}
         skeletonRows={6}
-        emptyContent="No staff found."
+        emptyContent="No staff found"
         minDesktopWidth={720}
         onRowClick={(member) => {
           if (member.person_id) void openContact(member.person_id)

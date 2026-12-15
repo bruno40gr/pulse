@@ -75,7 +75,7 @@ export function ParticipantPicker({ options, selectedIds, onSelectionChange, mul
         {state === 'loading' ? <LoadingSkeleton label="Loading contacts" />
           : state === 'error' ? <Notice variant="error">{error || 'Could not load contacts. Please try again.'}</Notice>
           : <ResponsiveDataTable rows={matches} getRowKey={person => person.id} ariaLabel={label} minDesktopWidth={320} stickyHeaderOffset={0}
-            emptyContent={query.trim() ? 'No contacts match your search.' : serverSearch ? 'Search for a contact.' : 'No contacts available to add.'}
+            emptyContent={query.trim() ? 'No contacts match your search' : serverSearch ? 'Search for a contact' : 'No contacts available to add'}
             selection={multiple ? { selectedKeys: new Set(selectedIds), allSelected: matches.some(person => !person.disabled) && matches.filter(person => !person.disabled).every(person => selectedIds.includes(person.id)),
               onToggle: toggle,
               onToggleAll: () => {

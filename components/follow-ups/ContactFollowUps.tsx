@@ -2,10 +2,10 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { FollowUpModal, type FollowUpEditorDraft } from './FollowUpModal'
-import { Button, DenseSectionPanel, Notice } from '@/components/ui'
+import { Button, DenseSectionPanel, emptyTextStyle, Notice } from '@/components/ui'
 import { LoadingSkeleton } from '@/components/ui/LoadingSkeleton'
 import { sharedFollowUpsEnabled, type SharedFollowUp } from '@/lib/shared-follow-up'
-import { spacing, typography, colors } from '@/lib/tokens'
+import { spacing, typography } from '@/lib/tokens'
 import { contactFollowUpSummary, type ContactFollowUpSummary } from '@/lib/contact-follow-up-summary'
 
 type Props = { tenantId: string; name: string; canEdit: boolean; onChanged?: (summary: ContactFollowUpSummary) => void }
@@ -77,7 +77,7 @@ function ContactFollowUpsContent({ personId, accountId, tenantId, name, canEdit,
       ? <Button size="sm" variant="secondary" onClick={() => launch(general ?? null)}>Add follow-up</Button> : undefined}>
       {loading ? <LoadingSkeleton label="Loading follow-ups" rows={2} /> : <div style={{ display: 'grid', gap: spacing.lg }}>
         {error && <Notice variant="error">{error} <Button size="sm" variant="ghost" disabled={busy || Boolean(editor)} onClick={() => setReload(value => value + 1)}>Reload follow-ups</Button></Notice>}
-        {!error && open.length === 0 && <p style={{ ...typography.bodySmall, margin: 0, color: colors.textSecondary }}>No follow-up scheduled.</p>}
+        {!error && open.length === 0 && <p style={emptyTextStyle}>No follow-up scheduled.</p>}
         {open.map(row => <DenseSectionPanel key={row.id} title={accountId ? 'Shared family reminder' : row.lead_intake_id ? 'Inquiry follow-up' : 'Contact follow-up'} actions={canEdit && (!row.lead_intake_id || canEditInquiries) ? <div style={{ display: 'flex', gap: spacing.sm, flexWrap: 'wrap' }}>
           <Button size="sm" variant="secondary" disabled={busy} onClick={() => launch(row)}>Edit follow-up</Button>
           <Button size="sm" variant="ghost" disabled={busy} onClick={() => void mutate(row, 'complete')}>Complete</Button>

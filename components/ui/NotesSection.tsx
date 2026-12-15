@@ -6,7 +6,7 @@ import { SectionTitle } from './SectionTitle'
 
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import { GraduationCap, Link2, Shield, StickyNote, X } from 'lucide-react'
-import { Button, Input, Textarea } from '@/components/ui'
+import { Button, emptyTextStyle, Input, Textarea } from '@/components/ui'
 import MentionTextarea, { type MentionMember } from '@/components/notes/MentionTextarea'
 import { formatNoteTimestamp } from '@/lib/presentation-date'
 import { colors, typography, radius, spacing } from '@/lib/tokens'
@@ -268,7 +268,7 @@ export function NotesSection({
           ))}
         </div>
       )}
-      {panel && notes.length === 0 && <p style={{ ...typography.bodySmall, color: colors.textMuted }}>No notes yet.</p>}
+      {panel && notes.length === 0 && <p style={emptyTextStyle}>No notes yet.</p>}
       </div>
 
       {!showInput && !showHeader && !panel && !renderToolbar ? (

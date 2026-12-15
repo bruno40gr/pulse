@@ -63,5 +63,5 @@ test('a saved account holder joins the profile card from the save response', () 
 test('the picker does not re-filter a list the server already matched', () => {
   const picker = source('components/contacts/ParticipantPicker.tsx')
   assert.match(picker, /const matches = serverSearch \? options : options\.filter/)
-  assert.match(picker, /emptyContent=\{query\.trim\(\) \? 'No contacts match your search\.' : serverSearch \? 'Search for a contact\.'/)
+  assert.match(picker, /emptyContent=\{query\.trim\(\) \? 'No contacts match your search' : serverSearch \? 'Search for a contact'/)
 })

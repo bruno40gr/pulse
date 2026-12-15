@@ -839,7 +839,7 @@ export default function Conversations({ emailPreview: previewEnabled = false, em
         loading={tableRows.length === 0 && (summaryLoading || broadcastsLoading)} skeletonRows={8}
         getRowStyle={row => row.person && conversationAttention(row.person.threads).unread ? { background: '#F0F8FA' } : undefined}
         sort={{ key: sort, direction: sortDirection }} onSortChange={next => { setSort(next.key); setSortDirection(next.direction); tablePreferences.updatePreferences({ ...tablePreferences.preferences, sort: next }) }}
-        onRowClick={row => row.draft ? row.draft.open() : row.broadcast ? openBroadcastDetail(row.broadcast) : selectContact(row.person!.id)} emptyContent="No communications match your filters."
+        onRowClick={row => row.draft ? row.draft.open() : row.broadcast ? openBroadcastDetail(row.broadcast) : selectContact(row.person!.id)} emptyContent="No communications match your filters"
         columns={[
           { id: 'name', header: 'Name', width: 'minmax(220px, 2fr)', sortable: true, sortKey: 'name', render: row => {
             if (row.draft) {

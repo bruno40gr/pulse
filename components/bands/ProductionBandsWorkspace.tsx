@@ -244,7 +244,7 @@ export default function ProductionBandsWorkspace() {
         members={roster.map(member => ({ id: member.person_id, name: member.name, instrument: member.membership === 'coach' ? undefined : member.instruments.join(', '), instructor: member.membership === 'coach' }))}
         instructor={band.coach} schedule={band.schedule} status={STATUS_LABEL[band.status || 'active'] || band.status}
         onOpenMember={id => void openMember(id)} /> : panelTab === 'members' ? <DenseSectionPanel title={`Roster (${roster.length})`} actions={<Button onClick={() => void openAdd()} disabled={saving}>Add students</Button>}>
-        <ResponsiveDataTable style={{ border: 'none', borderRadius: 0 }} rows={roster} getRowKey={row => row.person_id} ariaLabel="Band members" minDesktopWidth={560} emptyContent="No members yet." columns={[
+        <ResponsiveDataTable style={{ border: 'none', borderRadius: 0 }} rows={roster} getRowKey={row => row.person_id} ariaLabel="Band members" minDesktopWidth={560} emptyContent="No members yet" columns={[
           { id: 'name', header: 'Person', width: '1.2fr', render: row => <PersonName as="button" onClick={() => void openMember(row.person_id)}>{row.name}</PersonName> },
           { id: 'instrument', header: 'Instruments', width: '1.3fr', render: row => row.membership === 'coach' ? '—' : (
             <MultiSelect label="" ariaLabel={`Instruments for ${row.name}`} appearance="subtle" menuMinWidth={220} disabled={saving}
@@ -374,7 +374,7 @@ export default function ProductionBandsWorkspace() {
           {tentativeState === 'error' && <Notice variant="warning">Forming bands could not be loaded. Active bands are unaffected.</Notice>}
           <SectionTitle as="h2" style={{ marginBottom: spacing.sm }}>Our Bands</SectionTitle>
           <TableResultCount>{rows.length} {rows.length === 1 ? 'band' : 'bands'}</TableResultCount>
-          <ResponsiveDataTable rows={rows} getRowKey={row => row.key} ariaLabel="Bands" emptyContent="No bands yet." minDesktopWidth={820} columns={[
+          <ResponsiveDataTable rows={rows} getRowKey={row => row.key} ariaLabel="Bands" emptyContent="No bands yet" minDesktopWidth={820} columns={[
             { id: 'name', header: 'Group', width: 'minmax(220px, 1.5fr)', render: row => row.band
               ? <PersonName as="button" onClick={() => { setPanelTab('details'); setOpened(row.name) }}>{row.name}</PersonName>
               : <PersonName>{row.name}</PersonName> },

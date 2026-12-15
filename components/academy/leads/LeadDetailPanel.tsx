@@ -11,7 +11,7 @@ import { useContext, useEffect, useState, type CSSProperties, type ReactNode } f
 import CardSmsComposer from '@/components/academy/inbox/CardSmsComposer'
 import { ConversationComposeContext } from '@/components/academy/inbox/ConversationComposeContext'
 import { Copy, Pencil, Phone } from 'lucide-react'
-import { Button, CompactMetaCard, DenseSectionPanel, Input, NotesSection, NotificationCard, SectionTitle, Select, SlidePanelHeader, Textarea, type NotificationTone } from '@/components/academy/ui'
+import { Button, CompactMetaCard, DenseSectionPanel, emptyTextStyle, Input, NotesSection, NotificationCard, SectionTitle, Select, SlidePanelHeader, Textarea, type NotificationTone } from '@/components/academy/ui'
 import { colors, radius, semanticColors, spacing, typography } from '@/lib/academy/tokens'
 import { formatPhoneNumber } from '@/lib/academy/phone'
 import { LeadActivitySection } from './LeadActivitySection'
@@ -587,7 +587,7 @@ export function LeadDetailPanel({ renderEditor, lead, saving, onPatch, onCall, o
               {serviceEditing ? (
                 <div style={serviceEditorStyle}>
                   <FieldLabel>Service types</FieldLabel>
-                  {serviceEditor.types.length === 0 && <div style={emptyFamilyMembersStyle}>No service types added.</div>}
+                  {serviceEditor.types.length === 0 && <div style={emptyTextStyle}>No service types added.</div>}
                   {serviceEditor.types.map((serviceType, index) => (
                     <div key={`${serviceType}-${index}`} style={serviceTypeRowStyle}>
                       <Input
@@ -733,7 +733,6 @@ const metricSectionStyle: CSSProperties = { order: 1 }
 const lessonSectionStyle: CSSProperties = { order: 3 }
 const sourceSectionStyle: CSSProperties = { order: 5 }
 const followUpSectionStyle: CSSProperties = { flexShrink: 0 }
-const emptyFamilyMembersStyle: CSSProperties = { color: colors.textMuted, fontFamily: typography.fontSans, fontSize: typography.sizeSm }
 const serviceEditorStyle: CSSProperties = { display: 'flex', flexDirection: 'column', gap: spacing.sm }
 const serviceTypeRowStyle: CSSProperties = { display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) auto', gap: spacing.sm, alignItems: 'end' }
 const opportunityValueEditorStyle: CSSProperties = { display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) minmax(180px, 0.7fr)', gap: spacing.sm, alignItems: 'start' }

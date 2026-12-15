@@ -1,5 +1,20 @@
 import { colors, typography, spacing, radius } from '@/lib/tokens'
 
+/**
+ * Empty-state convention (see docs/ui-layout-rules.md):
+ * - A region whose whole content is a collection uses this component. Tables pass a
+ *   plain-text title to `emptyContent` and the table renders it here.
+ * - Titles are sentence case with no trailing full stop. An empty collection reads
+ *   "No <things> yet"; a filtered or searched result reads "No matching <things>".
+ * - Descriptions are one plain sentence ending in a full stop, saying what will appear
+ *   or what to do next. Actions are the next step that actually exists.
+ * - A small sub-section inside an otherwise populated panel uses `emptyTextStyle`
+ *   instead: one muted line, no box.
+ * - Never render an empty state before its request settles, and never use one to
+ *   report a failure.
+ */
+export const emptyTextStyle: React.CSSProperties = { ...typography.bodySmall, color: colors.textMuted, margin: 0 }
+
 interface EmptyStateProps {
   title: string
   description?: string

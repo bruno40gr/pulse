@@ -13,7 +13,7 @@ import { useState, useEffect, useContext } from 'react'
 import CardSmsComposer from '@/components/academy/inbox/CardSmsComposer'
 import { ConversationComposeContext } from '@/components/academy/inbox/ConversationComposeContext'
 import { CalendarDays, Copy, CreditCard, Landmark, MessageSquare, Pencil, Phone } from 'lucide-react'
-import { Button, Badge, Avatar, Input, FieldGrid, SectionTitle, CompactMetaCard, DenseSectionPanel, EmptyState, Select, SlidePanel, SlidePanelHeader, NotesSection, StatusBadge, Tabs } from '@/components/academy/ui'
+import { Button, Badge, Avatar, emptyTextStyle, Input, FieldGrid, SectionTitle, CompactMetaCard, DenseSectionPanel, EmptyState, Select, SlidePanel, SlidePanelHeader, NotesSection, StatusBadge, Tabs } from '@/components/academy/ui'
 import { formatPhoneNumber } from '@/lib/academy/phone'
 import { colors, typography, radius, spacing, shadows } from '@/lib/academy/tokens'
 import { getActiveTenantId, shouldUseDemoPhotos, getContactDemoAvatarUrl } from '@/lib/academy/tenant'
@@ -782,7 +782,7 @@ export default function ContactSlidePanel({ contact, tenantFields, onClose, onUp
           {/* AI Insights */}
           {!isInstructor && <ContactAIHighlightsPanel>
           {actionInsights.length === 0 && passiveInsights.length === 0 ? (
-            <p style={{ fontSize: '13px', color: colors.textMuted, margin: '10px 0 0', fontFamily: typography.fontSans }}>
+            <p style={emptyTextStyle}>
               No insights available for this contact yet.
             </p>
           ) : (

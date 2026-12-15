@@ -93,7 +93,7 @@ export function EventParticipants({ tenant, eventId, view = 'participants', onCo
       onRemove={id => void save(id, 'removed')} onOpen={openPerson} onEnroll={id => void save(id, 'confirmed')} onMessage={onViewChange ? messagePerson : undefined} />}
     {view === 'prospects' && <DenseSectionPanel unframed title="Prospect students" headingLevel="h2" headerAlignment="center" actions={<Button disabled={busy || cancelled}
       onClick={() => { setFailure(null); setPicking({ sessionId: null, prospect: true }) }}>Add prospect</Button>}>
-      <ResponsiveDataTable style={{ fontVariantNumeric: 'tabular-nums' }} rowAlignment="center" ariaLabel="Prospects" minDesktopWidth={960} rows={prospects} getRowKey={student => student.student_id} emptyContent="No prospects." columns={[
+      <ResponsiveDataTable style={{ fontVariantNumeric: 'tabular-nums' }} rowAlignment="center" ariaLabel="Prospects" minDesktopWidth={960} rows={prospects} getRowKey={student => student.student_id} emptyContent="No prospects" columns={[
         { id: 'seat', header: '', width: widths.seat, render: () => null },
         { id: 'name', header: 'Name', width: widths.person, render: student => <PersonName as="button" onClick={() => openPerson(student.student_id)}>{studentName(student)}</PersonName> },
         { id: 'status', header: 'Status', width: widths.status, render: student => <Badge size="sm" variant={student.status === 'cancelled' ? 'inactive' : student.status === 'awaiting_approval' || student.status === 'awaiting_payment' ? 'warning' : 'info'}>{participantLabels[student.status]}</Badge> },

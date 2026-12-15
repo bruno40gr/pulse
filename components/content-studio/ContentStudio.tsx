@@ -682,7 +682,7 @@ export default function ContentStudio({ connected = false, contentKind }: { conn
           {item.designVersion && <Badge size="sm">Version {item.designVersion.number}</Badge>}
           {designsWithVersions.has(item.id) && <Badge size="sm">Original</Badge>}
         </DenseSectionPanel></li>
-      })}</ul> : <EmptyState density="compact" title="No saved designs yet." action={newDesignAction} />}
+      })}</ul> : <EmptyState density="compact" title="No saved designs yet" action={newDesignAction} />}
     </>}
     {studioSection === 'export' && exportDesign && <div className={styles.eventEditor} style={{ display: 'grid', gap: spacing.xl }}>
       <section className={styles.final} aria-label="Saved artwork preview">
@@ -728,7 +728,7 @@ export default function ContentStudio({ connected = false, contentKind }: { conn
     {directEditor && ready && studioSection === 'newDesign' && (savedTemplates.length
       ? <FlyerTemplatePicker tenant={tenant} draft={{ ...(draft ?? libraryDraft), flyerTemplate: undefined }} brand={brand.context}
           savedTemplates={savedTemplates} placeholders={false} onChange={settings => void openDesign(undefined, settings)} />
-      : <EmptyState density="compact" title="No templates yet."
+      : <EmptyState density="compact" title="No templates yet"
           action={<Button onClick={() => navigateStudio('templates')}>Go to Templates</Button>} />)}
     {directEditor && ready && studioSection === 'templates' && <>
       <FlyerTemplatePicker tenant={tenant} draft={{ ...(draft ?? libraryDraft), flyerTemplate: undefined }} brand={brand.context} savedTemplates={savedTemplates}

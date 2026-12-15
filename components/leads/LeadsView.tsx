@@ -18,7 +18,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { isLessonLead, leadBelongsToTab, LESSON_PROGRAM_OPTIONS, readLessonRequestFields, lessonRequestPayload, type LessonRequestFields } from '@/lib/lead-lesson-details'
 import { Copy } from 'lucide-react'
 import Link from 'next/link'
-import { Badge, Button, CompactMetaCard, DenseSectionPanel, DetailField, EmptyState, FieldLabel, Input, NotesSection, PageHeader, SectionTitle, Select, SlidePanel, SlidePanelHeader, StatusBadge, Tabs, Textarea, type DataTableColumn } from '@/components/ui'
+import { Badge, Button, CompactMetaCard, DenseSectionPanel, DetailField, EmptyState, emptyTextStyle, FieldLabel, Input, NotesSection, PageHeader, SectionTitle, Select, SlidePanel, SlidePanelHeader, StatusBadge, Tabs, Textarea, type DataTableColumn } from '@/components/ui'
 import { colors, radius, spacing, typography } from '@/lib/tokens'
 import { getFollowUpTone } from '@/lib/follow-up'
 import { formatPhoneNumber } from '@/lib/phone'
@@ -1813,7 +1813,7 @@ function LeadWorkspace({ adapter, correctionPrototype, matching }: { adapter?: L
           >
             <div style={siblingsWrapStyle}>
               {lessonOpportunity.siblings.length === 0 && (
-                <div style={emptySiblingStateStyle}>No siblings added yet.</div>
+                <div style={{ ...emptyBoxStyle, ...emptyTextStyle }}>No siblings added yet.</div>
               )}
 
               {lessonOpportunity.siblings.map((sibling, index) => {
@@ -2002,7 +2002,7 @@ function LeadWorkspace({ adapter, correctionPrototype, matching }: { adapter?: L
       <DenseSectionPanel title={<SectionTitle style={sectionTitleMiniStyle}>Activity</SectionTitle>} tone="muted" style={rightRailPanelStyle} contentStyle={sectionContentStyle}>
         <div style={activityTableStyle}>
           {selectedLead.events.length === 0 && (
-            <div style={emptyActivityStyle}>No activity yet beyond the current lead record.</div>
+            <div style={{ ...emptyBoxStyle, ...emptyTextStyle }}>No activity yet beyond the current lead record.</div>
           )}
 
           {selectedLead.events.map((event) => (
@@ -2983,12 +2983,10 @@ const siblingsWrapStyle: React.CSSProperties = {
   marginTop: spacing.sm,
 }
 
-const emptySiblingStateStyle: React.CSSProperties = {
+const emptyBoxStyle: React.CSSProperties = {
   border: `1px dashed ${colors.border}`,
   borderRadius: radius.lg,
   padding: spacing.sm,
-  color: colors.textMuted,
-  fontSize: typography.sizeSm,
 }
 
 const siblingCardStyle: React.CSSProperties = {
@@ -3120,14 +3118,6 @@ const manualLeadSessionHintStyle: React.CSSProperties = {
 }
 
 
-
-const emptyActivityStyle: React.CSSProperties = {
-  border: `1px dashed ${colors.border}`,
-  borderRadius: radius.lg,
-  padding: spacing.sm,
-  color: colors.textMuted,
-  fontSize: typography.sizeSm,
-}
 
 const activityTableStyle: React.CSSProperties = {
   ...stackSmStyle,

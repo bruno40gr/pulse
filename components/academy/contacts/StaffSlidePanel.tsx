@@ -3,7 +3,7 @@
 import { ControlButton } from '@/components/academy/ui/ControlButton'
 import { getStaffAvatarUrl } from '@/lib/academy/staff-avatars'
 import { useState, useEffect } from 'react'
-import { Badge, Button, SlidePanel, SlidePanelHeader, FieldLabel, FieldValue, SectionTitle, NotesSection } from '@/components/academy/ui'
+import { Badge, Button, emptyTextStyle, SlidePanel, SlidePanelHeader, FieldLabel, FieldValue, SectionTitle, NotesSection } from '@/components/academy/ui'
 import { colors, typography, spacing } from '@/lib/academy/tokens'
 import { getActiveTenantId, shouldUseDemoPhotos, getDemoAvatarUrl } from '@/lib/academy/tenant'
 import { useIsMobile } from '@/lib/academy/useMediaQuery'
@@ -193,7 +193,7 @@ export default function StaffSlidePanel({ staffId, onClose, onViewStudent, sampl
           </div>
           <div style={{ padding: `0 ${spacing['2xl']} ${spacing['2xl']}` }}>
             {staff.students.length === 0 ? (
-              <p style={{ fontSize: typography.sizeSm, color: colors.textMuted, margin: 0 }}>
+              <p style={emptyTextStyle}>
                 No students assigned yet.
               </p>
             ) : (

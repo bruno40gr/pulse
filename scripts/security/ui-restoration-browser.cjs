@@ -43,7 +43,7 @@ const tenant = '00000000-0000-0000-0000-000000000001'
       const table = page.getByRole('table', { name: 'Contacts', exact: true })
       await table.getByRole('row').nth(7).waitFor()
       assert.equal(await page.getByText('0 contacts', { exact: true }).count(), 0)
-      assert.equal(await page.getByText('No contacts found.', { exact: true }).count(), 0)
+      assert.equal(await page.getByText('No contacts found', { exact: true }).count(), 0)
       assert.equal(await page.getByText('Synthetic Student', { exact: true }).count(), 0)
       releaseContacts()
       const student = page.getByRole('button', { name: 'Synthetic Student', exact: true }).first()

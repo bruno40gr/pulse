@@ -899,7 +899,7 @@ export default function ContactsPage() {
           }}
           loading={loading || aiLoading}
           skeletonRows={8}
-          emptyContent="No contacts found."
+          emptyContent="No contacts found"
           onRowClick={(contact, _index, event) => handleRowClick(contact, sortedDisplayed.findIndex(row => row.id === contact.id), event)}
           getRowStyle={(contact) => ({ background: selectedIds.has(contact.id) ? colors.surfaceMuted : colors.surface })}
           ariaLabel="Contacts"

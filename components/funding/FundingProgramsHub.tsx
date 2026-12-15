@@ -69,7 +69,7 @@ export function FundingProgramsHub({ programs, cases, persisted, catalogOpen, on
             rows={programs}
             columns={programColumns}
             getRowKey={program => program.id}
-            emptyContent="No funding programs yet."
+            emptyContent="No funding programs yet"
             minDesktopWidth={840}
             onRowClick={program => setSelectedId(program.organizationId)}
             ariaLabel="Funding Programs"

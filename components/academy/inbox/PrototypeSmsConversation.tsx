@@ -3,7 +3,7 @@
 import { useContext, useEffect, useRef, useState } from 'react'
 import { ProfileComposerCancelContext, ProfileComposerToolbar } from '@/components/inbox/ProfileComposerToolbar'
 import { Sparkles } from 'lucide-react'
-import { Button, Textarea, Notice } from '@/components/academy/ui'
+import { Button, Textarea, Notice, emptyTextStyle } from '@/components/academy/ui'
 import { colors, spacing, typography } from '@/lib/academy/tokens'
 import { fillMockTemplate, type MockRecipient } from '@/lib/academy/prototype-messaging'
 import type { PrototypeThread } from '@/lib/academy/conversations-prototype'
@@ -51,7 +51,7 @@ export default function PrototypeSmsConversation({ thread, mobile, draft, onChan
       {recipients && <strong style={{ ...typography.bodySmall, color: colors.textSecondary }}>SMS history with {thread.name}</strong>}
       {historyPending && <LoadingSkeleton label="Loading SMS history" />}
       {historyError && <Notice variant="error">{historyError}</Notice>}
-      {!historyPending && !historyError && !thread.messages.length && <p style={{ color: colors.textMuted }}>No text messages yet. Write one below.</p>}
+      {!historyPending && !historyError && !thread.messages.length && <p style={emptyTextStyle}>No text messages yet. Write one below.</p>}
       {!historyPending && thread.messages.map(message => <div key={message.id} style={{ display: 'flex', justifyContent: message.direction === 'outbound' ? 'flex-end' : 'flex-start' }}>
         <div style={{ maxWidth: '92%' }}>
           <div style={{ maxWidth: mobile ? '100%' : '620px', padding: `${spacing.sm} ${spacing.md}`, borderRadius: message.direction === 'outbound' ? '16px 16px 4px 16px' : '16px 16px 16px 4px', background: message.direction === 'outbound' ? (panelLayout ? colors.link : '#007AFF') : colors.surface, color: message.direction === 'outbound' ? 'white' : colors.text, fontSize: typography.sizeBase, fontFamily: typography.fontSans, lineHeight: 1.5, border: message.direction === 'inbound' ? `1px solid ${colors.border}` : 'none', wordBreak: 'break-word', whiteSpace: 'pre-wrap' }}>{message.body}</div>

@@ -611,7 +611,7 @@ export default function ImportsClient() {
         </div>
       </div>
       <SurfacePanel padding="0">
-        <ResponsiveDataTable rows={review.rows} columns={reviewColumns} getRowKey={row => row.id} ariaLabel="Import rows" emptyContent="No rows in this import." minDesktopWidth={0} stickyHeaderOffset={0} />
+        <ResponsiveDataTable rows={review.rows} columns={reviewColumns} getRowKey={row => row.id} ariaLabel="Import rows" emptyContent="No rows in this import" minDesktopWidth={0} stickyHeaderOffset={0} />
       </SurfacePanel>
     </section>}
   </PageContainer>

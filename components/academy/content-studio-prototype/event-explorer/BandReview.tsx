@@ -51,7 +51,7 @@ export default function BandReview({ data, view }: { data: BandReviewData; view:
     finally { setReconciling(false) }
   }
   return <>
-    {view === 'bands' ? <ResponsiveDataTable rows={groups} getRowKey={row => row.id} ariaLabel="Groups" minDesktopWidth={650} emptyContent="No bands to review." columns={[
+    {view === 'bands' ? <ResponsiveDataTable rows={groups} getRowKey={row => row.id} ariaLabel="Groups" minDesktopWidth={650} emptyContent="No bands to review" columns={[
       { id: 'name', header: 'Group', width: '1.5fr', render: row => <PersonName as="button" onClick={() => setOpened(row.id)}>{row.name}</PersonName> },
       { id: 'status', header: 'Status', width: '1fr', render: row => row.status },
       { id: 'members', header: 'Roster', width: '1fr', render: row => row.members },
@@ -68,7 +68,7 @@ export default function BandReview({ data, view }: { data: BandReviewData; view:
         {selection.length > 0 && <TableContextActionBar selectedCount={selection.length} selectionNoun="students" onClear={() => setSelected(new Set())} actions={[
           { id: 'email', label: 'Email', onClick: () => setRecipients(selection) },
         ]} />}
-        <ResponsiveDataTable rows={candidates} getRowKey={row => row.id} ariaLabel="Band candidates" minDesktopWidth={850} emptyContent="No matching candidates." selection={{
+        <ResponsiveDataTable rows={candidates} getRowKey={row => row.id} ariaLabel="Band candidates" minDesktopWidth={850} emptyContent="No matching candidates" selection={{
           selectedKeys: selected, allSelected, someSelected: !allSelected && candidates.some(row => selected.has(row.id)), selectAllLabel: 'Select all matching students', getRowLabel: row => row.name,
           onToggle: (row, _index, event) => { const checked = event.target.checked; setSelected(current => { const next = new Set(current); if (checked) next.add(row.id); else next.delete(row.id); return next }) },
           onToggleAll: () => setSelected(current => { const next = new Set(current); for (const row of candidates) { if (allSelected) next.delete(row.id); else next.add(row.id) } return next }),
@@ -87,7 +87,7 @@ export default function BandReview({ data, view }: { data: BandReviewData; view:
       </DenseSectionPanel>
       <DenseSectionPanel title="Band teacher availability" contentStyle={{ display: 'grid', gap: spacing.md }}>
         <p className={styles.muted}>Open teaching windows from the staff sheet. These are not booked rehearsals or student availability.</p>
-        <ResponsiveDataTable rows={data.openings} getRowKey={row => `${row.teacher}:${row.window}`} ariaLabel="Band teacher openings" minDesktopWidth={460} emptyContent="No openings recorded." columns={[
+        <ResponsiveDataTable rows={data.openings} getRowKey={row => `${row.teacher}:${row.window}`} ariaLabel="Band teacher openings" minDesktopWidth={460} emptyContent="No openings recorded" columns={[
           { id: 'teacher', header: 'Teacher', width: '1fr', render: row => row.teacher },
           { id: 'window', header: 'Available window', width: '2fr', render: row => row.window },
         ]} />

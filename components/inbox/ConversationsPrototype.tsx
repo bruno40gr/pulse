@@ -270,7 +270,7 @@ export default function ConversationsPrototype() {
         const value = contactSort.key === 'name' ? a.name.localeCompare(b.name) : contactSort.key === 'date' ? left.slice(0, 10).localeCompare(right.slice(0, 10)) : left.localeCompare(right)
         return (contactSort.direction === 'asc' ? value : -value) || a.name.localeCompare(b.name)
       })} getRowKey={person => person.id} ariaLabel="Conversations" minDesktopWidth={360} alignToSelectionInset stickyHeaderOffset={0}
-        sort={contactSort} onSortChange={setContactSort} onRowClick={person => selectContact(person.id)} emptyContent="No conversations match your filters."
+        sort={contactSort} onSortChange={setContactSort} onRowClick={person => selectContact(person.id)} emptyContent="No conversations match your filters"
         columns={[
           { id: 'name', header: 'Name', width: 'minmax(220px, 2fr)', sortable: true, sortKey: 'name', render: person => <div><PersonName as="button" aria-label={`Open conversation with ${person.name}`} onClick={() => selectContact(person.id)} style={{ textAlign: 'left' }}>{person.name}</PersonName><div style={{ ...meta, marginTop: spacing.xs }}>{person.newSms} new SMS · {person.newEmails} unread emails</div></div> },
           { id: 'time', header: 'Last contacted', width: 'minmax(180px, 1fr)', sortable: true, sortKey: 'time', defaultSortDirection: 'desc', render: person => formatContactTiming(latestMessage(person)?.timestamp) },

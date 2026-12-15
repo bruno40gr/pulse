@@ -1,7 +1,7 @@
 'use client'
 
 import { useState, type ReactNode } from 'react'
-import { Button, Modal, ModalBody, ModalHeader, SectionTitle } from '@/components/academy/ui'
+import { Button, emptyTextStyle, Modal, ModalBody, ModalHeader, SectionTitle } from '@/components/academy/ui'
 import { Disclosure } from '@/components/academy/ui/Disclosure'
 import { colors, spacing } from '@/lib/academy/tokens'
 
@@ -11,7 +11,7 @@ export function LeadActivitySection({ entries }: { entries: ReactNode[] }) {
   return <>
     <Disclosure summary={<SectionTitle variant="card" style={{ marginBottom: 0 }}>Activity</SectionTitle>} style={{ flexShrink: 0, padding: spacing.lg, background: colors.surfaceMuted }}>
       <div style={{ display: 'grid', gap: spacing.sm, marginTop: spacing.sm }}>
-        {entries.length ? entries.slice(0, 2) : 'No system activity yet.'}
+        {entries.length ? entries.slice(0, 2) : <p style={emptyTextStyle}>No system activity yet.</p>}
         {entries.length > 2 && <Button size="sm" variant="secondary" onClick={() => setAllOpen(true)}>View all activity</Button>}
       </div>
     </Disclosure>

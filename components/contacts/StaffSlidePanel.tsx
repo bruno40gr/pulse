@@ -4,7 +4,7 @@ import { ProfilePanelSkeleton } from '@/components/ui/ProfilePanelSkeleton'
 import { ControlButton } from '@/components/ui/ControlButton'
 import { getStaffAvatarUrl } from '@/lib/staff-avatars'
 import { useState, useEffect } from 'react'
-import { Badge, Button, SlidePanel, SlidePanelHeader, FieldLabel, FieldValue, SectionTitle, NotesSection } from '@/components/ui'
+import { Badge, Button, emptyTextStyle, SlidePanel, SlidePanelHeader, FieldLabel, FieldValue, SectionTitle, NotesSection } from '@/components/ui'
 import { colors, typography, spacing } from '@/lib/tokens'
 import { getActiveTenantId, shouldUseDemoPhotos, getDemoAvatarUrl } from '@/lib/tenant'
 
@@ -188,7 +188,7 @@ export default function StaffSlidePanel({ staffId, onClose, onViewStudent }: Sta
           </div>
           <div style={{ padding: `0 ${spacing['2xl']} ${spacing['2xl']}` }}>
             {staff.students.length === 0 ? (
-              <p style={{ fontSize: typography.sizeSm, color: colors.textMuted, margin: 0 }}>
+              <p style={emptyTextStyle}>
                 No students assigned yet.
               </p>
             ) : (

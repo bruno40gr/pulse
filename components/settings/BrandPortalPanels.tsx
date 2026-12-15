@@ -4,6 +4,7 @@ import { useEffect, useId, useState, type FormEvent } from 'react'
 import { Badge } from '@/components/ui/Badge'
 import { Button } from '@/components/ui/Button'
 import { DenseSectionPanel } from '@/components/ui/DenseSectionPanel'
+import { emptyTextStyle } from '@/components/ui/EmptyState'
 import { FieldGrid } from '@/components/ui/FieldGrid'
 import { Input } from '@/components/ui/Input'
 import { Modal, ModalBody, ModalFooter, ModalHeader } from '@/components/ui/Modal'
@@ -193,7 +194,7 @@ export default function BrandPortalPanels({ tenant, initial, logo, writingExampl
       </form>
     </DenseSectionPanel>
     <div id="reference-designs"><DenseSectionPanel title="Reference designs" headingLevel="h2" actions={<Button type="button" variant="secondary" onClick={() => setEditing('new')}>Add design</Button>}>
-      {!references.length && <p style={{ color: colors.textSecondary, margin: 0 }}>No reference designs yet.</p>}
+      {!references.length && <p style={emptyTextStyle}>No reference designs yet.</p>}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 15rem), 1fr))', gap: spacing.lg }}>
         {references.map(reference => <DenseSectionPanel key={reference.id} title={reference.title}
           actions={<Button variant="ghost" size="sm" aria-label={`Edit ${reference.title}`} onClick={() => setEditing(reference)}>Edit</Button>}

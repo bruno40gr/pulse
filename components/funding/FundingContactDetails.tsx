@@ -1,7 +1,7 @@
 'use client'
 
 import { useState } from 'react'
-import { Badge, Button, DenseSectionPanel, DetailField, Input, LoadingButton, Modal, ModalBody, ModalFooter, ModalHeader, Notice, Select } from '@/components/ui'
+import { Badge, Button, DenseSectionPanel, DetailField, emptyTextStyle, Input, LoadingButton, Modal, ModalBody, ModalFooter, ModalHeader, Notice, Select } from '@/components/ui'
 import { getActiveTenantId } from '@/lib/tenant'
 import { isFundingDemoTenant, recalculateDemoFundingCase, saveDemoFundingCase } from '@/lib/funding/demo'
 import { colors, radius, shadows, spacing, typography } from '@/lib/tokens'
@@ -140,7 +140,7 @@ export function FundingContactDetails({ fundingCase, onInvoiceStatusChange, onFu
               </div>
             </div>
           )}
-          {fundingCase.contacts.length === 0 ? <div style={{ color: colors.textMuted, fontSize: typography.sizeSm }}>No person of contact yet. Add the parent, service manager, or other person your team works with.</div> : fundingCase.contacts.map(contact => (
+          {fundingCase.contacts.length === 0 ? <div style={emptyTextStyle}>No person of contact yet. Add the parent, service manager, or other person your team works with.</div> : fundingCase.contacts.map(contact => (
             <div key={contact.id} style={{ paddingBottom: spacing.md, borderBottom: `1px solid ${colors.borderLight}` }}>
               <div style={{ color: colors.text, fontSize: typography.sizeSm, fontWeight: typography.weightSemibold }}>{contact.name}</div>
               <div style={{ color: colors.textSecondary, fontSize: typography.sizeXs, marginTop: spacing.xs }}>{[contact.relationship, contactPurposeLabel(contact.purpose), contact.email, contact.phone].filter(Boolean).join(' · ')}</div>
@@ -167,7 +167,7 @@ export function FundingContactDetails({ fundingCase, onInvoiceStatusChange, onFu
           contentStyle={{ display: 'flex', flexDirection: 'column', gap: spacing.lg }}
         >
           {fundingCase.invoices.length === 0 ? (
-            <p style={{ margin: 0, color: colors.textMuted, fontSize: typography.sizeBase }}>No invoices have been recorded for this student.</p>
+            <p style={emptyTextStyle}>No invoices have been recorded for this student.</p>
           ) : fundingCase.invoices.map(invoice => (
             <div key={invoice.id} style={{ border: `1px solid ${colors.borderLight}`, borderRadius: radius.lg, background: colors.surface, overflow: 'hidden' }}>
               <div style={{ display: 'flex', flexDirection: isMobile ? 'column' : 'row', alignItems: isMobile ? 'stretch' : 'center', justifyContent: 'space-between', gap: spacing.md, padding: spacing.lg, background: colors.surfaceMuted }}>
@@ -229,7 +229,7 @@ export function FundingContactDetails({ fundingCase, onInvoiceStatusChange, onFu
           style={{ gridColumn: isMobile ? undefined : '1 / -1', borderRadius: radius.lg, boxShadow: shadows.sm, border: `1px solid ${colors.borderLight}` }}
           contentStyle={{ display: 'flex', flexDirection: 'column' }}
         >
-          {fundingCase.activity.length === 0 ? <div style={{ color: colors.textMuted, fontSize: typography.sizeSm }}>No activity yet.</div> : fundingCase.activity.map(item => (
+          {fundingCase.activity.length === 0 ? <div style={emptyTextStyle}>No activity yet.</div> : fundingCase.activity.map(item => (
             <div key={item.id} style={activityRowStyle}>
               <span style={activityMarkerStyle} aria-hidden="true" />
               <div style={{ minWidth: 0 }}>

@@ -214,7 +214,7 @@ export default function FundedCasesWorkspace() {
         getRowKey={item => item.id}
         sort={caseSort}
         onSortChange={nextSort => { setCaseSort(nextSort); tablePreferences.updatePreferences({ ...tablePreferences.preferences, sort: nextSort }) }}
-        emptyContent="No funded students in this view."
+        emptyContent="No funded students in this view"
         onRowClick={item => void openContactPanel(item)}
         loading={dataSource === 'loading'}
         ariaLabel="Funded Students"

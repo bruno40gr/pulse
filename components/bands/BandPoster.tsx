@@ -1,4 +1,5 @@
 import { PersonName } from '@/components/ui/PersonName'
+import { emptyTextStyle } from '@/components/ui/EmptyState'
 import { DetailPoster, DetailPosterFact, DetailPosterFacts, DetailPosterLabel } from '@/components/ui/DetailPoster'
 import { colors, spacing, typography } from '@/lib/tokens'
 
@@ -21,7 +22,7 @@ export function BandPoster({ name, logo, image, description, members, instructor
           {member.instructor && <span style={{ ...typography.bodySmall, color: colors.textSecondary }}>Instructor</span>}
           {member.instrument && <span style={{ ...typography.bodySmall, color: colors.textSecondary }}>{member.instrument}</span>}
         </li>)}
-      </ul> : <span style={{ ...typography.body, color: colors.textSecondary }}>No members yet.</span>}
+      </ul> : <span style={emptyTextStyle}>No members yet.</span>}
     </section>
     <DetailPosterFacts>
       <DetailPosterFact label="Instructor">{instructor || 'Unassigned'}</DetailPosterFact>

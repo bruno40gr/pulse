@@ -25,6 +25,32 @@ Control selection/focus colors and primitive ownership follow `docs/ui-interacti
   real content jump when it replaces it. When a screen has a distinctive shape, give it its own
   skeleton rather than reusing the default.
 
+## Empty states
+
+One component, one voice. `components/ui/EmptyState.tsx` owns the convention and exports
+both treatments.
+
+- **A collection region uses `EmptyState`.** That is a table, a list of cards or a grid whose
+  whole content is the collection. Tables pass a plain-text title to `emptyContent` and the
+  table renders it as a compact `EmptyState` inside a `role="status"` region, so every table
+  speaks the same way and the result is announced. Pass a node only when the region needs a
+  description or an action.
+- **Inside a card or panel** use `variant="embedded" density="compact"`. Page-level empties use
+  the default variant and density.
+- **Titles are labels**: sentence case, no trailing full stop. An empty collection reads
+  “No <things> yet”. A filtered or searched result reads “No matching <things>” or
+  “No <things> match your search”. Do not write “No records found.” with a full stop.
+- **Descriptions** are one plain sentence ending in a full stop that says what will appear here
+  or what to do next. **Actions** are the next step that actually exists, in the shared `Button`.
+- **A small sub-section inside an otherwise populated panel** (notes, activity, follow-up, a photo
+  list) uses `emptyTextStyle`: one muted line, no box. A dashed box is reserved for a repeatable
+  slot that is also the drop or add target, and it composes with `emptyTextStyle` for its text.
+- **Never render an empty state before its request settles.** Track the initial load and show the
+  destination's skeleton; a table's own `loading` rows are not an empty state either. A failed
+  request must not appear as an empty success: show the error and its retry instead.
+- **A prompt is not an empty state.** “Select a lesson” or “Search for a contact” guides a choice;
+  it does not claim the collection is empty, so it does not use “No …” copy.
+
 ## Flat surfaces
 
 - Use `spacing.lg` for peer-card gutters in the lead detail surface: summary cards, vertical card stacks, column separation and the content inset below the toolbar. Align Notes and summary-card top edges; do not add a Notes-only inset or extra column-side padding. Internal field spacing is independent of card gutters.
