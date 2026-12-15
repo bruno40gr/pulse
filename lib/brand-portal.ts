@@ -61,6 +61,35 @@ export function brandTypographyFaces(design: Pick<BrandDesign, 'typography' | 'h
   }
 }
 
+/** A compact, model-readable form of the saved typography for generation requests. */
+export function brandTypographyDirection(design: BrandDesign) {
+  const faces = brandTypographyFaces(design)
+  const parts: string[] = []
+  if (faces.expressive) parts.push(`expressive display ${faces.expressive}`)
+  if (faces.serious) parts.push(`serious display ${faces.serious}`)
+  if (faces.body) parts.push(`body ${faces.body}`)
+  const kerning = design.typography?.kerning
+  const roles = design.typography?.roles ?? []
+  const lines: string[] = []
+  if (parts.length) lines.push(`Typography: ${parts.join('; ')}${kerning ? `; kerning ${kerning}` : ''}.`)
+  if (roles.length) lines.push('Type roles: ' + roles.map(role =>
+    `${role.key} ${role.weight}${role.tracking ? `, ${role.tracking}em tracking` : ''}, leading ${role.leading}${role.transform === 'uppercase' ? ', uppercase' : ''}${role.purpose ? ` (${role.purpose})` : ''}`
+  ).join('; ') + '.')
+  return lines.join(' ')
+}
+
+/** Programme colour shares and their application notes, stated as creative guidance. */
+export function brandPaletteDirection(design: BrandDesign) {
+  const palettes = (design.palettes ?? []).filter(palette => (palette.roles ?? []).length > 0)
+  if (!palettes.length) return ''
+  return 'Colour distribution is creative guidance for how much of the artwork each colour occupies: ' + palettes.map(palette => {
+    const name = palette.name || palette.program || 'Palette'
+    const program = palette.name && palette.program ? ` (${palette.program})` : ''
+    return `${name}${program}: ${(palette.roles ?? []).map(role =>
+      `${role.key} ${role.color} ${role.pct}%${role.application ? ` for ${role.application}` : ''}`).join(', ')}`
+  }).join('. ') + '.'
+}
+
 export function brandTypeRole(design: Pick<BrandDesign, 'typography'>, key: BrandTypeRoleKey) {
   return design.typography?.roles.find(role => role.key === key)
 }

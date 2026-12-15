@@ -1,6 +1,6 @@
 import { brandSavedArtwork, generateStudioArtwork } from '@/lib/studio-artwork-server'
 import { randomUUID } from 'node:crypto'
-import { brandFormatsForContent } from '@/lib/brand-portal'
+import { brandFormatsForContent, brandPaletteDirection, brandTypographyDirection, type BrandDesign } from '@/lib/brand-portal'
 import { eventThemes, supportsFlyer } from '@/lib/content-studio'
 import { defaultFlyerOutput, flyerFormat, instagramFeedFlyerOutput, parseFlyerOutput } from '@/lib/flyer-formats'
 import { callHeadlinerProvider } from '@/lib/headliner-ai-server'
@@ -191,7 +191,9 @@ export async function POST(request: Request) {
           { type: 'text', text: JSON.stringify({
             request: input.prompt || 'Compose the supplied content using this template.', current, content: copy,
             placement: format?.label, hasPhoto: !!photoAttachment || input.hasPhoto === true, photoAttached: !!photoAttachment,
-            brand: { design: design.data?.design, voice: settings.data?.brand_voice, references: references.data },
+            brand: { design: design.data?.design, voice: settings.data?.brand_voice, references: references.data,
+              typeDirection: brandTypographyDirection((design.data?.design ?? {}) as BrandDesign),
+              paletteDirection: brandPaletteDirection((design.data?.design ?? {}) as BrandDesign) },
           }) },
           ...(photoAttachment ? [{ type: 'image_url', image_url: { url: `data:image/jpeg;base64,${photoAttachment}`, detail: 'high' } }] : []),
         ] }],
@@ -223,7 +225,9 @@ export async function POST(request: Request) {
       ].join(' '),
       user: JSON.stringify({ placement: format?.label, kind, content: copy,
         directionOptions: flyerDirectionOptions, layouts: eventThemes.map(theme => ({ id: theme.id, label: theme.label })),
-        brand: { voice: settings.data?.brand_voice, writingExamples: settings.data?.brand_writing_examples, guidelines: settings.data?.brand_source ? undefined : settings.data?.brand_markdown?.slice(0, 16000), design: design.data?.design, examples: references.data } }),
+        brand: { voice: settings.data?.brand_voice, writingExamples: settings.data?.brand_writing_examples,
+            typeDirection: brandTypographyDirection((design.data?.design ?? {}) as BrandDesign),
+            paletteDirection: brandPaletteDirection((design.data?.design ?? {}) as BrandDesign), guidelines: settings.data?.brand_source ? undefined : settings.data?.brand_markdown?.slice(0, 16000), design: design.data?.design, examples: references.data } }),
       maxTokens: suggestionOutputLimit,
     })
     const response = await callHeadlinerProvider({

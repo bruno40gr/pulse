@@ -1,6 +1,6 @@
 import sharp from 'sharp'
 import { randomUUID } from 'node:crypto'
-import { brandFormatsForContent } from './brand-portal'
+import { brandFormatsForContent, brandPaletteDirection, brandTypographyDirection, type BrandDesign } from './brand-portal'
 import { callHeadlinerProvider } from './headliner-ai-server'
 import { headlinerImageModel, headlinerImageReservationMicros } from './headliner-ai-usage'
 import { photoCropId } from './student-photos'
@@ -164,7 +164,10 @@ export async function generateStudioArtwork(input: Record<string, unknown>, cont
     const seen = new Set<string>()
     const summarize = (value: unknown, budget: number) => brandSummary(value, budget * scale, seen)
     return rules + '\n' + JSON.stringify({ ...brief,
-      brand: { design: design.data?.design, guidelines: summarize(settings.data?.brand_markdown, 1200),
+      brand: { design: design.data?.design,
+        typeDirection: brandTypographyDirection((design.data?.design ?? {}) as BrandDesign),
+        paletteDirection: brandPaletteDirection((design.data?.design ?? {}) as BrandDesign),
+        guidelines: summarize(settings.data?.brand_markdown, 1200),
         voice: summarize(settings.data?.brand_voice, 400), writingExamples: summarize(settings.data?.brand_writing_examples, 240) },
       references: (references.data ?? []).map(({ title, notes }) => ({ title, notes: summarize(notes, 320) })) })
   }

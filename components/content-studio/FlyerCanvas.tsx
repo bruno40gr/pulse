@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
-import { brandColorPattern, brandFontStack, type BrandContext } from '@/lib/brand-portal'
+import { brandColorPattern, brandFontStack, brandTypeRole, type BrandContext } from '@/lib/brand-portal'
 import { eventTreatment, type StudioDraft } from '@/lib/content-studio'
 import { flyerFormat } from '@/lib/flyer-formats'
 import { defaultFlyerDirection, defaultFlyerStyle } from '@/lib/flyer-direction'
@@ -102,6 +102,11 @@ export default function FlyerCanvas({ draft, brand, thumbnail = false, scaledPre
     ? brand?.logos.onDark || brand?.logos.onWhite : brand?.logos.onWhite || brand?.logos.onDark
   const headingFontName = brand?.design.headingFont ?? ''
   const bodyFontName = brand?.design.bodyFont ?? ''
+  // Saved type roles shape the artwork; per-design typography still adjusts it.
+  const displayRole = brand ? brandTypeRole(brand.design, 'display') : undefined
+  const headingRole = brand ? brandTypeRole(brand.design, 'heading') : undefined
+  const bodyRole = brand ? brandTypeRole(brand.design, 'body') : undefined
+  const kerning = brand?.design.typography?.kerning ?? ''
   const contentKey = JSON.stringify(flyerText(draft))
   const renderedArtwork = draft.kind === 'design' && draft.flyerGenerated ? draft.artworkImage : undefined
   const photo = draft.image
@@ -140,12 +145,12 @@ export default function FlyerCanvas({ draft, brand, thumbnail = false, scaledPre
         const css = getComputedStyle(target)
         const headingFont = brandFontStack(headingFontName, 'sans-serif', css)
         const bodyFont = brandFontStack(bodyFontName, 'sans-serif', css)
-        const headlineWeight = photoLed ? 800 : 700
+        const headlineWeight = displayRole?.weight ?? (photoLed ? 800 : 700)
         const [image, mark] = await Promise.all([
           loadImage(photo), loadImage(logo),
           Promise.allSettled([
             document.fonts.load(headlineWeight + ' 24px ' + headingFont.split(',')[0]),
-            document.fonts.load('500 18px ' + bodyFont.split(',')[0]),
+            document.fonts.load((bodyRole?.weight ?? 500) + ' 18px ' + bodyFont.split(',')[0]),
           ]),
         ])
         if (!active) return
@@ -227,14 +232,16 @@ export default function FlyerCanvas({ draft, brand, thumbnail = false, scaledPre
         }
         const ratios = [(photoLed ? 0.138 : 0.103) * (0.94 + 0.12 * artStyle), 0.042, 0.036, 0.034, 0.034]
         const setLetterSpacing = (value: number) => { if ('letterSpacing' in ctx) ctx.letterSpacing = `${value}px` }
+        const kerned = ctx as CanvasRenderingContext2D & { fontKerning?: string }
+        if (kerning && 'fontKerning' in kerned) kerned.fontKerning = kerning
         const textBlocks = (scale: number) => values.flatMap((value, index) => {
           if (!value || (band && index >= 3)) return []
           const size = Math.max(5, ratios[index] * edge * scale)
-          const font = `${index === 0 ? headlineWeight : index === 1 ? 700 : 500} ${size}px ${index < 2 ? headingFont : bodyFont}`
+          const font = `${index === 0 ? headlineWeight : index === 1 ? headingRole?.weight ?? 700 : bodyRole?.weight ?? 500} ${size}px ${index < 2 ? headingFont : bodyFont}`
           ctx.font = font
-          const tracking = index === 0 ? size * letterSpacing : 0
+          const tracking = index === 0 ? size * ((displayRole?.tracking ?? 0) + letterSpacing) : 0
           setLetterSpacing(tracking)
-          return [{ index, font, tracking, lines: wrap(ctx, value, textWidth), lineHeight: size * (index === 0 ? (photoLed ? 1.04 : 1.08) * lineSpacing : 1.32),
+          return [{ index, font, tracking, lines: wrap(ctx, value, textWidth), lineHeight: size * (index === 0 ? (displayRole?.leading ?? (photoLed ? 1.04 : 1.08)) * lineSpacing : 1.32),
             gap: edge * (index === 0 ? (photoLed ? 0.026 : 0.038) : 0.022) * scale * textGap }]
         })
         const available = contentBottom - contentTop - logoSpacing
@@ -294,7 +301,7 @@ export default function FlyerCanvas({ draft, brand, thumbnail = false, scaledPre
     }
     void draw()
     return () => { active = false }
-  }, [renderedArtwork, width, height, layout, background, customBackground, accent, foreground, overlay, logo, headingFontName, bodyFontName, contentKey, photo, photoX, photoY, photoShare, photoLed, headline, cta, paletteKey, placeholderPhoto, lineSpacing, letterSpacing, textGap, artStyle])
+  }, [renderedArtwork, width, height, layout, background, customBackground, accent, foreground, overlay, logo, headingFontName, bodyFontName, displayRole, headingRole, bodyRole, kerning, contentKey, photo, photoX, photoY, photoShare, photoLed, headline, cta, paletteKey, placeholderPhoto, lineSpacing, letterSpacing, textGap, artStyle])
 
   if (!format) return <p role="status">Enter valid flyer dimensions to see the preview.</p>
   return <>

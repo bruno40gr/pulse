@@ -118,3 +118,37 @@ test('colour roles reject bad counts, duplicate keys, bad hex and stray percenta
   assert.throws(() => parseBrandDesign({ ...legacy, palettes: palette([role('dominant', { pct: 101 }), role('accent'), role('accent2')]) }), /percentage/)
 })
 
+
+test('generation requests receive type roles and colour distributions as guidance', () => {
+  const { parseBrandDesign, brandTypographyDirection, brandPaletteDirection } = lib()
+  const design = parseBrandDesign({ ...legacy,
+    typography: {
+      kerning: 'normal',
+      faces: { expressive: 'Baloo 2', serious: 'Archivo', body: 'DM Sans' },
+      roles: [{ key: 'display', face: 'expressive', weight: 800, tracking: -0.04, leading: 0.9, transform: 'uppercase', purpose: 'Hero headlines' }],
+    },
+    palettes: [{
+      name: 'Band program', program: 'Bands',
+      roles: [
+        { key: 'dominant', color: '#1A130F', pct: 55, application: 'Hero and dark panels' },
+        { key: 'secondary', color: '#FAF6F0', pct: 25, application: 'Text panels' },
+        { key: 'accent', color: '#FF0044', pct: 12, application: 'Calls to action only' },
+        { key: 'accent2', color: '#00A8C8', pct: 8, application: 'Labels and wayfinding' },
+      ],
+    }],
+  })
+  const type = brandTypographyDirection(design)
+  assert.match(type, /expressive display Baloo 2; serious display Archivo; body DM Sans; kerning normal/)
+  assert.match(type, /display 800, -0.04em tracking, leading 0.9, uppercase \(Hero headlines\)/)
+  const palette = brandPaletteDirection(design)
+  assert.match(palette, /creative guidance/)
+  assert.match(palette, /Band program \(Bands\): dominant #1A130F 55% for Hero and dark panels/)
+  assert.match(palette, /accent2 #00A8C8 8% for Labels and wayfinding/)
+})
+
+test('a school without saved guidance sends no empty direction text', () => {
+  const { parseBrandDesign, brandTypographyDirection, brandPaletteDirection } = lib()
+  const design = parseBrandDesign({ ...legacy, palettes: [{ name: 'Legacy', program: '', colors: ['#AABBCC', '#BBCCDD', '#CCDDEE'] }] })
+  assert.equal(brandPaletteDirection(design), '')
+  assert.match(brandTypographyDirection(design), /Typography: expressive display Baloo 2; body DM Sans\./)
+})
