@@ -14,7 +14,7 @@ export type BreadcrumbVariant = 'inline' | 'page'
 export const BREADCRUMB_MAX_LINKS = 3
 
 /** The page's own heading family, so the trail and the h1 read as one line. */
-const headingFont = 'var(--font-baloo-2), sans-serif'
+const headingFont = 'var(--breadcrumb-heading-font, var(--font-baloo-2)), sans-serif'
 
 const nameStyle: CSSProperties = {
   fontFamily: headingFont,
@@ -39,26 +39,31 @@ export function Breadcrumbs({ items, current, maxLinks = BREADCRUMB_MAX_LINKS, v
   items: readonly BreadcrumbItem[]; current?: string; maxLinks?: number; variant?: BreadcrumbVariant
 }) {
   const named = items.map(item => ({ ...item, label: item.label.trim() })).filter(item => item.label)
+  const limit = Math.max(1, Math.floor(maxLinks))
   if (variant === 'page') {
     const page = current ?? named.at(-1)?.label
     const ancestors = current === undefined ? named.slice(0, -1) : named
+    const shown = ancestors.length <= limit ? ancestors : limit === 1 ? ancestors.slice(-1) : [ancestors[0], ...ancestors.slice(-(limit - 1))]
+    const collapsed = shown.length < ancestors.length
+    const single = ancestors.length === 1
     const destinationStyle: CSSProperties = { ...nameStyle, color: colors.textSecondary, whiteSpace: 'normal', overflowWrap: 'anywhere', minHeight: 44, display: 'inline-flex', alignItems: 'center' }
     return <div style={{ display: 'grid', gap: spacing.sm, minWidth: 0 }}>
       {!!ancestors.length && <nav aria-label="Breadcrumb">
         <ol style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', columnGap: spacing.sm, listStyle: 'none', padding: 0, margin: 0, minWidth: 0 }}>
-          {ancestors.slice(-1).map(item => <li key={item.label} style={{ minWidth: 0 }}>
+          {shown.map((item, index) => <li key={`${item.label}:${index}`} style={{ display: 'inline-flex', alignItems: 'center', gap: spacing.sm, minWidth: 0 }}>
+            {index > 0 && <span aria-hidden="true" style={{ color: colors.textMuted }}>/</span>}
+            {collapsed && index === 1 && <><span aria-hidden="true" style={{ color: colors.textMuted }}>…</span><span aria-hidden="true" style={{ color: colors.textMuted }}>/</span></>}
             {item.href && !item.onClick
-              ? <a href={item.href} style={destinationStyle}>Back to {item.label}</a>
+              ? <a href={item.href} style={destinationStyle}>{single ? 'Back to ' : ''}{item.label}</a>
               : item.onClick
-                ? <ControlButton kind="name" onClick={item.onClick} style={destinationStyle}>Back to {item.label}</ControlButton>
+                ? <ControlButton kind="name" onClick={item.onClick} style={destinationStyle}>{single ? 'Back to ' : ''}{item.label}</ControlButton>
                 : <span style={destinationStyle}>{item.label}</span>}
           </li>)}
         </ol>
       </nav>}
-      {page !== undefined && <h1 aria-current="page" style={{ ...typography.h1, color: colors.text, margin: 0, minWidth: 0, overflowWrap: 'anywhere' }}>{page}</h1>}
+      {page !== undefined && <h1 aria-current="page" style={{ ...typography.h1, fontFamily: headingFont, color: colors.text, margin: 0, minWidth: 0, overflowWrap: 'anywhere' }}>{page}</h1>}
     </div>
   }
-  const limit = Math.max(1, Math.floor(maxLinks))
   const trail = named
   const shown = trail.length <= limit
     ? trail

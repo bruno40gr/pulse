@@ -26,7 +26,7 @@ test('page breadcrumbs separate the explicit destination and one full-size curre
   assert.equal(heading.type, 'h1')
   assert.equal(heading.props.children, 'Image Editor')
   assert.equal(heading.props.style.fontSize, '2rem')
-  const control = nav.props.children.props.children[0].props.children
+  const control = nav.props.children.props.children[0].props.children.flat().filter(Boolean).at(-1)
   control.props.onClick()
   assert.equal(clicked, true)
   assert.equal(control.props.children.join(''), 'Back to Studio')
@@ -36,7 +36,7 @@ test('page breadcrumbs separate the explicit destination and one full-size curre
 test('page variant preserves real links, handles roots and infers current page without repeating it', () => {
   const { Breadcrumbs } = loadBreadcrumbs()
   const page = Breadcrumbs({ variant: 'page', items: [{ label: 'Studio', href: '/studio' }, { label: 'Image Editor' }] })
-  const link = page.props.children[0].props.children.props.children[0].props.children
+  const link = page.props.children[0].props.children.props.children[0].props.children.flat().filter(Boolean).at(-1)
   assert.equal(link.type, 'a')
   assert.equal(link.props.href, '/studio')
   assert.equal(page.props.children[1].props.children, 'Image Editor')
@@ -49,4 +49,23 @@ test('single-link limit really limits deep inline trails to one ancestor', () =>
   const { Breadcrumbs } = loadBreadcrumbs()
   const page = Breadcrumbs({ maxLinks: 1, current: 'Editor', items: ['A', 'B', 'C'].map(label => ({ label })) })
   assert.equal(page.props.children[0].length, 1)
+})
+
+test('full-page multi-parent trail retains parent destinations above the title', () => {
+  const { Breadcrumbs } = loadBreadcrumbs()
+  let selected = ''
+  const page = Breadcrumbs({ variant: 'page', current: 'Compose message', items: [
+    { label: 'BandOS', href: '/bands' }, { label: 'SunKast', onClick: () => { selected = 'SunKast' } },
+  ] })
+  const steps = page.props.children[0].props.children.props.children
+  assert.equal(steps.length, 2)
+  const first = steps[0].props.children.flat().filter(Boolean).at(-1)
+  const second = steps[1].props.children.flat().filter(Boolean).at(-1)
+  assert.equal(first.props.children.join(''), 'BandOS')
+  assert.equal(first.props.href, '/bands')
+  assert.equal(second.props.children.join(''), 'SunKast')
+  second.props.onClick()
+  assert.equal(selected, 'SunKast')
+  assert.equal(page.props.children[1].props.children, 'Compose message')
+  assert.equal(page.props.children[1].props.style.fontFamily.includes('--breadcrumb-heading-font'), true)
 })
