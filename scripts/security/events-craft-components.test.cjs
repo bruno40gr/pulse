@@ -7,7 +7,7 @@ const vm = require('node:vm')
 const ts = require('typescript')
 const root = path.resolve(__dirname, '../..')
 const read = file => fs.readFileSync(path.join(root, file), 'utf8')
-const tokens = { spacing: { xs: '4px', sm: '8px', lg: '14px', xl: '18px' }, radius: { sm: '4px' }, colors: {}, typography: { h2: {} } }
+const tokens = { spacing: { xs: '4px', sm: '8px', lg: '14px', xl: '18px' }, radius: { sm: '4px' }, colors: {}, typography: { h1: {}, h2: {}, pageTitle: {}, body: {} } }
 function load(file) {
   const exports = {}
   vm.runInNewContext(ts.transpileModule(read(file), { compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX } }).outputText, { exports, require(id) {
@@ -108,7 +108,7 @@ test('Events tabs share contact tracks and row shortcuts reuse Communications', 
 test('one breadcrumb component owns depth, links and the current page', () => {
   const { Breadcrumbs, BREADCRUMB_MAX_LINKS } = load('components/ui/Breadcrumbs.tsx')
   let went = ''
-  const trail = Breadcrumbs({ current: 'Compose message', items: [
+  const trail = Breadcrumbs({ variant: 'inline', current: 'Compose message', items: [
     { label: 'BandOS', onClick: () => { went = 'BandOS' } },
     { label: 'SunKast', onClick: () => { went = 'SunKast' } },
   ] })
@@ -125,17 +125,17 @@ test('one breadcrumb component owns depth, links and the current page', () => {
   assert.ok(firstStep.some(child => child.props?.['aria-hidden'] === 'true'))
   // Deeper trails keep the section and the nearest ancestor, and mark the gap.
   assert.equal(BREADCRUMB_MAX_LINKS, 3)
-  const deep = Breadcrumbs({ current: 'Review', items: ['A', 'B', 'C', 'D', 'E'].map(label => ({ label })) })
+  const deep = Breadcrumbs({ variant: 'inline', current: 'Review', items: ['A', 'B', 'C', 'D', 'E'].map(label => ({ label })) })
   const labels = JSON.stringify(deep.props.children).match(/"[A-E]"/g)
   assert.deepEqual(labels, ['"A"', '"D"', '"E"'])
   assert.match(JSON.stringify(deep.props.children), /…/)
   // Without a current page the last crumb is the current one (workspace panels).
-  const panel = Breadcrumbs({ items: [{ label: 'Studio' }, { label: 'Artwork', onClick: () => {} }] })
+  const panel = Breadcrumbs({ variant: 'inline', items: [{ label: 'Studio' }, { label: 'Artwork', onClick: () => {} }] })
   const last = panel.props.children.flat().filter(Boolean).at(-1).props.children.filter(Boolean)
   const current = last.find(child => child.props?.['aria-current'] === 'page')
   assert.equal(current.props.children, 'Artwork')
   // A real link stays a link so it can open in a new tab.
-  const linked = Breadcrumbs({ current: 'Detail', items: [{ label: 'Events', href: '/dashboard/events' }] })
+  const linked = Breadcrumbs({ variant: 'inline', current: 'Detail', items: [{ label: 'Events', href: '/dashboard/events' }] })
   assert.equal(linked.props.children.flat()[0].props.children.filter(Boolean)[0].type, 'a')
 })
 
