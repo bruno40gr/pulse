@@ -4,10 +4,12 @@ import { Archivo, DM_Sans, Pridi } from "next/font/google";
 import localFont from "next/font/local";
 import "./globals.css";
 
+// Archivo is a variable font; requesting a fixed weight list made the production
+// font loader fail to resolve it. Load the variable axis instead.
 const archivo = Archivo({
   variable: "--font-archivo",
   subsets: ["latin"],
-  weight: ["400", "500", "600", "700", "800"],
+  display: "swap",
 });
 
 const dmSans = DM_Sans({
