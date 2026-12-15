@@ -124,7 +124,7 @@ test('small sections use one muted line instead of inventing a second empty trea
     assert.match(fs.readFileSync(path.join(root, index), 'utf8'), /EmptyState, emptyTextStyle/, index)
   }
   for (const file of ['components/contacts/LiveContactPanel.tsx', 'components/ui/NotesSection.tsx',
-    'components/follow-ups/ContactFollowUps.tsx', 'components/settings/BrandPortalPanels.tsx',
+    'components/follow-ups/ContactFollowUps.tsx', 'components/settings/brand/BrandReferencesEditor.tsx',
     'components/funding/FundingContactDetails.tsx', 'components/calendar/AdminDutyCalendar.tsx']) {
     const source = fs.readFileSync(path.join(root, file), 'utf8')
     assert.match(source, /emptyTextStyle/, file)

@@ -166,20 +166,31 @@ test('an owner opens the brand destination on the brand panels, a stranger is to
   assert.doesNotMatch(stranger, /data-panel="BrandTab"/)
 })
 
-test('the Brand tab shows the logo card, brand voice and the visual identity panel', () => {
+/** The book is covered by brand-book.test.cjs; here it reports the data it received. */
+const brandBookOverrides = {
+  '@/components/settings/brand/BrandBook': {
+    BrandBook: props => React.createElement('div', null,
+      JSON.stringify(props.data.logos), props.data.writing.voice,
+      props.data.references.map(item => item.title).join(' ')),
+  },
+  '@/components/settings/brand/BrandEditors': { LogosEditor: () => null, ColorsEditor: () => null, PalettesEditor: () => null,
+    TypographyEditor: () => null, VisualEditor: () => null, WritingEditor: () => null },
+  '@/components/settings/brand/BrandReferencesEditor': { BrandReferencesEditor: () => null },
+  '@/components/settings/brand/BrandSourceDialog': { BrandSourceDialog: () => null },
+  '@/components/ui/LoadingSkeleton': { LoadingSkeleton: () => React.createElement('div', { role: 'status' }, 'Loading') },
+  '@/components/ui/Notice': { Notice: props => React.createElement('div', null, props.title, props.children) },
+}
+
+test('the Brand tab passes saved logos, writing and references to the brand book', () => {
   const html = render('components/settings/BrandTab.tsx', {
     exportName: 'BrandTab',
-    states: [settingsRow.logo_on_white_url, settingsRow.logo_on_dark_url,
+    states: [{ light: settingsRow.logo_on_white_url, dark: '' },
       { voice: settingsRow.brand_voice, text: settingsRow.brand_markdown, source: '', examples: settingsRow.brand_writing_examples },
-      false, { design, revision: reference.revision, references: [reference] }, '', false, false, false, ''],
+      { ...design, primaryColor: design.primaryColor }, reference.revision, [reference], false, '', false, '', null, null],
+    overrides: brandBookOverrides,
   })
-  for (const heading of ['Logo', 'Brand voice', 'Visual identity', 'Reference designs']) {
-    assert.ok(html.includes(heading), heading)
-  }
-  assert.match(html, /Logo on white/)
-  assert.match(html, /Save logo/)
-  assert.match(html, /Save guidelines/)
-  assert.ok(html.includes(settingsRow.logo_on_white_url))
+  assert.ok(html.includes(settingsRow.logo_on_white_url), 'saved logo reaches the book')
+  assert.ok(html.includes(settingsRow.brand_voice), 'saved voice reaches the book')
   assert.ok(html.includes(reference.title), 'saved reference designs are listed')
   assert.doesNotMatch(html, /could not be loaded/)
 })
@@ -187,11 +198,15 @@ test('the Brand tab shows the logo card, brand voice and the visual identity pan
 test('a brand portal that does not arrive says so and keeps the rest of the page', () => {
   const html = render('components/settings/BrandTab.tsx', {
     exportName: 'BrandTab',
-    states: ['', '', { voice: '', text: '', source: '', examples: '' }, false, null, '', false, false, false, ''],
+    states: [{ light: settingsRow.logo_on_white_url, dark: '' },
+      { voice: settingsRow.brand_voice, text: '', source: '', examples: '' },
+      { ...design, primaryColor: '' }, null, [], false, '', true, '', null, null],
+    overrides: brandBookOverrides,
   })
-  assert.match(html, /The visual identity and reference designs could not be loaded\./)
-  assert.match(html, /Logo on white/)
-  assert.match(html, /Brand voice/)
+  assert.match(html, /Visual identity unavailable/)
+  assert.match(html, /Logos and writing guidelines are shown from their saved settings/)
+  assert.ok(html.includes(settingsRow.logo_on_white_url))
+  assert.ok(html.includes(settingsRow.brand_voice))
 })
 
 
