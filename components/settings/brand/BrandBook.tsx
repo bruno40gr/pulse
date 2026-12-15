@@ -96,16 +96,7 @@ export function BrandPalettesPanel({ design, onEdit }: { design: BrandDesign; on
             display: 'flex', height: 56, overflow: 'hidden', borderRadius: radius.md, border: `1px solid ${colors.border}`,
           }}>{strip.map((part, position) => <span key={`${part.hex}:${position}`} title={roles[position] ? `${paletteRoleLabel(roles[position].key)} · ${roles[position].pct}%` : undefined}
             style={{ flex: `${part.share} 1 0`, minWidth: 0, background: part.hex }} />)}</div>}
-          {roles.length > 0 && <ul style={{ margin: 0, padding: 0, listStyle: 'none', display: 'grid', gap: 2 }}>
-            {roles.map(role => <li key={role.key} style={{ ...typography.helper, color: colors.textSecondary, display: 'flex', gap: spacing.sm, flexWrap: 'wrap' }}>
-              <span style={{ color: colors.text, fontWeight: typography.weightSemibold }}>{paletteRoleLabel(role.key)}</span>
-              <span>{role.pct}%</span>
-              {role.application && <span>{role.application}</span>}
-            </li>)}
-          </ul>}
-          {roles.length > 0 && total > 0 && total !== 100 && <span role="status" style={{ ...typography.helper, color: colors.warning }}>
-            Shares total {total}%, not 100%.
-          </span>}
+
         </div>
       })}
     </div> : <EmptyState icon={<Frame />} title="No color palettes yet"

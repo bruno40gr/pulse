@@ -218,11 +218,8 @@ test('palette shares and color roles are shown, including a distribution that do
     { key: 'accent2', color: '#00A8C8', pct: 8, application: 'Labels and wayfinding' },
   ]
   const html = renderBook({ design: design({ palettes: [{ name: 'Band program', program: 'Bands', colors: roles.map(role => role.color), roles }] }) })
-  for (const value of ['Band program', 'Dominant', '55%', 'Hero and dark panels', 'Calls to action only', 'Labels and wayfinding']) {
-    assert.ok(html.includes(value), value)
-  }
+  assert.ok(html.includes('Band program'))
   assert.ok(html.includes('flex:55 1 0'), 'the strip follows the saved shares')
-  assert.ok(!html.includes('not 100%'))
-  const incomplete = renderBook({ design: design({ palettes: [{ name: 'Partial', program: '', colors: roles.map(role => role.color), roles: roles.map(role => ({ ...role, pct: 10 })) }] }) })
-  assert.ok(incomplete.includes('Shares total 40%, not 100%'))
+  for (const jargon of ['Dominant', '55%', 'Hero and dark panels']) assert.ok(!html.includes(jargon), jargon)
+
 })
