@@ -9,7 +9,7 @@ import { EmptyState } from '@/components/ui/EmptyState'
 import { MarkdownBlocks } from '@/components/ui/Markdown'
 import { SectionTitle } from '@/components/ui/SectionTitle'
 import { excerptMarkdown } from '@/lib/markdown'
-import { namedPalettes, paletteStrip, paletteRoleLabel, sourceRows, typeRoleLabel, typeRoleSample, visibleBrandColors, writingExamples } from '@/lib/brand-book'
+import { namedPalettes, paletteStrip, sourceRows, typeRoleLabel, typeRoleSample, visibleBrandColors, writingExamples } from '@/lib/brand-book'
 import { brandFontStack, brandPortalUrl, brandTypographyFaces, type BrandDesign, type BrandReference } from '@/lib/brand-portal'
 import { useMediaQuery } from '@/lib/useMediaQuery'
 import { colors, radius, spacing, typography } from '@/lib/tokens'
@@ -86,7 +86,6 @@ export function BrandPalettesPanel({ design, onEdit }: { design: BrandDesign; on
         const label = palette.name || `Palette ${index + 1}`
         const roles = palette.roles ?? []
         const strip = paletteStrip(palette)
-        const total = roles.reduce((sum, role) => sum + role.pct, 0)
         return <div key={`${palette.name}:${index}`} style={{ display: 'grid', gap: spacing.sm }}>
           <div style={{ display: 'flex', gap: spacing.sm, alignItems: 'baseline', flexWrap: 'wrap' }}>
             <span style={{ ...typography.label, color: colors.text }}>{label}</span>
@@ -94,7 +93,7 @@ export function BrandPalettesPanel({ design, onEdit }: { design: BrandDesign; on
           </div>
           {strip.length > 0 && <div aria-label={`${label} colors`} style={{
             display: 'flex', height: 56, overflow: 'hidden', borderRadius: radius.md, border: `1px solid ${colors.border}`,
-          }}>{strip.map((part, position) => <span key={`${part.hex}:${position}`} title={roles[position] ? `${paletteRoleLabel(roles[position].key)} · ${roles[position].pct}%` : undefined}
+          }}>{strip.map((part, position) => <span key={`${part.hex}:${position}`}
             style={{ flex: `${part.share} 1 0`, minWidth: 0, background: part.hex }} />)}</div>}
 
         </div>
