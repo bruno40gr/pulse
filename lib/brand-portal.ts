@@ -13,9 +13,10 @@ export const brandColorFields = [
   { key: 'accentColor', label: 'Accent color' },
 ] as const
 
-export const brandFonts = ['Baloo 2', 'DM Sans', 'Arial', 'Arial Black', 'Courier New', 'Georgia', 'Helvetica', 'Tahoma', 'Times New Roman', 'Trebuchet MS', 'Verdana', 'system-ui', 'sans-serif', 'serif', 'monospace']
+export const brandFonts = ['Archivo', 'Baloo 2', 'DM Sans', 'Arial', 'Arial Black', 'Courier New', 'Georgia', 'Helvetica', 'Tahoma', 'Times New Roman', 'Trebuchet MS', 'Verdana', 'system-ui', 'sans-serif', 'serif', 'monospace']
 export function brandFontStack(name: string, fallback: string, css?: CSSStyleDeclaration) {
-  const variable = name === 'Baloo 2' ? '--font-baloo-2' : name === 'DM Sans' ? '--font-dm-sans' : ''
+  const variable = name === 'Baloo 2' ? '--font-baloo-2' : name === 'DM Sans' ? '--font-dm-sans'
+    : name === 'Archivo' ? '--font-archivo' : ''
   if (variable) {
     const loaded = css ? css.getPropertyValue(variable).trim() : 'var(' + variable + ')'
     if (loaded) return loaded + ', ' + fallback
@@ -24,12 +25,55 @@ export function brandFontStack(name: string, fallback: string, css?: CSSStyleDec
   return name ? `${JSON.stringify(name)}, ${fallback}` : fallback
 }
 
+/** The six typographic roles a school can describe. Other schools' fonts fit the same roles. */
+export const brandTypeRoleKeys = ['display', 'heading', 'subheading', 'body', 'eyebrow', 'caption'] as const
+export type BrandTypeRoleKey = typeof brandTypeRoleKeys[number]
+/** Expressive and serious display faces are separate, so one heading face never erases the other. */
+export const brandTypeFaces = ['expressive', 'serious', 'body'] as const
+export type BrandTypeFace = typeof brandTypeFaces[number]
+export type BrandTypeRole = {
+  key: BrandTypeRoleKey
+  face: BrandTypeFace
+  weight: number
+  tracking: number
+  leading: number
+  transform: '' | 'none' | 'uppercase'
+  purpose: string
+}
+export const brandTypeWeights = [300, 400, 500, 600, 700, 800, 900]
+export const maxTypeTracking = 0.2
+export const minTypeTracking = -0.05
+export const maxTypeLeading = 2
+export const minTypeLeading = 0.8
+export type BrandTypography = {
+  kerning: '' | 'normal' | 'none'
+  faces: { expressive: string; serious: string; body: string }
+  roles: BrandTypeRole[]
+}
+
+/** The saved faces, with the pre-typography fields kept as aliases for existing consumers. */
+export function brandTypographyFaces(design: Pick<BrandDesign, 'typography' | 'headingFont' | 'bodyFont'>) {
+  const faces = design.typography?.faces
+  return {
+    expressive: (faces?.expressive || design.headingFont || '').trim(),
+    serious: (faces?.serious || '').trim(),
+    body: (faces?.body || design.bodyFont || '').trim(),
+  }
+}
+
+export function brandTypeRole(design: Pick<BrandDesign, 'typography'>, key: BrandTypeRoleKey) {
+  return design.typography?.roles.find(role => role.key === key)
+}
+
 export type BrandPaletteColor = { name: string; hex: string }
 export const maxBrandPalettes = 12
 export const minPaletteColors = 3
 export const maxPaletteColors = 5
-/** A named group of colours for one programme category, kept in the school's brand library. */
-export type BrandPalette = { name: string; program: string; colors: string[] }
+/** Named colour jobs inside one programme palette, with a share of the page and how to apply it. */
+export const brandPaletteRoleKeys = ['dominant', 'secondary', 'secondary2', 'accent', 'accent2'] as const
+export type BrandPaletteRoleKey = typeof brandPaletteRoleKeys[number]
+export type BrandPaletteRole = { key: BrandPaletteRoleKey; color: string; pct: number; application: string }
+export type BrandPalette = { name: string; program: string; colors: string[]; roles?: BrandPaletteRole[] }
 export const maxVoiceSourceLength = 50000
 
 export const emptyBrandDesign = {
@@ -42,6 +86,11 @@ export const emptyBrandDesign = {
   voiceExamples: '',
   extraColors: [] as BrandPaletteColor[],
   palettes: [] as BrandPalette[],
+  typography: {
+    kerning: '' as '' | 'normal' | 'none',
+    faces: { expressive: '', serious: '', body: '' },
+    roles: [] as BrandTypeRole[],
+  } as BrandTypography,
   website: '',
 }
 
@@ -110,6 +159,59 @@ export function parseBrandDesign(value: unknown): BrandDesign {
   }
   design.headingFont = textField(input.headingFont, 100, 'Heading font')
   design.bodyFont = textField(input.bodyFont, 100, 'Body font')
+  const typographyInput = input.typography
+  if (typographyInput !== undefined && (!typographyInput || typeof typographyInput !== 'object' || Array.isArray(typographyInput))) {
+    throw new Error('Enter valid typography.')
+  }
+  const typography = (typographyInput ?? {}) as Record<string, unknown>
+  const facesInput = (typography.faces ?? {}) as Record<string, unknown>
+  if (typography.faces !== undefined && (!typography.faces || typeof typography.faces !== 'object' || Array.isArray(typography.faces))) {
+    throw new Error('Enter valid typography faces.')
+  }
+  const kerning = typography.kerning ?? ''
+  if (kerning !== '' && kerning !== 'normal' && kerning !== 'none') throw new Error('Choose normal or no kerning.')
+  const faces = {
+    expressive: textField(facesInput.expressive ?? '', 100, 'Expressive display font'),
+    serious: textField(facesInput.serious ?? '', 100, 'Serious display font'),
+    body: textField(facesInput.body ?? '', 100, 'Body font'),
+  }
+  // Before typography existed, headingFont was the display face. Both shapes must keep working.
+  if (!faces.expressive && design.headingFont) faces.expressive = design.headingFont
+  if (!faces.body && design.bodyFont) faces.body = design.bodyFont
+  const rolesInput = typography.roles ?? []
+  if (!Array.isArray(rolesInput) || rolesInput.length > brandTypeRoleKeys.length) throw new Error('Use up to six typography roles.')
+  const roleKeys = new Set<string>()
+  design.typography = {
+    kerning,
+    faces,
+    roles: rolesInput.map((item: unknown) => {
+      const entry = item as Partial<BrandTypeRole> | null
+      const key = entry?.key
+      if (typeof key !== 'string' || !brandTypeRoleKeys.includes(key as BrandTypeRoleKey)) throw new Error('Choose a typography role.')
+      if (roleKeys.has(key)) throw new Error('Choose each typography role once.')
+      roleKeys.add(key)
+      const face = entry?.face ?? 'body'
+      if (!brandTypeFaces.includes(face as BrandTypeFace)) throw new Error('Choose a face for each typography role.')
+      const weight = entry?.weight ?? 700
+      if (typeof weight !== 'number' || !Number.isInteger(weight) || weight < 300 || weight > 900 || weight % 100) {
+        throw new Error('Choose a supported weight for each typography role.')
+      }
+      const tracking = entry?.tracking ?? 0
+      if (typeof tracking !== 'number' || !Number.isFinite(tracking) || tracking < minTypeTracking || tracking > maxTypeTracking) {
+        throw new Error(`Use tracking between ${minTypeTracking} and ${maxTypeTracking} em.`)
+      }
+      const leading = entry?.leading ?? 1
+      if (typeof leading !== 'number' || !Number.isFinite(leading) || leading < minTypeLeading || leading > maxTypeLeading) {
+        throw new Error(`Use leading between ${minTypeLeading} and ${maxTypeLeading}.`)
+      }
+      const transform = entry?.transform ?? ''
+      if (transform !== '' && transform !== 'none' && transform !== 'uppercase') throw new Error('Choose a capitalisation for each typography role.')
+      return { key, face, weight, tracking, leading, transform, purpose: textField(entry?.purpose ?? '', 200, 'Type role use') }
+    }),
+  }
+  // The earlier fields stay as aliases for existing renderers; the serious face is never merged into them.
+  if (faces.expressive) design.headingFont = faces.expressive
+  if (faces.body) design.bodyFont = faces.body
   design.layoutRules = textField(input.layoutRules, 10000, 'Visual guidelines')
   design.voiceExamples = textField(input.voiceExamples, 10000, 'Writing examples')
   const extras = input.extraColors ?? []
@@ -127,14 +229,38 @@ export function parseBrandDesign(value: unknown): BrandDesign {
     const entry = item as Partial<BrandPalette> | null
     const name = textField(entry?.name, 40, 'Palette name')
     const program = textField(entry?.program ?? '', 40, 'Program')
-    const colors = Array.isArray(entry?.colors) ? entry.colors : []
     if (!name) throw new Error('Give each colour palette a name.')
-    if (colors.length < minPaletteColors || colors.length > maxPaletteColors) throw new Error(`Use between ${minPaletteColors} and ${maxPaletteColors} colours in a palette.`)
-    return { name, program, colors: colors.map((color: unknown) => {
-      const hex = textField(color, 7, `${name} colour`).toUpperCase()
+    // Palettes saved before colour roles existed keep their plain colour list.
+    if (entry?.roles === undefined) {
+      const colors = Array.isArray(entry?.colors) ? entry.colors : []
+      if (colors.length < minPaletteColors || colors.length > maxPaletteColors) throw new Error(`Use between ${minPaletteColors} and ${maxPaletteColors} colours in a palette.`)
+      return { name, program, colors: colors.map((color: unknown) => {
+        const hex = textField(color, 7, `${name} colour`).toUpperCase()
+        if (!brandColorPattern.test(hex)) throw new Error('Palette colours must be six-digit hex codes, such as #17324D.')
+        return hex
+      }) }
+    }
+    const roleInput = entry.roles
+    if (!Array.isArray(roleInput) || roleInput.length < minPaletteColors || roleInput.length > maxPaletteColors) {
+      throw new Error(`Use between ${minPaletteColors} and ${maxPaletteColors} colour roles in a palette.`)
+    }
+    const roleKeys = new Set<string>()
+    const roles = roleInput.map((value: unknown) => {
+      const role = value as Partial<BrandPaletteRole> | null
+      const key = role?.key
+      if (typeof key !== 'string' || !brandPaletteRoleKeys.includes(key as BrandPaletteRoleKey)) throw new Error('Choose a colour role.')
+      if (roleKeys.has(key)) throw new Error('Choose each colour role once.')
+      roleKeys.add(key)
+      const hex = textField(role?.color, 7, `${name} colour`).toUpperCase()
       if (!brandColorPattern.test(hex)) throw new Error('Palette colours must be six-digit hex codes, such as #17324D.')
-      return hex
-    }) }
+      const pct = role?.pct ?? 0
+      if (typeof pct !== 'number' || !Number.isInteger(pct) || pct < 0 || pct > 100) throw new Error(`Use a whole percentage from 0 to 100 in ${name}.`)
+      return { key, color: hex, pct, application: textField(role?.application ?? '', 120, 'Colour role use') }
+    })
+    const total = roles.reduce((sum, role) => sum + role.pct, 0)
+    // A complete distribution must add up; palettes without shares stay valid.
+    if (roles.some(role => role.pct > 0) && total !== 100) throw new Error(`Colour role percentages in ${name} must add up to 100%.`)
+    return { name, program, roles, colors: roles.map(role => role.color) }
   })
   const website = textField(input.website ?? '', 2048, 'Website')
   if (website && !brandWebsiteUrl(website)) throw new Error('Use a public HTTPS website URL.')
