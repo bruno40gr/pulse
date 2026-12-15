@@ -13,6 +13,9 @@ export function BreadcrumbShowcase() {
     <section aria-label="Inline breadcrumb header">
       <PageHeader title="Workshop" breadcrumbs={[{ label: 'Events', onClick: () => setDestination('Events') }]} right={<Button variant="secondary">Edit event</Button>} />
     </section>
+    <section aria-label="Two-layer breadcrumb header">
+      <PageHeader title="Compose message" breadcrumbs={[{ label: 'BandOS', onClick: () => setDestination('BandOS') }, { label: 'SunKast', onClick: () => setDestination('SunKast') }]} />
+    </section>
     <section aria-label="Full-page breadcrumb header">
       <PageHeader title="Image Editor" breadcrumbVariant="page" breadcrumbs={[{ label: 'Studio', onClick: () => setDestination('Studio') }]} right={<Button>Save as draft</Button>} />
     </section>
