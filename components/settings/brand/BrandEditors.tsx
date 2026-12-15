@@ -4,11 +4,9 @@ import { useState, type ReactNode } from 'react'
 import { ArrowDown, ArrowUp, Plus, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/Button'
 import { Disclosure } from '@/components/ui/Disclosure'
-import BrandWebsiteImport from '@/components/settings/BrandWebsiteImport'
 import { Input } from '@/components/ui/Input'
 import { BrandFontStyles } from './BrandFontStyles'
 import { parseBrandFontLink } from '@/lib/brand-fonts'
-import { applyWebsiteIdentity } from '@/lib/brand-website'
 import { LoadingButton } from '@/components/ui/LoadingButton'
 import { Select } from '@/components/ui/Select'
 import { SlidePanel } from '@/components/ui/SlidePanel'
@@ -113,8 +111,7 @@ export function LogosEditor({ tenant, initial, onClose, onSave }: {
   </BrandPanel>
 }
 
-export function ColorsEditor({ tenant, initial, onClose, onSave }: {
-  tenant: string
+export function ColorsEditor({ initial, onClose, onSave }: {
   initial: BrandDesign
   onClose: () => void
   onSave: (design: BrandDesign) => Promise<void>
@@ -163,10 +160,6 @@ export function ColorsEditor({ tenant, initial, onClose, onSave }: {
   }
 
   return <BrandPanel title="Edit brand colors" onClose={onClose} onSave={() => void save()} saving={saving} dirty={dirty} error={error}>
-    <div style={{ padding: `${spacing.md} 0` }}>
-      <BrandWebsiteImport tenant={tenant} website={design.website} applyLabel="Use in draft"
-        onApply={identity => setDesign(current => applyWebsiteIdentity(current, identity))} />
-    </div>
     {brandColorFields.map(({ key, label }) => colorRow(key, label, design[key]))}
     {design.extraColors.map((color, index) => colorRow(`extra-${index}`, color.name, color.hex, index))}
     <div><Button variant="secondary" size="sm" type="button" onClick={() => setDesign(current => ({

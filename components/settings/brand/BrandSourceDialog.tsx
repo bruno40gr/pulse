@@ -8,13 +8,10 @@ import { Modal, ModalBody, ModalFooter, ModalHeader } from '@/components/ui/Moda
 import { Notice } from '@/components/ui/Notice'
 import { Select } from '@/components/ui/Select'
 import { Textarea } from '@/components/ui/Textarea'
-import BrandWebsiteImport from '@/components/settings/BrandWebsiteImport'
 import { maxVoiceSourceLength, requestBrandSource } from '@/lib/brand-portal'
-import type { WebsiteIdentity } from '@/lib/brand-website'
-export type { WebsiteIdentity } from '@/lib/brand-website'
 import { colors, radius, spacing, typography } from '@/lib/tokens'
 
-type SourceMethod = 'github' | 'upload' | 'paste' | 'website'
+type SourceMethod = 'github' | 'upload' | 'paste'
 
 const excerpt = (text: string) => {
   const trimmed = text.trim()
@@ -22,14 +19,12 @@ const excerpt = (text: string) => {
 }
 
 /** Source management: import first, review what arrived, then place it in the writing guidelines. */
-export function BrandSourceDialog({ tenant, website, onClose, onUseWriting, onApplyWebsite }: {
+export function BrandSourceDialog({ tenant, onClose, onUseWriting }: {
   tenant: string
-  website: string
   onClose: () => void
   onUseWriting: (source: { text: string; source: string; name: string }) => void
-  onApplyWebsite: (identity: WebsiteIdentity, replace: boolean) => Promise<void>
 }) {
-  const [method, setMethod] = useState<SourceMethod>('website')
+  const [method, setMethod] = useState<SourceMethod>('github')
   const [githubUrl, setGithubUrl] = useState('')
   const [token, setToken] = useState('')
   const [pasted, setPasted] = useState('')
@@ -74,7 +69,6 @@ export function BrandSourceDialog({ tenant, website, onClose, onUseWriting, onAp
           <option value="github">GitHub</option>
           <option value="upload">Upload document</option>
           <option value="paste">Paste text</option>
-          <option value="website">Website</option>
         </Select>
         {method === 'github' && <div style={{ display: 'grid', gap: spacing.md }}>
           <Input label="GitHub file link" type="url" maxLength={2048} value={githubUrl} placeholder="https://github.com/your-org/brand/blob/main/voice.md"
@@ -97,9 +91,6 @@ export function BrandSourceDialog({ tenant, website, onClose, onUseWriting, onAp
             Use this text
           </Button></div>
         </div>}
-        {method === 'website' && <div style={{ display: 'grid', gap: spacing.md }}>
-          <BrandWebsiteImport tenant={tenant} website={website} onApply={next => onApplyWebsite(next, false)} />
-        </div>}
         {review && <div style={{ display: 'grid', gap: spacing.sm, padding: spacing.md, border: `1px solid ${colors.border}`, borderRadius: radius.md }}>
           <span style={{ ...typography.label, color: colors.text, overflowWrap: 'anywhere' }}>{review.name}</span>
           <span style={{ ...typography.helper, color: colors.textMuted }}>Review before it replaces anything.</span>
@@ -110,7 +101,7 @@ export function BrandSourceDialog({ tenant, website, onClose, onUseWriting, onAp
     </ModalBody>
     <ModalFooter>
       <Button variant="secondary" onClick={onClose} disabled={!!busy}>Cancel</Button>
-      {method !== 'website' && <Button disabled={!review || !!busy} onClick={() => review && onUseWriting(review)}>Use this source</Button>}
+      <Button disabled={!review || !!busy} onClick={() => review && onUseWriting(review)}>Use this source</Button>
     </ModalFooter>
   </Modal>
 }

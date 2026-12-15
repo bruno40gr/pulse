@@ -10,11 +10,11 @@ import { Notice } from '@/components/ui/Notice'
 import { BrandBook, type BrandBookSection } from '@/components/settings/brand/BrandBook'
 import { ColorsEditor, LogosEditor, PalettesEditor, TypographyEditor, VisualEditor, WritingEditor } from '@/components/settings/brand/BrandEditors'
 import { BrandReferencesEditor } from '@/components/settings/brand/BrandReferencesEditor'
-import { BrandSourceDialog, type WebsiteIdentity } from '@/components/settings/brand/BrandSourceDialog'
+import { BrandSourceDialog } from '@/components/settings/brand/BrandSourceDialog'
 import type { BrandWriting } from '@/lib/brand-book'
 import { brandPortalUrl, emptyBrandDesign, type BrandDesign, type BrandPortal, type BrandReference } from '@/lib/brand-portal'
 import { colors, spacing, typography } from '@/lib/tokens'
-import { applyWebsiteIdentity } from '@/lib/brand-website'
+import { applyWebsiteIdentity, type WebsiteIdentity } from '@/lib/brand-website'
 import { BrandFontStyles } from './brand/BrandFontStyles'
 import BrandWebsiteImport from './BrandWebsiteImport'
 
@@ -113,8 +113,9 @@ export function BrandTab({ tenantId }: { tenantId: string }) {
     setEditor(null)
   }
 
-  const applyWebsite = async (identity: WebsiteIdentity, replace = false) => {
-    const next = applyWebsiteIdentity(design, identity, replace)
+  const applyWebsite = async (identity: WebsiteIdentity) => {
+    if (visualError) throw new Error('Reload the brand page before importing. Your saved brand could not be loaded.')
+    const next = applyWebsiteIdentity(design, identity, true)
     const candidate = identity.logos?.length === 1 ? identity.logos[0] : undefined
     const logo = candidate && !/white|inverse|on[-_]dark/i.test(candidate.url) ? candidate.url : undefined
     // One website logo is a candidate for light backgrounds; never invent its dark-background variant.
@@ -139,7 +140,7 @@ export function BrandTab({ tenantId }: { tenantId: string }) {
     <div style={{ marginBottom: spacing.lg }}><BrandWebsiteImport tenant={tenantId} website={design.website} onApply={applyWebsite} /></div>
     <BrandBook tenant={tenantId} data={{ logos, design, writing, references }} onEdit={open} />
     {editor === 'logos' && <LogosEditor tenant={tenantId} initial={logos} onClose={() => setEditor(null)} onSave={saveLogos} />}
-    {editor === 'colors' && <ColorsEditor tenant={tenantId} initial={design} onClose={() => setEditor(null)} onSave={saveDesign} />}
+    {editor === 'colors' && <ColorsEditor initial={design} onClose={() => setEditor(null)} onSave={saveDesign} />}
     {editor === 'palettes' && <PalettesEditor initial={design} onClose={() => setEditor(null)} onSave={saveDesign} />}
     {editor === 'typography' && <TypographyEditor initial={design} onClose={() => setEditor(null)} onSave={saveDesign} />}
     {editor === 'visual' && <VisualEditor initial={design} onClose={() => setEditor(null)} onSave={saveDesign} />}
@@ -147,10 +148,9 @@ export function BrandTab({ tenantId }: { tenantId: string }) {
       onClose={() => { setPendingWriting(null); setEditor(null) }} onSave={saveWriting} />}
     {editor === 'references' && <BrandReferencesEditor tenant={tenantId} initial={references}
       onClose={() => setEditor(null)} onChange={setReferences} />}
-    {editor === 'source' && <BrandSourceDialog tenant={tenantId} website={design.website}
+    {editor === 'source' && <BrandSourceDialog tenant={tenantId}
       onClose={() => { setPendingWriting(null); setEditor(null) }}
-      onUseWriting={review => { setPendingWriting({ ...writing, text: review.text, source: review.source }); setEditor('writing') }}
-      onApplyWebsite={applyWebsite} />}
+      onUseWriting={review => { setPendingWriting({ ...writing, text: review.text, source: review.source }); setEditor('writing') }} />}
   </>
 }
 

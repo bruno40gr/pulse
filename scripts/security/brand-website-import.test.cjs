@@ -49,6 +49,36 @@ test('imports preserve manual choices, alternate face, palettes, metrics and unr
   assert.equal(saved.typography.faces.expressive, 'Georgia')
 })
 
+test('explicit website import replaces populated colors and fonts and refreshes its palette alongside program palettes', () => {
+  const lib = setup()
+  const current = lib.parseBrandDesign({ ...lib.emptyBrandDesign, primaryColor: '#17324D', secondaryColor: '#17324D', accentColor: '#17324D',
+    headingFont: 'Georgia', bodyFont: 'Arial', palettes: [{ name: 'Concerts', program: 'Ensembles', colors: ['#123456', '#FFFFFF', '#000000'] }] })
+  const identity = { url: 'https://academy.example.com/', canEmbed: false, colors: ['#D12345', '#FAF6F0', '#006E84'], heading: 'Archivo', body: 'DM Sans' }
+  const saved = lib.parseBrandDesign(JSON.parse(JSON.stringify(lib.applyWebsiteIdentity(current, identity, true))))
+  assert.equal(saved.primaryColor, '#D12345')
+  assert.equal(saved.secondaryColor, '#FAF6F0')
+  assert.equal(saved.accentColor, '#006E84')
+  assert.equal(saved.typography.faces.expressive, 'Archivo')
+  assert.equal(saved.typography.faces.body, 'DM Sans')
+  assert.equal(saved.palettes[0].name, 'Concerts')
+  assert.equal(saved.palettes[1].name, 'Website')
+  const updated = lib.applyWebsiteIdentity(saved, { ...identity, colors: ['#112233', '#FFFFFF', '#FF3366'] }, true)
+  assert.equal(updated.palettes.length, 2)
+  assert.equal(updated.palettes[1].colors.join(','), '#112233,#FFFFFF,#FF3366')
+  assert.equal(saved.palettes[1].colors[0], '#D12345')
+})
+
+test('website entry belongs only to the main brand page and renders no technical detection report', () => {
+  const fs = require('node:fs')
+  const path = require('node:path')
+  const read = name => fs.readFileSync(path.join(__dirname, '../..', name), 'utf8')
+  const entry = read('components/settings/BrandWebsiteImport.tsx')
+  assert.ok(read('components/settings/BrandTab.tsx').includes('<BrandWebsiteImport'))
+  assert.ok(!read('components/settings/brand/BrandEditors.tsx').includes('BrandWebsiteImport'))
+  assert.ok(!read('components/settings/brand/BrandSourceDialog.tsx').includes('BrandWebsiteImport'))
+  for (const text of ['Open source website', 'Display ·', 'Body ·', 'result.warnings', 'Use in draft']) assert.ok(!entry.includes(text), text)
+})
+
 test('font sources normalize family links, preserve provider identity, and reject unsafe CSS', () => {
   const lib = setup()
   assert.equal(lib.parseBrandFontLink('https://fonts.google.com/specimen/DM+Sans').family, 'DM Sans')

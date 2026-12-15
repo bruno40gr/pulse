@@ -1,4 +1,4 @@
-import { brandTypographyFaces, maxPaletteColors, minPaletteColors, type BrandDesign, type BrandTypeRole } from '@/lib/brand-portal'
+import { brandTypographyFaces, maxBrandPalettes, maxPaletteColors, minPaletteColors, type BrandDesign, type BrandTypeRole } from '@/lib/brand-portal'
 import type { BrandFontLink } from '@/lib/brand-fonts'
 
 export type WebsiteIdentity = {
@@ -40,8 +40,11 @@ export function applyWebsiteIdentity(current: BrandDesign, identity: WebsiteIden
   next.fontLinks = [...(current.fontLinks ?? [])]
   for (const link of identity.fontLinks ?? []) if (next.fontLinks.length < 10 && !next.fontLinks.some(saved => saved.url === link.url)) next.fontLinks.push(link)
   if (identity.layoutRules && (replace || !next.layoutRules)) next.layoutRules = identity.layoutRules
-  if (!next.palettes.length && identity.colors.length >= minPaletteColors) next.palettes = [{
-    name: 'Website', program: '', colors: identity.colors.slice(0, maxPaletteColors),
-  }]
+  if (identity.colors.length >= minPaletteColors) {
+    const index = next.palettes.findIndex(palette => palette.name === 'Website' && !palette.program)
+    const palette = { name: 'Website', program: '', colors: identity.colors.slice(0, maxPaletteColors) }
+    if (index >= 0 && replace) next.palettes[index] = palette
+    else if (index < 0 && next.palettes.length < maxBrandPalettes) next.palettes.push(palette)
+  }
   return next
 }

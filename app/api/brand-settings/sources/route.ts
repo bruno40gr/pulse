@@ -224,8 +224,9 @@ export async function POST(request: Request) {
   if (action === 'website') {
     try {
       return contentJson(await inspectBrandWebsite(input.url as string))
-    } catch {
-      return contentJson({ error: 'Studio could not read this website. Check the public HTTPS URL or enter your colors and fonts manually.' }, 422)
+    } catch (error) {
+      console.error('Brand website import failed', error instanceof Error ? { name: error.name, message: error.message } : { message: 'Unknown failure' })
+      return contentJson({ error: 'The website could not be read. Try again.' }, 422)
     }
   }
   if (action === 'github') {
