@@ -1,3 +1,23 @@
+import { brandPaletteDirection, brandTypographyDirection, emptyBrandDesign, type BrandDesign, type BrandRenderContext } from './brand-portal'
+
+/** Brand data the video renderer receives, built once from the shared configuration. */
+export type VideoBrandSettings = {
+  brand_voice?: string; brand_markdown?: string; brand_writing_examples?: string
+  logo_on_white_url?: string; logo_on_dark_url?: string
+}
+export function videoBrandContext(settings: VideoBrandSettings | null, design: Partial<BrandDesign> | null): BrandRenderContext {
+  const resolved = { ...emptyBrandDesign, ...(design ?? {}) } as BrandDesign
+  return {
+    design: resolved,
+    voice: settings?.brand_voice ?? '',
+    writingExamples: settings?.brand_writing_examples ?? '',
+    guidelines: settings?.brand_markdown ?? '',
+    logos: { onWhite: settings?.logo_on_white_url ?? '', onDark: settings?.logo_on_dark_url ?? '' },
+    typeDirection: brandTypographyDirection(resolved),
+    paletteDirection: brandPaletteDirection(resolved),
+  }
+}
+
 /** Video Studio stores links and edit decisions; source files stay in their library. */
 export const videoPlatforms = [
   { id: 'instagram', label: 'Instagram', placements: [

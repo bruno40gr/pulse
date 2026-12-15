@@ -14,16 +14,17 @@ import { SectionTitle } from '@/components/ui/SectionTitle'
 import { Select } from '@/components/ui/Select'
 import { Textarea } from '@/components/ui/Textarea'
 import { loadAccountContext } from '@/lib/account-context-client'
+import { brandPortalUrl, type BrandRenderContext } from '@/lib/brand-portal'
 import { getActiveTenantId } from '@/lib/tenant'
 import { colors, spacing, typography } from '@/lib/tokens'
 import { inspirationUrl, newVideoSession, parseVideoSession, validVideoCut, videoBriefErrors, videoFormat, videoLink,
-  videoNeedsRender, videoPlatforms, videoRefinementInstructions, type VideoBrief, type VideoCut, type VideoRefinement, type VideoSession } from '@/lib/video-studio'
+  videoBrandContext, videoNeedsRender, videoPlatforms, videoRefinementInstructions, type VideoBrief, type VideoCut, type VideoRefinement, type VideoSession } from '@/lib/video-studio'
 import workspace from './studio.module.css'
 import styles from './VideoStudio.module.css'
 
 /** Connect editing services here; the default shell never simulates a completed cut. */
 export type VideoStudioServices = {
-  render: (input: { brief: VideoBrief; previous?: VideoCut; direction: string; signal: AbortSignal }) => Promise<VideoCut>
+  render: (input: { brief: VideoBrief; previous?: VideoCut; direction: string; brand?: BrandRenderContext; signal: AbortSignal }) => Promise<VideoCut>
   download?: (cut: VideoCut) => Promise<void>
   openInCapcut?: (cut: VideoCut) => Promise<void>
 }
@@ -37,6 +38,7 @@ export default function VideoStudio() {
   const [ready, setReady] = useState(false)
   const [error, setError] = useState('')
   const [initial, setInitial] = useState<VideoSession>(newVideoSession)
+  const [brand, setBrand] = useState<BrandRenderContext>()
   useEffect(() => {
     let active = true
     const selected = new URLSearchParams(window.location.search).get('tenant') || getActiveTenantId()
@@ -51,15 +53,25 @@ export default function VideoStudio() {
       }
       setTenant(selected)
       setReady(true)
+      // The shared brand configuration is passed to the renderer; it never blocks the shell.
+      void Promise.allSettled([
+        fetch(`/api/brand-settings?tenant=${encodeURIComponent(selected)}&view=portal`, { cache: 'no-store' }),
+        fetch(brandPortalUrl(selected), { cache: 'no-store' }),
+      ]).then(async ([settingsResult, portalResult]) => {
+        if (!active) return
+        const settings = settingsResult.status === 'fulfilled' && settingsResult.value.ok ? await settingsResult.value.json() : null
+        const portal = portalResult.status === 'fulfilled' && portalResult.value.ok ? await portalResult.value.json() : null
+        if (active) setBrand(videoBrandContext(settings, portal?.design ?? null))
+      })
     }).catch(failure => { if (active) { setError(failure instanceof Error ? failure.message : 'Video Studio could not be opened.'); setReady(true) } })
     return () => { active = false }
   }, [])
   return !ready ? <LoadingSkeleton label="Loading Video Studio" variant="cards" rows={2} /> : error
-    ? <p role="alert">{error}</p> : <VideoStudioWorkspace key={tenant} tenant={tenant} initial={initial} />
+    ? <p role="alert">{error}</p> : <VideoStudioWorkspace key={tenant} tenant={tenant} initial={initial} brand={brand} />
 }
 
 /** The actual shell is also used with isolated service fixtures for interaction verification. */
-export function VideoStudioWorkspace({ tenant, initial, services }: { tenant: string; initial: VideoSession; services?: VideoStudioServices }) {
+export function VideoStudioWorkspace({ tenant, initial, services, brand }: { tenant: string; initial: VideoSession; services?: VideoStudioServices; brand?: BrandRenderContext }) {
   const [session, setSession] = useState(initial)
   const [refining, setRefining] = useState(!!initial.pendingRefinement)
   const [refinement, setRefinement] = useState<VideoRefinement>(initial.pendingRefinement ?? { notes: '' })
@@ -123,7 +135,7 @@ export function VideoStudioWorkspace({ tenant, initial, services }: { tenant: st
     controller.current = abort
     setBusy(true); setError(''); setNotice('')
     try {
-      const next = await services.render({ brief: structuredClone(brief), previous: cut, direction, signal: abort.signal })
+      const next = await services.render({ brief: structuredClone(brief), previous: cut, direction, brand, signal: abort.signal })
       if (abort.signal.aborted) return
       const requested = videoFormat(brief)
       if (!validVideoCut(next) || next.width !== requested?.width || next.height !== requested.height || next.duration > brief.duration + 0.1) throw new Error('The video did not match the requested size or duration.')

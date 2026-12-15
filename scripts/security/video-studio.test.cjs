@@ -73,3 +73,35 @@ test('pending refinement instructions survive a draft save and prevent approval 
   assert.equal(reopened.approved, false)
   assert.equal(parseVideoSession({ ...session, pendingRefinement: { pace: 'unknown', notes: '' } }), null)
 })
+
+test('video rendering receives the shared brand configuration, not a private copy', () => {
+  const { videoBrandContext } = load()
+  const brand = videoBrandContext(
+    { brand_voice: 'Warm and direct', brand_markdown: '# Editorial', brand_writing_examples: 'Come make music.',
+      logo_on_white_url: 'https://cdn.test/light.png', logo_on_dark_url: 'https://cdn.test/dark.png' },
+    {
+      primaryColor: '#1A130F', secondaryColor: '#FAF6F0', accentColor: '#FF0044', headingFont: 'Baloo 2', bodyFont: 'DM Sans',
+      typography: { kerning: 'normal', faces: { expressive: 'Baloo 2', serious: 'Archivo', body: 'DM Sans' },
+        roles: [{ key: 'display', face: 'expressive', weight: 800, tracking: -0.04, leading: 0.9, transform: 'uppercase', purpose: 'Hero headlines' }] },
+      palettes: [{ name: 'Band program', program: 'Bands', colors: ['#1A130F', '#FAF6F0', '#FF0044'],
+        roles: [{ key: 'dominant', color: '#1A130F', pct: 60, application: 'Hero and dark panels' },
+          { key: 'secondary', color: '#FAF6F0', pct: 30, application: 'Text panels' },
+          { key: 'accent', color: '#FF0044', pct: 10, application: 'Calls to action only' }] }],
+    })
+  assert.equal(brand.voice, 'Warm and direct')
+  assert.equal(JSON.stringify(brand.logos), JSON.stringify({ onWhite: 'https://cdn.test/light.png', onDark: 'https://cdn.test/dark.png' }))
+  assert.match(brand.typeDirection, /serious display Archivo/)
+  assert.match(brand.typeDirection, /display 800, -0.04em tracking, leading 0.9, uppercase/)
+  assert.match(brand.paletteDirection, /Band program \(Bands\): dominant #1A130F 60% for Hero and dark panels/)
+  assert.equal(brand.design.primaryColor, '#1A130F')
+})
+
+test('a video without saved brand data still receives a complete, empty context', () => {
+  const { videoBrandContext } = load()
+  const brand = videoBrandContext(null, null)
+  assert.equal(brand.voice, '')
+  assert.equal(JSON.stringify(brand.logos), JSON.stringify({ onWhite: '', onDark: '' }))
+  assert.equal(brand.paletteDirection, '')
+  assert.equal(brand.typeDirection, '')
+  assert.equal(JSON.stringify(brand.design.typography.faces), JSON.stringify({ expressive: '', serious: '', body: '' }))
+})

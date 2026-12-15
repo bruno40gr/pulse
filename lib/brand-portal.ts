@@ -141,6 +141,17 @@ export type BrandPortal = {
   references: BrandReference[]
 }
 
+/** What a renderer needs to follow the school's shared brand. */
+export type BrandRenderContext = {
+  design: BrandDesign
+  voice: string
+  writingExamples: string
+  guidelines: string
+  logos: { onWhite: string; onDark: string }
+  typeDirection: string
+  paletteDirection: string
+}
+
 export type BrandContext = BrandPortal & {
   voice: string
   guidelines: string
