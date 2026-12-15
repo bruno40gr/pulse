@@ -13,10 +13,10 @@ export const brandColorFields = [
   { key: 'accentColor', label: 'Accent color' },
 ] as const
 
-export const brandFonts = ['Archivo', 'Baloo 2', 'DM Sans', 'Arial', 'Arial Black', 'Courier New', 'Georgia', 'Helvetica', 'Tahoma', 'Times New Roman', 'Trebuchet MS', 'Verdana', 'system-ui', 'sans-serif', 'serif', 'monospace']
+export const brandFonts = ['Archivo', 'Asap', 'Baloo 2', 'DM Sans', 'Arial', 'Arial Black', 'Courier New', 'Georgia', 'Helvetica', 'Tahoma', 'Times New Roman', 'Trebuchet MS', 'Verdana', 'system-ui', 'sans-serif', 'serif', 'monospace']
 export function brandFontStack(name: string, fallback: string, css?: CSSStyleDeclaration) {
   const variable = name === 'Baloo 2' ? '--font-baloo-2' : name === 'DM Sans' ? '--font-dm-sans'
-    : name === 'Archivo' ? '--font-archivo' : ''
+    : name === 'Archivo' ? '--font-archivo' : name === 'Asap' ? '--font-asap' : ''
   if (variable) {
     const loaded = css ? css.getPropertyValue(variable).trim() : 'var(' + variable + ')'
     if (loaded) return loaded + ', ' + fallback

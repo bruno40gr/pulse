@@ -4,6 +4,7 @@ import { useState, type ReactNode } from 'react'
 import { ArrowDown, ArrowUp, Plus, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/Button'
 import { Disclosure } from '@/components/ui/Disclosure'
+import BrandWebsiteImport from '@/components/settings/BrandWebsiteImport'
 import { Input } from '@/components/ui/Input'
 import { LoadingButton } from '@/components/ui/LoadingButton'
 import { Select } from '@/components/ui/Select'
@@ -109,7 +110,8 @@ export function LogosEditor({ tenant, initial, onClose, onSave }: {
   </BrandPanel>
 }
 
-export function ColorsEditor({ initial, onClose, onSave }: {
+export function ColorsEditor({ tenant, initial, onClose, onSave }: {
+  tenant: string
   initial: BrandDesign
   onClose: () => void
   onSave: (design: BrandDesign) => Promise<void>
@@ -158,6 +160,18 @@ export function ColorsEditor({ initial, onClose, onSave }: {
   }
 
   return <BrandPanel title="Edit brand colors" onClose={onClose} onSave={() => void save()} saving={saving} dirty={dirty} error={error}>
+    <Disclosure summary="Read colors from your website">
+      <div style={{ padding: `${spacing.md} 0` }}>
+        <BrandWebsiteImport tenant={tenant} website={design.website} onApply={(identity: { url: string; colors: string[] }) => setDesign(current => ({
+          ...current,
+          website: identity.url,
+          ...(identity.colors[0] ? { primaryColor: identity.colors[0].toUpperCase() } : {}),
+          ...(identity.colors[1] ? { secondaryColor: identity.colors[1].toUpperCase() } : {}),
+          ...(identity.colors[2] ? { accentColor: identity.colors[2].toUpperCase() } : {}),
+          ...(identity.colors.length > 3 ? { extraColors: identity.colors.slice(3).map((hex, index) => ({ name: `Color ${index + 4}`, hex: hex.toUpperCase() })) } : {}),
+        }))} />
+      </div>
+    </Disclosure>
     {brandColorFields.map(({ key, label }) => colorRow(key, label, design[key]))}
     {design.extraColors.map((color, index) => colorRow(`extra-${index}`, color.name, color.hex, index))}
     <div><Button variant="secondary" size="sm" type="button" onClick={() => setDesign(current => ({
@@ -180,15 +194,10 @@ export function TypographyEditor({ initial, onClose, onSave }: {
   const faces = typeSettings.faces
   const setTypography = (patch: Partial<BrandTypography>) => setDesign(current => ({ ...current, typography: { ...typeSettings, ...patch } }))
 
-  const fontChoice = (key: BrandTypeFace, label: string, hint: string) => {
-    const value = faces[key]
-    const options = [...new Set([...brandFonts, ...(value ? [value] : [])])]
-    return <Select label={label} value={value} hint={hint} style={{ fontFamily: font(value) }}
-      onChange={event => setTypography({ faces: { ...faces, [key]: event.target.value } })}>
-      <option value="">Not set</option>
-      {options.map(name => <option key={name} value={name} style={{ fontFamily: font(name) }}>{name}</option>)}
-    </Select>
-  }
+  // Any family the school uses can be typed; the list is a shortcut, not a limit.
+  const fontChoice = (key: BrandTypeFace, label: string, hint: string) =>
+    <Input label={label} list="brand-font-options" value={faces[key]} hint={hint} style={{ fontFamily: font(faces[key]) }}
+      onChange={event => setTypography({ faces: { ...faces, [key]: event.target.value } })} />
 
   const updateRole = (key: BrandTypeRoleKey, patch: Partial<BrandTypeRole>) => setTypography({
     roles: typeSettings.roles.map(role => role.key === key ? { ...role, ...patch } : role),
@@ -251,6 +260,7 @@ export function TypographyEditor({ initial, onClose, onSave }: {
   }
 
   return <BrandPanel title="Edit typography" onClose={onClose} onSave={() => void save()} saving={saving} dirty={dirty} error={error}>
+    <datalist id="brand-font-options">{brandFonts.map(name => <option key={name} value={name} />)}</datalist>
     {fontChoice('expressive', 'Expressive display font', 'For childhood and expressive pages.')}
     {fontChoice('serious', 'Serious display font', 'For grounded, professional pages. Leave not set to use the expressive face.')}
     {fontChoice('body', 'Body font', 'Body copy, labels and interface text.')}

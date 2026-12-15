@@ -137,7 +137,7 @@ export function BrandTab({ tenantId }: { tenantId: string }) {
     </p>
     <BrandBook tenant={tenantId} data={{ logos, design, writing, references }} onEdit={open} />
     {editor === 'logos' && <LogosEditor tenant={tenantId} initial={logos} onClose={() => setEditor(null)} onSave={saveLogos} />}
-    {editor === 'colors' && <ColorsEditor initial={design} onClose={() => setEditor(null)} onSave={saveDesign} />}
+    {editor === 'colors' && <ColorsEditor tenant={tenantId} initial={design} onClose={() => setEditor(null)} onSave={saveDesign} />}
     {editor === 'palettes' && <PalettesEditor initial={design} onClose={() => setEditor(null)} onSave={saveDesign} />}
     {editor === 'typography' && <TypographyEditor initial={design} onClose={() => setEditor(null)} onSave={saveDesign} />}
     {editor === 'visual' && <VisualEditor initial={design} onClose={() => setEditor(null)} onSave={saveDesign} />}

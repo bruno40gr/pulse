@@ -1,6 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { interactionVariables } from '@/lib/interaction-theme'
-import { Archivo, DM_Sans, Pridi } from "next/font/google";
+import { Archivo, Asap, DM_Sans, Pridi } from "next/font/google";
 import localFont from "next/font/local";
 import "./globals.css";
 
@@ -11,6 +11,8 @@ const archivo = Archivo({
   subsets: ["latin"],
   display: "swap",
 });
+
+const asap = Asap({ variable: "--font-asap", subsets: ["latin"], display: "swap" });
 
 const dmSans = DM_Sans({
   variable: "--font-dm-sans",
@@ -54,7 +56,7 @@ export default function RootLayout({
     <html
       lang="en"
       style={interactionVariables}
-      className={`${dmSans.variable} ${baloo2.variable} ${pridi.variable} ${archivo.variable} h-full antialiased`}
+      className={`${dmSans.variable} ${baloo2.variable} ${pridi.variable} ${archivo.variable} ${asap.variable} h-full antialiased`}
     >
       <body className="min-h-full flex flex-col">
         {children}
