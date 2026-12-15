@@ -160,18 +160,16 @@ export function ColorsEditor({ tenant, initial, onClose, onSave }: {
   }
 
   return <BrandPanel title="Edit brand colors" onClose={onClose} onSave={() => void save()} saving={saving} dirty={dirty} error={error}>
-    <Disclosure summary="Read colors from your website">
-      <div style={{ padding: `${spacing.md} 0` }}>
-        <BrandWebsiteImport tenant={tenant} website={design.website} onApply={(identity: { url: string; colors: string[] }) => setDesign(current => ({
-          ...current,
-          website: identity.url,
-          ...(identity.colors[0] ? { primaryColor: identity.colors[0].toUpperCase() } : {}),
-          ...(identity.colors[1] ? { secondaryColor: identity.colors[1].toUpperCase() } : {}),
-          ...(identity.colors[2] ? { accentColor: identity.colors[2].toUpperCase() } : {}),
-          ...(identity.colors.length > 3 ? { extraColors: identity.colors.slice(3).map((hex, index) => ({ name: `Color ${index + 4}`, hex: hex.toUpperCase() })) } : {}),
-        }))} />
-      </div>
-    </Disclosure>
+    <div style={{ padding: `${spacing.md} 0` }}>
+      <BrandWebsiteImport tenant={tenant} website={design.website} onApply={(identity: { url: string; colors: string[] }) => setDesign(current => ({
+        ...current,
+        website: identity.url,
+        ...(identity.colors[0] ? { primaryColor: identity.colors[0].toUpperCase() } : {}),
+        ...(identity.colors[1] ? { secondaryColor: identity.colors[1].toUpperCase() } : {}),
+        ...(identity.colors[2] ? { accentColor: identity.colors[2].toUpperCase() } : {}),
+        ...(identity.colors.length > 3 ? { extraColors: identity.colors.slice(3).map((hex, index) => ({ name: `Color ${index + 4}`, hex: hex.toUpperCase() })) } : {}),
+      }))} />
+    </div>
     {brandColorFields.map(({ key, label }) => colorRow(key, label, design[key]))}
     {design.extraColors.map((color, index) => colorRow(`extra-${index}`, color.name, color.hex, index))}
     <div><Button variant="secondary" size="sm" type="button" onClick={() => setDesign(current => ({
@@ -271,7 +269,16 @@ export function TypographyEditor({ initial, onClose, onSave }: {
     </Select>
     <div style={{ ...stack, gap: spacing.sm }}>
       <span style={{ ...typography.label, color: colors.text }}>Type roles</span>
-      {brandTypeRoleKeys.map(roleEditor)}
+      {roleEditor('display')}
+      {roleEditor('body')}
+      <Disclosure summary="Advanced roles">
+        <div style={{ display: 'grid', gap: spacing.sm, padding: `${spacing.sm} 0` }}>
+          {roleEditor('heading')}
+          {roleEditor('subheading')}
+          {roleEditor('eyebrow')}
+          {roleEditor('caption')}
+        </div>
+      </Disclosure>
     </div>
   </BrandPanel>
 }
