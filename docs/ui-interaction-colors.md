@@ -120,3 +120,8 @@ steppers, segmented views, search, validation, and native date/time fields.
 - Re-run existing layout, calendar and workflow-completion browser regressions
   when changing these primitives. Color changes must not alter submitted values,
   draft continuity, validation or record ownership.
+
+- Verify the interaction states a change affects — default, hover, focus-visible,
+  selected/on, disabled, error and loading — on rendered desktop and mobile screens,
+  including keyboard traversal where focus moves. Source inspection alone does not
+  verify them.

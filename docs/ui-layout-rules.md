@@ -144,3 +144,74 @@ renders the same component with the last crumb as the current page.
   title alone rather than inventing a trail.
 - **Separators** are a `/` marked `aria-hidden`; the trail wraps on narrow
   screens and the current page is never truncated.
+
+## Visual and interaction review
+
+Every UI change gets visual consideration; the review scales with the change. A
+spacing correction needs the affected surface at both widths. A new panel or
+workflow needs the state set it introduces. Smallness is not a reason to skip
+looking at the result.
+
+### What to judge
+
+- **Hierarchy** — the eye lands in the order the task needs.
+- **Restraint** — nothing was added that the task did not require.
+- **Proportions** — column split, control density and spacing rhythm match the
+  surrounding surface.
+- **Consistency** — the result matches the nearest approved surface, component
+  and tokens.
+- **Interaction states** — verify only the states the change affects, plus keyboard
+  traversal where focus moves.
+
+### Redundancy check
+
+Question every heading, helper paragraph, card, divider, icon, button and
+confirmation step: does it help complete the task? Remove what repeats the
+heading, restates the obvious, or explains the implementation. Fewer clear
+elements beat more elements that need explaining.
+
+### Tests
+
+- **Squint test** — blurred, the hierarchy still reads and nothing shouts.
+- **Swap test** — swap the typeface or layout for a generic default. If nothing
+  changes, the design defaulted rather than expressing this school.
+- **Diff-scoped cleanup** — review only the changed files for repeated literals,
+  raw spacing/radius/colour values that should be tokens, long one-off styles that
+  should be a shared component, and orphaned styles.
+
+### Precedent
+
+Name the nearest approved component or workflow and compare against it. Differences
+must be deliberate and stated. Do not build a parallel control where the precedent
+serves the job.
+
+### Odeon and school identity
+
+Administrative surfaces — dashboards, tables, drawers, settings and Studio chrome —
+follow Odeon's design system. Generated creative assets and branded customer-facing
+materials (flyers, artwork, emails, published pages) must follow the school's
+signature: official logo asset and clear space, palette roles and percentages,
+typography roles, and no invented colours, fonts, imagery or copy. Never apply a
+school's brand to Odeon's interface chrome, and never pass Odeon's identity off as a
+school's creative output.
+
+### Evidence and completion
+
+Inspect rendered desktop (1280px and wider) and mobile (390–430px) screenshots
+before declaring UI work complete, including the states the change affects. Correct
+obvious usability and visual shortcomings within scope without waiting for approval.
+Report concisely what was corrected and what remains; do not attach screenshot
+galleries by default. If a state can only be produced with a fixture, say so.
+
+### Approval boundary
+
+Corrections that bring an implementation in line with the approved surface need no
+further approval: token or colour misuse, alignment, spacing, contrast, focus
+visibility, missing affected states, empty-state inconsistency, routine copy
+improvements, removal of redundant explanatory text, and minor layout or
+control-position adjustments inside an already-approved workflow.
+
+Owner approval remains required for new capabilities, materially different
+workflows, navigation architecture, new destinations, and consequential product
+decisions such as data, consent, payments, messaging contracts and irreversible
+actions.

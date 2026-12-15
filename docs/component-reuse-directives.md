@@ -61,3 +61,9 @@ band messaging. See `docs/band-panel-ui.md` for delivery modes and limitations.
 - Passing tests, matching labels or importing an existing component does not prove UI parity or constitute UX approval.
 - Describe reuse accurately: unchanged component reuse, extracted shared composition, primitive reuse or custom implementation. Disclose deviations and remaining gaps; do not claim preservation when preview overrides change the experience.
 - Keep corrections scoped and preserve unrelated uncommitted work. Verify all edited or created files before reporting completion.
+
+- Compare the new implementation with the nearest approved component or workflow before building, and state deliberate differences. A parallel control is not reuse.
+- Finish with a diff-scoped cleanup of the changed files: repeated literals, raw spacing/radius/colour values, long one-off styles, orphaned styles. This is part of completion, not a later refactor.
+- Inspect rendered desktop and mobile screenshots of the affected surfaces and states before reporting completion. Apply the school's signature and brand checks to creative and customer-facing output, not to Odeon's administrative chrome.
+- Correct obvious usability and visual defects within scope without waiting for approval, and keep the evidence concise: what changed, what was reviewed, what remains.
+- Routine copy improvements, removal of redundant explanatory text and minor layout or control-position adjustments inside an approved workflow need no further approval. New capabilities, materially different workflows, navigation architecture, new destinations and consequential product decisions do.

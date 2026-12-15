@@ -232,6 +232,26 @@ not optional and not superseded by speed.
   explicit approval first. Fix/restore means the original implementation, not a
   newly invented replacement. See `docs/ui-layout-rules.md`.
 
+- Apply the visual and interaction review in `docs/ui-layout-rules.md` to every UI
+  change, scaled to its scope. Every UI change needs visual consideration; only the
+  interaction states and surfaces it affects need verification. Inspect rendered
+  desktop and mobile screenshots before declaring UI work complete, correct obvious
+  usability and visual shortcomings within scope, and run the redundancy check:
+  does each heading, helper paragraph, card, divider, icon, button and confirmation
+  step help complete the task?
+
+- Inside an already-approved surface these corrections need no further approval:
+  routine copy improvements, removal of redundant explanatory text, token/colour
+  misuse, alignment, spacing, contrast, focus visibility, missing affected states
+  and minor layout or control positioning. New capabilities, materially different
+  workflows, navigation architecture, new destinations and consequential product
+  decisions still require explicit owner approval.
+
+- Keep Odeon's product interface separate from each school's creative identity.
+  Administrative surfaces follow Odeon's design system; generated creative assets
+  and branded customer-facing materials follow the school's signature, palette,
+  typography and official logo. Never apply one as the other.
+
 - Data-driven screens, drawers, tabs and composers are skeleton-first. Use the
   shared `LoadingSkeleton` until all required initial requests settle; never
   flash empty results, setup prompts or partially hydrated forms while loading.
@@ -273,6 +293,10 @@ not optional and not superseded by speed.
 - Describe jobs and recognizable outcomes before technical implementation details.
   Separate local implementation, passing tests, recorded deployment and owner
   acceptance. None implies the next. Keep Linear aligned with the current index.
+
+- Separate visual evidence from acceptance. Say what was reviewed, at which widths
+  and states, and what remains unverified; screenshots inspected and passing tests do
+  not mean the owner accepted the UI. Keep the evidence concise.
 
 - Linear work is organised by block, not by outcome name. Read
   `docs/linear-blocks.md` before creating, retitling or re-homing an issue:
