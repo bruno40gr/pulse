@@ -20,6 +20,7 @@ const columns: DataTableColumn<ExampleRow, never>[] = [
 
 const frame = {
   display: 'grid',
+  alignContent: 'start',
   gap: spacing.md,
   background: colors.surface,
   border: `1px solid ${colors.border}`,
@@ -48,13 +49,13 @@ function Example({ code, name, use, children }: { code: string; name: string; us
 
 /** The empty-state pattern set, rendered with the production components and fictional data. */
 export function EmptyStateShowcase() {
-  return <section id="empty-states" aria-label="Empty states" style={{ marginBottom: spacing['3xl'] }}>
+  return <section id="empty-states" aria-label="Empty states" style={{ marginBottom: spacing['3xl'], minWidth: 0 }}>
     <SectionLabel>Empty states</SectionLabel>
     <p style={{ ...typography.bodySmall, color: colors.textSecondary, margin: `${spacing.xs} 0 ${spacing.lg}` }}>
       The rule and its patterns. Each example is the shared component with fictional data.
     </p>
 
-    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 320px), 1fr))', gap: spacing.lg }}>
+    <div style={{ display: 'grid', alignItems: 'start', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 280px), 1fr))', gap: spacing.lg }}>
       <Example code="E1" name="Page empty" use="The page's whole content is the collection.">
         <EmptyState title="No funding programs yet"
           description="Add the funding organization you work with before assigning funded students."
@@ -108,7 +109,7 @@ export function EmptyStateShowcase() {
       </Example>
     </div>
 
-    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 320px), 1fr))', gap: spacing.lg, marginTop: spacing.xl }}>
+    <div style={{ display: 'grid', alignItems: 'start', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 280px), 1fr))', gap: spacing.lg, marginTop: spacing.xl }}>
       <DenseSectionPanel title="Do">
         <ul style={{ margin: 0, paddingLeft: spacing.lg, ...typography.bodySmall, color: colors.text, display: 'grid', gap: spacing.xs }}>
           <li>“No events yet” for an unfiltered list.</li>

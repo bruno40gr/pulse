@@ -86,8 +86,22 @@ test('every table speaks with the shared empty state, in a status region', () =>
   assert.match(node, /Nothing to show/, 'a node empty keeps its own description and action')
 
   const silent = renderTable({ rows: [], columns, getRowKey: () => '', emptyContent: '' })
-  assert.doesNotMatch(silent, /role="status"[\s\S]*?No /, 'an empty string renders no message')
+  assert.doesNotMatch(silent, /role="status"/, 'an empty string renders no region at all')
+  const none = renderTable({ rows: [], columns, getRowKey: () => '', emptyContent: null })
+  assert.doesNotMatch(none, /role="status"/, 'a null empty renders no region at all')
 })
+
+test('every table empty is the shared component, not a local paragraph', () => {
+  const offenders = []
+  for (const file of live) {
+    const source = fs.readFileSync(file, 'utf8')
+    for (const match of source.matchAll(/emptyContent=\{<\s*([A-Za-z]+)/g)) {
+      if (match[1] !== 'EmptyState') offenders.push(`${path.relative(root, file)}: <${match[1]}>`)
+    }
+  }
+  assert.deepEqual(offenders, [])
+})
+
 
 test('empty-state titles are labels: sentence case, no trailing full stop', () => {
   const offenders = []

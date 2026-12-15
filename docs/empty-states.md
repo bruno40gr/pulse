@@ -74,5 +74,5 @@ already converged on E1–E8.
 - `components/ui/EmptyState.tsx` exports `EmptyState` (page, panel and embedded variants) and
   `emptyTextStyle` (the one-line treatment).
 - Tables take a plain string as a title or an `EmptyState` node when they need a description or
-  action; `DataGridTable` renders the string as the compact title inside `role="status"`.
+  action; `DataGridTable` renders the string as the shared title inside `role="status"`.
 - `docs/ui-layout-rules.md` carries the short version; this page is the full pattern set.

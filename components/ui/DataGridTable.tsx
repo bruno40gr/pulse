@@ -261,13 +261,7 @@ export function ResponsiveDataTable<Row, SortKey extends string>({
               </div>
             ))
           ) : rows.length === 0 ? (
-            // A plain-text empty is a title, so every table speaks with the same voice.
-            // Pass a node instead when the region needs a description or an action.
-            <div style={typeof emptyContent === 'string' ? { ...emptyStyle, padding: 0 } : emptyStyle} role="status">
-              {typeof emptyContent === 'string'
-                ? emptyContent.trim() ? <EmptyState density="compact" title={emptyContent} /> : null
-                : emptyContent}
-            </div>
+            <EmptyTableRegion content={emptyContent} />
           ) : rows.map((row, index) => {
             const rowKey = getRowKey(row)
             const selected = selection?.selectedKeys.has(rowKey) || false
@@ -390,5 +384,10 @@ const mobileTableScrollerStyle: CSSProperties = { touchAction: 'pan-x pan-y', We
 const stickyHeaderViewportStyle: CSSProperties = { position: 'sticky', zIndex: 3, overflow: 'hidden', borderRadius: `${radius.xl} ${radius.xl} 0 0`, background: colors.surfaceMuted, boxShadow: `0 1px 0 ${colors.border}` }
 const tableBodyScrollerStyle: CSSProperties = { overflowX: 'auto', borderRadius: `0 0 ${radius.xl} ${radius.xl}` }
 const checkboxStyle: CSSProperties = { accentColor: interaction.selected, width: 18, height: 18, margin: 0, cursor: 'pointer' }
-const emptyStyle: CSSProperties = { padding: '48px 24px', textAlign: 'center', color: colors.textMuted, fontFamily: typography.fontSans, fontSize: typography.sizeBase }
 const skeletonBlockStyle: CSSProperties = { height: 14, borderRadius: radius.sm, background: colors.borderLight, animation: 'skeletonPulse 1.4s ease-in-out infinite' }
+
+/** A plain-text empty is the shared title; a node carries its own density and spacing. */
+function EmptyTableRegion({ content }: { content: ReactNode }) {
+  const region = typeof content === 'string' ? (content.trim() ? <EmptyState title={content} /> : null) : content
+  return region ? <div role="status">{region}</div> : null
+}
