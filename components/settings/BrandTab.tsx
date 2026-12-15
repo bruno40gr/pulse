@@ -13,7 +13,7 @@ import { BrandReferencesEditor } from '@/components/settings/brand/BrandReferenc
 import { BrandSourceDialog, type WebsiteIdentity } from '@/components/settings/brand/BrandSourceDialog'
 import type { BrandWriting } from '@/lib/brand-book'
 import { brandPortalUrl, emptyBrandDesign, type BrandDesign, type BrandPortal, type BrandReference } from '@/lib/brand-portal'
-import { colors, spacing } from '@/lib/tokens'
+import { colors, spacing, typography } from '@/lib/tokens'
 
 const emptyWriting: BrandWriting = { voice: '', text: '', source: '', examples: '' }
 
@@ -132,6 +132,9 @@ export function BrandTab({ tenantId }: { tenantId: string }) {
     {visualError && <div style={{ marginBottom: spacing.xl }}><Notice variant="warning" title="Visual identity unavailable">
       Logos and writing guidelines are shown from their saved settings. Reload to try the visual identity again.
     </Notice></div>}
+    <p style={{ margin: `0 0 ${spacing.lg}`, ...typography.body, color: colors.textSecondary }}>
+      Your colors and fonts are used in flyers, artwork and emails.
+    </p>
     <BrandBook tenant={tenantId} data={{ logos, design, writing, references }} onEdit={open} />
     {editor === 'logos' && <LogosEditor tenant={tenantId} initial={logos} onClose={() => setEditor(null)} onSave={saveLogos} />}
     {editor === 'colors' && <ColorsEditor initial={design} onClose={() => setEditor(null)} onSave={saveDesign} />}

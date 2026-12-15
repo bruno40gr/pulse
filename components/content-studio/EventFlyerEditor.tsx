@@ -46,7 +46,7 @@ const hint = { margin: 0, color: colors.textSecondary, ...typography.bodySmall }
 const directionLabels = {
   composition: { standard: 'Standard', 'photo-led': 'Photo-led' },
   panel: { brand: 'Brand primary color', light: 'Light brand color', dark: 'Dark brand color' },
-  headline: { plain: 'Single color', 'accent-last-line': 'Uppercase with the last line in the accent colour' },
+  headline: { plain: 'Single color', 'accent-last-line': 'Uppercase with the last line in the accent color' },
   cta: { inline: 'Inline text', band: 'CTA band' },
 } satisfies { [Key in keyof FlyerDirection]: Record<FlyerDirection[Key], string> }
 
@@ -162,7 +162,7 @@ export default function EventFlyerEditor({ draft: original, tenant, brand, onCha
 
   const describeChanges = (composition: Record<string, unknown>) => {
     const labels: Record<string, string> = { flyerStyle: 'art style', lineSpacing: 'text spacing', letterSpacing: 'text spacing',
-      textGap: 'text spacing', flyerBackgroundColor: 'background colour', flyerAccentColor: 'accent colour',
+      textGap: 'text spacing', flyerBackgroundColor: 'background color', flyerAccentColor: 'accent color',
       composition: 'layout', panel: 'text panel', headline: 'headline emphasis', cta: 'call to action', designId: 'layout', imageLayout: 'photo placement' }
     const changed = [...new Set(Object.entries(composition).filter(([, value]) => value !== null)
       .map(([key]) => labels[key]).filter((label): label is string => !!label))]

@@ -74,7 +74,7 @@ export function RefinementComposer({ value, onChange, brand }: {
           onChange={event => change({ notes: event.target.value })} />
         {(active.length > 0 || paletteChoice) && <div style={{ ...wrap, padding: spacing.sm }}>
           {active.map(label => <RecipientChip key={label} name={label} removeLabel={`Remove ${label}`} onRemove={() => toggle(label)} />)}
-          {paletteChoice && <ControlButton type="button" kind="toggle" selected aria-label={`Remove colour palette ${paletteChoice.name}`} onClick={() => change({ palette: undefined })}>
+          {paletteChoice && <ControlButton type="button" kind="toggle" selected aria-label={`Remove color palette ${paletteChoice.name}`} onClick={() => change({ palette: undefined })}>
             {paletteStrip(paletteChoice.colors)}
             {paletteChoice.name} ×
           </ControlButton>}

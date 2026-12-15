@@ -62,8 +62,8 @@ a full stop. Table and card empties use the same component and therefore the sam
 | Title, then one sentence, then the action | A paragraph explaining what templates or funding programmes are |
 | Skeleton until the request settles | “No templates yet” for the first second of every visit |
 | Error notice with retry | Empty state over a failed request |
-| The shared `EmptyState` / `emptyTextStyle` | A new local block, colour or font size for one screen |
-| One muted icon naming the record | A coloured icon, the school logo, or an illustration |
+| The shared `EmptyState` / `emptyTextStyle` | A new local block, color or font size for one screen |
+| One muted icon naming the record | A colored icon, the school logo, or an illustration |
 | “Choose a template to start” | “You haven’t created anything yet” |
 
 ## Reviewing the set

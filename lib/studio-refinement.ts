@@ -49,7 +49,7 @@ const freedomInstructions = {
 }
 export type Freedom = keyof typeof freedomInstructions
 export const freedomOptions = (Object.keys(freedomInstructions) as Freedom[]).map(key => ({ key, label: key }))
-/** `color` emphasises one brand colour; `palette` carries a school palette. Both are
+/** `color` emphasises one brand color; `palette` carries a school palette. Both are
  * creative guidance for the model, never a forced styling field. */
 export type StudioRefinement = { active: Suggestion[]; color?: string; palette?: { key?: string; name: string; colors: string[] }; freedom: Freedom; notes: string }
 export const emptyRefinement: StudioRefinement = { active: [], freedom: 'Moderate', notes: '' }
@@ -94,7 +94,7 @@ export function refinementRequest(draft: StudioDraft, direction: StudioRefinemen
     (draft.flyerSupportingText ?? draft.summary) !== (original.flyerSupportingText ?? original.summary) ||
     draft.ctaLabel !== original.ctaLabel || draft.location !== original.location || studioArtworkNeedsRegeneration(original))
   const paletteInstruction = paletteChoice
-    ? `Prefer the school colour palette ${JSON.stringify(paletteChoice.name)} (${paletteChoice.colors.join(', ')}). Decide how to distribute the colours for legibility. Use only the colours needed, in any order. Preserve exact copy.`
+    ? `Prefer the school color palette ${JSON.stringify(paletteChoice.name)} (${paletteChoice.colors.join(', ')}). Decide how to distribute the colors for legibility. Use only the colors needed, in any order. Preserve exact copy.`
     : ''
   const prompt = !original ? paletteInstruction : [
     switched ? 'Start fresh from the newly selected template. Use its visual direction instead of the old layout.' : '',

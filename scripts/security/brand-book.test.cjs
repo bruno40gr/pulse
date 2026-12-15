@@ -210,7 +210,7 @@ test('typography shows both display faces and the saved roles', () => {
   assert.ok(html.includes('Kerning · Normal'))
 })
 
-test('palette shares and colour roles are shown, including a distribution that does not add up', () => {
+test('palette shares and color roles are shown, including a distribution that does not add up', () => {
   const roles = [
     { key: 'dominant', color: '#1A130F', pct: 55, application: 'Hero and dark panels' },
     { key: 'secondary', color: '#FAF6F0', pct: 25, application: 'Text panels' },

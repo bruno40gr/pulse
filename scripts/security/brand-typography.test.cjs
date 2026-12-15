@@ -87,7 +87,7 @@ test('programme palettes keep roles, percentages and application instructions', 
   }] })
   const palette = design.palettes[0]
   assert.equal(palette.roles.length, 4)
-  assert.deepEqual(Array.from(palette.colors), ['#1A130F', '#FAF6F0', '#FF0044', '#00A8C8'], 'colours follow role order')
+  assert.deepEqual(Array.from(palette.colors), ['#1A130F', '#FAF6F0', '#FF0044', '#00A8C8'], 'colors follow role order')
   assert.equal(palette.roles[2].pct, 12)
   assert.equal(palette.roles[2].application, 'Calls to action only')
 })
@@ -101,14 +101,14 @@ test('percentages must total 100 when a distribution is set, and palettes withou
   assert.equal(parseBrandDesign({ ...legacy, palettes: palette([role('dominant', 0), role('secondary', 0), role('accent', 0)]) }).palettes[0].roles[0].pct, 0)
 })
 
-test('palettes saved before colour roles keep their plain colours', () => {
+test('palettes saved before color roles keep their plain colors', () => {
   const { parseBrandDesign } = lib()
   const design = parseBrandDesign({ ...legacy, palettes: [{ name: 'Early years', program: '', colors: ['#AABBCC', '#BBCCDD', '#CCDDEE'] }] })
   assert.deepEqual(Array.from(design.palettes[0].colors), ['#AABBCC', '#BBCCDD', '#CCDDEE'])
   assert.equal(design.palettes[0].roles, undefined)
 })
 
-test('colour roles reject bad counts, duplicate keys, bad hex and stray percentages', () => {
+test('color roles reject bad counts, duplicate keys, bad hex and stray percentages', () => {
   const { parseBrandDesign } = lib()
   const role = (key, extra = {}) => ({ key, color: '#AABBCC', pct: 0, application: '', ...extra })
   const palette = roles => [{ name: 'Band', program: '', roles }]
@@ -119,7 +119,7 @@ test('colour roles reject bad counts, duplicate keys, bad hex and stray percenta
 })
 
 
-test('generation requests receive type roles and colour distributions as guidance', () => {
+test('generation requests receive type roles and color distributions as guidance', () => {
   const { parseBrandDesign, brandTypographyDirection, brandPaletteDirection } = lib()
   const design = parseBrandDesign({ ...legacy,
     typography: {

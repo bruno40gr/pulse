@@ -176,7 +176,7 @@ elements beat more elements that need explaining.
 - **Swap test** — swap the typeface or layout for a generic default. If nothing
   changes, the design defaulted rather than expressing this school.
 - **Diff-scoped cleanup** — review only the changed files for repeated literals,
-  raw spacing/radius/colour values that should be tokens, long one-off styles that
+  raw spacing/radius/color values that should be tokens, long one-off styles that
   should be a shared component, and orphaned styles.
 
 ### Precedent
@@ -191,7 +191,7 @@ Administrative surfaces — dashboards, tables, drawers, settings and Studio chr
 follow Odeon's design system. Generated creative assets and branded customer-facing
 materials (flyers, artwork, emails, published pages) must follow the school's
 signature: official logo asset and clear space, palette roles and percentages,
-typography roles, and no invented colours, fonts, imagery or copy. Never apply a
+typography roles, and no invented colors, fonts, imagery or copy. Never apply a
 school's brand to Odeon's interface chrome, and never pass Odeon's identity off as a
 school's creative output.
 
@@ -206,7 +206,7 @@ galleries by default. If a state can only be produced with a fixture, say so.
 ### Approval boundary
 
 Corrections that bring an implementation in line with the approved surface need no
-further approval: token or colour misuse, alignment, spacing, contrast, focus
+further approval: token or color misuse, alignment, spacing, contrast, focus
 visibility, missing affected states, empty-state inconsistency, routine copy
 improvements, removal of redundant explanatory text, and minor layout or
 control-position adjustments inside an already-approved workflow.

@@ -42,11 +42,11 @@ overwritten by a sync.
 
 ## Visual identity
 
-Text cannot describe colours and fonts safely. Sync applies only a machine-readable
+Text cannot describe colors and fonts safely. Sync applies only a machine-readable
 `brand.tokens.json` produced by the design-system repository (separate, reviewable change).
-Fields Brand can store — colours, `extraColors`, palettes with roles/percentages,
+Fields Brand can store — colors, `extraColors`, palettes with roles/percentages,
 expressive/serious/body faces, type roles, kerning, visual guidelines — are applied and
-diffed. Tokens Brand cannot store (alpha colours, spacing/radius, page archetypes) are
+diffed. Tokens Brand cannot store (alpha colors, spacing/radius, page archetypes) are
 reported as "not imported", never dropped silently.
 
 ## GitHub App configuration

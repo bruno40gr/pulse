@@ -331,7 +331,7 @@ directly; `a0b6bb03` names the file with its real type (stored JPEG downloads as
 proves the inner region matches the source (the earlier failure was the test reading
 RGBA as RGB).
 - Previous build encoded twice at q90 with 4:2:0. Now framing and logo work on PNG
-buffers with one final q95 4:4:4 encode. The claim that this fixes muted colour is
+buffers with one final q95 4:4:4 encode. The claim that this fixes muted color is
 unproven: no before/after of one generation exists.
 
 Not built (authorized, unfinished):
@@ -381,7 +381,7 @@ Repository authority: `/Users/brunowong/pulse/docs/repository-map.md`.
   pass. Live at that commit, "Give the photo more space and keep the whole person
   in view." returned `flyerPhotoShare: 45` with `flyerPhotoY: 30` and the preview
   reflowed.
-- Still missing: a subject cut-out, so a head cannot sit over the coloured panel;
+- Still missing: a subject cut-out, so a head cannot sit over the colored panel;
   `imageLayout: overlay` puts the whole photo behind the text instead. There is
   also no free zoom — showing more of a photo means generating an extended one.
 
@@ -412,7 +412,7 @@ given to the regeneration". Regenerate must apply the prompt, the presets and
 the photo change together, and the screen must say what it did.
 
 - Manual styling now holds pending values. Choosing art style, spacing, a
-  background or an accent colour changes nothing on the canvas until Regenerate;
+  background or an accent color changes nothing on the canvas until Regenerate;
   the panel says "Applied when you regenerate." Those pending values are sent as
   plain instructions beside the prompt, and only the values the user changed are
   forced on the returned design, so AI keeps the rest.
@@ -434,7 +434,7 @@ the photo change together, and the screen must say what it did.
 - Template: Change template stays available after generating and triggers a
   regenerate. Details/Platform sits directly below Template. The call-to-action
   footer-band checkbox is gone; placement is the model's choice. The headline
-  option now reads "Uppercase headline with the last line in the accent colour",
+  option now reads "Uppercase headline with the last line in the accent color",
   which is what the renderer does.
 - Alt text is written by AI from the flyer copy after a successful regenerate
   (new `flyerAlt` field, 160 characters); the photo pixels are still not sent.
@@ -493,7 +493,7 @@ copy polishing and the refinement controls.
   prompt; the Tighten preset reports a pressed state; mobile has no horizontal
   overflow.
 - Still open: the live polish reply has not been re-read since the house rules
-  were added; this staging brand still has no palette colours, so the Colors step
+  were added; this staging brand still has no palette colors, so the Colors step
   is hidden; the owner has not accepted the screens; nothing is exported,
   published, pushed or deployed.
 
@@ -507,7 +507,7 @@ inferred from template, photo and headline so they reopen in the editor rather
 than setup.
 
 - Setup shows no live preview, no manual styling, no art-style or individual
-  colour controls, no photo-position sliders and no text-spacing controls. The
+  color controls, no photo-position sliders and no text-spacing controls. The
   headline and supporting text use the existing AI Polish path, which already
   reads saved brand voice; the `generate` route now accepts `headline` and
   `supportingText` with 100/240-character limits.
@@ -515,7 +515,7 @@ than setup.
   and Remove. Photo-content editing stays in the separate, explicit,
   consent-gated Edit photo flow and is offered only after generation.
 - After Generate the editor shows the preview, Refine design with a prompt,
-  Manual styling (art style, individual background and accent colours),
+  Manual styling (art style, individual background and accent colors),
   Headline emphasis and spacing, and Edit photo.
 - Generate runs the existing budgeted `compose` action: it arranges the uploaded
   photo, copy and template. It does not create a new photographic image.
@@ -526,9 +526,9 @@ than setup.
   Generate worked; Generate returned 200 in 3.7s and switched to the generated
   editor; Save then Open design reopened the generated editor with the saved copy
   and no Generate button. Desktop and 390px mobile had no horizontal overflow.
-- Gaps: this staging brand has no usable palette colours, so the Colors step is
+- Gaps: this staging brand has no usable palette colors, so the Colors step is
   hidden and Manual styling offers only the current white background and brand
-  accent. A real palette needs the school's Brand colours. Generate requires a
+  accent. A real palette needs the school's Brand colors. Generate requires a
   template, a valid size, a photo and a headline. Browser review created three
   synthetic photo records and one saved test design in the staging demo tenant,
   and there is no delete path for those photos. The private review env needed
@@ -4113,7 +4113,7 @@ remain available.
   **heuristic**, not proof. It measures two things inside that rectangle (share of
   pixels that change sharply against a neighbour, and the height of variation) to
   decide whether the panel reads as empty, and counts small isolated blobs along
-  the top band to spot a stray drawn mark. A flat panel of any colour passes, and
+  the top band to spot a stray drawn mark. A flat panel of any color passes, and
   the logo variant follows its contrast; letters, a photo or a texture in the
   rectangle fail. A quiet texture elsewhere in the image can still pass, so a
   pass means "no defect of the kind we have seen", not "verified clean".

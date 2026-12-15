@@ -110,7 +110,7 @@ export function BrandSourceDialog({ tenant, website, onClose, onUseWriting, onAp
           {identity && <div style={{ padding: spacing.md, border: `1px solid ${colors.border}`, borderRadius: radius.md, display: 'grid', gap: spacing.xs }}>
             <span style={{ ...typography.label, color: colors.text, overflowWrap: 'anywhere' }}>{identity.url}</span>
             <span style={{ ...typography.helper, color: colors.textMuted }}>
-              {identity.colors.length} colours · {identity.heading || 'default heading font'} · {identity.body || 'default body font'}
+              {identity.colors.length} colors · {identity.heading || 'default heading font'} · {identity.body || 'default body font'}
             </span>
           </div>}
         </div>}

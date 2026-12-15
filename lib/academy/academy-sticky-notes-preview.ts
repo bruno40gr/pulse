@@ -13,7 +13,7 @@ export type PreviewStickyNote = {
 
 /**
  * Stand-in for the dashboard sticky-notes feed (`app/dashboard/notes`).
- * A note is surfaced on a student when it mentions that student; it keeps its own sticky colour.
+ * A note is surfaced on a student when it mentions that student; it keeps its own sticky color.
  */
 export const previewStickyNotes: PreviewStickyNote[] = [
   { id: 'preview:sticky:sophie-recital', title: 'Recital prep', text: 'Sophie wants to play “Für Elise” at the winter recital — prepare a simplified arrangement by mid-November.', color: 'yellow', studentIds: ['preview:sophie'], createdAt: '2026-10-30T15:00:00Z', author: 'Jordan Vale', private: false },

@@ -153,7 +153,7 @@ test('an empty-state icon is decorative, muted and sized by the component', () =
   const page = renderToStaticMarkup(React.createElement(EmptyState, { title: 'No events yet', icon: React.createElement(Icon) }))
   assert.match(page, /aria-hidden="true"/, 'the icon is decorative')
   assert.match(page, /<svg[^>]*width="28"[^>]*height="28"/, 'a page empty sizes its icon at 28px')
-  assert.match(page, /#9CA3AF/, 'the icon is muted, not an accent colour')
+  assert.match(page, /#9CA3AF/, 'the icon is muted, not an accent color')
   const compact = renderToStaticMarkup(React.createElement(EmptyState, { density: 'compact', title: 'No allocations yet', icon: React.createElement(Icon) }))
   assert.match(compact, /<svg[^>]*width="24"[^>]*height="24"/, 'a compact panel sizes its icon at 24px')
 })

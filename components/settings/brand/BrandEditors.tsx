@@ -285,7 +285,7 @@ export function VisualEditor({ initial, onClose, onSave }: {
 
   return <BrandPanel title="Edit visual guidelines" onClose={onClose} onSave={() => void save()} saving={saving} dirty={dirty} error={error}>
     <Textarea label="Visual guidelines" rows={12} maxLength={10000} value={rules}
-      hint="Layout, typography treatment, photography and colour rules Studio should follow. Headings, lists and emphasis are formatted automatically."
+      hint="Layout, typography treatment, photography and color rules Studio should follow. Headings, lists and emphasis are formatted automatically."
       onChange={event => setRules(event.target.value)} />
     {rules.trim() && <div style={{ padding: spacing.lg, border: `1px solid ${colors.border}`, borderRadius: radius.md }}>
       <Markdown text={rules} />
@@ -340,23 +340,23 @@ export function PalettesEditor({ initial, onClose, onSave }: {
       if (palette.roles) {
         const roles = palette.roles
         if (roles.length < minPaletteColors || roles.length > maxPaletteColors) {
-          setError(`Use between ${minPaletteColors} and ${maxPaletteColors} colour roles in ${label}.`); return
+          setError(`Use between ${minPaletteColors} and ${maxPaletteColors} color roles in ${label}.`); return
         }
-        if (new Set(roles.map(role => role.key)).size !== roles.length) { setError(`Choose each colour role once in ${label}.`); return }
-        if (roles.some(role => !brandColorPattern.test(role.color))) { setError(`Every colour in ${label} needs a six-digit HEX value.`); return }
+        if (new Set(roles.map(role => role.key)).size !== roles.length) { setError(`Choose each color role once in ${label}.`); return }
+        if (roles.some(role => !brandColorPattern.test(role.color))) { setError(`Every color in ${label} needs a six-digit HEX value.`); return }
         if (roles.some(role => !Number.isInteger(role.pct) || role.pct < 0 || role.pct > 100)) {
           setError(`Use whole percentages from 0 to 100 in ${label}.`); return
         }
         const total = roles.reduce((sum, role) => sum + role.pct, 0)
         if (roles.some(role => role.pct > 0) && total !== 100) {
-          setError(`Colour role percentages in ${label} must add up to 100%.`); return
+          setError(`Color role percentages in ${label} must add up to 100%.`); return
         }
       } else {
         if (palette.colors.length < minPaletteColors || palette.colors.length > maxPaletteColors) {
-          setError(`Use between ${minPaletteColors} and ${maxPaletteColors} colours in ${label}.`); return
+          setError(`Use between ${minPaletteColors} and ${maxPaletteColors} colors in ${label}.`); return
         }
         if (palette.colors.some(color => !brandColorPattern.test(color))) {
-          setError(`Every colour in ${label} needs a six-digit HEX value.`); return
+          setError(`Every color in ${label} needs a six-digit HEX value.`); return
         }
       }
     }
@@ -370,7 +370,7 @@ export function PalettesEditor({ initial, onClose, onSave }: {
     ? palette.roles.map(role => ({ hex: role.color, share: role.pct || 1 }))
     : palette.colors.map(hex => ({ hex, share: 1 }))
 
-  const colourOptions = (value: string) => <>
+  const colorOptions = (value: string) => <>
     <option value="">Custom HEX</option>
     {saved.map(color => <option key={color.key} value={color.hex}>{color.name} · {color.hex}</option>)}
     {value && !saved.some(color => color.hex === value) && <option value={value}>Custom · {value}</option>}
@@ -391,12 +391,12 @@ export function PalettesEditor({ initial, onClose, onSave }: {
         {roles.length ? <div style={{ ...stack, gap: spacing.md }}>
           {roles.map((role, position) => <div key={position} style={{ ...stack, gap: spacing.sm, paddingBottom: spacing.sm, borderBottom: `1px solid ${colors.borderLight}` }}>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 130px), 1fr))', gap: spacing.sm }}>
-              <Select label="Colour role" value={role.key} onChange={event => editRole(index, position, { key: event.target.value as BrandPaletteRoleKey })}>
+              <Select label="Color role" value={role.key} onChange={event => editRole(index, position, { key: event.target.value as BrandPaletteRoleKey })}>
                 {brandPaletteRoleKeys.map(key => <option key={key} value={key}>{paletteRoleLabel(key)}</option>)}
               </Select>
-              <Select label="Brand colour" value={saved.some(color => color.hex === role.color) ? role.color : ''}
+              <Select label="Brand color" value={saved.some(color => color.hex === role.color) ? role.color : ''}
                 onChange={event => { if (event.target.value) editRole(index, position, { color: event.target.value }) }}>
-                {colourOptions(role.color)}
+                {colorOptions(role.color)}
               </Select>
               <Input label="HEX" maxLength={7} value={role.color} onChange={event => editRole(index, position, { color: event.target.value.toUpperCase() })} />
               <Input label="Share %" type="number" min={0} max={100} step={1} value={String(role.pct)}
@@ -411,8 +411,8 @@ export function PalettesEditor({ initial, onClose, onSave }: {
             </div>
           </div>)}
           <div style={{ display: 'flex', gap: spacing.sm, flexWrap: 'wrap', alignItems: 'center' }}>
-            <Button variant="secondary" size="sm" type="button" disabled={roles.length >= maxPaletteColors} onClick={() => addRole(index)}><Plus size={14} />Add colour role</Button>
-            <Button variant="ghost" size="sm" type="button" onClick={() => edit(index, { roles: undefined, colors: roles.map(role => role.color) })}>Remove colour roles</Button>
+            <Button variant="secondary" size="sm" type="button" disabled={roles.length >= maxPaletteColors} onClick={() => addRole(index)}><Plus size={14} />Add color role</Button>
+            <Button variant="ghost" size="sm" type="button" onClick={() => edit(index, { roles: undefined, colors: roles.map(role => role.color) })}>Remove color roles</Button>
             <span role="status" style={{ ...typography.helper, color: roles.some(role => role.pct > 0) && total !== 100 ? colors.error : colors.textMuted }}>
               Shares total {total}%
             </span>
@@ -420,26 +420,26 @@ export function PalettesEditor({ initial, onClose, onSave }: {
         </div> : <div style={{ ...stack, gap: spacing.sm }}>
           {palette.colors.map((hex, position) => <div key={position} style={{ display: 'flex', gap: spacing.sm, alignItems: 'end', flexWrap: 'wrap' }}>
             <div style={{ flex: '1 1 150px', minWidth: 0 }}>
-              <Select label={`Colour ${position + 1}`} value={saved.some(color => color.hex === hex) ? hex : ''}
+              <Select label={`Color ${position + 1}`} value={saved.some(color => color.hex === hex) ? hex : ''}
                 onChange={event => { if (event.target.value) edit(index, { colors: palette.colors.map((item, at) => at === position ? event.target.value : item) }) }}>
-                {colourOptions(hex)}
+                {colorOptions(hex)}
               </Select>
             </div>
             <div style={{ flex: '0 1 120px', minWidth: 0 }}>
               <Input label="HEX" maxLength={7} value={hex}
                 onChange={event => edit(index, { colors: palette.colors.map((item, at) => at === position ? event.target.value.toUpperCase() : item) })} />
             </div>
-            <Button variant="ghost" size="sm" type="button" aria-label={`Move colour ${position + 1} up`} disabled={position === 0}
+            <Button variant="ghost" size="sm" type="button" aria-label={`Move color ${position + 1} up`} disabled={position === 0}
               onClick={() => { const colors = [...palette.colors]; [colors[position], colors[position - 1]] = [colors[position - 1], colors[position]]; edit(index, { colors }) }}><ArrowUp size={14} /></Button>
-            <Button variant="ghost" size="sm" type="button" aria-label={`Move colour ${position + 1} down`} disabled={position === palette.colors.length - 1}
+            <Button variant="ghost" size="sm" type="button" aria-label={`Move color ${position + 1} down`} disabled={position === palette.colors.length - 1}
               onClick={() => { const colors = [...palette.colors]; [colors[position], colors[position + 1]] = [colors[position + 1], colors[position]]; edit(index, { colors }) }}><ArrowDown size={14} /></Button>
-            <Button variant="ghost" size="sm" type="button" aria-label={`Remove colour ${position + 1}`} disabled={palette.colors.length <= minPaletteColors}
+            <Button variant="ghost" size="sm" type="button" aria-label={`Remove color ${position + 1}`} disabled={palette.colors.length <= minPaletteColors}
               onClick={() => edit(index, { colors: palette.colors.filter((_, at) => at !== position) })}><Trash2 size={14} /></Button>
           </div>)}
           <div style={{ display: 'flex', gap: spacing.sm, flexWrap: 'wrap' }}>
             <Button variant="secondary" size="sm" type="button" disabled={palette.colors.length >= maxPaletteColors}
               onClick={() => edit(index, { colors: [...palette.colors, ''] })}><Plus size={14} />Add color</Button>
-            <Button variant="ghost" size="sm" type="button" onClick={() => convert(index)}>Add colour roles</Button>
+            <Button variant="ghost" size="sm" type="button" onClick={() => convert(index)}>Add color roles</Button>
           </div>
         </div>}
         <div>

@@ -23,7 +23,7 @@ interface EmptyStateProps {
   title: string
   description?: string
   action?: ReactNode
-  /** One Lucide icon. Its size and colour belong to this component, not the caller. */
+  /** One Lucide icon. Its size and color belong to this component, not the caller. */
   icon?: ReactNode
   /** `panel` draws its own border, `embedded` sits inside one. */
   variant?: 'plain' | 'panel' | 'embedded'

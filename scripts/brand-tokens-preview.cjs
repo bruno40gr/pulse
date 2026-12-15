@@ -33,11 +33,11 @@ const design = lib.parseBrandDesign({
 
 const perProgram = tokens.palettes.map(palette => {
   const scoped = { ...design, palettes: [palette] }
-  return { palette: palette.name, type: lib.brandTypographyDirection(scoped), colours: lib.brandPaletteDirection(scoped) }
+  return { palette: palette.name, type: lib.brandTypographyDirection(scoped), colors: lib.brandPaletteDirection(scoped) }
 })
 
 console.log('Mapped into Brand')
-console.log(`  colours: ${design.primaryColor} / ${design.secondaryColor} / ${design.accentColor} + ${design.extraColors.length} extra`)
+console.log(`  colors: ${design.primaryColor} / ${design.secondaryColor} / ${design.accentColor} + ${design.extraColors.length} extra`)
 console.log(`  faces: ${design.typography.faces.expressive} / ${design.typography.faces.serious} / ${design.typography.faces.body} (kerning ${design.typography.kerning})`)
 console.log(`  roles: ${design.typography.roles.map(role => role.key).join(', ')}`)
 console.log(`  palettes: ${design.palettes.length} (${design.palettes.map(palette => palette.name).join(', ')})`)
@@ -53,7 +53,7 @@ console.log('\nProgramme direction passed to generation')
 for (const program of perProgram) {
   console.log(`  ${program.palette}`)
   console.log(`    ${program.type || '(no typography)'}`)
-  console.log(`    ${program.colours || '(no colour distribution)'}`)
+  console.log(`    ${program.colors || '(no color distribution)'}`)
 }
 
 console.log('\nNot written: staging population needs a staging tenant. No database was touched.')

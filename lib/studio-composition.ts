@@ -76,7 +76,7 @@ export function compositionChanges(value: unknown, draft: StudioDraft): Partial<
 export type StudioPalette = { name: string; background: string; accent: string }
 
 export function studioPalettes(brand?: BrandContext) {
-  // Only the school's own brand colours and palettes become creative options. Interface and
+  // Only the school's own brand colors and palettes become creative options. Interface and
   // semantic tokens never do.
   const brandPalettes = brand ? [
     { name: 'Brand', background: brand.design.primaryColor, accent: brand.design.accentColor || brand.design.secondaryColor },

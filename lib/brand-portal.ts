@@ -78,11 +78,11 @@ export function brandTypographyDirection(design: BrandDesign) {
   return lines.join(' ')
 }
 
-/** Programme colour shares and their application notes, stated as creative guidance. */
+/** Programme color shares and their application notes, stated as creative guidance. */
 export function brandPaletteDirection(design: BrandDesign) {
   const palettes = (design.palettes ?? []).filter(palette => (palette.roles ?? []).length > 0)
   if (!palettes.length) return ''
-  return 'Colour distribution is creative guidance for how much of the artwork each colour occupies: ' + palettes.map(palette => {
+  return 'Color distribution is creative guidance for how much of the artwork each color occupies: ' + palettes.map(palette => {
     const name = palette.name || palette.program || 'Palette'
     const program = palette.name && palette.program ? ` (${palette.program})` : ''
     return `${name}${program}: ${(palette.roles ?? []).map(role =>
@@ -98,7 +98,7 @@ export type BrandPaletteColor = { name: string; hex: string }
 export const maxBrandPalettes = 12
 export const minPaletteColors = 3
 export const maxPaletteColors = 5
-/** Named colour jobs inside one programme palette, with a share of the page and how to apply it. */
+/** Named color jobs inside one programme palette, with a share of the page and how to apply it. */
 export const brandPaletteRoleKeys = ['dominant', 'secondary', 'secondary2', 'accent', 'accent2'] as const
 export type BrandPaletteRoleKey = typeof brandPaletteRoleKeys[number]
 export type BrandPaletteRole = { key: BrandPaletteRoleKey; color: string; pct: number; application: string }
@@ -264,42 +264,42 @@ export function parseBrandDesign(value: unknown): BrandDesign {
     return { name, hex }
   })
   const palettes = input.palettes ?? []
-  if (!Array.isArray(palettes) || palettes.length > maxBrandPalettes) throw new Error(`Use up to ${maxBrandPalettes} colour palettes.`)
+  if (!Array.isArray(palettes) || palettes.length > maxBrandPalettes) throw new Error(`Use up to ${maxBrandPalettes} color palettes.`)
   design.palettes = palettes.map((item: unknown) => {
     const entry = item as Partial<BrandPalette> | null
     const name = textField(entry?.name, 40, 'Palette name')
     const program = textField(entry?.program ?? '', 40, 'Program')
-    if (!name) throw new Error('Give each colour palette a name.')
-    // Palettes saved before colour roles existed keep their plain colour list.
+    if (!name) throw new Error('Give each color palette a name.')
+    // Palettes saved before color roles existed keep their plain color list.
     if (entry?.roles === undefined) {
       const colors = Array.isArray(entry?.colors) ? entry.colors : []
-      if (colors.length < minPaletteColors || colors.length > maxPaletteColors) throw new Error(`Use between ${minPaletteColors} and ${maxPaletteColors} colours in a palette.`)
+      if (colors.length < minPaletteColors || colors.length > maxPaletteColors) throw new Error(`Use between ${minPaletteColors} and ${maxPaletteColors} colors in a palette.`)
       return { name, program, colors: colors.map((color: unknown) => {
-        const hex = textField(color, 7, `${name} colour`).toUpperCase()
-        if (!brandColorPattern.test(hex)) throw new Error('Palette colours must be six-digit hex codes, such as #17324D.')
+        const hex = textField(color, 7, `${name} color`).toUpperCase()
+        if (!brandColorPattern.test(hex)) throw new Error('Palette colors must be six-digit hex codes, such as #17324D.')
         return hex
       }) }
     }
     const roleInput = entry.roles
     if (!Array.isArray(roleInput) || roleInput.length < minPaletteColors || roleInput.length > maxPaletteColors) {
-      throw new Error(`Use between ${minPaletteColors} and ${maxPaletteColors} colour roles in a palette.`)
+      throw new Error(`Use between ${minPaletteColors} and ${maxPaletteColors} color roles in a palette.`)
     }
     const roleKeys = new Set<string>()
     const roles = roleInput.map((value: unknown) => {
       const role = value as Partial<BrandPaletteRole> | null
       const key = role?.key
-      if (typeof key !== 'string' || !brandPaletteRoleKeys.includes(key as BrandPaletteRoleKey)) throw new Error('Choose a colour role.')
-      if (roleKeys.has(key)) throw new Error('Choose each colour role once.')
+      if (typeof key !== 'string' || !brandPaletteRoleKeys.includes(key as BrandPaletteRoleKey)) throw new Error('Choose a color role.')
+      if (roleKeys.has(key)) throw new Error('Choose each color role once.')
       roleKeys.add(key)
-      const hex = textField(role?.color, 7, `${name} colour`).toUpperCase()
-      if (!brandColorPattern.test(hex)) throw new Error('Palette colours must be six-digit hex codes, such as #17324D.')
+      const hex = textField(role?.color, 7, `${name} color`).toUpperCase()
+      if (!brandColorPattern.test(hex)) throw new Error('Palette colors must be six-digit hex codes, such as #17324D.')
       const pct = role?.pct ?? 0
       if (typeof pct !== 'number' || !Number.isInteger(pct) || pct < 0 || pct > 100) throw new Error(`Use a whole percentage from 0 to 100 in ${name}.`)
-      return { key, color: hex, pct, application: textField(role?.application ?? '', 120, 'Colour role use') }
+      return { key, color: hex, pct, application: textField(role?.application ?? '', 120, 'Color role use') }
     })
     const total = roles.reduce((sum, role) => sum + role.pct, 0)
     // A complete distribution must add up; palettes without shares stay valid.
-    if (roles.some(role => role.pct > 0) && total !== 100) throw new Error(`Colour role percentages in ${name} must add up to 100%.`)
+    if (roles.some(role => role.pct > 0) && total !== 100) throw new Error(`Color role percentages in ${name} must add up to 100%.`)
     return { name, program, roles, colors: roles.map(role => role.color) }
   })
   const website = textField(input.website ?? '', 2048, 'Website')

@@ -73,12 +73,12 @@ which is correct.
 (11/12) and pass with the fix (12/12).
 
 
-## Grey availability, and a real colour bug — November 17, 2026
+## Grey availability, and a real color bug — November 17, 2026
 
 - **Calendar availability is grey.** The faint tint on bookable cells was lavender; it is now
-neutral grey with the dotted outline, so the calendar reserves colour for booked lessons.
+neutral grey with the dotted outline, so the calendar reserves color for booked lessons.
 The reschedule flow keeps the student's own tone.
-- **Siblings no longer share a colour.** `LessonSchedule` used the supplied family roster
+- **Siblings no longer share a color.** `LessonSchedule` used the supplied family roster
 *instead of* the students actually on screen, so any student outside that list resolved to
 palette index 0 — Cora and Felix both drew in `#8B5AB5`. The roster is now a union, and the
 two land on `#8B5AB5` and `#6860AE`. The palette has eight entries, so up to eight siblings
@@ -88,16 +88,16 @@ stay distinguishable.
 ## Option A adopted for calendar cell states — November 17, 2026
 
 - **Available to book** is now an outlined cell with a faint tint on the academy calendar,
-and, in reschedule and makeup flows, a faint **student-coloured** cell that fills solid on
+and, in reschedule and makeup flows, a faint **student-colored** cell that fills solid on
 hover. The row axis already carries the time, so the cell does not repeat it.
 - **Unavailable cells carry no label.** An empty grey cell says it; the word only ever
 existed in the prototype strip and is gone there too.
-- **Two students keep their own colours.** `calendarStudentStyle` assigns a palette entry by
-roster position, so Cora and Felix land on different colours; sibling lessons already
+- **Two students keep their own colors.** `calendarStudentStyle` assigns a palette entry by
+roster position, so Cora and Felix land on different colors; sibling lessons already
 carried their own, and available cells now inherit the active student's through the
 calendar root.
 - The legend stays neutral because it names the idea rather than a person, which also keeps
-`calendar-appearance` honest about availability not being an identity colour.
+`calendar-appearance` honest about availability not being an identity color.
 
 
 ## Calendar cell-state prototype — November 17, 2026
@@ -169,13 +169,13 @@ renderers can drift again; consolidating them onto one grid remains the durable 
 ## Reschedule clarity, and a plumbing audit — November 17, 2026
 
 - **Nothing is preselected** in a reschedule, and the two purple states no longer look
-alike. The lesson being moved keeps its student identity colour with a dashed border and
+alike. The lesson being moved keeps its student identity color with a dashed border and
 reduced weight; the chosen replacement is solid with an inset ring. Blank cells became
 flat grey "unavailable" cells, so only real options look clickable.
 - **A lesson is no longer offered as a move onto itself** — the origin slot is excluded
 (open slots fell from 21 to 20 on the sample week).
 - **A test caught a real regression**: `calendar-appearance` requires family and reference
-lessons to keep the student identity colour. Making them neutral broke that contract; the
+lessons to keep the student identity color. Making them neutral broke that contract; the
 two states are now separated by border weight instead of by removing identity.
 
 ### Plumbing audit
@@ -200,7 +200,7 @@ nothing.
 - **The reschedule calendar keeps the full week** so a parent can follow siblings
 across a day, and availability is drawn as an affordance instead of an event card:
 dotted outline, no fill, time-only label at 62% opacity, lighting up on hover and
-keyboard focus. Booked and original lessons keep their solid service colour, so they
+keyboard focus. Booked and original lessons keep their solid service color, so they
 are the only filled things on the grid.
 - Available slots lead with the time alone; program and teacher were noise repeated 21
 times down the week.

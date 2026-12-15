@@ -28,7 +28,7 @@ interface NoteEntry {
   edited_at?: string | null
   completed_at?: string | null
   links?: NoteAttachment[]
-  /** Per-note card background (e.g. a sticky note keeps its own colour). */
+  /** Per-note card background (e.g. a sticky note keeps its own color). */
   background?: string
   /** Only task entries (sticky notes, or written notes that mention staff) show the completion toggle. */
   task?: boolean

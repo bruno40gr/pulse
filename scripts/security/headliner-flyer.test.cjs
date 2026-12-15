@@ -54,7 +54,7 @@ test('composition validates sparse changes and preserves all unrelated draft con
   }
   const palettes = JSON.parse(JSON.stringify(studioPalettes({ design: { primaryColor: '#112233', accentColor: '#FFFFFF',
     extraColors: [{ name: 'Earth', hex: '#AABBCC' }] } })))
-  // Only the school's own saved colours become setup options; palettes belong to Refine.
+  // Only the school's own saved colors become setup options; palettes belong to Refine.
   assert.deepEqual(palettes, [
     { name: 'Brand', background: '#112233', accent: '#FFFFFF' }, { name: 'Earth', background: '#AABBCC', accent: '#FFFFFF' },
   ])

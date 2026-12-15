@@ -245,7 +245,7 @@ test('brand reference uploads validate image bytes and save the image and metada
   assert.equal(write.payload.image_base64, image.toString('base64'))
 })
 
-test('the brand library stores named colour palettes for programme categories', () => {
+test('the brand library stores named color palettes for programme categories', () => {
   const { lib } = setup()
   const legacy = JSON.parse(JSON.stringify(lib.emptyBrandDesign))
   delete legacy.palettes

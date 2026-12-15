@@ -1,6 +1,6 @@
 import { brandColorFields, brandColorPattern, type BrandDesign, type BrandPalette, type BrandPaletteRoleKey, type BrandTypeRoleKey } from './brand-portal'
 
-/** Plain labels for the six type roles and the five colour roles. */
+/** Plain labels for the six type roles and the five color roles. */
 export const typeRoleLabels: Record<BrandTypeRoleKey, string> = {
   display: 'Display', heading: 'Heading', subheading: 'Subheading', body: 'Body', eyebrow: 'Eyebrow', caption: 'Caption',
 }
@@ -21,7 +21,7 @@ export function typeRoleSample(key: string) {
   }
 }
 
-/** Palette strips show shares when they are saved, and equal colours otherwise. */
+/** Palette strips show shares when they are saved, and equal colors otherwise. */
 export function paletteStrip(palette: BrandPalette) {
   const roles = palette.roles ?? []
   if (roles.length) return roles.map(role => ({ hex: role.color, share: role.pct || 1 }))
@@ -29,7 +29,7 @@ export function paletteStrip(palette: BrandPalette) {
 }
 
 
-/** Every named colour the school has saved, fixed roles first, then additional colours. */
+/** Every named color the school has saved, fixed roles first, then additional colors. */
 export type BrandColorEntry = { key: string; name: string; hex: string; role: 'primary' | 'secondary' | 'accent' | 'extra' }
 
 export function brandColors(design: Pick<BrandDesign, 'primaryColor' | 'secondaryColor' | 'accentColor' | 'extraColors'>): BrandColorEntry[] {
@@ -42,12 +42,12 @@ export function brandColors(design: Pick<BrandDesign, 'primaryColor' | 'secondar
   return [...fixed, ...extras]
 }
 
-/** Colours fit to show. An unfinished extra colour is left for the editor, not the book. */
+/** Colors fit to show. An unfinished extra color is left for the editor, not the book. */
 export function visibleBrandColors(design: Parameters<typeof brandColors>[0]) {
   return brandColors(design).filter(color => brandColorPattern.test(color.hex.trim()))
 }
 
-/** A palette strip shows only saved colours, in order, with no gaps. */
+/** A palette strip shows only saved colors, in order, with no gaps. */
 export function paletteColors(palette: BrandPalette) {
   return palette.colors.map(color => color.trim()).filter(color => brandColorPattern.test(color))
 }

@@ -38,8 +38,8 @@ Personal access tokens are sent for the import only and never stored.
 | Source documents | `tenant_settings.brand_source` plus `design.website` |
 | Brand colors, palettes, typography, visual guidelines | `tenant_brand_design` through `/api/brand-settings/portal`, saved with a revision check |
 
-The book only shows stored values. A colour without a valid HEX, or a palette with no
-saved colour, is left to its editor rather than displayed as a placeholder value.
+The book only shows stored values. A color without a valid HEX, or a palette with no
+saved color, is left to its editor rather than displayed as a placeholder value.
 
 ### Known schema gaps (not faked)
 
@@ -69,5 +69,5 @@ accepted and saved. Reference-design analysis stays in the reference editor.
 
 `docs/empty-states.md` applies: icon, title, one sentence, one action. A school with no
 `tenant_brand_design` row still sees its logos and writing guidance, with honest empty
-states for colours, palettes, typography and visual guidelines. If the visual identity
+states for colors, palettes, typography and visual guidelines. If the visual identity
 request fails, the page says so in a notice and keeps logos and writing visible.

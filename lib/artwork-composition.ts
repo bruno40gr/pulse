@@ -28,7 +28,7 @@ function inkMask(pixels: Uint8Array, reference: number) {
 }
 
 /**
- * An empty panel is flat: whatever its colour, it has no letters, rules or shapes in it. Height
+ * An empty panel is flat: whatever its color, it has no letters, rules or shapes in it. Height
  * of variation and the share of pixels that change sharply across a neighbour measure exactly
  * that, so a clean dark panel passes and a headline on a light one fails.
  */

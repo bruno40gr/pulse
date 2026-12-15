@@ -73,15 +73,15 @@ test('creative shortcuts toggle independently, resolving only direct conflicts',
   assert.equal(JSON.stringify(current), before)
 })
 
-test('a colour palette guides the model without forcing styling fields', () => {
+test('a color palette guides the model without forcing styling fields', () => {
   const { refinement: r, studio, composition } = load()
   const current = generated(studio, composition)
   const before = JSON.stringify(current)
   const palette = { name: 'Early Childhood', colors: ['#AABBCC', '#BBCCDD', '#CCDDEE'] }
   const request = r.refinementRequest(current, { ...r.emptyRefinement, palette }, current)
   // The palette is instruction, not a forced background/accent field, and the model chooses
-  // how to distribute the colours.
-  assert.match(request.prompt, /school colour palette/)
+  // how to distribute the colors.
+  assert.match(request.prompt, /school color palette/)
   assert.match(request.prompt, /Decide how to distribute/)
   for (const hex of palette.colors) assert.ok(request.prompt.includes(hex), hex)
   assert.equal(request.current.flyerBackgroundColor, current.flyerBackgroundColor)
@@ -89,9 +89,9 @@ test('a colour palette guides the model without forcing styling fields', () => {
   assert.equal(JSON.stringify(current), before)
   assert.equal(request.pending, true)
   assert.equal(request.logoOnly, false)
-  // A palette with too few valid colours changes nothing.
+  // A palette with too few valid colors changes nothing.
   const unknown = r.refinementRequest(current, { ...r.emptyRefinement, palette: { name: 'Broken', colors: ['#123456'] } }, current)
-  assert.ok(!unknown.prompt.includes('school colour palette'))
+  assert.ok(!unknown.prompt.includes('school color palette'))
   assert.equal(unknown.pending, false)
 })
 

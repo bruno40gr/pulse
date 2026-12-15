@@ -22,7 +22,7 @@ test('the generated master must leave the logo rectangle empty and carry no stra
   assert.ok((await logoAreaStructure(overlapping, area)).edges > logoAreaLimits.edges)
   // A photo behind the rectangle is caught, because the logo needs a clean field.
   const photoBehind = await sharp(field).composite([{ input: { create: { width: area.width, height: area.height, channels: 3, background: '#3A6EA5' } }, left: area.x, top: area.y }]).png().toBuffer()
-  // A flat colour panel of any shade is acceptable: the logo variant follows its contrast.
+  // A flat color panel of any shade is acceptable: the logo variant follows its contrast.
   assert.ok((await logoAreaStructure(photoBehind, area)).stdev < logoAreaLimits.stdev)
   const textured = Buffer.alloc(area.width * area.height * 3)
   for (let index = 0; index < textured.length; index += 3) { const value = 40 + ((index * 53) % 170); textured[index] = value; textured[index + 1] = value; textured[index + 2] = value }

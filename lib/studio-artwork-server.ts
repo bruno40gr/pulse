@@ -327,7 +327,7 @@ export async function renderArtworkToOutput(raw: Buffer, format: { width: number
 /**
  * References carry their own logo. Sending them as-is teaches the image model to draw
  * one, which then collides with the official logo the app composites. This blanks the
- * logo patch with the surrounding field colour, leaving composition, type and colour to
+ * logo patch with the surrounding field color, leaving composition, type and color to
  * guide generation while the original stays untouched in the library.
  */
 export async function withoutLogoPatch(image: Buffer) {
