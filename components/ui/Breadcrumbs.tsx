@@ -47,7 +47,7 @@ export function Breadcrumbs({ items, current, maxLinks = BREADCRUMB_MAX_LINKS, v
     const collapsed = shown.length < ancestors.length
     const single = ancestors.length === 1
     const destinationStyle: CSSProperties = { ...typography.body, color: colors.text, textDecoration: 'none', whiteSpace: 'normal', overflowWrap: 'anywhere', minHeight: 44, display: 'inline-flex', alignItems: 'center' }
-    return <div style={{ display: 'grid', gap: spacing.sm, minWidth: 0 }}>
+    return <div style={{ display: 'grid', gap: 0, minWidth: 0 }}>
       {!!ancestors.length && <nav aria-label="Breadcrumb">
         <ol style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', columnGap: spacing.sm, listStyle: 'none', padding: 0, margin: 0, minWidth: 0 }}>
           {shown.map((item, index) => <li key={`${item.label}:${index}`} style={{ display: 'inline-flex', alignItems: 'center', gap: spacing.sm, minWidth: 0 }}>

@@ -22,6 +22,7 @@ test('page breadcrumbs separate the explicit destination and one full-size curre
   let clicked = false
   const page = Breadcrumbs({ variant: 'page', current: 'Image Editor', items: [{ label: 'Studio', onClick: () => { clicked = true } }] })
   const [nav, heading] = page.props.children
+  assert.equal(page.props.style.gap, 0)
   assert.equal(nav.props['aria-label'], 'Breadcrumb')
   assert.equal(heading.type, 'h1')
   assert.equal(heading.props.children, 'Image Editor')
