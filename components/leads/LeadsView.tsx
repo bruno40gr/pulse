@@ -16,7 +16,7 @@ import { TablePersonViewToggle, type TablePersonView } from '@/components/ui/Tab
 import { LeadEmailSync } from './LeadEmailSync'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { isLessonLead, leadBelongsToTab, LESSON_PROGRAM_OPTIONS, readLessonRequestFields, lessonRequestPayload, type LessonRequestFields } from '@/lib/lead-lesson-details'
-import { Copy } from 'lucide-react'
+import { Copy, Search, Users } from 'lucide-react'
 import Link from 'next/link'
 import { Badge, Button, CompactMetaCard, DenseSectionPanel, DetailField, EmptyState, emptyTextStyle, FieldLabel, Input, NotesSection, PageHeader, SectionTitle, Select, SlidePanel, SlidePanelHeader, StatusBadge, Tabs, Textarea, type DataTableColumn } from '@/components/ui'
 import { colors, radius, spacing, typography } from '@/lib/tokens'
@@ -2122,6 +2122,7 @@ function LeadWorkspace({ adapter, correctionPrototype, matching }: { adapter?: L
           skeletonRows={6}
           emptyContent={(
             <EmptyState
+              icon={inquirySearch.trim() ? <Search /> : <Users />}
               title={inquirySearch.trim() ? 'No matching inquiries' : `No ${LEAD_TABS.find((tab) => tab.key === activeTab)?.label.toLowerCase() || 'leads'} yet`}
               description={inquirySearch.trim() ? 'Try another contact or student name, or load more inquiries.' : activeTab === 'winback' ? 'Import a former-student CSV to begin your re-enrollment outreach.' : 'New website inquiries will show up here once your forms start posting to the intake API.'}
             />

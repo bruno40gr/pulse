@@ -1,6 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useState } from 'react'
+import { GraduationCap } from 'lucide-react'
 import { Button } from '@/components/ui/Button'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { StatusBadge } from '@/components/ui/StatusBadge'
@@ -34,7 +35,7 @@ export function EnrollmentDraftTable({ rows, open, discard, busy }: { rows: Enro
     skeletonRows={4}
     getRowKey={row => row.id}
     minDesktopWidth={700}
-    emptyContent={<EmptyState title="No enrollments" />}
+    emptyContent={<EmptyState icon={<GraduationCap />} title="No enrollments" />}
     columns={[
       { id: 'people', header: 'People', width: '1.5fr', render: row => <PersonName as="button" onClick={() => open?.(row.id)}>{row.people}</PersonName> },
       { id: 'format', header: 'Format', width: '1fr', render: row => row.format },

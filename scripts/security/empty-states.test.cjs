@@ -132,6 +132,18 @@ test('small sections use one muted line instead of inventing a second empty trea
   }
 })
 
+test('an empty-state icon is decorative, muted and sized by the component', () => {
+  const load = loader({ react: React, '@/lib/tokens': tokens })
+  const { EmptyState } = load(path.join(root, 'components/ui/EmptyState.tsx'))
+  const Icon = ({ size = 24, ...props }) => React.createElement('svg', { width: size, height: size, ...props })
+  const page = renderToStaticMarkup(React.createElement(EmptyState, { title: 'No events yet', icon: React.createElement(Icon) }))
+  assert.match(page, /aria-hidden="true"/, 'the icon is decorative')
+  assert.match(page, /<svg[^>]*width="28"[^>]*height="28"/, 'a page empty sizes its icon at 28px')
+  assert.match(page, /#9CA3AF/, 'the icon is muted, not an accent colour')
+  const compact = renderToStaticMarkup(React.createElement(EmptyState, { density: 'compact', title: 'No allocations yet', icon: React.createElement(Icon) }))
+  assert.match(compact, /<svg[^>]*width="24"[^>]*height="24"/, 'a compact panel sizes its icon at 24px')
+})
+
 test('the design page shows every empty-state pattern with the real components', () => {
   const load = loader({ react: React, '@/lib/tokens': tokens })
   const { EmptyStateShowcase } = load(path.join(root, 'components/design-system/EmptyStateShowcase.tsx'))
@@ -147,6 +159,7 @@ test('the design page shows every empty-state pattern with the real components',
     assert.ok(html.includes(rendered), rendered)
   }
   assert.match(html, /role="status"/, 'the table example keeps the announced empty region')
+  assert.ok((html.match(/aria-hidden="true"/g) || []).length >= 4, 'the pattern icons are decorative')
   assert.ok(html.includes('Do') && html.includes('Don&#x27;t'), 'the rule is shown beside the patterns')
 
   const page = fs.readFileSync(path.join(root, 'app/dashboard/design/page.tsx'), 'utf8')

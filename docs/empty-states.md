@@ -17,7 +17,9 @@ and it never explains how the system works.
 2. **A failure is not an empty state.** A failed request shows the error and its retry. “No
    funding programs yet” next to a failed load is a lie the reader cannot see through.
 3. **Name the missing thing, not the absence of everything.** “No events yet”, not “No data” or
-   “Nothing to display”.
+   “Nothing to display”. One muted line icon names the record: 28px on a page or table empty, 24px
+   inside a compact panel. A filtered result uses the search icon. Inline lines and add slots have
+   none.
 4. **Separate an empty collection from a filtered one.** Unfiltered list: “No <things> yet”.
    Filters or search with no matches: “No matching <things>” or “No <things> match your search”,
    with the way back (Clear filters).
@@ -39,12 +41,12 @@ and it never explains how the system works.
 
 | | Pattern | Use when | Anatomy |
 |---|---|---|---|
-| **E1** | Page empty | The page's whole content is the collection | Title, one description sentence, one action |
-| **E2** | Panel empty | A card or panel holds the collection | `EmptyState variant="embedded" density="compact"`, title, short description; action if the panel creates |
-| **E3** | Table empty, title | A table is empty with nothing useful to add | Plain string `emptyContent`; the table renders the shared title in a status region |
-| **E4** | Table empty, next step | A table is empty and one action starts the work | `EmptyState` node in `emptyContent` with description and action |
-| **E5** | Filtered result | Filters or search returned nothing | Title in the “matching” form, Clear filters action |
-| **E6** | Inline line | A small sub-section of a populated panel is empty | One muted line, `emptyTextStyle`, no box |
+| **E1** | Page empty | The page's whole content is the collection | One icon, title, one description sentence, one action |
+| **E2** | Panel empty | A card or panel holds the collection | `EmptyState variant="embedded" density="compact"`, icon, title, short description; action if the panel creates |
+| **E3** | Table empty, title | A table is empty with nothing useful to add | Plain string `emptyContent`; the table renders the shared title in a status region, no icon |
+| **E4** | Table empty, next step | A table is empty and one action starts the work | `EmptyState` node in `emptyContent` with icon, description and action |
+| **E5** | Filtered result | Filters or search returned nothing | Search icon, title in the “matching” form, Clear filters action |
+| **E6** | Inline line | A small sub-section of a populated panel is empty | One muted line, `emptyTextStyle`, no icon, no box |
 | **E7** | Add slot | A repeatable slot is empty and is also the add target | Dashed box + `emptyTextStyle` label, add control in the panel header |
 | **E8** | Not an empty state | Loading, or a failure | `LoadingSkeleton`; or `Notice variant="error"` with retry |
 
@@ -61,6 +63,7 @@ a full stop. Table and card empties use the same component and therefore the sam
 | Skeleton until the request settles | “No templates yet” for the first second of every visit |
 | Error notice with retry | Empty state over a failed request |
 | The shared `EmptyState` / `emptyTextStyle` | A new local block, colour or font size for one screen |
+| One muted icon naming the record | A coloured icon, the school logo, or an illustration |
 | “Choose a template to start” | “You haven’t created anything yet” |
 
 ## Reviewing the set
@@ -72,7 +75,8 @@ already converged on E1–E8.
 ## Code
 
 - `components/ui/EmptyState.tsx` exports `EmptyState` (page, panel and embedded variants) and
-  `emptyTextStyle` (the one-line treatment).
+  `emptyTextStyle` (the one-line treatment). It owns the icon: pass a bare Lucide icon and it is
+  rendered decorative, muted at 28px (24px in a compact panel).
 - Tables take a plain string as a title or an `EmptyState` node when they need a description or
   action; `DataGridTable` renders the string as the shared title inside `role="status"`.
 - `docs/ui-layout-rules.md` carries the short version; this page is the full pattern set.

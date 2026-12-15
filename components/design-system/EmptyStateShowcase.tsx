@@ -1,6 +1,6 @@
 'use client'
 
-import { Plus } from 'lucide-react'
+import { GraduationCap, Landmark, Plus, Receipt, Search } from 'lucide-react'
 import { Badge } from '@/components/ui/Badge'
 import { Button } from '@/components/ui/Button'
 import { ResponsiveDataTable, type DataTableColumn } from '@/components/ui/DataGridTable'
@@ -52,38 +52,39 @@ export function EmptyStateShowcase() {
   return <section id="empty-states" aria-label="Empty states" style={{ marginBottom: spacing['3xl'], minWidth: 0 }}>
     <SectionLabel>Empty states</SectionLabel>
     <p style={{ ...typography.bodySmall, color: colors.textSecondary, margin: `${spacing.xs} 0 ${spacing.lg}` }}>
-      The rule and its patterns. Each example is the shared component with fictional data.
+      The rule and its patterns. Each example is the shared component with fictional data; one
+      icon names the missing record.
     </p>
 
     <div style={{ display: 'grid', alignItems: 'start', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 280px), 1fr))', gap: spacing.lg }}>
       <Example code="E1" name="Page empty" use="The page's whole content is the collection.">
-        <EmptyState title="No funding programs yet"
+        <EmptyState icon={<Landmark />} title="No funding programs yet"
           description="Add the funding organization you work with before assigning funded students."
           action={<Button><Plus size={16} />Add funding program</Button>} />
       </Example>
 
       <Example code="E2" name="Panel empty" use="A card or panel holds the collection.">
         <DenseSectionPanel title="Allocations">
-          <EmptyState variant="embedded" density="compact" title="No allocations yet"
+          <EmptyState icon={<Receipt />} variant="embedded" density="compact" title="No allocations yet"
             description="A funded student's services appear here once the case is assigned." />
         </DenseSectionPanel>
       </Example>
 
-      <Example code="E3" name="Table empty, title" use="A table is empty with nothing useful to add.">
+      <Example code="E3" name="Table empty, title" use="A table is empty with nothing useful to add; the title alone, no icon.">
         <ResponsiveDataTable ariaLabel="Contacts" rows={[]} columns={columns} getRowKey={row => row.id}
           minDesktopWidth={0} emptyContent="No contacts found" />
       </Example>
 
       <Example code="E4" name="Table empty, next step" use="A table is empty and one action starts the work.">
         <ResponsiveDataTable ariaLabel="Enrolments" rows={[]} columns={columns} getRowKey={row => row.id}
-          minDesktopWidth={0} emptyContent={<EmptyState title="No enrolments yet"
+          minDesktopWidth={0} emptyContent={<EmptyState icon={<GraduationCap />} title="No enrolments yet"
             description="Add a student to begin their enrolment."
             action={<Button variant="secondary">Add student</Button>} />} />
       </Example>
 
       <Example code="E5" name="Filtered result" use="Filters or search returned nothing.">
         <ResponsiveDataTable ariaLabel="Contacts" rows={[]} columns={columns} getRowKey={row => row.id}
-          minDesktopWidth={0} emptyContent={<EmptyState title="No matching contacts"
+          minDesktopWidth={0} emptyContent={<EmptyState icon={<Search />} title="No matching contacts"
             description="Try another name, or clear the filters to see everyone."
             action={<Button variant="secondary">Clear filters</Button>} />} />
       </Example>

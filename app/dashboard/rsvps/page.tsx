@@ -1,6 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useState } from 'react'
+import { Ticket } from 'lucide-react'
 import { Button, EmptyState, FieldLabel, FieldValue, Notice, PageContainer, PageHeader, ResponsiveDataTable, SurfacePanel, type DataTableColumn } from '@/components/ui'
 import { colors, spacing, typography } from '@/lib/tokens'
 import { getActiveTenantId } from '@/lib/tenant'
@@ -70,7 +71,7 @@ export default function RsvpsPage() {
         getRowKey={row => row.id}
         loading={busy}
         ariaLabel="Grand Opening guest list"
-        emptyContent={<EmptyState title={error ? 'Guest list unavailable' : 'No RSVPs yet'} description={error ? 'Refresh to try loading the guest list again.' : 'New submissions will appear here when guests RSVP.'} />}
+        emptyContent={error ? <Notice variant="error" title="Guest list unavailable">Refresh to try loading the guest list again.</Notice> : <EmptyState icon={<Ticket />} title="No RSVPs yet" description="New submissions will appear here when guests RSVP." />}
       />
     </div>
   </PageContainer>

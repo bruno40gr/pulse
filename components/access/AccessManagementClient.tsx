@@ -519,7 +519,7 @@ function PeopleAccessPanel({
 
       <SurfacePanel padding="0" style={{ overflow: 'hidden' }}>
       {memberships.length === 0 ? <div style={{ padding: spacing['4xl'] }}>
-        <EmptyState icon={<Users size={28} color={colors.textMuted} />} title="No staff accounts yet"
+        <EmptyState icon={<Users />} title="No staff accounts yet"
           description="Add an existing staff member or create a new staff record to begin managing account access."
           action={<Button onClick={onAddAccount}><Plus size={16} />Add Staff</Button>} />
       </div> : <ResponsiveDataTable<Membership, string>

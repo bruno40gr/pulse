@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
-import { ChevronRight, Plus, Trash2 } from 'lucide-react'
+import { ChevronRight, CalendarClock, Plus, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/Button'
 import { ControlButton } from '@/components/ui/ControlButton'
 import { DenseSectionPanel } from '@/components/ui/DenseSectionPanel'
@@ -93,7 +93,7 @@ export default function AdministrativeTimeSettings({ tenantId }: { tenantId: str
       contentStyle={{ display: 'flex', flexDirection: 'column', gap: spacing.lg }}>
       <p style={{ ...typography.body, color: colors.textSecondary, margin: 0 }}>{administrativeTimeDescription}</p>
       <ResponsiveDataTable ariaLabel="Administrative time duties" rows={active} getRowKey={item => item.id} minDesktopWidth={0} mobileBreakpoint={600}
-        emptyContent={<EmptyState title="No administrative duties yet" description="Choose Configure to add the duties you want to schedule." />}
+        emptyContent={<EmptyState icon={<CalendarClock />} title="No administrative duties yet" description="Choose Configure to add the duties you want to schedule." />}
         columns={[{ id: 'name', header: 'Duty', width: 'minmax(160px, 1fr)', render: duty => duty.values.name }]} />
       {blocked && <Notice variant="error">Reopen administrative time before saving again.</Notice>}
     </DenseSectionPanel>

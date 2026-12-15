@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useState } from 'react'
+import { CalendarDays } from 'lucide-react'
 import { Button } from '@/components/ui/Button'
 import { ResponsiveDataTable } from '@/components/ui/DataGridTable'
 import { EmptyState } from '@/components/ui/EmptyState'
@@ -114,7 +115,7 @@ export function OperationalEvents({ tenant, initialEvent, instructor }: { tenant
     <PageHeader title="Events" right={<Button onClick={() => setActiveDraft({ record: createEventDraft(page), revision: 0 })} disabled={!hasSetup || loadingMore}>Create event</Button>} />
     {!hasSetup && <Notice variant="warning">Add an enabled Event type and a location in School Setup to create events.</Notice>}
     {error && <Notice variant="error">{error}</Notice>}
-    <ResponsiveDataTable ariaLabel="Events" rows={rows} getRowKey={row => row.id} emptyContent={<EmptyState title="No events yet" />} columns={[
+    <ResponsiveDataTable ariaLabel="Events" rows={rows} getRowKey={row => row.id} emptyContent={<EmptyState icon={<CalendarDays />} title="No events yet" />} columns={[
       { id: 'event', header: 'Event', width: '2fr', render: row => <PersonName as="button" onClick={() => row.kind === 'draft' ? void openDraft(row.id) : open(row.event)}>{row.kind === 'draft' ? row.draft.name || 'Unnamed event' : row.event.name}</PersonName> },
       { id: 'type', header: 'Type', width: '1.25fr', render: row => row.kind === 'draft' ? '—' : row.event.event_type_name },
       { id: 'dates', header: 'Date range', width: '2fr', render: row => row.kind === 'draft' ? '—' : eventDateRange(row.event.starts_on, row.event.through_date) },

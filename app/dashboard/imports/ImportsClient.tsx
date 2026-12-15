@@ -1,6 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { Upload } from 'lucide-react'
 import { getActiveTenantId } from '@/lib/tenant'
 import { useMediaQuery } from '@/lib/useMediaQuery'
 import { Badge, Button, EmptyState, Input, Notice, PageContainer, PageHeader, ResponsiveDataTable, Select, SurfacePanel, type DataTableColumn } from '@/components/ui'
@@ -594,7 +595,7 @@ export default function ImportsClient() {
     {error && <Notice variant="error" style={{ marginBottom: spacing.lg }}>{error}</Notice>}
     {notice && <Notice variant="success" style={{ marginBottom: spacing.lg }}>{notice}</Notice>}
     {loading ? <LoadingSkeleton label="Loading imports" variant="cards" rows={3} /> : <SurfacePanel padding="0">
-      <ResponsiveDataTable rows={batches} columns={batchColumns} getRowKey={batch => batch.id} ariaLabel="Import batches" emptyContent={<EmptyState title="No imports yet" description="Opus1 uploads will appear here for review." />} onRowClick={batch => void openBatch(batch.id)} getRowStyle={batch => batch.id === selectedId ? { background: colors.surfaceMuted } : undefined} minDesktopWidth={0} stickyHeaderOffset={0} />
+      <ResponsiveDataTable rows={batches} columns={batchColumns} getRowKey={batch => batch.id} ariaLabel="Import batches" emptyContent={<EmptyState icon={<Upload />} title="No imports yet" description="Opus1 uploads will appear here for review." />} onRowClick={batch => void openBatch(batch.id)} getRowStyle={batch => batch.id === selectedId ? { background: colors.surfaceMuted } : undefined} minDesktopWidth={0} stickyHeaderOffset={0} />
     </SurfacePanel>}
 
     {reviewLoading && <div style={{ marginTop: spacing.xl }}><LoadingSkeleton label="Loading import review" /></div>}

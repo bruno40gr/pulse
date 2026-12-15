@@ -5,7 +5,7 @@ import { LoadingSkeleton } from '@/components/ui/LoadingSkeleton'
 import { ControlButton } from '@/components/ui/ControlButton'
 import { PersonName } from '@/components/ui/PersonName'
 import { useEffect, useMemo, useState } from 'react'
-import { ExternalLink, Plus, Search } from 'lucide-react'
+import { ExternalLink, HandCoins, Landmark, Plus, Search } from 'lucide-react'
 import { BackControl, Badge, Button, EmptyState, Input, LoadingButton, Modal, ModalBody, ModalFooter, ModalHeader, Notice, ResponsiveDataTable, SlidePanel, SlidePanelHeader, SurfacePanel, Textarea, type DataTableColumn } from '@/components/ui'
 import { getActiveTenantId } from '@/lib/tenant'
 import { isFundingDemoTenant, recalculateDemoFundingCase, saveDemoFundingCase } from '@/lib/funding/demo'
@@ -63,7 +63,7 @@ export function FundingProgramsHub({ programs, cases, persisted, catalogOpen, on
     return (
       <div style={{ display: 'grid', gap: spacing.lg }}>
         {programs.length === 0 ? (
-          <SurfacePanel><EmptyState title="No funding programs yet" description="Add the funding organization you work with before assigning funded students." action={<Button onClick={() => onCatalogOpenChange(true)} disabled={!persisted}>Add funding program</Button>} /></SurfacePanel>
+          <SurfacePanel><EmptyState icon={<Landmark />} title="No funding programs yet" description="Add the funding organization you work with before assigning funded students." action={<Button onClick={() => onCatalogOpenChange(true)} disabled={!persisted}>Add funding program</Button>} /></SurfacePanel>
         ) : (
           <ResponsiveDataTable
             rows={programs}
@@ -138,7 +138,7 @@ function ProgramGuide({ program, cases, persisted, onAddContact, onSelectCase, o
       rows={cases}
       columns={columns}
       getRowKey={item => item.id}
-      emptyContent={<EmptyState title="No funded students use this program yet" description="Add a student from Funded Students to start tracking their authorization, service, and payments." />}
+      emptyContent={<EmptyState icon={<HandCoins />} title="No funded students use this program yet" description="Add a student from Funded Students to start tracking their authorization, service, and payments." />}
       minDesktopWidth={1040}
       onRowClick={onSelectCase}
       ariaLabel={`Students funded through ${program.name}`}

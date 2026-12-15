@@ -32,7 +32,8 @@ The full rule, the eight patterns (E1–E8), the do/don't pairs and the live cat
 **Empty states**.
 
 - One component owns the treatment: `components/ui/EmptyState.tsx` (`EmptyState`, plus
-  `emptyTextStyle` for a one-line note inside a populated panel).
+  `emptyTextStyle` for a one-line note inside a populated panel). One muted icon names the missing
+  record; the component sizes it (28px, or 24px compact) and hides it from screen readers.
 - Tables take a plain-text title (rendered as the shared `EmptyState` inside `role="status"`) or
   an `EmptyState` node when the region needs a description or an action.
 - Titles are labels with no trailing full stop; descriptions are one plain sentence; the action is
