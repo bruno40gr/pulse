@@ -9,8 +9,8 @@ import { EmptyState } from '@/components/ui/EmptyState'
 import { MarkdownBlocks } from '@/components/ui/Markdown'
 import { SectionTitle } from '@/components/ui/SectionTitle'
 import { excerptMarkdown } from '@/lib/markdown'
-import { namedPalettes, paletteColors, sourceRows, visibleBrandColors, writingExamples } from '@/lib/brand-book'
-import { brandFontStack, brandPortalUrl, type BrandDesign, type BrandReference } from '@/lib/brand-portal'
+import { namedPalettes, paletteStrip, paletteRoleLabel, sourceRows, typeRoleLabel, typeRoleSample, visibleBrandColors, writingExamples } from '@/lib/brand-book'
+import { brandFontStack, brandPortalUrl, brandTypographyFaces, type BrandDesign, type BrandReference } from '@/lib/brand-portal'
 import { useMediaQuery } from '@/lib/useMediaQuery'
 import { colors, radius, spacing, typography } from '@/lib/tokens'
 
@@ -83,8 +83,10 @@ export function BrandPalettesPanel({ design, onEdit }: { design: BrandDesign; on
   return <DenseSectionPanel title="Color palettes" headingLevel="h2" actions={palettes.length ? editAction(onEdit) : undefined}>
     {palettes.length ? <div style={{ display: 'grid', gap: spacing.xl }}>
       {palettes.map((palette, index) => {
-        const strip = paletteColors(palette)
         const label = palette.name || `Palette ${index + 1}`
+        const roles = palette.roles ?? []
+        const strip = paletteStrip(palette)
+        const total = roles.reduce((sum, role) => sum + role.pct, 0)
         return <div key={`${palette.name}:${index}`} style={{ display: 'grid', gap: spacing.sm }}>
           <div style={{ display: 'flex', gap: spacing.sm, alignItems: 'baseline', flexWrap: 'wrap' }}>
             <span style={{ ...typography.label, color: colors.text }}>{label}</span>
@@ -92,7 +94,18 @@ export function BrandPalettesPanel({ design, onEdit }: { design: BrandDesign; on
           </div>
           {strip.length > 0 && <div aria-label={`${label} colors`} style={{
             display: 'flex', height: 56, overflow: 'hidden', borderRadius: radius.md, border: `1px solid ${colors.border}`,
-          }}>{strip.map((hex, position) => <span key={`${hex}:${position}`} style={{ flex: '1 1 0', minWidth: 0, background: hex }} />)}</div>}
+          }}>{strip.map((part, position) => <span key={`${part.hex}:${position}`} title={roles[position] ? `${paletteRoleLabel(roles[position].key)} · ${roles[position].pct}%` : undefined}
+            style={{ flex: `${part.share} 1 0`, minWidth: 0, background: part.hex }} />)}</div>}
+          {roles.length > 0 && <ul style={{ margin: 0, padding: 0, listStyle: 'none', display: 'grid', gap: 2 }}>
+            {roles.map(role => <li key={role.key} style={{ ...typography.helper, color: colors.textSecondary, display: 'flex', gap: spacing.sm, flexWrap: 'wrap' }}>
+              <span style={{ color: colors.text, fontWeight: typography.weightSemibold }}>{paletteRoleLabel(role.key)}</span>
+              <span>{role.pct}%</span>
+              {role.application && <span>{role.application}</span>}
+            </li>)}
+          </ul>}
+          {roles.length > 0 && total > 0 && total !== 100 && <span role="status" style={{ ...typography.helper, color: colors.warning }}>
+            Shares total {total}%, not 100%.
+          </span>}
         </div>
       })}
     </div> : <EmptyState icon={<Frame />} title="No color palettes yet"
@@ -102,26 +115,42 @@ export function BrandPalettesPanel({ design, onEdit }: { design: BrandDesign; on
 }
 
 export function BrandTypographyPanel({ design, onEdit }: { design: BrandDesign; onEdit: () => void }) {
-  const heading = design.headingFont
-  const body = design.bodyFont
-  if (!heading && !body) return <DenseSectionPanel title="Typography" headingLevel="h2">
+  const faces = brandTypographyFaces(design)
+  const roles = design.typography?.roles ?? []
+  const kerning = design.typography?.kerning
+  if (!faces.expressive && !faces.serious && !faces.body && !roles.length) return <DenseSectionPanel title="Typography" headingLevel="h2">
     <EmptyState icon={<PenLine />} title="No typography yet" description="Choose the fonts used in your creative materials."
       action={<Button variant="secondary" onClick={onEdit}>Set typography</Button>} />
   </DenseSectionPanel>
+  const specimen = (label: string, name: string, key: 'display' | 'body') => <div style={{ display: 'grid', gap: spacing.sm }}>
+    <span style={{ ...typography.helper, color: colors.textMuted }}>{label} · {name || 'Default font'}</span>
+    <div style={{ fontFamily: font(name), fontSize: key === 'display' ? typography.size3xl : typography.sizeMd,
+      fontWeight: key === 'display' ? typography.weightBold : typography.weightNormal,
+      lineHeight: key === 'display' ? 1.05 : 1.65, letterSpacing: key === 'display' ? '-0.01em' : undefined,
+      color: colors.text, maxWidth: key === 'body' ? 460 : undefined }}>
+      {key === 'display' ? 'JOIN THE BAND' : 'Make music, meet new friends and discover what you’re capable of.'}
+    </div>
+  </div>
   return <DenseSectionPanel title="Typography" headingLevel="h2" actions={editAction(onEdit)}>
     <div style={{ display: 'grid', gap: spacing.xl }}>
-      <div style={{ display: 'grid', gap: spacing.sm }}>
-        <span style={{ ...typography.helper, color: colors.textMuted }}>Headings · {heading || 'Default font'}</span>
-        <div style={{ fontFamily: font(heading), fontSize: typography.size3xl, fontWeight: typography.weightBold, lineHeight: 1.05, letterSpacing: '-0.01em', color: colors.text }}>
-          JOIN THE BAND
-        </div>
-      </div>
-      <div style={{ display: 'grid', gap: spacing.sm }}>
-        <span style={{ ...typography.helper, color: colors.textMuted }}>Body · {body || 'Default font'}</span>
-        <p style={{ margin: 0, fontFamily: font(body), fontSize: typography.sizeMd, lineHeight: 1.65, color: colors.text, maxWidth: 460 }}>
-          Make music, meet new friends and discover what you’re capable of.
-        </p>
-      </div>
+      {faces.expressive && specimen('Expressive display', faces.expressive, 'display')}
+      {faces.serious && specimen('Serious display', faces.serious, 'display')}
+      {faces.body && specimen('Body', faces.body, 'body')}
+      {roles.length > 0 && <div style={{ display: 'grid', gap: spacing.md }}>
+        {roles.map(role => <div key={role.key} style={{ display: 'grid', gap: 2 }}>
+          <span style={{ ...typography.helper, color: colors.textMuted }}>
+            {typeRoleLabel(role.key)}{role.purpose ? ` · ${role.purpose}` : ''}
+          </span>
+          <span style={{
+            fontFamily: font(faces[role.face] || (role.face === 'body' ? faces.body : faces.expressive)),
+            fontWeight: role.weight, lineHeight: role.leading, letterSpacing: `${role.tracking}em`,
+            textTransform: role.transform === 'uppercase' ? 'uppercase' : 'none',
+            fontSize: role.key === 'body' ? typography.sizeMd : role.key === 'caption' ? typography.sizeBase : typography.sizeLg,
+            color: colors.text, overflowWrap: 'anywhere',
+          }}>{typeRoleSample(role.key)}</span>
+        </div>)}
+      </div>}
+      {kerning && <span style={{ ...typography.helper, color: colors.textMuted }}>Kerning · {kerning === 'none' ? 'None' : 'Normal'}</span>}
     </div>
   </DenseSectionPanel>
 }

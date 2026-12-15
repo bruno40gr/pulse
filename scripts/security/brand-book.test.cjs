@@ -132,7 +132,7 @@ test('a configured school reads as a brand book, not a form', () => {
     assert.ok(html.includes(heading), heading)
   }
   for (const value of ['#E20234', '#FBF4EB', '#1E120E', 'Primary', 'Secondary', 'Accent', 'Gold',
-    'Early Childhood', 'Band Program', 'JOIN THE BAND', 'Headings · Baloo 2', 'Body · DM Sans',
+    'Early Childhood', 'Band Program', 'JOIN THE BAND', 'Expressive display · Baloo 2', 'Body · DM Sans',
     'The headline leads.', 'Warm, plain', 'Gig poster', 'Active']) assert.ok(html.includes(value), value)
   assert.ok(html.includes('<strong'), 'saved emphasis renders as emphasis')
   for (const raw of ['## Composition', '**human**', '# Editorial']) assert.ok(!html.includes(raw), raw)
@@ -175,7 +175,7 @@ test('a second school renders its own identity, not Headliner’s', () => {
     design: design({ primaryColor: '#0057B8', secondaryColor: '#FFFFFF', accentColor: '#111111',
       headingFont: 'Georgia', bodyFont: 'Arial', palettes: [{ name: 'Concert Band', program: 'Ensembles', colors: ['#0057B8', '#FFFFFF', '#111111'] }] }),
   })
-  for (const value of ['#0057B8', 'Concert Band', 'Headings · Georgia', 'Body · Arial']) assert.ok(html.includes(value), value)
+  for (const value of ['#0057B8', 'Concert Band', 'Expressive display · Georgia', 'Body · Arial']) assert.ok(html.includes(value), value)
   for (const foreign of ['#E20234', 'Baloo 2', 'Early Childhood']) assert.ok(!html.includes(foreign), foreign)
 })
 
@@ -191,3 +191,38 @@ test('saved comparisons render as Instead of / We say', () => {
   assert.ok(html.includes('We never say utilise.'))
 })
 
+
+test('typography shows both display faces and the saved roles', () => {
+  const html = renderBook({ design: design({ typography: {
+    kerning: 'normal',
+    faces: { expressive: 'Baloo 2', serious: 'Archivo', body: 'DM Sans' },
+    roles: [
+      { key: 'display', face: 'expressive', weight: 800, tracking: -0.04, leading: 0.9, transform: 'uppercase', purpose: 'Hero headlines' },
+      { key: 'eyebrow', face: 'body', weight: 700, tracking: 0.14, leading: 1, transform: 'uppercase', purpose: 'Labels' },
+    ],
+  } }) })
+  assert.ok(html.includes('Expressive display · Baloo 2'))
+  assert.ok(html.includes('Serious display · Archivo'), 'the serious face is shown separately')
+  assert.ok(html.includes('Body · DM Sans'))
+  assert.ok(html.includes('Display · Hero headlines') && html.includes('Eyebrow · Labels'))
+  assert.ok(html.includes('letter-spacing:-0.04em'))
+  assert.ok(html.includes('text-transform:uppercase'))
+  assert.ok(html.includes('Kerning · Normal'))
+})
+
+test('palette shares and colour roles are shown, including a distribution that does not add up', () => {
+  const roles = [
+    { key: 'dominant', color: '#1A130F', pct: 55, application: 'Hero and dark panels' },
+    { key: 'secondary', color: '#FAF6F0', pct: 25, application: 'Text panels' },
+    { key: 'accent', color: '#FF0044', pct: 12, application: 'Calls to action only' },
+    { key: 'accent2', color: '#00A8C8', pct: 8, application: 'Labels and wayfinding' },
+  ]
+  const html = renderBook({ design: design({ palettes: [{ name: 'Band program', program: 'Bands', colors: roles.map(role => role.color), roles }] }) })
+  for (const value of ['Band program', 'Dominant', '55%', 'Hero and dark panels', 'Calls to action only', 'Labels and wayfinding']) {
+    assert.ok(html.includes(value), value)
+  }
+  assert.ok(html.includes('flex:55 1 0'), 'the strip follows the saved shares')
+  assert.ok(!html.includes('not 100%'))
+  const incomplete = renderBook({ design: design({ palettes: [{ name: 'Partial', program: '', colors: roles.map(role => role.color), roles: roles.map(role => ({ ...role, pct: 10 })) }] }) })
+  assert.ok(incomplete.includes('Shares total 40%, not 100%'))
+})

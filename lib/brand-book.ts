@@ -1,4 +1,33 @@
-import { brandColorFields, brandColorPattern, type BrandDesign, type BrandPalette } from './brand-portal'
+import { brandColorFields, brandColorPattern, type BrandDesign, type BrandPalette, type BrandPaletteRoleKey, type BrandTypeRoleKey } from './brand-portal'
+
+/** Plain labels for the six type roles and the five colour roles. */
+export const typeRoleLabels: Record<BrandTypeRoleKey, string> = {
+  display: 'Display', heading: 'Heading', subheading: 'Subheading', body: 'Body', eyebrow: 'Eyebrow', caption: 'Caption',
+}
+export const paletteRoleLabels: Record<BrandPaletteRoleKey, string> = {
+  dominant: 'Dominant', secondary: 'Secondary', secondary2: 'Secondary 2', accent: 'Accent', accent2: 'Accent 2',
+}
+export const paletteRoleLabel = (key: string) => paletteRoleLabels[key as BrandPaletteRoleKey] ?? key
+export const typeRoleLabel = (key: string) => typeRoleLabels[key as BrandTypeRoleKey] ?? key
+
+/** A phrase that shows the role's job, not invented brand copy. */
+export function typeRoleSample(key: string) {
+  switch (key) {
+    case 'eyebrow': return 'EARLY CHILDHOOD PROGRAM'
+    case 'caption': return 'Photo caption line'
+    case 'body': return 'Make music, meet new friends and discover what you’re capable of.'
+    case 'subheading': return 'A supporting line under the headline'
+    default: return 'JOIN THE BAND'
+  }
+}
+
+/** Palette strips show shares when they are saved, and equal colours otherwise. */
+export function paletteStrip(palette: BrandPalette) {
+  const roles = palette.roles ?? []
+  if (roles.length) return roles.map(role => ({ hex: role.color, share: role.pct || 1 }))
+  return paletteColors(palette).map(hex => ({ hex, share: 1 }))
+}
+
 
 /** Every named colour the school has saved, fixed roles first, then additional colours. */
 export type BrandColorEntry = { key: string; name: string; hex: string; role: 'primary' | 'secondary' | 'accent' | 'extra' }
