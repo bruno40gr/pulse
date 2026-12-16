@@ -21,6 +21,16 @@ family members' own numbers in the existing account-holder panel. R1–R5 in
 - Production deployment and signed-in Tallman UI acceptance remain unverified.
   Existing mobile-density edits and the earlier teaching-profile commit are separate.
 
+### Shared page-header density — December 15, 2026
+
+- Owner requested 1.6rem page titles and less space above breadcrumbs/headings.
+  Shared page titles retain Baloo 2 and tight line spacing; the page top inset is
+  14px (previously 28px), and the reserved breadcrumb row is 32px (previously 44px).
+  Side/bottom insets, complete trails, root alignment and navigation are unchanged.
+- Local fictional showcase checked at 1440px and 390px: title size and insets
+  verified, long trails/titles wrap without horizontal overflow, ancestor callbacks
+  work, and desktop/mobile screenshots reviewed. Production acceptance is pending.
+
 ### Studio and Events release preflight — December 2026
 
 The combined feature line includes `2d02fbb5` and `5f0eec73`. The latter centers

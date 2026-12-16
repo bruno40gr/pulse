@@ -26,7 +26,7 @@ test('page breadcrumbs include a plain current crumb above one separate full-siz
   assert.equal(nav.props['aria-label'], 'Breadcrumb')
   assert.equal(heading.type, 'h1')
   assert.equal(heading.props.children, 'Image Editor')
-  assert.equal(heading.props.style.fontSize, '1.8rem')
+  assert.equal(heading.props.style.fontSize, '1.6rem')
   assert.equal(heading.props.style.fontFamily, 'var(--font-baloo-2), sans-serif')
   assert.equal(heading.props.style.lineHeight, 1.05)
   const control = nav.props.children.props.children[0][0].props.children.flat().filter(Boolean).at(-1)
@@ -55,11 +55,32 @@ test('page variant preserves real links and roots, repeating the inferred curren
   assert.equal(root.props.children[1].props.children, 'Studio')
   assert.equal(root.props.children[1].props.style.gridRow, 2)
   assert.equal(root.props.style.gridTemplateRows, page.props.style.gridTemplateRows)
-  assert.equal(root.props.style.gridTemplateRows, 'minmax(44px, auto) auto')
+  assert.equal(root.props.style.gridTemplateRows, 'minmax(32px, auto) auto')
   const opener = { type: 'button', props: { children: 'Studio' } }
   const interactive = Breadcrumbs({ current: 'Studio', currentContent: opener, items: [] })
   assert.equal(interactive.props.children[1].type, 'h1')
   assert.equal(interactive.props.children[1].props.children, opener)
+})
+
+test('page containers reduce ceiling spacing without changing side insets or nesting', () => {
+  const exports = {}
+  let nested = false
+  const file = path.resolve(__dirname, '../../components/ui/PageContainer.tsx')
+  const code = ts.transpileModule(fs.readFileSync(file, 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX } }).outputText
+  vm.runInNewContext(code, { exports, require(id) {
+    if (id === 'react') return { createContext: () => ({ Provider: 'Provider' }), useContext: () => nested }
+    if (id === '@/lib/tokens') return require('./synthetic-harness.cjs').createHarness().load('lib/tokens.ts')
+    return require(id)
+  } })
+  const root = exports.PageContainer({ children: 'Content' })
+  assert.equal(root.props.style.padding, '28px')
+  assert.equal(root.props.style.paddingTop, '14px')
+  nested = true
+  const child = exports.PageContainer({ children: 'Content' })
+  assert.equal(child.props.style.padding, 0)
+  assert.equal(child.props.style.paddingTop, 0)
+  const override = exports.PageContainer({ children: 'Content', style: { paddingTop: 8 } })
+  assert.equal(override.props.style.paddingTop, 8)
 })
 
 test('single-link limit really limits deep inline trails to one ancestor', () => {
@@ -121,10 +142,10 @@ test('PageHeader delegates existing trails to the page default and preserves act
   const heading = root.props.children[0].props.children[1].props.children[0]
   assert.equal(heading.props.style.fontFamily, 'var(--font-baloo-2), sans-serif')
   assert.equal(heading.props.style.lineHeight, 1.05)
-  assert.equal(heading.props.style.fontSize, '1.8rem')
-  assert.equal(root.props.style.paddingTop, 44)
+  assert.equal(heading.props.style.fontSize, '1.6rem')
+  assert.equal(root.props.style.paddingTop, 32)
   const rootWithActions = exports.PageHeader({ title: 'Studio', right: action })
-  assert.equal(rootWithActions.props.style.paddingTop, 44)
+  assert.equal(rootWithActions.props.style.paddingTop, 32)
   const inlineRoot = exports.PageHeader({ title: 'Studio', breadcrumbVariant: 'inline' })
   assert.equal(inlineRoot.props.style.paddingTop, 0)
   const opener = { type: 'button', props: { children: 'Alex Example' } }

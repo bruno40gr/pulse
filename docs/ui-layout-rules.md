@@ -132,13 +132,14 @@ renders the same component with the last crumb as the current page.
 
 The default `variant="page"` (`PageHeader.breadcrumbVariant="page"`) shows a
 small, subtle, slash-separated complete trail, including the current page as plain
-text. A separate 1.8rem Baloo 2 h1 below intentionally repeats the current page;
+text. A separate 1.6rem Baloo 2 h1 below intentionally repeats the current page;
 interactive title content remains supported. Ancestors retain real links or callbacks.
 All meaningful levels remain visible; page trails are never collapsed or truncated.
 The trail wraps on narrow screens. Separators are hidden from assistive technology,
 and only the current crumb has `aria-current="page"`.
 
-Full-page headers retain the shared 44px trail row, including on roots, so headings
+The shared page container uses a 14px top inset and retains its 28px side/bottom
+insets. Full-page headers retain the shared 32px trail row, including on roots, so headings
 remain aligned. Root pages do not invent navigation. Use the destination's own name;
 do not add Dashboard, Home or the app name unless it is a meaningful ancestor.
 The trail uses the shared small body role and secondary text color. Legacy `inline`

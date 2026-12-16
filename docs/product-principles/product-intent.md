@@ -9,6 +9,8 @@
   retain Baloo 2 after comparing Asap and DM Sans. Wrapped page titles use
   tighter line spacing. Body text and existing DM Sans section headings retain
   their established treatment.
+  Page titles use 1.6rem with a compact top inset and breadcrumb row, following
+  the owner's request to reduce the space above the heading.
 
 - **Studio templates are visual references with reusable guidance.** The owner
   approved complete image-model compositions rather than individually draggable

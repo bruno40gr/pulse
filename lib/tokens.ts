@@ -110,7 +110,7 @@ export const typography = {
   // Roles — use these instead of ad-hoc styles
   pageTitle: {
     fontFamily: 'var(--font-baloo-2), sans-serif',
-    fontSize: '1.8rem',
+    fontSize: '1.6rem',
     fontWeight: 700,
     letterSpacing: '-0.02em',
     lineHeight: 1.05,
@@ -183,7 +183,8 @@ export const spacing = {
 
 /** Shared page-header ancestor row, including its accessible destination target. */
 export const pageHeaderLayout = {
-  breadcrumbHeight: 44,
+  insetTop: spacing.lg,
+  breadcrumbHeight: 32,
 } as const
 
 export const motion = {
