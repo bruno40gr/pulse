@@ -127,6 +127,8 @@ export default function ContentStudio({ connected = false, contentKind, startNew
   const persisted = draft && (items.find(item => item.id === draft.id) ??
     (newDesignBaseline.current?.id === draft.id ? newDesignBaseline.current : undefined))
   const dirty = !!draft && JSON.stringify(draft) !== JSON.stringify(persisted)
+  const referencePreview = templateSession?.source?.preview
+  useEffect(() => () => { if (referencePreview?.startsWith('blob:')) URL.revokeObjectURL(referencePreview) }, [referencePreview])
 
   useLayoutEffect(() => {
     if (!focusedWorkspace || !setDashboardFocus) return
@@ -362,7 +364,7 @@ export default function ContentStudio({ connected = false, contentKind, startNew
     if (draft && dirty && !await command(draft, 'save')) return
     const saved = id ? savedDesigns.find(item => item.id === id) : undefined
     const next = saved ?? { ...newStudioDraft('design'), flyerOutput: instagramFeedFlyerOutput, flyerGenerated: false }
-    newDesignBaseline.current = saved ? null : next
+    newDesignBaseline.current = saved ? null : template ? { ...next, ...template } : next
     setFlyerPhotoPreview(null)
     setDraft(template ? { ...next, ...template } : next)
     setStudioSection('editor')
@@ -376,7 +378,7 @@ export default function ContentStudio({ connected = false, contentKind, startNew
     setStudioSection('reviewTemplate')
   }
   const openReferenceTemplate = async (source: TemplateSource) => {
-    const session: TemplateSession = { source, template: {
+    const session: TemplateSession = { source: { ...source, preview: URL.createObjectURL(source.file) }, template: {
       ...newDesignTemplate(newStudioDraft('design'), source.title.slice(0, maxDesignTemplateNameLength)),
       templateApproval: 'draft',
     } }
@@ -620,6 +622,10 @@ export default function ContentStudio({ connected = false, contentKind, startNew
   return <div className={focusedDesign ? `${styles.light} ${styles.focusDesign}` : styles.light}><fieldset disabled={busy || savingReference} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}><main className={styles.shell}>
     {!directEditor && <div className={styles.notice}>{connected ? <><strong>Website Content</strong> · Drafts are private. Publishing updates the public website. Design a flyer or upload finished artwork.</> : <><strong>Prototype</strong> · Publishing is simulated.</>}</div>}
     {studioSection !== 'reviewTemplate' && <PageHeader
+      breadcrumbs={focusedWorkspace ? [{ label: studioSection === 'createTemplate' ? 'New Image' : 'Studio', onClick: () => {
+        if (generatingDesign || templateWorking || generatingTemplate || busy || savingReference) return
+        navigateStudio(studioSection === 'createTemplate' ? 'newDesign' : 'designs')
+      } }] : undefined}
       onBack={focusedWorkspace ? () => {
         if (generatingDesign || templateWorking || generatingTemplate || busy || savingReference) return
         navigateStudio(studioSection === 'createTemplate' ? 'newDesign' : 'designs')
@@ -762,6 +768,7 @@ export default function ContentStudio({ connected = false, contentKind, startNew
     {directEditor && studioSection === 'reviewTemplate' && templateSession && <ReferenceTemplateEditor key={templateSession.template.id}
       tenant={tenant} brand={brand.context} draft={templateSession.template} source={templateSession.source}
       initialReview={templateSession.review} generating={generatingTemplate}
+      breadcrumbs={[{ label: 'New Image', onClick: () => { if (!busy && !savingReference && !templateWorking && !generatingTemplate) navigateStudio('newDesign') } }]}
       onBack={() => { if (!busy && !savingReference && !templateWorking && !generatingTemplate) navigateStudio('newDesign') }}
       onReplace={source => setTemplateSession(current => current ? { ...current, source, reference: undefined } : current)} saving={busy || savingReference} saveError={errors[0]} onBusyChange={working => { setTemplateWorking(working); if (working) setErrors([]) }} onSave={input => void saveTemplate(input)} />}
     {!draft ? directEditor ? (!ready && !errors.length && <LoadingSkeleton label="Loading Studio" variant="cards" rows={2} />) : <>

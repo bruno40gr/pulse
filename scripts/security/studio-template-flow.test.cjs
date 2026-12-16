@@ -32,9 +32,9 @@ test('a reference reads as an uploaded input and the review is not called an edi
   assert.match(review, /Refine guidance/)
 })
 
-test('the review screen returns explicitly to New Image without a breadcrumb trail', () => {
+test('the review screen returns explicitly to New Image with the shared breadcrumb trail', () => {
   const studio = read('components/content-studio/ContentStudio.tsx')
-  assert.doesNotMatch(studio, /breadcrumbs=/)
+  assert.match(studio, /breadcrumbs=\{\[\{ label: 'New Image'/)
   assert.match(studio, /onBack=\{\(\) => \{ if \(!busy.*navigateStudio\('newDesign'\)/)
   const review = read('components/content-studio/ReferenceTemplateEditor.tsx')
   assert.match(review, /onBack=\{onBack\} backLabel="Back to New Image" title="Review template"/)

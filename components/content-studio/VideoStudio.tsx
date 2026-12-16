@@ -222,10 +222,10 @@ export function VideoStudioWorkspace({ tenant, projectId, initial, services, bra
 
   return <div className={`${workspace.light} ${workspace.focusDesign}`}>
     <fieldset disabled={busy} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}><main className={workspace.shell}>
-      <PageHeader title="Video Editor" subtitle={brief.name || undefined} backLabel="Back to Studio" onBack={() => {
+      <PageHeader title="Video Editor" subtitle={brief.name || undefined} breadcrumbs={[{ label: 'Studio', onClick: () => {
         if (dirty && !window.confirm('Leave this editor? Your changes are unsaved.')) return
         window.location.href = `/dashboard/website-content/studio?tenant=${encodeURIComponent(tenant)}`
-      }}
+      } }]}
         right={<Button variant="secondary" disabled={busy} onClick={() => persist(session, 'Video draft saved in this browser.')}>Save draft</Button>} />
       <div className={workspace.eventEditor}><div className={`${workspace.workspace} ${workspace.designWorkspace} ${workspace.reviewWorkspace}`}>
         <aside className={workspace.preview} aria-label="Video preview" style={{ gap: spacing.md }}>
