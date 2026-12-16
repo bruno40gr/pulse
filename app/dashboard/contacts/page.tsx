@@ -700,10 +700,10 @@ export default function ContactsPage() {
       sortable: true,
       sortKey: 'contact',
       render: (contact) => {
-        const { holder, phone } = contactDestination(contact)
+        const phone = contact.phone
         return (
           <div style={{ color: colors.tableSecondary, minWidth: 0 }}>
-            {holder ? null : phone ? (
+            {phone ? (
               <span style={{ display: 'flex', alignItems: 'center', gap: '5px', minWidth: 0 }}>
                 <span style={{ overflowWrap: 'anywhere' }}>{formatPhoneNumber(phone)}</span>
               </span>
