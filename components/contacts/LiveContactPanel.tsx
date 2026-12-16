@@ -1,10 +1,11 @@
 'use client'
 
 import { ContactProfileLink } from '@/components/ui/ContactProfileLink'
+import { ResponsiveDataTable } from '@/components/ui/DataGridTable'
 
 import { LoadingSkeleton } from '@/components/ui/LoadingSkeleton'
 import { ContactFollowUps } from '@/components/follow-ups/ContactFollowUps'
-import { useContext, useId, useState } from 'react'
+import { useContext, useId, useState, type MouseEvent } from 'react'
 import { ContactBandEnrollmentContext } from './ContactPrototypeContext'
 import PrototypeContactSms from './PrototypeContactSms'
 import { CalendarDays, CreditCard, Landmark, Mail, MessageSquare, Pencil, Phone, RotateCcw, UserRound } from 'lucide-react'
@@ -118,10 +119,12 @@ export default function LiveContactPanel({ subject, tenantId, capabilities, init
   const familyRows = [
     ...familyMembers.map(member => ({ key: member.id, name: member.name, personId: member.person?.id, accountId: member.accountId,
       phone: member.phone,
+      email: member.email,
       label: [member.holder ? 'Account holder' : '', member.student ? 'Student' : ''].filter(Boolean).join(' · ') })),
     ...savedFamilyMembers.filter(saved => !familyMembers.some(member => member.person?.id === saved.id)).map(saved => ({
       key: `saved:${saved.id}`, name: saved.name, personId: saved.id, accountId: undefined,
       phone: null,
+      email: null,
       label: saved.holder ? 'Account holder' : 'Student' })),
   ]
   const familyId = account?.id || students[0]?.family_account_id || students[0]?.account_id || person?.family_account_id || person?.account_id
@@ -354,17 +357,20 @@ export default function LiveContactPanel({ subject, tenantId, capabilities, init
                 </div>)}
               </DenseSectionPanel>}
               {familyRows.length > 0 && <DenseSectionPanel title="Family members" actions={!simulated && showsAccount && capabilities.edit && !addingStudent ? <Button size="sm" variant="secondary" disabled={!familyId} onClick={() => setAddingStudent(true)}>Add student</Button> : undefined}>
-                <div style={stack}>{familyRows.map(member => <div key={member.key}>
-                  <FieldValue><ContactProfileLink name={member.name} href={`/dashboard/contacts?${member.personId ? `contact=${encodeURIComponent(member.personId)}` : `account=${encodeURIComponent(member.accountId!)}`}`} onClick={event => {
+                <ResponsiveDataTable rows={familyRows} getRowKey={member => member.key} ariaLabel="Family members" style={{ border: 'none', borderRadius: 0 }}
+                  minDesktopWidth={620} stickyHeaderOffset={0} emptyContent={null} columns={[
+                  { id: 'name', header: 'Name', width: 'minmax(140px, 1fr)', render: member => <ContactProfileLink name={member.name}
+                    href={member.personId ? `/dashboard/contacts?contact=${encodeURIComponent(member.personId)}` : member.accountId ? `/dashboard/contacts?account=${encodeURIComponent(member.accountId)}` : undefined} onClick={(event: MouseEvent<HTMLAnchorElement | HTMLButtonElement>) => {
                     if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
                     if (member.personId || member.accountId) {
                       event.preventDefault()
                       if (canLeave()) { if (member.personId) onOpenPerson?.(member.personId); else if (member.accountId) onOpenAccount?.(member.accountId) }
                     }
-                  }} /></FieldValue>
-                  <FieldLabel>{member.label}</FieldLabel>
-                  <DetailField label="Phone" value={formatPhoneNumber(member.phone) || 'Not added'} />
-                </div>)}</div>
+                  }} /> },
+                  { id: 'role', header: 'Role', width: 'minmax(130px, 0.8fr)', render: member => member.label },
+                  { id: 'phone', header: 'Phone', width: '140px', render: member => formatPhoneNumber(member.phone) || '—' },
+                  { id: 'email', header: 'Email', width: 'minmax(160px, 1.2fr)', render: member => member.email || '—' },
+                ]} />
               </DenseSectionPanel>}
               <DenseSectionPanel title="Contact details" actions={!simulated && showsAccount && familyRows.length === 0 && capabilities.edit && !addingStudent ? <Button size="sm" variant="secondary" disabled={!familyId} onClick={() => setAddingStudent(true)}>Add student</Button> : undefined}>
                 {teacherScoped && <><DetailField label="Email" value={person?.email || 'Not added'} /><DetailField label="Phone" value={formatPhoneNumber(person?.phone) || 'Not added'} /></>}

@@ -3,6 +3,8 @@
  * and each reply landing in that contact's own thread. Everything here is derived
  * from `messages` rows that already exist — no new storage, no provider calls.
  */
+import { BROADCAST_CONVERSATION_WINDOW_MS } from './conversation-broadcast-view'
+
 export type BroadcastMessageRow = {
   id: string
   campaign_id: string | null
@@ -74,12 +76,27 @@ export function smsBroadcasts(messages: BroadcastMessageRow[]): SmsBroadcast[] {
     if (perDestination.size < 2) continue
 
     const recipients = [...perDestination.entries()].map(([destination, row]): BroadcastRecipient => {
-      const replies = ordered.filter(message => message.direction === 'inbound'
-        && destinationKey(message.from_phone) === destination && message.created_at > row.created_at)
+      // Follow only this destination's continuous conversation after this send.
+      // Once a gap exceeds 24 hours or a newer campaign starts, later messages
+      // belong to their own conversation and cannot revive this broadcast.
+      const conversation = ordered.filter(message => message.created_at > row.created_at
+        && destinationKey(message.direction === 'inbound' ? message.from_phone : message.to_phone) === destination)
+      const activity: BroadcastMessageRow[] = []
+      let previousAt = Date.parse(row.created_at)
+      for (const message of conversation) {
+        const at = Date.parse(message.created_at)
+        if (!Number.isFinite(previousAt) || !Number.isFinite(at)
+          || at - previousAt > BROADCAST_CONVERSATION_WINDOW_MS
+          || (message.direction === 'outbound' && message.campaign_id && message.campaign_id !== campaignId)) break
+        activity.push(message)
+        previousAt = at
+      }
+      const replies = activity.filter(message => message.direction === 'inbound')
       const repliedAt = replies.at(-1)?.created_at ?? null
-      const answered = repliedAt ? ordered.some(message => message.direction === 'outbound'
-        && destinationKey(message.to_phone) === destination && message.created_at > repliedAt) : false
-      return { contactId: row.contact_id, destination, failed: failed(row), repliedAt, awaitingReply: Boolean(repliedAt) && !answered }
+      const latestConversationMessage = conversation.at(-1)
+      const awaitingReply = Boolean(repliedAt) && latestConversationMessage?.direction === 'inbound'
+        && latestConversationMessage.id === replies.at(-1)?.id
+      return { contactId: row.contact_id, destination, failed: failed(row), repliedAt, awaitingReply }
     })
 
     const sentAt = rows.reduce((earliest, row) => (row.created_at < earliest ? row.created_at : earliest), rows[0].created_at)

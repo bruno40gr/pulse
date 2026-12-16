@@ -45,7 +45,7 @@ type BroadcastConversation = {
   }>
 }
 
-const BROADCAST_CONVERSATION_WINDOW_MS = 24 * 60 * 60 * 1000
+export const BROADCAST_CONVERSATION_WINDOW_MS = 24 * 60 * 60 * 1000
 
 /**
  * A contact stays under the broadcast while their conversation has no gap over

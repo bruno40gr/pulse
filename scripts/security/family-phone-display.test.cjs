@@ -54,8 +54,12 @@ test('family panels retain each saved personal phone, including holder-routed le
 test('personal member phone comes from the person even when a holder summary disagrees', () => {
   const { people, holders } = family()
   holders[1].phone = holders[0].phone
+  holders[1].email = 'wrong@example.invalid'
+  people[3].email = 'second@example.invalid'
   const rows = createHarness().load('lib/profile-family-members.ts').profileFamilyMembers(people, holders, HEAD, 'primary')
   assert.equal(rows.find(row => row.person?.id === 'second').phone, '2025550101')
+  assert.equal(rows.find(row => row.person?.id === 'second').email, 'second@example.invalid')
+  assert.equal(rows.find(row => row.person?.id === 'sibling').email, null)
 })
 
 test('table and panel render saved personal phones without using delivery routing as visibility', () => {
@@ -63,5 +67,9 @@ test('table and panel render saved personal phones without using delivery routin
   const phoneColumn = source('app/dashboard/contacts/page.tsx').split("id: 'phone'")[1].split("id: 'email'")[0]
   assert.match(phoneColumn, /const phone = contact\.phone/)
   assert.doesNotMatch(phoneColumn, /contactDestination|usesAccountHolder|holder \?/)
-  assert.match(source('components/contacts/LiveContactPanel.tsx'), /<DetailField label="Phone" value=\{formatPhoneNumber\(member.phone\)/)
+  const panel = source('components/contacts/LiveContactPanel.tsx')
+  assert.match(panel, /<ResponsiveDataTable rows=\{familyRows\}/)
+  for (const header of ['Name', 'Role', 'Phone', 'Email']) assert.ok(panel.includes(`header: '${header}'`))
+  assert.match(panel, /formatPhoneNumber\(member.phone\)/)
+  assert.match(panel, /render: member => member.email/)
 })

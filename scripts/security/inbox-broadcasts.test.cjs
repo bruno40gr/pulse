@@ -87,7 +87,7 @@ test('per-recipient copy is flagged rather than silently treated as one message'
   assert.equal(broadcasts[0].body, 'Hi Alex, rehearsal is cancelled.')
 })
 
-test('broadcasts are ordered by the latest reply, else by when they were sent', () => {
+test('a reply after a 24-hour gap cannot revive an older broadcast', () => {
   const broadcasts = smsBroadcasts([
     row({ campaign_id: 'older', to_phone: '+12025550101', created_at: '2026-11-20T16:00:00.000Z' }),
     row({ campaign_id: 'older', to_phone: '+12025550102', created_at: '2026-11-20T16:00:00.000Z' }),
@@ -95,5 +95,32 @@ test('broadcasts are ordered by the latest reply, else by when they were sent', 
     row({ campaign_id: 'newer', to_phone: '+12025550104', created_at: '2026-12-01T16:00:00.000Z' }),
     row({ direction: 'inbound', from_phone: '+12025550101', body: 'Late reply', status: 'received', created_at: '2026-12-02T09:00:00.000Z' }),
   ])
-  assert.equal(broadcasts.map(broadcast => broadcast.campaignId).join(','), 'older,newer')
+  assert.equal(broadcasts.map(broadcast => broadcast.campaignId).join(','), 'newer,older')
+  assert.equal(broadcasts[1].lastReplyAt, null)
+  assert.equal(broadcasts[1].awaitingCount, 0)
+})
+
+test('both directions extend the window; exactly 24 hours counts, a longer gap closes it permanently', () => {
+  const sends = [row({ campaign_id: 'c1', to_phone: '+12025550101' }), row({ campaign_id: 'c1', to_phone: '+12025550102' })]
+  const reply = row({ direction: 'inbound', from_phone: '+12025550101', created_at: '2026-12-02T16:00:00.000Z' })
+  const answer = row({ to_phone: '+12025550101', created_at: '2026-12-03T15:00:00.000Z' })
+  const continuation = row({ direction: 'inbound', from_phone: '+12025550101', created_at: '2026-12-04T14:00:00.000Z' })
+  const active = smsBroadcasts([...sends, reply, answer, continuation])[0]
+  assert.equal(active.awaitingCount, 1)
+  assert.equal(active.lastReplyAt, continuation.created_at)
+  const late = row({ direction: 'inbound', from_phone: '+12025550101', created_at: '2026-12-06T14:00:00.000Z' })
+  const closed = smsBroadcasts([...sends, reply, answer, continuation, late])[0]
+  assert.equal(closed.lastReplyAt, continuation.created_at)
+  assert.equal(closed.awaitingCount, 0, 'later independent attention is not duplicated on the old broadcast')
+})
+
+test('a newer campaign owns its replies and does not revive an earlier campaign for the same destination', () => {
+  const broadcasts = smsBroadcasts([
+    row({ campaign_id: 'old', to_phone: '+12025550101' }), row({ campaign_id: 'old', to_phone: '+12025550102' }),
+    row({ campaign_id: 'new', to_phone: '+12025550101', created_at: '2026-12-01T17:00:00.000Z' }),
+    row({ campaign_id: 'new', to_phone: '+12025550102', created_at: '2026-12-01T17:00:00.000Z' }),
+    row({ direction: 'inbound', from_phone: '+12025550101', created_at: '2026-12-01T18:00:00.000Z' }),
+  ])
+  assert.equal(broadcasts.find(item => item.campaignId === 'old').repliedCount, 0)
+  assert.equal(broadcasts.find(item => item.campaignId === 'new').awaitingCount, 1)
 })

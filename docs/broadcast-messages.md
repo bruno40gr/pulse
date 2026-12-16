@@ -91,6 +91,28 @@ the same recipients and replies, and sending never creates two records.
   message after a longer gap, any email history or a saved draft restores the
   contact's own row; silence alone does not create one.
 
+### Reply-window correction — local, not deployed
+
+The reply summary must follow that same continuous 24-hour window. Both inbound
+and outbound messages extend it. A longer gap or a newer campaign ends the old
+campaign's attribution permanently; later unrelated inbound messages neither
+increase its awaiting count nor move its last-contact date. The original send
+remains available in history. SMS cannot establish a reply's topic; this is a
+time-and-destination rule, not content classification.
+
+Enforced read-only production investigation found that the September 29, 2026
+send has 70 stored outbound rows and 58 distinct destinations. Its three later
+inbounds (December 1, 7 and 16) all fall after the documented window closed.
+`smsBroadcasts` previously attributed every later inbound to the old send,
+without any cutoff. The local correction excludes all three. No messages or
+campaign records were edited. Tests cover the exact 24-hour boundary,
+both-direction continuation, permanent closure and newer-campaign isolation.
+Production verification remains pending release approval.
+
+Across all three multi-destination SMS campaigns, two campaigns have seven
+out-of-window reply attributions under the previous calculation. This is a
+shared derivation correction, not a one-campaign data cleanup.
+
 ## Build status
 
 Both phases are implemented behind the flag. The local flag is off; production
