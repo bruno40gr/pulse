@@ -117,9 +117,11 @@ export default function LiveContactPanel({ subject, tenantId, capabilities, init
     : current.filter(row => row.id !== member.id))
   const familyRows = [
     ...familyMembers.map(member => ({ key: member.id, name: member.name, personId: member.person?.id, accountId: member.accountId,
+      phone: member.phone,
       label: [member.holder ? 'Account holder' : '', member.student ? 'Student' : ''].filter(Boolean).join(' · ') })),
     ...savedFamilyMembers.filter(saved => !familyMembers.some(member => member.person?.id === saved.id)).map(saved => ({
       key: `saved:${saved.id}`, name: saved.name, personId: saved.id, accountId: undefined,
+      phone: null,
       label: saved.holder ? 'Account holder' : 'Student' })),
   ]
   const familyId = account?.id || students[0]?.family_account_id || students[0]?.account_id || person?.family_account_id || person?.account_id
@@ -361,6 +363,7 @@ export default function LiveContactPanel({ subject, tenantId, capabilities, init
                     }
                   }} /></FieldValue>
                   <FieldLabel>{member.label}</FieldLabel>
+                  <DetailField label="Phone" value={formatPhoneNumber(member.phone) || 'Not added'} />
                 </div>)}</div>
               </DenseSectionPanel>}
               <DenseSectionPanel title="Contact details" actions={!simulated && showsAccount && familyRows.length === 0 && capabilities.edit && !addingStudent ? <Button size="sm" variant="secondary" disabled={!familyId} onClick={() => setAddingStudent(true)}>Add student</Button> : undefined}>

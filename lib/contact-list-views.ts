@@ -9,7 +9,7 @@ export type ContactListView = TablePersonView
 
 type ViewContact = Parameters<typeof groupContactFamilies>[0][number] & {
   account_holder_person_id?: string | null
-  account_holders?: { person_id?: string; display_person_id?: string; account_id?: string; name: string | null }[]
+  account_holders?: { person_id?: string; display_person_id?: string; account_id?: string; name: string | null; is_primary?: boolean }[]
   is_minor?: boolean | null
   message_routing?: string | null
 }
@@ -78,6 +78,14 @@ export function contactViewGroups<T extends ViewContact>(matches: T[], contacts:
     const authorizedParents = parents.filter(parent => explicitIds.has(parent.id))
     const selectionRows = authorizedParents.length ? authorizedParents : matched
     const primaryIds = new Set(group.members.map(member => member.account_holder_person_id).filter(Boolean))
+    if (primaryIds.size === 0) for (const member of group.members) {
+      for (const holder of member.account_holders || []) {
+        if (holder.is_primary) {
+          const id = holder.person_id || holder.display_person_id
+          if (id) primaryIds.add(id)
+        }
+      }
+    }
     const primary = primaryIds.size === 1 ? parents.find(parent => primaryIds.has(parent.id)) : undefined
     return [{ rank: Math.min(...matched.map(contact => matchRanks.get(key(contact)) ?? Infinity)),
       value: { ...group, members, parent: primary || (parents.length === 1 ? parents[0] : undefined), selectionRows } }]

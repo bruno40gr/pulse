@@ -1,3 +1,26 @@
+### Family phone visibility and duplicate holders — December 2026
+
+Owner correction on Platform › ODE-80: preserve each person's saved phone and show
+family members' own numbers in the existing account-holder panel. R1–R5 in
+`AGENTS.md` remain authoritative; this changes no delivery routing or consent.
+
+- Cause: the table used messaging routing to hide personal numbers. The profile's
+  Family members section omitted them. Multi-holder families left the table
+  parent unresolved when `account_holder_person_id` was null despite an explicit
+  primary in `account_holders`, allowing the header person to repeat as a member.
+- Fix: read the person's own saved phone for member cells and family-panel fields;
+  use the explicitly saved primary holder for the table header. Never infer a
+  person from names or phone numbers. No database writes or family merges.
+- Production read-only scope: 29 students had their own number with holder routing;
+  38 accounts had multiple holders. The owner-confirmed personal number was already
+  stored, so no restoration or backfill was necessary.
+- Local verification: 1,873 security tests pass; TypeScript passes; scoped lint has
+  no errors (one existing unused-prop warning). Actual Contacts table and panel
+  exercised with fictional data at 1440px and 390px: one primary/co-holder row,
+  each own number visible, missing phone stays missing, no provider writes.
+- Production deployment and signed-in Tallman UI acceptance remain unverified.
+  Existing mobile-density edits and the earlier teaching-profile commit are separate.
+
 ### Studio and Events release preflight — December 2026
 
 The combined feature line includes `2d02fbb5` and `5f0eec73`. The latter centers
