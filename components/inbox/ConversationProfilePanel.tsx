@@ -48,13 +48,18 @@ export default function ConversationProfilePanel({ person, tenantId, onClose, on
       try {
         const params = new URLSearchParams({ tenant: tenantId })
         if (person.intakeType) params.set('intake_type', person.intakeType)
-        const response = await fetch(`/api/${person.profileType === 'lead' ? 'leads' : 'contacts'}/${person.profileId}?${params}`, { signal: controller.signal })
+        // The profile and permission-aware family roster are independent. Start
+        // both immediately, while keeping the skeleton until both are verified.
+        const [response, rosterResponse] = await Promise.all([
+          fetch(`/api/${person.profileType === 'lead' ? 'leads' : 'contacts'}/${person.profileId}?${params}`, { signal: controller.signal }),
+          person.profileType === 'lead' ? Promise.resolve(null) : fetch(`/api/contacts?tenant=${encodeURIComponent(tenantId)}`, { signal: controller.signal }),
+        ])
         const data = await response.json()
         if (!response.ok) throw new Error(data.error || 'Could not load profile.')
         if (controller.signal.aborted) return
         if (person.profileType === 'lead') setLead(data)
         else {
-          const rosterResponse = await fetch(`/api/contacts?tenant=${encodeURIComponent(tenantId)}`, { signal: controller.signal })
+          if (!rosterResponse) throw new Error('Could not load contact permissions and family.')
           const contacts = await rosterResponse.json()
           if (!rosterResponse.ok || !Array.isArray(contacts)) throw new Error('Could not load contact permissions and family.')
           if (controller.signal.aborted) return

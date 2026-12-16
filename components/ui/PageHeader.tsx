@@ -1,7 +1,7 @@
 'use client'
 import { BackControl } from './BackControl'
 import { Breadcrumbs, type BreadcrumbItem, type BreadcrumbVariant } from './Breadcrumbs'
-import { colors, typography, spacing } from '@/lib/tokens'
+import { colors, typography, spacing, pageHeaderLayout } from '@/lib/tokens'
 
 interface PageHeaderProps {
   title: string
@@ -26,9 +26,10 @@ export function PageHeader({ title, subtitle, right, titleAction, onBack, backLa
     {breadcrumbVariant === 'page' ? <div style={{ alignSelf: 'flex-end', minWidth: 0 }}>{right}</div> : right}
   </header>
   const marginBottom = density === 'compact' ? spacing.lg : spacing['3xl']
+  const paddingTop = breadcrumbVariant === 'page' ? pageHeaderLayout.breadcrumbHeight : 0
   if (right) {
     return (
-      <div style={{ marginBottom, display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: spacing.lg, flexWrap: singleLine ? 'nowrap' : 'wrap' }}>
+      <div style={{ marginBottom, paddingTop, display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: spacing.lg, flexWrap: singleLine ? 'nowrap' : 'wrap' }}>
         <div style={{ flex: singleLine ? '1 1 auto' : '1 1 420px', minWidth: 0 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: spacing.sm }}>{onBack && <BackControl label={backLabel} onClick={onBack} />}<div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: spacing.lg, minWidth: 0 }}><h1 style={{ ...typography.pageTitle, color: colors.text, margin: 0 }}>{title}</h1>{titleAction}</div></div>
           {subtitle && (
@@ -43,7 +44,7 @@ export function PageHeader({ title, subtitle, right, titleAction, onBack, backLa
   }
 
   return (
-    <div style={{ marginBottom }}>
+    <div style={{ marginBottom, paddingTop }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: spacing.sm }}>{onBack && <BackControl label={backLabel} onClick={onBack} />}<div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: spacing.lg, minWidth: 0 }}><h1 style={{ ...typography.pageTitle, color: colors.text, margin: 0 }}>{title}</h1>{titleAction}</div></div>
       {subtitle && (
         <p style={{ color: colors.textSecondary, fontSize: typography.sizeMd, marginTop: spacing.xs, marginBottom: 0 }}>

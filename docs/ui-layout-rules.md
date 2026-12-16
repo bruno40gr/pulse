@@ -130,6 +130,9 @@ chevron or repeated current crumb. It uses the same type family, controls and
 tokens. Explicit `inline` remains available for legacy consumers. Root pages retain
 their title alone. PageHeader's root titles use the same `typography.pageTitle`
 role; other heading roles and modal/drawer typography remain unchanged.
+Full-page headers reserve the shared 44px ancestor row even on root pages, without
+rendering empty navigation. Titles therefore start at the same height with or
+without a breadcrumb; long trails may grow naturally rather than overlap the title.
 All showcase examples exercise the defaults without font or variant overrides.
 Ancestor destinations use the
 standard body role (DM Sans, 15px, regular weight) and normal text color.

@@ -1,7 +1,7 @@
 'use client'
 import type { CSSProperties } from 'react'
 import { ControlButton } from './ControlButton'
-import { colors, spacing, typography } from '@/lib/tokens'
+import { colors, spacing, typography, pageHeaderLayout } from '@/lib/tokens'
 
 /**
  * One ancestor in a page trail. The current page is never an item: it is the
@@ -46,8 +46,8 @@ export function Breadcrumbs({ items, current, maxLinks = BREADCRUMB_MAX_LINKS, v
     const shown = ancestors.length <= limit ? ancestors : limit === 1 ? ancestors.slice(-1) : [ancestors[0], ...ancestors.slice(-(limit - 1))]
     const collapsed = shown.length < ancestors.length
     const single = ancestors.length === 1
-    const destinationStyle: CSSProperties = { ...typography.body, color: colors.text, textDecoration: 'none', whiteSpace: 'normal', overflowWrap: 'anywhere', minHeight: 44, display: 'inline-flex', alignItems: 'center' }
-    return <div style={{ display: 'grid', gap: 0, minWidth: 0 }}>
+    const destinationStyle: CSSProperties = { ...typography.body, color: colors.text, textDecoration: 'none', whiteSpace: 'normal', overflowWrap: 'anywhere', minHeight: pageHeaderLayout.breadcrumbHeight, display: 'inline-flex', alignItems: 'center' }
+    return <div style={{ display: 'grid', gridTemplateRows: `minmax(${pageHeaderLayout.breadcrumbHeight}px, auto) auto`, gap: 0, minWidth: 0 }}>
       {!!ancestors.length && <nav aria-label="Breadcrumb">
         <ol style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', columnGap: spacing.sm, listStyle: 'none', padding: 0, margin: 0, minWidth: 0 }}>
           {shown.map((item, index) => <li key={`${item.label}:${index}`} style={{ display: 'inline-flex', alignItems: 'center', gap: spacing.sm, minWidth: 0 }}>
@@ -61,7 +61,7 @@ export function Breadcrumbs({ items, current, maxLinks = BREADCRUMB_MAX_LINKS, v
           </li>)}
         </ol>
       </nav>}
-      {page !== undefined && <h1 aria-current="page" style={{ ...typography.pageTitle, color: colors.text, margin: 0, minWidth: 0, overflowWrap: 'anywhere' }}>{page}</h1>}
+      {page !== undefined && <h1 aria-current="page" style={{ ...typography.pageTitle, gridRow: 2, color: colors.text, margin: 0, minWidth: 0, overflowWrap: 'anywhere' }}>{page}</h1>}
     </div>
   }
   const trail = named

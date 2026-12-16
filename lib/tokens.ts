@@ -181,6 +181,11 @@ export const spacing = {
   '4xl': '40px',
 }
 
+/** Shared page-header ancestor row, including its accessible destination target. */
+export const pageHeaderLayout = {
+  breadcrumbHeight: 44,
+} as const
+
 export const motion = {
   quick: '240ms cubic-bezier(0.2, 0, 0, 1)',
 }

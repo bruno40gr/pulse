@@ -50,6 +50,9 @@ test('page variant preserves real links, handles roots and infers current page w
   const root = Breadcrumbs({ variant: 'page', current: 'Studio', items: [] })
   assert.equal(root.props.children[0], false)
   assert.equal(root.props.children[1].props.children, 'Studio')
+  assert.equal(root.props.children[1].props.style.gridRow, 2)
+  assert.equal(root.props.style.gridTemplateRows, page.props.style.gridTemplateRows)
+  assert.equal(root.props.style.gridTemplateRows, 'minmax(44px, auto) auto')
 })
 
 test('single-link limit really limits deep inline trails to one ancestor', () => {
@@ -101,4 +104,9 @@ test('PageHeader delegates existing trails to the page default and preserves act
   assert.equal(heading.props.style.fontFamily, 'var(--font-baloo-2), sans-serif')
   assert.equal(heading.props.style.lineHeight, 1.05)
   assert.equal(heading.props.style.fontSize, '1.8rem')
+  assert.equal(root.props.style.paddingTop, 44)
+  const rootWithActions = exports.PageHeader({ title: 'Studio', right: action })
+  assert.equal(rootWithActions.props.style.paddingTop, 44)
+  const inlineRoot = exports.PageHeader({ title: 'Studio', breadcrumbVariant: 'inline' })
+  assert.equal(inlineRoot.props.style.paddingTop, 0)
 })
