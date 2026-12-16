@@ -73,9 +73,15 @@ function AccountBilling({ tenant, account, student, expand }: Props) {
   const { outstanding, overdue } = totals(charges, today())
   const change = (next: typeof mode) => { setError(''); setNotice(''); setMode(next) }
   const studentName = (id: string | null) => data.students.find(s => s.id === id)?.name || (id ? 'Former student' : data.name)
+  const actions = expand
+    ? <ControlButton kind="link" onClick={expand}>View billing</ControlButton>
+    : data.canWrite && <div style={row}>
+        {outstanding > 0 && <Button disabled={busy} onClick={() => change('pay')}>Pay now</Button>}
+        <Button disabled={busy} variant={outstanding ? 'secondary' : 'primary'} onClick={() => change('add')}>Add charge</Button>
+      </div>
   const title = mode === 'add' ? 'Add charge' : mode === 'pay' ? 'Pay now' : 'Billing'
   return <div style={stack}>
-    <DenseSectionPanel contentStyle={stack} title={title} actions={expand && mode === 'summary' && <ControlButton kind="link" onClick={expand}>View billing</ControlButton>}>
+    <DenseSectionPanel contentStyle={stack} title={title} actions={mode === 'summary' && actions}>
       {notice && <div role="status">{notice}</div>}
       {error && <div role="alert" style={{ color: colors.error }}>{error}</div>}
       {mode === 'add' ? <ChargeForm data={data} student={filter || student} busy={busy} cancel={() => change('summary')}
@@ -83,22 +89,23 @@ function AccountBilling({ tenant, account, student, expand }: Props) {
         : mode === 'pay' ? <Payment amount={outstanding} busy={busy} name={filter ? studentName(filter) : data.name}
           record={(id, payment) => save({ id, kind: 'cash', student: filter || null, cents: payment, expected: outstanding }, money(payment) + ' cash payment recorded.')} cancel={() => change('summary')} />
         : <>
+          {!expand && data.students.length > 1 && <Select label="Student" wrapperStyle={{ width: 'fit-content', maxWidth: '100%' }} value={filter} onChange={event => { setFilter(event.target.value); setNotice(''); setError('') }}>
+            <option value="">All students</option>
+            {data.students.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
+          </Select>}
           <div style={columns}>
             <DetailField label="Outstanding" value={money(outstanding)} />
             <DetailField label="Overdue" value={money(overdue)} />
             <DetailField label="Next invoice" value="—" />
           </div>
-          {data.canWrite && <div style={columns}>
-            {outstanding > 0 && <Button disabled={busy} onClick={() => change('pay')}>Pay now</Button>}
-            <Button disabled={busy} variant={outstanding ? 'secondary' : 'primary'} onClick={() => change('add')}>Add charge</Button>
-          </div>}
+          {expand && data.canWrite && outstanding > 0 &&
+            <Button disabled={busy} onClick={() => change('pay')}>Pay now</Button>}
         </>}
     </DenseSectionPanel>
     {!expand && mode === 'summary' && <>
-      {data.students.length > 0 && <DenseSectionPanel contentStyle={stack} title={filter ? studentName(filter) : 'Balance by student'}
-        actions={filter && <ControlButton kind="link" onClick={() => setFilter('')}>All students</ControlButton>}>
-        {data.students.filter(s => !filter || s.id === filter).map(s => <div key={s.id} style={{ ...row, justifyContent: 'space-between' }}>
-          {!filter && <ControlButton kind="link" onClick={() => setFilter(s.id)}>{s.name}</ControlButton>}
+      {!filter && data.students.length > 0 && <DenseSectionPanel contentStyle={stack} title="Balance by student">
+        {data.students.map(s => <div key={s.id} style={{ ...row, justifyContent: 'space-between' }}>
+          <span>{s.name}</span>
           {money(totals(charges.filter(c => c.student === s.id), today()).outstanding)}
         </div>)}
       </DenseSectionPanel>}
