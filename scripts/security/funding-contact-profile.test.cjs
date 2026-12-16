@@ -24,7 +24,7 @@ test('Funding opens the selected case without leaking it to another person and p
   assert.match(host, /onInvoiceStatusChange=\{contact.id === person.profileId \? onInvoiceStatusChange : undefined\}/)
   const panel = source('components/contacts/LiveContactPanel.tsx')
   assert.match(panel, /fundingOnly \? 'funding'/)
-  assert.match(panel, /!fundingOnly && <ProfileEntryActions>/)
+  assert.match(panel, /!fundingOnly && !teacherScoped && <ProfileEntryActions>/)
   assert.match(panel, /fundingOnly \? \[\{ key: 'funding'/)
   assert.match(panel, /funding.loading \|\| fundingOnly \|\| simulated\) return/)
   assert.match(panel, /section === 'billing' && visibleFunding/)

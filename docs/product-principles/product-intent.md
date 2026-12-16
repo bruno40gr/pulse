@@ -165,6 +165,16 @@ implementation gaps live in `docs/odeon-delivery-control.md`.
 - **Loading previews the destination.** Keep the screen's inset and match its major
   regions while loading. If the destination layout is unknown, use a loading
   status rather than drawing an unrelated placeholder page.
+- **Page trails show the whole location.** Use small, subtle breadcrumbs including
+  the current page as plain text, with a separate Baloo 2 H1 repeating that name
+  below. Keep meaningful ancestors, real destinations, root-heading alignment and
+  interactive titles. No peer-switching menus or automatic sticky behavior yet.
+  This supersedes the earlier ancestors-only/no-repeated-current-page direction.
+- **Teaching day opens the current Contacts experience.** Include the same Notes
+  UI, not the older student workspace. Full-profile users retain their existing
+  contact permissions; teacher-only users share the presentation with only their
+  authorized student context and note actions. Never broaden billing, family or
+  contact-management access to achieve visual consistency.
 - **Future intent is not present implementation scope.** Record agreed future
   jobs in Linear with limits and undecided UX. Do not start backend or UI work
   merely because the future direction is now understood.

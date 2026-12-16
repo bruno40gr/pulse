@@ -17,7 +17,7 @@ function loadBreadcrumbs() {
   return exports
 }
 
-test('page breadcrumbs separate the explicit destination and one full-size current heading', () => {
+test('page breadcrumbs include a plain current crumb above one separate full-size heading', () => {
   const { Breadcrumbs } = loadBreadcrumbs()
   let clicked = false
   const page = Breadcrumbs({ current: 'Image Editor', items: [{ label: 'Studio', onClick: () => { clicked = true } }] })
@@ -29,21 +29,24 @@ test('page breadcrumbs separate the explicit destination and one full-size curre
   assert.equal(heading.props.style.fontSize, '1.8rem')
   assert.equal(heading.props.style.fontFamily, 'var(--font-baloo-2), sans-serif')
   assert.equal(heading.props.style.lineHeight, 1.05)
-  const control = nav.props.children.props.children[0].props.children.flat().filter(Boolean).at(-1)
+  const control = nav.props.children.props.children[0][0].props.children.flat().filter(Boolean).at(-1)
   control.props.onClick()
   assert.equal(control.props.style.fontFamily, 'var(--font-dm-sans), sans-serif')
-  assert.equal(control.props.style.fontSize, '0.9375rem')
+  assert.equal(control.props.style.fontSize, '0.875rem')
   assert.equal(control.props.style.fontWeight, 400)
-  assert.equal(control.props.style.color, '#1A1A1A')
+  assert.equal(control.props.style.color, '#6B7280')
   assert.equal(clicked, true)
-  assert.equal(control.props.children.join(''), 'Back to Studio')
+  assert.equal(control.props.children, 'Studio')
+  const current = nav.props.children.props.children[1].props.children[1]
+  assert.equal(current.props['aria-current'], 'page')
+  assert.equal(current.props.children, 'Image Editor')
   assert.doesNotMatch(JSON.stringify(page), /Chevron|BackControl/)
 })
 
-test('page variant preserves real links, handles roots and infers current page without repeating it', () => {
+test('page variant preserves real links and roots, repeating the inferred current label separately', () => {
   const { Breadcrumbs } = loadBreadcrumbs()
   const page = Breadcrumbs({ variant: 'page', items: [{ label: 'Studio', href: '/studio' }, { label: 'Image Editor' }] })
-  const link = page.props.children[0].props.children.props.children[0].props.children.flat().filter(Boolean).at(-1)
+  const link = page.props.children[0].props.children.props.children[0][0].props.children.flat().filter(Boolean).at(-1)
   assert.equal(link.type, 'a')
   assert.equal(link.props.href, '/studio')
   assert.equal(page.props.children[1].props.children, 'Image Editor')
@@ -65,19 +68,30 @@ test('single-link limit really limits deep inline trails to one ancestor', () =>
   assert.equal(page.props.children[0].length, 1)
 })
 
+test('page trails retain every meaningful ancestor despite a legacy link limit', () => {
+  const { Breadcrumbs } = loadBreadcrumbs()
+  const labels = ['Section', 'Record', 'Members', 'Selected people']
+  const page = Breadcrumbs({ current: 'Compose', maxLinks: 1, items: labels.map(label => ({ label, href: `#${label}` })) })
+  const [ancestors, current] = page.props.children[0].props.children.props.children
+  assert.equal(ancestors.length, 4)
+  assert.deepEqual(Array.from(ancestors, row => row.props.children.flat().filter(Boolean).at(-1).props.children), labels)
+  assert.equal(current.props.children[1].props.children, 'Compose')
+  assert.doesNotMatch(JSON.stringify(page), /Back to|…/)
+})
+
 test('full-page multi-parent trail retains parent destinations above the title', () => {
   const { Breadcrumbs } = loadBreadcrumbs()
   let selected = ''
   const page = Breadcrumbs({ variant: 'page', current: 'Compose message', items: [
     { label: 'BandOS', href: '/bands' }, { label: 'SunKast', onClick: () => { selected = 'SunKast' } },
   ] })
-  const steps = page.props.children[0].props.children.props.children
+  const steps = page.props.children[0].props.children.props.children[0]
   assert.equal(steps.length, 2)
   const first = steps[0].props.children.flat().filter(Boolean).at(-1)
   const second = steps[1].props.children.flat().filter(Boolean).at(-1)
-  assert.equal(first.props.children.join(''), 'BandOS')
+  assert.equal(first.props.children, 'BandOS')
   assert.equal(first.props.href, '/bands')
-  assert.equal(second.props.children.join(''), 'SunKast')
+  assert.equal(second.props.children, 'SunKast')
   second.props.onClick()
   assert.equal(selected, 'SunKast')
   assert.equal(page.props.children[1].props.children, 'Compose message')

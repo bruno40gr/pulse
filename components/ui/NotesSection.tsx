@@ -273,6 +273,7 @@ export function NotesSection({
 
       {!showInput && !showHeader && !panel && !renderToolbar ? (
         <Button variant="secondary" size="sm"
+          disabled={!onSave}
           onClick={() => setShowInput(true)}
           style={{ width: '100%' }}
         >

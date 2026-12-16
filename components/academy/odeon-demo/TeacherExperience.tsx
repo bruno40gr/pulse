@@ -1,6 +1,9 @@
 'use client'
 
+import { PersonName } from '@/components/ui/PersonName'
 import { ContactProfileLink } from '@/components/ui/ContactProfileLink'
+import { TeachingContactPanel } from '@/components/contacts/TeachingContactPanel'
+import { getActiveTenantId } from '@/lib/tenant'
 
 import { useEffect, useMemo, useState } from 'react'
 import type { FamilyPreviewData } from '@/lib/academy/academy-family-preview'
@@ -26,8 +29,6 @@ import { Input } from '@/components/ui/Input'
 import { Tabs } from '@/components/ui/Tabs'
 import { LessonCard } from '../content-studio-prototype/students/LessonCard'
 import { LessonStatus } from '../content-studio-prototype/students/LessonStatus'
-import StudentWorkspaceV3 from '../content-studio-prototype/students/StudentWorkspaceV3'
-import { workspaceInitial } from '@/lib/academy/academy-student-preview'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { NOTE_INK, noteBackground } from '@/lib/dashboard-note-appearance'
 import { colors, radius, spacing, typography } from '@/lib/tokens'
@@ -65,8 +66,6 @@ export default function TeacherExperience({ data, groups, events, setup, today, 
   const [liveDay, setLiveDay] = useState<LiveTeacherDay | null>(null)
   const [liveError, setLiveError] = useState('')
   const [studentPanel, setStudentPanel] = useState<string | null>(null)
-  const [studentContext, setStudentContext] = useState<{ data: FamilyPreviewData; notes: Record<string, import('@/lib/academy/academy-student-preview').PreviewNote[]> } | null>(null)
-  const [studentContextError, setStudentContextError] = useState('')
   useEffect(() => {
     if (sample) { setCanChooseTeacher(true); return }
     const controller = new AbortController()
@@ -89,15 +88,6 @@ export default function TeacherExperience({ data, groups, events, setup, today, 
       .catch(cause => { if (!controller.signal.aborted) setLiveError(cause instanceof Error ? cause.message : 'The teaching day could not be loaded.') })
     return () => controller.abort()
   }, [sample, liveTeacherPersonId])
-  useEffect(() => {
-    if (!studentPanel) return
-    const controller = new AbortController()
-    setStudentContext(null); setStudentContextError('')
-    fetch(`/api/academy/teacher-day/student?student_person_id=${encodeURIComponent(studentPanel)}`, { cache: 'no-store', signal: controller.signal })
-      .then(async response => { const result = await response.json().catch(() => null); if (!response.ok || !result?.data) throw new Error(result?.error || 'The student context could not be loaded.'); setStudentContext(result) })
-      .catch(cause => { if (!controller.signal.aborted) setStudentContextError(cause instanceof Error ? cause.message : 'The student context could not be loaded.') })
-    return () => controller.abort()
-  }, [studentPanel])
   // A teacher account signs in as one staff record; owners can still switch the preview.
   // Records created before person linking fall back to the staff email, which is unique per person.
   const meEmail = (me?.email || '').trim().toLowerCase()
@@ -169,17 +159,9 @@ export default function TeacherExperience({ data, groups, events, setup, today, 
     const failed = results.find(response => !response.ok)
     setNotice(failed ? 'Attendance was not saved. Try again.' : 'Attendance saved.')
   }
-  async function saveStudentNote(studentId: string, kind: 'notes' | 'internal', note: { text: string }) {
-    if (!live) return
-    // The workspace uses the student record id; contact notes are stored on the person record.
-    const personId = studentContext?.data.students[0]?.id === studentId ? studentPanel : studentId
-    const path = kind === 'internal' ? 'internal-notes' : 'student-notes'
-    const response = await fetch(`/api/contacts/${encodeURIComponent(personId || studentId)}/${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: note.text }) })
-    if (!response.ok) setNotice('The student note could not be saved.')
-  }
   const studentControl = (id: string, name: string) => live?.permissions.studentContext
-    ? <ContactProfileLink name={name} onClick={() => setStudentPanel(id)} />
-    : <span>{name}</span>
+    ? <PersonName><ContactProfileLink name={name} onClick={() => setStudentPanel(id)} /></PersonName>
+    : <PersonName>{name}</PersonName>
   const summary = [{ label: 'Sessions', value: sessions.filter(item => item.status !== 'Cancelled').length }, { label: 'Students', value: students.length }, { label: 'Attendance to mark', value: pendingAttendance.length }]
 
   function sessionCard(session: CalendarOccurrence) {
@@ -192,13 +174,13 @@ export default function TeacherExperience({ data, groups, events, setup, today, 
     const inProgress = !sample && !cancelled && session.date === today && nowMinutes >= start && nowMinutes < end
     const afterClass = !sample && !cancelled && (session.date < today || (session.date === today && nowMinutes >= end))
     const needsAttendance = (item: TeacherParticipant) => afterClass && !attendanceDone(item)
-    const attendanceControl = (item: TeacherParticipant) => <AttendanceChoices label={`Attendance for ${item.student.firstName} ${item.student.lastName}`} value={attendance[item.id] || item.lesson?.attendance || ''} onChange={outcome => void saveAttendance([item], outcome)} />
+    const attendanceControl = (item: TeacherParticipant) => <AttendanceChoices joined label={`Attendance for ${item.student.firstName} ${item.student.lastName}`} disabled={Boolean(live && !live.permissions.attendance)} value={attendance[item.id] || item.lesson?.attendance || ''} onChange={outcome => void saveAttendance([item], outcome)} />
     const privateOwner = owners.length === 1 ? owners[0] : null
-    const studentRows = !cancelled && group ? <div className={styles.list}>{owners.map(item => <div key={item.id} className={styles.roster} style={{ display: 'flex', flexDirection: 'column', gap: spacing.xs }}><div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: spacing.sm, flexWrap: 'wrap' }}>{studentControl(item.student.id, `${item.student.firstName} ${item.student.lastName}`)}<div style={{ display: 'flex', alignItems: 'center', gap: spacing.xs, flexWrap: 'wrap' }}>{needsAttendance(item) && <LessonStatus status="Attendance needed" />}{attendanceControl(item)}</div></div></div>)}</div> : undefined
+    const studentRows = !cancelled && group ? <div>{owners.map(item => <div key={item.id} style={{ paddingBlock: spacing.sm }}><div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: spacing.sm, flexWrap: 'wrap' }}>{studentControl(item.student.id, `${item.student.firstName} ${item.student.lastName}`)}<div style={{ display: 'flex', alignItems: 'center', gap: spacing.xs, flexWrap: 'wrap' }}>{needsAttendance(item) && <LessonStatus status="Attendance needed" />}{attendanceControl(item)}</div></div></div>)}</div> : undefined
     return <LessonCard key={`${session.id}:${session.date}`} cancelled={cancelled}
       title={timeRange(session.start, session.end)}
       subtitle={`${session.title} · ${session.room || 'Room unassigned'}`}
-      metadata={<><span style={{ ...typography.body, color: colors.text }}>{session.studentIds.length ? session.studentIds.map((id, index) => <span key={id}>{index ? ', ' : ''}{studentControl(id, session.studentNames[index] || 'Student')}</span>) : 'No students assigned'}</span>{inProgress && <LessonStatus status="In progress" />}{!inProgress && privateOwner && needsAttendance(privateOwner) && <LessonStatus status="Attendance needed" />}{badge !== 'Scheduled' && badge !== 'Booked' && !inProgress && <LessonStatus status={badge} />}</>}
+      metadata={<><span style={{ ...typography.body, color: colors.text }}>{group && !cancelled ? null : session.studentIds.length ? session.studentIds.map((id, index) => <span key={id}>{index ? ', ' : ''}{studentControl(id, session.studentNames[index] || 'Student')}</span>) : 'No students assigned'}</span>{inProgress && <LessonStatus status="In progress" />}{!inProgress && privateOwner && needsAttendance(privateOwner) && <LessonStatus status="Attendance needed" />}{badge !== 'Scheduled' && badge !== 'Booked' && !inProgress && <LessonStatus status={badge} />}</>}
       actions={!cancelled && privateOwner ? attendanceControl(privateOwner) : undefined}
       details={studentRows} />
   }
@@ -217,7 +199,6 @@ export default function TeacherExperience({ data, groups, events, setup, today, 
     <div data-teacher-experience className={styles.workspace} style={{ '--teacher-border': colors.border, '--teacher-muted': colors.textSecondary } as React.CSSProperties}>
       <PageHeader title="My teaching day" subtitle="Your schedule, students and follow-through in one place." />
       {liveError && <Notice variant="error">{liveError}</Notice>}
-      {studentContextError && <Notice variant="error">{studentContextError}</Notice>}
       {sample && <p className={styles.muted} role="note">Sample school · these are fictional teachers and students, not a real school.</p>}
       <div className={styles.controls}>
         {canChooseTeacher && <Select label="Preview teacher" value={teacherId} onChange={event => { setTeacherId(event.target.value); setLiveDay(null); setLiveError(''); setNotice('') }}>{teachers.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</Select>}
@@ -248,15 +229,7 @@ export default function TeacherExperience({ data, groups, events, setup, today, 
           <div className={styles.list}>{mentioned.map(({ note, student }) => <div key={note.id} style={{ background: noteBackground('yellow', Boolean(note.completed_at)), color: NOTE_INK, borderRadius: radius.md, padding: spacing.md }}><p style={{ margin: 0, whiteSpace: 'pre-wrap' }}>{note.text}</p><span className={styles.muted}>{student.firstName} {student.lastName} · {note.actor_name}</span></div>)}</div>
         </DenseSectionPanel>}
       </div>
-      {studentPanel && studentContext && <StudentWorkspaceV3
-        teacherContext
-        renderContacts={() => null}
-        initialData={studentContext.data}
-        initialNotes={studentContext.notes}
-        initialLocation={{ ...workspaceInitial, view: 'quick', section: 'profile', studentId: studentContext.data.students[0]?.id || '', accountId: studentContext.data.accounts[0]?.id || '' }}
-        onAddTeacherNote={saveStudentNote}
-        onClose={() => setStudentPanel(null)}
-      />}
+      {studentPanel && <TeachingContactPanel key={studentPanel} personId={studentPanel} tenantId={getActiveTenantId()} onClose={() => setStudentPanel(null)} />}
     </div>
   </PageContainer>
 }
