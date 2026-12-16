@@ -1,5 +1,6 @@
 'use client'
 
+import { ContactBilling } from './ContactBilling'
 import { ContactProfileLink } from '@/components/ui/ContactProfileLink'
 
 import { LoadingSkeleton } from '@/components/ui/LoadingSkeleton'
@@ -120,6 +121,9 @@ export default function LiveContactPanel({ subject, tenantId, capabilities, init
       key: `saved:${saved.id}`, name: saved.name, personId: saved.id, accountId: undefined,
       label: saved.holder ? 'Account holder' : 'Student' })),
   ]
+  // family_account_id also groups contacts for display. Only bill a direct account.
+  const billingAccount = !simulated && !fundingOnly && !isInstructor ? account?.id || person?.account_id : null
+  const billingProps = billingAccount ? { tenant: tenantId, account: billingAccount, student: person?.student_id || undefined } : null
   const familyId = account?.id || students[0]?.family_account_id || students[0]?.account_id || person?.family_account_id || person?.account_id
   const memberSince = subject.kind === 'student' ? subject.person.account_member_since ?? null : subject.kind === 'holder' ? subject.memberSince : subject.account.memberSince
   const showsAccount = subject.kind !== 'student'
@@ -295,7 +299,7 @@ export default function LiveContactPanel({ subject, tenantId, capabilities, init
   const comingSoon = section === 'schedule' ? { icon: <CalendarDays />, title: 'Schedule & lessons' }
     : section === 'billing' ? { icon: <CreditCard />, title: 'Billing' } : { icon: <RotateCcw />, title: 'Makeups' }
 
-  return <SlidePanel isOpen onClose={close} closeOnBackdrop={!editing} closeOnEscape={!editing} fullScreen={mobile} width="65dvw">
+  return <SlidePanel isOpen onClose={close} closeOnBackdrop={!editing} closeOnEscape={!editing} fullScreen={mobile || (!!billingProps && section === 'billing')} width="65dvw">
       <ProfileComposerLayout profileWidth="65dvw" open={!!compose} onCancel={() => setCompose(null)} header={
       <SlidePanelHeader title={editing ? 'Edit Contact' : name.replace(/\s*\(account\)\s*$/i, '')} subtitle={editing ? name : isInstructor ? 'Instructor profile' : subject.kind === 'student' ? 'Student profile' : 'Account holder'} titleSize={mobile ? typography.sizeLg : typography.size2xl}
         actions={editing ? <><Button variant="secondary" disabled={saving} onClick={() => leaveEditor('editor')}>Cancel</Button><Button type="submit" form={editorFormId} disabled={saving}>{saving ? 'Saving…' : 'Save changes'}</Button></> : undefined}
@@ -391,9 +395,9 @@ export default function LiveContactPanel({ subject, tenantId, capabilities, init
                 {!student.profile_enrollments?.length && <div style={muted}>No current subscriptions</div>}
               </DenseSectionPanel>)}
           </>} side={<>
-              <DenseSectionPanel title="Account Balance" actions={<Button size="sm" variant="secondary" onClick={() => setSection('billing')}>View billing</Button>}>
+              {billingProps ? <ContactBilling {...billingProps} expand={() => setSection('billing')} /> : <DenseSectionPanel title="Account Balance" actions={<Button size="sm" variant="secondary" onClick={() => setSection('billing')}>View billing</Button>}>
                 <div style={{ ...stack, gap: spacing.sm }}><strong>Coming soon</strong><DetailField label="Unpaid invoices" value="Coming soon" /><DetailField label="Next payment" value="Coming soon" /></div>
-              </DenseSectionPanel>
+              </DenseSectionPanel>}
               {!simulated && (showsAccount && familyId
                 ? <ContactFollowUps accountId={familyId} tenantId={tenantId} name={name} canEdit={capabilities.edit} onChanged={() => onFamilyChanged?.()} />
                 : person && <ContactFollowUps personId={person.id} tenantId={tenantId} name={name} canEdit={capabilities.edit} onChanged={() => onFamilyChanged?.()} />)}
@@ -417,7 +421,10 @@ export default function LiveContactPanel({ subject, tenantId, capabilities, init
           funding.loading ? <LoadingSkeleton label="Loading funding details" /> : funding.error ? <DenseSectionPanel title="Funding Program" actions={<Button size="sm" onClick={() => void loadFunding()}>Retry</Button>}><p role="alert">{funding.error}</p></DenseSectionPanel>
             : visibleFunding ? <FundingContactDetails fundingCase={visibleFunding} embedded showBilling={false} onFundingDetailsUpdated={updateFunding} />
               : <EmptyState icon={<Landmark />} title="No funding program assigned" description="Funding authorization and coverage details appear here when this student is assigned to a funding program." />
-        ) : section === 'billing' && visibleFunding ? <FundingContactDetails fundingCase={visibleFunding} embedded sections="billing" onInvoiceStatusChange={onInvoiceStatusChange} onFundingDetailsUpdated={updateFunding} /> : <EmptyState icon={comingSoon.icon} title={comingSoon.title} description="Coming soon" />}
+        ) : section === 'billing' && (billingProps || visibleFunding) ? <div style={{ ...stack, padding: spacing.xl }}>
+          {billingProps && <ContactBilling {...billingProps} />}
+          {visibleFunding && <FundingContactDetails fundingCase={visibleFunding} embedded sections="billing" onInvoiceStatusChange={onInvoiceStatusChange} onFundingDetailsUpdated={updateFunding} />}
+        </div> : <EmptyState icon={comingSoon.icon} title={comingSoon.title} description="Coming soon" />}
       </div>
       </>} composer={<>
         {(['email', 'sms'] as const).map(channel => visitedChannels[channel] && <div key={channel} hidden={compose !== channel} className={layoutStyles.communicationContent} style={{ display: compose === channel ? 'flex' : 'none', flex: 1, minHeight: 0, minWidth: 0, background: colors.surface }}>

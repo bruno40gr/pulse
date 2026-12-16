@@ -1,0 +1,53 @@
+import { authorizeTenantRequest } from '@/lib/tenant-request'
+import { PERMISSIONS } from '@/lib/permissions'
+import { supabaseAdmin } from '@/lib/supabase/admin'
+import { UUID_PATTERN } from '@/lib/band-creation-draft'
+import { validCharge } from '@/lib/contact-billing'
+
+const reply = (body: unknown, status = 200) => Response.json(body, {
+  status, headers: { 'Cache-Control': 'private, no-store', Vary: 'Cookie, Authorization' },
+})
+
+async function billing(request: Request, write: boolean) {
+  const access = await authorizeTenantRequest(request, { permission: PERMISSIONS.billingRead, allowDemo: false })
+  if (!access.ok) return reply({ error: access.error }, access.status)
+  const actor = access.context
+  const canWrite = actor?.roleKey === 'owner'
+  if (!actor || (!canWrite && (write || !actor.permissions.has(PERMISSIONS.contactsRead)))) {
+    return reply({ error: 'Billing access required.' }, 403)
+  }
+  const url = new URL(request.url)
+  const account = url.searchParams.get('account') || ''
+  if (!UUID_PATTERN.test(account) || url.searchParams.getAll('account').length !== 1) return reply({ error: 'Choose an account.' }, 400)
+  let action = null
+  if (write) {
+    if (request.headers.get('origin') !== url.origin || request.headers.get('sec-fetch-site') === 'cross-site') {
+      return reply({ error: 'Use the billing panel to make changes.' }, 403)
+    }
+    if (request.headers.get('content-type')?.split(';')[0] !== 'application/json') return reply({ error: 'Use JSON.' }, 415)
+    const text = await request.text()
+    if (text.length > 4096) return reply({ error: 'Request too large.' }, 413)
+    let body
+    try { body = JSON.parse(text) } catch { return reply({ error: 'Invalid request.' }, 400) }
+    if (typeof body?.id !== 'string' || !UUID_PATTERN.test(body.id)) return reply({ error: 'Invalid invoice.' }, 400)
+    const { kind, id, student, description, cents, credit, draft, due } = body
+    const validStudent = student === null || (typeof student === 'string' && UUID_PATTERN.test(student))
+    if (kind === 'cash' && validStudent && Number.isSafeInteger(body.expected) && Number.isSafeInteger(cents)
+      && cents > 0 && cents <= body.expected && cents <= 999999999) {
+      action = { kind, id, student, cents, expected: body.expected }
+    } else if (kind === 'issue') action = { kind, id }
+    else if (kind === 'create' && validCharge(body) && validStudent) {
+      action = { kind, id, student, description: description.trim(), cents, credit, draft, due }
+    } else return reply({ error: 'Check the charge details.' }, 400)
+  }
+  const { data, error } = await supabaseAdmin.rpc('contact_billing', {
+    p_tenant: access.tenantId, p_account: account, p_actor: actor.membershipId, p_action: action,
+  })
+  if (error?.code === 'P0002') return reply({ error: 'Check the account and student.' }, 404)
+  if (error?.code === 'P0001') return reply({ error: 'Billing changed. Reopen the account before continuing.' }, 409)
+  if (error || !data) return reply({ error: 'Billing is unavailable. Try again.' }, 503)
+  return reply({ ...data, canWrite })
+}
+
+export const GET = (request: Request) => billing(request, false)
+export const POST = (request: Request) => billing(request, true)
