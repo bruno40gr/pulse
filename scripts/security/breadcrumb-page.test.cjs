@@ -27,6 +27,8 @@ test('page breadcrumbs separate the explicit destination and one full-size curre
   assert.equal(heading.type, 'h1')
   assert.equal(heading.props.children, 'Image Editor')
   assert.equal(heading.props.style.fontSize, '1.8rem')
+  assert.equal(heading.props.style.fontFamily, 'var(--font-baloo-2), sans-serif')
+  assert.equal(heading.props.style.lineHeight, 1.05)
   const control = nav.props.children.props.children[0].props.children.flat().filter(Boolean).at(-1)
   control.props.onClick()
   assert.equal(control.props.style.fontFamily, 'var(--font-dm-sans), sans-serif')
@@ -72,7 +74,7 @@ test('full-page multi-parent trail retains parent destinations above the title',
   second.props.onClick()
   assert.equal(selected, 'SunKast')
   assert.equal(page.props.children[1].props.children, 'Compose message')
-  assert.equal(page.props.children[1].props.style.fontFamily, 'var(--font-asap), sans-serif')
+  assert.equal(page.props.children[1].props.style.fontFamily, 'var(--font-baloo-2), sans-serif')
 })
 
 test('PageHeader delegates existing trails to the page default and preserves actions and callbacks', () => {
@@ -96,6 +98,7 @@ test('PageHeader delegates existing trails to the page default and preserves act
   assert.equal(header.props.children[1].props.children, action)
   const root = exports.PageHeader({ title: 'Studio' })
   const heading = root.props.children[0].props.children[1].props.children[0]
-  assert.equal(heading.props.style.fontFamily, 'var(--font-asap), sans-serif')
+  assert.equal(heading.props.style.fontFamily, 'var(--font-baloo-2), sans-serif')
+  assert.equal(heading.props.style.lineHeight, 1.05)
   assert.equal(heading.props.style.fontSize, '1.8rem')
 })

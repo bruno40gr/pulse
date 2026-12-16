@@ -125,7 +125,7 @@ renders the same component with the last crumb as the current page.
 
 The default `variant="page"` (`PageHeader.breadcrumbVariant="page"`) shows one parent as
 a text-only `Back to …` destination, or multiple parents as a slash-separated trail,
-above a 1.8rem Asap h1 with a 0px row gap, with no title-adjacent
+above a 1.8rem Baloo 2 h1 with 1.05 line height and a 0px row gap, with no title-adjacent
 chevron or repeated current crumb. It uses the same type family, controls and
 tokens. Explicit `inline` remains available for legacy consumers. Root pages retain
 their title alone. PageHeader's root titles use the same `typography.pageTitle`

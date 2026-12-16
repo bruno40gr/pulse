@@ -1,5 +1,10 @@
 # Product intent before implementation history
 
+- **Keep Baloo 2 for page titles.** On 15 December 2026 the owner chose to
+  retain Baloo 2 after comparing Asap and DM Sans. Wrapped page titles use
+  tighter line spacing. Body text and existing DM Sans section headings retain
+  their established treatment.
+
 - **Studio templates are visual references with reusable guidance.** The owner
   approved complete image-model compositions rather than individually draggable
   text and shapes. Upload a reference, generate a branded example for visual

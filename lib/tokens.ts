@@ -109,18 +109,18 @@ export const typography = {
 
   // Roles — use these instead of ad-hoc styles
   pageTitle: {
-    fontFamily: 'var(--font-asap), sans-serif',
+    fontFamily: 'var(--font-baloo-2), sans-serif',
     fontSize: '1.8rem',
     fontWeight: 700,
     letterSpacing: '-0.02em',
-    lineHeight: 1.1,
+    lineHeight: 1.05,
   },
   h1: {
     fontFamily: 'var(--font-baloo-2), sans-serif',
     fontSize: '2rem',
     fontWeight: 700,
     letterSpacing: '-0.02em',
-    lineHeight: 1.1,
+    lineHeight: 1.05,
   },
   sectionTitle: {
     fontFamily: 'var(--font-baloo-2), sans-serif',
