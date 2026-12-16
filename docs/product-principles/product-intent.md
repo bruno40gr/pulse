@@ -2,8 +2,12 @@
 
 - **Studio templates are visual references with reusable guidance.** The owner
   approved complete image-model compositions rather than individually draggable
-  text and shapes. Upload a reference, review its name and guidance, assign
-  categories, and approve it into the template library. Do not reconstruct every
+  text and shapes. Upload a reference, generate a branded example for visual
+  approval, assign categories, and approve it into the template library. The
+  owner chose visual approval on 15 December 2026, superseding guidance-only
+  review. Refining the template should regenerate the example while keeping
+  the uploaded reference intact. This is agreed intent; delivery evidence belongs
+  in the current work log. Do not reconstruct every
   reference into a fixed canvas family. Generation receives the selected actual
   reference, brand library, source photo and copy. Refinements receive the prior
   artwork. Keep the existing editor, saved designs and export workflow. Reusable
