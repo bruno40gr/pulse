@@ -130,6 +130,9 @@ export default function LiveContactPanel({ subject, tenantId, capabilities, init
   const name = account ? account.name : person ? personName(person) : ''
   const phone = account ? account.phone : person?.phone ?? null
   const email = account ? account.email : person?.email ?? null
+  const [billingOpen, setBillingOpen] = useState(false)
+  const workspace = billingOpen && billingProps
+  const openBilling = () => { setCompose(null); setBillingOpen(true) }
   const [section, setSection] = useState<Section>(fundingOnly ? 'funding' : startOnNotes ? 'notes' : initialSection || 'account')
   const [notesTab, setNotesTab] = useState(initialNotesTab)
   const [editing, setEditing] = useState(false)
@@ -302,8 +305,14 @@ export default function LiveContactPanel({ subject, tenantId, capabilities, init
   const comingSoon = section === 'schedule' ? { icon: <CalendarDays />, title: 'Schedule & lessons' }
     : section === 'billing' ? { icon: <CreditCard />, title: 'Billing' } : { icon: <RotateCcw />, title: 'Makeups' }
 
-  return <SlidePanel isOpen onClose={close} closeOnBackdrop={!editing} closeOnEscape={!editing} fullScreen={mobile || (!!billingProps && section === 'billing')} width="65dvw">
-      <ProfileComposerLayout profileWidth="65dvw" open={!!compose} onCancel={() => setCompose(null)} header={
+  return <SlidePanel isOpen onClose={close} closeOnBackdrop={!editing} closeOnEscape={!editing} fullScreen={mobile || !!workspace} width="65dvw">
+      {workspace ? <>
+        <SlidePanelHeader title="Family billing" subtitle={name} headingLevel="h1"
+          onBack={() => setBillingOpen(false)} backLabel={section === 'billing' ? 'Billing tab' : 'Account'} onClose={close} />
+        <div className={layoutStyles.panelContent} style={{ background: colors.surfaceMuted }}>
+          <div style={{ padding: spacing.xl }}><ContactBilling {...workspace} /></div>
+        </div>
+      </> : <ProfileComposerLayout profileWidth="65dvw" open={!!compose} onCancel={() => setCompose(null)} header={
       <SlidePanelHeader title={editing ? 'Edit Contact' : name.replace(/\s*\(account\)\s*$/i, '')} subtitle={editing ? name : isInstructor ? 'Instructor profile' : subject.kind === 'student' ? 'Student profile' : 'Account holder'} titleSize={mobile ? typography.sizeLg : typography.size2xl}
         actions={editing ? <><Button variant="secondary" disabled={saving} onClick={() => leaveEditor('editor')}>Cancel</Button><Button type="submit" form={editorFormId} disabled={saving}>{saving ? 'Saving…' : 'Save changes'}</Button></> : undefined}
         avatar={{ firstName: person?.first_name || name.split(' ')[0], lastName: person?.last_name || name.split(' ').slice(1).join(' '), size: mobile ? 36 : 48 }}
@@ -398,7 +407,7 @@ export default function LiveContactPanel({ subject, tenantId, capabilities, init
                 {!student.profile_enrollments?.length && <div style={muted}>No current subscriptions</div>}
               </DenseSectionPanel>)}
           </>} side={<>
-              {billingProps ? <ContactBilling {...billingProps} expand={() => setSection('billing')} /> : <DenseSectionPanel title="Account Balance" actions={<Button size="sm" variant="secondary" onClick={() => setSection('billing')}>View billing</Button>}>
+              {billingProps ? <ContactBilling {...billingProps} expand={openBilling} /> : <DenseSectionPanel title="Account Balance" actions={<Button size="sm" variant="secondary" onClick={() => setSection('billing')}>View billing</Button>}>
                 <div style={{ ...stack, gap: spacing.sm }}><strong>Coming soon</strong><DetailField label="Unpaid invoices" value="Coming soon" /><DetailField label="Next payment" value="Coming soon" /></div>
               </DenseSectionPanel>}
               {!simulated && (showsAccount && familyId
@@ -425,7 +434,7 @@ export default function LiveContactPanel({ subject, tenantId, capabilities, init
             : visibleFunding ? <FundingContactDetails fundingCase={visibleFunding} embedded showBilling={false} onFundingDetailsUpdated={updateFunding} />
               : <EmptyState icon={<Landmark />} title="No funding program assigned" description="Funding authorization and coverage details appear here when this student is assigned to a funding program." />
         ) : section === 'billing' && billingProps ? <div style={{ ...stack, padding: spacing.xl }}>
-          <ContactBilling {...billingProps} />
+          <ContactBilling {...billingProps} expand={openBilling} recent />
           {fundingBilling}
         </div> : fundingBilling ?? <EmptyState icon={comingSoon.icon} title={comingSoon.title} description="Coming soon" />}
       </div>
@@ -437,7 +446,7 @@ export default function LiveContactPanel({ subject, tenantId, capabilities, init
             : <LiveContactCommunication active={compose === channel} tenantId={tenantId} channel={channel} contactIds={account ? accountRecipients.map(student => student.id) : person ? [person.id] : []}
               destination={(channel === 'sms' ? callPhone : displayedEmail) || ''} name={name} drafts={messageDrafts} onDraft={(key, value) => setMessageDrafts(current => ({ ...current, [key]: value }))} />}
         </div>)}
-      </>} />
+      </>} />}
     <Modal isOpen={discardTarget !== null} onClose={() => setDiscardTarget(null)} size="sm" layout="content" ariaLabel="Discard contact changes">
       <ModalHeader title="Discard unsaved changes?" onClose={() => setDiscardTarget(null)} />
       <ModalBody>Your unsaved contact edits will be lost. Family changes already saved are not affected.</ModalBody>

@@ -3,7 +3,7 @@
 import { LoadingSkeleton } from '@/components/ui/LoadingSkeleton'
 import { useEffect, useRef, useState } from 'react'
 import { Button, DenseSectionPanel, DetailField, FieldGrid, Input, Select } from '@/components/ui'
-import { ControlButton } from '@/components/ui/ControlButton'
+import { Maximize2 } from 'lucide-react'
 import { cents, remaining, totals, validCharge, type BillingAccount, type Charge } from '@/lib/contact-billing'
 import { COMMUNICATION_TIME_ZONE } from '@/lib/communication-time'
 import { colors, spacing } from '@/lib/tokens'
@@ -15,13 +15,13 @@ const stack = { display: 'grid', minWidth: 0, gap: spacing.lg }
 const row = { display: 'flex', alignItems: 'center', flexWrap: 'wrap' as const, gap: spacing.md }
 const columns = { display: 'grid', gridAutoFlow: 'column', gridAutoColumns: 'minmax(0,1fr)', gap: spacing.sm }
 
-type Props = { tenant: string; account: string; student?: string; expand?: () => void }
+type Props = { tenant: string; account: string; student?: string; expand?: () => void; recent?: boolean }
 
 export function ContactBilling(props: Props) {
   return <AccountBilling key={[props.tenant, props.account, props.student].join('/')} {...props} />
 }
 
-function AccountBilling({ tenant, account, student, expand }: Props) {
+function AccountBilling({ tenant, account, student, expand, recent }: Props) {
   const url = '/api/contacts/billing?' + new URLSearchParams({ tenant, account })
   const [data, setData] = useState<BillingAccount>()
   const [error, setError] = useState('')
@@ -74,7 +74,7 @@ function AccountBilling({ tenant, account, student, expand }: Props) {
   const change = (next: typeof mode) => { setError(''); setNotice(''); setMode(next) }
   const studentName = (id: string | null) => data.students.find(s => s.id === id)?.name || (id ? 'Former student' : data.name)
   const actions = expand
-    ? <ControlButton kind="link" onClick={expand}>View billing</ControlButton>
+    ? <Button variant="secondary" size="sm" onClick={expand}><Maximize2 size={16} aria-hidden="true" />View billing</Button>
     : data.canWrite && <div style={row}>
         {outstanding > 0 && <Button disabled={busy} onClick={() => change('pay')}>Pay now</Button>}
         <Button disabled={busy} variant={outstanding ? 'secondary' : 'primary'} onClick={() => change('add')}>Add charge</Button>
@@ -102,21 +102,21 @@ function AccountBilling({ tenant, account, student, expand }: Props) {
             <Button disabled={busy} onClick={() => change('pay')}>Pay now</Button>}
         </>}
     </DenseSectionPanel>
-    {!expand && mode === 'summary' && <>
-      {!filter && data.students.length > 0 && <DenseSectionPanel contentStyle={stack} title="Balance by student">
+    {(!expand || recent) && mode === 'summary' && <>
+      {!expand && !filter && data.students.length > 0 && <DenseSectionPanel contentStyle={stack} title="Balance by student">
         {data.students.map(s => <div key={s.id} style={{ ...row, justifyContent: 'space-between' }}>
           <span>{s.name}</span>
           {money(totals(charges.filter(c => c.student === s.id), today()).outstanding)}
         </div>)}
       </DenseSectionPanel>}
-      <DenseSectionPanel contentStyle={stack} title="Invoices">
+      <DenseSectionPanel contentStyle={stack} title={recent ? 'Recent invoices' : 'Invoices'}>
         {!charges.length && <div>No invoices yet.</div>}
-        {charges.map(c => <div key={c.id} style={{ ...row, justifyContent: 'space-between', overflowWrap: 'anywhere' }}>
+        {(recent ? charges.slice(0, 3) : charges).map(c => <div key={c.id} style={{ ...row, justifyContent: 'space-between', overflowWrap: 'anywhere' }}>
           <DetailField label={studentName(c.student)} value={c.description} />
           <DetailField label={c.draft ? 'Draft' : remaining(c) ? 'Due ' + c.due : 'Paid'} value={money(c.cents - c.credit)} />
           {c.paid > 0 && <DetailField label="Paid in cash" value={money(c.paid)} />}
           {c.paid > 0 && remaining(c) > 0 && <DetailField label="Remaining" value={money(remaining(c))} />}
-          {c.draft && data.canWrite && <Button disabled={busy} variant="secondary" onClick={() => save({ kind: 'issue', id: c.id }, 'Invoice issued.')}>Issue invoice</Button>}
+          {!expand && c.draft && data.canWrite && <Button disabled={busy} variant="secondary" onClick={() => save({ kind: 'issue', id: c.id }, 'Invoice issued.')}>Issue invoice</Button>}
         </div>)}
       </DenseSectionPanel>
     </>}
