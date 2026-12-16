@@ -49,6 +49,14 @@ body {
   font-family: var(--font-dm-sans), Arial, Helvetica, sans-serif;
 }
 
+/* Keep dashboard scroll boundaries on the same canvas, including in OS dark mode.
+   Other routes retain their own theme and native overscroll behavior. */
+html:has(.dashboard-shell),
+body:has(.dashboard-shell) {
+  background: var(--dashboard-background);
+  overscroll-behavior-y: none;
+}
+
 /* Text links share one appearance; navigation and filled CTAs keep theirs. */
 a {
   color: #2563eb;

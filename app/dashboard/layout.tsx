@@ -59,7 +59,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
 
   return (
     <FocusedWorkspaceContext.Provider value={setFocusedWorkspace}><IdentityProvider>
-    <div style={{ display: 'flex', width: '100%', minWidth: 0, minHeight: '100vh', fontFamily: typography.fontSans }}>
+    <div className="dashboard-shell" style={{ display: 'flex', width: '100%', minWidth: 0, minHeight: '100vh', fontFamily: typography.fontSans }}>
       {/* Desktop sidebar */}
       {!hideNavigation && !isMobile && (
         <aside style={{ width: '252px', background: colors.action, display: 'flex', flexDirection: 'column', position: 'fixed', top: 0, left: 0, height: '100dvh', zIndex: 35 }}>
