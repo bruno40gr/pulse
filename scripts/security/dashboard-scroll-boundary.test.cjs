@@ -12,6 +12,7 @@ test('dashboard boundary uses its canvas token and suppresses root bounce withou
   const rule = css.match(/html:has\(\.dashboard-shell\),\s*body:has\(\.dashboard-shell\)\s*\{([^}]+)\}/)
   assert.ok(rule)
   assert.match(rule[1], /background: var\(--dashboard-background\)/)
-  assert.match(rule[1], /overscroll-behavior-y: none/)
+  assert.doesNotMatch(rule[1], /overscroll-behavior/)
+  assert.match(css, /html:has\(\.dashboard-shell\)\s*\{\s*overscroll-behavior-y: none;/)
   assert.doesNotMatch(rule[1], /overflow|position|height/)
 })

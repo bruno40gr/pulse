@@ -54,6 +54,11 @@ body {
 html:has(.dashboard-shell),
 body:has(.dashboard-shell) {
   background: var(--dashboard-background);
+}
+
+/* Body's horizontal clipping also makes it a scroll container. Keep boundary
+   suppression on the viewport only so wheel/touch input can reach the page. */
+html:has(.dashboard-shell) {
   overscroll-behavior-y: none;
 }
 
