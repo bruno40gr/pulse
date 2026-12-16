@@ -53,6 +53,10 @@ test('page variant preserves real links, handles roots and infers current page w
   assert.equal(root.props.children[1].props.style.gridRow, 2)
   assert.equal(root.props.style.gridTemplateRows, page.props.style.gridTemplateRows)
   assert.equal(root.props.style.gridTemplateRows, 'minmax(44px, auto) auto')
+  const opener = { type: 'button', props: { children: 'Studio' } }
+  const interactive = Breadcrumbs({ current: 'Studio', currentContent: opener, items: [] })
+  assert.equal(interactive.props.children[1].type, 'h1')
+  assert.equal(interactive.props.children[1].props.children, opener)
 })
 
 test('single-link limit really limits deep inline trails to one ancestor', () => {
@@ -109,4 +113,9 @@ test('PageHeader delegates existing trails to the page default and preserves act
   assert.equal(rootWithActions.props.style.paddingTop, 44)
   const inlineRoot = exports.PageHeader({ title: 'Studio', breadcrumbVariant: 'inline' })
   assert.equal(inlineRoot.props.style.paddingTop, 0)
+  const opener = { type: 'button', props: { children: 'Alex Example' } }
+  const interactive = exports.PageHeader({ title: 'Alex Example', titleContent: opener, breadcrumbs: items })
+  assert.equal(interactive.props.children[0].props.children[0].props.currentContent, opener)
+  const interactiveRoot = exports.PageHeader({ title: 'Alex Example', titleContent: opener })
+  assert.equal(interactiveRoot.props.children[0].props.children[1].props.children[0].props.children, opener)
 })

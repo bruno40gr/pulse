@@ -16,7 +16,8 @@ test('Communications uses the current contact panel, not the retired contact UI'
 })
 test('View contact hands SMS back to the mounted thread without replacing its draft', () => {
   const inbox = source('components/inbox/Conversations.tsx')
-  assert.match(inbox, />View contact<\/ControlButton>/)
+  assert.match(inbox, /titleContent=.*<ContactProfileLink name=\{contact.name\}/)
+  assert.doesNotMatch(inbox, />View contact<\/ControlButton>/)
   assert.doesNotMatch(inbox, /View lead|Open lead for/)
   assert.match(inbox, /if \(location.channel !== 'sms'\) navigate/)
   assert.match(inbox, /textarea\[aria-label="SMS message"\]/)

@@ -1,5 +1,10 @@
 # Product intent before implementation history
 
+- **Contact-panel entry points share one pattern.** Contextual openers show the
+  person's name and the same small arrow icon, including the Communications
+  heading. Do not repeat a separate View contact link. Table-name behavior and
+  explicit new-tab navigation remain distinct.
+
 - **Keep Baloo 2 for page titles.** On 15 December 2026 the owner chose to
   retain Baloo 2 after comparing Asap and DM Sans. Wrapped page titles use
   tighter line spacing. Body text and existing DM Sans section headings retain

@@ -1,5 +1,7 @@
 'use client'
 
+import { ContactProfileLink } from '@/components/ui/ContactProfileLink'
+
 import { PageHeader } from '@/components/ui/PageHeader'
 import { PageContainer } from '@/components/ui/PageContainer'
 
@@ -27,7 +29,7 @@ import { Checkbox } from '@/components/ui/Checkbox'
 import { Input } from '@/components/ui/Input'
 import { Modal, ModalBody, ModalFooter, ModalHeader } from '@/components/ui/Modal'
 import { Avatar } from '@/components/ui/Avatar'
-import { ArrowUpRight, ChevronLeft, ChevronRight, X, Plus } from 'lucide-react'
+import { ChevronLeft, ChevronRight, X, Plus } from 'lucide-react'
 import { Button } from '@/components/ui/Button'
 import { ControlButton } from '@/components/ui/ControlButton'
 import { OverflowMenu } from '@/components/ui/OverflowMenu'
@@ -954,7 +956,7 @@ return (
               <dd style={{ ...inspectorValue, display: 'grid', justifyItems: 'start', gap: spacing.xs }}>
                 {selected.studentNames.length ? selected.studentNames.map((name, index) => {
                   const studentId = selected.studentIds[index]
-                  return studentId && studentOf(studentId) ? <ControlButton key={studentId} kind="name" style={{ fontWeight: typography.weightSemibold, textDecoration: 'underline', textUnderlineOffset: 3, textAlign: 'left' }} onClick={() => { setStudentPanel(studentId); setSelected(null) }}>{name}<ArrowUpRight size={13} style={{ flexShrink: 0 }} aria-hidden="true" /></ControlButton> : <span key={`${name}:${index}`}>{name}</span>
+                  return studentId && studentOf(studentId) ? <ContactProfileLink key={studentId} name={name} onClick={() => { setStudentPanel(studentId); setSelected(null) }} /> : <span key={`${name}:${index}`}>{name}</span>
                 }) : 'No student booked'}
               </dd>
             </div>}

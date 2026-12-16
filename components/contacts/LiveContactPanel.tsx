@@ -1,11 +1,13 @@
 'use client'
 
+import { ContactProfileLink } from '@/components/ui/ContactProfileLink'
+
 import { LoadingSkeleton } from '@/components/ui/LoadingSkeleton'
 import { ContactFollowUps } from '@/components/follow-ups/ContactFollowUps'
 import { useContext, useId, useState } from 'react'
 import { ContactBandEnrollmentContext } from './ContactPrototypeContext'
 import PrototypeContactSms from './PrototypeContactSms'
-import { CalendarDays, CreditCard, ExternalLink, Landmark, Mail, MessageSquare, Pencil, Phone, RotateCcw, UserRound } from 'lucide-react'
+import { CalendarDays, CreditCard, Landmark, Mail, MessageSquare, Pencil, Phone, RotateCcw, UserRound } from 'lucide-react'
 import type { Contact } from '@/app/dashboard/contacts/page'
 import { Avatar, Badge, Button, DenseSectionPanel, DetailField, EmptyState, emptyTextStyle, Notice, NotesSection, SlidePanel, SlidePanelHeader, Tabs, StatusBadge } from '@/components/ui'
 import { ContactRelationshipBadges } from './ContactRelationshipBadges'
@@ -338,24 +340,24 @@ export default function LiveContactPanel({ subject, tenantId, capabilities, init
               </DenseSectionPanel>}
               {isInstructor && <DenseSectionPanel title={`Active students (${person?.active_students?.length || 0})`} contentStyle={stack}>
                 {!person?.active_students?.length ? <div style={muted}>No active students are currently subscribed to this instructor.</div> : person.active_students.map(student => <div key={student.enrollment_id}>
-                  <FieldValue><a href={`/dashboard/contacts?contact=${encodeURIComponent(student.person_id)}`} style={{ color: 'inherit', display: 'inline-flex', alignItems: 'center', gap: spacing.xs, textDecoration: 'none' }} onClick={event => {
+                  <FieldValue><ContactProfileLink name={student.name} href={`/dashboard/contacts?contact=${encodeURIComponent(student.person_id)}`} onClick={event => {
                     if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || !onOpenPerson) return
                     event.preventDefault()
                     if (canLeave()) onOpenPerson(student.person_id)
-                  }}>{student.name}<ExternalLink size={14} aria-hidden="true" /></a></FieldValue>
+                  }} /></FieldValue>
                   <FieldLabel>{[student.instrument, student.service_type, student.lesson_day, student.lesson_time].filter(Boolean).join(' · ')}</FieldLabel>
                   <ContactRelationshipBadges contact={{ relationship_badges: ['Enrolled'] }} />
                 </div>)}
               </DenseSectionPanel>}
               {familyRows.length > 0 && <DenseSectionPanel title="Family members" actions={!simulated && showsAccount && capabilities.edit && !addingStudent ? <Button size="sm" variant="secondary" disabled={!familyId} onClick={() => setAddingStudent(true)}>Add student</Button> : undefined}>
                 <div style={stack}>{familyRows.map(member => <div key={member.key}>
-                  <FieldValue><a href={`/dashboard/contacts?${member.personId ? `contact=${encodeURIComponent(member.personId)}` : `account=${encodeURIComponent(member.accountId!)}`}`} style={{ color: 'inherit', display: 'inline-flex', alignItems: 'center', gap: spacing.xs, maxWidth: '100%', textDecoration: 'none' }} onClick={event => {
+                  <FieldValue><ContactProfileLink name={member.name} href={`/dashboard/contacts?${member.personId ? `contact=${encodeURIComponent(member.personId)}` : `account=${encodeURIComponent(member.accountId!)}`}`} onClick={event => {
                     if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
                     if (member.personId || member.accountId) {
                       event.preventDefault()
                       if (canLeave()) { if (member.personId) onOpenPerson?.(member.personId); else if (member.accountId) onOpenAccount?.(member.accountId) }
                     }
-                  }}><span style={{ minWidth: 0, overflowWrap: 'anywhere' }}>{member.name}</span><ExternalLink size={14} style={{ flexShrink: 0 }} aria-hidden="true" /></a></FieldValue>
+                  }} /></FieldValue>
                   <FieldLabel>{member.label}</FieldLabel>
                 </div>)}</div>
               </DenseSectionPanel>}

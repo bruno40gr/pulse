@@ -5,6 +5,7 @@ import { colors, typography, spacing, pageHeaderLayout } from '@/lib/tokens'
 
 interface PageHeaderProps {
   title: string
+  titleContent?: React.ReactNode
   subtitle?: string
   right?: React.ReactNode
   titleAction?: React.ReactNode
@@ -17,10 +18,10 @@ interface PageHeaderProps {
   breadcrumbVariant?: BreadcrumbVariant
 }
 
-export function PageHeader({ title, subtitle, right, titleAction, onBack, backLabel = 'Back', singleLine = false, density = 'default', breadcrumbs, breadcrumbVariant = 'page' }: PageHeaderProps) {
+export function PageHeader({ title, titleContent, subtitle, right, titleAction, onBack, backLabel = 'Back', singleLine = false, density = 'default', breadcrumbs, breadcrumbVariant = 'page' }: PageHeaderProps) {
   if (breadcrumbs) return <header style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: spacing.lg, flexWrap: 'wrap', minWidth: 0, marginBottom: density === 'compact' ? spacing.lg : spacing['3xl'] }}>
     <div style={{ minWidth: 0 }}>
-      <Breadcrumbs items={breadcrumbs} current={title} variant={breadcrumbVariant} />
+      <Breadcrumbs items={breadcrumbs} current={title} currentContent={titleContent} variant={breadcrumbVariant} />
       {subtitle && <p style={{ color: colors.textSecondary, fontSize: typography.sizeMd, marginTop: spacing.xs, marginBottom: 0 }}>{subtitle}</p>}
     </div>
     {breadcrumbVariant === 'page' ? <div style={{ alignSelf: 'flex-end', minWidth: 0 }}>{right}</div> : right}
@@ -31,7 +32,7 @@ export function PageHeader({ title, subtitle, right, titleAction, onBack, backLa
     return (
       <div style={{ marginBottom, paddingTop, display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: spacing.lg, flexWrap: singleLine ? 'nowrap' : 'wrap' }}>
         <div style={{ flex: singleLine ? '1 1 auto' : '1 1 420px', minWidth: 0 }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: spacing.sm }}>{onBack && <BackControl label={backLabel} onClick={onBack} />}<div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: spacing.lg, minWidth: 0 }}><h1 style={{ ...typography.pageTitle, color: colors.text, margin: 0 }}>{title}</h1>{titleAction}</div></div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: spacing.sm }}>{onBack && <BackControl label={backLabel} onClick={onBack} />}<div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: spacing.lg, minWidth: 0 }}><h1 style={{ ...typography.pageTitle, color: colors.text, margin: 0 }}>{titleContent ?? title}</h1>{titleAction}</div></div>
           {subtitle && (
             <p style={{ color: colors.textSecondary, fontSize: typography.sizeMd, marginTop: spacing.xs, marginBottom: 0 }}>
               {subtitle}
@@ -45,7 +46,7 @@ export function PageHeader({ title, subtitle, right, titleAction, onBack, backLa
 
   return (
     <div style={{ marginBottom, paddingTop }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: spacing.sm }}>{onBack && <BackControl label={backLabel} onClick={onBack} />}<div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: spacing.lg, minWidth: 0 }}><h1 style={{ ...typography.pageTitle, color: colors.text, margin: 0 }}>{title}</h1>{titleAction}</div></div>
+      <div style={{ display: 'flex', alignItems: 'center', gap: spacing.sm }}>{onBack && <BackControl label={backLabel} onClick={onBack} />}<div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: spacing.lg, minWidth: 0 }}><h1 style={{ ...typography.pageTitle, color: colors.text, margin: 0 }}>{titleContent ?? title}</h1>{titleAction}</div></div>
       {subtitle && (
         <p style={{ color: colors.textSecondary, fontSize: typography.sizeMd, marginTop: spacing.xs, marginBottom: 0 }}>
           {subtitle}

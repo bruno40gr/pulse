@@ -1,5 +1,5 @@
 'use client'
-import type { CSSProperties } from 'react'
+import type { CSSProperties, ReactNode } from 'react'
 import { ControlButton } from './ControlButton'
 import { colors, spacing, typography, pageHeaderLayout } from '@/lib/tokens'
 
@@ -35,8 +35,8 @@ const nameStyle: CSSProperties = {
  * - The current page is never a link. Pass `current` and it renders as the h1;
  *   omit it and the last item becomes the current page.
  */
-export function Breadcrumbs({ items, current, maxLinks = BREADCRUMB_MAX_LINKS, variant = 'page' }: {
-  items: readonly BreadcrumbItem[]; current?: string; maxLinks?: number; variant?: BreadcrumbVariant
+export function Breadcrumbs({ items, current, currentContent, maxLinks = BREADCRUMB_MAX_LINKS, variant = 'page' }: {
+  items: readonly BreadcrumbItem[]; current?: string; currentContent?: ReactNode; maxLinks?: number; variant?: BreadcrumbVariant
 }) {
   const named = items.map(item => ({ ...item, label: item.label.trim() })).filter(item => item.label)
   const limit = Math.max(1, Math.floor(maxLinks))
@@ -61,7 +61,7 @@ export function Breadcrumbs({ items, current, maxLinks = BREADCRUMB_MAX_LINKS, v
           </li>)}
         </ol>
       </nav>}
-      {page !== undefined && <h1 aria-current="page" style={{ ...typography.pageTitle, gridRow: 2, color: colors.text, margin: 0, minWidth: 0, overflowWrap: 'anywhere' }}>{page}</h1>}
+      {page !== undefined && <h1 aria-current="page" style={{ ...typography.pageTitle, gridRow: 2, color: colors.text, margin: 0, minWidth: 0, overflowWrap: 'anywhere' }}>{currentContent ?? page}</h1>}
     </div>
   }
   const trail = named
@@ -82,6 +82,6 @@ export function Breadcrumbs({ items, current, maxLinks = BREADCRUMB_MAX_LINKS, v
         <span aria-hidden="true" style={{ color: colors.textMuted }}>/</span>
       </span>
     })}
-    {current !== undefined && <h1 aria-current="page" style={{ ...typography.h1, fontSize: typography.sizeXl, fontWeight: typography.weightBold, fontFamily: headingFont, color: colors.text, margin: 0, minWidth: 0 }}>{current}</h1>}
+    {current !== undefined && <h1 aria-current="page" style={{ ...typography.h1, fontSize: typography.sizeXl, fontWeight: typography.weightBold, fontFamily: headingFont, color: colors.text, margin: 0, minWidth: 0 }}>{currentContent ?? current}</h1>}
   </nav>
 }

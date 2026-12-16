@@ -1,4 +1,5 @@
 'use client'
+import { ContactProfileLink } from '@/components/ui/ContactProfileLink'
 
 import { FilePenLine, Pencil } from 'lucide-react'
 import { Disclosure } from '@/components/ui/Disclosure'
@@ -804,9 +805,9 @@ export default function Conversations({ emailPreview: previewEnabled = false, em
     {!embedded && !standalone && <div ref={heading} tabIndex={-1} style={{ outline: 'none' }}>
       <PageHeader title={openBroadcast ? broadcastLabel(openBroadcast.sentCount) : location.view === 'sms-compose' ? 'Write a text message' : location.view === 'contacts' ? 'Communications' : location.view === 'broadcast' ? 'Message unavailable' : standalone ? 'New message' : contact.name}
         breadcrumbs={!openBroadcast && !standalone && location.view !== 'contacts' && !location.fromBroadcastId ? [{ label: 'Communications', onClick: goBackToConversations }] : undefined}
-        titleAction={!openBroadcast && location.view !== 'contacts' && location.view !== 'sms-compose' && location.view !== 'broadcast' && !standalone ? <ControlButton kind="link" aria-label={`View contact for ${contact.name}`} disabled={!selectedPerson?.profileId || sending} onClick={() => selectedPerson && setProfile(selectedPerson)}>View contact</ControlButton> : undefined}
+        titleContent={!openBroadcast && location.view !== 'contacts' && location.view !== 'sms-compose' && location.view !== 'broadcast' && !standalone ? <ContactProfileLink name={contact.name} disabled={!selectedPerson?.profileId || sending} onClick={() => selectedPerson && setProfile(selectedPerson)} /> : undefined}
         onBack={openBroadcast ? () => location.recipientId ? history.backTo(1) : history.back() : location.view === 'contacts' ? undefined : goBackToConversations} backLabel={openBroadcast && location.recipientId ? 'Back to message' : location.view === 'contact' && location.fromBroadcastId ? 'Back to message' : 'Back to Communications'}
-        right={!openBroadcast && location.view === 'contacts' ? <MessageActions onSms={() => { setNewMessageChannel('sms'); setNewMessageOpen(true) }} onEmail={() => { setNewMessageChannel('email'); setNewMessageOpen(true) }} /> : !openBroadcast && !standalone && location.view === 'contact' && !location.fromBroadcastId ? <ControlButton kind="link" aria-label={`View contact for ${contact.name}`} disabled={!selectedPerson?.profileId || sending} onClick={() => selectedPerson && setProfile(selectedPerson)}>View contact</ControlButton> : undefined} />
+        right={!openBroadcast && location.view === 'contacts' ? <MessageActions onSms={() => { setNewMessageChannel('sms'); setNewMessageOpen(true) }} onEmail={() => { setNewMessageChannel('email'); setNewMessageOpen(true) }} /> : undefined} />
     </div>}
 
     <fieldset disabled={sending} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>

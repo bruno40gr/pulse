@@ -1,5 +1,7 @@
 'use client'
 
+import { ContactProfileLink } from '@/components/ui/ContactProfileLink'
+
 import { useEffect, useMemo, useState } from 'react'
 import type { FamilyPreviewData } from '@/lib/academy/academy-family-preview'
 import type { AcademyGroup } from '@/lib/academy/academy-explorer'
@@ -26,7 +28,7 @@ import { LessonCard } from '../content-studio-prototype/students/LessonCard'
 import { LessonStatus } from '../content-studio-prototype/students/LessonStatus'
 import StudentWorkspaceV3 from '../content-studio-prototype/students/StudentWorkspaceV3'
 import { workspaceInitial } from '@/lib/academy/academy-student-preview'
-import { ArrowUpRight, ChevronLeft, ChevronRight } from 'lucide-react'
+import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { NOTE_INK, noteBackground } from '@/lib/dashboard-note-appearance'
 import { colors, radius, spacing, typography } from '@/lib/tokens'
 import { TeachingDaySkeleton } from '@/components/ui/WorkspaceSkeletons'
@@ -176,7 +178,7 @@ export default function TeacherExperience({ data, groups, events, setup, today, 
     if (!response.ok) setNotice('The student note could not be saved.')
   }
   const studentControl = (id: string, name: string) => live?.permissions.studentContext
-    ? <ControlButton kind="name" type="button" onClick={() => setStudentPanel(id)}>{name}<ArrowUpRight size={13} aria-hidden="true" /></ControlButton>
+    ? <ContactProfileLink name={name} onClick={() => setStudentPanel(id)} />
     : <span>{name}</span>
   const summary = [{ label: 'Sessions', value: sessions.filter(item => item.status !== 'Cancelled').length }, { label: 'Students', value: students.length }, { label: 'Attendance to mark', value: pendingAttendance.length }]
 
