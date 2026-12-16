@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-require-imports -- Offline source regression checks. */
 const test = require('node:test')
 const assert = require('node:assert/strict')
 const fs = require('node:fs')
