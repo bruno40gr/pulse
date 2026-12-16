@@ -296,6 +296,9 @@ export default function LiveContactPanel({ subject, tenantId, capabilities, init
   const [deleteError, setDeleteError] = useState('')
   const [deleting, setDeleting] = useState(false)
   const stack = { display: 'grid', gap: spacing.lg, minWidth: 0 }
+  const fundingBilling = section === 'billing' && visibleFunding
+    ? <FundingContactDetails fundingCase={visibleFunding} embedded sections="billing" onInvoiceStatusChange={onInvoiceStatusChange} onFundingDetailsUpdated={updateFunding} />
+    : null
   const comingSoon = section === 'schedule' ? { icon: <CalendarDays />, title: 'Schedule & lessons' }
     : section === 'billing' ? { icon: <CreditCard />, title: 'Billing' } : { icon: <RotateCcw />, title: 'Makeups' }
 
@@ -421,10 +424,10 @@ export default function LiveContactPanel({ subject, tenantId, capabilities, init
           funding.loading ? <LoadingSkeleton label="Loading funding details" /> : funding.error ? <DenseSectionPanel title="Funding Program" actions={<Button size="sm" onClick={() => void loadFunding()}>Retry</Button>}><p role="alert">{funding.error}</p></DenseSectionPanel>
             : visibleFunding ? <FundingContactDetails fundingCase={visibleFunding} embedded showBilling={false} onFundingDetailsUpdated={updateFunding} />
               : <EmptyState icon={<Landmark />} title="No funding program assigned" description="Funding authorization and coverage details appear here when this student is assigned to a funding program." />
-        ) : section === 'billing' && (billingProps || visibleFunding) ? <div style={{ ...stack, padding: spacing.xl }}>
-          {billingProps && <ContactBilling {...billingProps} />}
-          {visibleFunding && <FundingContactDetails fundingCase={visibleFunding} embedded sections="billing" onInvoiceStatusChange={onInvoiceStatusChange} onFundingDetailsUpdated={updateFunding} />}
-        </div> : <EmptyState icon={comingSoon.icon} title={comingSoon.title} description="Coming soon" />}
+        ) : section === 'billing' && billingProps ? <div style={{ ...stack, padding: spacing.xl }}>
+          <ContactBilling {...billingProps} />
+          {fundingBilling}
+        </div> : fundingBilling ?? <EmptyState icon={comingSoon.icon} title={comingSoon.title} description="Coming soon" />}
       </div>
       </>} composer={<>
         {(['email', 'sms'] as const).map(channel => visitedChannels[channel] && <div key={channel} hidden={compose !== channel} className={layoutStyles.communicationContent} style={{ display: compose === channel ? 'flex' : 'none', flex: 1, minHeight: 0, minWidth: 0, background: colors.surface }}>
