@@ -46,7 +46,7 @@ export function TableDiscoveryToolbar({ search, filters, view, preferences, chip
     <div role="group" aria-label="Table discovery" style={{ display: 'flex', gap: spacing.sm, alignItems: 'center', flexWrap: 'wrap' }}>
       <div style={{ flex: '1 1 280px', maxWidth: 820, minWidth: 0 }}>{search}</div>
       {filters}
-      <div style={{ marginLeft: 'auto', display: 'flex', gap: spacing.sm, alignItems: 'center', flexWrap: 'wrap', maxWidth: '100%' }}>{view}{preferences}</div>
+      <div style={{ marginLeft: 'auto', display: 'flex', gap: spacing.sm, alignItems: 'center', flexWrap: 'nowrap', maxWidth: '100%', minWidth: 0 }}>{view}{preferences}</div>
     </div>
     {chips && <div aria-label="Applied filters" style={{ display: 'flex', gap: spacing.xs, flexWrap: 'wrap', marginTop: spacing.sm }}>{chips}</div>}
   </div>

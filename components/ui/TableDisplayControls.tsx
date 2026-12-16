@@ -6,6 +6,7 @@ import { ChevronDown, Table2 } from 'lucide-react'
 import { Button, Select } from '@/components/ui'
 import { colors, radius, spacing, typography } from '@/lib/tokens'
 import { getActiveTenantId } from '@/lib/tenant'
+import { useIsMobile } from '@/lib/useMediaQuery'
 import { loadAccountContext } from '@/lib/account-context-client'
 import { normalizeTablePreferences, tablePreferenceKey, type TablePreferences, type TablePreferenceSchema } from '@/lib/table-preferences'
 
@@ -78,6 +79,7 @@ export function TableDisplayControls({ columns, schema, preferences, onChange, l
   onChange: (next: TablePreferences) => void
 }) {
   const [open, setOpen] = useState(false)
+  const mobile = useIsMobile()
   const root = useRef<HTMLDivElement>(null)
   const trigger = useRef<HTMLButtonElement>(null)
   const panelId = useId()
@@ -98,7 +100,7 @@ export function TableDisplayControls({ columns, schema, preferences, onChange, l
         trigger.current?.focus()
       }
     }}>
-      <Button ref={trigger} type="button" variant="secondary" size="toolbar" aria-expanded={open} aria-controls={panelId} onClick={() => setOpen(value => !value)}><Table2 size={16} aria-hidden="true" />{label} <ChevronDown size={16} aria-hidden="true" /></Button>
+      <Button ref={trigger} type="button" variant="secondary" size="toolbar" aria-label={label} title={mobile ? label : undefined} aria-expanded={open} aria-controls={panelId} onClick={() => setOpen(value => !value)}><Table2 size={16} aria-hidden="true" />{!mobile && <>{label} <ChevronDown size={16} aria-hidden="true" /></>}</Button>
       {open && <div id={panelId} role="group" aria-label="Table display options" style={{ position: 'absolute', right: 0, top: '100%', marginTop: spacing.xs, zIndex: 10, width: 'min(300px, calc(100vw - 48px))', maxHeight: '65vh', overflowY: 'auto', padding: spacing.md, background: colors.surface, border: `1px solid ${colors.border}`, borderRadius: radius.sm, fontFamily: typography.fontSans, fontSize: typography.sizeBase }}>
         <fieldset style={{ border: 0, padding: 0, margin: 0 }}>
           <legend>Visible columns</legend>

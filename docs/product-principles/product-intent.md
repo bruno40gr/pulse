@@ -175,6 +175,11 @@ implementation gaps live in `docs/odeon-delivery-control.md`.
   contact permissions; teacher-only users share the presentation with only their
   authorized student context and note actions. Never broaden billing, family or
   contact-management access to achieve visual consistency.
+- **Mobile prioritizes usable content over empty framing.** Leads keeps section
+  navigation and editable status together, equal-width communication actions,
+  side-by-side summary cards and readable Notes space above follow-up/activity.
+  Hide absent read-only values on mobile without removing edit fields. Members
+  omits sync/import controls on mobile and keeps view and table preferences together.
 - **Future intent is not present implementation scope.** Record agreed future
   jobs in Linear with limits and undecided UX. Do not start backend or UI work
   merely because the future direction is now understood.
