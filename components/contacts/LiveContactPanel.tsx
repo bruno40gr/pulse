@@ -329,7 +329,7 @@ export default function LiveContactPanel({ subject, tenantId, capabilities, init
           {person && <Button variant="ghost" disabled={!capabilities.edit || saving} onClick={() => { setDeleteError(''); setDeleteOpen(true) }}>Delete contact</Button>}
         </>} /></ProfileEntryActions>}
       <div style={{ overflowX: 'auto', flexShrink: 0, paddingInline: mobile ? spacing.lg : spacing.xl }}>
-        <Tabs<Section> ariaLabel="Contact sections" compact={mobile} style={{ width: 'max-content', minWidth: '100%', minHeight: compose && !mobile ? 'var(--profile-toolbar-height, 64px)' : undefined, boxSizing: 'border-box', alignItems: 'stretch' }} activeKey={section} onChange={next => {
+        <Tabs<Section> ariaLabel="Contact sections" compact={mobile} scrollable={mobile} style={{ width: 'max-content', minWidth: '100%', minHeight: compose && !mobile ? 'var(--profile-toolbar-height, 64px)' : undefined, boxSizing: 'border-box', alignItems: 'stretch' }} activeKey={section} onChange={next => {
           if (next === section || !canLeave()) return
           setEditing(false)
           setSection(next)
