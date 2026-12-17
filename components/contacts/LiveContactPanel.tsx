@@ -1,5 +1,7 @@
 'use client'
 
+import { holderBillingAccount } from '@/lib/contact-billing'
+import { ContactBilling } from './ContactBilling'
 import { ContactProfileLink } from '@/components/ui/ContactProfileLink'
 import { ResponsiveDataTable } from '@/components/ui/DataGridTable'
 
@@ -38,6 +40,7 @@ import { displayAccountHolders, type DisplayAccountHolder } from '@/lib/family-a
 import { profileFamilyMembers } from '@/lib/profile-family-members'
 import { FieldLabel } from '@/components/ui/FieldLabel'
 import { FieldValue } from '@/components/ui/FieldValue'
+import { PageContainer } from '@/components/ui/PageContainer'
 
 export type AccountContact = { id: string; name: string; phone: string | null; email: string | null; memberSince: string | null }
 type Subject =
@@ -129,13 +132,23 @@ export default function LiveContactPanel({ subject, tenantId, capabilities, init
       email: null,
       label: saved.holder ? 'Account holder' : 'Student' })),
   ]
+  // family_account_id also groups contacts for display. Only bill a direct account.
+  const directAccount = account?.id || person?.account_id ||
+    (subject.kind === 'holder' ? holderBillingAccount(subject.person.id, students) : null)
+  const billingAccount = !simulated && !fundingOnly && !teacherScoped && !isInstructor ? directAccount : null
+  const billingPeople = [...new Map([...(familyPeople ?? []), ...students, ...(person ? [person] : [])]
+    .filter(p => p.account_id === billingAccount && p.student_id).map(p => [p.student_id, p])).values()]
+  const billingProps = billingAccount ? { people: billingPeople, tenant: tenantId, account: billingAccount, student: person?.student_id || undefined } : null
   const familyId = account?.id || students[0]?.family_account_id || students[0]?.account_id || person?.family_account_id || person?.account_id
   const memberSince = subject.kind === 'student' ? subject.person.account_member_since ?? null : subject.kind === 'holder' ? subject.memberSince : subject.account.memberSince
   const showsAccount = subject.kind !== 'student'
   const name = account ? account.name : person ? personName(person) : ''
   const phone = account ? account.phone : person?.phone ?? null
   const email = account ? account.email : person?.email ?? null
-  const [section, setSection] = useState<Section>(fundingOnly ? 'funding' : startOnNotes ? 'notes' : initialSection || 'account')
+  const [billingOpen, setBillingOpen] = useState(initialSection === 'billing' && !fundingOnly)
+  const workspace = billingOpen && billingProps
+  const openBilling = () => { setCompose(null); setBillingOpen(true) }
+  const [section, setSection] = useState<Section>(fundingOnly ? 'funding' : startOnNotes ? 'notes' : initialSection === 'billing' ? 'account' : initialSection || 'account')
   const [notesTab, setNotesTab] = useState(initialNotesTab)
   const [editing, setEditing] = useState(false)
   const [editorDirty, setEditorDirty] = useState(false)
@@ -298,16 +311,25 @@ export default function LiveContactPanel({ subject, tenantId, capabilities, init
     finally { setCalling(false) }
   }
 
-  const close = () => { if (compose) setCompose(null); else leaveEditor('panel') }
+  const close = () => { if (workspace) setBillingOpen(false); else if (compose) setCompose(null); else leaveEditor('panel') }
   const [deleteOpen, setDeleteOpen] = useState(false)
   const [deleteError, setDeleteError] = useState('')
   const [deleting, setDeleting] = useState(false)
   const stack = { display: 'grid', gap: spacing.lg, minWidth: 0 }
+  const fundingBilling = section === 'billing' && visibleFunding
+    ? <FundingContactDetails fundingCase={visibleFunding} embedded sections="billing" onInvoiceStatusChange={onInvoiceStatusChange} onFundingDetailsUpdated={updateFunding} />
+    : null
   const comingSoon = section === 'schedule' ? { icon: <CalendarDays />, title: 'Schedule & lessons' }
     : section === 'billing' ? { icon: <CreditCard />, title: 'Billing' } : { icon: <RotateCcw />, title: 'Makeups' }
 
-  return <SlidePanel isOpen onClose={close} closeOnBackdrop={!editing} closeOnEscape={!editing} fullScreen={mobile} width="65dvw">
-      <ProfileComposerLayout profileWidth="65dvw" open={!!compose} onCancel={() => setCompose(null)} header={
+  return <SlidePanel isOpen onClose={close} closeOnBackdrop={!editing} closeOnEscape={!editing} fullScreen={mobile || !!workspace} width="65dvw">
+      {workspace ? <>
+        <SlidePanelHeader title="Billing" subtitle={name} headingLevel="h1"
+          onBack={() => setBillingOpen(false)} backLabel={name} onClose={close} />
+        <div className={layoutStyles.panelContent} style={{ background: colors.surfaceMuted }}>
+          <PageContainer><ContactBilling {...workspace} onOpenPerson={onOpenPerson ? id => { if (canLeave()) onOpenPerson(id) } : undefined} /></PageContainer>
+        </div>
+      </> : <ProfileComposerLayout profileWidth="65dvw" open={!!compose} onCancel={() => setCompose(null)} header={
       <SlidePanelHeader title={editing ? 'Edit Contact' : name.replace(/\s*\(account\)\s*$/i, '')} subtitle={editing ? name : isInstructor ? 'Instructor profile' : subject.kind === 'student' ? 'Student profile' : 'Account holder'} titleSize={mobile ? typography.sizeLg : typography.size2xl}
         actions={editing ? <><Button variant="secondary" disabled={saving} onClick={() => leaveEditor('editor')}>Cancel</Button><Button type="submit" form={editorFormId} disabled={saving}>{saving ? 'Saving…' : 'Save changes'}</Button></> : !fundingOnly && !teacherScoped ? <ProfileEntryActions><OverflowMenu label="Contact actions" items={[
           { label: 'Edit contact', icon: <Pencil size={16} aria-hidden="true" />, disabled: !capabilities.edit || saving, onSelect: () => { setSection('account'); setEditing(true); setStatus('') } },
@@ -325,14 +347,14 @@ export default function LiveContactPanel({ subject, tenantId, capabilities, init
         </>} /></ProfileEntryActions>}
       {!fundingOnly && !teacherScoped && (invalidEmail || invalidPhone) && <div role="status" style={{ display: 'flex', alignItems: 'center', gap: spacing.sm, padding: `${spacing.xs} ${spacing.lg}`, color: colors.warning, ...typography.bodySmall }}><CircleAlert size={16} aria-hidden="true" />{invalidEmail && invalidPhone ? 'Phone number and email address are invalid.' : invalidEmail ? 'Email address is invalid.' : 'Phone number is invalid.'} {capabilities.edit ? 'Fix in Edit contact.' : ''}</div>}
       <div style={{ overflowX: 'auto', flexShrink: 0, paddingInline: mobile ? spacing.lg : spacing.xl }}>
-        <Tabs<Section> ariaLabel="Contact sections" compact={mobile} style={{ width: 'max-content', minWidth: '100%', minHeight: compose && !mobile ? 'var(--profile-toolbar-height, 64px)' : undefined, boxSizing: 'border-box', alignItems: 'stretch' }} activeKey={section} onChange={next => {
+        <Tabs<Section> ariaLabel="Contact sections" compact={mobile} scrollable={mobile} style={{ width: 'max-content', minWidth: '100%', minHeight: compose && !mobile ? 'var(--profile-toolbar-height, 64px)' : undefined, boxSizing: 'border-box', alignItems: 'stretch' }} activeKey={section} onChange={next => {
           if (next === section || !canLeave()) return
           setEditing(false)
           setSection(next)
           if (next === 'funding' && !fundingLoaded) void loadFunding()
         }} items={teacherScoped ? [{ key: 'account', label: 'Account' }, { key: 'notes', label: 'Notes' }] : fundingOnly ? [{ key: 'funding', label: 'Funding Program' }, { key: 'billing', label: 'Billing' }] : [
           { key: 'account', label: 'Account' }, { key: 'notes', label: 'Notes' }, { key: 'schedule', label: 'Schedule & lessons' },
-          { key: 'billing', label: 'Billing' }, { key: 'makeups', label: 'Makeups' }, ...(fundingAvailable ? [{ key: 'funding' as const, label: 'Funding Program' }] : []),
+          { key: 'makeups', label: 'Makeups' }, ...(fundingAvailable ? [{ key: 'funding' as const, label: 'Funding Program' }] : []),
           ...(bandEnrollments && person ? [{ key: 'enrollments' as const, label: 'Enrollments' }] : []),
         ]} />
       </div></>}
@@ -412,9 +434,9 @@ export default function LiveContactPanel({ subject, tenantId, capabilities, init
                 {!!student.profile_ended_enrollments?.length && <Button size="sm" variant="secondary" aria-expanded={!!endedVisible[student.id]} onClick={() => setEndedVisible(current => ({ ...current, [student.id]: !current[student.id] }))}>{endedVisible[student.id] ? 'Hide ended' : 'Show ended'}</Button>}
               </DenseSectionPanel>)}
           </>} side={teacherScoped ? null : <>
-              <DenseSectionPanel title="Account Balance" actions={<Button size="sm" variant="secondary" onClick={() => setSection('billing')}>View billing</Button>}>
+              {billingProps ? <ContactBilling {...billingProps} expand={openBilling} /> : <DenseSectionPanel title="Account Balance">
                 <div style={{ ...stack, gap: spacing.sm }}><strong>Coming soon</strong><DetailField label="Unpaid invoices" value="Coming soon" /><DetailField label="Next payment" value="Coming soon" /></div>
-              </DenseSectionPanel>
+              </DenseSectionPanel>}
               {!simulated && (showsAccount && familyId
                 ? <ContactFollowUps accountId={familyId} tenantId={tenantId} name={name} canEdit={capabilities.edit} onChanged={() => onFamilyChanged?.()} />
                 : person && <ContactFollowUps personId={person.id} tenantId={tenantId} name={name} canEdit={capabilities.edit} onChanged={() => onFamilyChanged?.()} />)}
@@ -438,7 +460,10 @@ export default function LiveContactPanel({ subject, tenantId, capabilities, init
           funding.loading ? <LoadingSkeleton label="Loading funding details" /> : funding.error ? <DenseSectionPanel title="Funding Program" actions={<Button size="sm" onClick={() => void loadFunding()}>Retry</Button>}><p role="alert">{funding.error}</p></DenseSectionPanel>
             : visibleFunding ? <FundingContactDetails fundingCase={visibleFunding} embedded showBilling={false} onFundingDetailsUpdated={updateFunding} />
               : <EmptyState icon={<Landmark />} title="No funding program assigned" description="Funding authorization and coverage details appear here when this student is assigned to a funding program." />
-        ) : section === 'billing' && visibleFunding ? <FundingContactDetails fundingCase={visibleFunding} embedded sections="billing" onInvoiceStatusChange={onInvoiceStatusChange} onFundingDetailsUpdated={updateFunding} /> : <EmptyState icon={comingSoon.icon} title={comingSoon.title} description="Coming soon" />}
+        ) : section === 'billing' && billingProps ? <div style={{ ...stack, padding: spacing.xl }}>
+          <ContactBilling {...billingProps} expand={openBilling} recent />
+          {fundingBilling}
+        </div> : fundingBilling ?? <EmptyState icon={comingSoon.icon} title={comingSoon.title} description="Coming soon" />}
       </div>
       </>} composer={<>
         {(['email', 'sms'] as const).map(channel => visitedChannels[channel] && <div key={channel} hidden={compose !== channel} className={layoutStyles.communicationContent} style={{ display: compose === channel ? 'flex' : 'none', flex: 1, minHeight: 0, minWidth: 0, background: colors.surface }}>
@@ -448,7 +473,7 @@ export default function LiveContactPanel({ subject, tenantId, capabilities, init
             : <LiveContactCommunication active={compose === channel} tenantId={tenantId} channel={channel} contactIds={account ? accountRecipients.map(student => student.id) : person ? [person.id] : []}
               destination={(channel === 'sms' ? callPhone : displayedEmail) || ''} name={name} drafts={messageDrafts} onDraft={(key, value) => setMessageDrafts(current => ({ ...current, [key]: value }))} />}
         </div>)}
-      </>} />
+      </>} />}
     <Modal isOpen={discardTarget !== null} onClose={() => setDiscardTarget(null)} size="sm" layout="content" ariaLabel="Discard contact changes">
       <ModalHeader title="Discard unsaved changes?" onClose={() => setDiscardTarget(null)} />
       <ModalBody>Your unsaved contact edits will be lost. Family changes already saved are not affected.</ModalBody>

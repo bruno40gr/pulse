@@ -453,6 +453,61 @@ processed for the same attempt once (1) exists.
 
 # Odeon delivery control
 
+## Billing reconciliation — December 17, 2026 (local, release blocked)
+
+- Active checkout: `/Users/brunowong/pulse`, branch
+  `integration/contact-ui-billing-20261217`. Reconciles fetched billing tip
+  `24598158` with local documentation `197e758e` and preserved profile work
+  `04e28f18`. Nothing merged into main, pushed or deployed.
+- Full-screen Manage billing entry and return stay intact. Normal Contacts no
+  longer exposes the obsolete Billing tab; funding-only keeps its separate tab.
+  Direct `initialSection="billing"` opens the full-screen workspace. Shared page
+  container, compact subscription identity/details, authoritative Active badges,
+  instructor contact links and separate ended history are integrated. Student
+  entry starts scoped to that student. Existing profile/header permissions remain.
+- The existing Show/Hide ended treatment is retained provisionally; the proposed
+  Include ended checkbox remains unapproved and unimplemented.
+- Backup: `/Users/brunowong/pulse-backups/billing-reconcile-20261217-124130/`
+  contains all-ref bundle (verified), tracked patch and untracked archive. Original
+  local-only commit is also protected by `backup/contact-ui-before-billing-20261217`.
+  No branch/worktree was deleted. An initial dirty-tree checkout was refused by Git
+  with no changes; integration then proceeded after preserving all work in a commit.
+- Verification: security suite 1,888/1,888 before an additional navigation
+  regression; TypeScript passed; scoped lint no errors, one pre-existing
+  `openingContact` warning. Desktop 1440px/mobile 390px isolated browser checks
+  passed entry, all five sections, badges/history, unavailable balances, return
+  and no page overflow; screenshots inspected. Review uses existing Beta people
+  plus an explicit history fixture, intercepts all fetches, rejects mutations and
+  has no production credentials. This is presentation evidence only.
+- Both billing migrations applied successfully to disposable Docker PostgreSQL 17
+  with minimal synthetic prerequisite tables; `scripts/security/contact-billing.sql`
+  passed both rollback-only blocks. This does not establish compatibility with
+  production schema or imported financial data.
+
+### Billing continuation and release blockers
+
+1. Verify actual account holders/co-holders/students, enrollments, imported
+   finances and account/student totals through enforced read-only production
+   access. `.env.local` is production. Before opening an integrated actual-data
+   app, enforce mutation blocking; never rely on browser intent or a service-role
+   key with a promise not to write. No production access occurred in this pass.
+2. Compare actual schema against `202612150001_contact_billing.sql` and
+   `202612160001_contact_invoice_workspace.sql`; rehearse with an actual schema
+   baseline. Production application requires separate approval.
+3. New billing tables/RPCs do not yet reconcile imported financial records.
+   Payers/payment methods are unavailable; no actual-data end-to-end verification
+   or populated invoice/payment browser checks are claimed. Add/Manage subscription
+   and View as remain Coming soon. Missing balances must remain unavailable.
+4. Audit ODE-14/50/100: subscription-level payer/method, one active invoice per
+   charge, multiple payments/payers, draft duplicate warnings, no reinvoicing paid
+   charges, drafts excluded from outstanding and legitimate repeat purchases.
+   Current cash allocation supports repeated receipts, but payer identity and
+   subscription charge linkage remain absent. Stripe stays in Cohen's workstream.
+5. Invoice/payment form state currently unmounts on workspace close and return;
+   draft retention/close safeguards need reconciliation before owner use. Do not
+   add a new confirmation workflow without approval. Finish form/table styling
+   review in populated, error, delayed-loading, editor and payment states.
+
 ## Events poster and shared People Picker — December 10, 2026
 
 - Local implementation: Details and edit Review share the read-only poster (title/type, image, description, Where, When, Taught by). Staffing controls live in Edit event. Final edit Review uses Save & close without Continue.
