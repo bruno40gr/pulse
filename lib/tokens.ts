@@ -108,6 +108,18 @@ export const typography = {
   weightBold: 700,
 
   // Roles — use these instead of ad-hoc styles
+  cardTitle: {
+    fontFamily: 'var(--font-dm-sans), sans-serif',
+    fontSize: '1rem',
+    fontWeight: 700,
+    lineHeight: 1.3,
+  },
+  metadataLabel: {
+    fontFamily: 'var(--font-dm-sans), sans-serif',
+    fontSize: '0.8rem',
+    fontWeight: 500,
+    lineHeight: 1.3,
+  },
   pageTitle: {
     fontFamily: 'var(--font-baloo-2), sans-serif',
     fontSize: '1.6rem',

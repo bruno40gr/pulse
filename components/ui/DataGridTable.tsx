@@ -58,6 +58,8 @@ export interface ResponsiveDataTableProps<Row, SortKey extends string> {
   /** Align a non-selectable table with the checkbox's left edge in selectable tables. */
   alignToSelectionInset?: boolean
   stickyHeaderOffset?: number
+  /** Embedded tables scroll with their panel rather than pinning over its rows. */
+  stickyHeader?: boolean
   onRowClick?: (row: Row, index: number, event: MouseEvent<HTMLElement>) => void
   getRowStyle?: (row: Row, index: number) => CSSProperties | undefined
   rowAlignment?: 'start' | 'center'
@@ -135,9 +137,10 @@ export function ResponsiveDataTable<Row, SortKey extends string>({
   mobileBreakpoint = 960,
   alignToSelectionInset = false,
   stickyHeaderOffset,
+  stickyHeader = true,
   onRowClick,
   getRowStyle,
-  rowAlignment = 'start',
+  rowAlignment = 'center',
   getDetailRows,
   groupedRows = false,
   density = 'compact',
@@ -148,7 +151,6 @@ export function ResponsiveDataTable<Row, SortKey extends string>({
   const comfortable = groupedRows && density === 'comfortable'
   const groupedRowStyle = { minHeight: comfortable ? 44 : 32, paddingTop: 0, paddingBottom: 0, borderBottom: 'none', opacity: 1 }
   const groupEdgeSpacing = comfortable ? spacing.sm : spacing.xs
-  const groupEdgePadding = comfortable ? 8 : 4
   const headerScrollRef = useRef<HTMLDivElement>(null)
   const columnTemplate = `${selection ? '48px ' : ''}${columns.map((column) => column.width).join(' ')}`
   const desktopMinWidth = typeof minDesktopWidth === 'number' ? `${minDesktopWidth}px` : minDesktopWidth
@@ -178,6 +180,7 @@ export function ResponsiveDataTable<Row, SortKey extends string>({
         ref={headerScrollRef}
         style={{
           ...stickyHeaderViewportStyle,
+          position: stickyHeader ? 'sticky' : 'static',
           top: stickyHeaderOffset ?? (isMobile ? 56 : 0),
         }}
       >
@@ -270,7 +273,7 @@ export function ResponsiveDataTable<Row, SortKey extends string>({
             const rowBackground = customRowStyle?.background || (selected ? colors.surfaceMuted : colors.surface)
             const details = getDetailRows?.(row, index) || []
             return (
-              <div key={rowKey} role="rowgroup" style={groupedRows ? { borderTop: index ? `1px solid ${colors.border}` : undefined, opacity: customRowStyle?.opacity, background: details.some(detail => detail.selection) ? undefined : rowBackground } : undefined}>
+              <div key={rowKey} role="rowgroup" style={groupedRows ? { paddingBlock: groupEdgeSpacing, borderTop: index ? `1px solid ${colors.border}` : undefined, opacity: customRowStyle?.opacity, background: details.some(detail => detail.selection) ? undefined : rowBackground } : undefined}>
               <div
                 key={rowKey}
                 className={styles.row}
@@ -289,7 +292,7 @@ export function ResponsiveDataTable<Row, SortKey extends string>({
                   background: rowBackground,
                   cursor: onRowClick ? 'pointer' : 'default',
                   ...customRowStyle,
-                  ...(groupedRows ? { ...groupedRowStyle, paddingTop: groupEdgeSpacing, paddingBottom: details.length ? 0 : groupEdgeSpacing, minHeight: groupedRowStyle.minHeight + groupEdgePadding * (details.length ? 1 : 2) } : undefined),
+                  ...(groupedRows ? groupedRowStyle : undefined),
                 }}
               >
                 {selection && (
@@ -321,9 +324,9 @@ export function ResponsiveDataTable<Row, SortKey extends string>({
                   </div>
                 ))}
               </div>
-              {details.map((detail, detailIndex) => <div key={detail.key} className={styles.row} role="row" aria-selected={detail.selection?.checked} onClick={event => {
+              {details.map((detail) => <div key={detail.key} className={styles.row} role="row" aria-selected={detail.selection?.checked} onClick={event => {
                 if (onRowClick && !isInteractiveTarget(event.target, event.currentTarget)) onRowClick(row, index, event)
-              }} style={{ ...desktopRowStyle, ...selectionInset, gridTemplateColumns: columnTemplate, background: rowBackground, borderBottom: groupedRows ? 'none' : customRowStyle?.borderBottom || desktopRowStyle.borderBottom, ...(groupedRows ? { ...groupedRowStyle, color: colors.textSecondary, paddingBottom: detailIndex === details.length - 1 ? groupEdgeSpacing : 0, minHeight: groupedRowStyle.minHeight + (detailIndex === details.length - 1 ? groupEdgePadding : 0) } : undefined), cursor: onRowClick ? 'pointer' : 'default', ...detail.style }}>
+              }} style={{ ...desktopRowStyle, alignItems: rowAlignment, ...selectionInset, gridTemplateColumns: columnTemplate, background: rowBackground, borderBottom: groupedRows ? 'none' : customRowStyle?.borderBottom || desktopRowStyle.borderBottom, ...(groupedRows ? { ...groupedRowStyle, color: colors.textSecondary } : undefined), cursor: onRowClick ? 'pointer' : 'default', ...detail.style }}>
                 {selection && <div role="cell" style={desktopSelectionCellStyle} onClick={event => event.stopPropagation()}>
                   {detail.selection && <IndeterminateCheckbox checked={detail.selection.checked} disabled={detail.selection.disabled}
                     aria-label={detail.selection.label} onChange={detail.selection.onChange} style={checkboxStyle} />}

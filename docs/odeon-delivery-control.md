@@ -21,6 +21,20 @@ family members' own numbers in the existing account-holder panel. R1–R5 in
 - Production deployment and signed-in Tallman UI acceptance remain unverified.
   Existing mobile-density edits and the earlier teaching-profile commit are separate.
 
+### Contact row alignment and compact card hierarchy — December 15, 2026
+
+- Shared parent/detail rows now center their cells consistently; family-edge
+  spacing belongs to the group instead of offsetting its first/last row contents.
+  Explicit top-alignment overrides remain available. Selection and routing are unchanged.
+- Shared card headings use 1rem; read-only metadata labels use 0.8rem/500.
+  Family-panel column labels remain visible but scroll with the panel, preventing
+  the sticky header from overlaying the first person. Moving headings outside cards
+  and removing column labels remain owner decisions.
+- Local fictional Contacts/panel checks passed at 1440px and 390px: cell centers,
+  heading/label styles, scrolling, saved personal phones, no writes or page errors.
+  Desktop/mobile screenshots reviewed. All 1,878 security tests pass; scoped lint
+  has no errors and retains one existing unused-prop warning. Live acceptance pending.
+
 ### Shared page-header density — December 15, 2026
 
 - Owner requested 1.6rem page titles and less space above breadcrumbs/headings.

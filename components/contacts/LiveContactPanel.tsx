@@ -358,7 +358,7 @@ export default function LiveContactPanel({ subject, tenantId, capabilities, init
               </DenseSectionPanel>}
               {familyRows.length > 0 && <DenseSectionPanel title="Family members" actions={!simulated && showsAccount && capabilities.edit && !addingStudent ? <Button size="sm" variant="secondary" disabled={!familyId} onClick={() => setAddingStudent(true)}>Add student</Button> : undefined}>
                 <ResponsiveDataTable rows={familyRows} getRowKey={member => member.key} ariaLabel="Family members" style={{ border: 'none', borderRadius: 0 }}
-                  minDesktopWidth={620} stickyHeaderOffset={0} emptyContent={null} columns={[
+                  minDesktopWidth={620} stickyHeader={false} emptyContent={null} columns={[
                   { id: 'name', header: 'Name', width: 'minmax(140px, 1fr)', render: member => <ContactProfileLink name={member.name}
                     href={member.personId ? `/dashboard/contacts?contact=${encodeURIComponent(member.personId)}` : member.accountId ? `/dashboard/contacts?account=${encodeURIComponent(member.accountId)}` : undefined} onClick={(event: MouseEvent<HTMLAnchorElement | HTMLButtonElement>) => {
                     if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return

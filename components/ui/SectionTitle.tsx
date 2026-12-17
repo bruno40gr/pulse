@@ -16,8 +16,8 @@ export function SectionTitle({ children, style, as: Heading = 'h2', variant = 's
       marginBottom: spacing.md,
       fontFamily: typography.fontSans,
       ...(Heading !== 'h2' ? { fontSize: typography.sizeBase } : {}),
-      ...(variant === 'card' ? { fontSize: typography.sizeLg, fontWeight: typography.weightBold, marginBottom: 0 } : {}),
-      ...(variant === 'metadata' ? { ...typography.label, color: colors.textSecondary, fontWeight: typography.weightSemibold, marginBottom: 0 } : {}),
+      ...(variant === 'card' ? { ...typography.cardTitle, marginBottom: 0 } : {}),
+      ...(variant === 'metadata' ? { ...typography.metadataLabel, color: colors.textSecondary, marginBottom: 0 } : {}),
       ...style,
     }}>
       {children}

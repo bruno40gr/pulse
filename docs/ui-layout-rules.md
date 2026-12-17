@@ -72,7 +72,7 @@ The full rule, the eight patterns (E1–E8), the do/don't pairs and the live cat
   the same control. Table names retain `TablePersonName` without an icon; explicit
   new-tab destinations such as Open in Contacts retain their navigation behavior.
 
-- Inside-card titles use `SectionTitle variant="card"`: 18px (`sizeLg`), bold (`weightBold`), with header spacing owned by the card. `DenseSectionPanel` applies this automatically to string titles; custom title nodes must use the same variant. Apply consistently across enrollment, lead and contact surfaces, including Notes and Follow-up. Keep semantic h2/h3/h4 levels unchanged; do not globally restyle h3 or add per-screen size/weight overrides.
+- Inside-card titles use `SectionTitle variant="card"`: 1rem, bold, through `typography.cardTitle`, with header spacing owned by the card. `DenseSectionPanel` applies this automatically to string titles; custom title nodes must use the same variant. Read-only metadata labels use `typography.metadataLabel`: 0.8rem, weight 500. Apply consistently across enrollment, lead and contact surfaces, including Notes and Follow-up. Keep semantic h2/h3/h4 levels unchanged; do not globally restyle h3 or add per-screen size/weight overrides. Heading placement remains inside the card pending an owner decision.
 
 - Blocked Add-lead saves focus and scroll to the top error summary, retain inline field errors, and repeat the failure message beside the bottom save action. Require email and validate its basic format even when phone is supplied. Enforce this for manual intake on the server without changing public website phone-only capture. This is syntax checking, not address verification.
 

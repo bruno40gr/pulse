@@ -85,6 +85,18 @@ test('replacement bar overlays discovery without contributing height or covering
   assert.match(css, /\.replacementLayer > \.actionBar\s*\{[^}]*height: 100%;[^}]*min-height: 0;/s)
 })
 
+test('shared rows center every cell and keep family-edge spacing outside the rows', () => {
+  const grid = source('components/ui/DataGridTable.tsx')
+  assert.match(grid, /rowAlignment = 'center'/)
+  assert.equal((grid.match(/alignItems: rowAlignment/g) || []).length, 2)
+  assert.match(grid, /role="rowgroup"[^\n]*paddingBlock: groupEdgeSpacing/)
+  assert.doesNotMatch(grid, /groupEdgePadding|paddingBottom: detailIndex/)
+  assert.match(grid, /stickyHeader = true/)
+  assert.match(grid, /position: stickyHeader \? 'sticky' : 'static'/)
+  const panel = source('components/contacts/LiveContactPanel.tsx')
+  assert.match(panel, /minDesktopWidth=\{620\} stickyHeader=\{false\}/)
+})
+
 test('shared grid applies hover to parent and detail rows without replacing base backgrounds', () => {
   const grid = source('components/ui/DataGridTable.tsx')
   assert.equal((grid.match(/className=\{styles.row\}/g) || []).length, 4)

@@ -1,5 +1,9 @@
 # Product intent before implementation history
 
+- **Compact card hierarchy.** Card section titles use 1rem; read-only metadata
+  labels use 0.8rem at weight 500. Heading placement outside cards and removing
+  family-table column labels remain proposals, not approved changes.
+
 - **Contact-panel entry points share one pattern.** Contextual openers show the
   person's name and the same small arrow icon, including the Communications
   heading. Do not repeat a separate View contact link. Table-name behavior and
