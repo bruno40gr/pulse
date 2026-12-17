@@ -1,15 +1,15 @@
 'use client'
 
-import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { Ellipsis } from 'lucide-react'
 import { ControlButton } from './ControlButton'
 import { SurfacePanel } from './SurfacePanel'
-import { spacing } from '@/lib/tokens'
+import { colors, spacing } from '@/lib/tokens'
 
 interface OverflowMenuProps {
   label: string
-  items: { label: string; onSelect: () => void }[]
+  items: { label: string; onSelect: () => void; icon?: ReactNode; disabled?: boolean; destructive?: boolean; separator?: boolean }[]
   expanded?: boolean
   onExpandedChange?: (expanded: boolean) => void
 }
@@ -58,7 +58,7 @@ export function OverflowMenu({ label, items, expanded, onExpandedChange }: Overf
 
   useEffect(() => {
     if (!open) return
-    menu.current?.querySelector<HTMLButtonElement>('button')?.focus()
+    menu.current?.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus()
     function dismiss(event: PointerEvent) {
       if (!root.current?.contains(event.target as Node) && !menu.current?.contains(event.target as Node)) setOpen(false)
     }
@@ -82,12 +82,15 @@ export function OverflowMenu({ label, items, expanded, onExpandedChange }: Overf
     {open && createPortal(<SurfacePanel padding={spacing.xs} style={{ position: 'fixed', ...position, zIndex: 2100, overflowY: 'auto', boxSizing: 'border-box' }}>
       <div ref={menu} id={id} role="menu" aria-label={label} onKeyDown={event => {
         if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); close(); return }
-        const buttons = Array.from(menu.current?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]') || [])
+        const buttons = Array.from(menu.current?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]:not(:disabled)') || [])
         const index = buttons.indexOf(document.activeElement as HTMLButtonElement)
         const next = event.key === 'Home' ? 0 : event.key === 'End' ? buttons.length - 1 : event.key === 'ArrowDown' ? (index + 1) % buttons.length : event.key === 'ArrowUp' ? (index - 1 + buttons.length) % buttons.length : -1
         if (next >= 0) { event.preventDefault(); buttons[next]?.focus() }
       }}>
-        {items.map(item => <ControlButton key={item.label} kind="navigation" role="menuitem" tabIndex={-1} onClick={() => { close(); item.onSelect() }}>{item.label}</ControlButton>)}
+        {items.map(item => <div key={item.label}>
+          {item.separator && <div role="separator" style={{ borderTop: `1px solid ${colors.border}`, marginBlock: spacing.xs }} />}
+          <ControlButton kind="navigation" role="menuitem" tabIndex={-1} disabled={item.disabled} style={{ display: 'flex', alignItems: 'center', gap: spacing.sm, width: '100%', ...(item.destructive ? { color: colors.error } : {}) }} onClick={() => { close(); item.onSelect() }}>{item.icon}{item.label}</ControlButton>
+        </div>)}
       </div>
     </SurfacePanel>, root.current?.closest('[role="dialog"]') || document.body)}
   </div>

@@ -28,15 +28,17 @@ export function currentStudentEnrollments(enrollments: Enrollment[] = []): Enrol
 }
 
 /** Shared list/detail contract. Historical names never substitute for person identity. */
-export function contactSubscriptions(enrollments: Enrollment[] = [], teachers: ReadonlyMap<string, SubscriptionTeacher>) {
-  return currentStudentEnrollments(enrollments).map(entry => {
-    const instructor = currentSubscriptionTeacher(teachers.get(entry.instructor_person_id ?? ''))
+export function contactSubscriptions(enrollments: Enrollment[] = [], teachers: ReadonlyMap<string, SubscriptionTeacher>, history = false) {
+  const entries = history ? enrollments.filter(entry => !isNonStudentBooking(entry) && !isCurrentEnrollment(entry)) : currentStudentEnrollments(enrollments)
+  return entries.map(entry => {
+    const teacher = teachers.get(entry.instructor_person_id ?? '')
+    const instructor = history ? [teacher?.first_name, teacher?.last_name].filter(Boolean).join(' ').trim() || null : currentSubscriptionTeacher(teacher)
     const value = (key: string) => {
       const field = entry.custom_fields?.[key]
       return typeof field === 'string' || typeof field === 'number' ? field : null
     }
     return {
-      id: entry.id, instrument: entry.instrument, service_type: entry.service_type,
+      id: entry.id, status: history ? 'ended' : String(entry.status || value('status') || '').trim().toLowerCase(), instrument: entry.instrument, service_type: entry.service_type,
       plan_name: entry.plan_name, session_name: entry.session_name,
       instructor_person_id: entry.instructor_person_id,
       appointment_class_name: value('appointment_class_name'),

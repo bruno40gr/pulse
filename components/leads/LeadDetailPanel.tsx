@@ -2,6 +2,7 @@
 
 
 import { ControlButton } from '@/components/ui/ControlButton'
+import { OverflowMenu } from '@/components/ui/OverflowMenu'
 import ConversationComposeLink from '@/components/inbox/ConversationComposeLink'
 import { ProfileEmailWorkspace } from '@/components/inbox/ProfileEmailWorkspace'
 import { ProfileEntryActions } from '@/components/inbox/ProfileComposerLayout'
@@ -221,7 +222,6 @@ export function LeadDetailPanel({ renderEditor, lead, saving, onPatch, onCall, o
   const [serviceEditing, setServiceEditing] = useState(false)
   const [lostOpen, setLostOpen] = useState(false)
   const [lostReason, setLostReason] = useState('')
-  const [stageSelection, setStageSelection] = useState('')
   const [copied, setCopied] = useState(false)
   const [lesson, setLesson] = useState({ accountHolderName: '', instrument: '', experience: '', days: '', times: '' })
   const [students, setStudents] = useState<LeadStudent[]>([])
@@ -267,7 +267,6 @@ export function LeadDetailPanel({ renderEditor, lead, saving, onPatch, onCall, o
     setServiceEditing(false)
     setLostOpen(false)
     setLostReason('')
-    setStageSelection('')
   }, [draft.followUpDate, draft.followUpNote, lead])
 
   const copyEmail = async () => {
@@ -357,39 +356,30 @@ export function LeadDetailPanel({ renderEditor, lead, saving, onPatch, onCall, o
   const statusStageSelect = (
     <Select
       aria-label="Change lead status"
-      value={isMobile ? lead.status : stageSelection}
+      value={lead.status}
       fullWidth={false}
       disabled={saving || Boolean(renderEditor)}
       style={{
         ...statusStageSelectStyle,
-        ...(isMobile ? { minWidth: 0, minHeight: spacing['4xl'], background: statusTone.background, color: statusTone.text, borderColor: statusTone.border } : {}),
-        ...(lead.status === 'new' ? newStatusSelectStyle : {}),
+        minWidth: 132, minHeight: 36,
+        backgroundColor: statusTone.background, color: statusTone.text, borderColor: statusTone.border,
       }}
       onChange={(event) => {
         const stage = event.target.value
-        setStageSelection('')
         if (stage === 'lost') setLostOpen(true)
         else if (stage === 'won' && typeof lead.payload.band_id === 'string' && workspaceAdapter?.onBandEnrollment) workspaceAdapter.onBandEnrollment(lead.contact?.id || '', lead.payload.band_id)
         else if (stage) void onPatch({ status: stage })
       }}
     >
-      {!isMobile && <option value="" disabled>Change status</option>}
-      {LEAD_STATUSES.map((stage) => <option key={stage} value={stage}>{label(stage)}</option>)}
+      {!LEAD_STATUSES.includes(lead.status) && <option value={lead.status}>{statusLabel(lead.status, lead.payload)}</option>}
+      {LEAD_STATUSES.map((stage) => <option key={stage} value={stage}>{stage === lead.status ? statusLabel(stage, lead.payload) : label(stage)}</option>)}
     </Select>
   )
 
-  const statusControls = lead.intake_type !== 'job_application' && (isMobile ? statusStageSelect : (
-    <div style={{ ...statusClusterRowStyle, justifyContent: isMobile ? 'flex-start' : 'flex-end', width: isMobile ? '100%' : 'auto' }}>
-      <div style={{ ...statusClusterStyle, background: statusTone.background, borderColor: statusTone.border, minWidth: 0, maxWidth: '100%' }}>
-        <span style={{ ...statusLabelStyle, color: statusTone.text, whiteSpace: isMobile ? 'normal' : 'nowrap' }}>{statusLabel(lead.status, lead.payload)}</span>
-        {!isMobile && <>
-          <span style={{ ...statusDividerStyle, background: statusTone.border }} aria-hidden="true" />
-          {statusStageSelect}
-        </>}
-      </div>
-      {isMobile && statusStageSelect}
-    </div>
-  ))
+  const statusControls = lead.intake_type !== 'job_application' && <div style={{ position: 'relative', minWidth: 0 }}>
+    <span aria-hidden="true" style={{ position: 'absolute', zIndex: 1, left: spacing.md, top: '50%', transform: 'translateY(-50%)', width: spacing.sm, height: spacing.sm, borderRadius: radius.full, background: statusTone.text, pointerEvents: 'none' }} />
+    {statusStageSelect}
+  </div>
 
   const renderHeader = (onRequestClose: () => void) => (
       <SlidePanelHeader
@@ -398,9 +388,12 @@ export function LeadDetailPanel({ renderEditor, lead, saving, onPatch, onCall, o
         avatar={{ firstName: contactFirstName, lastName: contactLastName, size: isMobile ? 36 : 48 }}
         titleSize={isMobile ? typography.sizeLg : typography.size2xl}
         compact={isMobile}
+        wrapActionsOnMobile
         onClose={onRequestClose}
-        titleBadge={<ProfileEntryActions><ControlButton kind="icon" type="button" aria-label="Edit lead" title="Edit lead" onClick={onEdit} style={{ width: '28px' }}><Pencil size={15} /></ControlButton></ProfileEntryActions>}
-        actions={<>{!isMobile && statusControls}{workspaceAdapter?.onSendEnrollment && lead.intake_type === 'lesson_inquiry' && lead.payload.service_type !== 'band' && !['won', 'lost', 'spam', 'ghosted_us'].includes(lead.status) && <Button type="button" variant="secondary" size="sm" onClick={() => workspaceAdapter.onSendEnrollment?.(lead.id)}>Send enrollment request</Button>}</>}
+        actions={<>{statusControls}<ProfileEntryActions><OverflowMenu label="Lead actions" items={[
+          { label: 'Edit lead', icon: <Pencil size={16} aria-hidden="true" />, disabled: saving || Boolean(renderEditor), onSelect: onEdit },
+          ...(workspaceAdapter?.onSendEnrollment && lead.intake_type === 'lesson_inquiry' && lead.payload.service_type !== 'band' && !['won', 'lost', 'spam', 'ghosted_us'].includes(lead.status) ? [{ label: 'Send enrollment request', disabled: saving || Boolean(renderEditor), onSelect: () => workspaceAdapter.onSendEnrollment?.(lead.id) }] : []),
+        ]} /></ProfileEntryActions></>}
       />
   )
   if (renderEditor) return renderEditor(renderHeader)
@@ -455,7 +448,6 @@ export function LeadDetailPanel({ renderEditor, lead, saving, onPatch, onCall, o
       {isMobile && <div role="group" aria-label="Lead panel section" style={{ display: 'flex', alignItems: 'center', gap: spacing.xs, padding: spacing.sm, flexShrink: 0 }}>
         <ControlButton kind="tab" selected={mobileSection === 'details'} aria-pressed={mobileSection === 'details'} onClick={() => setMobileSection('details')}>Details</ControlButton>
         <ControlButton kind="tab" selected={mobileSection === 'notes'} aria-pressed={mobileSection === 'notes'} onClick={() => setMobileSection('notes')}>Notes & activity</ControlButton>
-        <div style={{ marginLeft: 'auto', minWidth: 0 }}>{statusControls}</div>
       </div>}
       <div style={{
         flex: 1,
@@ -662,25 +654,22 @@ const mobileActionControlStyle: CSSProperties = { width: '100%', maxWidth: '100%
 const copyButtonStyle: CSSProperties = { padding: 0, color: colors.teal }
 const copiedStyle: CSSProperties = { color: colors.success, fontSize: typography.sizeXs, fontWeight: typography.weightMedium }
 const actionRowStyle: CSSProperties = { display: 'flex', alignItems: 'center', gap: spacing.sm, flexWrap: 'wrap' }
-const statusClusterRowStyle: CSSProperties = { display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: spacing.sm, flexWrap: 'wrap' }
-const statusClusterStyle: CSSProperties = { display: 'inline-flex', alignItems: 'center', border: '1px solid', borderRadius: radius.full, padding: '2px', minHeight: '36px', boxSizing: 'border-box', minWidth: 0, maxWidth: '100%' }
-const statusLabelStyle: CSSProperties = { padding: `${spacing.xs} ${spacing.sm}`, fontFamily: typography.fontSans, fontSize: typography.sizeSm, fontWeight: typography.weightBold, whiteSpace: 'nowrap' }
-const statusDividerStyle: CSSProperties = { width: '1px', alignSelf: 'stretch', margin: `${spacing.xs} ${spacing.sm}`, opacity: 0.3 }
 const statusStageSelectStyle: CSSProperties = {
   width: 'auto',
   minWidth: '132px',
   minHeight: '30px',
-  padding: `${spacing.xs} ${spacing.sm}`,
+  paddingBlock: spacing.xs,
+  paddingLeft: spacing['3xl'],
+  paddingRight: 38,
   border: `1px solid ${colors.border}`,
   borderRadius: radius.full,
-  background: colors.surface,
+  backgroundColor: colors.surface,
   color: colors.text,
   fontSize: typography.sizeSm,
   fontWeight: typography.weightSemibold,
   colorScheme: 'light',
   cursor: 'pointer',
 }
-const newStatusSelectStyle: CSSProperties = { background: semanticColors.newLead.background, color: semanticColors.newLead.text, border: `1px solid ${semanticColors.newLead.border}` }
 const lostStyle: CSSProperties = { display: 'flex', flexDirection: 'column', gap: spacing.sm, padding: spacing.md, background: colors.surfaceMuted, border: `1px solid ${colors.error}`, borderRadius: radius.md }
 const leftMetricsStyle: CSSProperties = { display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: spacing.sm }
 const metricSectionStyle: CSSProperties = { order: 1 }

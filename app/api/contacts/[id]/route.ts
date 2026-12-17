@@ -250,6 +250,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
     return NextResponse.json(enrichDemoContact({
       id: person.id,
       profile_enrollments: contactSubscriptions(student.enrollments, teachers),
+      profile_ended_enrollments: contactSubscriptions(student.enrollments, teachers, true),
       student_id: nonStudentBooking ? null : (student.id ?? null),
       account_id: nonStudentBooking ? null : (student.account_id ?? null),
       is_student: !nonStudentBooking && Boolean(student.id),
@@ -463,6 +464,7 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
     return NextResponse.json(enrichDemoContact({
       id: person.id,
       profile_enrollments: contactSubscriptions(student.enrollments, teachers),
+      profile_ended_enrollments: contactSubscriptions(student.enrollments, teachers, true),
       student_id: nonStudentBooking ? null : (student.id ?? null),
       is_student: !nonStudentBooking && Boolean(student.id),
       tenant_id: person.tenant_id,

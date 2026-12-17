@@ -19,6 +19,7 @@ interface SlidePanelHeaderProps {
   onBack?: () => void
   backLabel?: string
   actions?: React.ReactNode
+  wrapActionsOnMobile?: boolean
   toast?: string
   badge?: React.ReactNode
   titleSize?: string
@@ -36,6 +37,7 @@ export function SlidePanelHeader({
   onBack,
   backLabel = 'Back',
   actions,
+  wrapActionsOnMobile = false,
   toast,
   badge,
   titleSize,
@@ -65,7 +67,7 @@ export function SlidePanelHeader({
       boxSizing: 'border-box',
       background: colors.surface,
     }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: spacing.sm, minWidth: 0, flex: 1 }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: spacing.sm, minWidth: 0, flex: isMobile && wrapActionsOnMobile ? '1 0 100%' : 1 }}>
         {onBack && <BackControl label={backLabel} onClick={onBack} />}
         <ProfileIdentity title={title} subtitle={subtitle} avatar={avatar ? { ...avatar, size: avatar.size || (isMobile ? 36 : 40) } : undefined} titleSize={titleSize} titleId={titleId} headingLevel={Heading} animate={profileTransition} badge={badge}>
           {titleBadge}

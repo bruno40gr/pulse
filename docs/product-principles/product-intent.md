@@ -1,12 +1,23 @@
 # Product intent before implementation history
 
+- **Profile headers keep secondary actions in overflow.** Contacts keeps Call,
+  SMS and Email visible; Edit contact, View as the named person and Delete contact
+  use the header menu. Separate destructive actions and retain existing edit
+  permissions, confirmations and save/draft behavior. Do not add a contact status
+  badge where none existed. Show invalid saved communication details explicitly.
+  Leads uses one compact editable current-status pill beside its overflow menu
+  and Close, in the existing app style. Preserve Lost-reason confirmation and
+  conditional enrollment actions; move Edit lead into that menu. On narrow screens
+  wrap header controls rather than squeeze the person's identity. This supersedes
+  the earlier mobile placement of lead status beside section navigation.
+
 - **Subscription cards prioritize current subscriptions without losing history.**
   Show current subscriptions by default; put ended subscriptions behind
   **Show ended**. Include instructor names in current and ended cards. Use the
   quieter card direction: bold title, compact plain-text lesson/schedule/instructor
   details, optional separate payment information, and the existing action menu.
-  Do not repeat field labels or add an avatar. An Active badge alone adds no useful
-  distinction to a current-only list. Any status distinction must use authoritative
+  Do not repeat field labels or add an avatar. Show the Active badge beside the
+  subscription title, superseding the earlier no-Active-badge decision. Any status distinction must use authoritative
   native subscription data, not a new tracker, student classification, session
   status or Opus import logic. Nothing is being brought in from Opus for this work.
   Pending has no agreed subscription meaning; earlier Active/Pending/Ended

@@ -8,9 +8,10 @@ import { ContactFollowUps } from '@/components/follow-ups/ContactFollowUps'
 import { useContext, useId, useState, type MouseEvent } from 'react'
 import { ContactBandEnrollmentContext } from './ContactPrototypeContext'
 import PrototypeContactSms from './PrototypeContactSms'
-import { CalendarDays, CreditCard, Landmark, Mail, MessageSquare, Pencil, Phone, RotateCcw, UserRound } from 'lucide-react'
+import { CalendarDays, CircleAlert, CreditCard, Landmark, Mail, MessageSquare, Pencil, Phone, RotateCcw, Trash2, UserRound } from 'lucide-react'
+import { OverflowMenu } from '@/components/ui/OverflowMenu'
 import type { Contact } from '@/app/dashboard/contacts/page'
-import { Avatar, Badge, Button, DenseSectionPanel, DetailField, EmptyState, emptyTextStyle, Notice, NotesSection, SlidePanel, SlidePanelHeader, Tabs, StatusBadge } from '@/components/ui'
+import { Badge, Button, DenseSectionPanel, DetailField, EmptyState, emptyTextStyle, Notice, NotesSection, SlidePanel, SlidePanelHeader, Tabs, StatusBadge } from '@/components/ui'
 import { ContactRelationshipBadges } from './ContactRelationshipBadges'
 import { ControlButton } from '@/components/ui/ControlButton'
 import { AccountProfileLayout } from '@/components/academy/content-studio-prototype/students/AccountProfileLayout'
@@ -103,6 +104,7 @@ export default function LiveContactPanel({ subject, tenantId, capabilities, init
   accountHolderLink?: { name: string; href: string; open: () => void }
 }) {
   const mobile = useIsMobile()
+  const [endedVisible, setEndedVisible] = useState<Record<string, boolean>>({})
   const bandEnrollments = useContext(ContactBandEnrollmentContext)
   const person = subject.kind === 'account-holder' ? null : subject.person
   const account = subject.kind === 'account-holder' ? subject.account : null
@@ -167,6 +169,8 @@ export default function LiveContactPanel({ subject, tenantId, capabilities, init
   const routedEmail = primaryHolder?.email || person?.account_holder_email
   const displayedEmail = holderRouting ? routedEmail : email
   const displayedPhone = formatPhoneNumber(callPhone)
+  const invalidEmail = Boolean(displayedEmail) && !validateContactProfile({ email: displayedEmail }).ok
+  const invalidPhone = Boolean(callPhone) && !validateContactProfile({ phone: callPhone }).ok
   // An account has no person row; message it through the students whose saved routing targets the account holder.
   const accountRecipients = account ? students.filter(student => student.account_id === account.id
     && (student.is_minor === true || student.message_routing === 'account_holder')) : []
@@ -305,20 +309,21 @@ export default function LiveContactPanel({ subject, tenantId, capabilities, init
   return <SlidePanel isOpen onClose={close} closeOnBackdrop={!editing} closeOnEscape={!editing} fullScreen={mobile} width="65dvw">
       <ProfileComposerLayout profileWidth="65dvw" open={!!compose} onCancel={() => setCompose(null)} header={
       <SlidePanelHeader title={editing ? 'Edit Contact' : name.replace(/\s*\(account\)\s*$/i, '')} subtitle={editing ? name : isInstructor ? 'Instructor profile' : subject.kind === 'student' ? 'Student profile' : 'Account holder'} titleSize={mobile ? typography.sizeLg : typography.size2xl}
-        actions={editing ? <><Button variant="secondary" disabled={saving} onClick={() => leaveEditor('editor')}>Cancel</Button><Button type="submit" form={editorFormId} disabled={saving}>{saving ? 'Saving…' : 'Save changes'}</Button></> : undefined}
+        actions={editing ? <><Button variant="secondary" disabled={saving} onClick={() => leaveEditor('editor')}>Cancel</Button><Button type="submit" form={editorFormId} disabled={saving}>{saving ? 'Saving…' : 'Save changes'}</Button></> : !fundingOnly && !teacherScoped ? <ProfileEntryActions><OverflowMenu label="Contact actions" items={[
+          { label: 'Edit contact', icon: <Pencil size={16} aria-hidden="true" />, disabled: !capabilities.edit || saving, onSelect: () => { setSection('account'); setEditing(true); setStatus('') } },
+          { label: `View as ${name}`, icon: <UserRound size={16} aria-hidden="true" />, onSelect: () => setComingSoonFeature('Impersonate') },
+          ...(person ? [{ label: 'Delete contact', icon: <Trash2 size={16} aria-hidden="true" />, destructive: true, separator: true, disabled: !capabilities.edit || saving, onSelect: () => { setDeleteError(''); setDeleteOpen(true) } }] : []),
+        ]} /></ProfileEntryActions> : undefined}
         avatar={{ firstName: person?.first_name || name.split(' ')[0], lastName: person?.last_name || name.split(' ').slice(1).join(' '), size: mobile ? 36 : 48 }}
         badge={person ? <><ContactRelationshipBadges contact={person} />{isInstructor && <Badge size="sm" variant="info">Instructor</Badge>}{isInstructor && person.is_active === false && <StatusBadge status="sunset" label="Sunset" />}{person.opted_out && <StatusBadge status="spam" label="Opted out" />}</> : undefined}
         toast={status || undefined} onClose={close} />} profile={<>
 
       {!editing && <>{!fundingOnly && !teacherScoped && <ProfileEntryActions><AccountProfileToolbar mobile={mobile} singleRow communication={<>
-          <Button aria-label="Call" style={{ flexShrink: 0, whiteSpace: 'nowrap' }} disabled={simulated || !person || !callPhone || calling} onClick={() => void placeCall()}><Phone size={16} />{calling ? 'Calling…' : 'Call'} {displayedPhone}</Button>
-          <Button aria-label="Send SMS" style={{ flexShrink: 0, whiteSpace: 'nowrap' }} variant="secondary" disabled={saving || (person ? (!callPhone || (holderRouting && !canComposeToHolder)) : !canMessageAccountSms)} onClick={() => { if (canLeave()) { if (onCompose) { onCompose('sms'); return } setEditing(false); setVisitedChannels(current => ({ ...current, sms: true })); setCompose('sms') } }}><MessageSquare size={16} />SMS {displayedPhone}</Button>
-          <Button aria-label="Send email" style={{ minWidth: 0, flex: '0 1 auto', overflow: 'hidden', whiteSpace: 'nowrap' }} title={displayedEmail || undefined} variant="secondary" disabled={simulated || saving || (person ? (!displayedEmail || (holderRouting && !canComposeToHolder)) : !canMessageAccountEmail)} onClick={() => { if (canLeave()) { if (onCompose) { onCompose('email'); return } setEditing(false); setVisitedChannels(current => ({ ...current, email: true })); setCompose('email') } }}><Mail size={16} style={{ flexShrink: 0 }} />Email{displayedEmail && <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0 }}>{displayedEmail}</span>}</Button>
-        </>} actions={<>
-          <Button variant="ghost" disabled={!capabilities.edit || saving} onClick={() => { setSection('account'); setEditing(true); setStatus('') }}><Pencil size={14} />Edit Contact</Button>
-          <Button variant="ghost" aria-label="Impersonate" title="Impersonate — Coming soon" onClick={() => setComingSoonFeature('Impersonate')}><UserRound size={16} aria-hidden="true" />Impersonate</Button>
-          {person && <Button variant="ghost" disabled={!capabilities.edit || saving} onClick={() => { setDeleteError(''); setDeleteOpen(true) }}>Delete contact</Button>}
+          <Button aria-label="Call" variant="secondary" style={{ flexShrink: 0, whiteSpace: 'nowrap' }} disabled={invalidPhone || simulated || !person || !callPhone || calling} onClick={() => void placeCall()}><Phone size={16} />{calling ? 'Calling…' : 'Call'} {displayedPhone}</Button>
+          <Button aria-label="Send SMS" style={{ flexShrink: 0, whiteSpace: 'nowrap' }} variant="secondary" disabled={invalidPhone || saving || (person ? (!callPhone || (holderRouting && !canComposeToHolder)) : !canMessageAccountSms)} onClick={() => { if (canLeave()) { if (onCompose) { onCompose('sms'); return } setEditing(false); setVisitedChannels(current => ({ ...current, sms: true })); setCompose('sms') } }}><MessageSquare size={16} />SMS {displayedPhone}</Button>
+          <Button aria-label="Send email" style={{ minWidth: 0, flex: '0 1 auto', overflow: 'hidden', whiteSpace: 'nowrap' }} title={displayedEmail || undefined} variant="secondary" disabled={invalidEmail || simulated || saving || (person ? (!displayedEmail || (holderRouting && !canComposeToHolder)) : !canMessageAccountEmail)} onClick={() => { if (canLeave()) { if (onCompose) { onCompose('email'); return } setEditing(false); setVisitedChannels(current => ({ ...current, email: true })); setCompose('email') } }}><Mail size={16} style={{ flexShrink: 0 }} />Email{displayedEmail && <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0 }}>{displayedEmail}</span>}</Button>
         </>} /></ProfileEntryActions>}
+      {!fundingOnly && !teacherScoped && (invalidEmail || invalidPhone) && <div role="status" style={{ display: 'flex', alignItems: 'center', gap: spacing.sm, padding: `${spacing.xs} ${spacing.lg}`, color: colors.warning, ...typography.bodySmall }}><CircleAlert size={16} aria-hidden="true" />{invalidEmail && invalidPhone ? 'Phone number and email address are invalid.' : invalidEmail ? 'Email address is invalid.' : 'Phone number is invalid.'} {capabilities.edit ? 'Fix in Edit contact.' : ''}</div>}
       <div style={{ overflowX: 'auto', flexShrink: 0, paddingInline: mobile ? spacing.lg : spacing.xl }}>
         <Tabs<Section> ariaLabel="Contact sections" compact={mobile} style={{ width: 'max-content', minWidth: '100%', minHeight: compose && !mobile ? 'var(--profile-toolbar-height, 64px)' : undefined, boxSizing: 'border-box', alignItems: 'stretch' }} activeKey={section} onChange={next => {
           if (next === section || !canLeave()) return
@@ -388,19 +393,23 @@ export default function LiveContactPanel({ subject, tenantId, capabilities, init
                 actions={<Button size="sm" variant="secondary" onClick={() => setComingSoonFeature('Add subscription')}>Add subscription</Button>}
                 contentStyle={stack}>
                 {showsAccount && ageLabel(student.date_of_birth) && <div>{ageLabel(student.date_of_birth)}</div>}
-                {student.profile_enrollments?.map(enrollment => {
+                {[...(student.profile_enrollments ?? []), ...(endedVisible[student.id] ? student.profile_ended_enrollments ?? [] : [])].map(enrollment => {
                   const plan = enrollment.plan_name || enrollment.session_name
                   const schedule = [enrollment.lesson_day, enrollment.lesson_time].filter(Boolean).join(' at ')
                   const teacher = enrollment.instructor?.trim()
                   const label = enrollment.instrument || 'Subscription'
                   return <SubscriptionCard key={enrollment.id}
                     title={<LessonSummary part="identity" instrument={label} level={enrollment.level} plan={plan} />}
+                    status={enrollment.status === 'active' ? { key: 'active', label: 'Active' } : enrollment.status === 'ended' ? { key: 'ended', label: 'Ended' } : undefined}
                     actions={{ label: `${personName(student)} ${label} subscription actions`, onManage: () => setComingSoonFeature('Manage subscription') }}
-                    detail={<LessonSummary part="details" format={enrollment.service_type} duration={enrollment.duration} plan={plan} />} schedule={schedule}
-                    instructor={teacher ? <div style={{ display: 'flex', alignItems: 'center', gap: spacing.sm }}><Avatar firstName={teacher.split(' ')[0]} lastName={teacher.split(' ').slice(1).join(' ')} size={28} />{enrollment.instructor_person_id && onOpenPerson ? <ControlButton kind="name" onClick={() => { if (canLeave()) onOpenPerson(enrollment.instructor_person_id!) }}>{teacher}</ControlButton> : teacher}</div> : <div style={muted}>Current teacher needs verification</div>}
-                    payment={<DetailField label="Payment method" value="Coming soon" />} />
+                    detail={<div>
+                      <LessonSummary part="details" format={enrollment.service_type} duration={enrollment.duration} plan={plan} />
+                      {schedule && <div>{schedule}</div>}
+                      {teacher ? enrollment.instructor_person_id && onOpenPerson ? <ContactProfileLink name={teacher} onClick={() => { if (canLeave()) onOpenPerson(enrollment.instructor_person_id!) }} /> : <div>{teacher}</div> : <div style={muted}>{enrollment.status === 'ended' ? 'Instructor unavailable' : 'Current teacher needs verification'}</div>}
+                    </div>} />
                 })}
                 {!student.profile_enrollments?.length && <div style={muted}>No current subscriptions</div>}
+                {!!student.profile_ended_enrollments?.length && <Button size="sm" variant="secondary" aria-expanded={!!endedVisible[student.id]} onClick={() => setEndedVisible(current => ({ ...current, [student.id]: !current[student.id] }))}>{endedVisible[student.id] ? 'Hide ended' : 'Show ended'}</Button>}
               </DenseSectionPanel>)}
           </>} side={teacherScoped ? null : <>
               <DenseSectionPanel title="Account Balance" actions={<Button size="sm" variant="secondary" onClick={() => setSection('billing')}>View billing</Button>}>

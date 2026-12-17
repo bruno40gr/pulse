@@ -7,10 +7,10 @@ const source = file => fs.readFileSync(path.join(__dirname, '../..', file), 'utf
 
 test('mobile Leads uses current status as its editable control and preserves lost confirmation', () => {
   const panel = source('components/leads/LeadDetailPanel.tsx')
-  assert.match(panel, /value=\{isMobile \? lead.status : stageSelection\}/)
-  assert.match(panel, /isMobile \? statusStageSelect/)
+  assert.match(panel, /value=\{lead.status\}/)
+  assert.match(panel, /actions=\{<>\{statusControls\}<ProfileEntryActions><OverflowMenu label="Lead actions"/)
   assert.match(panel, /stage === 'lost'\) setLostOpen\(true\)/)
-  assert.match(panel, /marginLeft: 'auto', minWidth: 0 \}\}>\{statusControls\}/)
+  assert.doesNotMatch(panel, /Change status<\/option>|setStageSelection/)
 })
 
 test('mobile Leads keeps communication and metrics horizontal and hides absent read-only fields', () => {

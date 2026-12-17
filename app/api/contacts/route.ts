@@ -347,6 +347,7 @@ export async function GET(request: Request) {
           contactRelationshipBadges({ enrollments: record.enrollments ?? [] }))),
         student_id: nonStudentBooking ? null : (student.id ?? null),
         profile_enrollments: contactSubscriptions(student.enrollments, personById),
+        profile_ended_enrollments: contactSubscriptions(student.enrollments, personById, true),
         is_student: !nonStudentBooking && Boolean(student.id),
         account_holder_person_id: holderPeopleByAccount.get(student.account_id)?.size === 1
           ? [...holderPeopleByAccount.get(student.account_id)!][0] : null,

@@ -1,16 +1,56 @@
+### Contact and lead header actions — 16 December 2026
+
+- Owner approved the screenshot's action hierarchy in existing Odeon styles:
+  secondary contact actions in header overflow, visible communication actions,
+  no newly invented contact status badge; Leads current-status dropdown beside
+  overflow and Close. Existing contact badges remain unchanged.
+- Local implementation reuses OverflowMenu, SlidePanelHeader and Select. Shared
+  overflow adds optional icons, disabled items and a separated destructive action;
+  keyboard navigation skips disabled items. Contacts retains edit/delete permission
+  gates and deletion confirmation. View as still opens the existing Impersonate
+  Coming soon response, not a working impersonation session. Invalid saved phone
+  or email disables its actions and displays the approved inline validation copy.
+- Leads preserves saved status, Lost-reason confirmation, band-enrollment routing,
+  and conditional Send enrollment request (now in the header menu). Mobile controls
+  wrap below identity rather than squeezing the name. No backend/write scope added.
+- Local review uses the existing Contacts experience at
+  `http://127.0.0.1:3320/subscription-experience` and the actual LeadDetailPanel at
+  `http://127.0.0.1:3320/lead-header-review`, with isolated fictional data only.
+  Desktop/mobile checks cover menus, edit/cancel, delete confirmation, Lost-reason
+  selection/save and page overflow. No deployment or owner acceptance claimed.
+
 ### Subscription-card direction — 16 December 2026
 
 - Owner decision: current subscriptions appear by default; ended subscriptions
   remain accessible behind **Show ended**. Include instructor names in both.
   Retain the quiet card direction, optional separate payment information and
-  existing action menu. Do not add another status tracker or an Active-only badge.
+  existing action menu. Do not add another status tracker. The owner's subsequent
+  clarification requests an Active badge beside the title, superseding the
+  earlier no-Active-badge decision.
 - Correction: Opus import code is not authority for this work; nothing is being
   brought in from Opus. The earlier Active/Pending/Ended recommendation is
   withdrawn as a product requirement. Pending has no verified native meaning.
 - Decision recorded only. The subscription previews remain local examples;
   this entry does not establish shared-card implementation, live ended-history
   support, deployment, or visual acceptance. Verify the native read/write path
-  before wiring history or status. Shared-card rollout still needs approval.
+  before wiring history or status. The owner subsequently requested the full
+  connected local experience; this authorizes local implementation, not deployment.
+- Local implementation now uses the existing Contacts panel and SubscriptionCard:
+  Active beside the title when saved as active, compact lesson/schedule/instructor
+  details, instructor contact navigation, and Show/Hide ended. Separate
+  `profile_ended_enrollments` preserves the current-only list/filter contract;
+  tenant-local linked former instructors remain readable on historical cards only.
+  No subscription status is written or inferred from student classification.
+- Local review: `http://127.0.0.1:3320/subscription-experience` uses the real Contacts
+  table/panel with existing Beta seed records through an isolated data adapter and
+  one explicit ended-history fixture for Sophie Kim. It is not live account data.
+  No payment details are fabricated. Existing Add/Manage and other Coming soon
+  features remain unimplemented; this change does not connect subscription writes.
+- Desktop 1440px/mobile 390px browser checks passed title badges, history
+  reveal/hide and instructor navigation; screenshots inspected. Existing mobile
+  tab crowding remains outside this card change. TypeScript passed; the security
+  suite passed 1,878 tests before the additional historical-instructor assertion.
+  No deployment or owner acceptance claimed.
 
 ### Family phone visibility and duplicate holders — December 2026
 
