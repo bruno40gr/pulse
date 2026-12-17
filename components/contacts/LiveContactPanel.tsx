@@ -1,5 +1,6 @@
 'use client'
 
+import { holderBillingAccount } from '@/lib/contact-billing'
 import { ContactBilling } from './ContactBilling'
 import { ContactProfileLink } from '@/components/ui/ContactProfileLink'
 import { ResponsiveDataTable } from '@/components/ui/DataGridTable'
@@ -129,8 +130,12 @@ export default function LiveContactPanel({ subject, tenantId, capabilities, init
       label: saved.holder ? 'Account holder' : 'Student' })),
   ]
   // family_account_id also groups contacts for display. Only bill a direct account.
-  const billingAccount = !simulated && !fundingOnly && !teacherScoped && !isInstructor ? account?.id || person?.account_id : null
-  const billingProps = billingAccount ? { tenant: tenantId, account: billingAccount, student: person?.student_id || undefined } : null
+  const directAccount = account?.id || person?.account_id ||
+    (subject.kind === 'holder' ? holderBillingAccount(subject.person.id, students) : null)
+  const billingAccount = !simulated && !fundingOnly && !teacherScoped && !isInstructor ? directAccount : null
+  const billingPeople = [...new Map([...(familyPeople ?? []), ...students, ...(person ? [person] : [])]
+    .filter(p => p.account_id === billingAccount && p.student_id).map(p => [p.student_id, p])).values()]
+  const billingProps = billingAccount ? { people: billingPeople, tenant: tenantId, account: billingAccount, student: person?.student_id || undefined } : null
   const familyId = account?.id || students[0]?.family_account_id || students[0]?.account_id || person?.family_account_id || person?.account_id
   const memberSince = subject.kind === 'student' ? subject.person.account_member_since ?? null : subject.kind === 'holder' ? subject.memberSince : subject.account.memberSince
   const showsAccount = subject.kind !== 'student'
@@ -301,7 +306,7 @@ export default function LiveContactPanel({ subject, tenantId, capabilities, init
     finally { setCalling(false) }
   }
 
-  const close = () => { if (compose) setCompose(null); else leaveEditor('panel') }
+  const close = () => { if (workspace) setBillingOpen(false); else if (compose) setCompose(null); else leaveEditor('panel') }
   const [deleteOpen, setDeleteOpen] = useState(false)
   const [deleteError, setDeleteError] = useState('')
   const [deleting, setDeleting] = useState(false)
@@ -314,10 +319,10 @@ export default function LiveContactPanel({ subject, tenantId, capabilities, init
 
   return <SlidePanel isOpen onClose={close} closeOnBackdrop={!editing} closeOnEscape={!editing} fullScreen={mobile || !!workspace} width="65dvw">
       {workspace ? <>
-        <SlidePanelHeader title="Family billing" subtitle={name} headingLevel="h1"
-          onBack={() => setBillingOpen(false)} backLabel={section === 'billing' ? 'Billing tab' : 'Account'} onClose={close} />
+        <SlidePanelHeader title="Billing" subtitle={name} headingLevel="h1"
+          onBack={() => setBillingOpen(false)} backLabel={name} onClose={close} />
         <div className={layoutStyles.panelContent} style={{ background: colors.surfaceMuted }}>
-          <div style={{ padding: spacing.xl }}><ContactBilling {...workspace} /></div>
+          <div style={{ padding: mobile ? spacing.md : spacing.xl, maxWidth: 1160, margin: '0 auto' }}><ContactBilling {...workspace} /></div>
         </div>
       </> : <ProfileComposerLayout profileWidth="65dvw" open={!!compose} onCancel={() => setCompose(null)} header={
       <SlidePanelHeader title={editing ? 'Edit Contact' : name.replace(/\s*\(account\)\s*$/i, '')} subtitle={editing ? name : isInstructor ? 'Instructor profile' : subject.kind === 'student' ? 'Student profile' : 'Account holder'} titleSize={mobile ? typography.sizeLg : typography.size2xl}

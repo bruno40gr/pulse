@@ -2,7 +2,7 @@ import { authorizeTenantRequest } from '@/lib/tenant-request'
 import { PERMISSIONS } from '@/lib/permissions'
 import { supabaseAdmin } from '@/lib/supabase/admin'
 import { UUID_PATTERN } from '@/lib/band-creation-draft'
-import { validCharge } from '@/lib/contact-billing'
+import { validCharge, validDetail } from '@/lib/contact-billing'
 
 const reply = (body: unknown, status = 200) => Response.json(body, {
   status, headers: { 'Cache-Control': 'private, no-store', Vary: 'Cookie, Authorization' },
@@ -26,7 +26,7 @@ async function billing(request: Request, write: boolean) {
     }
     if (request.headers.get('content-type')?.split(';')[0] !== 'application/json') return reply({ error: 'Use JSON.' }, 415)
     const text = await request.text()
-    if (text.length > 4096) return reply({ error: 'Request too large.' }, 413)
+    if (text.length > 16384) return reply({ error: 'Request too large.' }, 413)
     let body
     try { body = JSON.parse(text) } catch { return reply({ error: 'Invalid request.' }, 400) }
     if (typeof body?.id !== 'string' || !UUID_PATTERN.test(body.id)) return reply({ error: 'Invalid invoice.' }, 400)
@@ -37,12 +37,23 @@ async function billing(request: Request, write: boolean) {
       action = { kind, id, student, cents, expected: body.expected }
     } else if (kind === 'issue') action = { kind, id }
     else if (kind === 'create' && validCharge(body) && validStudent) {
-      action = { kind, id, student, description: description.trim(), cents, credit, draft, due }
+      if (body.detail !== undefined && (!validDetail(body.detail, cents) || body.detail.lines[0].description.trim() !== description.trim())) {
+        return reply({ error: 'Check invoice lines and totals.' }, 400)
+      }
+      action = { kind, id, student, ...(body.detail ? { detail: body.detail } : {}), description: description.trim(), cents, credit, draft, due }
     } else return reply({ error: 'Check the charge details.' }, 400)
   }
-  const { data, error } = await supabaseAdmin.rpc('contact_billing', {
+  const args = {
     p_tenant: access.tenantId, p_account: account, p_actor: actor.membershipId, p_action: action,
-  })
+  }
+  let result = await supabaseAdmin.rpc('contact_invoice_workspace', args)
+  if (result.error?.code === 'PGRST202' && !(action && 'detail' in action)) {
+    result = await supabaseAdmin.rpc('contact_billing', args)
+  }
+  const { data, error } = result
+  // Only a missing billing function allows the existing contact view to continue.
+  // Never turn permission failures or connectivity errors into an empty account.
+  if (!write && error?.code === 'PGRST202') return reply({ unavailable: true, canWrite: false })
   if (error?.code === 'P0002') return reply({ error: 'Check the account and student.' }, 404)
   if (error?.code === 'P0001') return reply({ error: 'Billing changed. Reopen the account before continuing.' }, 409)
   if (error || !data) return reply({ error: 'Billing is unavailable. Try again.' }, 503)

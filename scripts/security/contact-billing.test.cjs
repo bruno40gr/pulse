@@ -23,7 +23,7 @@ test('balances exclude drafts, credits, payments and amounts due today from over
   assert.equal(billing.cents('4.01'),401)
   for (const input of ['-1','0.001','1e2','']) assert.ok(Number.isNaN(billing.cents(input)))
 })
-function setup(roleKey) {
+function setup(roleKey, error) {
   const calls = []
   const route = load('app/api/contacts/billing/route', {
     '@/lib/tenant-request': {authorizeTenantRequest: async (_, opts) => {
@@ -31,7 +31,7 @@ function setup(roleKey) {
       assert.equal(opts.allowDemo,false)
       return {ok:true,tenantId:'school',context:{roleKey,membershipId:'staff',permissions:new Set(['contacts.read'])}}
     }},
-    '@/lib/supabase/admin': {supabaseAdmin:{rpc:async (_,args)=>{calls.push(args);return {data:{charges:[]}}}}},
+    '@/lib/supabase/admin': {supabaseAdmin:{rpc:async (_,args)=>{calls.push(args);return {error,data:{charges:[]}}}}},
     '@/lib/permissions':load('lib/permissions'),
     '@/lib/band-creation-draft':load('lib/band-creation-draft'),
     '@/lib/contact-billing':billing,
@@ -60,4 +60,29 @@ test('owner writes use authorized tenant, actor and validated minor units only',
   assert.equal(call.p_actor,'staff')
   assert.equal(call.p_tenant,'school')
   assert.equal(call.p_action.paid,undefined)
+})
+
+test('invoice details must add up and remain attached to the original charge', async () => {
+  const api = setup('owner')
+  const detail = {lines:[{description:'Book',quantity:2,rate:1200}],fields:[{label:'PO',value:'A10'}],message:'Thank you'}
+  for (const patch of [{lines:[]},{fields:[null]},{message:42},{lines:[{description:'Book',quantity:1,rate:1200}]}]) {
+    assert.equal((await api.post({...charge,detail:{...detail,...patch}})).status,400)
+  }
+  assert.equal(api.calls.length,0)
+  assert.equal((await api.post({...charge,detail})).status,200)
+  assert.deepEqual(JSON.parse(JSON.stringify(api.calls[0].p_action.detail)),detail)
+})
+
+test('missing storage gives a read-only contact view, never a zero balance or a successful write', async () => {
+  const api = setup('owner',{code:'PGRST202'})
+  assert.deepEqual(await (await api.get()).json(),{unavailable:true,canWrite:false})
+  assert.equal((await api.post(charge)).status,503)
+  assert.equal((await setup('owner',{code:'42501'}).get()).status,503)
+})
+
+test('a holder must have one explicit billing account, even across siblings', () => {
+  const child = {account_id:'one',account_holders:[{person_id:'holder'}]}
+  assert.equal(billing.holderBillingAccount('holder',[child,child]),'one')
+  assert.equal(billing.holderBillingAccount('someone else',[child]),null)
+  assert.equal(billing.holderBillingAccount('holder',[child,{...child,account_id:'two'}]),null)
 })

@@ -47,3 +47,33 @@ begin
   assert (select count(*) from public.contact_cash_receipts)=2;
 end $$;
 rollback;
+
+-- Run after both billing migrations, on a disposable database.
+begin;
+do $$
+declare
+  t uuid := gen_random_uuid();
+  a uuid := gen_random_uuid();
+  actor uuid := gen_random_uuid();
+  invoice jsonb := jsonb_build_object('kind','create','id',gen_random_uuid(),'description','Book','cents',2500,'credit',0,'draft',true,'due','2026-12-16',
+    'detail','{"lines":[{"description":"Book","quantity":1,"rate":2500}],"fields":[{"label":"PO","value":"102"}],"message":"Thanks"}'::jsonb);
+  result jsonb;
+begin
+  insert into public.accounts(id,tenant_id,name) values(a,t,'Test');
+  assert not has_function_privilege('authenticated','public.contact_invoice_workspace(uuid,uuid,uuid,jsonb)','execute');
+  perform public.contact_invoice_workspace(t,a,actor,invoice);
+  perform public.contact_invoice_workspace(t,a,actor,invoice);
+  result := public.contact_invoice_workspace(t,a,actor,null);
+  assert jsonb_array_length(result->'charges')=1;
+  assert result#>'{charges,0,detail}'=invoice->'detail';
+  begin
+    perform public.contact_invoice_workspace(t,a,actor,jsonb_set(invoice,'{detail,message}','"Other"'));
+    assert false;
+  exception when raise_exception then null; end;
+  perform public.contact_invoice_workspace(t,a,actor,jsonb_build_object('kind','issue','id',invoice->>'id'));
+  result := public.contact_invoice_workspace(t,a,actor,jsonb_build_object('kind','cash','id',gen_random_uuid(),'expected',2500,'cents',1000));
+  assert result#>>'{transactions,0,cents}'='1000';
+  assert result#>>'{transactions,0,charge}'=invoice->>'id';
+  assert result#>>'{charges,0,paid}'='1000';
+end $$;
+rollback;
