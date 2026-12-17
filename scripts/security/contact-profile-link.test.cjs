@@ -42,10 +42,11 @@ test('anchor opener retains href, modified-click handler, and native navigation 
   assert.equal(link.props.rel, 'noreferrer')
 })
 test('contextual entry points reuse the control while tables and explicit new-tab links remain distinct', () => {
-  for (const file of ['components/inbox/Conversations.tsx', 'components/contacts/LiveContactPanel.tsx', 'components/contacts/AccountFamilyPanel.tsx', 'components/academy/odeon-demo/TeacherExperience.tsx', 'components/academy/odeon-demo/AcademyCalendar.tsx']) {
+  for (const file of ['components/inbox/Conversations.tsx', 'components/contacts/LiveContactPanel.tsx', 'components/contacts/AccountFamilyPanel.tsx', 'components/academy/odeon-demo/AcademyCalendar.tsx']) {
     assert.match(source(file), /<ContactProfileLink/)
   }
   assert.doesNotMatch(source('components/ui/TablePersonName.tsx'), /ContactProfileLink|ArrowUpRight/)
+  assert.match(source('components/academy/odeon-demo/TeacherExperience.tsx'), /<PersonName><ContactProfileLink/)
   assert.match(source('components/leads/LeadsView.tsx'), /target="_blank" rel="noreferrer".*Open in Contacts/)
   const panel = source('components/contacts/LiveContactPanel.tsx')
   assert.match(panel, /event.metaKey \|\| event.ctrlKey \|\| event.shiftKey \|\| event.altKey/)

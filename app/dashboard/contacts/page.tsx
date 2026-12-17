@@ -700,10 +700,10 @@ export default function ContactsPage() {
       sortable: true,
       sortKey: 'contact',
       render: (contact) => {
-        const { holder, phone } = contactDestination(contact)
+        const phone = contact.phone
         return (
           <div style={{ color: colors.tableSecondary, minWidth: 0 }}>
-            {holder ? null : phone ? (
+            {phone ? (
               <span style={{ display: 'flex', alignItems: 'center', gap: '5px', minWidth: 0 }}>
                 <span style={{ overflowWrap: 'anywhere' }}>{formatPhoneNumber(phone)}</span>
               </span>
@@ -744,8 +744,8 @@ export default function ContactsPage() {
   return (
     <PageContainer>
       {/* Header */}
-      <PageHeader title="Members" singleLine={!isMobile} right={<div style={{ display: 'flex', gap: spacing.sm, alignItems: 'center', justifyContent: 'flex-end', flexWrap: 'wrap' }}>
-            {!loading && (
+      <PageHeader title="Members" singleLine reserveBreadcrumbSpace={!isMobile} density={isMobile ? 'compact' : 'default'} right={<div style={{ display: 'flex', gap: spacing.sm, alignItems: 'center', justifyContent: 'flex-end', flexWrap: 'wrap' }}>
+            {!isMobile && !loading && (
               <Button variant="secondary" size="toolbar"
                 onClick={handleSync}
                 disabled={syncing || Boolean(sampleContacts)}
@@ -763,7 +763,7 @@ export default function ContactsPage() {
                 )}
               </Button>
             )}
-            <Button variant="secondary" size="toolbar" disabled={Boolean(sampleContacts)} onClick={() => setIsImporterOpen(true)}>Import Contacts</Button>
+            {!isMobile && <Button variant="secondary" size="toolbar" disabled={Boolean(sampleContacts)} onClick={() => setIsImporterOpen(true)}>Import Contacts</Button>}
             {/* Navigation, not an action: the anchor keeps middle-click and open-in-new-tab working. */}
             <Link aria-disabled={Boolean(sampleContacts) && !onEnroll} onClick={event => { if (sampleContacts) { event.preventDefault(); onEnroll?.([]) } }} href={sampleContacts ? "#" : ENROLLMENT_PATH} style={{ ...buttonVariantStyles.primary, ...buttonSizeStyles.toolbar, borderRadius: radius.sm, fontFamily: typography.fontSans, fontWeight: typography.weightMedium, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', textDecoration: 'none', boxSizing: 'border-box', whiteSpace: 'nowrap' }}>Enroll new student</Link>
           </div>} />

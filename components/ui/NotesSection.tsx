@@ -53,6 +53,8 @@ interface NotesSectionProps {
   renderToolbar?: (onAdd: () => void, composing: boolean) => React.ReactNode
   /** Card header actions and a fixed composer above independently scrolling history. */
   panel?: boolean
+  /** Reserve readable history space inside a vertically scrolling mobile profile. */
+  minPanelHeight?: CSSProperties['minHeight']
   autoSaveOnBlur?: boolean
   draft?: string
   onDraftChange?: (draft: string) => void
@@ -79,6 +81,7 @@ export function NotesSection({
   showHeader = true,
   renderToolbar,
   panel = false,
+  minPanelHeight,
   autoSaveOnBlur = false,
   draft,
   onDraftChange,
@@ -273,6 +276,7 @@ export function NotesSection({
 
       {!showInput && !showHeader && !panel && !renderToolbar ? (
         <Button variant="secondary" size="sm"
+          disabled={!onSave}
           onClick={() => setShowInput(true)}
           style={{ width: '100%' }}
         >
@@ -357,7 +361,7 @@ export function NotesSection({
   return (
     <DenseSectionPanel title={title}
       actions={!showInput && !renderToolbar ? <Button type="button" variant="secondary" size="sm" disabled={saving} onClick={() => setShowInput(true)}>{addLabel}</Button> : undefined}
-      style={{ flex: 1, minHeight: 0, overflow: 'hidden' }}
+      style={{ flex: 1, minHeight: minPanelHeight ?? 0, overflow: 'hidden' }}
       contentStyle={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0, overflow: 'hidden' }}>
       {content}
     </DenseSectionPanel>

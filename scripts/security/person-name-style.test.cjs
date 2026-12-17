@@ -83,3 +83,16 @@ test('account settings omit the shared staff access message', () => {
   const source = fs.readFileSync(path.join(root, 'app/dashboard/settings/SettingsClient.tsx'), 'utf8')
   assert.ok(!source.includes('You are currently signed in through the shared staff access flow.'))
 })
+
+test('card headings and read-only metadata use the owner-approved compact roles', () => {
+  const { SectionTitle } = load('components/ui/SectionTitle.tsx')
+  const { FieldLabel } = load('components/ui/FieldLabel.tsx')
+  const card = SectionTitle({ as: 'h3', variant: 'card', children: 'Family members' })
+  assert.equal(card.type, 'h3')
+  assert.equal(card.props.style.fontSize, '1rem')
+  assert.equal(card.props.style.fontWeight, 700)
+  for (const label of [FieldLabel({ children: 'Birthday' }), SectionTitle({ variant: 'metadata', children: 'Details' })]) {
+    assert.equal(label.props.style.fontSize, '0.8rem')
+    assert.equal(label.props.style.fontWeight, 500)
+  }
+})

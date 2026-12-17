@@ -5,7 +5,7 @@ import { ControlButton } from '@/components/ui/ControlButton'
 import ConversationComposeLink from '@/components/inbox/ConversationComposeLink'
 import { ProfileEmailWorkspace } from '@/components/inbox/ProfileEmailWorkspace'
 import { ProfileEntryActions } from '@/components/inbox/ProfileComposerLayout'
-import { useContext, useEffect, useState, type CSSProperties, type ReactNode } from 'react'
+import { createContext, useContext, useEffect, useState, type CSSProperties, type ReactNode } from 'react'
 import CardSmsComposer from '@/components/inbox/CardSmsComposer'
 import { Copy, Pencil, Phone } from 'lucide-react'
 import { Button, CompactMetaCard, DenseSectionPanel, emptyTextStyle, Input, NotesSection, NotificationCard, SectionTitle, Select, SlidePanelHeader, type NotificationTone } from '@/components/ui'
@@ -201,7 +201,11 @@ function activityActor(event: LeadEvent) {
     : null
 }
 
+const HideEmptyFields = createContext(false)
+
 function Field({ label: fieldLabel, value }: { label: string; value: string }) {
+  const hideEmpty = useContext(HideEmptyFields)
+  if (hideEmpty && !value.trim()) return null
   return (
     <div>
       <div style={fieldLabelStyle}>{fieldLabel}</div>
@@ -314,7 +318,7 @@ export function LeadDetailPanel({ renderEditor, lead, saving, onPatch, onCall, o
         <Field label="Phone" value={formatPhoneNumber(lead.contact?.phone) || ''} />
       </div>
     </DenseSectionPanel>
-    <DenseSectionPanel title={<SectionTitle>Students</SectionTitle>}>
+    {(!isMobile || readLeadStudents(lead.payload, lead.program_label).some(student => [student.name, student.email, student.phone, student.date_of_birth, student.instrument_interest, student.preferences?.experience, student.preferences?.preferredDays, student.preferences?.preferredTimes].some(value => value?.trim()))) && <DenseSectionPanel title={<SectionTitle>Students</SectionTitle>}>
       <div style={stackStyle}>{readLeadStudents(lead.payload, lead.program_label).map((student, index) => <div key={index} style={{ ...stackStyle, borderTop: index ? `1px solid ${colors.border}` : undefined, paddingTop: index ? spacing.md : undefined }}>
         <div style={twoColumnStyle}>
           <Field label="Student name" value={student.name} />
@@ -331,7 +335,7 @@ export function LeadDetailPanel({ renderEditor, lead, saving, onPatch, onCall, o
           <Field label="Preferred times" value={student.preferences?.preferredTimes || ''} />
         </div>
       </div>)}</div>
-    </DenseSectionPanel>
+    </DenseSectionPanel>}
   </> : <>
     {hierarchyReview && <DenseSectionPanel title={<SectionTitle>Disenrolled contact review</SectionTitle>}>
       <p role="status" style={{ fontSize: typography.sizeSm }}>{hierarchyReview.warning}</p>
@@ -353,11 +357,12 @@ export function LeadDetailPanel({ renderEditor, lead, saving, onPatch, onCall, o
   const statusStageSelect = (
     <Select
       aria-label="Change lead status"
-      value={stageSelection}
-      fullWidth={isMobile}
+      value={isMobile ? lead.status : stageSelection}
+      fullWidth={false}
       disabled={saving || Boolean(renderEditor)}
       style={{
-        ...(isMobile ? { minHeight: '36px', width: '100%' } : statusStageSelectStyle),
+        ...statusStageSelectStyle,
+        ...(isMobile ? { minWidth: 0, minHeight: spacing['4xl'], background: statusTone.background, color: statusTone.text, borderColor: statusTone.border } : {}),
         ...(lead.status === 'new' ? newStatusSelectStyle : {}),
       }}
       onChange={(event) => {
@@ -368,12 +373,12 @@ export function LeadDetailPanel({ renderEditor, lead, saving, onPatch, onCall, o
         else if (stage) void onPatch({ status: stage })
       }}
     >
-      <option value="" disabled>Change status</option>
+      {!isMobile && <option value="" disabled>Change status</option>}
       {LEAD_STATUSES.map((stage) => <option key={stage} value={stage}>{label(stage)}</option>)}
     </Select>
   )
 
-  const statusControls = lead.intake_type !== 'job_application' && (
+  const statusControls = lead.intake_type !== 'job_application' && (isMobile ? statusStageSelect : (
     <div style={{ ...statusClusterRowStyle, justifyContent: isMobile ? 'flex-start' : 'flex-end', width: isMobile ? '100%' : 'auto' }}>
       <div style={{ ...statusClusterStyle, background: statusTone.background, borderColor: statusTone.border, minWidth: 0, maxWidth: '100%' }}>
         <span style={{ ...statusLabelStyle, color: statusTone.text, whiteSpace: isMobile ? 'normal' : 'nowrap' }}>{statusLabel(lead.status, lead.payload)}</span>
@@ -384,7 +389,7 @@ export function LeadDetailPanel({ renderEditor, lead, saving, onPatch, onCall, o
       </div>
       {isMobile && statusStageSelect}
     </div>
-  )
+  ))
 
   const renderHeader = (onRequestClose: () => void) => (
       <SlidePanelHeader
@@ -419,8 +424,8 @@ export function LeadDetailPanel({ renderEditor, lead, saving, onPatch, onCall, o
       }} onClose={() => setFollowUpOpen(false)} />
 
   const notesRail = (
-    <div aria-label="Lead notes and follow-up" style={notesRailStyle}>
-              <NotesSection key={lead.id} title="Notes" panel notes={lead.notes_history || []} avatarInitial={(lead.contact?.full_name || "L").charAt(0)} avatarBg={colors.crimson} cardBg={colors.surfaceMuted} saving={saving} draft={draft.note} onDraftChange={(note) => onDraftChange({ ...draft, note })} mentionsEnabled onEdit={(entry, text) => onPatch({ edit_note: { id: entry.id, text, previous_text: entry.text } })} onSave={(text, mentionMembershipIds) => onPatch({ add_note: text, mention_membership_ids: mentionMembershipIds }).then((saved) => { if (saved) onDraftChange({ ...draft, note: undefined }); return saved })} />
+    <div aria-label="Lead notes and follow-up" style={{ ...notesRailStyle, ...(isMobile ? { overflowY: 'auto', padding: spacing.md } : {}) }}>
+              <NotesSection key={lead.id} title="Notes" panel minPanelHeight={isMobile ? '65dvh' : undefined} notes={lead.notes_history || []} avatarInitial={(lead.contact?.full_name || "L").charAt(0)} avatarBg={colors.crimson} cardBg={colors.surfaceMuted} saving={saving} draft={draft.note} onDraftChange={(note) => onDraftChange({ ...draft, note })} mentionsEnabled onEdit={(entry, text) => onPatch({ edit_note: { id: entry.id, text, previous_text: entry.text } })} onSave={(text, mentionMembershipIds) => onPatch({ add_note: text, mention_membership_ids: mentionMembershipIds }).then((saved) => { if (saved) onDraftChange({ ...draft, note: undefined }); return saved })} />
               {followUpEditor}
               <LeadActivitySection key={lead.id} entries={activityEvents.map((event) => <div key={event.id} style={activityRowStyle}><span style={{ ...activityMarkerStyle, background: getActivityTone(event).border }} aria-hidden="true" /><div style={activityContentStyle}><div style={activityTitleStyle}>{activityActor(event) ? `${activityActor(event)} · ${activityLabel(event)}` : activityLabel(event)}</div><div style={activityTimeStyle}>{dateLabel(event.created_at)} · {new Date(event.created_at).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })}</div></div></div>)} />
             </div>
@@ -447,9 +452,10 @@ export function LeadDetailPanel({ renderEditor, lead, saving, onPatch, onCall, o
         renderSms={back => <CardSmsComposer embedded backDestination="lead" recipientId={lead.contact?.id || ''} name={contactName} leadId={lead.intake_type === 'job_application' ? undefined : lead.id} onBack={back} onClose={onClose} />} header={renderHeader(onClose)}>
       {followUpModal}
 
-      {isMobile && <div role="group" aria-label="Lead panel section" style={{ display: 'flex', gap: spacing.sm, padding: spacing.sm, flexShrink: 0 }}>
+      {isMobile && <div role="group" aria-label="Lead panel section" style={{ display: 'flex', alignItems: 'center', gap: spacing.xs, padding: spacing.sm, flexShrink: 0 }}>
         <ControlButton kind="tab" selected={mobileSection === 'details'} aria-pressed={mobileSection === 'details'} onClick={() => setMobileSection('details')}>Details</ControlButton>
         <ControlButton kind="tab" selected={mobileSection === 'notes'} aria-pressed={mobileSection === 'notes'} onClick={() => setMobileSection('notes')}>Notes & activity</ControlButton>
+        <div style={{ marginLeft: 'auto', minWidth: 0 }}>{statusControls}</div>
       </div>}
       <div style={{
         flex: 1,
@@ -464,11 +470,7 @@ export function LeadDetailPanel({ renderEditor, lead, saving, onPatch, onCall, o
         display: 'flex',
         flexDirection: 'column',
       }}>
-        {isMobile && statusControls && (
-          <div style={{ padding: '12px 16px 0', width: '100%', maxWidth: '100%', boxSizing: 'border-box' }}>
-            {statusControls}
-          </div>
-        )}
+
 
       <>
         {lostOpen && (
@@ -485,18 +487,19 @@ export function LeadDetailPanel({ renderEditor, lead, saving, onPatch, onCall, o
             </div>
           </div>
         )}
-        <ProfileEntryActions><div style={{ ...contactActionsSectionStyle, padding: isMobile ? '12px 16px' : `${spacing.md} ${spacing.lg}`, flexDirection: isMobile ? 'column' : 'row', alignItems: isMobile ? 'stretch' : 'center' }}>
-          <Button type="button" size="md" disabled={!lead.contact?.phone || calling} onClick={() => void onCall()} ><Phone size={16} />{calling ? 'Calling…' : `Call${lead.contact?.phone ? ` ${formatPhoneNumber(lead.contact.phone)}` : ''}`}</Button>
+        <ProfileEntryActions><div style={{ ...contactActionsSectionStyle, padding: isMobile ? '12px 16px' : `${spacing.md} ${spacing.lg}`, ...(isMobile ? { display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))' } : {}), alignItems: 'center' }}>
+          <Button type="button" size="md" disabled={!lead.contact?.phone || calling} onClick={() => void onCall()} ><Phone size={16} />{calling ? 'Calling…' : `Call${!isMobile && lead.contact?.phone ? ` ${formatPhoneNumber(lead.contact.phone)}` : ''}`}</Button>
           <ConversationComposeLink backDestination="lead" recipient={`lead:${lead.contact?.id || ''}`} channel="sms" disabled={!lead.contact?.id || !lead.contact?.phone} />
           <ConversationComposeLink backDestination="lead" recipient={`lead:${lead.contact?.id || ''}`} channel="email" disabled={!lead.contact?.id || !lead.contact?.email} />
-          <CompactMetaCard fullWidth={isMobile} style={{ ...emailControlStyle, ...emailControlMdStyle }}>
+          {(!isMobile || lead.contact?.email) && <CompactMetaCard fullWidth={isMobile} style={{ ...emailControlStyle, ...emailControlMdStyle, ...(isMobile ? { gridColumn: '1 / -1' } : {}) }}>
             <span style={{ minWidth: 0, overflowWrap: 'anywhere', wordBreak: 'break-word' }}>{lead.contact?.email || 'Not provided'}</span>
             {lead.contact?.email && <Button type="button" variant="ghost" size="sm" aria-label="Copy email" onClick={() => void copyEmail()} ><Copy size={15} /></Button>}
             {copied && <span role="status" style={copiedStyle}>Copied</span>}
-          </CompactMetaCard>
+          </CompactMetaCard>}
         </div></ProfileEntryActions>
       </>
 
+      <HideEmptyFields.Provider value={isMobile}>
       {isMobile && mobileSection === 'notes' ? notesRail : isMobile ? (
           <div style={{
             display: "flex",
@@ -507,7 +510,7 @@ export function LeadDetailPanel({ renderEditor, lead, saving, onPatch, onCall, o
             maxWidth: "100%",
             boxSizing: "border-box",
           }}>
-            <div style={oneColumnStyle}>
+            <div style={twoColumnStyle}>
               <NotificationCard fullWidth label="Opportunity value" value={opportunity == null ? 'Not provided' : `$${opportunity.toLocaleString()}${opportunityUnit}`} caption={isLesson ? `${familyMemberCount + 1} student${familyMemberCount === 0 ? '' : 's'}` : undefined} />
               <NotificationCard fullWidth label="Next follow-up" tone={followUpCardTone(urgency.urgency)} value={lead.follow_up_at ? dateLabel(lead.follow_up_at) : 'Not scheduled'} caption={<Button type="button" variant="ghost" size="sm" disabled={saving} onClick={() => setFollowUpOpen(true)}>{lead.follow_up_at ? 'Edit follow-up' : 'Add follow-up'}</Button>} />
             </div>
@@ -518,8 +521,8 @@ export function LeadDetailPanel({ renderEditor, lead, saving, onPatch, onCall, o
                     {WINBACK_STATUSES.map((status) => <option key={status.value} value={status.value}>{status.label}</option>)}
                   </Select>}
                   <div style={oneColumnStyle}>
-                    <Field label="Disenrolled" value={disenrollmentDate ? dateLabel(disenrollmentDate) : disenrollmentMonth || "Not provided"} />
-                    <Field label="Former program" value={lead.program_label || "Not provided"} />
+                    <Field label="Disenrolled" value={disenrollmentDate ? dateLabel(disenrollmentDate) : disenrollmentMonth || ""} />
+                    <Field label="Former program" value={lead.program_label || ""} />
                   </div>
                 </div>
               </DenseSectionPanel>
@@ -580,7 +583,7 @@ export function LeadDetailPanel({ renderEditor, lead, saving, onPatch, onCall, o
                 <div style={oneColumnStyle}><Field label="Service types" value={getServiceTypes(lead).join(', ')} /><Field label="Opportunity value" value={serviceValue == null ? '' : `$${serviceValue.toLocaleString()}/${getOpportunityValueUnit(lead.payload)}`} /></div>
               )}
             </DenseSectionPanel>}
-            <DenseSectionPanel title={<SectionTitle>Source & Attribution</SectionTitle>} style={sourceSectionStyle}>
+            {(!isMobile || [lead.payload.source, lead.utm_campaign, lead.payload.promotion_type, lead.payload.promotion_offer, lead.source_form, lead.source_page, lead.referrer].some(value => typeof value === 'string' && value.trim())) && <DenseSectionPanel title={<SectionTitle>Source & Attribution</SectionTitle>} style={sourceSectionStyle}>
               <div style={oneColumnStyle}>
                 <Field label="Source" value={formatLeadSource(lead.payload.source)} />
                 <Field label="Campaign" value={lead.utm_campaign || ""} />
@@ -590,7 +593,7 @@ export function LeadDetailPanel({ renderEditor, lead, saving, onPatch, onCall, o
                 <Field label="Landing page" value={lead.source_page || ""} />
                 <Field label="Referrer" value={lead.referrer || ""} />
               </div>
-            </DenseSectionPanel>
+            </DenseSectionPanel>}
 
           </div>
         ) : (
@@ -607,8 +610,8 @@ export function LeadDetailPanel({ renderEditor, lead, saving, onPatch, onCall, o
                       {WINBACK_STATUSES.map((status) => <option key={status.value} value={status.value}>{status.label}</option>)}
                     </Select>}
                     <div style={twoColumnStyle}>
-                      <Field label="Disenrolled" value={disenrollmentDate ? dateLabel(disenrollmentDate) : disenrollmentMonth || "Not provided"} />
-                      <Field label="Former program" value={lead.program_label || "Not provided"} />
+                      <Field label="Disenrolled" value={disenrollmentDate ? dateLabel(disenrollmentDate) : disenrollmentMonth || ""} />
+                      <Field label="Former program" value={lead.program_label || ""} />
                     </div>
                   </div>
                 </DenseSectionPanel>
@@ -637,6 +640,7 @@ export function LeadDetailPanel({ renderEditor, lead, saving, onPatch, onCall, o
             {notesRail}
           </div>
         )}
+      </HideEmptyFields.Provider>
       </div>
       </ProfileEmailWorkspace>
     </div>

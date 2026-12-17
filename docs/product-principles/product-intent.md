@@ -1,5 +1,9 @@
 # Product intent before implementation history
 
+- **Compact card hierarchy.** Card section titles use 1rem; read-only metadata
+  labels use 0.8rem at weight 500. Heading placement outside cards and removing
+  family-table column labels remain proposals, not approved changes.
+
 - **Contact-panel entry points share one pattern.** Contextual openers show the
   person's name and the same small arrow icon, including the Communications
   heading. Do not repeat a separate View contact link. Table-name behavior and
@@ -9,6 +13,8 @@
   retain Baloo 2 after comparing Asap and DM Sans. Wrapped page titles use
   tighter line spacing. Body text and existing DM Sans section headings retain
   their established treatment.
+  Page titles use 1.6rem with a compact top inset and breadcrumb row, following
+  the owner's request to reduce the space above the heading.
 
 - **Studio templates are visual references with reusable guidance.** The owner
   approved complete image-model compositions rather than individually draggable
@@ -165,6 +171,21 @@ implementation gaps live in `docs/odeon-delivery-control.md`.
 - **Loading previews the destination.** Keep the screen's inset and match its major
   regions while loading. If the destination layout is unknown, use a loading
   status rather than drawing an unrelated placeholder page.
+- **Page trails show the whole location.** Use small, subtle breadcrumbs including
+  the current page as plain text, with a separate Baloo 2 H1 repeating that name
+  below. Keep meaningful ancestors, real destinations, root-heading alignment and
+  interactive titles. No peer-switching menus or automatic sticky behavior yet.
+  This supersedes the earlier ancestors-only/no-repeated-current-page direction.
+- **Teaching day opens the current Contacts experience.** Include the same Notes
+  UI, not the older student workspace. Full-profile users retain their existing
+  contact permissions; teacher-only users share the presentation with only their
+  authorized student context and note actions. Never broaden billing, family or
+  contact-management access to achieve visual consistency.
+- **Mobile prioritizes usable content over empty framing.** Leads keeps section
+  navigation and editable status together, equal-width communication actions,
+  side-by-side summary cards and readable Notes space above follow-up/activity.
+  Hide absent read-only values on mobile without removing edit fields. Members
+  omits sync/import controls on mobile and keeps view and table preferences together.
 - **Future intent is not present implementation scope.** Record agreed future
   jobs in Linear with limits and undecided UX. Do not start backend or UI work
   merely because the future direction is now understood.

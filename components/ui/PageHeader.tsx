@@ -16,9 +16,10 @@ interface PageHeaderProps {
   /** Section / Record / Sub-view. The title is always the current page. */
   breadcrumbs?: readonly BreadcrumbItem[]
   breadcrumbVariant?: BreadcrumbVariant
+  reserveBreadcrumbSpace?: boolean
 }
 
-export function PageHeader({ title, titleContent, subtitle, right, titleAction, onBack, backLabel = 'Back', singleLine = false, density = 'default', breadcrumbs, breadcrumbVariant = 'page' }: PageHeaderProps) {
+export function PageHeader({ title, titleContent, subtitle, right, titleAction, onBack, backLabel = 'Back', singleLine = false, density = 'default', breadcrumbs, breadcrumbVariant = 'page', reserveBreadcrumbSpace = true }: PageHeaderProps) {
   if (breadcrumbs) return <header style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: spacing.lg, flexWrap: 'wrap', minWidth: 0, marginBottom: density === 'compact' ? spacing.lg : spacing['3xl'] }}>
     <div style={{ minWidth: 0 }}>
       <Breadcrumbs items={breadcrumbs} current={title} currentContent={titleContent} variant={breadcrumbVariant} />
@@ -27,7 +28,7 @@ export function PageHeader({ title, titleContent, subtitle, right, titleAction, 
     {breadcrumbVariant === 'page' ? <div style={{ alignSelf: 'flex-end', minWidth: 0 }}>{right}</div> : right}
   </header>
   const marginBottom = density === 'compact' ? spacing.lg : spacing['3xl']
-  const paddingTop = breadcrumbVariant === 'page' ? pageHeaderLayout.breadcrumbHeight : 0
+  const paddingTop = breadcrumbVariant === 'page' && reserveBreadcrumbSpace ? pageHeaderLayout.breadcrumbHeight : 0
   if (right) {
     return (
       <div style={{ marginBottom, paddingTop, display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: spacing.lg, flexWrap: singleLine ? 'nowrap' : 'wrap' }}>

@@ -38,9 +38,11 @@ test('email thread readers and lead activity use one shared disclosure implement
   assert.match(activity, /<Modal/)
 })
 
-test('lead notes own scrolling while follow-up and activity stay in a bounded rail', () => {
+test('mobile notes retain readable height with follow-up and activity below; desktop keeps its bounded rail', () => {
   const panel = source('components/leads/LeadDetailPanel.tsx')
-  assert.match(panel, /aria-label="Lead notes and follow-up" style=\{notesRailStyle\}/)
+  assert.match(panel, /aria-label="Lead notes and follow-up" style=\{\{ \.\.\.notesRailStyle/ )
+  assert.match(panel, /minPanelHeight=\{isMobile \? '65dvh' : undefined\}/)
+  assert.match(panel, /isMobile \? \{ overflowY: 'auto'/)
   assert.match(panel, /<NotesSection key=\{lead.id\} title="Notes" panel/)
   const notes = source('components/ui/NotesSection.tsx')
   assert.match(notes, /overflowY: 'auto'/)

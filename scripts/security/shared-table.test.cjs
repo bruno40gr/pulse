@@ -26,7 +26,7 @@ test('Contacts owns preferences above table remounts and saves pre-verification 
   assert.match(contacts, /const tablePreferences = useTablePreferences\(CONTACT_TABLE_SCHEMA\)/)
   assert.match(contacts, /preferenceState=\{tablePreferences\}/)
   assert.doesNotMatch(contacts, /isAddOpen|handleAddContact|\+ Add contact/)
-  assert.match(contacts, /<PageHeader title="Members" singleLine=\{!isMobile\} right=/)
+  assert.match(contacts, /<PageHeader title="Members" singleLine reserveBreadcrumbSpace=\{!isMobile\} density=/)
   assert.match(source('components/ui/TableDisplayControls.tsx'), /if \(changed.current\) window.localStorage.setItem\(key, JSON.stringify\(latestPreferences.current\)\)/)
 })
 
@@ -83,6 +83,18 @@ test('replacement bar overlays discovery without contributing height or covering
   assert.match(controls, /className=\{styles.replacementLayer\}/)
   assert.match(css, /\.replacementLayer\s*\{[^}]*position: absolute;[^}]*inset: 0 0 8px;/s)
   assert.match(css, /\.replacementLayer > \.actionBar\s*\{[^}]*height: 100%;[^}]*min-height: 0;/s)
+})
+
+test('shared rows center every cell and keep family-edge spacing outside the rows', () => {
+  const grid = source('components/ui/DataGridTable.tsx')
+  assert.match(grid, /rowAlignment = 'center'/)
+  assert.equal((grid.match(/alignItems: rowAlignment/g) || []).length, 2)
+  assert.match(grid, /role="rowgroup"[^\n]*paddingBlock: groupEdgeSpacing/)
+  assert.doesNotMatch(grid, /groupEdgePadding|paddingBottom: detailIndex/)
+  assert.match(grid, /stickyHeader = true/)
+  assert.match(grid, /position: stickyHeader \? 'sticky' : 'static'/)
+  const panel = source('components/contacts/LiveContactPanel.tsx')
+  assert.match(panel, /minDesktopWidth=\{620\} stickyHeader=\{false\}/)
 })
 
 test('shared grid applies hover to parent and detail rows without replacing base backgrounds', () => {

@@ -27,6 +27,9 @@ export async function GET(request: Request) {
   const access = await authorizeTenantRequest(request, { permission: PERMISSIONS.studentContextRead, allowDemo: false })
   if (!access.ok) return NextResponse.json({ error: access.error }, { status: access.status, headers })
   if (!access.context) return NextResponse.json({ error: 'A staff account is required.' }, { status: 403, headers })
+  const context = access.context
+  const canReadNotes = context.roleKey === 'owner' || context.permissions.has(PERMISSIONS.notesRead)
+  const canWriteNotes = context.roleKey === 'owner' || context.permissions.has(PERMISSIONS.notesManage)
   const studentPersonId = new URL(request.url).searchParams.get('student_person_id')?.trim() || ''
   if (!studentPersonId) return NextResponse.json({ error: 'Choose a student.' }, { status: 400, headers })
   try {
@@ -39,7 +42,7 @@ export async function GET(request: Request) {
     const student = studentResult.data
     const person = Array.isArray(student?.person) ? student.person[0] : student?.person
     if (!student || !person) return NextResponse.json({ error: 'Student not found.' }, { status: 404, headers })
-    const row = (Array.isArray(calendarRows) ? calendarRows as OccurrenceRow[] : []).find(item => item.student_person_ids?.includes(studentPersonId) && (['owner', 'admin'].includes(access.context!.roleKey) || item.teacher_person_id === access.context!.personId))
+    const row = (Array.isArray(calendarRows) ? calendarRows as OccurrenceRow[] : []).find(item => item.student_person_ids?.includes(studentPersonId) && (['owner', 'admin'].includes(context.roleKey) || item.teacher_person_id === context.personId))
     if (!row) return NextResponse.json({ error: 'This student is not on your teaching day.' }, { status: 403, headers })
     const { data: account } = await supabaseAdmin.from('accounts').select('id, name, email, phone').eq('tenant_id', access.tenantId).eq('id', student.account_id || '').maybeSingle()
     const holder = (accountHolderResult.data || []).find(item => item.account_id === student.account_id)
@@ -55,8 +58,8 @@ export async function GET(request: Request) {
       studentIds: [student.id],
     }
     const base = createFamilyPreview()
-    const studentNotes = Array.isArray(person.student_notes_history) ? person.student_notes_history as NoteRow[] : []
-    const internalNotes = Array.isArray(person.notes_history) ? person.notes_history as NoteRow[] : []
+    const studentNotes = canReadNotes && Array.isArray(person.student_notes_history) ? person.student_notes_history as NoteRow[] : []
+    const internalNotes = canReadNotes && Array.isArray(person.notes_history) ? person.notes_history as NoteRow[] : []
     const data: FamilyPreviewData = {
       ...base,
       accounts: [accountRecord],
@@ -84,10 +87,17 @@ export async function GET(request: Request) {
       calendarBookings: [],
     }
     return NextResponse.json({
+      contact: {
+        id: person.id, student_id: student.id, first_name: person.first_name || '', last_name: person.last_name || '',
+        phone: person.phone, email: person.email, is_student: true, client_status: '', opted_out: false,
+        last_attended: null, notes: null, family_name: null, custom_fields: {},
+        account_holder_name: accountRecord.holderName, account_holder_email: account?.email || null,
+        account_holder_phone: account?.phone || null, student_notes_history: studentNotes, notes_history: internalNotes,
+      },
       data,
       notes: internalNotes.length ? { [`${student.id}:internal`]: internalNotes.map(item => note(item, 'internal')) } : {},
-      canReadNotes: access.context.roleKey === 'owner' || access.context.permissions.has(PERMISSIONS.notesRead),
-      canWriteNotes: access.context.roleKey === 'owner' || access.context.permissions.has(PERMISSIONS.notesManage),
+      canReadNotes,
+      canWriteNotes,
     }, { headers })
   } catch (error) {
     console.error('[teacher-day][student]', error instanceof Error ? error.message : error)

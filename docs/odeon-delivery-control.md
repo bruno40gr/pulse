@@ -1,3 +1,50 @@
+### Family phone visibility and duplicate holders — December 2026
+
+Owner correction on Platform › ODE-80: preserve each person's saved phone and show
+family members' own numbers in the existing account-holder panel. R1–R5 in
+`AGENTS.md` remain authoritative; this changes no delivery routing or consent.
+
+- Cause: the table used messaging routing to hide personal numbers. The profile's
+  Family members section omitted them. Multi-holder families left the table
+  parent unresolved when `account_holder_person_id` was null despite an explicit
+  primary in `account_holders`, allowing the header person to repeat as a member.
+- Fix: read the person's own saved phone for member cells and family-panel fields;
+  use the explicitly saved primary holder for the table header. Never infer a
+  person from names or phone numbers. No database writes or family merges.
+- Production read-only scope: 29 students had their own number with holder routing;
+  38 accounts had multiple holders. The owner-confirmed personal number was already
+  stored, so no restoration or backfill was necessary.
+- Local verification: 1,873 security tests pass; TypeScript passes; scoped lint has
+  no errors (one existing unused-prop warning). Actual Contacts table and panel
+  exercised with fictional data at 1440px and 390px: one primary/co-holder row,
+  each own number visible, missing phone stays missing, no provider writes.
+- Production deployment and signed-in Tallman UI acceptance remain unverified.
+  Existing mobile-density edits and the earlier teaching-profile commit are separate.
+
+### Contact row alignment and compact card hierarchy — December 15, 2026
+
+- Shared parent/detail rows now center their cells consistently; family-edge
+  spacing belongs to the group instead of offsetting its first/last row contents.
+  Explicit top-alignment overrides remain available. Selection and routing are unchanged.
+- Shared card headings use 1rem; read-only metadata labels use 0.8rem/500.
+  Family-panel column labels remain visible but scroll with the panel, preventing
+  the sticky header from overlaying the first person. Moving headings outside cards
+  and removing column labels remain owner decisions.
+- Local fictional Contacts/panel checks passed at 1440px and 390px: cell centers,
+  heading/label styles, scrolling, saved personal phones, no writes or page errors.
+  Desktop/mobile screenshots reviewed. All 1,878 security tests pass; scoped lint
+  has no errors and retains one existing unused-prop warning. Live acceptance pending.
+
+### Shared page-header density — December 15, 2026
+
+- Owner requested 1.6rem page titles and less space above breadcrumbs/headings.
+  Shared page titles retain Baloo 2 and tight line spacing; the page top inset is
+  14px (previously 28px), and the reserved breadcrumb row is 32px (previously 44px).
+  Side/bottom insets, complete trails, root alignment and navigation are unchanged.
+- Local fictional showcase checked at 1440px and 390px: title size and insets
+  verified, long trails/titles wrap without horizontal overflow, ancestor callbacks
+  work, and desktop/mobile screenshots reviewed. Production acceptance is pending.
+
 ### Studio and Events release preflight — December 2026
 
 The combined feature line includes `2d02fbb5` and `5f0eec73`. The latter centers

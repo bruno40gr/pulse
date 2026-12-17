@@ -8,8 +8,7 @@ interface FieldLabelProps {
 export function FieldLabel({ children, style }: FieldLabelProps) {
   return (
     <div style={{
-      ...typography.label,
-      fontWeight: 600,
+      ...typography.metadataLabel,
       color: colors.textSecondary,
       marginBottom: '2px',
       fontFamily: typography.fontSans,

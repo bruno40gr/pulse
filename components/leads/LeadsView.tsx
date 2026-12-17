@@ -2048,13 +2048,13 @@ function LeadWorkspace({ adapter, correctionPrototype, matching }: { adapter?: L
           )}
         />}
 
-        {!matching && <div style={kpiRowStyle}>
-          <div style={valueCardStyle}>
+        {!matching && <div style={{ ...kpiRowStyle, ...(isMobileLayout ? { display: 'grid', gridAutoFlow: 'column', gridAutoColumns: 'minmax(0, 1fr)' } : {}) }}>
+          <div style={{ ...valueCardStyle, ...(isMobileLayout ? { minWidth: 0, maxWidth: 'none' } : {}) }}>
             <div style={valueCardLabelStyle}>In pipeline</div>
             <div style={valueCardAmountStyle}>{formatCurrency(pipelineValue)}</div>
             <div style={valueCardMetaStyle}>Open service & lesson opportunity value</div>
           </div>
-          <div style={valueCardStyle}>
+          <div style={{ ...valueCardStyle, ...(isMobileLayout ? { minWidth: 0, maxWidth: 'none' } : {}) }}>
             <div style={valueCardLabelStyle}>Closed since Oct 1</div>
             <div style={valueCardAmountStyle}>{formatCurrency(closedSinceOct1)}</div>
             <div style={valueCardMetaStyle}>Won opportunities</div>

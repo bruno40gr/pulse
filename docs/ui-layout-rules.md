@@ -72,7 +72,7 @@ The full rule, the eight patterns (E1–E8), the do/don't pairs and the live cat
   the same control. Table names retain `TablePersonName` without an icon; explicit
   new-tab destinations such as Open in Contacts retain their navigation behavior.
 
-- Inside-card titles use `SectionTitle variant="card"`: 18px (`sizeLg`), bold (`weightBold`), with header spacing owned by the card. `DenseSectionPanel` applies this automatically to string titles; custom title nodes must use the same variant. Apply consistently across enrollment, lead and contact surfaces, including Notes and Follow-up. Keep semantic h2/h3/h4 levels unchanged; do not globally restyle h3 or add per-screen size/weight overrides.
+- Inside-card titles use `SectionTitle variant="card"`: 1rem, bold, through `typography.cardTitle`, with header spacing owned by the card. `DenseSectionPanel` applies this automatically to string titles; custom title nodes must use the same variant. Read-only metadata labels use `typography.metadataLabel`: 0.8rem, weight 500. Apply consistently across enrollment, lead and contact surfaces, including Notes and Follow-up. Keep semantic h2/h3/h4 levels unchanged; do not globally restyle h3 or add per-screen size/weight overrides. Heading placement remains inside the card pending an owner decision.
 
 - Blocked Add-lead saves focus and scroll to the top error summary, retain inline field errors, and repeat the failure message beside the bottom save action. Require email and validate its basic format even when phone is supplied. Enforce this for manual intake on the server without changing public website phone-only capture. This is syntax checking, not address verification.
 
@@ -130,41 +130,22 @@ One component owns every trail: `components/ui/Breadcrumbs.tsx`. `PageHeader`
 renders it with the page title as the current page; `WorkspaceBreadcrumbs`
 renders the same component with the last crumb as the current page.
 
-The default `variant="page"` (`PageHeader.breadcrumbVariant="page"`) shows one parent as
-a text-only `Back to …` destination, or multiple parents as a slash-separated trail,
-above a 1.8rem Baloo 2 h1 with 1.05 line height and a 0px row gap, with no title-adjacent
-chevron or repeated current crumb. It uses the same type family, controls and
-tokens. Explicit `inline` remains available for legacy consumers. Root pages retain
-their title alone. PageHeader's root titles use the same `typography.pageTitle`
-role; other heading roles and modal/drawer typography remain unchanged.
-Full-page headers reserve the shared 44px ancestor row even on root pages, without
-rendering empty navigation. Titles therefore start at the same height with or
-without a breadcrumb; long trails may grow naturally rather than overlap the title.
-All showcase examples exercise the defaults without font or variant overrides.
-Ancestor destinations use the
-standard body role (DM Sans, 15px, regular weight) and normal text color.
+The default `variant="page"` (`PageHeader.breadcrumbVariant="page"`) shows a
+small, subtle, slash-separated complete trail, including the current page as plain
+text. A separate 1.6rem Baloo 2 h1 below intentionally repeats the current page;
+interactive title content remains supported. Ancestors retain real links or callbacks.
+All meaningful levels remain visible; page trails are never collapsed or truncated.
+The trail wraps on narrow screens. Separators are hidden from assistive technology,
+and only the current crumb has `aria-current="page"`.
 
-- **Depth: three ancestors at most** — Section / Record / Sub-view (for example
-  `BandOS / SunKast / Compose message`). A longer trail keeps the section and the
-  nearest ancestors and marks the gap with `…`; a page must never grow a chain of
-  crumbs. Do not model a fourth level in breadcrumbs; use tabs or a section
-  inside the page instead.
-- **Every ancestor is reachable.** Pass `onClick` for in-page state and `href` for
-  navigation, so middle-click and open-in-new-tab keep working. An ancestor with
-  neither renders muted and is only acceptable when the page it names cannot be
-  opened.
-- **The current page is never a link.** It is the page heading (`h1`) with
-  `aria-current="page"`. Never render the current page as a crumb and again as a
-  title, and never allow a crumb to link to itself.
-- **No root crumb.** Do not add Dashboard, Home or the app name; start at the
-  section the page belongs to.
-- **Labels are the destination's own name** — `Events`, `BandOS`, the band or
-  event name, `Compose message`. The current label is the heading, not a repeat of
-  its parent.
-- **Single-level pages have no breadcrumbs.** If a page has no parent, keep the
-  title alone rather than inventing a trail.
-- **Separators** are a `/` marked `aria-hidden`; the trail wraps on narrow
-  screens and the current page is never truncated.
+The shared page container uses a 14px top inset and retains its 28px side/bottom
+insets. Full-page headers retain the shared 32px trail row, including on roots, so headings
+remain aligned. Root pages do not invent navigation. Use the destination's own name;
+do not add Dashboard, Home or the app name unless it is a meaningful ancestor.
+The trail uses the shared small body role and secondary text color. Legacy `inline`
+consumers remain supported. Do not add peer-switching menus or automatic sticky
+behavior. This owner-approved direction supersedes ancestors-only breadcrumbs and
+the previous prohibition on repeating the current page below its trail.
 
 ## Visual and interaction review
 

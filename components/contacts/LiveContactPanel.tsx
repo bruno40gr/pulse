@@ -2,10 +2,11 @@
 
 import { ContactBilling } from './ContactBilling'
 import { ContactProfileLink } from '@/components/ui/ContactProfileLink'
+import { ResponsiveDataTable } from '@/components/ui/DataGridTable'
 
 import { LoadingSkeleton } from '@/components/ui/LoadingSkeleton'
 import { ContactFollowUps } from '@/components/follow-ups/ContactFollowUps'
-import { useContext, useId, useState } from 'react'
+import { useContext, useId, useState, type MouseEvent } from 'react'
 import { ContactBandEnrollmentContext } from './ContactPrototypeContext'
 import PrototypeContactSms from './PrototypeContactSms'
 import { CalendarDays, CreditCard, Landmark, Mail, MessageSquare, Pencil, Phone, RotateCcw, UserRound } from 'lucide-react'
@@ -77,7 +78,9 @@ function under18(dateOfBirth?: string | null) {
   return birthday > cutoff && birthday <= now
 }
 
-export default function LiveContactPanel({ subject, tenantId, capabilities, initialNotesTab, startOnNotes, onClose, onUpdated, onAccountUpdated, onNotesUpdated, onOpenStudent, onOpenPerson, onOpenAccount, familyPeople, onFamilyChanged, accountHolders, onCompose, navigationError, openingContact, initialSection, fundingCase, onFundingCaseUpdated, onInvoiceStatusChange, onContactDeleted, fundingOnly = false, simulated = false }: {
+export default function LiveContactPanel({ subject, tenantId, capabilities, initialNotesTab, startOnNotes, onClose, onUpdated, onAccountUpdated, onNotesUpdated, onOpenStudent, onOpenPerson, onOpenAccount, familyPeople, onFamilyChanged, accountHolders, onCompose, navigationError, openingContact, initialSection, fundingCase, onFundingCaseUpdated, onInvoiceStatusChange, onContactDeleted, fundingOnly = false, simulated = false, teacherScoped = false }: {
+  /** Same profile and Notes UI with teacher-only data and actions. */
+  teacherScoped?: boolean
   initialSection?: 'account' | 'funding' | 'schedule' | 'billing' | 'enrollments'
   /** Fictional Contacts can update local state, never operational services. */
   simulated?: boolean
@@ -116,13 +119,17 @@ export default function LiveContactPanel({ subject, tenantId, capabilities, init
     : current.filter(row => row.id !== member.id))
   const familyRows = [
     ...familyMembers.map(member => ({ key: member.id, name: member.name, personId: member.person?.id, accountId: member.accountId,
+      phone: member.phone,
+      email: member.email,
       label: [member.holder ? 'Account holder' : '', member.student ? 'Student' : ''].filter(Boolean).join(' · ') })),
     ...savedFamilyMembers.filter(saved => !familyMembers.some(member => member.person?.id === saved.id)).map(saved => ({
       key: `saved:${saved.id}`, name: saved.name, personId: saved.id, accountId: undefined,
+      phone: null,
+      email: null,
       label: saved.holder ? 'Account holder' : 'Student' })),
   ]
   // family_account_id also groups contacts for display. Only bill a direct account.
-  const billingAccount = !simulated && !fundingOnly && !isInstructor ? account?.id || person?.account_id : null
+  const billingAccount = !simulated && !fundingOnly && !teacherScoped && !isInstructor ? account?.id || person?.account_id : null
   const billingProps = billingAccount ? { tenant: tenantId, account: billingAccount, student: person?.student_id || undefined } : null
   const familyId = account?.id || students[0]?.family_account_id || students[0]?.account_id || person?.family_account_id || person?.account_id
   const memberSince = subject.kind === 'student' ? subject.person.account_member_since ?? null : subject.kind === 'holder' ? subject.memberSince : subject.account.memberSince
@@ -319,7 +326,7 @@ export default function LiveContactPanel({ subject, tenantId, capabilities, init
         badge={person ? <><ContactRelationshipBadges contact={person} />{isInstructor && <Badge size="sm" variant="info">Instructor</Badge>}{isInstructor && person.is_active === false && <StatusBadge status="sunset" label="Sunset" />}{person.opted_out && <StatusBadge status="spam" label="Opted out" />}</> : undefined}
         toast={status || undefined} onClose={close} />} profile={<>
 
-      {!editing && <>{!fundingOnly && <ProfileEntryActions><AccountProfileToolbar mobile={mobile} singleRow communication={<>
+      {!editing && <>{!fundingOnly && !teacherScoped && <ProfileEntryActions><AccountProfileToolbar mobile={mobile} singleRow communication={<>
           <Button aria-label="Call" style={{ flexShrink: 0, whiteSpace: 'nowrap' }} disabled={simulated || !person || !callPhone || calling} onClick={() => void placeCall()}><Phone size={16} />{calling ? 'Calling…' : 'Call'} {displayedPhone}</Button>
           <Button aria-label="Send SMS" style={{ flexShrink: 0, whiteSpace: 'nowrap' }} variant="secondary" disabled={saving || (person ? (!callPhone || (holderRouting && !canComposeToHolder)) : !canMessageAccountSms)} onClick={() => { if (canLeave()) { if (onCompose) { onCompose('sms'); return } setEditing(false); setVisitedChannels(current => ({ ...current, sms: true })); setCompose('sms') } }}><MessageSquare size={16} />SMS {displayedPhone}</Button>
           <Button aria-label="Send email" style={{ minWidth: 0, flex: '0 1 auto', overflow: 'hidden', whiteSpace: 'nowrap' }} title={displayedEmail || undefined} variant="secondary" disabled={simulated || saving || (person ? (!displayedEmail || (holderRouting && !canComposeToHolder)) : !canMessageAccountEmail)} onClick={() => { if (canLeave()) { if (onCompose) { onCompose('email'); return } setEditing(false); setVisitedChannels(current => ({ ...current, email: true })); setCompose('email') } }}><Mail size={16} style={{ flexShrink: 0 }} />Email{displayedEmail && <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0 }}>{displayedEmail}</span>}</Button>
@@ -334,7 +341,7 @@ export default function LiveContactPanel({ subject, tenantId, capabilities, init
           setEditing(false)
           setSection(next)
           if (next === 'funding' && !fundingLoaded) void loadFunding()
-        }} items={fundingOnly ? [{ key: 'funding', label: 'Funding Program' }, { key: 'billing', label: 'Billing' }] : [
+        }} items={teacherScoped ? [{ key: 'account', label: 'Account' }, { key: 'notes', label: 'Notes' }] : fundingOnly ? [{ key: 'funding', label: 'Funding Program' }, { key: 'billing', label: 'Billing' }] : [
           { key: 'account', label: 'Account' }, { key: 'notes', label: 'Notes' }, { key: 'schedule', label: 'Schedule & lessons' },
           { key: 'billing', label: 'Billing' }, { key: 'makeups', label: 'Makeups' }, ...(fundingAvailable ? [{ key: 'funding' as const, label: 'Funding Program' }] : []),
           ...(bandEnrollments && person ? [{ key: 'enrollments' as const, label: 'Enrollments' }] : []),
@@ -366,18 +373,23 @@ export default function LiveContactPanel({ subject, tenantId, capabilities, init
                 </div>)}
               </DenseSectionPanel>}
               {familyRows.length > 0 && <DenseSectionPanel title="Family members" actions={!simulated && showsAccount && capabilities.edit && !addingStudent ? <Button size="sm" variant="secondary" disabled={!familyId} onClick={() => setAddingStudent(true)}>Add student</Button> : undefined}>
-                <div style={stack}>{familyRows.map(member => <div key={member.key}>
-                  <FieldValue><ContactProfileLink name={member.name} href={`/dashboard/contacts?${member.personId ? `contact=${encodeURIComponent(member.personId)}` : `account=${encodeURIComponent(member.accountId!)}`}`} onClick={event => {
+                <ResponsiveDataTable rows={familyRows} getRowKey={member => member.key} ariaLabel="Family members" style={{ border: 'none', borderRadius: 0 }}
+                  minDesktopWidth={620} stickyHeader={false} emptyContent={null} columns={[
+                  { id: 'name', header: 'Name', width: 'minmax(140px, 1fr)', render: member => <ContactProfileLink name={member.name}
+                    href={member.personId ? `/dashboard/contacts?contact=${encodeURIComponent(member.personId)}` : member.accountId ? `/dashboard/contacts?account=${encodeURIComponent(member.accountId)}` : undefined} onClick={(event: MouseEvent<HTMLAnchorElement | HTMLButtonElement>) => {
                     if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
                     if (member.personId || member.accountId) {
                       event.preventDefault()
                       if (canLeave()) { if (member.personId) onOpenPerson?.(member.personId); else if (member.accountId) onOpenAccount?.(member.accountId) }
                     }
-                  }} /></FieldValue>
-                  <FieldLabel>{member.label}</FieldLabel>
-                </div>)}</div>
+                  }} /> },
+                  { id: 'role', header: 'Role', width: 'minmax(130px, 0.8fr)', render: member => member.label },
+                  { id: 'phone', header: 'Phone', width: '140px', render: member => formatPhoneNumber(member.phone) || '—' },
+                  { id: 'email', header: 'Email', width: 'minmax(160px, 1.2fr)', render: member => member.email || '—' },
+                ]} />
               </DenseSectionPanel>}
               <DenseSectionPanel title="Contact details" actions={!simulated && showsAccount && familyRows.length === 0 && capabilities.edit && !addingStudent ? <Button size="sm" variant="secondary" disabled={!familyId} onClick={() => setAddingStudent(true)}>Add student</Button> : undefined}>
+                {teacherScoped && <><DetailField label="Email" value={person?.email || 'Not added'} /><DetailField label="Phone" value={formatPhoneNumber(person?.phone) || 'Not added'} /></>}
                 <MetadataRow label="Contact details metadata">
                   <DetailField label="Member since" value={formatMemberSince(memberSince) || 'Not added'} />
                   <DetailField label="Birthday" value={formatMemberSince(person?.date_of_birth ?? null) || 'Not added'} />
@@ -387,7 +399,7 @@ export default function LiveContactPanel({ subject, tenantId, capabilities, init
                 accountId={familyId} addStudentOnly
                 onMemberChange={applyMemberChange}
                 onCancel={() => setAddingStudent(false)} onChanged={() => { setAddingStudent(false); onFamilyChanged?.() }} />}
-              {(showsAccount ? students : person && (!isInstructor || person.is_student) ? [person] : []).map(student => <DenseSectionPanel key={student.id}
+              {(!teacherScoped && showsAccount ? students : !teacherScoped && person && (!isInstructor || person.is_student) ? [person] : []).map(student => <DenseSectionPanel key={student.id}
                 title={showsAccount ? <SectionTitle as="h2"><ControlButton kind="name" style={{ fontSize: 'inherit', fontWeight: 'inherit' }} onClick={() => { if (canLeave()) onOpenStudent(student) }}>{personName(student) || 'Student'}</ControlButton></SectionTitle> : 'Subscriptions'}
                 actions={<Button size="sm" variant="secondary" onClick={() => setComingSoonFeature('Add subscription')}>Add subscription</Button>}
                 contentStyle={stack}>
@@ -406,7 +418,7 @@ export default function LiveContactPanel({ subject, tenantId, capabilities, init
                 })}
                 {!student.profile_enrollments?.length && <div style={muted}>No current subscriptions</div>}
               </DenseSectionPanel>)}
-          </>} side={<>
+          </>} side={teacherScoped ? null : <>
               {billingProps ? <ContactBilling {...billingProps} expand={openBilling} /> : <DenseSectionPanel title="Account Balance" actions={<Button size="sm" variant="secondary" onClick={() => setSection('billing')}>View billing</Button>}>
                 <div style={{ ...stack, gap: spacing.sm }}><strong>Coming soon</strong><DetailField label="Unpaid invoices" value="Coming soon" /><DetailField label="Next payment" value="Coming soon" /></div>
               </DenseSectionPanel>}
