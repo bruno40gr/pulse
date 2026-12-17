@@ -145,7 +145,7 @@ function AccountBilling({ tenant, account, student, expand, recent, people = [] 
             <div style={{ ...row, justifyContent: 'space-between', overflowWrap: 'anywhere' }}>
               <DetailField label={studentName(c.student)} value={c.description + ((c.detail?.lines.length ?? 0) > 1 ? ' + ' + ((c.detail?.lines.length ?? 1) - 1) + ' more' : '')} />
               <DetailField label={c.draft ? 'Draft' : remaining(c) ? 'Due ' + c.due : 'Paid'} value={money(c.cents - c.credit)} />
-              {c.paid > 0 && <DetailField label={last ? 'Cash · ' + new Date(last.date).toLocaleDateString('en-US', { timeZone: COMMUNICATION_TIME_ZONE }) : 'Paid in cash'} value={money(last?.cents ?? c.paid)} />}
+              {c.paid > 0 && <DetailField label={last ? 'Last cash payment · ' + new Date(last.date).toLocaleDateString('en-US', { timeZone: COMMUNICATION_TIME_ZONE }) : 'Paid in cash'} value={money(last?.cents ?? c.paid)} />}
               {c.paid > 0 && remaining(c) > 0 && <DetailField label="Remaining" value={money(remaining(c))} />}
               {!expand && c.draft && data.canWrite && <Button disabled={busy} variant="secondary" onClick={() => save({ kind: 'issue', id: c.id }, 'Invoice issued.')}>Issue invoice</Button>}
             </div>
@@ -159,14 +159,13 @@ function AccountBilling({ tenant, account, student, expand, recent, people = [] 
         detail={[s.name, s.plan_name, s.instructor].filter(Boolean).join(' · ')} schedule={[s.lesson_day, s.lesson_time].filter(Boolean).join(' at ')} />)}
     </>}
     {!expand && tab === 'arrangements' && <DenseSectionPanel title="Billing arrangements">
-      <ResponsiveDataTable rows={subscriptions} getRowKey={s => s.id} ariaLabel="Billing arrangements" minDesktopWidth={620}
-        stickyHeader={false} emptyContent="No current subscriptions in this contact view." columns={[
+      <ResponsiveDataTable rows={subscriptions} getRowKey={s => s.id} ariaLabel="Billing arrangements" minDesktopWidth={300}
+        stickyHeader={false} emptyContent="No current subscriptions" columns={[
           { id: 'plan', header: 'Subscription', width: '1fr', render: s => s.label },
           { id: 'student', header: 'Student', width: '1fr', render: s => s.name },
           { id: 'name', header: 'Plan', width: '1fr', render: s => s.plan_name || '—' },
-          { id: 'payer', header: 'Payer', width: '1fr', render: () => 'Unavailable' },
-          { id: 'method', header: 'Payment method', width: '1fr', render: () => 'Unavailable' },
         ]} />
+      <div style={{ color: colors.textSecondary }}>Payers and payment methods aren’t connected yet.</div>
     </DenseSectionPanel>}
     {!expand && tab === 'transactions' && <DenseSectionPanel title="Transactions" contentStyle={stack}>
       {data.unavailable ? missing : !transactions ? 'Payment history is unavailable.' : !transactions.length && 'No payments yet.'}
