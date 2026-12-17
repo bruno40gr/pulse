@@ -1,5 +1,17 @@
 # Product intent before implementation history
 
+- **Subscription cards prioritize current subscriptions without losing history.**
+  Show current subscriptions by default; put ended subscriptions behind
+  **Show ended**. Include instructor names in current and ended cards. Use the
+  quieter card direction: bold title, compact plain-text lesson/schedule/instructor
+  details, optional separate payment information, and the existing action menu.
+  Do not repeat field labels or add an avatar. An Active badge alone adds no useful
+  distinction to a current-only list. Any status distinction must use authoritative
+  native subscription data, not a new tracker, student classification, session
+  status or Opus import logic. Nothing is being brought in from Opus for this work.
+  Pending has no agreed subscription meaning; earlier Active/Pending/Ended
+  recommendations based on import code are not product requirements.
+
 - **Compact card hierarchy.** Card section titles use 1rem; read-only metadata
   labels use 0.8rem at weight 500. Heading placement outside cards and removing
   family-table column labels remain proposals, not approved changes.

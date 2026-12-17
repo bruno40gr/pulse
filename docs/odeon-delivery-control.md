@@ -1,3 +1,17 @@
+### Subscription-card direction — 16 December 2026
+
+- Owner decision: current subscriptions appear by default; ended subscriptions
+  remain accessible behind **Show ended**. Include instructor names in both.
+  Retain the quiet card direction, optional separate payment information and
+  existing action menu. Do not add another status tracker or an Active-only badge.
+- Correction: Opus import code is not authority for this work; nothing is being
+  brought in from Opus. The earlier Active/Pending/Ended recommendation is
+  withdrawn as a product requirement. Pending has no verified native meaning.
+- Decision recorded only. The subscription previews remain local examples;
+  this entry does not establish shared-card implementation, live ended-history
+  support, deployment, or visual acceptance. Verify the native read/write path
+  before wiring history or status. Shared-card rollout still needs approval.
+
 ### Family phone visibility and duplicate holders — December 2026
 
 Owner correction on Platform › ODE-80: preserve each person's saved phone and show
