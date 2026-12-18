@@ -540,6 +540,21 @@ December 17 continuation evidence (local only):
 
 ### Populated billing restoration — December 17, 2026 (local only)
 
+Subsequent owner screenshot correction: Invoices now uses a selectable three-column
+list beside a single detail document, rather than expanded documents in the list.
+Status filtering (including empty results), student scoping, selected-row treatment,
+paid/overdue/draft badges, payment history and separate total/paid/balance are present.
+Tabs/student filter share the upper row; status/Create invoice share the next row.
+The exact screenshot composition was not found in retained Beta files searched;
+`ContactInvoices` is an explicitly new shared composition of canonical primitives,
+not a claim of recovered Beta source. Desktop columns stack on mobile, with table
+scrolling internal. Fictional fixture amounts/records remain those of the existing
+review adapter; screenshot sample records were not copied into operational data.
+No new payment backend, production access, push or deployment was introduced.
+Browser checks: `/private/tmp/billing-split-browser.cjs`; screenshot evidence:
+`/private/tmp/billing-reconcile-{1440,390}-split-invoices.png`.
+Security suite after this correction: 1,897/1,897 pass; TypeScript and scoped lint pass.
+
 - Shared `ContactBilling` now includes the two-column overview with next scheduled
   invoice, recent invoices/View all and compact subscription cards; subscription
   payer/method summaries; expandable invoices with paid dates and split-payment

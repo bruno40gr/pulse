@@ -53,3 +53,19 @@ test('restored billing keeps unavailable production data and explicitly gated lo
   assert.ok(!route.includes('canEditArrangements'))
   assert.ok(!route.includes('contact-billing-review'))
 })
+test('invoice workspace uses a selectable split view with truthful payment totals', () => {
+  const source = fs.readFileSync(path.resolve(__dirname, '../../components/contacts/ContactInvoices.tsx'), 'utf8')
+  for (const text of ['All statuses', 'aria-pressed={selected?.id === charge.id}', 'setSelectedId(charge.id)', 'Invoice total', 'Balance due', 'selected.cents - selected.credit - selected.paid', 'Invoice payments', "visible.find(charge => charge.id === selectedId) ?? visible[0]"]) assert.ok(source.includes(text), text)
+  assert.ok(!source.includes('Disclosure'))
+  const file = path.resolve(__dirname, '../../components/contacts/ContactInvoices.tsx')
+  const js = ts.transpileModule(fs.readFileSync(file, 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.React, target: ts.ScriptTarget.ES2022 } }).outputText
+  const exports = {}
+  vm.runInNewContext(js, { exports, require: name => name === '@/lib/contact-billing' ? load('lib/contact-billing') : {} })
+  const data = createContactBillingReview()
+  const charge = data.charges[0]
+  assert.equal(exports.invoiceStatus(charge, '2026-12-17'), 'Overdue')
+  assert.equal(exports.invoiceStatus(charge, charge.due), 'Open')
+  assert.equal(exports.invoiceStatus({ ...charge, paid: charge.cents }, '2026-12-17'), 'Paid')
+  assert.equal(exports.invoiceStatus({ ...charge, draft: true }, '2026-12-17'), 'Draft')
+  assert.equal(exports.invoiceStatus({ ...charge, paid: 1000 }, '2026-12-17'), 'Overdue')
+})

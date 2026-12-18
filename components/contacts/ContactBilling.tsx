@@ -14,6 +14,7 @@ import { colors, spacing, typography } from '@/lib/tokens'
 import { LessonSummary } from '@/components/ui/LessonSummary'
 import { ContactProfileLink } from '@/components/ui/ContactProfileLink'
 import styles from './ContactBilling.module.css'
+import { ContactInvoices } from './ContactInvoices'
 
 const today = () => new Intl.DateTimeFormat('sv-SE', { timeZone: COMMUNICATION_TIME_ZONE }).format(new Date())
 const usd = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' })
@@ -21,7 +22,7 @@ const money = (amount: number) => usd.format(amount / 100)
 const stack = { display: 'grid', minWidth: 0, gap: spacing.lg }
 const row = { display: 'flex', alignItems: 'center', flexWrap: 'wrap' as const, gap: spacing.md }
 const columns = { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 140px), 1fr))', gap: spacing.md }
-const layoutVariables = { '--billing-gap': spacing.lg } as React.CSSProperties
+const layoutVariables = { '--billing-gap': spacing.xl, '--billing-small-gap': spacing.xs, '--billing-border': colors.border } as React.CSSProperties
 const dateLabel = (date: string) => new Date(date.slice(0, 10) + 'T12:00:00Z').toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' })
 
 const tabs = [
@@ -180,18 +181,17 @@ function AccountBilling({ tenant, account, student, expand, recent, people = [],
       </Disclosure>
     })}
   </DenseSectionPanel>
-  return <div style={stack}>
+  return <div style={{ ...stack, ...layoutVariables }}>
     {messages}
     {!expand && <>
-      <div style={{ ...row, justifyContent: 'space-between' }}>
-        <DetailField label="Account holders" value={data.holders?.map(holder => holder.name).join(' & ') || data.name || 'Unavailable'} />
-        {students.length > 1 ? <Select label="Student" wrapperStyle={{ width: 'fit-content', maxWidth: '100%' }} value={filter} onChange={event => { setFilter(event.target.value); change('summary') }}>
+      <div style={{ ...row, justifyContent: 'space-between', alignItems: 'center' }}>
+        <div style={{ flex: '1 1 540px', minWidth: 0, maxWidth: '100%' }}><Tabs scrollable ariaLabel="Billing sections" items={tabs} activeKey={tab} onChange={next => { setTab(next); change('summary') }} /></div>
+        {students.length > 1 ? <Select aria-label="Student" wrapperStyle={{ width: 'fit-content', maxWidth: '100%' }} value={filter} onChange={event => { setFilter(event.target.value); change('summary') }}>
           <option value="">All students</option>
           {students.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
         </Select> : <span>{students[0]?.name || data.name}</span>}
-        {data.canWrite && <Button disabled={busy} onClick={() => change('add')}>Create invoice</Button>}
       </div>
-      <Tabs scrollable ariaLabel="Billing sections" items={tabs} activeKey={tab} onChange={next => { setTab(next); change('summary') }} />
+      {tab !== 'invoices' && data.canWrite && <div style={{ ...row, justifyContent: 'flex-end' }}><Button disabled={busy} onClick={() => change('add')}>Create invoice</Button></div>}
     </>}
     {overview && <div className={!expand ? styles.overview : undefined} style={layoutVariables}><div style={stack}><DenseSectionPanel title="Account balance" actions={expand && manage} contentStyle={stack}>
       {data.unavailable ? <>{missing}
@@ -214,7 +214,7 @@ function AccountBilling({ tenant, account, student, expand, recent, people = [],
     </DenseSectionPanel>
       {(!expand || recent) && !data.unavailable && invoiceList(true)}
     </div>{!expand && <DenseSectionPanel title={filter ? studentName(filter) : 'Subscriptions'} contentStyle={stack}>{subscriptionCards}</DenseSectionPanel>}</div>}
-    {!expand && tab === 'invoices' && invoiceList(false)}
+    {!expand && tab === 'invoices' && <ContactInvoices key={filter} data={data} charges={charges} today={today()} busy={busy} onCreate={() => change('add')} onIssue={id => { void save({ kind: 'issue', id }, 'Invoice issued.') }} />}
     {!expand && tab === 'subscriptions' && <div style={stack}>{subscriptionCards}</div>}
     {!expand && tab === 'arrangements' && <DenseSectionPanel title="Billing arrangements">
       <ResponsiveDataTable rows={arrangements ?? subscriptions.map(s => ({ id: s.id, subscriptionId: s.id, title: s.label, student: s.studentId, description: '', payerId: undefined, methodId: undefined, frequency: undefined, nextInvoice: undefined }))} getRowKey={s => s.id} ariaLabel="Billing arrangements" minDesktopWidth={800}
