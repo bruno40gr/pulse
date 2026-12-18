@@ -486,6 +486,36 @@ processed for the same attempt once (1) exists.
 
 ### Billing continuation and release blockers
 
+December 17 continuation evidence (local only):
+
+- Added `scripts/diagnostics/billing-read-only.mjs` with a separately tested
+  fail-closed transport in `scripts/security/billing-read-only.cjs`. Only named
+  table GETs, fixed columns, an explicit tenant and ordered pagination are allowed;
+  mutations, RPCs, other destinations, schema overrides and redirects are blocked.
+  This protects this diagnostic only. The integrated app remains unprotected and
+  was not opened with actual data. No production writes were performed.
+- Production API reads for the configured tenant returned 239 accounts, 277
+  holder links, 309 students and 555 enrollments. Across those returned records,
+  38 accounts have multiple holders; no account lacks an explicit holder, no
+  student lacks a valid account and no enrollment lacks a student. These are
+  paginated reads, not a transactionally consistent snapshot or verified UI.
+- All three new billing tables returned HTTP 404 / `PGRST205`. This proves API
+  unavailability only; physical catalog absence and imported financial compatibility
+  remain unverified. Financial totals remain unavailable. No totals were invented.
+- Docker rehearsal strictly applied both pending billing migrations against the
+  stored December 5 production schema-only baseline. The SQL assertions initially
+  failed because the synthetic fixture omitted required tenant/person records;
+  the fixture now supplies them with real foreign keys retained. Both rollback-only
+  assertion blocks then passed. This baseline is historical, not a refreshed
+  December 17 schema comparison. Restore logs include platform-schema conflicts.
+- Security suite: 1,892/1,892 pass; TypeScript passes; the three new JavaScript
+  files pass scoped lint. No UI files changed and no new browser evidence is claimed.
+- Still required: enforced integrated-app mutation blocking, current production
+  catalog comparison and imported-finance reconciliation, draft retention, the
+  ODE-14/50/100 audit and populated/error/delayed browser checks. Database credentials
+  for direct catalog access were not supplied by `.env.local`; its service-role
+  credential is an API credential. Do not open the actual-data app on that basis.
+
 1. Verify actual account holders/co-holders/students, enrollments, imported
    finances and account/student totals through enforced read-only production
    access. `.env.local` is production. Before opening an integrated actual-data

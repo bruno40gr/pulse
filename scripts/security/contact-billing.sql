@@ -1,4 +1,4 @@
--- Disposable Postgres fixture only. The schema contains accounts, people, students and the billing migration.
+-- Disposable Postgres fixture only. Retain actual tenant/person foreign keys.
 begin;
 do $$
 declare
@@ -11,8 +11,10 @@ declare
   cash jsonb := jsonb_build_object('kind','cash','id',gen_random_uuid(),'student',s,'expected',2000,'cents',500);
   result jsonb;
 begin
+  insert into public.tenants(id,name) values(t,'Billing rehearsal');
+  insert into public.people(id,tenant_id,first_name,last_name) values(s,t,'Test','Student');
   insert into public.accounts(id,tenant_id,name) values(a,t,'Kim'),(other,t,'Other');
-  insert into public.students(id,account_id,tenant_id) values(s,a,t);
+  insert into public.students(id,person_id,account_id,tenant_id) values(s,s,a,t);
   assert not has_function_privilege('authenticated','public.contact_billing(uuid,uuid,uuid,jsonb)','execute');
   assert not has_table_privilege('anon','public.contact_charges','select');
   begin
@@ -59,6 +61,7 @@ declare
     'detail','{"lines":[{"description":"Book","quantity":1,"rate":2500}],"fields":[{"label":"PO","value":"102"}],"message":"Thanks"}'::jsonb);
   result jsonb;
 begin
+  insert into public.tenants(id,name) values(t,'Invoice rehearsal');
   insert into public.accounts(id,tenant_id,name) values(a,t,'Test');
   assert not has_function_privilege('authenticated','public.contact_invoice_workspace(uuid,uuid,uuid,jsonb)','execute');
   perform public.contact_invoice_workspace(t,a,actor,invoice);
