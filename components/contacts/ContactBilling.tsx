@@ -1,19 +1,22 @@
 'use client'
 
 import { LoadingSkeleton } from '@/components/ui/LoadingSkeleton'
-import { useEffect, useRef, useState } from 'react'
-import { Button, DenseSectionPanel, DetailField, FieldGrid, Input, Select } from '@/components/ui'
+import { useEffect, useRef, useState, type CSSProperties } from 'react'
+import { Button, DenseSectionPanel, DetailField, FieldGrid, Input, Select, SlidePanelHeader } from '@/components/ui'
 import type { Contact } from '@/app/dashboard/contacts/page'
-import { ResponsiveDataTable } from '@/components/ui/DataGridTable'
-import { SubscriptionCard } from '@/components/academy/content-studio-prototype/students/SubscriptionCard'
+import { BillingViews, InvoiceDocument, money } from './BillingViews'
+import s from './Billing.module.css'
 import { Tabs } from '@/components/ui/Tabs'
 import { cents, remaining, totals, validCharge, validDetail, type InvoiceDetail, type BillingAccount, type Charge } from '@/lib/contact-billing'
 import { COMMUNICATION_TIME_ZONE } from '@/lib/communication-time'
-import { colors, spacing } from '@/lib/tokens'
+import { colors, spacing, interaction, typography } from '@/lib/tokens'
 
 const today = () => new Intl.DateTimeFormat('sv-SE', { timeZone: COMMUNICATION_TIME_ZONE }).format(new Date())
-const usd = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', minimumFractionDigits: 0 })
-const money = (amount: number) => usd.format(amount / 100)
+const theme = {
+  '--sheet': colors.surface, '--line': colors.border, '--quiet': colors.textSecondary, '--ground': colors.surfaceMuted,
+  '--hover': colors.tableRowHover, '--picked': interaction.selectedSurface, '--accent': interaction.selectedText,
+  '--gap': spacing.xl, '--base': typography.sizeBase, '--small': typography.sizeSm,
+} as CSSProperties
 const stack = { display: 'grid', minWidth: 0, gap: spacing.lg }
 const row = { display: 'flex', alignItems: 'center', flexWrap: 'wrap' as const, gap: spacing.md }
 const columns = { display: 'grid', gridAutoFlow: 'column', gridAutoColumns: 'minmax(0,1fr)', gap: spacing.sm }
@@ -26,13 +29,13 @@ const tabs = [
   { key: 'arrangements', label: 'Billing arrangements' },
 ]
 
-type Props = { people?: Contact[]; tenant: string; account: string; student?: string; expand?: () => void; recent?: boolean }
+type Props = { contactName?: string; back?: () => void; people?: Contact[]; tenant: string; account: string; student?: string; expand?: () => void; recent?: boolean }
 
 export function ContactBilling(props: Props) {
   return <AccountBilling key={[props.tenant, props.account, props.student].join('/')} {...props} />
 }
 
-function AccountBilling({ tenant, account, student, expand, recent, people = [] }: Props) {
+function AccountBilling({ tenant, account, student, expand, recent, contactName, back, people = [] }: Props) {
   const url = '/api/contacts/billing?' + new URLSearchParams({ tenant, account })
   const [data, setData] = useState<BillingAccount>()
   const [error, setError] = useState('')
@@ -42,6 +45,7 @@ function AccountBilling({ tenant, account, student, expand, recent, people = [] 
   const [mode, setMode] = useState<'summary' | 'add' | 'pay'>('summary')
   const [filter, setFilter] = useState('')
   const [tab, setTab] = useState('overview')
+  const scroll = useRef<HTMLDivElement>(null)
   const pending = useRef(false)
 
   useEffect(() => {
@@ -76,11 +80,14 @@ function AccountBilling({ tenant, account, student, expand, recent, people = [] 
     }
   }
 
-  if (!data && !error) return <LoadingSkeleton label="Loading billing" />
+  const header = !expand && back && <SlidePanelHeader compact title={mode === 'add' ? 'Create invoice' : 'Billing'} subtitle={contactName}
+    headingLevel="h1" onBack={mode === 'summary' ? back : () => { if (!busy) setMode('summary') }}
+    backLabel={mode === 'summary' ? contactName : 'Billing'} onClose={back} />
+  if (!data && !error) return <>{header}<LoadingSkeleton label="Loading billing" /></>
   if (!data && expand && !recent && error === 'Billing access required.') return null
-  if (!data) return <DenseSectionPanel title="Billing"><div role="alert">{error}</div>
+  if (!data) return <>{header}<DenseSectionPanel title="Billing"><div role="alert">{error}</div>
     {error !== 'Billing access required.' && <Button variant="secondary" onClick={() => { setError(''); setRetry(retry + 1) }}>Retry</Button>}
-  </DenseSectionPanel>
+  </DenseSectionPanel></>
 
   const students = data.unavailable ? people.map(p => ({ id: p.student_id ?? '', name: [p.first_name, p.last_name].join(' ').trim() })) : data.students
   const charges = (data.charges ?? []).filter(c => !filter || c.student === filter)
@@ -96,103 +103,65 @@ function AccountBilling({ tenant, account, student, expand, recent, people = [] 
   const missing = <div role="status">Invoice and payment records aren’t connected yet.</div>
   const messages = <>{notice && <div role="status">{notice}</div>}
     {error && <div role="alert" style={{ color: colors.error }}>{error}</div>}</>
-  if (mode === 'add') return <div style={stack}>{messages}
+  if (mode === 'add') return <>{header}<div className={s.scroll} style={theme}><div className={s.body}>{messages}
     <ChargeForm data={data} student={filter || student} busy={busy} cancel={() => change('summary')}
       submit={charge => save({ ...charge, kind: 'create' }, charge.draft ? 'Draft saved.' : 'Invoice issued for ' + money(remaining(charge)) + '.')} />
-  </div>
-  if (mode === 'pay') return <DenseSectionPanel title="Pay now" contentStyle={stack}>{messages}
+  </div></div></>
+  if (mode === 'pay') return <>{header}<div style={{overflowY:'auto', padding: expand ? 0 : spacing.xl}}><DenseSectionPanel title="Pay now" style={{maxWidth:540,margin:'auto'}} contentStyle={stack}>{messages}
     <Payment amount={outstanding} busy={busy} name={filter ? studentName(filter) : data.name}
       record={(id, payment) => save({ id, kind: 'cash', student: filter || null, cents: payment, expected: outstanding }, money(payment) + ' cash payment recorded.')} cancel={() => change('summary')} />
-  </DenseSectionPanel>
-  const overview = !!expand || tab === 'overview'
-  const transactions = data.transactions?.filter(t => charges.some(c => c.id === t.charge))
-  return <div style={stack}>
+  </DenseSectionPanel></div></>
+  if (expand) return <div style={stack}>
     {messages}
-    {!expand && <>
-      <div style={{ ...row, justifyContent: 'space-between' }}>
-        {students.length > 1 ? <Select label="Student" wrapperStyle={{ width: 'fit-content', maxWidth: '100%' }} value={filter} onChange={event => { setFilter(event.target.value); change('summary') }}>
-          <option value="">All students</option>
-          {students.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
-        </Select> : <span>{students[0]?.name || data.name}</span>}
-        {data.canWrite && <div style={row}>{pay}<Button disabled={busy} variant={outstanding ? 'secondary' : 'primary'} onClick={() => change('add')}>Create invoice</Button></div>}
-      </div>
-      <Tabs scrollable ariaLabel="Billing sections" items={tabs} activeKey={tab} onChange={next => { setTab(next); change('summary') }} />
-    </>}
-    {overview && <DenseSectionPanel title="Account balance" actions={expand && manage} contentStyle={stack}>
-      {data.unavailable ? <>{missing}
-        {!expand && students.filter(s => !filter || filter === s.id).map(s =>
-          <DetailField key={s.id} label={s.name} value={subscriptions.filter(sub => sub.studentId === s.id).map(sub => sub.label).join(', ') || 'No subscriptions shown'} />)}
-      </> : <>
+    <DenseSectionPanel title="Account balance" actions={manage} contentStyle={stack}>
+      {data.unavailable ? missing : <>
         <div style={columns}>
           <DetailField label="Outstanding" value={money(outstanding)} />
           <DetailField label="Overdue" value={money(overdue)} />
           <DetailField label="Unpaid invoices" value={String(charges.filter(c => remaining(c) > 0).length)} />
         </div>
-        {expand && pay}
-        {!expand && !filter && students.length > 1 && students.map(s => <div key={s.id} style={{ ...row, justifyContent: 'space-between' }}>
-          <span>{s.name}</span>{money(totals(charges.filter(c => c.student === s.id), today()).outstanding)}
-        </div>)}
-        {!expand && !filter && charges.some(c => !c.student || !students.some(s => s.id === c.student)) &&
-          <div>Other account charges · {money(totals(charges.filter(c => !students.some(s => s.id === c.student)), today()).outstanding)}</div>}
+        {pay}
       </>}
-    </DenseSectionPanel>}
-    {((overview && (!expand || recent) && !data.unavailable) || tab === 'invoices') &&
-      <DenseSectionPanel contentStyle={stack} title={overview ? 'Recent invoices' : 'Invoices'}>
-        {data.unavailable ? missing : !charges.length && <div>No invoices yet.</div>}
-        {(overview ? charges.slice(0, 3) : charges).map(c => {
-          const last = transactions?.find(t => t.charge === c.id)
-          return <div key={c.id} style={stack}>
-            <div style={{ ...row, justifyContent: 'space-between', overflowWrap: 'anywhere' }}>
-              <DetailField label={studentName(c.student)} value={c.description + ((c.detail?.lines.length ?? 0) > 1 ? ' + ' + ((c.detail?.lines.length ?? 1) - 1) + ' more' : '')} />
-              <DetailField label={c.draft ? 'Draft' : remaining(c) ? 'Due ' + c.due : 'Paid'} value={money(c.cents - c.credit)} />
-              {c.paid > 0 && <DetailField label={last ? 'Last cash payment · ' + new Date(last.date).toLocaleDateString('en-US', { timeZone: COMMUNICATION_TIME_ZONE }) : 'Paid in cash'} value={money(last?.cents ?? c.paid)} />}
-              {c.paid > 0 && remaining(c) > 0 && <DetailField label="Remaining" value={money(remaining(c))} />}
-              {!expand && c.draft && data.canWrite && <Button disabled={busy} variant="secondary" onClick={() => save({ kind: 'issue', id: c.id }, 'Invoice issued.')}>Issue invoice</Button>}
-            </div>
-            {c.detail && <details><summary>Invoice details</summary><InvoicePreview detail={c.detail} total={c.cents} credit={c.credit} /></details>}
-          </div>
-        })}
-      </DenseSectionPanel>}
-    {!expand && tab === 'subscriptions' && <>
-      {!subscriptions.length && <DenseSectionPanel title="Subscriptions">No current subscriptions in this contact view.</DenseSectionPanel>}
-      {subscriptions.map(s => <SubscriptionCard key={s.id} title={s.label}
-        detail={[s.name, s.plan_name, s.instructor].filter(Boolean).join(' · ')} schedule={[s.lesson_day, s.lesson_time].filter(Boolean).join(' at ')} />)}
-    </>}
-    {!expand && tab === 'arrangements' && <DenseSectionPanel title="Billing arrangements">
-      <ResponsiveDataTable rows={subscriptions} getRowKey={s => s.id} ariaLabel="Billing arrangements" minDesktopWidth={300}
-        stickyHeader={false} emptyContent="No current subscriptions" columns={[
-          { id: 'plan', header: 'Subscription', width: '1fr', render: s => s.label },
-          { id: 'student', header: 'Student', width: '1fr', render: s => s.name },
-          { id: 'name', header: 'Plan', width: '1fr', render: s => s.plan_name || '—' },
-        ]} />
-      <div style={{ color: colors.textSecondary }}>Payers and payment methods aren’t connected yet.</div>
-    </DenseSectionPanel>}
-    {!expand && tab === 'transactions' && <DenseSectionPanel title="Transactions" contentStyle={stack}>
-      {data.unavailable ? missing : !transactions ? 'Payment history is unavailable.' : !transactions.length && 'No payments yet.'}
-      {transactions?.map(t => <div key={t.id + t.charge} style={{ ...row, justifyContent: 'space-between' }}>
-        <DetailField label={new Date(t.date).toLocaleDateString('en-US', { timeZone: COMMUNICATION_TIME_ZONE })} value={charges.find(c => c.id === t.charge)?.description || 'Invoice'} />
-        <DetailField label="Cash applied" value={money(t.cents)} />
+    </DenseSectionPanel>
+    {recent && !data.unavailable && <DenseSectionPanel title="Recent invoices" contentStyle={stack}>
+      {!charges.length && 'No invoices yet'}
+      {charges.slice(0,3).map(c => <div key={c.id} style={{...row,justifyContent:'space-between'}}>
+        <DetailField label={studentName(c.student)} value={c.description} />
+        <DetailField label={c.draft ? 'Draft' : remaining(c) ? 'Due ' + c.due : 'Paid'} value={money(c.cents-c.credit)} />
+        {c.paid > 0 && <DetailField label="Paid in cash" value={money(c.paid)} />}
+        {c.paid > 0 && remaining(c) > 0 && <DetailField label="Remaining" value={money(remaining(c))} />}
       </div>)}
     </DenseSectionPanel>}
   </div>
-}
-
-function InvoicePreview({ detail, total, credit }: { detail: InvoiceDetail; total: number; credit: number }) {
-  return <div style={{ ...stack, overflowWrap: 'anywhere' }}>
-    {detail.fields.map((f, i) => <DetailField key={i} label={f.label} value={f.value} />)}
-    {detail.lines.map((l, i) => <div key={i} style={{ ...row, justifyContent: 'space-between' }}>
-      <span>{l.description}</span><span>{Number.isFinite(l.rate) && Number.isFinite(l.quantity) ? l.quantity + ' × ' + money(l.rate) : '—'}</span>
-    </div>)}
-    {credit > 0 && <DetailField label="Credit" value={money(credit)} />}
-    <DetailField label="Invoice total" value={Number.isFinite(total - credit) ? money(total - credit) : '—'} />
-    {detail.message}
-  </div>
+  const go = (next: string) => {
+    if (tab !== next) scroll.current?.scrollTo(0, 0)
+    setTab(next)
+    change('summary')
+  }
+  return <>{header}<div style={theme} className={s.root}>
+    <div className={s.bar}>
+      <Tabs scrollable ariaLabel="Billing sections" items={tabs} activeKey={tab} onChange={go}
+        style={{ flex: 1, borderBottom: 'none', alignSelf: 'stretch' }} />
+      {students.length > 1 && <Select aria-label="Student" controlSize="compact" fullWidth={false} value={filter}
+        onChange={event => { setFilter(event.target.value); change('summary') }}>
+        <option value="">All students</option>
+        {students.map(st => <option key={st.id} value={st.id}>{st.name}</option>)}
+      </Select>}
+    </div>
+    <div className={s.scroll} key={filter} ref={scroll}><div className={s.body}>
+      {messages}
+      <BillingViews data={data} charges={charges} students={students} subscriptions={subscriptions}
+        filter={filter} tab={tab} today={today()} studentName={studentName} busy={busy} pay={pay}
+        go={go} create={() => change('add')} issue={id => save({kind:'issue', id}, 'Invoice issued.')} />
+    </div></div>
+  </div></>
 }
 
 function ChargeForm({ data, student, busy, cancel, submit }: {
   data: BillingAccount; student?: string; busy: boolean; cancel: () => void; submit: (charge: Charge) => void
 }) {
   const [id] = useState(() => crypto.randomUUID())
+  const [preview, setPreview] = useState(false)
   const [learner, setLearner] = useState(data.students.find(s => s.id === student)?.id || '')
   const blank = { description: '', quantity: '1', rate: '' }
   const [lines, setLines] = useState([blank])
@@ -206,15 +175,14 @@ function ChargeForm({ data, student, busy, cancel, submit }: {
     ...(data.detailed ? { detail } : {}) }
   const valid = validCharge(charge) && validDetail(detail, total)
   const duplicate = valid && data.charges.some(c => c.student === charge.student && c.description.toLowerCase() === charge.description.toLowerCase() && c.cents === total)
-  return <div style={stack}>
-    <div style={{ ...stack, gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 390px), 1fr))', alignItems: 'start' }}>
-      <DenseSectionPanel title="Invoice preview" contentStyle={stack}>
-        <DetailField label="Bill to" value={data.name} />
-        {learner && <DetailField label="Student" value={data.students.find(s => s.id === learner)?.name || ''} />}
-        <DetailField label="Due date" value={due} />
-        <InvoicePreview detail={detail} total={total} credit={charge.credit} />
-      </DenseSectionPanel>
-      <DenseSectionPanel title="Create invoice" contentStyle={stack}>
+  return <div className={s.stack}>
+    <div className={s.back}><Button variant="secondary" onClick={() => setPreview(!preview)}>{preview ? 'Edit invoice' : 'Preview invoice'}</Button></div>
+    <div className={s.split} data-detail={preview}>
+      <div className={s.reader}>
+        <InvoiceDocument detail={detail} total={total} credit={charge.credit} due={due} billTo={data.name}
+          student={data.students.find(st => st.id === learner)?.name} today={today()} />
+      </div>
+      <div className={s.list}><DenseSectionPanel title="Invoice details" contentStyle={stack}>
         {data.students.length > 0 && <Select label="Student" disabled={busy} value={learner} onChange={e => setLearner(e.target.value)}>
           <option value="">Entire account</option>{data.students.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
         </Select>}
@@ -242,9 +210,9 @@ function ChargeForm({ data, student, busy, cancel, submit }: {
           <Input label="Message on invoice" disabled={busy} maxLength={1000} value={message} onChange={e => setMessage(e.target.value)} />
         </>}
         {duplicate && <div role="alert">A similar invoice exists. Only continue for a separate purchase.</div>}
-      </DenseSectionPanel>
+      </DenseSectionPanel></div>
     </div>
-    <div style={{ ...row, justifyContent: 'flex-end' }}>
+    <div className={s.footer}>
       <Button variant="ghost" disabled={busy} onClick={cancel}>Cancel</Button>
       <Button variant="secondary" disabled={busy || !valid} onClick={() => submit({ ...charge, draft: true })}>Save draft</Button>
       <Button disabled={busy || !valid} onClick={() => submit(charge)}>Issue invoice</Button>

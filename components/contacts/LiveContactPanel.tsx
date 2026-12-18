@@ -318,13 +318,7 @@ export default function LiveContactPanel({ subject, tenantId, capabilities, init
     : section === 'billing' ? { icon: <CreditCard />, title: 'Billing' } : { icon: <RotateCcw />, title: 'Makeups' }
 
   return <SlidePanel isOpen onClose={close} closeOnBackdrop={!editing} closeOnEscape={!editing} fullScreen={mobile || !!workspace} width="65dvw">
-      {workspace ? <>
-        <SlidePanelHeader title="Billing" subtitle={name} headingLevel="h1"
-          onBack={() => setBillingOpen(false)} backLabel={name} onClose={close} />
-        <div className={layoutStyles.panelContent} style={{ background: colors.surfaceMuted }}>
-          <div style={{ padding: mobile ? spacing.md : spacing.xl, maxWidth: 1160, margin: '0 auto' }}><ContactBilling {...workspace} /></div>
-        </div>
-      </> : <ProfileComposerLayout profileWidth="65dvw" open={!!compose} onCancel={() => setCompose(null)} header={
+      {workspace ? <ContactBilling {...workspace} contactName={name} back={close} /> : <ProfileComposerLayout profileWidth="65dvw" open={!!compose} onCancel={() => setCompose(null)} header={
       <SlidePanelHeader title={editing ? 'Edit Contact' : name.replace(/\s*\(account\)\s*$/i, '')} subtitle={editing ? name : isInstructor ? 'Instructor profile' : subject.kind === 'student' ? 'Student profile' : 'Account holder'} titleSize={mobile ? typography.sizeLg : typography.size2xl}
         actions={editing ? <><Button variant="secondary" disabled={saving} onClick={() => leaveEditor('editor')}>Cancel</Button><Button type="submit" form={editorFormId} disabled={saving}>{saving ? 'Saving…' : 'Save changes'}</Button></> : undefined}
         avatar={{ firstName: person?.first_name || name.split(' ')[0], lastName: person?.last_name || name.split(' ').slice(1).join(' '), size: mobile ? 36 : 48 }}

@@ -16,6 +16,15 @@ export type BillingAccount = {
   charges: Charge[]
   unavailable?: boolean
   detailed?: boolean
+  // Optional display data only. Never infer a subscription payer from the account holder.
+  arrangements?: {
+    enrollmentId: string
+    studentId: string
+    payer: string
+    methodLabel: string
+    frequency: string
+    nextCharge?: { cents: number; date: string }
+  }[]
   transactions?: {id: string; charge: string; date: string; cents: number}[]
   canWrite: boolean
 }

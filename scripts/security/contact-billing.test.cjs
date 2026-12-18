@@ -86,3 +86,11 @@ test('a holder must have one explicit billing account, even across siblings', ()
   assert.equal(billing.holderBillingAccount('someone else',[child]),null)
   assert.equal(billing.holderBillingAccount('holder',[child,{...child,account_id:'two'}]),null)
 })
+
+test('the only invoice creation entry belongs to the Invoices section', () => {
+  const views = fs.readFileSync(path.join(__dirname, '../../components/contacts/BillingViews.tsx'),'utf8')
+  const panel = fs.readFileSync(path.join(__dirname, '../../components/contacts/ContactBilling.tsx'),'utf8')
+  assert.equal(views.match(/onClick=\{create\}/g)?.length, 1)
+  assert.match(views, /aria-label="Invoice status"[\s\S]*data.canWrite && <Button[^>]+onClick=\{create\}>Create invoice/)
+  assert.doesNotMatch(panel, /<Button[^>]+>Create invoice/)
+})
