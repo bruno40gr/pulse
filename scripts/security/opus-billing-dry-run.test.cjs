@@ -96,3 +96,11 @@ test('the command reports counts, exits on holds, and leaves input files unchang
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('retains the source identity for a blank invoice total without inventing zero', () => {
+  const r = go([{ ...pay, Id: 'TX1' }], [{ ...invoice, 'Total Due': '' }]);
+  assert.equal(r.invoices.length, 1);
+  assert.equal(r.invoices[0].totalDueCents, null);
+  assert.equal(r.payments[0].disposition, 'hold');
+  assert.deepEqual(r.summary.issues, { missing_invoice_total: 1 });
+});

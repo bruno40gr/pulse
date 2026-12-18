@@ -64,11 +64,13 @@ function reconcile(invoiceCsv, transactionCsv, scope) {
       continue;
     }
     try {
+      const totalDueCents = cents(row['Total Due'], true);
+      if (totalDueCents === null) note('invoices', record, 'missing_invoice_total');
       invoiceById.set(id, {
         sourceKey: sourceKey(id), identifier: row.Identifier,
         studentIds: [row['Client Id 1'], row['Client Id 2'], row['Client Id 3']].filter(Boolean),
         sourceStatus: row.Status, dueDate: row['Due Date'], closedDate: row['Closed Date'],
-        totalDueCents: cents(row['Total Due']), taxesDueCents: cents(row['Taxes Due'], true),
+        totalDueCents, taxesDueCents: cents(row['Taxes Due'], true),
         discountsCents: cents(row.Discounts, true),
       });
     } catch {
@@ -83,7 +85,8 @@ function reconcile(invoiceCsv, transactionCsv, scope) {
       note('transactions', record, id.trim() ? 'duplicate_transaction' : 'missing_transaction_id');
       continue;
     }
-    const matched = invoiceById.has(invoiceId);
+    const invoice = invoiceById.get(invoiceId);
+    const matched = invoice !== undefined;
     const payerId = row['Payer ID'];
     if (!matched) note('transactions', record, 'invoice_not_in_export');
     if (!payerId.trim()) note('transactions', record, 'missing_payer_id');
@@ -97,7 +100,7 @@ function reconcile(invoiceCsv, transactionCsv, scope) {
       else if (row['Payment Type'] !== 'Credit Card') note('transactions', record, 'payment_type_not_verified');
       else if (amountCents <= 0 || (surchargeCents !== null && surchargeCents < 0)) {
         note('transactions', record, 'unexpected_payment_amount');
-      } else if (matched && payerId.trim()) disposition = 'matched_successful_card';
+      } else if (invoice && invoice.totalDueCents !== null && payerId.trim()) disposition = 'matched_successful_card';
 
       payments.push({
         sourceKey: sourceKey(id), invoiceSourceKey: sourceKey(invoiceId), payerId,
