@@ -19,7 +19,7 @@ import { ContactInvoices } from './ContactInvoices'
 const today = () => new Intl.DateTimeFormat('sv-SE', { timeZone: COMMUNICATION_TIME_ZONE }).format(new Date())
 const usd = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' })
 const money = (amount: number) => usd.format(amount / 100)
-const stack = { display: 'grid', minWidth: 0, gap: spacing.lg }
+const stack = { display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', minWidth: 0, gap: spacing.lg }
 const row = { display: 'flex', alignItems: 'center', flexWrap: 'wrap' as const, gap: spacing.md }
 const columns = { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 140px), 1fr))', gap: spacing.md }
 const layoutVariables = { '--billing-gap': spacing.xl, '--billing-small-gap': spacing.xs, '--billing-border': colors.border } as React.CSSProperties
