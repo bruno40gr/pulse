@@ -1,0 +1,149 @@
+'use strict';
+
+const fs = require('node:fs');
+const Papa = require('papaparse');
+
+const invoiceFields = ['Invoice', 'Identifier', 'Client Id 1', 'Client Id 2', 'Client Id 3',
+  'Due Date', 'Closed Date', 'Total Due', 'Taxes Due', 'Discounts', 'Status'];
+const paymentFields = ['Id', 'Invoice Id', 'Payer ID', 'Payment Type', 'Amount', 'Surcharge',
+  'Date posted', 'Date funded', 'Status'];
+const invoiceStates = new Set(['Open', 'Closed', 'Voided', 'Processing']);
+const heldPaymentStates = new Set(['Processing', 'Refunded', 'Partially Refunded', 'Voided']);
+
+function readCsv(raw, fields, source) {
+  const parsed = Papa.parse(raw, { delimiter: ',', header: false, skipEmptyLines: 'greedy' });
+  const [header, ...rows] = parsed.data;
+  if (parsed.errors.length || !header?.length) throw new Error(source + ': invalid CSV.');
+  const keys = Object.fromEntries(fields.map(field => {
+    const matches = header.flatMap((name, i) => name === field ? [i] : []);
+    if (matches.length !== 1) throw new Error(source + ': expected one ' + field + ' column.');
+    return [field, matches[0]];
+  }));
+  const repeatedUnmappedHeader = header.length !== new Set(header).size;
+  return { repeatedUnmappedHeader, rows: rows.map((cells, i) => {
+    if (cells.length !== header.length) throw new Error(source + ': wrong column count in record ' + (i + 2) + '.');
+    return [i + 2, Object.fromEntries(fields.map(field => [field, cells[keys[field]]]))];
+  }) };
+}
+
+function cents(value, optional = false) {
+  if (value === '' && optional) return null;
+  const match = /^(-?)(?:\$)?(\d+|\d{1,3}(?:,\d{3})+)\.(\d{2})$/.exec(value);
+  if (!match) throw new Error('Invalid money');
+  const magnitude = BigInt(match[2].replaceAll(',', '')) * 100n + BigInt(match[3]);
+  if (magnitude > BigInt(Number.MAX_SAFE_INTEGER)) throw new Error('Amount out of range');
+  return Number(magnitude) * (match[1] ? -1 : 1);
+}
+
+function frequency(rows, field) {
+  const counts = new Map();
+  for (const [, row] of rows) counts.set(row[field], (counts.get(row[field]) ?? 0) + 1);
+  return counts;
+}
+
+function reconcile(invoiceCsv, transactionCsv, scope) {
+  if (typeof scope?.tenant !== 'string' || !scope.tenant.trim()) throw new Error('Tenant scope is required.');
+  const invoices = readCsv(invoiceCsv, invoiceFields, 'Invoices');
+  const transactions = readCsv(transactionCsv, paymentFields, 'Transactions');
+  const invoiceCount = frequency(invoices.rows, 'Invoice');
+  const txCount = frequency(transactions.rows, 'Id');
+  const invoiceById = new Map();
+  const payments = [];
+  const issues = [];
+  const note = (source, record, code) => issues.push({ source, record, code });
+  const sourceKey = id => [scope.tenant, 'opus1', id];
+
+  for (const [record, row] of invoices.rows) {
+    const id = row.Invoice;
+    if (!id.trim() || invoiceCount.get(id) !== 1) {
+      note('invoices', record, id.trim() ? 'duplicate_invoice' : 'missing_invoice_id');
+      continue;
+    }
+    if (!invoiceStates.has(row.Status)) {
+      note('invoices', record, 'unmapped_invoice_status');
+      continue;
+    }
+    try {
+      invoiceById.set(id, {
+        sourceKey: sourceKey(id), identifier: row.Identifier,
+        studentIds: [row['Client Id 1'], row['Client Id 2'], row['Client Id 3']].filter(Boolean),
+        sourceStatus: row.Status, dueDate: row['Due Date'], closedDate: row['Closed Date'],
+        totalDueCents: cents(row['Total Due']), taxesDueCents: cents(row['Taxes Due'], true),
+        discountsCents: cents(row.Discounts, true),
+      });
+    } catch {
+      note('invoices', record, 'invalid_invoice_money');
+    }
+  }
+
+  for (const [record, row] of transactions.rows) {
+    const id = row.Id;
+    const invoiceId = row['Invoice Id'];
+    if (!id.trim() || txCount.get(id) !== 1) {
+      note('transactions', record, id.trim() ? 'duplicate_transaction' : 'missing_transaction_id');
+      continue;
+    }
+    const matched = invoiceById.has(invoiceId);
+    const payerId = row['Payer ID'];
+    if (!matched) note('transactions', record, 'invoice_not_in_export');
+    if (!payerId.trim()) note('transactions', record, 'missing_payer_id');
+    let disposition = 'hold';
+    try {
+      const amountCents = cents(row.Amount);
+      const surchargeCents = cents(row.Surcharge, true);
+      if (row.Status === 'Failed') disposition = 'failed_attempt';
+      else if (heldPaymentStates.has(row.Status)) note('transactions', record, 'non_final_or_reversed_payment');
+      else if (row.Status !== 'Successful') note('transactions', record, 'unmapped_transaction_status');
+      else if (row['Payment Type'] !== 'Credit Card') note('transactions', record, 'payment_type_not_verified');
+      else if (amountCents <= 0 || (surchargeCents !== null && surchargeCents < 0)) {
+        note('transactions', record, 'unexpected_payment_amount');
+      } else if (matched && payerId.trim()) disposition = 'matched_successful_card';
+
+      payments.push({
+        sourceKey: sourceKey(id), invoiceSourceKey: sourceKey(invoiceId), payerId,
+        paymentType: row['Payment Type'], sourceStatus: row.Status,
+        postedDate: row['Date posted'], fundedDate: row['Date funded'],
+        amountCents, surchargeCents, disposition,
+      });
+    } catch {
+      note('transactions', record, 'invalid_transaction_money');
+    }
+  }
+
+  const issueCounts = {};
+  for (const { code } of issues) issueCounts[code] = (issueCounts[code] ?? 0) + 1;
+  return {
+    invoices: [...invoiceById.values()], payments, issues,
+    summary: {
+      mode: 'dry_run', writes: 0, openingBalances: 'blocked',
+      invoiceRows: invoices.rows.length, transactionRows: transactions.rows.length,
+      matchedSuccessfulCards: payments.filter(x => x.disposition === 'matched_successful_card').length,
+      failedAttempts: payments.filter(x => x.disposition === 'failed_attempt').length,
+      issues: issueCounts,
+      repeatedUnmappedHeaders: invoices.repeatedUnmappedHeader || transactions.repeatedUnmappedHeader,
+    },
+  };
+}
+
+module.exports = { reconcile };
+
+if (require.main === module) {
+  const [, , invoicePath, transactionPath, tenant, ...extra] = process.argv;
+  if (!invoicePath || !transactionPath || !tenant || extra.length) {
+    console.error('Usage: node scripts/opus-billing-dry-run.cjs INVOICES.csv TRANSACTIONS.csv TENANT');
+    process.exitCode = 2;
+  } else {
+    try {
+      let input;
+      try {
+        input = [fs.readFileSync(invoicePath, 'utf8'), fs.readFileSync(transactionPath, 'utf8')];
+      } catch { throw new Error('Could not read both source CSV files.'); }
+      const { summary } = reconcile(...input, { tenant });
+      console.log(JSON.stringify(summary, null, 2));
+      if (Object.keys(summary.issues).length) process.exitCode = 2;
+    } catch (error) {
+      console.error(error instanceof Error ? error.message : 'Dry run failed.');
+      process.exitCode = 2;
+    }
+  }
+}

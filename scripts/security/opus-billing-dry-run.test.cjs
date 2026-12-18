@@ -1,0 +1,98 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { reconcile } = require('../opus-billing-dry-run.cjs');
+
+const ih = 'Invoice,Invoice Primary Staff ID,Invoice Primary Staff Name,Client Id 1,Client Name 1,Client 1 current staff 1,Client 1 current staff 2,Client 1 current staff 3,Client Id 2,Client Name 2,Client 2 current staff 1,Client 2 current staff 2,Client 2 current staff 3,Client Id 3,Client Name 3,Client 3 current staff 1,Client 3 current staff 2,Client 3 current staff 3,Identifier,Payer,Payer Email,Payer Information,Taxes Due,Total Due,Discounts,Due Date,Closed Date,Description,Location,Status,Last Attempt Error,Subscription ID 1,Subscription 1 Primary Staff ID,Subscription 1 Primary Staff Name,Subscription 1 Primary Staff Employee ID,Subscription ID 2,Subscription 2 Primary Staff ID,Subscription 2 Primary Staff Name,Subscription 2 Primary Staff Employee ID,Subscription ID 3,Subscription 2 Primary Staff ID,Subscription 3 Primary Staff Name,Subscription 3 Primary Staff Employee ID,Service 1,Service 2,Service 3,Tag 1,Tag 2,Tag 3,Tag 4,Tag 5,Tag 6,Tag 7,Tag 8,Tag 9,Tag 10';
+const th = 'Id,Invoice Id,Due Date,Description,Payer ID,Payer Name,Payer Email,Payer Phone,Payer Zip Code,Date posted,Date funded,Payment Type,Brand,Last 4,Amount,Surcharge,Status,Location,Service 1,Service 2,Service 3,Tag 1,Tag 2,Tag 3,Tag 4,Tag 5,Tag 6,Tag 7,Tag 8,Tag 9,Tag 10';
+const csv = (header, rows) => '\uFEFF' + header + '\r\n' + rows.map(row => header.split(',').map(h =>
+  '"' + String(Object.hasOwn(row, h) ? row[h] : '').replaceAll('"', '""') + '"').join(',')).join('\r\n');
+const invoice = { Invoice: 'INV_REDACTED', Status: 'Closed', 'Client Id 1': 'STUDENT_REDACTED',
+  'Total Due': '$105.00', 'Taxes Due': '$0.00', Discounts: '$0.00' };
+const pay = { 'Invoice Id': 'INV_REDACTED', 'Payer ID': 'PAYER_FIXTURE', 'Payer Email': 'private@example.invalid',
+  'Last 4': '1111', 'Payment Type': 'Credit Card', Amount: '$52.50', Status: 'Successful',
+  'Date posted': '12/1/2026 12:00:00 AM', 'Date funded': '12/3/2026 12:00:00 AM',
+  Description: 'Lesson, "piano"\nsynthetic' };
+const go = (tx, inv = [invoice], tenant = 'school-a') =>
+  reconcile(csv(ih, inv), csv(th, tx), { tenant });
+
+test('reconciles the redacted split without pretending the total is a balance', () => {
+  const result = go([{ ...pay, Id: 'TX1' }, { ...pay, Id: 'TX2' }]);
+  assert.equal(result.summary.repeatedUnmappedHeaders, true);
+  assert.equal(result.summary.openingBalances, 'blocked');
+  assert.equal(result.summary.writes, 0);
+  assert.equal(result.summary.matchedSuccessfulCards, 2);
+  assert.equal(result.payments.reduce((sum, p) => sum + p.amountCents, 0), 10500);
+  assert.equal(result.invoices[0].totalDueCents, 10500);
+  assert.equal(result.payments[0].surchargeCents, null);
+  assert.notEqual(result.payments[0].postedDate, result.payments[0].fundedDate);
+  assert.notEqual(result.payments[0].sourceKey.join(), result.payments[1].sourceKey.join());
+  assert.notDeepEqual(result.payments[0].sourceKey, go([{ ...pay, Id: 'TX1' }], [invoice], 'school-b').payments[0].sourceKey);
+  assert.doesNotMatch(JSON.stringify(result), /private@example|1111|piano/);
+});
+
+test('failed attempts, pending and refund entries, unverified methods and missing payer cannot become receipts', () => {
+  const r = go([
+    { ...pay, Id: '1', Status: 'Failed' },
+    { ...pay, Id: '2', Status: 'Processing', 'Payment Type': 'ACH' },
+    { ...pay, Id: '3', 'Payment Type': 'PPL' },
+    { ...pay, Id: '4', 'Payer ID': '' },
+    { ...pay, Id: '5', Status: 'Partially Refunded' },
+    { ...pay, Id: '6', Status: 'Unknown' },
+    { ...pay, Id: '7', 'Payment Type': 'Cash' },
+    { ...pay, Id: '8', Amount: '$52.501' },
+  ]);
+  assert.equal(r.summary.failedAttempts, 1);
+  assert.equal(r.summary.matchedSuccessfulCards, 0);
+  assert.equal(r.summary.issues.non_final_or_reversed_payment, 2);
+  assert.equal(r.summary.issues.payment_type_not_verified, 2);
+  assert.equal(r.summary.issues.missing_payer_id, 1);
+  assert.equal(r.summary.issues.unmapped_transaction_status, 1);
+  assert.equal(r.summary.issues.invalid_transaction_money, 1);
+});
+
+test('holds every duplicate and does not join onto an ambiguous or absent invoice', () => {
+  const r = go([{ ...pay, Id: 'a' }, { ...pay, Id: 'a' }, { ...pay, Id: 'b' },
+    { ...pay, Id: 'c', 'Invoice Id': 'MISSING' }], [invoice, invoice]);
+  assert.equal(r.summary.matchedSuccessfulCards, 0);
+  assert.equal(r.summary.issues.duplicate_invoice, 2);
+  assert.equal(r.summary.issues.duplicate_transaction, 2);
+  assert.equal(r.summary.issues.invoice_not_in_export, 2);
+});
+
+test('rejects ambiguous required headers and malformed rows', () => {
+  assert.throws(() => reconcile(ih + ',Invoice\n', th, { tenant: 'a' }), /one Invoice column/);
+  assert.throws(() => reconcile(ih + '\nfive,cells\n', th, { tenant: 'a' }), /record 2/);
+  assert.throws(() => reconcile(ih, th, {}), /Tenant scope/);
+});
+
+test('the command reports counts, exits on holds, and leaves input files unchanged', () => {
+  const fs = require('node:fs');
+  const os = require('node:os');
+  const path = require('node:path');
+  const { spawnSync } = require('node:child_process');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'opus-billing-fixture-'));
+  try {
+    const invoices = path.join(dir, 'invoices.csv');
+    const transactions = path.join(dir, 'transactions.csv');
+    const input = csv(th, [{ ...pay, Id: 'TX1' }, { ...pay, Id: 'TX2' }]);
+    fs.writeFileSync(invoices, csv(ih, [invoice]));
+    fs.writeFileSync(transactions, input);
+    const run = () => spawnSync(process.execPath,
+      [require.resolve('../opus-billing-dry-run.cjs'), invoices, transactions, 'school-fixture'],
+      { encoding: 'utf8', env: {} });
+    const result = run();
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(JSON.parse(result.stdout).matchedSuccessfulCards, 2);
+    assert.doesNotMatch(result.stdout, /STUDENT|TX1|PAYER|private@example/);
+    assert.equal(fs.readFileSync(transactions, 'utf8'), input);
+    fs.writeFileSync(transactions, csv(th, [{ ...pay, Id: 'TX1', 'Payment Type': 'PPL' }]));
+    const hold = run();
+    assert.equal(hold.status, 2);
+    assert.equal(JSON.parse(hold.stdout).issues.payment_type_not_verified, 1);
+    assert.deepEqual(fs.readdirSync(dir).sort(), ['invoices.csv', 'transactions.csv']);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
