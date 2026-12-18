@@ -54,9 +54,9 @@ export function ContactInvoices({ data, charges, today, busy, onCreate, onIssue 
           { id: 'amount', header: 'Amount', width: 'minmax(85px, 1fr)', align: 'right', render: charge => <div style={{ textAlign: 'right' }}><strong>{money(charge.cents - charge.credit)}</strong>{charge.paid > 0 && remaining(charge) > 0 && <div style={{ color: colors.textSecondary, ...typography.bodySmall }}>{money(remaining(charge))} due</div>}</div> },
         ]} />
       {selected && <div className={styles.previewCanvas} style={{ background: colors.surfaceMuted, padding: spacing.xl }}>
-        <article aria-label="Selected invoice" className={styles.document} style={{ background: colors.surface, border: `1px solid ${colors.border}`, boxShadow: shadows.sm, padding: spacing['3xl'], gap: spacing['3xl'] }}>
+        <article aria-label="Selected invoice" className={styles.document} style={{ background: colors.surface, border: `1px solid ${colors.border}`, boxShadow: shadows.sm, padding: spacing['2xl'], gap: spacing.xl, fontFamily: typography.fontSans, fontSize: typography.sizeBase, lineHeight: 1.5 }}>
           <header style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: spacing.md }}>
-            <div>{data.schoolName && <div style={{ ...typography.bodySmall, color: colors.textSecondary, marginBottom: spacing.lg }}>{data.schoolName}</div>}<h2 style={{ ...typography.h2, fontSize: typography.size2xl, margin: 0 }}>Invoice</h2><div style={{ color: colors.textSecondary, marginTop: spacing.sm }}>{selected.reference || selected.id}</div></div>
+            <div>{data.schoolName && <div style={{ ...typography.bodySmall, color: colors.textSecondary, marginBottom: spacing.sm }}>{data.schoolName}</div>}<h2 style={{ ...typography.h2, margin: 0 }}>Invoice</h2><div style={{ color: colors.textSecondary, marginTop: spacing.xs }}>{selected.reference || selected.id}</div></div>
             <State charge={selected} today={today} />
           </header>
           <FieldGrid><DetailField label="Bill to" value={data.holders?.find(holder => holder.id === selected.payerId)?.name || data.name} /><DetailField label="Due date" value={date(selected.due)} /><DetailField label="Student" value={student(selected)} /></FieldGrid>

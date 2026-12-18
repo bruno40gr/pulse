@@ -565,6 +565,20 @@ viewport and table scrolling stays internal. Evidence:
 `/private/tmp/billing-document-browser.cjs` and
 `/private/tmp/billing-reconcile-{1440,390}-document-preview.png`.
 
+Further owner direction: normal student contact Funding is now a Billing subsection,
+reusing FundingContactDetails and its existing actions. Legacy direct funding entry
+opens that subsection; contacts without a billing account and the isolated funding-only
+workspace retain their existing entry so funding does not become inaccessible.
+The Funding subsection hides the account-wide student selector because the existing
+funding case belongs to the current contact, not every sibling on the billing account.
+Font audit at 1440/390: DM Sans, root 16px, table/buttons 14px and tabs 15px.
+New preview totals had inherited 16px and its heading was 24px; corrected to 14px
+document text/totals and the shared 18px heading, with 18px section gaps and 22px
+page padding. No global font/control-size change. Browser evidence:
+`/private/tmp/billing-funding-browser.cjs` verifies Funding empty/loading completion,
+compact computed sizes, split payments and no clipping. Populated operational funding
+actions were preserved by component reuse, not exercised against production.
+
 - Shared `ContactBilling` now includes the two-column overview with next scheduled
   invoice, recent invoices/View all and compact subscription cards; subscription
   payer/method summaries; expandable invoices with paid dates and split-payment

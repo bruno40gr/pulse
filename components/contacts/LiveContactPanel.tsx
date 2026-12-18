@@ -148,10 +148,10 @@ export default function LiveContactPanel({ subject, tenantId, capabilities, init
   const name = account ? account.name : person ? personName(person) : ''
   const phone = account ? account.phone : person?.phone ?? null
   const email = account ? account.email : person?.email ?? null
-  const [billingOpen, setBillingOpen] = useState(initialSection === 'billing' && !fundingOnly)
+  const [billingOpen, setBillingOpen] = useState((initialSection === 'billing' || initialSection === 'funding') && !fundingOnly)
   const workspace = billingOpen && billingProps
   const openBilling = () => { setCompose(null); setBillingOpen(true) }
-  const [section, setSection] = useState<Section>(fundingOnly ? 'funding' : startOnNotes ? 'notes' : initialSection === 'billing' ? 'account' : initialSection || 'account')
+  const [section, setSection] = useState<Section>(fundingOnly ? 'funding' : startOnNotes ? 'notes' : initialSection === 'billing' || (initialSection === 'funding' && billingProps) ? 'account' : initialSection || 'account')
   const [notesTab, setNotesTab] = useState(initialNotesTab)
   const [editing, setEditing] = useState(false)
   const [editorDirty, setEditorDirty] = useState(false)
@@ -322,6 +322,10 @@ export default function LiveContactPanel({ subject, tenantId, capabilities, init
   const fundingBilling = section === 'billing' && visibleFunding
     ? <FundingContactDetails fundingCase={visibleFunding} embedded sections="billing" onInvoiceStatusChange={onInvoiceStatusChange} onFundingDetailsUpdated={updateFunding} />
     : null
+  const fundingContent = funding.loading || (!fundingLoaded && !visibleFunding) ? <LoadingSkeleton label="Loading funding details" />
+    : funding.error ? <DenseSectionPanel title="Funding" actions={<Button size="sm" onClick={() => void loadFunding()}>Retry</Button>}><p role="alert">{funding.error}</p></DenseSectionPanel>
+      : visibleFunding ? <FundingContactDetails fundingCase={visibleFunding} embedded onInvoiceStatusChange={onInvoiceStatusChange} onFundingDetailsUpdated={updateFunding} />
+        : <EmptyState icon={<Landmark />} title="No funding program assigned" description="Funding authorization and coverage details appear here when this student is assigned to a funding program." />
   const comingSoon = section === 'schedule' ? { icon: <CalendarDays />, title: 'Schedule & lessons' }
     : section === 'billing' ? { icon: <CreditCard />, title: 'Billing' } : { icon: <RotateCcw />, title: 'Makeups' }
 
@@ -330,7 +334,7 @@ export default function LiveContactPanel({ subject, tenantId, capabilities, init
         <SlidePanelHeader title="Billing" subtitle={name} headingLevel="h1"
           onBack={() => setBillingOpen(false)} backLabel={name} onClose={close} />
         <div className={layoutStyles.panelContent} style={{ background: colors.surfaceMuted }}>
-          <PageContainer><ContactBilling {...workspace} onOpenPerson={onOpenPerson ? id => { if (canLeave()) onOpenPerson(id) } : undefined} /></PageContainer>
+          <PageContainer><ContactBilling {...workspace} initialTab={initialSection === 'funding' ? 'funding' : 'overview'} funding={fundingAvailable ? fundingContent : undefined} onOpenFunding={() => { if (!fundingLoaded) void loadFunding() }} onOpenPerson={onOpenPerson ? id => { if (canLeave()) onOpenPerson(id) } : undefined} /></PageContainer>
         </div>
       </> : <ProfileComposerLayout profileWidth="65dvw" open={!!compose} onCancel={() => setCompose(null)} header={
       <SlidePanelHeader title={editing ? 'Edit Contact' : name.replace(/\s*\(account\)\s*$/i, '')} subtitle={editing ? name : isInstructor ? 'Instructor profile' : subject.kind === 'student' ? 'Student profile' : 'Account holder'} titleSize={mobile ? typography.sizeLg : typography.size2xl}
@@ -357,7 +361,8 @@ export default function LiveContactPanel({ subject, tenantId, capabilities, init
           if (next === 'funding' && !fundingLoaded) void loadFunding()
         }} items={teacherScoped ? [{ key: 'account', label: 'Account' }, { key: 'notes', label: 'Notes' }] : fundingOnly ? [{ key: 'funding', label: 'Funding Program' }, { key: 'billing', label: 'Billing' }] : [
           { key: 'account', label: 'Account' }, { key: 'notes', label: 'Notes' }, { key: 'schedule', label: 'Schedule & lessons' },
-          { key: 'makeups', label: 'Makeups' }, ...(fundingAvailable ? [{ key: 'funding' as const, label: 'Funding Program' }] : []),
+          { key: 'makeups', label: 'Makeups' },
+          ...(!billingProps && fundingAvailable ? [{ key: 'funding' as const, label: 'Funding Program' }] : []),
           ...(bandEnrollments && person ? [{ key: 'enrollments' as const, label: 'Enrollments' }] : []),
         ]} />
       </div></>}

@@ -35,13 +35,13 @@ const tabs = [
 
 export type BillingDrafts = { invoice?: InvoiceDraft; payment?: { id: string; value: string }; scopes?: Record<string, BillingDrafts> }
 type InvoiceDraft = { id: string; learner: string; payer: string; lines: { description: string; quantity: string; rate: string }[]; fields: InvoiceDetail['fields']; message: string; credit: string; due: string }
-type Props = { people?: Contact[]; tenant: string; account: string; student?: string; expand?: () => void; recent?: boolean; onOpenPerson?: (id: string) => void; drafts?: BillingDrafts }
+type Props = { people?: Contact[]; tenant: string; account: string; student?: string; expand?: () => void; recent?: boolean; onOpenPerson?: (id: string) => void; drafts?: BillingDrafts; funding?: React.ReactNode; onOpenFunding?: () => void; initialTab?: 'overview' | 'funding' }
 
 export function ContactBilling(props: Props) {
   return <AccountBilling key={[props.tenant, props.account, props.student].join('/')} {...props} />
 }
 
-function AccountBilling({ tenant, account, student, expand, recent, people = [], onOpenPerson, drafts }: Props) {
+function AccountBilling({ tenant, account, student, expand, recent, people = [], onOpenPerson, drafts, funding, onOpenFunding, initialTab = 'overview' }: Props) {
   const url = '/api/contacts/billing?' + new URLSearchParams({ tenant, account })
   const [data, setData] = useState<BillingAccount>()
   const [error, setError] = useState('')
@@ -50,7 +50,7 @@ function AccountBilling({ tenant, account, student, expand, recent, people = [],
   const [retry, setRetry] = useState(0)
   const [mode, setMode] = useState<'summary' | 'add' | 'pay'>('summary')
   const [filter, setFilter] = useState(student || '')
-  const [tab, setTab] = useState('overview')
+  const [tab, setTab] = useState<string>(initialTab)
   const [showEnded, setShowEnded] = useState(false)
   const [editingArrangement, setEditingArrangement] = useState<string>()
   const [arrangementPayer, setArrangementPayer] = useState('')
@@ -60,6 +60,10 @@ function AccountBilling({ tenant, account, student, expand, recent, people = [],
   if (drafts && !drafts.scopes) drafts.scopes = {}
   if (drafts?.scopes && !drafts.scopes[scope]) drafts.scopes[scope] = {}
   const formDrafts = drafts?.scopes?.[scope]
+
+  useEffect(() => {
+    if (initialTab === 'funding') onOpenFunding?.()
+  }, [initialTab, onOpenFunding])
 
   useEffect(() => {
     const cancel = new AbortController()
@@ -185,13 +189,14 @@ function AccountBilling({ tenant, account, student, expand, recent, people = [],
     {messages}
     {!expand && <>
       <div style={{ ...row, justifyContent: 'space-between', alignItems: 'center' }}>
-        <div style={{ flex: '1 1 540px', minWidth: 0, maxWidth: '100%' }}><Tabs scrollable ariaLabel="Billing sections" items={tabs} activeKey={tab} onChange={next => { setTab(next); change('summary') }} /></div>
-        {students.length > 1 ? <Select aria-label="Student" wrapperStyle={{ width: 'fit-content', maxWidth: '100%' }} value={filter} onChange={event => { setFilter(event.target.value); change('summary') }}>
+        <div style={{ flex: '1 1 540px', minWidth: 0, maxWidth: '100%' }}><Tabs scrollable ariaLabel="Billing sections" items={funding ? [...tabs, { key: 'funding', label: 'Funding' }] : tabs} activeKey={tab} onChange={next => { setTab(next); change('summary'); if (next === 'funding') onOpenFunding?.() }} /></div>
+        {tab === 'funding' ? null : students.length > 1 ? <Select aria-label="Student" wrapperStyle={{ width: 'fit-content', maxWidth: '100%' }} value={filter} onChange={event => { setFilter(event.target.value); change('summary') }}>
           <option value="">All students</option>
           {students.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
         </Select> : <span>{students[0]?.name || data.name}</span>}
       </div>
     </>}
+    {!expand && tab === 'funding' && funding}
     {overview && <div className={!expand ? styles.overview : undefined} style={layoutVariables}><div style={stack}><DenseSectionPanel title="Account balance" actions={expand && manage} contentStyle={stack}>
       {data.unavailable ? <>{missing}
         {!expand && students.filter(s => !filter || filter === s.id).map(s =>
