@@ -57,6 +57,9 @@ test('invoice workspace uses a selectable split view with truthful payment total
   const source = fs.readFileSync(path.resolve(__dirname, '../../components/contacts/ContactInvoices.tsx'), 'utf8')
   for (const text of ['All statuses', 'aria-pressed={selected?.id === charge.id}', 'setSelectedId(charge.id)', 'Invoice total', 'Balance due', 'selected.cents - selected.credit - selected.paid', 'Invoice payments', "visible.find(charge => charge.id === selectedId) ?? visible[0]"]) assert.ok(source.includes(text), text)
   assert.ok(!source.includes('Disclosure'))
+  assert.ok(source.includes('className={styles.previewCanvas}'))
+  assert.ok(source.includes('documentStyles.table'))
+  assert.ok(!fs.readFileSync(path.resolve(__dirname, '../../components/contacts/ContactBilling.tsx'), 'utf8').includes('>Create invoice</Button>'))
   const file = path.resolve(__dirname, '../../components/contacts/ContactInvoices.tsx')
   const js = ts.transpileModule(fs.readFileSync(file, 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.React, target: ts.ScriptTarget.ES2022 } }).outputText
   const exports = {}

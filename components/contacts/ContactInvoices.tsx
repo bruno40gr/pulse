@@ -4,9 +4,10 @@ import { useState } from 'react'
 import { Badge, Button, DetailField, FieldGrid, Select, SurfacePanel } from '@/components/ui'
 import { ButtonBase } from '@/components/ui/ButtonBase'
 import { ResponsiveDataTable } from '@/components/ui/DataGridTable'
-import { colors, interaction, spacing, typography } from '@/lib/tokens'
+import { colors, interaction, shadows, spacing, typography } from '@/lib/tokens'
 import { remaining, type BillingAccount, type Charge } from '@/lib/contact-billing'
 import styles from './ContactInvoices.module.css'
+import documentStyles from '@/components/academy/content-studio-prototype/students/InvoicePreview.module.css'
 
 const currency = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' })
 const money = (value: number) => currency.format(value / 100)
@@ -52,19 +53,17 @@ export function ContactInvoices({ data, charges, today, busy, onCreate, onIssue 
           { id: 'status', header: 'Status', width: 'minmax(80px, 1fr)', render: charge => <State charge={charge} today={today} /> },
           { id: 'amount', header: 'Amount', width: 'minmax(85px, 1fr)', align: 'right', render: charge => <div style={{ textAlign: 'right' }}><strong>{money(charge.cents - charge.credit)}</strong>{charge.paid > 0 && remaining(charge) > 0 && <div style={{ color: colors.textSecondary, ...typography.bodySmall }}>{money(remaining(charge))} due</div>}</div> },
         ]} />
-      {selected && <SurfacePanel appearance="flat" padding={spacing['2xl']}>
-        <article aria-label="Selected invoice" style={{ display: 'grid', gap: spacing['2xl'], minWidth: 0 }}>
+      {selected && <div className={styles.previewCanvas} style={{ background: colors.surfaceMuted, padding: spacing.xl }}>
+        <article aria-label="Selected invoice" className={styles.document} style={{ background: colors.surface, border: `1px solid ${colors.border}`, boxShadow: shadows.sm, padding: spacing['3xl'], gap: spacing['3xl'] }}>
           <header style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: spacing.md }}>
-            <div><h2 style={{ ...typography.h2, margin: 0 }}>Invoice</h2><div style={{ color: colors.textSecondary, marginTop: spacing.sm }}>{selected.reference || selected.id}</div></div>
+            <div>{data.schoolName && <div style={{ ...typography.bodySmall, color: colors.textSecondary, marginBottom: spacing.lg }}>{data.schoolName}</div>}<h2 style={{ ...typography.h2, fontSize: typography.size2xl, margin: 0 }}>Invoice</h2><div style={{ color: colors.textSecondary, marginTop: spacing.sm }}>{selected.reference || selected.id}</div></div>
             <State charge={selected} today={today} />
           </header>
           <FieldGrid><DetailField label="Bill to" value={data.holders?.find(holder => holder.id === selected.payerId)?.name || data.name} /><DetailField label="Due date" value={date(selected.due)} /><DetailField label="Student" value={student(selected)} /></FieldGrid>
-          <ResponsiveDataTable ariaLabel="Invoice line items" stickyHeader={false} minDesktopWidth={380} rows={(selected.detail?.lines ?? [{ description: selected.description, quantity: 1, rate: selected.cents }]).map((line, index) => ({ ...line, index }))} getRowKey={line => String(line.index)} emptyContent="No line items" columns={[
-            { id: 'description', header: 'Description', width: '2fr', render: line => line.description },
-            { id: 'quantity', header: 'Qty', width: '0.5fr', render: line => line.quantity },
-            { id: 'rate', header: 'Rate', width: '1fr', align: 'right', render: line => money(line.rate) },
-            { id: 'amount', header: 'Amount', width: '1fr', align: 'right', render: line => money(line.quantity * line.rate) },
-          ]} />
+          <div className={documentStyles.tableWrap}><table className={documentStyles.table} aria-label="Invoice line items">
+            <thead><tr>{['Description', 'Qty', 'Rate', 'Amount'].map(label => <th scope="col" key={label}>{label}</th>)}</tr></thead>
+            <tbody>{(selected.detail?.lines ?? [{ description: selected.description, quantity: 1, rate: selected.cents }]).map((line, index) => <tr key={index}><td>{line.description}</td><td>{line.quantity}</td><td>{money(line.rate)}</td><td>{money(line.quantity * line.rate)}</td></tr>)}</tbody>
+          </table></div>
           <dl className={styles.totals}>
             <dt>Invoice total</dt><dd>{money(selected.cents)}</dd>
             {selected.credit > 0 && <><dt>Credit</dt><dd>−{money(selected.credit)}</dd></>}
@@ -78,7 +77,7 @@ export function ContactInvoices({ data, charges, today, busy, onCreate, onIssue 
           {selected.detail?.message && <div style={{ whiteSpace: 'pre-wrap' }}>{selected.detail.message}</div>}
           {selected.draft && data.canWrite && <Button disabled={busy} onClick={() => onIssue(selected.id)}>Issue invoice</Button>}
         </article>
-      </SurfacePanel>}
+      </div>}
     </div>}
   </section>
 }

@@ -6,6 +6,15 @@
   min-width: 0;
 }
 .workspace > * { min-width: 0; max-width: 100%; }
+.previewCanvas { min-width: 0; box-sizing: border-box; }
+.document {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  min-width: 0;
+  min-height: 70vh;
+  box-sizing: border-box;
+}
 .invoiceButton {
   display: grid;
   gap: var(--billing-small-gap);

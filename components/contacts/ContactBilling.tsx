@@ -191,7 +191,6 @@ function AccountBilling({ tenant, account, student, expand, recent, people = [],
           {students.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
         </Select> : <span>{students[0]?.name || data.name}</span>}
       </div>
-      {tab !== 'invoices' && data.canWrite && <div style={{ ...row, justifyContent: 'flex-end' }}><Button disabled={busy} onClick={() => change('add')}>Create invoice</Button></div>}
     </>}
     {overview && <div className={!expand ? styles.overview : undefined} style={layoutVariables}><div style={stack}><DenseSectionPanel title="Account balance" actions={expand && manage} contentStyle={stack}>
       {data.unavailable ? <>{missing}

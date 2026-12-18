@@ -555,6 +555,16 @@ Browser checks: `/private/tmp/billing-split-browser.cjs`; screenshot evidence:
 `/private/tmp/billing-reconcile-{1440,390}-split-invoices.png`.
 Security suite after this correction: 1,897/1,897 pass; TypeScript and scoped lint pass.
 
+Owner follow-up: Create invoice now appears only inside Invoices. The selected
+invoice uses a white, square-edged document sheet on a neutral preview canvas,
+with school name when supplied and the retained Beta document's ruled table
+composition/styles, rather than a rounded data-table card inside another card.
+Selection, payment arithmetic, filters and form persistence contracts are unchanged.
+Desktop/mobile rendered screenshots inspected; selected document stays within the
+viewport and table scrolling stays internal. Evidence:
+`/private/tmp/billing-document-browser.cjs` and
+`/private/tmp/billing-reconcile-{1440,390}-document-preview.png`.
+
 - Shared `ContactBilling` now includes the two-column overview with next scheduled
   invoice, recent invoices/View all and compact subscription cards; subscription
   payer/method summaries; expandable invoices with paid dates and split-payment
