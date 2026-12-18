@@ -8,6 +8,21 @@ export type Charge = {
   due: string
   detail?: InvoiceDetail
   draft: boolean
+  reference?: string
+  payerId?: string
+  subscriptionId?: string
+  issuedOn?: string
+}
+
+export type BillingTransaction = {
+  id: string; charge: string; date: string; cents: number
+  payerId?: string; method?: string
+}
+
+export type BillingArrangement = {
+  id: string; subscriptionId: string; student: string; title: string; description?: string
+  payerId?: string; methodId?: string; frequency?: string
+  nextInvoice?: { cents: number; date: string }
 }
 
 export type BillingAccount = {
@@ -16,7 +31,13 @@ export type BillingAccount = {
   charges: Charge[]
   unavailable?: boolean
   detailed?: boolean
-  transactions?: {id: string; charge: string; date: string; cents: number}[]
+  transactions?: BillingTransaction[]
+  holders?: { id: string; name: string }[]
+  paymentMethods?: { id: string; payerId: string; label: string }[]
+  arrangements?: BillingArrangement[]
+  schoolName?: string
+  canEditArrangements?: boolean
+  canSelectPayer?: boolean
   canWrite: boolean
 }
 

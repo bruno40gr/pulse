@@ -533,10 +533,59 @@ December 17 continuation evidence (local only):
    charges, drafts excluded from outstanding and legitimate repeat purchases.
    Current cash allocation supports repeated receipts, but payer identity and
    subscription charge linkage remain absent. Stripe stays in Cohen's workstream.
-5. Invoice/payment form state currently unmounts on workspace close and return;
-   draft retention/close safeguards need reconciliation before owner use. Do not
-   add a new confirmation workflow without approval. Finish form/table styling
-   review in populated, error, delayed-loading, editor and payment states.
+5. Invoice/payment forms now retain browser-memory drafts across billing close and
+   reopen while the same contact panel stays mounted (see restoration evidence
+   below). Entire-contact close, reload and cross-device persistence remain absent.
+   No additional confirmation workflow was introduced.
+
+### Populated billing restoration — December 17, 2026 (local only)
+
+- Shared `ContactBilling` now includes the two-column overview with next scheduled
+  invoice, recent invoices/View all and compact subscription cards; subscription
+  payer/method summaries; expandable invoices with paid dates and split-payment
+  details; transactions with payer/method/reference; and arrangement columns for
+  payer, method, frequency and next invoice. Existing instructor links and history
+  controls remain. Show/Hide ended remains provisional.
+- The existing invoice form now presents a document/editor composition, line-item
+  table, optional bill-to selection, custom fields and multiline message. Existing
+  create/draft/issue and cash-allocation contracts are retained. This extends the
+  current shared workspace using canonical panels, fields, table and disclosure;
+  it does not claim unchanged reuse of the older retained AccountWorkspace editor.
+- Optional payer/arrangement capabilities default off. Production route does not
+  expose them. Only the isolated localhost adapter supplies capabilities and handles
+  those actions in memory. `lib/academy/contact-billing-review.ts` reuses existing
+  Beta family identities and provides fictional invoices and receipts; no operational
+  route imports it. Account holders exclude student payers in this fixture.
+- `LiveContactPanel` owns drafts, keyed by tenant/account/entry student, with further
+  account/student scope inside billing. Invoice/payment fields and request IDs survive
+  billing close/reopen, cancel/re-entry and retries. Successful writes clear that
+  form's draft. No localStorage, production draft writes or new confirmation flow.
+- Isolated harness: `/private/tmp/breadcrumb-review/app/billing-reconcile-review/page.tsx`,
+  served at `http://127.0.0.1:3320/billing-reconcile-review`. All intercepted billing
+  writes apply an in-memory reducer; other mutations/external requests are rejected.
+  `?unavailable`, `?error` and `?delay` exercise unavailable, failed and delayed reads.
+  Harness changes remain outside the repository; fixtures and shared UI are tracked.
+- Browser evidence at 1440px and 390px: populated overview, all five sections,
+  expandable split invoices, arrangement edit/save, invoice draft save, partial cash
+  payment, invoice/payment draft retention across billing return, and no page-wide
+  overflow passed. Unavailable totals never displayed `$0.00`; delayed billing showed
+  the skeleton without false empty data. Desktop/mobile overview, editor and
+  arrangements screenshots inspected; table horizontal scrolling stays internal.
+  Scripts/logs: `/private/tmp/billing-restoration-browser.cjs`,
+  `/private/tmp/billing-restoration-browser.log`,
+  `/private/tmp/billing-restoration-states.cjs`,
+  `/private/tmp/billing-restoration-states.log`. Screenshots:
+  `/private/tmp/billing-reconcile-{1440,390}-restored-*.png`.
+- Verification: full security suite 1,896/1,896; focused billing regressions 11/11;
+  TypeScript passes; scoped lint has no errors and one existing unused
+  `openingContact` warning; `git diff --check` passes. Full suite preceded the final
+  scope/document-table refinements; rerun recorded with final local verification.
+- Remaining gaps: invoice-specific cash allocation is absent; cash still allocates
+  by account/student. Production payer/method/arrangement persistence, Stripe,
+  entire-contact/reload draft retention, schema/import reconciliation and enforced
+  actual-data app mutation blocking remain unfinished. No actual-data app opened,
+  production writes, migration, push, main merge or deployment occurred. Original
+  screenshot parity and owner acceptance are not claimed by these checks.
 
 ## Events poster and shared People Picker — December 10, 2026
 

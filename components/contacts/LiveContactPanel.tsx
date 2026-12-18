@@ -1,7 +1,7 @@
 'use client'
 
 import { holderBillingAccount } from '@/lib/contact-billing'
-import { ContactBilling } from './ContactBilling'
+import { ContactBilling, type BillingDrafts } from './ContactBilling'
 import { ContactProfileLink } from '@/components/ui/ContactProfileLink'
 import { ResponsiveDataTable } from '@/components/ui/DataGridTable'
 
@@ -138,7 +138,10 @@ export default function LiveContactPanel({ subject, tenantId, capabilities, init
   const billingAccount = !simulated && !fundingOnly && !teacherScoped && !isInstructor ? directAccount : null
   const billingPeople = [...new Map([...(familyPeople ?? []), ...students, ...(person ? [person] : [])]
     .filter(p => p.account_id === billingAccount && p.student_id).map(p => [p.student_id, p])).values()]
-  const billingProps = billingAccount ? { people: billingPeople, tenant: tenantId, account: billingAccount, student: person?.student_id || undefined } : null
+  const [billingDrafts] = useState(() => new Map<string, BillingDrafts>())
+  const billingDraftKey = [tenantId, billingAccount, person?.student_id].join('/')
+  if (!billingDrafts.has(billingDraftKey)) billingDrafts.set(billingDraftKey, {})
+  const billingProps = billingAccount ? { people: billingPeople, tenant: tenantId, account: billingAccount, student: person?.student_id || undefined, drafts: billingDrafts.get(billingDraftKey) } : null
   const familyId = account?.id || students[0]?.family_account_id || students[0]?.account_id || person?.family_account_id || person?.account_id
   const memberSince = subject.kind === 'student' ? subject.person.account_member_since ?? null : subject.kind === 'holder' ? subject.memberSince : subject.account.memberSince
   const showsAccount = subject.kind !== 'student'

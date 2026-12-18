@@ -1,0 +1,39 @@
+.overview,
+.editor {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: var(--billing-gap);
+  align-items: start;
+}
+
+.invoiceSummary {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--billing-gap);
+  width: 100%;
+  min-width: 0;
+  text-align: left;
+}
+
+.invoiceSummary > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.invoiceAmount {
+  text-align: right;
+  flex-shrink: 0;
+}
+
+@media (max-width: 800px) {
+  .overview,
+  .editor {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .editor > :first-child {
+    order: 2;
+  }
+}
