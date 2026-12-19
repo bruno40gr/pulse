@@ -16,6 +16,7 @@ export type BillingAccount = {
   charges: Charge[]
   unavailable?: boolean
   detailed?: boolean
+  manualPayments?: boolean
   // Optional display data only. Never infer a subscription payer from the account holder.
   arrangements?: {
     enrollmentId: string
@@ -25,7 +26,7 @@ export type BillingAccount = {
     frequency: string
     nextCharge?: { cents: number; date: string }
   }[]
-  transactions?: {id: string; charge: string; date: string; cents: number}[]
+  transactions?: {method?: ManualPayment['method']; payer?: string; reference?: string; id: string; charge: string; date: string; cents: number}[]
   canWrite: boolean
 }
 
@@ -85,4 +86,31 @@ export function holderBillingAccount(personId: string, students: {
     .filter(holder => holder.person_id === personId)
     .map(holder => holder.account_id || student.account_id).filter(Boolean)))
   return accounts.size === 1 ? [...accounts][0] : null
+}
+
+export const paymentMethods = ['Cash', 'Cheque', 'Bank transfer'] as const
+export type ManualPayment = {
+  kind: 'record'
+  id: string
+  student: string | null
+  invoice: string | null
+  cents: number
+  expected: number
+  method: typeof paymentMethods[number]
+  date: string
+  payer: string
+  reference: string
+  allocations: {charge: string; cents: number}[]
+}
+
+export function paymentPreview(charges: Charge[], invoice: string | null, amount: number) {
+  const due = charges.filter(c => remaining(c) > 0 && (!invoice || c.id === invoice))
+    .sort((a,b) => a.due.localeCompare(b.due) || a.id.localeCompare(b.id))
+  let left = Number.isSafeInteger(amount) && amount > 0 ? amount : 0
+  const allocations = due.map(c => {
+    const applied = Math.min(left, remaining(c))
+    left -= applied
+    return { charge: c.id, cents: applied }
+  })
+  return { due, allocations, expected: due.reduce((sum,c) => sum + remaining(c), 0) }
 }

@@ -4,6 +4,7 @@ import { LoadingSkeleton } from '@/components/ui/LoadingSkeleton'
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import { Button, DenseSectionPanel, DetailField, FieldGrid, Input, Select, SlidePanelHeader } from '@/components/ui'
 import type { Contact } from '@/app/dashboard/contacts/page'
+import { RecordPayment } from './RecordPayment'
 import { BillingViews, InvoiceDocument, money } from './BillingViews'
 import s from './Billing.module.css'
 import { Tabs } from '@/components/ui/Tabs'
@@ -46,6 +47,7 @@ function AccountBilling({ tenant, account, student, expand, recent, contactName,
   const [filter, setFilter] = useState('')
   const [tab, setTab] = useState('overview')
   const scroll = useRef<HTMLDivElement>(null)
+  const [paymentTarget, setPaymentTarget] = useState<string | null>(null)
   const pending = useRef(false)
 
   useEffect(() => {
@@ -70,6 +72,7 @@ function AccountBilling({ tenant, account, student, expand, recent, contactName,
       const result = await response.json()
       if (!response.ok) return setError(result.error || 'Check your changes.')
       setData(result)
+      setPaymentTarget(null)
       setMode('summary')
       setNotice(message)
     } catch {
@@ -98,29 +101,40 @@ function AccountBilling({ tenant, account, student, expand, recent, contactName,
     (people.find(p => p.student_id === s.id)?.profile_enrollments ?? []).map(e => ({
       ...e, studentId: s.id, name: s.name, label: e.instrument || e.session_name || e.plan_name || 'Subscription',
     })))
-  const pay = data.canWrite && outstanding > 0 && <Button disabled={busy} onClick={() => change('pay')}>Pay now</Button>
+  const record = (invoice = '') => {
+    setError('')
+    setNotice('')
+    if (data.manualPayments) setPaymentTarget(invoice)
+    else if (!invoice) change('pay')
+  }
+  const pay = data.canWrite && outstanding > 0 && <Button size="sm" variant="secondary" disabled={busy} onClick={() => record()}>Record payment</Button>
+  const payerNames = [...new Set(people.flatMap(p => (p.account_holders ?? []).flatMap(h =>
+    (!h.account_id || h.account_id === account) && h.name?.trim() ? [h.name.trim()] : [])))]
   const manage = <Button variant="secondary" size="sm" onClick={expand}>Manage billing</Button>
   const missing = <div role="status">Invoice and payment records aren’t connected yet.</div>
-  const messages = <>{notice && <div role="status">{notice}</div>}
-    {error && <div role="alert" style={{ color: colors.error }}>{error}</div>}</>
+  const messages = <>
+    {paymentTarget !== null && <RecordPayment selected={paymentTarget} student={filter || null} payers={payerNames}
+      charges={charges} studentName={studentName} busy={busy} error={error} submit={save}
+      close={() => { setPaymentTarget(null); setError('') }} />}
+    {notice && <div role="status">{notice}</div>}
+    {error && paymentTarget === null && <div role="alert" style={{ color: colors.error }}>{error}</div>}</>
   if (mode === 'add') return <>{header}<div className={s.scroll} style={theme}><div className={s.body}>{messages}
     <ChargeForm data={data} student={filter || student} busy={busy} cancel={() => change('summary')}
       submit={charge => save({ ...charge, kind: 'create' }, charge.draft ? 'Draft saved.' : 'Invoice issued for ' + money(remaining(charge)) + '.')} />
   </div></div></>
-  if (mode === 'pay') return <>{header}<div style={{overflowY:'auto', padding: expand ? 0 : spacing.xl}}><DenseSectionPanel title="Pay now" style={{maxWidth:540,margin:'auto'}} contentStyle={stack}>{messages}
+  if (mode === 'pay') return <>{header}<div style={{overflowY:'auto', padding: expand ? 0 : spacing.xl}}><DenseSectionPanel title="Record payment" style={{maxWidth:540,margin:'auto'}} contentStyle={stack}>{messages}
     <Payment amount={outstanding} busy={busy} name={filter ? studentName(filter) : data.name}
       record={(id, payment) => save({ id, kind: 'cash', student: filter || null, cents: payment, expected: outstanding }, money(payment) + ' cash payment recorded.')} cancel={() => change('summary')} />
   </DenseSectionPanel></div></>
   if (expand) return <div style={stack}>
     {messages}
-    <DenseSectionPanel title="Account balance" actions={manage} contentStyle={stack}>
+    <DenseSectionPanel title="Account balance" actions={<div style={row}>{pay}{manage}</div>} headerAlignment="center" contentStyle={stack}>
       {data.unavailable ? missing : <>
         <div style={columns}>
           <DetailField label="Outstanding" value={money(outstanding)} />
           <DetailField label="Overdue" value={money(overdue)} />
           <DetailField label="Unpaid invoices" value={String(charges.filter(c => remaining(c) > 0).length)} />
         </div>
-        {pay}
       </>}
     </DenseSectionPanel>
     {recent && !data.unavailable && <DenseSectionPanel title="Recent invoices" contentStyle={stack}>
@@ -128,7 +142,7 @@ function AccountBilling({ tenant, account, student, expand, recent, contactName,
       {charges.slice(0,3).map(c => <div key={c.id} style={{...row,justifyContent:'space-between'}}>
         <DetailField label={studentName(c.student)} value={c.description} />
         <DetailField label={c.draft ? 'Draft' : remaining(c) ? 'Due ' + c.due : 'Paid'} value={money(c.cents-c.credit)} />
-        {c.paid > 0 && <DetailField label="Paid in cash" value={money(c.paid)} />}
+        {c.paid > 0 && <DetailField label="Paid" value={money(c.paid)} />}
         {c.paid > 0 && remaining(c) > 0 && <DetailField label="Remaining" value={money(remaining(c))} />}
       </div>)}
     </DenseSectionPanel>}
@@ -151,7 +165,7 @@ function AccountBilling({ tenant, account, student, expand, recent, contactName,
     <div className={s.scroll} key={filter} ref={scroll}><div className={s.body}>
       {messages}
       <BillingViews data={data} charges={charges} students={students} subscriptions={subscriptions}
-        filter={filter} tab={tab} today={today()} studentName={studentName} busy={busy} pay={pay}
+        filter={filter} tab={tab} today={today()} studentName={studentName} busy={busy} pay={pay} record={record}
         go={go} create={() => change('add')} issue={id => save({kind:'issue', id}, 'Invoice issued.')} />
     </div></div>
   </div></>

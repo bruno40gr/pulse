@@ -56,7 +56,7 @@ export function InvoiceDocument({ detail, due, credit, total, student, billTo, i
     </div>
     {detail.message && <p>{detail.message}</p>}
     {!!payments?.length && <div><h3>Payments</h3>{payments.map(p => <div className={s.item} key={p.id}>
-      <span>Cash · {date(p.date)}</span><span>{money(p.cents)}</span>
+      <span>{p.method || 'Cash'} · {date(p.date)}{p.payer && <small>{p.payer} {p.reference && ' · '+p.reference}</small>}</span><span>{money(p.cents)}</span>
     </div>)}</div>}
     {actions}
   </article>
@@ -66,10 +66,10 @@ type Subscription = NonNullable<Contact['profile_enrollments']>[number] & { stud
 type Props = {
   data: BillingAccount; charges: Charge[]; students: BillingAccount['students']; subscriptions: Subscription[]
   tab: string; filter: string; studentName: (id: string | null) => string; today: string; busy: boolean
-  go: (tab: string) => void; create: () => void; issue: (id: string) => void; pay: ReactNode
+  go: (tab: string) => void; create: () => void; issue: (id: string) => void; pay: ReactNode; record: (invoice?: string) => void
 }
 
-export function BillingViews({ data, charges, students, subscriptions, tab, filter, studentName, today, busy, go, create, issue, pay }: Props) {
+export function BillingViews({ data, charges, students, subscriptions, tab, filter, studentName, today, busy, go, create, issue, pay, record }: Props) {
   const [selection, select] = useState('')
   const [status, setStatus] = useState('')
   const [showDocument, show] = useState(false)
@@ -92,7 +92,7 @@ export function BillingViews({ data, charges, students, subscriptions, tab, filt
     return <ButtonBase key={c.id} type="button" className={s.invoice} aria-pressed={selected}
       onClick={() => open(c.id)}>
       <span><strong>{c.description}{(c.detail?.lines.length ?? 0) > 1 && ' + ' + ((c.detail?.lines.length ?? 1) - 1)}</strong>
-        <small>{studentName(c.student)} · {last && !remaining(c) ? 'Cash · ' + date(last.date) : c.draft ? '#' + reference(c.id) : remaining(c) ? 'Due ' + date(c.due) : 'Paid in cash'}</small></span>
+        <small>{studentName(c.student)} · {last && !remaining(c) ? (last.method || 'Cash')+' · ' + date(last.date) : c.draft ? '#' + reference(c.id) : remaining(c) ? 'Due ' + date(c.due) : 'Paid in cash'}</small></span>
       <Status label={state(c,today)} />
       <span className={s.amount}>{money(c.cents - c.credit)}{c.paid > 0 && remaining(c) > 0 && <small>{money(remaining(c))} due</small>}</span>
     </ButtonBase>
@@ -128,7 +128,7 @@ export function BillingViews({ data, charges, students, subscriptions, tab, filt
         {!data.unavailable && <DenseSectionPanel title="Recent payments" actions={!!transactions?.length && view('transactions')} headerAlignment="center">
           {!transactions ? <p>Payment history is unavailable.</p> : !transactions.length ? <p>No payments yet</p> :
             transactions.slice(0,3).map(p => <div className={s.item} key={p.id+p.charge}>
-              <span>{byId.get(p.charge)?.description}<small>{date(p.date)} · Cash</small></span><span>{money(p.cents)}</span>
+              <span>{byId.get(p.charge)?.description}<small>{date(p.date)} · {p.method || 'Cash'}</small></span><span>{money(p.cents)}</span>
             </div>)}
         </DenseSectionPanel>}
       </div>
@@ -163,18 +163,23 @@ export function BillingViews({ data, charges, students, subscriptions, tab, filt
   }
   if (data.unavailable) return <DenseSectionPanel>{missing}</DenseSectionPanel>
   if (tab === 'transactions') return <div className={s.stack}>
+    <div className={s.between} style={{flexWrap:'wrap'}}>
     <Select controlSize="compact" aria-label="Filter payments by invoice" fullWidth={false} wrapperStyle={{width:'fit-content'}}
       value={transactionInvoice} onChange={e => setTransactionInvoice(e.target.value)}>
       <option value="">All invoices</option>
       {charges.filter(c => c.paid > 0).map(c => <option key={c.id} value={c.id}>{c.description} · #{reference(c.id)}</option>)}
     </Select>
+    {data.canWrite && (transactionInvoice
+      ? data.manualPayments && unpaid.some(c => c.id === transactionInvoice)
+      : outstanding > 0) && <Button size="sm" disabled={busy} onClick={() => record(transactionInvoice)}>Record payment</Button>}
+    </div>
     <ResponsiveDataTable rows={(transactions ?? []).filter(p => !transactionInvoice || p.charge === transactionInvoice)}
       getRowKey={p => p.id+p.charge} ariaLabel="Payment allocations" minDesktopWidth={650} stickyHeader={false}
       emptyContent={transactions ? 'No payments yet' : 'Payment history unavailable'} columns={[
         {id:'date',header:'Date',width:'1fr',render:p => date(p.date)},
         {id:'invoice',header:'Invoice',width:'1.6fr',render:p => <Button size="sm" variant="ghost" onClick={() => open(p.charge)}>{byId.get(p.charge)?.description} · #{reference(p.charge)}</Button>},
         {id:'student',header:'Student',width:'1fr',render:p => studentName(byId.get(p.charge)?.student ?? null)},
-        {id:'method',header:'Method',width:'1fr',render:() => 'Cash'},
+        {id:'method',header:'Method',width:'1fr',render:p => <span>{p.method || 'Cash'}<small>{p.payer} {p.reference}</small></span>},
         {id:'receipt',header:'Receipt',width:'1fr',render:p => <span title={p.id}>#{reference(p.id)}</span>},
         {id:'amount',header:'Amount applied',align:'right',width:'1fr',render:p => money(p.cents)},
       ]} />
@@ -201,7 +206,9 @@ export function BillingViews({ data, charges, students, subscriptions, tab, filt
             detail={current.detail ?? {lines:[{description:current.description,quantity:1,rate:current.cents}],fields:[],message:''}}
             total={current.cents} credit={current.credit} due={current.due} billTo={data.name}
             payments={transactions?.filter(t => t.charge === current.id)}
-            actions={current.draft && data.canWrite && <Button disabled={busy} onClick={() => issue(current.id)}>Issue invoice</Button>} />
+            actions={data.canWrite && data.manualPayments && remaining(current) > 0
+              ? <div className={s.between}><Button variant="secondary" size="sm" disabled={busy} onClick={() => record(current.id)}>Record payment</Button></div>
+              : current.draft && data.canWrite && <Button disabled={busy} onClick={() => issue(current.id)}>Issue invoice</Button>} />
         </div>
       </div>}
   </div>

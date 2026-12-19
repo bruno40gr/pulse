@@ -94,3 +94,33 @@ test('the only invoice creation entry belongs to the Invoices section', () => {
   assert.match(views, /aria-label="Invoice status"[\s\S]*data.canWrite && <Button[^>]+onClick=\{create\}>Create invoice/)
   assert.doesNotMatch(panel, /<Button[^>]+>Create invoice/)
 })
+
+test('partial receipts follow due date unless staff selected a specific invoice', () => {
+  const open = [{...charge,id:'later',due:'2026-12-18'}, {...charge,id:'first',paid:900}, {...charge,draft:true}]
+  const split = billing.paymentPreview(open,null,1500)
+  assert.equal(split.expected,3100)
+  assert.deepEqual(JSON.parse(JSON.stringify(split.allocations)),[{charge:'first',cents:1100},{charge:'later',cents:400}])
+  const selected = billing.paymentPreview(open,'later',1500)
+  assert.equal(selected.expected,2000)
+  assert.equal(selected.allocations.length,1)
+  assert.equal(selected.allocations[0].charge,'later')
+})
+
+test('manual payments require owner access, a valid receipt and matching amounts', async () => {
+  const api = setup('owner')
+  const receipt = { kind:'record',id,method:'Cheque',date:'2020-02-29',student:null,invoice:id,
+    cents:400,expected:500,payer:'A. Lee',reference:'123',allocations:[{charge:id,cents:400}] }
+  assert.equal((await setup('admin').post(receipt)).status,403)
+  for (const bad of [{method:'Card'},{method:'Cash'},{date:'2026-02-30'},{date:'2099-01-01'},
+    {reference:4},{payer:' '},{expected:300},{invoice:'other'},{allocations:[null]},{allocations:[]},{cents:401}]) {
+    assert.equal((await api.post({...receipt,...bad})).status,400)
+  }
+  assert.equal(api.calls.length,0)
+  for(const method of billing.paymentMethods) {
+    assert.equal((await api.post({...receipt,method,reference:'',actor:'fake'})).status,200)
+    assert.equal(api.calls.at(-1).p_action.actor,undefined)
+  }
+  const missing = setup('owner',{code:'PGRST202'})
+  assert.equal((await missing.post(receipt)).status,503)
+  assert.equal(missing.calls.length,1)
+})

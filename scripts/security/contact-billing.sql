@@ -77,3 +77,54 @@ begin
   assert result#>>'{charges,0,paid}'='1000';
 end $$;
 rollback;
+
+-- Manual payment migration. A specific invoice takes precedence over due date.
+begin;
+do $$
+declare
+  tenant uuid := gen_random_uuid();
+  account uuid := gen_random_uuid();
+  actor uuid := gen_random_uuid();
+  early uuid := gen_random_uuid();
+  late uuid := gen_random_uuid();
+  sale jsonb := jsonb_build_object('kind','create','description','Tuition','cents',2500,'credit',0,'draft',false);
+  payment jsonb := jsonb_build_object('kind','record','id',gen_random_uuid(),'invoice',late,'date','2020-01-10',
+    'method','Cheque','payer','Alex','reference','101','expected',2500,'cents',1000,
+    'allocations',jsonb_build_array(jsonb_build_object('charge',late,'cents',1000)));
+  result jsonb;
+begin
+  assert not has_function_privilege('authenticated','public.record_contact_payment(uuid,uuid,uuid,jsonb)','execute');
+  assert not has_function_privilege('service_role','public.record_contact_payment(uuid,uuid,uuid,jsonb)','execute');
+  insert into public.accounts(id,tenant_id,name) values(account,tenant,'Test');
+  perform public.contact_invoice_workspace(tenant,account,actor,sale || jsonb_build_object('id',early,'due','2020-01-01'));
+  perform public.contact_invoice_workspace(tenant,account,actor,sale || jsonb_build_object('id',late,'due','2020-01-03'));
+  perform public.contact_invoice_workspace(tenant,account,actor,payment);
+  result := public.contact_invoice_workspace(tenant,account,actor,payment);
+  assert result->>'manualPayments'='true';
+  assert jsonb_array_length(result->'transactions')=1;
+  assert result#>>'{transactions,0,charge}'=late::text;
+  assert result#>>'{transactions,0,method}'='Cheque';
+  assert result#>>'{transactions,0,payer}'='Alex';
+  assert result#>>'{transactions,0,reference}'='101';
+  assert result#>>'{transactions,0,date}'='2020-01-10';
+  begin
+    perform public.contact_invoice_workspace(tenant,account,actor,payment || '{"payer":"Others"}');
+    assert false;
+  exception when raise_exception then null; end;
+  begin
+    perform public.contact_invoice_workspace(tenant,account,actor,payment || jsonb_build_object('id',gen_random_uuid()));
+    assert false;
+  exception when raise_exception then null; end;
+  begin
+    perform public.contact_invoice_workspace(tenant,account,actor,payment || jsonb_build_object('id',gen_random_uuid(),'invoice',null,'expected',4000));
+    assert false;
+  exception when raise_exception then null; end;
+  assert (select count(*) from public.contact_cash_receipts)=1;
+  payment := payment || jsonb_build_object('id',gen_random_uuid(),'invoice',null,'method','Bank transfer','cents',3000,'expected',4000,
+    'allocations',jsonb_build_array(jsonb_build_object('charge',early,'cents',2500),jsonb_build_object('charge',late,'cents',500)));
+  result := public.contact_invoice_workspace(tenant,account,actor,payment);
+  assert jsonb_array_length(result->'transactions')=3;
+  assert (select sum(cents) from public.contact_cash_allocations where charge_id=early)=2500;
+  assert (select sum(cents) from public.contact_cash_allocations where charge_id=late)=1500;
+end $$;
+rollback;
