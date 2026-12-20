@@ -6,6 +6,7 @@ const { reconcile } = require('../opus-billing-dry-run.cjs');
 
 const ih = 'Invoice,Invoice Primary Staff ID,Invoice Primary Staff Name,Client Id 1,Client Name 1,Client 1 current staff 1,Client 1 current staff 2,Client 1 current staff 3,Client Id 2,Client Name 2,Client 2 current staff 1,Client 2 current staff 2,Client 2 current staff 3,Client Id 3,Client Name 3,Client 3 current staff 1,Client 3 current staff 2,Client 3 current staff 3,Identifier,Payer,Payer Email,Payer Information,Taxes Due,Total Due,Discounts,Due Date,Closed Date,Description,Location,Status,Last Attempt Error,Subscription ID 1,Subscription 1 Primary Staff ID,Subscription 1 Primary Staff Name,Subscription 1 Primary Staff Employee ID,Subscription ID 2,Subscription 2 Primary Staff ID,Subscription 2 Primary Staff Name,Subscription 2 Primary Staff Employee ID,Subscription ID 3,Subscription 2 Primary Staff ID,Subscription 3 Primary Staff Name,Subscription 3 Primary Staff Employee ID,Service 1,Service 2,Service 3,Tag 1,Tag 2,Tag 3,Tag 4,Tag 5,Tag 6,Tag 7,Tag 8,Tag 9,Tag 10';
 const th = 'Id,Invoice Id,Due Date,Description,Payer ID,Payer Name,Payer Email,Payer Phone,Payer Zip Code,Date posted,Date funded,Payment Type,Brand,Last 4,Amount,Surcharge,Status,Location,Service 1,Service 2,Service 3,Tag 1,Tag 2,Tag 3,Tag 4,Tag 5,Tag 6,Tag 7,Tag 8,Tag 9,Tag 10';
+const thNoSurcharge = th.replace(',Surcharge', '');
 const csv = (header, rows) => '\uFEFF' + header + '\r\n' + rows.map(row => header.split(',').map(h =>
   '"' + String(Object.hasOwn(row, h) ? row[h] : '').replaceAll('"', '""') + '"').join(',')).join('\r\n');
 const invoice = { Invoice: 'INV_REDACTED', Status: 'Closed', 'Client Id 1': 'STUDENT_REDACTED',
@@ -30,6 +31,37 @@ test('reconciles the redacted split without pretending the total is a balance', 
   assert.notEqual(result.payments[0].sourceKey.join(), result.payments[1].sourceKey.join());
   assert.notDeepEqual(result.payments[0].sourceKey, go([{ ...pay, Id: 'TX1' }], [invoice], 'school-b').payments[0].sourceKey);
   assert.doesNotMatch(JSON.stringify(result), /private@example|1111|piano/);
+});
+
+test('accepts a missing Surcharge column as unknown without inventing zero', () => {
+  const r = reconcile(csv(ih, [invoice]), csv(thNoSurcharge, [{ ...pay, Id: 'TX1' }]), { tenant: 'school-a' });
+  assert.equal(r.payments[0].surchargeCents, null);
+  assert.deepEqual(r.summary.surcharge, { column: 'missing', reportedRows: 0, unknownRows: 0, totalCents: 0 });
+  assert.deepEqual(r.summary.issues, {});
+});
+
+test('keeps a reported surcharge with the payment and out of the customer amount', () => {
+  const r = go([{ ...pay, Id: 'TX1', Surcharge: '$3.00' }]);
+  assert.equal(r.payments[0].amountCents, 5250);
+  assert.equal(r.payments[0].surchargeCents, 300);
+  assert.deepEqual(r.summary.surcharge, { column: 'reported', reportedRows: 1, unknownRows: 0, totalCents: 300 });
+  assert.deepEqual(r.summary.issues, {});
+});
+
+test('keeps a blank reported surcharge unknown and flags a surcharge larger than the payment', () => {
+  const blank = go([{ ...pay, Id: 'TX1', Surcharge: '' }]);
+  assert.equal(blank.payments[0].surchargeCents, null);
+  assert.deepEqual(blank.summary.surcharge, { column: 'reported', reportedRows: 0, unknownRows: 1, totalCents: 0 });
+  assert.deepEqual(blank.summary.issues, {});
+  const invalid = go([{ ...pay, Id: 'TX1', Surcharge: '$60.00' }]);
+  assert.equal(invalid.payments[0].disposition, 'hold');
+  assert.equal(invalid.summary.matchedSuccessfulCards, 0);
+  assert.equal(invalid.summary.issues.surcharge_exceeds_payment, 1);
+});
+
+test('flags payments that exceed a known invoice total before balances can import', () => {
+  const r = go([{ ...pay, Id: 'TX1', Amount: '$60.00' }, { ...pay, Id: 'TX2', Amount: '$60.00' }]);
+  assert.equal(r.summary.issues.payments_exceed_invoice_total, 1);
 });
 
 test('failed attempts, pending and refund entries, unverified methods and missing payer cannot become receipts', () => {
@@ -87,6 +119,10 @@ test('the command reports counts, exits on holds, and leaves input files unchang
     assert.equal(JSON.parse(result.stdout).matchedSuccessfulCards, 2);
     assert.doesNotMatch(result.stdout, /STUDENT|TX1|PAYER|private@example/);
     assert.equal(fs.readFileSync(transactions, 'utf8'), input);
+    fs.writeFileSync(transactions, csv(thNoSurcharge, [{ ...pay, Id: 'TX1' }, { ...pay, Id: 'TX2' }]));
+    const withoutSurcharge = run();
+    assert.equal(withoutSurcharge.status, 0, withoutSurcharge.stderr);
+    assert.equal(JSON.parse(withoutSurcharge.stdout).surcharge.column, 'missing');
     fs.writeFileSync(transactions, csv(th, [{ ...pay, Id: 'TX1', 'Payment Type': 'PPL' }]));
     const hold = run();
     assert.equal(hold.status, 2);

@@ -5,24 +5,37 @@ const Papa = require('papaparse');
 
 const invoiceFields = ['Invoice', 'Identifier', 'Client Id 1', 'Client Id 2', 'Client Id 3',
   'Due Date', 'Closed Date', 'Total Due', 'Taxes Due', 'Discounts', 'Status'];
-const paymentFields = ['Id', 'Invoice Id', 'Payer ID', 'Payment Type', 'Amount', 'Surcharge',
+const paymentFields = ['Id', 'Invoice Id', 'Payer ID', 'Payment Type', 'Amount',
   'Date posted', 'Date funded', 'Status'];
+const optionalPaymentFields = ['Surcharge'];
 const invoiceStates = new Set(['Open', 'Closed', 'Voided', 'Processing']);
 const heldPaymentStates = new Set(['Processing', 'Refunded', 'Partially Refunded', 'Voided']);
 
-function readCsv(raw, fields, source) {
+function readCsv(raw, fields, source, optionalFields = []) {
   const parsed = Papa.parse(raw, { delimiter: ',', header: false, skipEmptyLines: 'greedy' });
   const [header, ...rows] = parsed.data;
   if (parsed.errors.length || !header?.length) throw new Error(source + ': invalid CSV.');
-  const keys = Object.fromEntries(fields.map(field => {
+  const keys = new Map();
+  for (const field of fields) {
     const matches = header.flatMap((name, i) => name === field ? [i] : []);
     if (matches.length !== 1) throw new Error(source + ': expected one ' + field + ' column.');
-    return [field, matches[0]];
-  }));
+    keys.set(field, matches[0]);
+  }
+  const presentOptional = new Set();
+  for (const field of optionalFields) {
+    const matches = header.flatMap((name, i) => name === field ? [i] : []);
+    if (matches.length > 1) throw new Error(source + ': expected at most one ' + field + ' column.');
+    if (matches.length === 1) {
+      keys.set(field, matches[0]);
+      presentOptional.add(field);
+    }
+  }
   const repeatedUnmappedHeader = header.length !== new Set(header).size;
-  return { repeatedUnmappedHeader, rows: rows.map((cells, i) => {
+  return { repeatedUnmappedHeader, optionalFields: presentOptional, rows: rows.map((cells, i) => {
     if (cells.length !== header.length) throw new Error(source + ': wrong column count in record ' + (i + 2) + '.');
-    return [i + 2, Object.fromEntries(fields.map(field => [field, cells[keys[field]]]))];
+    const values = Object.fromEntries(fields.map(field => [field, cells[keys.get(field)]]));
+    for (const field of presentOptional) values[field] = cells[keys.get(field)];
+    return [i + 2, values];
   }) };
 }
 
@@ -44,12 +57,16 @@ function frequency(rows, field) {
 function reconcile(invoiceCsv, transactionCsv, scope) {
   if (typeof scope?.tenant !== 'string' || !scope.tenant.trim()) throw new Error('Tenant scope is required.');
   const invoices = readCsv(invoiceCsv, invoiceFields, 'Invoices');
-  const transactions = readCsv(transactionCsv, paymentFields, 'Transactions');
+  const transactions = readCsv(transactionCsv, paymentFields, 'Transactions', optionalPaymentFields);
+  const surchargeColumn = transactions.optionalFields.has('Surcharge');
   const invoiceCount = frequency(invoices.rows, 'Invoice');
   const txCount = frequency(transactions.rows, 'Id');
   const invoiceById = new Map();
   const payments = [];
   const issues = [];
+  let surchargeReportedRows = 0;
+  let surchargeUnknownRows = 0;
+  let surchargeTotalCents = 0;
   const note = (source, record, code) => issues.push({ source, record, code });
   const sourceKey = id => [scope.tenant, 'opus1', id];
 
@@ -67,7 +84,7 @@ function reconcile(invoiceCsv, transactionCsv, scope) {
       const totalDueCents = cents(row['Total Due'], true);
       if (totalDueCents === null) note('invoices', record, 'missing_invoice_total');
       invoiceById.set(id, {
-        sourceKey: sourceKey(id), identifier: row.Identifier,
+        record, sourceKey: sourceKey(id), identifier: row.Identifier,
         studentIds: [row['Client Id 1'], row['Client Id 2'], row['Client Id 3']].filter(Boolean),
         sourceStatus: row.Status, dueDate: row['Due Date'], closedDate: row['Closed Date'],
         totalDueCents, taxesDueCents: cents(row['Taxes Due'], true),
@@ -93,13 +110,24 @@ function reconcile(invoiceCsv, transactionCsv, scope) {
     let disposition = 'hold';
     try {
       const amountCents = cents(row.Amount);
-      const surchargeCents = cents(row.Surcharge, true);
+      const hasSurcharge = Object.hasOwn(row, 'Surcharge');
+      const surchargeCents = hasSurcharge && row.Surcharge !== ''
+        ? cents(row.Surcharge, true)
+        : null;
+      if (surchargeCents === null) {
+        if (hasSurcharge) surchargeUnknownRows++;
+      } else {
+        surchargeReportedRows++;
+        surchargeTotalCents += surchargeCents;
+      }
       if (row.Status === 'Failed') disposition = 'failed_attempt';
       else if (heldPaymentStates.has(row.Status)) note('transactions', record, 'non_final_or_reversed_payment');
       else if (row.Status !== 'Successful') note('transactions', record, 'unmapped_transaction_status');
       else if (row['Payment Type'] !== 'Credit Card') note('transactions', record, 'payment_type_not_verified');
       else if (amountCents <= 0 || (surchargeCents !== null && surchargeCents < 0)) {
         note('transactions', record, 'unexpected_payment_amount');
+      } else if (surchargeCents !== null && surchargeCents > amountCents) {
+        note('transactions', record, 'surcharge_exceeds_payment');
       } else if (invoice && invoice.totalDueCents !== null && payerId.trim()) disposition = 'matched_successful_card';
 
       payments.push({
@@ -113,6 +141,18 @@ function reconcile(invoiceCsv, transactionCsv, scope) {
     }
   }
 
+  const receivedByInvoice = new Map();
+  for (const payment of payments) {
+    if (payment.disposition !== 'matched_successful_card') continue;
+    const invoiceId = payment.invoiceSourceKey[2];
+    receivedByInvoice.set(invoiceId, (receivedByInvoice.get(invoiceId) ?? 0) + payment.amountCents);
+  }
+  for (const invoice of invoiceById.values()) {
+    if (invoice.totalDueCents !== null && (receivedByInvoice.get(invoice.sourceKey[2]) ?? 0) > invoice.totalDueCents) {
+      note('invoices', invoice.record, 'payments_exceed_invoice_total');
+    }
+  }
+
   const issueCounts = {};
   for (const { code } of issues) issueCounts[code] = (issueCounts[code] ?? 0) + 1;
   return {
@@ -122,6 +162,12 @@ function reconcile(invoiceCsv, transactionCsv, scope) {
       invoiceRows: invoices.rows.length, transactionRows: transactions.rows.length,
       matchedSuccessfulCards: payments.filter(x => x.disposition === 'matched_successful_card').length,
       failedAttempts: payments.filter(x => x.disposition === 'failed_attempt').length,
+      surcharge: {
+        column: surchargeColumn ? 'reported' : 'missing',
+        reportedRows: surchargeReportedRows,
+        unknownRows: surchargeUnknownRows,
+        totalCents: surchargeTotalCents,
+      },
       issues: issueCounts,
       repeatedUnmappedHeaders: invoices.repeatedUnmappedHeader || transactions.repeatedUnmappedHeader,
     },

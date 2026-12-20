@@ -20,6 +20,15 @@ funded dates separately. An invoice total is not the amount remaining. No generi
 manual cash records are generated. The normal console output excludes invoice,
 student and payer IDs as well as card suffixes and contact information.
 
+The `Surcharge` column is optional. A missing column or blank value is retained
+as unknown, never as zero. A reported surcharge stays attached to its payment and
+is reported separately from the customer payment amount; it never reduces the
+invoice balance. At Headliner the card processing cost is absorbed, while another
+school may choose to display it. A surcharge larger than the payment, or payments
+greater than a known invoice total, is held for reconciliation. The summary
+reports whether the column was present, how many values were reported or
+unknown, and the reported total.
+
 Tests cover the verified redacted $105 invoice with two distinct $52.50 card
 payments. Before any production opening-balance migration, verify a partially
 paid invoice against its authoritative remaining balance, identify the payers
