@@ -486,6 +486,36 @@ processed for the same attempt once (1) exists.
 
 ### Billing continuation and release blockers
 
+Current local direction (Billing › ODE-14): the contact Billing tab opens
+Overview, Invoices, Transactions and Billing arrangements. This supersedes
+the earlier Manage billing button, subscription duplication and embedded
+Funding subsection. Arrangements shows the student’s program, coverage and
+status only. Funding case management stays in its dedicated workspace.
+Review uses fictional intercepted requests on port 3320. No release or
+operational acceptance implied.
+
+Previous reconciliation (Billing › ODE-14): fetched and verified incoming
+`origin/billing/contact-actions` at `98d85956`; reconciled its full-screen layout,
+manual-payment modal and owner-approved placements with local source safeguards,
+Funding, arrangement/editor draft behavior and isolated persistence. This
+supersedes the cash-recording toolbar placement described immediately below.
+Incoming migration was not copied/applied; production gates remain off.
+1,919 security tests and 34 focused tests pass; desktop/mobile browser and visual
+evidence and exact remaining limitations are indexed in
+`docs/billing-source-ui-scaffolding.md`, “Current: reconcile owner-refined payment
+flow from 98d85956”. Working tree remains uncommitted; no push/deployment,
+production writes or Linear mutation.
+
+Owner follow-up prioritizes finishing the existing UI experience before backend
+connections (Billing › ODE-14). Local payment-recording pass replaces misleading
+Pay now with Record cash payment, adds entry points in Invoices/Transactions,
+retains navigation during entry and previews earliest-due allocations. It does
+not complete card/ACH collection, account credits, cash-payer identity or the
+whole billing experience. Existing layout/components and live-write gates remain.
+Evidence and remaining gaps: `docs/billing-source-ui-scaffolding.md`,
+“Owner follow-up: payment UI first”. No production write, release or owner
+acceptance is implied; no Linear mutation was made.
+
 December 17 continuation evidence (local only):
 
 - Added `scripts/diagnostics/billing-read-only.mjs` with a separately tested
@@ -537,6 +567,45 @@ December 17 continuation evidence (local only):
    reopen while the same contact panel stays mounted (see restoration evidence
    below). Entire-contact close, reload and cross-device persistence remain absent.
    No additional confirmation workflow was introduced.
+
+### Actual account data readiness — December 17, 2026 (local only)
+
+Latest owner direction: importer already exists at local `work/opus-billing-dry-run`
+commit `dbbad6be`; reference read without switching branches. Do not rebuild it.
+UI/backend display scaffolding and fictional source cases are recorded in
+`docs/billing-source-ui-scaffolding.md`. Shared overview/invoice balances now handle
+unknown explicitly; source receipts preserve two distinct $52.50 card payments for
+the $105 fixture, failed attempts stay outside paid totals, source line items/payer
+ownership are not invented. Operational billing writes are now off by default via
+server opt-in, independently of review mode. No live source adapter or importer
+execution. Opus1 remains authoritative pending verified amounts owed, payer
+ownership and carryover credits. Browser assertions passed at 1440/390; desktop
+partial/mobile split screenshots inspected. No production writes or deployment.
+
+Owner follow-up identifies two Opus1 CSVs: join Invoices.Invoice to Transactions.Invoice
+Id; Transactions.Id is the source transaction key. Contract and remaining inputs:
+`docs/opus-billing-import-contract.md`. Preserve payment metadata, exclude failed
+attempts from receipts, and never relabel card/ACH/PPL as cash. Invoice export does
+not establish line items or remaining balance. Opening balances require verified
+partial payments, unpaid-invoice payer ownership and unused payer credits. Exact
+redacted $105 split fixture and CSV header/value contract remain needed; no files
+received/imported/sent, production access or importer implementation in this step.
+
+Owner authorized starting real-information work with a read-only boundary, not
+production writes. Implementation and bounded database evidence are recorded in
+`docs/account-data-read-only-review.md`. Explicit-tenant table GET audit found 239
+accounts, 309 students, 277 account-holder links and 555 enrollment records, with
+no missing/unmatched IDs for the relationships checked. One funding case and no
+funding invoices were returned. The three contact charge/cash tables returned
+404/PGRST205; authoritative invoice/payment history remains unresolved. Financial
+readiness is not claimed and no empty tables were installed.
+
+Opt-in application review blocks mutations before middleware bypasses and in
+shared Supabase transports, disallows RPCs and limits API reads. Production defaults
+are unchanged. This supersedes the earlier "mutation blocking unfinished" statement
+only for this restricted local implementation; actual-data browser verification,
+business reconciliation and write-enabled delivery remain unfinished. No UI change,
+actual-data app opening, production writes, migrations or deployment in this step.
 
 ### Populated billing restoration — December 17, 2026 (local only)
 

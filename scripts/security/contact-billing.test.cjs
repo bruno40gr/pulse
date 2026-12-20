@@ -6,14 +6,28 @@ const fs = require('node:fs')
 const path = require('node:path')
 const vm = require('node:vm')
 
-function load(file, deps = {}) {
+function load(file, deps = {}, writesEnabled = true) {
   const exports = {}
   const source = fs.readFileSync(path.join(__dirname, '../..', file + '.ts'), 'utf8')
   const {outputText} = ts.transpileModule(source, {compilerOptions:{target:ts.ScriptTarget.ES2022, module:ts.ModuleKind.CommonJS}})
-  vm.runInNewContext(outputText, {exports, URL, Response, require: key => deps[key]})
+  vm.runInNewContext(outputText, {exports, URL, Response, process: { env: writesEnabled ? { CONTACT_BILLING_WRITES_ENABLED: '1' } : {} }, require: key => deps[key]})
   return exports
 }
 const billing = load('lib/contact-billing')
+test('cash allocation preview matches earliest-due order and excludes drafts, unknown and settled balances', () => {
+  const base = { description: 'Tuition', student: null, cents: 10000, credit: 0, paid: 0, draft: false }
+  const charges = [
+    { ...base, id: 'later', due: '2026-12-20' },
+    { ...base, id: 'draft', due: '2026-11-01', draft: true, balance: { verified: true, cents: 10000 } },
+    { ...base, id: 'unknown', due: '2026-10-01', source: 'opus1' },
+    { ...base, id: 'earlier', due: '2026-12-01', paid: 5000 },
+    { ...base, id: 'settled', due: '2026-09-01', paid: 10000 },
+  ]
+  const allocation = billing.cashAllocations(charges, 8000)
+  assert.equal(JSON.stringify(allocation.map(item => [item.charge.id, item.cents, item.remaining])), JSON.stringify([['earlier', 5000, 0], ['later', 3000, 7000]]))
+  assert.equal(charges[3].paid, 5000)
+  for (const amount of [0, -1, NaN, 1.5]) assert.equal(billing.cashAllocations(charges, amount).length, 0)
+})
 const id = '00000000-0000-4000-8000-000000000001'
 const charge = {kind:'create', id, description:'Book', cents:2400, credit:400, draft:false, student:null, due:'2026-12-16',paid:0}
 test('balances exclude drafts, credits, payments and amounts due today from overdue', () => {
@@ -23,7 +37,7 @@ test('balances exclude drafts, credits, payments and amounts due today from over
   assert.equal(billing.cents('4.01'),401)
   for (const input of ['-1','0.001','1e2','']) assert.ok(Number.isNaN(billing.cents(input)))
 })
-function setup(roleKey, error) {
+function setup(roleKey, error, review = false, writesEnabled = true) {
   const calls = []
   const route = load('app/api/contacts/billing/route', {
     '@/lib/tenant-request': {authorizeTenantRequest: async (_, opts) => {
@@ -35,7 +49,8 @@ function setup(roleKey, error) {
     '@/lib/permissions':load('lib/permissions'),
     '@/lib/band-creation-draft':load('lib/band-creation-draft'),
     '@/lib/contact-billing':billing,
-  })
+    '@/lib/account-data-review':{accountDataReviewEnabled:()=>review},
+  }, writesEnabled)
   const url = 'https://school.test/api/contacts/billing?account='+id
   return {calls, get:()=>route.GET(new Request(url)),post:(body,origin='https://school.test')=>route.POST(new Request(url,{
     method:'POST',headers:{origin,'content-type':'application/json'},body:JSON.stringify(body),
@@ -47,6 +62,22 @@ test('read permission cannot create invoices or record payments',async()=>{
   assert.equal((await api.post(charge)).status,403)
   assert.equal((await api.post({...charge,kind:'cash',expected:2400})).status,403)
   assert.equal(api.calls.length,1)
+})
+test('actual-data review never invokes billing RPCs or permits owner writes', async () => {
+  const api = setup('owner', undefined, true)
+  const result = await (await api.get()).json()
+  assert.equal(result.unavailable, true)
+  assert.equal(result.canWrite, false)
+  assert.equal((await api.post(charge)).status, 403)
+  assert.equal(api.calls.length, 0)
+})
+test('owner cannot issue, create or collect without explicit server write opt-in', async () => {
+  const api = setup('owner', undefined, false, false)
+  for (const body of [charge, { kind: 'issue', id }, { kind: 'cash', id, cents: 100, expected: 200 }]) {
+    assert.equal((await api.post(body)).status, 403)
+  }
+  assert.equal(api.calls.length, 0)
+  assert.equal((await (await api.get()).json()).canWrite, false)
 })
 test('owner writes use authorized tenant, actor and validated minor units only',async()=>{
   const api = setup('owner')
@@ -93,16 +124,56 @@ test('billing workspace preserves profile navigation and authoritative subscript
   const panel = fs.readFileSync(path.join(__dirname, '../../components/contacts/LiveContactPanel.tsx'), 'utf8')
   const workspace = fs.readFileSync(path.join(__dirname, '../../components/contacts/ContactBilling.tsx'), 'utf8')
   assert.match(panel, /fullScreen=\{mobile \|\| !!workspace\}/)
-  assert.match(panel, /onBack=\{\(\) => setBillingOpen\(false\)\}/)
+  assert.match(panel, /back=\{\(\) => setBillingOpen\(false\)\}/)
   assert.match(panel, /\(initialSection === 'billing' \|\| initialSection === 'funding'\) && !fundingOnly/)
-  const normalTabs = panel.slice(panel.indexOf("fundingOnly ? [{ key: 'funding'"), panel.indexOf('/* No loading chrome'))
-  assert.equal((normalTabs.match(/key: 'billing'/g) || []).length, 1, 'only the funding-only profile retains a Billing tab')
+  assert.ok(panel.includes("if (next === 'billing' && billingProps) return openBilling()"))
+  assert.ok(panel.includes("...(billingProps ? [{ key: 'billing' as const"))
+  assert.ok(panel.includes("initialSection === 'funding' ? 'arrangements' : 'overview'"))
   assert.match(workspace, /useState\(student \|\| ''\)/)
-  assert.match(workspace, /s.status === 'active' \? \{ key: 'active'/)
-  assert.match(workspace, /profile_ended_enrollments/)
-  assert.match(workspace, /ContactProfileLink name=\{s.instructor\}/)
-  assert.match(panel, /<PageContainer><ContactBilling/)
-  assert.match(workspace, /key: 'funding', label: 'Funding'/)
-  assert.match(panel, /funding=\{fundingAvailable \? fundingContent : undefined\}/)
-  assert.match(panel, /!billingProps && fundingAvailable/)
+  assert.match(panel, /enrollment.status === 'active' \? \{ key: 'active'/)
+  assert.match(panel, /profile_ended_enrollments/)
+  assert.match(panel, /ContactProfileLink name=\{teacher\}/)
+  assert.match(panel, /<ContactBilling \{...workspace\} contactName=\{name\}/)
+  assert.doesNotMatch(workspace, /Manage billing|key: 'subscriptions'|key: 'funding'/)
+  assert.match(workspace, /<BillingFundingSummary/)
+  assert.match(panel, /fundingOnly \? \[\{ key: 'funding'/)
+  assert.match(panel, /\.\.\.\(fundingAvailable \? \[\{ key: 'funding' as const, label: 'Funding Program' \}\] : \[\]\)/)
+})
+
+test('the only invoice creation entry belongs to the Invoices section', () => {
+  const views = fs.readFileSync(path.join(__dirname, '../../components/contacts/BillingViews.tsx'),'utf8')
+  const panel = fs.readFileSync(path.join(__dirname, '../../components/contacts/ContactBilling.tsx'),'utf8')
+  assert.equal(views.match(/onClick=\{create\}/g)?.length, 1)
+  assert.match(views, /aria-label="Invoice status"[\s\S]*data.canWrite && <Button[^>]+onClick=\{create\}>Create invoice/)
+  assert.doesNotMatch(panel, /<Button[^>]+>Create invoice/)
+})
+
+test('partial receipts follow due date unless staff selected a specific invoice', () => {
+  const open = [{...charge,id:'later',due:'2026-12-18'}, {...charge,id:'first',paid:900}, {...charge,draft:true}]
+  const split = billing.paymentPreview(open,null,1500)
+  assert.equal(split.expected,3100)
+  assert.deepEqual(JSON.parse(JSON.stringify(split.allocations)),[{charge:'first',cents:1100},{charge:'later',cents:400}])
+  const selected = billing.paymentPreview(open,'later',1500)
+  assert.equal(selected.expected,2000)
+  assert.equal(selected.allocations.length,1)
+  assert.equal(selected.allocations[0].charge,'later')
+})
+
+test('manual payments require owner access, a valid receipt and matching amounts', async () => {
+  const api = setup('owner')
+  const receipt = { kind:'record',id,method:'Cheque',date:'2020-02-29',student:null,invoice:id,
+    cents:400,expected:500,payer:'A. Lee',reference:'123',allocations:[{charge:id,cents:400}] }
+  assert.equal((await setup('admin').post(receipt)).status,403)
+  for (const bad of [{method:'Card'},{method:'Cash'},{date:'2026-02-30'},{date:'2099-01-01'},
+    {reference:4},{payer:' '},{expected:300},{invoice:'other'},{allocations:[null]},{allocations:[]},{cents:401}]) {
+    assert.equal((await api.post({...receipt,...bad})).status,400)
+  }
+  assert.equal(api.calls.length,0)
+  for(const method of billing.paymentMethods) {
+    assert.equal((await api.post({...receipt,method,reference:'',actor:'fake'})).status,200)
+    assert.equal(api.calls.at(-1).p_action.actor,undefined)
+  }
+  const missing = setup('owner',{code:'PGRST202'})
+  assert.equal((await missing.post(receipt)).status,503)
+  assert.equal(missing.calls.length,1)
 })

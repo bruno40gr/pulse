@@ -29,7 +29,6 @@ export function statementInvoice(invoices: PreviewInvoice[]): PreviewInvoice {
 
 /** Dependency-free PDF for the fictional Latin-script preview invoices. */
 export function invoicePdf(invoice: PreviewInvoice): string {
-  const literal = (value: string) => value.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/[^\x20-\x7e]/g, '?').replace(/[\\()]/g, character => `\\${character}`)
   const lines = [
     `${docTitle(invoice)} ${invoice.id}`,
     ...(invoiceRecipient(invoice) ? [`Billed to: ${invoiceRecipient(invoice)}`] : []),
@@ -45,7 +44,13 @@ export function invoicePdf(invoice: PreviewInvoice): string {
     ...invoice.lines.flatMap(line => [line.studentName, `${line.program}${invoiceLineCoverage(line) ? ` - ${invoiceLineCoverage(line)}` : ''}${line.sourceInvoiceId ? ` - ${line.sourceInvoiceId}` : ''} - ${line.quantity} x ${previewMoney(line.unitMinor, 'USD')} - ${previewMoney(line.quantity * line.unitMinor, 'USD')}`]),
     ...(invoice.notes ? ['', ...invoice.notes.split(/\r?\n/)] : []),
     '', `Total: ${previewMoney(invoiceTotal(invoice), 'USD')}`,
-  ].flatMap(line => line.match(/.{1,85}/g) || [''])
+  ]
+  return invoiceTextPdf(lines)
+}
+
+export function invoiceTextPdf(content: string[]) {
+  const literal = (value: string) => value.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/[^\x20-\x7e]/g, '?').replace(/[\\()]/g, character => `\\${character}`)
+  const lines = content.flatMap(line => line.split(/\r?\n/)).flatMap(line => line.match(/.{1,85}/g) || [''])
   const pages: string[][] = []
   for (let index = 0; index < lines.length; index += 42) pages.push(lines.slice(index, index + 42))
   const objects = ['', '', '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>']

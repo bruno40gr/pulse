@@ -51,6 +51,9 @@
 @container (min-width: 760px) {
   .quickReferenceLayout { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); }
 }
+@container (max-width: 759px) {
+  .sideFirstOnNarrow > div:last-child { order: -1; }
+}
 @container (min-width: 760px) { .profileGrid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
 @media (max-width: 700px) { .panelNavigation { padding: 0 16px; } .panelContent { padding: 14px 16px 18px; } }
 .calendarScroll { max-width: 100%; overflow-x: auto; }

@@ -1,7 +1,8 @@
 'use client'
 
-import { createContext, useContext, useEffect, type ReactNode } from 'react'
+import { createContext, useContext, useEffect, useRef, type ReactNode } from 'react'
 import { SlidePanelWidthContext } from '@/components/ui/SlidePanel'
+import { SlidePanelCloseContext } from '@/components/ui/SlidePanelCloseContext'
 import { useIsMobile } from '@/lib/useMediaQuery'
 import { colors } from '@/lib/tokens'
 import { DialogTitleContext } from '@/lib/useDialogLayer'
@@ -16,19 +17,25 @@ export function ProfileEntryActions({ children }: { children: ReactNode }) {
 }
 
 /** Two independently scrolling panes in one dialog. Hidden panes stay mounted. */
-export function ProfileComposerLayout({ open, header, profile, composer, onCancel, profileWidth = '50dvw' }: {
+export function ProfileComposerLayout({ open, header, profile, composer, onCancel, mobileLayout, profileWidth = '50dvw' }: {
+  mobileLayout?: boolean
   profileWidth?: string
   open: boolean; header: ReactNode; profile: ReactNode; composer: ReactNode; onCancel: () => void
 }) {
-  const mobile = useIsMobile()
+  const defaultMobile = useIsMobile()
+  const mobile = mobileLayout ?? defaultMobile
   const setWidth = useContext(SlidePanelWidthContext)
+  const closePanel = useContext(SlidePanelCloseContext)
+  const previousOpen = useRef(open)
   useEffect(() => {
-    setWidth?.(mobile || open ? '100dvw' : profileWidth)
+    const closingComposer = previousOpen.current && !open
+    previousOpen.current = open
+    setWidth?.(mobile || open ? '100dvw' : profileWidth, { animate: !closingComposer })
     return () => setWidth?.(undefined)
   }, [mobile, open, setWidth, profileWidth])
   const pane = { flex: '1 1 0', minWidth: 0, minHeight: 0, display: 'flex', flexDirection: 'column' as const, overflow: 'hidden' }
   return <ProfileComposingContext.Provider value={open}>
-    {header}
+    <SlidePanelCloseContext.Provider value={open ? onCancel : closePanel}>{header}</SlidePanelCloseContext.Provider>
     <div data-profile-composer-workspace style={{ display: 'flex', flex: 1, minHeight: 0, minWidth: 0, overflow: 'hidden' }}>
     <section aria-label="Profile" hidden={mobile && open} style={{ ...pane, containerType: 'inline-size', display: mobile && open ? 'none' : 'flex' }}>{profile}</section>
     <section aria-label="Message composer" hidden={!open} style={{ ...pane, display: open ? 'flex' : 'none', borderLeft: !mobile && open ? `1px solid ${colors.border}` : undefined }}><DialogTitleContext.Provider value={undefined}><ProfileComposerCancelContext.Provider value={onCancel}>{composer}</ProfileComposerCancelContext.Provider></DialogTitleContext.Provider></section>

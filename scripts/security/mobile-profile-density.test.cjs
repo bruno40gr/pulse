@@ -8,8 +8,8 @@ const source = file => fs.readFileSync(path.join(__dirname, '../..', file), 'utf
 test('mobile Leads uses current status as its editable control and preserves lost confirmation', () => {
   const panel = source('components/leads/LeadDetailPanel.tsx')
   assert.match(panel, /value=\{lead.status\}/)
-  assert.match(panel, /actions=\{<>\{statusControls\}<ProfileEntryActions><OverflowMenu label="Lead actions"/)
-  assert.match(panel, /stage === 'lost'\) setLostOpen\(true\)/)
+  assert.match(panel, /actions=\{<>\{!isMobile && statusControls\}<ProfileEntryActions><OverflowMenu label="Lead actions"/)
+  assert.match(panel, /stage === 'lost'\) \{ setSection\('overview'\); setLostOpen\(true\)/)
   assert.doesNotMatch(panel, /Change status<\/option>|setStageSelection/)
 })
 
@@ -18,7 +18,8 @@ test('mobile Leads keeps communication and metrics horizontal and hides absent r
   assert.match(panel, /gridTemplateColumns: 'repeat\(3, minmax\(0, 1fr\)\)'/)
   assert.match(panel, /<div style=\{twoColumnStyle\}>\s*<NotificationCard/)
   assert.match(panel, /if \(hideEmpty && !value.trim\(\)\) return null/)
-  assert.match(panel, /HideEmptyFields.Provider value=\{isMobile\}/)
+  assert.match(panel, /HideEmptyFields.Provider value=\{true\}/)
+  assert.match(panel, /data-lead-status-bar/)
   assert.match(source('components/leads/LeadsView.tsx'), /gridAutoColumns: 'minmax\(0, 1fr\)'/)
 })
 

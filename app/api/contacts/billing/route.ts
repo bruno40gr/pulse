@@ -2,7 +2,8 @@ import { authorizeTenantRequest } from '@/lib/tenant-request'
 import { PERMISSIONS } from '@/lib/permissions'
 import { supabaseAdmin } from '@/lib/supabase/admin'
 import { UUID_PATTERN } from '@/lib/band-creation-draft'
-import { validCharge, validDetail } from '@/lib/contact-billing'
+import { validCharge, validDetail, paymentMethods } from '@/lib/contact-billing'
+import { accountDataReviewEnabled } from '@/lib/account-data-review'
 
 const reply = (body: unknown, status = 200) => Response.json(body, {
   status, headers: { 'Cache-Control': 'private, no-store', Vary: 'Cookie, Authorization' },
@@ -12,13 +13,20 @@ async function billing(request: Request, write: boolean) {
   const access = await authorizeTenantRequest(request, { permission: PERMISSIONS.billingRead, allowDemo: false })
   if (!access.ok) return reply({ error: access.error }, access.status)
   const actor = access.context
-  const canWrite = actor?.roleKey === 'owner'
-  if (!actor || (!canWrite && (write || !actor.permissions.has(PERMISSIONS.contactsRead)))) {
+  const owner = actor?.roleKey === 'owner'
+  const canWrite = owner && process.env.CONTACT_BILLING_WRITES_ENABLED === '1'
+  if (!actor || (!owner && (write || !actor.permissions.has(PERMISSIONS.contactsRead)))) {
     return reply({ error: 'Billing access required.' }, 403)
   }
+  if (write && !canWrite) return reply({ error: 'Billing changes are unavailable.' }, 403)
   const url = new URL(request.url)
   const account = url.searchParams.get('account') || ''
   if (!UUID_PATTERN.test(account) || url.searchParams.getAll('account').length !== 1) return reply({ error: 'Choose an account.' }, 400)
+  // Do not invoke an unverified production RPC even with a null action.
+  // Identity/subscription/funding reads remain available through their existing routes.
+  if (accountDataReviewEnabled()) return write
+    ? reply({ error: 'This review is read-only.' }, 403)
+    : reply({ unavailable: true, canWrite: false })
   let action = null
   if (write) {
     if (request.headers.get('origin') !== url.origin || request.headers.get('sec-fetch-site') === 'cross-site') {
@@ -32,7 +40,22 @@ async function billing(request: Request, write: boolean) {
     if (typeof body?.id !== 'string' || !UUID_PATTERN.test(body.id)) return reply({ error: 'Invalid invoice.' }, 400)
     const { kind, id, student, description, cents, credit, draft, due } = body
     const validStudent = student === null || (typeof student === 'string' && UUID_PATTERN.test(student))
-    if (kind === 'cash' && validStudent && Number.isSafeInteger(body.expected) && Number.isSafeInteger(cents)
+    if (kind === 'record') {
+      const { invoice, expected, method, date, payer, reference, allocations } = body
+      const today = new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Los_Angeles' }).format(new Date())
+      if (!validStudent || !(invoice === null || (typeof invoice === 'string' && UUID_PATTERN.test(invoice)))
+        || !Number.isSafeInteger(expected) || !Number.isSafeInteger(cents) || cents < 1 || cents > 999999999 || cents > expected
+        || !paymentMethods.includes(method) || typeof date !== 'string' || !/^20\d\d-\d\d-\d\d$/.test(date)
+        || !Number.isFinite(Date.parse(date)) || !new Date(date).toISOString().startsWith(date) || date > today
+        || typeof payer !== 'string' || !payer.trim() || payer.length > 120
+        || typeof reference !== 'string' || reference.length > 100 || (method === 'Cash' && reference)
+        || !Array.isArray(allocations) || !allocations.length
+        || allocations.some(a => typeof a?.charge !== 'string' || !UUID_PATTERN.test(a.charge) ||
+          !Number.isSafeInteger(a.cents) || a.cents <= 0 || (invoice && invoice !== a.charge))
+        || allocations.reduce((n,a) => n + a.cents, 0) !== cents) return reply({ error: 'Check the payment details.' }, 400)
+      action = { kind, id, student, invoice, expected, cents, method, date, payer: payer.trim(), reference: reference.trim(),
+        allocations: allocations.map(({ charge, cents }) => ({ charge, cents })) }
+    } else if (kind === 'cash' && validStudent && Number.isSafeInteger(body.expected) && Number.isSafeInteger(cents)
       && cents > 0 && cents <= body.expected && cents <= 999999999) {
       action = { kind, id, student, cents, expected: body.expected }
     } else if (kind === 'issue') action = { kind, id }
@@ -47,7 +70,7 @@ async function billing(request: Request, write: boolean) {
     p_tenant: access.tenantId, p_account: account, p_actor: actor.membershipId, p_action: action,
   }
   let result = await supabaseAdmin.rpc('contact_invoice_workspace', args)
-  if (result.error?.code === 'PGRST202' && !(action && 'detail' in action)) {
+  if (result.error?.code === 'PGRST202' && !(action && ('detail' in action || action.kind === 'record'))) {
     result = await supabaseAdmin.rpc('contact_billing', args)
   }
   const { data, error } = result

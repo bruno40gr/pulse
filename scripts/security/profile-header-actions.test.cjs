@@ -20,8 +20,8 @@ test('contact header owns secondary actions without changing existing gates or d
 test('lead header keeps current status editable and all conditional transitions intact', () => {
   const panel = source('components/leads/LeadDetailPanel.tsx')
   assert.match(panel, /value=\{lead.status\}/)
-  assert.match(panel, /actions=\{<>\{statusControls\}<ProfileEntryActions><OverflowMenu label="Lead actions"/)
-  assert.match(panel, /stage === 'lost'\) setLostOpen\(true\)/)
+  assert.match(panel, /actions=\{<>\{!isMobile && statusControls\}<ProfileEntryActions><OverflowMenu label="Lead actions"/)
+  assert.match(panel, /stage === 'lost'\) \{ setSection\('overview'\); setLostOpen\(true\)/)
   assert.match(panel, /workspaceAdapter.onBandEnrollment\(lead.contact\?\.id \|\| '', lead.payload.band_id\)/)
   assert.match(panel, /if \(await onPatch\(\{ status: 'lost', payload: \{ lost_reason: lostReason \}/)
   assert.match(panel, /label: 'Send enrollment request', disabled: saving \|\| Boolean\(renderEditor\)/)

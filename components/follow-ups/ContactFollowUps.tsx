@@ -5,7 +5,7 @@ import { FollowUpModal, type FollowUpEditorDraft } from './FollowUpModal'
 import { Button, DenseSectionPanel, emptyTextStyle, Notice } from '@/components/ui'
 import { LoadingSkeleton } from '@/components/ui/LoadingSkeleton'
 import { sharedFollowUpsEnabled, type SharedFollowUp } from '@/lib/shared-follow-up'
-import { spacing, typography } from '@/lib/tokens'
+import { spacing, colors, typography } from '@/lib/tokens'
 import { contactFollowUpSummary, type ContactFollowUpSummary } from '@/lib/contact-follow-up-summary'
 
 type Props = { tenantId: string; name: string; canEdit: boolean; onChanged?: (summary: ContactFollowUpSummary) => void }
@@ -72,22 +72,30 @@ function ContactFollowUpsContent({ personId, accountId, tenantId, name, canEdit,
   }
   const general = rows.find(row => !row.lead_intake_id)
   const open = rows.filter(row => row.status === 'open')
+  const openGeneral = general?.status === 'open' ? general : null
   return <>
-    <DenseSectionPanel title={accountId ? 'Family follow-up' : 'Follow-up'} actions={!loading && canEdit && general?.status !== 'open'
-      ? <Button size="sm" variant="secondary" onClick={() => launch(general ?? null)}>Add follow-up</Button> : undefined}>
+    <DenseSectionPanel title={accountId ? 'Family follow-up' : 'Follow-up'} actions={!loading && canEdit
+      ? <Button size="sm" variant="secondary" disabled={busy} onClick={() => launch(openGeneral ?? general ?? null)}>{openGeneral ? 'Edit follow-up' : 'Add follow-up'}</Button>
+      : undefined}>
       {loading ? <LoadingSkeleton label="Loading follow-ups" rows={2} /> : <div style={{ display: 'grid', gap: spacing.lg }}>
         {error && <Notice variant="error">{error} <Button size="sm" variant="ghost" disabled={busy || Boolean(editor)} onClick={() => setReload(value => value + 1)}>Reload follow-ups</Button></Notice>}
         {!error && open.length === 0 && <p style={emptyTextStyle}>No follow-up scheduled.</p>}
-        {open.map(row => <DenseSectionPanel key={row.id} title={accountId ? 'Shared family reminder' : row.lead_intake_id ? 'Inquiry follow-up' : 'Contact follow-up'} actions={canEdit && (!row.lead_intake_id || canEditInquiries) ? <div style={{ display: 'flex', gap: spacing.sm, flexWrap: 'wrap' }}>
-          <Button size="sm" variant="secondary" disabled={busy} onClick={() => launch(row)}>Edit follow-up</Button>
-          <Button size="sm" variant="ghost" disabled={busy} onClick={() => void mutate(row, 'complete')}>Complete</Button>
-        </div> : undefined}>
-          <div style={{ display: 'grid', gap: spacing.sm, ...typography.bodySmall }}>
-            <span>{new Date(row.due_at!).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}</span>
-            {row.message && <span style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{row.message}</span>}
-            {row.lead_intake_id && <a href={`/dashboard/leads?lead=${encodeURIComponent(row.lead_intake_id)}`}>Open linked inquiry</a>}
+        {open.map((row, index) => {
+          const editable = canEdit && (!row.lead_intake_id || canEditInquiries)
+          const isGeneral = !row.lead_intake_id
+          return <div key={row.id} style={{ display: 'grid', gap: spacing.sm, paddingTop: index ? spacing.md : 0, borderTop: index ? `1px solid ${colors.borderLight}` : undefined }}>
+            {(open.length > 1 || row.lead_intake_id) && <span style={{ ...typography.metadataLabel, color: colors.textSecondary }}>{accountId ? 'Family reminder' : isGeneral ? 'Contact follow-up' : 'Inquiry follow-up'}</span>}
+            <div style={{ display: 'grid', gap: spacing.sm, ...typography.bodySmall }}>
+              <span>{new Date(row.due_at!).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}</span>
+              {row.message && <span style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{row.message}</span>}
+              {row.lead_intake_id && <a href={`/dashboard/leads?lead=${encodeURIComponent(row.lead_intake_id)}`}>Open linked inquiry</a>}
+            </div>
+            {editable && <div style={{ display: 'flex', gap: spacing.sm, flexWrap: 'wrap' }}>
+              {!isGeneral && <Button size="sm" variant="secondary" disabled={busy} onClick={() => launch(row)}>Edit follow-up</Button>}
+              <Button size="sm" variant="ghost" disabled={busy} onClick={() => void mutate(row, 'complete')}>Complete</Button>
+            </div>}
           </div>
-        </DenseSectionPanel>)}
+        })}
       </div>}
     </DenseSectionPanel>
     {editor && <FollowUpModal name={name} date={editor.draft.date} reminder={editor.draft.reminder} hasFollowUp={editor.record?.status === 'open'} busy={busy}

@@ -1,0 +1,75 @@
+/* eslint-disable @typescript-eslint/no-require-imports -- Offline UI axis contracts. */
+const { test } = require('node:test')
+const assert = require('node:assert/strict')
+const fs = require('node:fs')
+const path = require('node:path')
+const root = path.resolve(__dirname, '../..')
+const source = file => fs.readFileSync(path.join(root, file), 'utf8')
+
+test('profile, billing and lead tabs share one fixed bar directly below the header', () => {
+  const bar = source('components/ui/SlidePanelTabBar.tsx')
+  assert.match(bar, /SLIDE_PANEL_TAB_BAR_HEIGHT = 54/)
+  assert.match(bar, /height: SLIDE_PANEL_TAB_BAR_HEIGHT/)
+  assert.match(bar, /minHeight: SLIDE_PANEL_TAB_BAR_HEIGHT/)
+
+  const contact = source('components/contacts/LiveContactPanel.tsx')
+  assert.ok(contact.indexOf('<SlidePanelTabBar') < contact.indexOf('<AccountProfileToolbar'), 'Contact tabs precede the action bar')
+  assert.match(contact, /ariaLabel="Contact sections"/)
+
+  const billing = source('components/contacts/ContactBilling.tsx')
+  assert.match(billing, /<SlidePanelTabBar/)
+  assert.match(billing, /ariaLabel="Billing sections"/)
+  assert.match(billing, /breadcrumbs=\{contactName \? \[\{ label: contactName, onClick: back \}\] : undefined\}/)
+  assert.match(billing, /breadcrumbPlacement="subtitle"/)
+  assert.ok(billing.indexOf('aria-label="Billing student"') > billing.indexOf('<SlidePanelTabBar'))
+  assert.ok(billing.indexOf('aria-label="Billing student"') < billing.indexOf('ariaLabel="Billing sections"'))
+  assert.doesNotMatch(billing, /titleBadge=\{students\.length/)
+  assert.doesNotMatch(billing, /onBack=\{back\} backLabel=\{contactName\}/)
+
+  const lead = source('components/leads/LeadDetailPanel.tsx')
+  assert.match(lead, /profileHeight/)
+  assert.match(lead, /<SlidePanelTabBar isMobile=\{isMobile\}/)
+  assert.match(lead, /ariaLabel="Lead sections"/)
+  assert.match(lead, /label: 'Notes & follow-up'/)
+})
+
+test('panel breadcrumbs keep the ancestor navigable and the current page explicit', () => {
+  const header = source('components/ui/SlidePanelHeader.tsx')
+  assert.match(header, /breadcrumbs\?: readonly BreadcrumbItem\[\]/)
+  assert.match(header, /breadcrumbPlacement\?: 'above' \| 'subtitle'/)
+  assert.match(header, /aria-label="Breadcrumb"/)
+  assert.match(header, /aria-current="page"/)
+  assert.match(header, /onBack && !trail.length/)
+})
+
+test('lead follow-up columns sit together immediately after name', () => {
+  const view = source('components/leads/LeadsView.tsx')
+  const name = view.indexOf("id: 'name'")
+  const followUp = view.indexOf("id: 'followUp'")
+  const followUpNote = view.indexOf("id: 'followUpNote'")
+  const phone = view.indexOf("id: 'phone'")
+  assert.ok(name < followUp && followUp < followUpNote && followUpNote < phone)
+  assert.match(source('lib/lead-table-preferences.ts'), /defaultColumns: \['signal', 'status', 'name', 'followUp', 'followUpNote', 'phone', 'email', 'lastActivity', 'program'\]/)
+})
+
+test('custom panel headings use the same card title as string sections', () => {
+  const lead = source('components/leads/LeadDetailPanel.tsx')
+  const activity = source('components/leads/LeadActivitySection.tsx')
+  const students = source('components/leads/LeadStudentsEditor.tsx')
+  const contact = source('components/contacts/LiveContactPanel.tsx')
+  assert.match(lead, /<SectionTitle variant="card">Follow-up<\/SectionTitle>/)
+  assert.match(lead, /<SectionTitle variant="card">Inquiry preferences<\/SectionTitle>/)
+  assert.match(activity, /<SectionTitle variant="card" style=\{\{ marginBottom: 0 \}\}>Activity<\/SectionTitle>/)
+  assert.match(students, /<SectionTitle variant="card">Students<\/SectionTitle>/)
+  assert.match(contact, /<SectionTitle as="h2" variant="card"><ControlButton/)
+})
+
+test('composer close returns to the profile at its final width instead of squeezing a split layout', () => {
+  const layout = source('components/inbox/ProfileComposerLayout.tsx')
+  assert.match(layout, /SlidePanelCloseContext.Provider value=\{open \? onCancel : closePanel\}/)
+  assert.match(layout, /setWidth\?\.\(mobile \|\| open \? '100dvw' : profileWidth, \{ animate: !closingComposer \}\)/)
+  const panel = source('components/ui/SlidePanel.tsx')
+  assert.match(panel, /options\?: \{ animate\?: boolean \}/)
+  assert.match(panel, /styles\.instantWidth/)
+  assert.match(source('components/ui/SlidePanel.module.css'), /\.instantWidth \{ transition-property: background-color, box-shadow; \}/)
+})

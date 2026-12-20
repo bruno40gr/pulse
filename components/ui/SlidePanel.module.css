@@ -3,6 +3,9 @@
   overflow-anchor: none;
 }
 
+/* Composer close returns to the profile at its final width; only the entrance animates. */
+.instantWidth { transition-property: background-color, box-shadow; }
+
 .enter { animation: panelIn 260ms cubic-bezier(0.22, 1, 0.36, 1) both; }
 .exit { animation: panelOut 220ms ease-in both; pointer-events: none !important; }
 .backdropEnter { animation: fadeIn 260ms ease both; }

@@ -15,7 +15,7 @@ test('family members exposes add student outside the contact editor without a de
 })
 
 test('family students use shared row names and removal menus, not section headings', () => {
-  assert.match(source('components/contacts/LiveContactPanel.tsx'), /title=\{showsAccount \? <SectionTitle as="h2"><ControlButton kind="name" style=\{\{ fontSize: 'inherit', fontWeight: 'inherit' \}\}/)
+  assert.match(source('components/contacts/LiveContactPanel.tsx'), /title=\{showsAccount \? <SectionTitle as="h2" variant="card"><ControlButton kind="name" style=\{\{ fontSize: 'inherit', fontWeight: 'inherit' \}\}/)
   const family = source('components/contacts/LiveFamilyManagement.tsx')
   assert.match(family, /<PersonName>\{row\.name\}<\/PersonName>/)
   assert.match(family, /<OverflowMenu label=\{`Actions for \$\{row\.name\}`\}/)
@@ -56,7 +56,8 @@ test('editing replaces the profile chrome with header-owned save and cancel', ()
   assert.match(panel, /closeOnBackdrop=\{!editing\} closeOnEscape=\{!editing\}/)
   assert.match(panel, /title=\{editing \? 'Edit Contact'/)
   assert.match(panel, /actions=\{editing \? /)
-  assert.match(panel, /!editing && <>\{!fundingOnly && !teacherScoped && <ProfileEntryActions><AccountProfileToolbar/)
+  assert.ok(panel.indexOf('!editing && <>') < panel.indexOf('<SlidePanelTabBar'))
+  assert.ok(panel.indexOf('<SlidePanelTabBar') < panel.indexOf('<ProfileEntryActions><AccountProfileToolbar'))
   assert.match(panel, /<AccountEditorCanvas embedded formId=\{editorFormId\}/)
 })
 

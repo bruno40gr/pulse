@@ -11,34 +11,56 @@ export type Charge = {
   reference?: string
   payerId?: string
   subscriptionId?: string
+  kind?: 'invoice' | 'charge'
   issuedOn?: string
+  source?: 'opus1'
+  sourceStatus?: string
+  totalUnavailable?: boolean
+  balance?: { verified: boolean; cents: number | null }
 }
 
 export type BillingTransaction = {
   id: string; charge: string; date: string; cents: number
-  payerId?: string; method?: string
+  payer?: string; reference?: string; payerId?: string; method?: string
+  source?: 'opus1'; sourceStatus?: string; postedDate?: string; fundedDate?: string
+  receiptEligible?: boolean
 }
 
 export type BillingArrangement = {
   id: string; subscriptionId: string; student: string; title: string; description?: string
   payerId?: string; methodId?: string; frequency?: string
+  priceCents?: number
+  nextPayment?: { cents: number; date: string }
   nextInvoice?: { cents: number; date: string }
 }
 
+export type BillingPayer = { id: string; name: string; email?: string; phone?: string; birthday?: string }
+export type SaleProduct = { id: string; name: string; cents: number; stock: number; includedFor?: string }
+export type SaleOrder = { id: string; customer: string; student: string | null; guest: boolean; invoice?: string;
+  lines: { product: string; quantity: number; included: boolean; cents: number }[]; collected: boolean; guestReceipt?: BillingTransaction }
 export type BillingAccount = {
+  payerContacts?: BillingPayer[]
+  additionalPayers?: BillingPayer[]
+  products?: SaleProduct[]
+  orders?: SaleOrder[]
+  manualPayments?: boolean
+
   name: string
   students: {id: string; name: string}[]
   charges: Charge[]
   unavailable?: boolean
   detailed?: boolean
   transactions?: BillingTransaction[]
-  holders?: { id: string; name: string }[]
-  paymentMethods?: { id: string; payerId: string; label: string }[]
+  holders?: BillingPayer[]
+  paymentMethods?: { id: string; payerId: string; label: string; cardholderName?: string }[]
   arrangements?: BillingArrangement[]
   schoolName?: string
+  schoolLogo?: string
+  canAppendFields?: boolean
   canEditArrangements?: boolean
   canSelectPayer?: boolean
   canWrite: boolean
+  balancesVerified?: boolean
 }
 
 export function cents(value: string) {
@@ -57,17 +79,43 @@ export function validCharge(charge: Charge) {
 }
 
 export function remaining(c: Charge) {
+  if (c.balance) return c.balance.verified && Number.isSafeInteger(c.balance.cents) ? c.balance.cents : null
+  if (c.source === 'opus1' || c.totalUnavailable) return null
   return c.draft ? 0 : c.cents - c.credit - c.paid
 }
 
-export function totals(charges: Charge[], today: string) {
+export function totals(charges: Charge[], today: string, verified = true) {
+  if (!verified) return { outstanding: null, overdue: null }
   let outstanding = 0
   let overdue = 0
   for (const charge of charges) {
-    outstanding += remaining(charge)
-    if (charge.due < today) overdue += remaining(charge)
+    const balance = remaining(charge)
+    if (balance === null) return { outstanding: null, overdue: null }
+    outstanding += balance
+    if (charge.due < today) overdue += balance
   }
   return { outstanding, overdue }
+}
+
+export function isReceipt(transaction: BillingTransaction) {
+  return transaction.receiptEligible === true || transaction.source !== 'opus1' && transaction.receiptEligible !== false
+}
+
+export function invoiceAmount(charge: Charge) {
+  return charge.totalUnavailable ? null : charge.cents - charge.credit
+}
+
+/** Cash follows the existing earliest-due allocation rule; never allocates drafts. */
+export function cashAllocations(charges: Charge[], amount: number) {
+  if (!Number.isSafeInteger(amount) || amount <= 0) return []
+  let left = amount
+  return charges.filter(charge => !charge.draft && (remaining(charge) ?? 0) > 0)
+    .sort((a, b) => a.due.localeCompare(b.due)).flatMap(charge => {
+      const balance = remaining(charge) ?? 0
+      const cents = Math.min(left, balance)
+      left -= cents
+      return cents ? [{ charge, cents, remaining: balance - cents }] : []
+    })
 }
 
 export type InvoiceDetail = {
@@ -97,4 +145,86 @@ export function holderBillingAccount(personId: string, students: {
     .filter(holder => holder.person_id === personId)
     .map(holder => holder.account_id || student.account_id).filter(Boolean)))
   return accounts.size === 1 ? [...accounts][0] : null
+}
+
+export const paymentMethods = ['Cash', 'Cheque', 'Bank transfer'] as const
+export type ManualPayment = {
+  kind: 'record'
+  id: string
+  student: string | null
+  invoice: string | null
+  cents: number
+  expected: number
+  method: typeof paymentMethods[number]
+  date: string
+  payer: string
+  reference: string
+  allocations: {charge: string; cents: number}[]
+}
+
+export function paymentPreview(charges: Charge[], invoice: string | null, amount: number) {
+  const due = charges.filter(c => !c.draft && (remaining(c) ?? 0) > 0 && (!invoice || c.id === invoice))
+    .sort((a,b) => a.due.localeCompare(b.due) || a.id.localeCompare(b.id))
+  let left = Number.isSafeInteger(amount) && amount > 0 ? amount : 0
+  const allocations = due.map(c => {
+    const applied = Math.min(left, remaining(c) ?? 0)
+    left -= applied
+    return { charge: c.id, cents: applied }
+  })
+  return { due, allocations, expected: due.reduce((sum,c) => sum + (remaining(c) ?? 0), 0) }
+}
+
+/** Summary events use actual event dates, never an invoice due date. */
+export function recentBillingActivity(charges: Charge[], transactions: BillingTransaction[] = []) {
+  const invoices = charges.filter((charge): charge is Charge & { issuedOn: string } => !charge.draft && typeof charge.issuedOn === 'string').map(charge => ({
+    id: `charge:${charge.id}`, invoiceId: charge.id, kind: charge.kind === 'charge' ? 'Charge' : 'Invoice',
+    description: charge.description, date: charge.issuedOn,
+    cents: charge.totalUnavailable ? null : charge.cents - charge.credit,
+  }))
+  const receipts = new Map<string, { id: string; kind: string; description: string; date: string; cents: number }>()
+  const visible = new Set(charges.map(charge => charge.id))
+  for (const transaction of transactions) {
+    if (!visible.has(transaction.charge) || !isReceipt(transaction)) continue
+    const prior = receipts.get(transaction.id)
+    if (prior) prior.cents += transaction.cents
+    else receipts.set(transaction.id, { id: `payment:${transaction.id}`, kind: 'Payment',
+      description: paymentMethodLabel(transaction.method || 'Payment received'), date: transaction.date, cents: transaction.cents })
+  }
+  return [...invoices, ...receipts.values()]
+    .filter(event => Number.isFinite(Date.parse(event.date)))
+    .sort((a, b) => Date.parse(b.date) - Date.parse(a.date) || a.id.localeCompare(b.id))
+    .slice(0, 3)
+}
+
+export function paymentMethodLabel(method: string) {
+  return method === 'Cheque' ? 'Check' : method
+}
+
+export function billingPayers(data: BillingAccount) {
+  return [...(data.holders ?? []), ...(data.additionalPayers ?? [])].map(payer => {
+    const contact = data.payerContacts?.find(person => person.id === payer.id)
+    return contact ? { ...payer, email: payer.email ?? contact.email, phone: payer.phone ?? contact.phone } : payer
+  })
+}
+
+/** Only one unambiguous arrangement may preselect a card. Never use the first family card. */
+export function paymentAssignment(data: BillingAccount, due: Charge[]) {
+  const targets = due.map(charge => {
+    const matches = data.arrangements?.filter(a => a.student === charge.student && a.subscriptionId === charge.subscriptionId)
+    const arrangement = matches?.length === 1 ? matches[0] : undefined
+    const payerId = arrangement?.payerId ?? charge.payerId
+    const card = data.paymentMethods?.find(c => c.id === arrangement?.methodId && c.payerId === payerId)
+    return { payerId, methodId: card?.id }
+  })
+  const first = targets[0]
+  const mixed = targets.length > 1 && targets.some(t => !t.payerId || t.payerId !== first.payerId || t.methodId !== first.methodId)
+  return { mixed, payerId: mixed ? undefined : first?.payerId, methodId: mixed ? undefined : first?.methodId }
+}
+
+export function saleDue(data: BillingAccount, order: SaleOrder) {
+  if (order.invoice) {
+    const charge = data.charges.find(c => c.id === order.invoice)
+    return charge ? remaining(charge) : null
+  }
+  return order.lines.reduce((sum, line) => sum + line.cents * line.quantity, 0) - (order.guestReceipt?.cents ?? 0)
 }

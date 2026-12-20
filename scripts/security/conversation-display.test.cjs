@@ -152,10 +152,13 @@ test('profile drawers share width; only unresolved profiles need a skeleton', ()
   for (const file of ['components/inbox/ConversationProfilePanel.tsx', 'components/contacts/LiveContactPanel.tsx', 'components/leads/LeadsView.tsx']) {
     const source = fs.readFileSync(path.join(root, file), 'utf8')
     if (file === 'components/contacts/LiveContactPanel.tsx') {
-      assert.match(source, /width="65dvw"/)
+      assert.ok(source.includes('const profileWidth = CONTACT_PANEL_WIDTH'))
+      assert.ok(source.includes('width={profileWidth}'))
+      assert.ok(source.includes('profileWidth={profileWidth} mobileLayout={mobile}'))
+      assert.ok(source.includes("useMediaQuery('(max-width: 960px)')"))
       assert.doesNotMatch(source, /ProfilePanelSkeleton/)
     } else {
-      assert.match(source, /width=\{PROFILE_PANEL_WIDTH\}/)
+      assert.match(source, /width=\{CONTACT_PANEL_WIDTH\}/)
       assert.match(source, /<ProfilePanelSkeleton/)
     }
   }

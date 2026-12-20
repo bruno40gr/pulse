@@ -5,6 +5,7 @@ import { supabaseAdmin } from '@/lib/supabase/admin'
 import { requireAccountAdministrator } from '@/lib/request-context'
 import { DEFAULT_TENANT } from '@/lib/tenant'
 import { findLoginMembership } from '@/lib/membership-logins'
+import { accountDataReviewEnabled, accountDataReviewFetch } from '@/lib/account-data-review'
 
 /** One page view issues many requests; each used to repeat the same membership query. Cached for a
  * short window so a burst costs one lookup. Access revocation still lands within the TTL. */
@@ -20,6 +21,14 @@ function rememberMembership(authUserId: string, membership: Membership | null) {
 }
 
 export async function middleware(request: NextRequest) {
+  // Before public/webhook/import bypasses: a review must never send or save.
+  if (accountDataReviewEnabled() && (
+    !['GET', 'HEAD'].includes(request.method)
+    || request.nextUrl.pathname.startsWith('/api/') && ![
+      '/api/contacts', '/api/contacts/family', '/api/contacts/billing', '/api/funding/cases',
+    ].includes(request.nextUrl.pathname)
+    || request.nextUrl.pathname.startsWith('/auth/')
+  )) return NextResponse.json({ error: 'This review is read-only.' }, { status: 403 })
   const startedAt = Date.now()
   const host = (
     request.headers.get('x-forwarded-host') ||
@@ -70,6 +79,7 @@ export async function middleware(request: NextRequest) {
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
     process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
     {
+      global: { fetch: accountDataReviewFetch },
       cookies: {
         getAll() { return request.cookies.getAll() },
         setAll(cookiesToSet) {
@@ -194,5 +204,5 @@ export async function middleware(request: NextRequest) {
 export const config = {
   // Static files do not need a session. Every matched request costs a middleware invocation plus a
   // Supabase auth round-trip and a membership lookup, so keep images, fonts and icons out of it.
-  matcher: ['/((?!_next/static|_next/image|favicon.ico|avatars/|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico|css|js|map|woff2?|ttf)$).*)'],
+  matcher: ['/api/:path*', '/auth/:path*', '/((?!_next/static|_next/image|favicon.ico|avatars/|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico|css|js|map|woff2?|ttf)$).*)'],
 }

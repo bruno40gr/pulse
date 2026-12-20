@@ -48,7 +48,7 @@ export function LeadStudentsEditor({ students, onChange, disabled = false, onSav
   }
   const isContact = (student: LeadStudent) => Boolean(contact && student.same_as_contact && (['name', 'email', 'phone'] as const).every(key => student[key].trim() === contact[key].trim()))
   const update = (index: number, patch: Partial<LeadStudent>) => onChange(syncStudentAvailability(students.map((student, i) => i === index ? { ...student, ...patch } : student)))
-  return <><DenseSectionPanel title={<SectionTitle>Students</SectionTitle>} actions={<div style={{ display: 'flex', gap: spacing.sm, flexWrap: 'wrap' }}>
+  return <><DenseSectionPanel title={<SectionTitle variant="card">Students</SectionTitle>} actions={<div style={{ display: 'flex', gap: spacing.sm, flexWrap: 'wrap' }}>
     <Button type="button" variant="secondary" size="sm" disabled={disabled} onClick={() => onChange(syncStudentAvailability([...students, { name: '', age: '', instrument_interest: '', date_of_birth: '', relationship_to_contact: '', email: '', phone: '', preferences: emptyStudentPreferences(), same_availability: true }]))}>Add student</Button>
     {onSave && <Button type="button" size="sm" disabled={disabled || !dirty || students.some(student => student.date_of_birth && !validBirthday(student.date_of_birth))} onClick={onSave}>{disabled ? 'Saving…' : 'Save students'}</Button>}
   </div>}>

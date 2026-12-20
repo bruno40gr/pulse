@@ -1,0 +1,233 @@
+# Billing source display scaffolding
+
+## Current: contact Billing tab and four-section workspace
+
+The contact Billing tab opens Overview directly. Subscription cards stay in the
+contact profile. Overview shows Account balance and Recent activity. Invoices
+and Transactions retain their payment and invoice workflows. Billing arrangements
+uses the shared lesson summary and table, with price and payer details where known.
+Funding programs shows only linked students, programs, recorded coverage and
+case status. A cap is not a payment or a family debt. No subscription-level
+funding link is inferred. Full case work stays in the funding workspace.
+These decisions supersede the older layouts and navigation below.
+
+## Historical Overview simplification
+
+Owner-directed Overview now uses a 60/40 split: existing SubscriptionCard
+components grouped by student on the left; Account balance and one Recent
+activity list on the right. Mobile stacks subscriptions above the balance/activity.
+Price, billing frequency, payer and method are shown when supplied by an explicit
+subscription arrangement. The fictional adapter supplies its known recurring
+price; no historical invoice or next-invoice amount is treated as current price.
+Confirmed `nextPayment` values are supported separately from `nextInvoice`; the
+current review has no confirmed scheduled payment and shows Unavailable.
+
+Recent activity merges dated issued invoices/charges and eligible receipts,
+newest first, capped at three. Receipt allocations are grouped by receipt ID in
+the filtered account/student scope. Undated invoices and failed attempts remain
+in detailed tabs, without invented event dates or successful-payment claims.
+Removed separate Recent invoices/Recent payments cards and per-student balance
+breakdowns. Existing student filter, payment modal and all detailed tabs remain.
+
+Verification: 1,921 security tests and 36 focused tests pass. Browser assertions
+at 1440/390 check column proportions/stacking, student grouping/filtering,
+financial metadata, three activity entries and payment updates, followed by the
+cash/cheque/bank, persistence and draft/issue regression flows. Desktop/mobile
+Overview screenshots were inspected. Local review remains on port 3320;
+no production writes, migrations, commits, pushes or deployment. Evidence:
+`/private/tmp/billing-overview-{browser,security,focused}.log` and
+`/private/tmp/billing-reconcile-{1440,390}-simplified-overview.png`.
+
+## Current: reconcile owner-refined payment flow from 98d85956
+
+Fetched `origin/billing/contact-actions` and verified its tip is
+`98d859560510b25d7f1d7f9ccc7ed6faaf22aabc`. Reconciled source changes into the
+dirty integration working tree without a merge commit or replacing unrelated
+contact/profile behavior. This supersedes the earlier cash-button placement pass
+below: Invoices has only Create invoice in its toolbar; Record payment is inside
+the selected outstanding invoice. Overview has a small secondary outlined header
+action, Transactions its upper-right action, and the contact card a small shortcut.
+
+Incoming `BillingViews.tsx`, `Billing.module.css` and `RecordPayment.tsx` own the
+full-screen reference experience. Existing shared Modal/header/body/footer,
+Button, Input, Select, Tabs, Badge, SubscriptionCard and ResponsiveDataTable are
+reused. Incoming method segments and invoice rows retain the source ButtonBase
+composition and token styling; no parallel primitives were created. The incoming
+selected-row accent and mobile list/detail navigation are retained deliberately
+as the owner's requested reference, superseding this session's neutral row.
+
+Preserved source unknown balances/totals, eligible-receipt filtering, failed
+transaction visibility, source ownership/line-item unknowns, Funding navigation,
+arrangement editing, ended subscription/teacher navigation, scoped editor drafts,
+browser-storage persistence, production read-only boundaries and default-off
+write gate. Fictional review now persists Cash/Cheque/Bank transfer receipts with
+payer name, date, reference and exact partial allocations. Explicit invoice entry
+takes precedence over a previously cancelled account-wide payment target.
+
+Incoming validated manual-payment route action was reconciled behind existing
+write gates; it never falls back to the legacy RPC for manual receipts. The
+incoming migration was neither copied nor executed, and SQL files are unchanged.
+Operational use still requires separately approved schema readiness and writes.
+Payer names remain the incoming display contract, not newly established identity
+links. Browser storage is still not a transactional backend.
+
+Verification: 1,919 full security tests; 34 focused billing/read-only tests;
+TypeScript, scoped ESLint and diff checks passed. Browser flows at 1440/390 cover
+contact shortcut, invoice-context modal, three methods, partial amounts,
+metadata/reload and draft/issue. Read-only source split/partial/unknown/failure
+checks passed at both widths. Overview, invoice details and modal screenshots
+were visually inspected at both widths; Transactions retains incoming mobile
+internal horizontal table scrolling. No owner acceptance or production release
+is implied. Logs: `/private/tmp/billing-incoming-{browser,source-browser}.log`,
+`/private/tmp/billing-incoming-security-final.log`; reference backup and prior
+dirty files: `/private/tmp/billing-incoming-98d85956/`.
+
+Review remains `http://127.0.0.1:3320/billing-reconcile-review?persist`, using only
+fictional intercepted requests. No production writes, migrations or deployment.
+
+## Isolated save/reload follow-up
+
+`lib/academy/contact-billing-review-store.ts` adds explicitly injected,
+tenant/account-keyed browser storage for the existing fictional editable review.
+It is not an isolated database backend, production persistence, or a live API
+connection. Saved records survive store recreation; unfinished form drafts do not
+survive a full reload. Storage failures and incompatible records fail rather than
+silently replacing saved history. Multi-tab transactional guarantees are absent.
+
+The review reducer rejects read-only changes, unknown invoice/student targets,
+unverified cash balances and conflicting invoice/payment retry contents. It
+reuses existing invoice, arrangement and cash workflows without changing UI.
+
+Coverage audit so far:
+
+| Job | Existing coverage | Remaining connection/evidence |
+| --- | --- | --- |
+| Invoices, draft/issue, partial cash | Shared Contacts workspace and local review reducer | Isolated database round trip; owner acceptance |
+| Subscription payer/method | Existing arrangement table/editor and ownership check | Operational persistence and authorization coverage |
+| Payment attempts and allocations | Existing `academy-payment-ledger.ts`; source receipt filtering | Map existing ledger to operational account scope; provider remains off |
+| Funding/splits | Existing nested Funding experience | Audit persisted responsibility and allocation coverage |
+| Expected billing | Existing `academy-billing.ts` schedule/pricing contracts | Audit projection wiring; do not equate projections with receipts |
+| Credits/refunds | Invoice credit field; existing payment-refund allocation contract | Audit unused credits, persistence and balance reconciliation |
+
+New regression coverage exercises store recreation for saved drafts, issued
+invoices, cash receipts and arrangement methods; tenant/account separation;
+stale reads, conflicting retries, read-only data and failed/corrupt storage.
+This does not establish backend readiness, visual parity, release or acceptance.
+
+Verification for this follow-up: 1,913/1,913 full security tests; 28/28 focused
+billing/read-only tests; TypeScript, scoped ESLint and `git diff --check` passed.
+The isolated browser harness passed create draft → reload → issue → record
+fictional cash → reload at 1440 and 390 pixels, with no viewport overflow.
+Arrangement save/reload was checked at the store level, not in the browser.
+Screenshots were captured, not visually reviewed in this follow-up; the earlier
+selected-row styling complaint and owner visual acceptance remain outstanding.
+Browser script: `/private/tmp/billing-persistence-browser.cjs`; screenshots:
+`/private/tmp/billing-reconcile-{1440,390}-persistent-review.png`.
+
+## Scope
+
+### Owner follow-up: payment UI first
+
+Owner asked to finish the UI experience before further backend connections after
+finding that “Pay now” was the only cash-entry action. This pass removes that
+misleading label, exposes Record cash payment in Overview, Invoices and
+Transactions, and retains section navigation and the student selector while the
+cash form is open. Cash previews show the payment scope and earliest-due invoice
+allocations using shared table controls. The preview and fictional reducer share
+the allocation function; no operational RPC or collection capability changed.
+The allocation table fits mobile without hiding payment amounts horizontally.
+
+This is a payment-recording UI improvement, not completion of the whole future
+billing experience. Card/ACH collection, unused credit/overpayments, payer identity
+on cash receipts, invoice-specific payment selection, and full funding/forecast
+coverage remain unresolved. No disconnected action pretends to collect money.
+The existing overpayment limit remains unchanged; no policy was inferred from
+the owner's attempt to enter $310 against $180 outstanding.
+
+TypeScript, scoped lint, diff checks and 1,915/1,915 security tests passed;
+30/30 focused billing/read-only tests passed. Browser flow and visual evidence
+are tracked in `/private/tmp/billing-ui-browser.log`,
+`/private/tmp/billing-ui-source-browser.log` and
+`/private/tmp/billing-reconcile-{1440,390}-cash-allocation.png`.
+Owner acceptance, production connection and release remain outstanding.
+Final browser runs passed at 1440 and 390 pixels for draft/issue/reload, cash
+validation/allocation/save/reload, cash entry from Invoices/Transactions and
+cancel. Read-only source split/partial/unknown/failed-attempt checks also passed
+at both widths. Final cash-allocation and invoice screenshots were visually
+inspected at both widths: allocation amounts fit without horizontal scrolling;
+invoice list retains its existing internal mobile scroll and neutral active row.
+This is visual evidence, not owner acceptance or full billing UI completeness.
+
+Local implementation on `integration/contact-ui-billing-20261217`. The existing
+shared Billing workspace, table, invoice preview, navigation and editing
+compositions are retained. This is not a replacement UI or a live-data rollout.
+
+Importer reference: local `work/opus-billing-dry-run`, commit `dbbad6be`,
+`docs/opus-billing-dry-run.md`. Read via `git show`; no checkout, cherry-pick,
+importer duplication or real-export execution. That importer is already built
+and tested against real exports according to the owner; this branch does not
+repeat that verification or claim its own real-export test.
+
+## Display and backend contract
+
+- `lib/contact-billing-source.ts` accepts an explicitly tenant/account-scoped
+  normalized snapshot. It is a pure display boundary, not a CSV parser or an
+  importer-output adapter. No route currently supplies live source snapshots.
+- It rejects duplicate invoice/transaction IDs, unmatched transaction invoice
+  links, invalid minor units, and receipt/payment-total discrepancies. Only
+  explicitly eligible positive Successful Credit Card records with a payer ID
+  can enter its receipt presentation. Other attempts remain transaction history.
+- Source records always have unverified balances, with all edit/write capabilities
+  disabled. An invoice total minus recorded receipts is not asserted to be owed.
+- Optional per-charge verification metadata and account-level verification allow
+  existing native/simulated records to retain established arithmetic, while source
+  snapshots default to unknown. Mixed verified/unverified totals stay unavailable;
+  an empty source snapshot also stays unavailable, not zero.
+- The existing overview and invoice preview render unverified balances as
+  **Unavailable**. Missing invoice totals also render Unavailable. Source statuses
+  are retained rather than classifying an unknown balance as Paid or Overdue.
+- Missing source invoice lines are unavailable, not fabricated quantity-one items.
+  Missing payer ownership is unavailable, not the account name. Payer ID, payment
+  type, source status, posted date and funded date remain in the transaction
+  contract; Transactions displays source status beside its existing metadata.
+- Failed attempts do not enter invoice payment history or recorded paid totals.
+  Transactions retains failed attempts. Card payments are never relabeled cash.
+- Operational POST create/issue/cash actions require explicit server environment
+  `CONTACT_BILLING_WRITES_ENABLED=1`; absent that opt-in, even owners get 403 before
+  a database call and GET exposes `canWrite: false`. This task does not set it.
+  Payment-provider collection and live imports are not connected.
+
+## Fictional fixtures and checks
+
+`lib/academy/contact-billing-source-review.ts` supplies:
+
+1. $105 total with two distinct $52.50 successful card payments; balance unavailable.
+2. Separate fictional partial-payment case: $105 total, one successful $52.50 card
+   payment and a failed $52.50 attempt; balance unavailable. This is not evidence
+   that an authoritative partially paid Opus invoice has been verified.
+3. Unknown invoice total, unpaid payer ownership unknown; balance unavailable.
+
+Isolated review URL: `http://127.0.0.1:3320/billing-reconcile-review?source`.
+Harness is outside the repository at
+`/private/tmp/breadcrumb-review/app/billing-reconcile-review/page.tsx`. It intercepts
+requests locally, uses existing fictional seed contact identity and rejects source
+writes. It does not use production credentials, customer exports or external APIs.
+
+Browser assertions at 1440 and 390 pixels: overview unknown values/no Pay now;
+split receipt identities/amounts; partial payment excludes failure; unknown invoice
+total; failed status retained in Transactions; no cash mislabeling; no viewport
+overflow. Screenshots inspected separately: desktop partial and mobile split.
+Mobile retains the existing internally scrolling invoice list and stacked document;
+no desktop/mobile parity redesign is implied.
+
+Browser script: `/private/tmp/billing-source-browser.cjs`.
+Screenshots: `/private/tmp/billing-reconcile-{1440,390}-source-{split,partial,transactions}.png`.
+
+Verification: full security suite passed 1,908/1,908 before the final additional
+owner-write-default regression; final focused billing run passed 18/18, including
+that regression. TypeScript, scoped lint and `git diff --check` passed after the
+final code/test changes. Full log: `/private/tmp/billing-source-security.log`.
+
+Opening balances, unpaid payer ownership and unused payer credits remain unverified.
+Opus1 remains authoritative. No production writes, migrations, charges, collection,
+live imports, push, merge or deployment. Owner acceptance remains outstanding.

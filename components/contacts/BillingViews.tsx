@@ -1,0 +1,234 @@
+'use client'
+
+import { FileText } from 'lucide-react'
+import { useState, type CSSProperties, type ReactNode } from 'react'
+import { Badge, Button, Input, DenseSectionPanel, Select, DetailField } from '@/components/ui'
+import { ButtonBase } from '@/components/ui/ButtonBase'
+import { ResponsiveDataTable } from '@/components/ui/DataGridTable'
+import { paymentMethodLabel, billingPayers, remaining, totals, isReceipt, recentBillingActivity, type BillingAccount, type Charge, type InvoiceDetail } from '@/lib/contact-billing'
+import { COMMUNICATION_TIME_ZONE } from '@/lib/communication-time'
+import { Modal, ModalHeader, ModalBody } from '@/components/ui/Modal'
+import { InvoiceFieldStep, InvoiceTools } from './InvoiceTools'
+import type { ManagePayer } from './BillingPayers'
+import { colors, spacing } from '@/lib/tokens'
+import tableStyles from '@/components/ui/DataGridTable.module.css'
+import s from './Billing.module.css'
+
+const usd = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' })
+export const money = (value: number | null) => value === null ? 'Unavailable' : Number.isFinite(value) ? usd.format(value / 100) : '—'
+const date = (value: string) => value ? new Date(value.length === 10 ? value + 'T12:00:00Z' : value)
+  .toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: value.length === 10 ? 'UTC' : COMMUNICATION_TIME_ZONE }) : '—'
+const reference = (id: string) => id.split('-')[0].toUpperCase()
+const state = (c: Charge, today: string) => c.draft ? 'Draft' : remaining(c) === null ? c.sourceStatus || 'Unavailable' : !remaining(c) ? 'Paid' : c.due < today ? 'Overdue' : c.paid ? 'Partial' : 'Open'
+type Receipt = NonNullable<BillingAccount['transactions']>[number]
+
+function Status({ label, unpaid }: { label: string; unpaid: boolean }) {
+  if (unpaid) return <Badge size="sm" variant="error">{label === 'Open' ? 'Outstanding' : label}</Badge>
+  const ink = label === 'Paid' ? colors.greenDark : label === 'Overdue' ? colors.warning : label === 'Draft' ? colors.textSecondary : colors.tealInk
+  return <Badge size="sm" variant="neutral" style={{ color: ink, whiteSpace: 'nowrap' }}>{label}</Badge>
+}
+
+export function InvoiceDocument({ tools, school, detail, due, credit, total, student, billTo, invoice, payments, today, actions }: {
+  tools?: ReactNode; school?: Pick<BillingAccount, 'schoolName' | 'schoolLogo'>; detail: InvoiceDetail; due: string; credit: number; total: number; student?: string; billTo: string
+  invoice?: Charge; payments?: Receipt[]; today: string; actions?: ReactNode
+}) {
+  const paid = invoice?.paid ?? 0
+  const draft = !invoice || invoice.draft
+  return <article id={invoice ? `invoice-${invoice.id}` : undefined} className={s.paper} aria-label="Invoice document">
+    <div className={s.between}>
+    {school?.schoolLogo ? <img src={school.schoolLogo} alt={school.schoolName || 'School logo'} referrerPolicy="no-referrer" style={{ maxWidth: '50%', height: spacing['4xl'], objectFit: 'contain', objectPosition: 'left' }} /> : school?.schoolName && <strong>{school.schoolName}</strong>}
+    {tools}</div>
+    <div className={s.between}>
+      <div><h2>Invoice</h2>{invoice && <small title={invoice.id}>{invoice.reference || '#' + reference(invoice.id)}</small>}</div>
+      <Status unpaid={!!invoice && (remaining(invoice) ?? 0) > 0} label={invoice ? state(invoice, today) : 'Draft'} />
+    </div>
+    <div className={s.facts}>
+      <div><small>Bill to</small>{billTo}</div>
+      <div><small>Due date</small>{date(due)}</div>
+      {student && <div><small>Student</small>{student}</div>}
+      {detail.fields.map((f,i) => <div key={i}><small>{f.label}</small>{f.value}</div>)}
+    </div>
+    {invoice?.source === 'opus1' && !invoice.detail ? <div>Line items<small>Unavailable</small></div> : <table className={s.lines} aria-label="Invoice line items">
+      <thead><tr><th>Description</th><th>Qty</th><th>Rate</th><th>Amount</th></tr></thead>
+      <tbody>{detail.lines.map((l,i) => <tr key={i}>
+        <td>{l.description || '—'}</td><td>{Number.isFinite(l.quantity) ? l.quantity : '—'}</td>
+        <td>{money(l.rate)}</td><td>{money(l.rate * l.quantity)}</td>
+      </tr>)}</tbody>
+    </table>}
+    <div className={s.totals}>
+      {credit > 0 && <div className={s.between}>Credit<span>−{money(credit)}</span></div>}
+      {paid > 0 && <><div className={s.between}>Invoice total<span>{money(invoice?.totalUnavailable ? null : total - credit)}</span></div>
+        <div className={s.between}>Paid<span>−{money(paid)}</span></div></>}
+      <strong className={s.between}>{draft ? 'Invoice total' : 'Balance due'}<span>{money(invoice && !draft ? remaining(invoice) : invoice?.totalUnavailable ? null : total - credit - paid)}</span></strong>
+    </div>
+    {detail.message && <p>{detail.message}</p>}
+    {!!payments?.length && <div><h3>Payments</h3>{payments.map(p => <div className={s.item} key={p.id}>
+      <span>{paymentMethodLabel(p.method || (p.source === 'opus1' ? 'Unavailable' : 'Cash'))} · {date(p.date)}{p.payer && <small>{p.payer} {p.reference && ' · '+p.reference}</small>}</span><span>{money(p.cents)}</span>
+    </div>)}</div>}
+    {actions}
+  </article>
+}
+
+export type BillingHistory = {
+  invoice?: string; status?: string; transaction?: string; transactionInvoice?: string; from?: string; to?: string
+}
+const receiptKey = (receipt: Receipt) => JSON.stringify([receipt.id, receipt.charge])
+
+type Props = {
+  manage: ManagePayer; history: BillingHistory; remember: (patch: BillingHistory) => void
+  openInvoice: (id: string) => void; data: BillingAccount; charges: Charge[]
+  documentId: string; closeDocument: () => void; theme: CSSProperties; narrow: boolean
+  payment: ReactNode; notice: string; error: string
+  tab: string; filter: string; studentName: (id: string | null) => string; today: string; busy: boolean
+  create: () => void; issue: (id: string) => void; pay: ReactNode; record: (invoice?: string) => void
+}
+
+export function BillingViews({ manage, history, remember, documentId, closeDocument, theme, narrow, payment, notice, error,
+  openInvoice, data, charges, tab, filter, studentName, today, busy, create, issue, pay, record }: Props) {
+  const [fields, setFields] = useState<number>()
+  const { status = '', transactionInvoice = '', from = '', to = '' } = history
+  const { outstanding, overdue } = totals(charges, today, data.balancesVerified !== false)
+  const unpaid = charges.filter(c => (remaining(c) ?? 0) > 0)
+  const byId = new Map(charges.map(c => [c.id, c]))
+  const transactions = data.transactions?.filter(p => byId.has(p.charge))
+  const filtered = transactions?.filter(p => {
+    if (transactionInvoice && p.charge !== transactionInvoice) return false
+    if (!from && !to) return true
+    const day = p.date.length === 10 ? p.date : new Intl.DateTimeFormat('sv-SE', { timeZone: COMMUNICATION_TIME_ZONE }).format(new Date(p.date))
+    return (!from || day >= from) && (!to || day <= to)
+  })
+  const missing = <p role="status">Invoice and payment records aren’t connected yet.</p>
+  const latest = (c: Charge) => transactions?.find(p => p.charge === c.id && isReceipt(p))
+  function invoiceRow(c: Charge, selected?: boolean) {
+    const last = latest(c)
+    return <ButtonBase key={c.id} type="button" aria-label={`View invoice ${c.reference || reference(c.id)}`} className={`${s.invoice} ${tableStyles.row}`} aria-pressed={selected}
+      onClick={() => openInvoice(c.id)}>
+      <span><strong>{c.description}{(c.detail?.lines.length ?? 0) > 1 && ' + ' + ((c.detail?.lines.length ?? 1) - 1)}</strong>
+        <small>{studentName(c.student)} · {last && remaining(c) === 0 ? (paymentMethodLabel(last.method || (last.source === 'opus1' ? 'Unavailable' : 'Cash')))+' · ' + date(last.date) : c.draft ? '#' + reference(c.id) : remaining(c) === null ? 'Unavailable' : remaining(c) ? 'Due ' + date(c.due) : 'Paid'}</small></span>
+      <Status unpaid={(remaining(c) ?? 0) > 0} label={state(c,today)} />
+      <span className={s.amount}>{money(c.totalUnavailable ? null : c.cents - c.credit)}{c.paid > 0 && (remaining(c) ?? 0) > 0 && <small>{money(remaining(c))} due</small>}</span>
+    </ButtonBase>
+  }
+  function renderDocument(current: Charge, inModal = false) {
+    return <div className={s.document} key={current.id}>
+          <InvoiceDocument tools={!current.draft && <InvoiceTools addField={inModal ? () => setFields(current.detail?.fields.length) : undefined} invoice={current} data={data} busy={busy} manage={manage} status={state(current,today)} />} school={data} invoice={current} today={today} student={current.student ? studentName(current.student) : undefined}
+            detail={current.detail ?? {lines:[{description:current.description,quantity:1,rate:current.cents}],fields:[],message:''}}
+            total={current.cents} credit={current.credit} due={current.due} billTo={billingPayers(data).find(holder => holder.id === current.payerId)?.name || (current.source === 'opus1' ? 'Unavailable' : data.name)}
+            payments={transactions?.filter(t => t.charge === current.id && isReceipt(t)).map(t => ({ ...t, payer: t.payer || billingPayers(data).find(holder => holder.id === t.payerId)?.name }))}
+            actions={data.canWrite && data.manualPayments && (remaining(current) ?? 0) > 0
+              ? <div className={s.between}><Button disabled={busy} onClick={() => record(current.id)}>{data.canEditArrangements && data.payerContacts ? 'Take payment' : 'Record payment'}</Button></div>
+              : current.draft && data.canWrite && <Button disabled={busy} onClick={() => issue(current.id)}>Issue invoice</Button>} />
+    </div>
+  }
+  const linked = byId.get(documentId)
+  const title = linked ? `Invoice ${linked.reference || reference(linked.id)}` : ''
+  const dismiss = () => {
+    if (busy) return
+    if (fields !== undefined) setFields(undefined)
+    else closeDocument()
+  }
+  const invoiceModal = linked && <Modal isOpen layout={narrow ? 'fullscreen' : 'fixed'} size="lg" onClose={dismiss}
+    ariaLabel={payment ? 'Take payment' : fields !== undefined ? 'Add custom field' : title}>
+    {payment || (fields !== undefined
+      ? <InvoiceFieldStep embedded invoice={linked} fields={fields} busy={busy} manage={manage} done={() => setFields(undefined)} />
+      : <>
+        <ModalHeader title={title} onClose={dismiss} />
+        <ModalBody style={theme}>
+          {notice && <div role="status">{notice}</div>}
+          {error && <div role="alert">{error}</div>}
+          <div className={s.modalDocument}>{renderDocument(linked, true)}</div>
+        </ModalBody>
+      </>)}
+  </Modal>
+  if (tab === 'overview') {
+    const activity = recentBillingActivity(charges, transactions)
+    const scheduled = data.arrangements?.filter(a => !filter || a.student === filter)
+      .flatMap(a => a.nextPayment && a.nextPayment.date >= today ? [{ ...a.nextPayment, plan: a }] : [])
+      .sort((a, b) => a.date.localeCompare(b.date))[0]
+    const payer = scheduled && billingPayers(data).find(p => p.id === scheduled.plan.payerId)
+    const method = scheduled && payer && data.paymentMethods?.find(m => m.id === scheduled.plan.methodId && m.payerId === payer.id)
+    return <div className={s.overview}>
+      {invoiceModal}
+      <DenseSectionPanel title="Account balance" headingLevel="h2" actions={pay} headerAlignment="center">
+        {data.unavailable ? missing : <>
+          <div className={s.figures}>
+            <div><small style={outstanding ? { color: colors.error } : undefined}>Outstanding</small><strong>{money(outstanding)}</strong></div>
+            <div><small style={overdue ? { color: colors.error } : undefined}>Overdue</small><strong>{money(overdue)}</strong></div>
+          </div>
+          <DetailField label="Next scheduled payment" value="Unavailable">
+            {scheduled && <div>
+              <strong>{money(scheduled.cents)} · {date(scheduled.date)}</strong>
+              <small>{[!filter && studentName(scheduled.plan.student), scheduled.plan.title, payer?.name, method?.label].filter(Boolean).join(' · ')}</small>
+            </div>}
+          </DetailField>
+        </>}
+      </DenseSectionPanel>
+      <DenseSectionPanel title="Recent activity" headingLevel="h2">
+        {data.unavailable ? missing : !activity.length ? <p>{transactions ? 'No recent activity' : 'Activity unavailable'}</p> :
+          <ol className={s.activity} aria-label="Recent activity">{activity.map(event => {
+            const content = <><span><strong>{event.kind}</strong><small>{event.description} · {date(event.date)}</small></span><span>{money(event.cents)}</span></>
+            return 'invoiceId' in event && event.kind === 'Invoice'
+              ? <li key={event.id}><ButtonBase type="button" className={`${s.item} ${tableStyles.row}`} onClick={() => openInvoice(event.invoiceId)}>{content}</ButtonBase></li>
+              : <li className={s.item} key={event.id}>{content}</li>
+          })}</ol>}
+      </DenseSectionPanel>
+    </div>
+  }
+  if (data.unavailable) return <DenseSectionPanel>{missing}</DenseSectionPanel>
+  if (tab === 'transactions') return <div className={s.stack}>
+    {invoiceModal}
+    <div className={s.between} style={{flexWrap:'wrap',alignItems:'flex-end'}}>
+    <div style={{display:'flex',alignItems:'end',flexWrap:'wrap',gap:spacing.sm,minWidth:0,maxWidth:'100%'}}>
+    <Select controlSize="toolbar" label="Invoice" aria-label="Filter payments by invoice" fullWidth={false} wrapperStyle={{width:'fit-content'}}
+      value={transactionInvoice} onChange={e => remember({ transactionInvoice: e.target.value })}>
+      <option value="">All invoices</option>
+      {charges.filter(c => c.paid > 0).map(c => <option key={c.id} value={c.id}>{c.description} · {c.reference || reference(c.id)}</option>)}
+    </Select>
+    <div style={{display:'grid',gridTemplateColumns:'repeat(2,minmax(0,1fr))',gap:spacing.sm,minWidth:0}}>
+      <Input type="date" label="From" value={from} max={to || undefined} onChange={e => remember({ from: e.target.value })} />
+      <Input type="date" label="To" value={to} min={from || undefined} onChange={e => remember({ to: e.target.value })} />
+    </div>
+    {(from || to || transactionInvoice) && <Button variant="secondary" size="toolbar" onClick={() => { remember({ from: '', to: '', transactionInvoice: '' }) }}>Clear filters</Button>}
+    </div>
+    {data.canWrite && data.manualPayments && outstanding !== null && (transactionInvoice
+      ? data.manualPayments && unpaid.some(c => c.id === transactionInvoice)
+      : outstanding !== null && outstanding > 0) && <Button disabled={busy} onClick={() => record(transactionInvoice)}>{data.canEditArrangements && data.payerContacts ? 'Take payment' : 'Record payment'}</Button>}
+    </div>
+    {from && to && from > to && <div role="alert">Choose an end date on or after the start date.</div>}
+    <ResponsiveDataTable rows={filtered ?? []}
+      getRowKey={receiptKey} activeRowKey={history.transaction}
+      onRowClick={p => remember({ transaction: receiptKey(p) })} ariaLabel="Payment allocations" minDesktopWidth={650} stickyHeader={false}
+      emptyContent={!transactions ? 'Payment history unavailable' : from || to || transactionInvoice ? 'No matching transactions' : 'No payments yet'} columns={[
+        {id:'date',header:'Date',width:'1fr',render:p => date(p.date)},
+        {id:'invoice',header:'Invoice',width:'1.6fr',render:p => {
+          const number = byId.get(p.charge)?.reference || reference(p.charge)
+          return <Button size="sm" variant="secondary" aria-label={`View invoice ${number}`} onClick={() => { remember({ transaction: receiptKey(p) }); openInvoice(p.charge) }}>
+            <FileText size={16} aria-hidden="true" />{number}
+          </Button>
+        }},
+        {id:'student',header:'Student',width:'1fr',render:p => studentName(byId.get(p.charge)?.student ?? null)},
+        {id:'method',header:'Method',width:'1fr',render:p => <span>{paymentMethodLabel(p.method || (p.source === 'opus1' ? 'Unavailable' : 'Cash'))}<small>{p.sourceStatus} {p.payer || billingPayers(data).find(holder => holder.id === p.payerId)?.name} {p.reference}</small></span>},
+        {id:'receipt',header:'Receipt',width:'1fr',render:p => <span title={p.id}>#{reference(p.id)}</span>},
+        {id:'amount',header:'Amount applied',align:'right',width:'1fr',render:p => money(p.cents)},
+      ]} />
+  </div>
+  const visible = charges.filter(c => !status || state(c,today) === status)
+  const current = visible.find(c => c.id === history.invoice) ?? visible[0]
+  return <div className={s.stack}>
+    {invoiceModal}
+    <div className={s.between} style={{ alignItems: 'flex-end' }}>
+      <Select controlSize="toolbar" label="Status" aria-label="Invoice status" fullWidth={false} value={status} onChange={e => { remember({ status: e.target.value }) }}>
+        <option value="">All statuses</option>
+        {[...new Set(['Open','Overdue','Partial','Paid','Draft', ...charges.map(c => state(c, today))])].map(v => <option key={v} value={v}>{v === 'Open' ? 'Outstanding' : v}</option>)}
+      </Select>
+      {data.canWrite && <Button disabled={busy} onClick={create}>Create invoice</Button>}
+    </div>
+    {!current ? <DenseSectionPanel>{status ? 'No matching invoices' : 'No invoices yet'}</DenseSectionPanel> :
+      <div className={s.split}>
+      <div className={s.list}><DenseSectionPanel style={{padding:0}}>
+        <div className={s.listHead}><span>Invoice</span><span>Status</span><span className={s.amount}>Amount</span></div>
+        {visible.map(c => invoiceRow(c, current.id === c.id))}
+      </DenseSectionPanel></div>
+      {!narrow && <div className={s.reader} key={current.id}>{renderDocument(current)}</div>}</div>}
+  </div>
+}
