@@ -73,7 +73,7 @@ test('failed attempts, pending and refund entries, unverified methods and missin
     { ...pay, Id: '4', 'Payer ID': '' },
     { ...pay, Id: '5', Status: 'Partially Refunded' },
     { ...pay, Id: '6', Status: 'Unknown' },
-    { ...pay, Id: '7', 'Payment Type': 'Check' },
+    { ...pay, Id: '7', 'Payment Type': 'Unknown' },
     { ...pay, Id: '8', Amount: '$52.501' },
   ]);
   assert.equal(r.summary.failedAttempts, 1);
@@ -151,6 +151,46 @@ test('retains the source identity for a blank invoice total without inventing ze
 });
 
 const cash = { ...pay, Id: 'cash', 'Payment Type': 'Cash', 'Last 4': '', 'Date funded': '' };
+test('Checks remain staff-recorded; missing invoices and negative Cash stay on hold', () => {
+  const check = { ...cash, Id: 'check', 'Payment Type': 'Check' };
+  const r = go([check, { ...check, Id: 'later', 'Invoice Id': '2027' }, { ...cash, Amount: '-$140.00' }]);
+  assert.equal(r.summary.matchedRecordedChecks, 1);
+  assert.equal(r.summary.matchedRecordedCash, 0);
+  assert.equal(r.payments[0].paymentType, 'Check');
+  assert.equal(r.payments[0].bankVerified, false);
+  assert.equal(r.payments[0].evidence, 'staff_recorded');
+  assert.equal(r.payments[2].amountCents, -14000);
+  assert.ok(r.payments.slice(1).every(p => p.disposition === 'hold'));
+  assert.deepEqual(r.summary.issues, { invoice_not_in_export: 1, negative_cash_requires_review: 1 });
+  assert.equal(go([check, { ...cash, Amount: '$53.00' }]).summary.issues.payments_exceed_invoice_total, 1);
+  assert.equal(go([{ ...check, Brand: 'Visa' }]).summary.matchedRecordedChecks, 0);
+});
+
+test('only verified full refunds link both entries; replacement payment counts once', () => {
+  const original = { ...pay, Id: 'orig', Status: 'Refunded' };
+  const reversal = { ...pay, Id: 'rev', Amount: '-$52.50' };
+  const tx = [reversal, original, { ...pay, Id: 'replacement', Amount: '$105.00' }];
+  const pending = go(tx);
+  assert.equal(pending.summary.pendingRefundPairs, 1);
+  assert.ok(pending.payments.slice(0, 2).every(p => p.disposition === 'hold' && !p.relatedSourceKey));
+  const approval = { tenant: 'school-a', originalId: 'orig', reversalId: 'rev' };
+  const run = (rows, verifiedRefunds = [approval]) => reconcile(csv(ih, [invoice]), csv(th, rows), { tenant: 'school-a', verifiedRefunds });
+  const r = run(tx);
+  assert.equal(r.summary.verifiedRefundPairs, 1);
+  assert.equal(r.summary.matchedSuccessfulCards, 1);
+  assert.deepEqual(r.summary.issues, {});
+  assert.deepEqual(r.payments.map(p => p.disposition), ['refund_reversal', 'refunded_original', 'matched_successful_card']);
+  assert.equal(r.payments[0].amountCents + r.payments[1].amountCents, 0);
+  assert.deepEqual(r.payments[0].relatedSourceKey, r.payments[1].sourceKey);
+  assert.deepEqual(r.payments[1].relatedSourceKey, r.payments[0].sourceKey);
+  assert.throws(() => run(tx, [approval, approval]), /Invalid refund/);
+  assert.throws(() => run(tx, [{ ...approval, tenant: 'other' }]), /Invalid refund/);
+  assert.throws(() => run([...tx, { ...original, Id: 'duplicate' }]), /unique pair/);
+  for (const change of [{ 'Last 4': '2222' }, { 'Payer ID': 'other' }, { Amount: '-$50.00' }, { 'Invoice Id': 'other' }]) {
+    assert.throws(() => run([original, { ...reversal, ...change }]), /unique pair/);
+  }
+});
+
 test('staff-recorded Cash retains its method and participates in mixed payment checks', () => {
   const r = go([cash, { ...pay, Id: 'card' }]);
   assert.equal(r.summary.matchedRecordedCash, 1);

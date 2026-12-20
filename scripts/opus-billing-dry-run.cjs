@@ -55,6 +55,45 @@ function frequency(rows, field) {
   return counts;
 }
 
+// A unique candidate is review evidence only. The source has no parent transaction ID.
+function reviewRefunds(groups, scope, note) {
+  const approvals = new Map();
+  const used = new Set();
+  for (const { tenant, originalId, reversalId } of scope.verifiedRefunds ?? []) {
+    if (tenant !== scope.tenant || !originalId || !reversalId || originalId === reversalId
+      || used.has(originalId) || used.has(reversalId)) throw new Error('Invalid refund approval.');
+    used.add(originalId);
+    used.add(reversalId);
+    approvals.set(originalId, reversalId);
+  }
+  let verifiedRefundPairs = 0;
+  let pendingRefundPairs = 0;
+  for (const group of groups.values()) {
+    const original = group.find(x => x.payment.amountCents > 0);
+    const reversal = group.find(x => x.payment.amountCents < 0);
+    if (group.length !== 2 || !original || !reversal || original.card !== reversal.card) {
+      for (const entry of group) note('transactions', entry.record, 'unresolved_refund_entry');
+      continue;
+    }
+    const a = original.payment;
+    const b = reversal.payment;
+    if (approvals.get(a.sourceKey[2]) !== b.sourceKey[2]) {
+      pendingRefundPairs++;
+      note('transactions', original.record, 'refund_pair_requires_verification');
+      note('transactions', reversal.record, 'refund_pair_requires_verification');
+      continue;
+    }
+    approvals.delete(a.sourceKey[2]);
+    verifiedRefundPairs++;
+    a.disposition = 'refunded_original';
+    b.disposition = 'refund_reversal';
+    a.relatedSourceKey = b.sourceKey;
+    b.relatedSourceKey = a.sourceKey;
+  }
+  if (approvals.size) throw new Error('Refund approval does not match a unique pair in this report.');
+  return { verifiedRefundPairs, pendingRefundPairs };
+}
+
 function reconcile(invoiceCsv, transactionCsv, scope) {
   if (typeof scope?.tenant !== 'string' || !scope.tenant.trim()) throw new Error('Tenant scope is required.');
   const invoices = readCsv(invoiceCsv, invoiceFields, 'Invoices');
@@ -64,6 +103,7 @@ function reconcile(invoiceCsv, transactionCsv, scope) {
   const txCount = frequency(transactions.rows, 'Id');
   const invoiceById = new Map();
   const payments = [];
+  const refundGroups = new Map();
   const issues = [];
   let surchargeReportedRows = 0;
   let surchargeUnknownRows = 0;
@@ -101,7 +141,8 @@ function reconcile(invoiceCsv, transactionCsv, scope) {
     const id = row.Id;
     const invoiceId = row['Invoice Id'];
     const cash = row['Payment Type'] === 'Cash';
-    const disputed = scope.disputedPaymentIds?.has(id) || Boolean(cash && (row.Brand?.trim() || row['Last 4']?.trim()));
+    const manual = cash || row['Payment Type'] === 'Check';
+    const disputed = scope.disputedPaymentIds?.has(id) || Boolean(manual && (row.Brand?.trim() || row['Last 4']?.trim()));
     if (disputed) note('transactions', record, 'payment_method_discrepancy');
     if (!id.trim() || txCount.get(id) !== 1) {
       note('transactions', record, id.trim() ? 'duplicate_transaction' : 'missing_transaction_id');
@@ -125,10 +166,23 @@ function reconcile(invoiceCsv, transactionCsv, scope) {
         surchargeReportedRows++;
         surchargeTotalCents += surchargeCents;
       }
+      let refundGroup;
+      const refundEntry = row['Payment Type'] === 'Credit Card' && (
+        (row.Status === 'Refunded' && amountCents > 0) || (row.Status === 'Successful' && amountCents < 0));
       if (row.Status === 'Failed') disposition = 'failed_attempt';
-      else if (heldPaymentStates.has(row.Status)) note('transactions', record, 'non_final_or_reversed_payment');
+      else if (refundEntry) {
+        if (!invoice || !payerId.trim() || disputed || ['Voided', 'Processing'].includes(invoice.sourceStatus)
+          || (surchargeCents !== null && (surchargeCents < 0 || surchargeCents > Math.abs(amountCents)))) {
+          note('transactions', record, 'unresolved_refund_entry');
+        } else {
+          const key = JSON.stringify([invoiceId, payerId, Math.abs(amountCents)]);
+          if (!refundGroups.has(key)) refundGroups.set(key, []);
+          refundGroup = refundGroups.get(key);
+        }
+      } else if (heldPaymentStates.has(row.Status)) note('transactions', record, 'non_final_or_reversed_payment');
       else if (row.Status !== 'Successful') note('transactions', record, 'unmapped_transaction_status');
-      else if (!cash && row['Payment Type'] !== 'Credit Card') note('transactions', record, 'payment_type_not_verified');
+      else if (!manual && row['Payment Type'] !== 'Credit Card') note('transactions', record, 'payment_type_not_verified');
+      else if (cash && amountCents < 0) note('transactions', record, 'negative_cash_requires_review');
       else if (amountCents <= 0 || (surchargeCents !== null && surchargeCents < 0)) {
         note('transactions', record, 'unexpected_payment_amount');
       } else if (surchargeCents !== null && surchargeCents > amountCents) {
@@ -137,26 +191,29 @@ function reconcile(invoiceCsv, transactionCsv, scope) {
         if (invoice.sourceStatus === 'Voided' || invoice.sourceStatus === 'Processing') {
           note('transactions', record, 'invoice_status_requires_review');
         } else if (invoice.totalDueCents !== null || invoice.sourceStatus === 'Closed') {
-          disposition = cash ? 'matched_recorded_cash' : 'matched_successful_card';
+          disposition = manual ? (cash ? 'matched_recorded_cash' : 'matched_recorded_check') : 'matched_successful_card';
         }
       }
 
-      payments.push({
+      const payment = {
         sourceKey: sourceKey(id), invoiceSourceKey: sourceKey(invoiceId), payerId,
         paymentType: row['Payment Type'], sourceStatus: row.Status,
         methodDisputed: disputed,
-        ...(cash ? { evidence: 'staff_recorded', bankVerified: false } : {}),
+        ...(manual ? { evidence: 'staff_recorded', bankVerified: false } : {}),
         postedDate: row['Date posted'], fundedDate: row['Date funded'],
         amountCents, surchargeCents, disposition,
-      });
+      };
+      payments.push(payment);
+      refundGroup?.push({ record, payment, card: JSON.stringify([row.Brand, row['Last 4']]) });
     } catch {
       note('transactions', record, 'invalid_transaction_money');
     }
   }
 
+  const refundSummary = reviewRefunds(refundGroups, scope, note);
   const receivedByInvoice = new Map();
   for (const payment of payments) {
-    if (!['matched_successful_card', 'matched_recorded_cash'].includes(payment.disposition)) continue;
+    if (!['matched_successful_card', 'matched_recorded_cash', 'matched_recorded_check'].includes(payment.disposition)) continue;
     const invoiceId = payment.invoiceSourceKey[2];
     receivedByInvoice.set(invoiceId, (receivedByInvoice.get(invoiceId) ?? 0) + payment.amountCents);
   }
@@ -175,6 +232,8 @@ function reconcile(invoiceCsv, transactionCsv, scope) {
       invoiceRows: invoices.rows.length, transactionRows: transactions.rows.length,
       closedUnknownTotals: [...invoiceById.values()].filter(x => x.sourceStatus === 'Closed' && x.totalDueCents === null).length,
       matchedRecordedCash: payments.filter(x => x.disposition === 'matched_recorded_cash').length,
+      matchedRecordedChecks: payments.filter(x => x.disposition === 'matched_recorded_check').length,
+      ...refundSummary,
       matchedSuccessfulCards: payments.filter(x => x.disposition === 'matched_successful_card').length,
       failedAttempts: payments.filter(x => x.disposition === 'failed_attempt').length,
       surcharge: {

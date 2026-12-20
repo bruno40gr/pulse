@@ -8,12 +8,20 @@ Odeon, write payment records, or affect the attendance/subscriptions sync.
 
 Exit 0 means the supplied reports parsed and the program raised no review issues.
 Exit 2 indicates review issues or invalid input. Even with exit 0, opening
-balances are blocked. Positive Successful card and Cash rows are counted separately.
-Cash is staff-recorded evidence only; neither physical receipt nor bank deposit is
+balances are blocked. Positive Successful card, Cash and Check rows are counted separately.
+Cash and Check are staff-recorded evidence only; neither physical receipt nor bank clearance is
 verified. Pass known discrepancies to `reconcile` as `scope.disputedPaymentIds`
 (a Set of transaction IDs for that tenant). The two-file CLI cannot see external
-disputes. Cash with card metadata is automatically flagged. Disputed payments,
-other methods, in-flight payments and refunds remain for review.
+disputes. Cash or Check with card metadata is automatically flagged. Negative Cash
+keeps its sign and stays on hold. Missing invoices block matching regardless of date.
+
+The CLI holds refund candidates. After independent verification, the offline
+module accepts `scope.verifiedRefunds` entries `{ tenant, originalId, reversalId }`
+for this report only. A unique Refunded card original and a Successful negative
+card entry must agree on invoice, payer, absolute amount and available card fields.
+Conflicting or reused approvals fail closed. Preserve both signed rows and link
+their source keys; neither enters receipt totals. Count separate replacement
+payments normally. Partial refunds remain on hold.
 A failed attempt is never counted as a receipt. Closed establishes zero remaining,
 even when the original total is unknown. Count blank Closed totals separately;
 never infer a payment or settlement method from status. Explicit zero stays zero.
