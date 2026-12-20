@@ -1,3 +1,50 @@
+### Billing migration and import readiness — 19 December 2026 (local only)
+
+- Release package: `3662bdf7` on `integration/contact-ui-billing-20261217`
+  passed 1,936 security tests, TypeScript, scoped lint (0 errors) and the
+  production build. The branch is pushed; no merge or deployment has occurred.
+- Billing migration rehearsal passed in a disposable, network-isolated
+  PostgreSQL container. It restored the stored 5 December production
+  schema-only baseline, applied 56 post-baseline migrations, then strictly
+  applied `202612150001_contact_billing.sql` and
+  `202612160001_contact_invoice_workspace.sql`, followed by
+  `scripts/security/contact-billing.sql`. Both rollback-only assertion blocks
+  passed. All three billing tables have RLS enabled; `anon` and `authenticated`
+  have no table access; both functions are executable only by `service_role`;
+  the declared composite foreign keys are present. Logs:
+  `/private/tmp/pulse-billing-current2.out` and
+  `/private/tmp/pulse-billing-current-26756.log`.
+- This is still a historical clone, not a refreshed production schema
+  comparison. `.env.local` supplies an API service-role credential, not a
+  database credential, and no current production schema dump is available.
+  Production catalog presence and compatibility remain unverified.
+- `202612140001_brand_sources.sql` is not strictly replayable: its
+  `(tenant_id, source_id)` foreign key references `(tenant_id, id)` without a
+  matching unique constraint. The migration is marked prepared and unapplied;
+  it was excluded from the clean billing rehearsal and is unrelated to this
+  billing release. Do not include it in a production batch without correction
+  and a new rehearsal.
+- The existing importer dry run was tested against the available real exports:
+  `invoice_report_November_27,_2026_12_00_PM_PST.csv` and
+  `transactions_report_December_2,_2026_4_06_PM_PST.csv`. It rejects the
+  transactions file with `Transactions: expected one Surcharge column.` The
+  actual 30-column transaction export has no `Surcharge` header. No source file
+  was modified and no import was performed.
+- A diagnostic-only copy with a blank `Surcharge` column produced 580 invoice
+  rows and 216 transaction rows, with 210 matched successful card payments.
+  It still held 78 invoices with missing totals, 3 transactions whose invoice
+  was absent from the export, one unexpected payment amount, one unverified
+  payment type and one pending/reversed payment; exit 2, opening balances
+  blocked. Summary: `/private/tmp/opus-billing-dry-run-diagnostic.json`. This
+  diagnostic is not evidence that a blank surcharge is authoritative.
+- Next gates: obtain a current production schema-only dump, confirm whether
+  `Surcharge` is genuinely absent or has different semantics, reconcile the
+  missing invoice totals and unmatched transactions, and verify partial
+  payments, unpaid-invoice payer ownership and unused credits before any
+  opening-balance import. No production writes, migrations, charges, imports
+  or deployment occurred.
+
+
 ### Contact and lead header actions — 16 December 2026
 
 - Owner approved the screenshot's action hierarchy in existing Odeon styles:
