@@ -50,9 +50,11 @@
   unverified payment type and one pending/reversed payment; exit 2, opening
   balances blocked. Summary:
   `/private/tmp/opus-billing-dry-run-real-after.json`.
+- December 19, 2026 Headliner snapshot: 39 open invoices, 10 source payers,
+  $4,839 original less $296 in matched partial payments = $4,543 remaining.
+  Owner confirmed lesson makeup credits only; monetary adjustment $0.
 - Next gates: obtain a current production schema-only dump, reconcile the
-  missing invoice totals and unmatched transactions, and verify partial
-  payments, unpaid-invoice payer ownership and unused credits before any
+  historical exceptions and verify all 10 payer mappings to Pulse before any
   opening-balance import. No production writes, migrations, charges, imports
   or deployment occurred.
 

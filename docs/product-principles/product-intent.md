@@ -1,5 +1,9 @@
 # Product intent before implementation history
 
+- **Headliner uses lesson makeup credits only.** Track them in lessons. Never
+  convert them to dollars or deduct them from outstanding invoices. Confirm
+  each other school's monetary credit policy independently.
+
 - **Profile headers keep secondary actions in overflow.** Contacts keeps Call,
   SMS and Email visible; Edit contact, View as the named person and Delete contact
   use the header menu. Separate destructive actions and retain existing edit

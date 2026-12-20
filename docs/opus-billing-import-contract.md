@@ -87,6 +87,11 @@ Opening balances remain blocked until all three are verified:
 
 A successful CSV parse or invoice/transaction join does not satisfy these gates.
 
+For Headliner's December 19, 2026 snapshot, the owner confirmed that only
+lesson makeup credits are used. This resolves item 3 for Headliner: $0.00 in
+monetary credits to apply. Keep makeup credits separate. This confirmation
+does not authorize imports or establish a default for other schools.
+
 ### Build fixture and unresolved inputs
 
 Use the owner's **$105 split-payment example**, without customer details. Its
