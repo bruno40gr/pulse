@@ -13,8 +13,17 @@ function load(file) {
   return exports
 }
 const { createSourceBillingReview } = load('lib/academy/contact-billing-source-review')
-const { remaining, totals, isReceipt, invoiceAmount } = load('lib/contact-billing')
+const { remaining, totals, isReceipt, invoiceAmount, validDetail } = load('lib/contact-billing')
 const { readOnlySourceBilling } = load('lib/contact-billing-source')
+test('an explicit customer fee counts once as an ordinary invoice line', () => {
+  const detail = { fields: [], message: '', lines: [
+    { description: 'Piano lessons', quantity: 1, rate: 10500 },
+    { description: 'Processing fee', quantity: 1, rate: 300 },
+  ] }
+  assert.equal(validDetail(detail, 10800), true)
+  assert.equal(validDetail(detail, 10500), false)
+  assert.equal(validDetail(detail, 11100), false)
+})
 test('two distinct $52.50 card payments do not establish a $105 invoice remaining balance', () => {
   const data = createSourceBillingReview()
   const split = data.charges[0]

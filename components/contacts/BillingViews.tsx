@@ -63,7 +63,7 @@ export function InvoiceDocument({ tools, school, detail, due, credit, total, stu
     </div>
     {detail.message && <p>{detail.message}</p>}
     {!!payments?.length && <div><h3>Payments</h3>{payments.map(p => <div className={s.item} key={p.id}>
-      <span>{paymentMethodLabel(p.method || (p.source === 'opus1' ? 'Unavailable' : 'Cash'))} · {date(p.date)}{p.payer && <small>{p.payer} {p.reference && ' · '+p.reference}</small>}{p.surchargeCents !== undefined && <small>Processing fee {p.surchargeCents === null ? 'not reported' : money(p.surchargeCents)}</small>}</span><span>{money(p.cents)}</span>
+      <span>{paymentMethodLabel(p.method || (p.source === 'opus1' ? 'Unavailable' : 'Cash'))} · {date(p.date)}{p.payer && <small>{p.payer} {p.reference && ' · '+p.reference}</small>}</span><span>{money(p.cents)}</span>
     </div>)}</div>}
     {actions}
   </article>
@@ -209,7 +209,7 @@ export function BillingViews({ manage, history, remember, documentId, closeDocum
         {id:'student',header:'Student',width:'1fr',render:p => studentName(byId.get(p.charge)?.student ?? null)},
         {id:'method',header:'Method',width:'1fr',render:p => <span>{paymentMethodLabel(p.method || (p.source === 'opus1' ? 'Unavailable' : 'Cash'))}<small>{p.sourceStatus} {p.payer || billingPayers(data).find(holder => holder.id === p.payerId)?.name} {p.reference}</small></span>},
         {id:'receipt',header:'Receipt',width:'1fr',render:p => <span title={p.id}>#{reference(p.id)}</span>},
-        {id:'amount',header:'Amount applied',align:'right',width:'1fr',render:p => <span>{money(p.cents)}{p.surchargeCents !== undefined && <small>Processing fee {p.surchargeCents === null ? 'not reported' : money(p.surchargeCents)}</small>}</span>},
+        {id:'amount',header:'Amount applied',align:'right',width:'1fr',render:p => money(p.cents)},
       ]} />
   </div>
   const visible = charges.filter(c => !status || state(c,today) === status)

@@ -195,8 +195,9 @@ importer into the UI or claim a live import.
   processing fee, `null` is unknown/not reported, and a missing field means the
   source did not provide one. It remains attached to the payment but is never
   added to the amount applied, invoice total, paid total, remaining balance,
-  cash allocation or outstanding. The invoice receipt and Transactions table
-  display it separately as **Processing fee**; unknown is shown as “not reported.”
+  cash allocation or outstanding. Keep processing expenses and missing values
+  out of customer billing. Only explicit customer charges appear as invoice
+  lines. Payment history and Transactions show the applied amount alone.
 - Failed attempts do not enter invoice payment history or recorded paid totals.
   Transactions retains failed attempts. Card payments are never relabeled cash.
 - Operational POST create/issue/cash actions require explicit server environment

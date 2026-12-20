@@ -24,12 +24,12 @@ test('billing filters use labelled toolbar controls on the shared surface', () =
   assert.doesNotMatch(select, /background: undefined/)
 })
 
-test('receipts show a processing fee separately from the customer amount', () => {
+test('payment history and Transactions show only customer amounts', () => {
   const views = source('components/contacts/BillingViews.tsx')
   const billing = source('lib/contact-billing.ts')
   assert.match(billing, /surchargeCents\?: number \| null/)
-  assert.match(views, /Processing fee \{p\.surchargeCents === null \? 'not reported' : money\(p\.surchargeCents\)\}/)
-  assert.match(views, /header:'Amount applied'[\s\S]*surchargeCents/)
+  assert.doesNotMatch(views, /surchargeCents|Processing fee not reported/)
+  assert.match(views, /header:'Amount applied'.*render:p => money\(p\.cents\)/)
 })
 
 test('payers and plans keeps tables distinct and offers a funding route', () => {

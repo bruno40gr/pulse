@@ -24,17 +24,14 @@
   it was excluded from the clean billing rehearsal and is unrelated to this
   billing release. Do not include it in a production batch without correction
   and a new rehearsal.
-- Owner clarified surcharge handling: keep a reported surcharge attached to its
-  payment, show it separately on the receipt, and keep it out of customer
-  balances. Headliner absorbs the card processing cost; another academy may
-  display it. A missing or blank surcharge is unknown, never zero.
-- `BillingTransaction.surchargeCents` is now optional and separate. The invoice
-  receipt and Transactions table show **Processing fee** beneath the payment;
-  `null` displays “not reported,” and a missing field shows no fee line. No
+- Owner clarification: keep Headliner’s processing expense with the payment
+  for reconciliation. Omit fee annotations from receipts and Transactions.
+  Only an explicit customer charge appears as an ordinary invoice line.
+  A missing or blank surcharge is unknown, never zero.
+- `BillingTransaction.surchargeCents` is optional and separate. No
   balance, paid, remaining, allocation or outstanding calculation includes it.
   The source review fixture exercises a fictional $3.00 fee on one $52.50 split
-  payment. Browser checks passed at 1440px and 390px with the split amounts,
-  separate fee, unavailable balance and no horizontal overflow. Screenshots:
+  payment. Historical screenshots before the fee annotations were removed:
   `/private/tmp/billing-surcharge-{1440,390}.png` and
   `/private/tmp/billing-surcharge-transactions-390.png`.
 - Full security suite: 1,938/1,938 pass; TypeScript and scoped lint pass (0

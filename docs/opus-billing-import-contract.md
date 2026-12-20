@@ -16,14 +16,15 @@ dry-run output. See `docs/billing-source-ui-scaffolding.md`.
 ## Owner clarification — surcharges — 19 December 2026
 
 Surcharges belong to their payment and are processing expenses, not customer
-balances. Preserve a reported surcharge on the payment, show it separately on
-the receipt, and never add it to the invoice amount, paid total, remaining
+balances. Preserve a reported surcharge on the payment for reconciliation.
+Only an explicit customer charge appears as an ordinary invoice line item.
+Never add the imported surcharge to the invoice amount, paid total, remaining
 balance, cash allocation or account outstanding.
 
 The importer must accept a transaction export with no `Surcharge` column. A
 missing column or blank value is unknown, never zero. Headliner absorbs the card
 processing cost, so a customer owing $180 pays $180 and the school records the
-processing cost separately. Another academy may choose to display the surcharge.
+processing cost separately. Never infer a billable line from this expense.
 The source policy is therefore not inferred from the presence of the column.
 
 A surcharge larger than the payment, a negative surcharge, or successful
