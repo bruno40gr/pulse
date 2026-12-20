@@ -8,10 +8,16 @@ Odeon, write payment records, or affect the attendance/subscriptions sync.
 
 Exit 0 means the supplied reports parsed and the program raised no review issues.
 Exit 2 indicates review issues or invalid input. Even with exit 0, opening
-balances are blocked. The current verified success path is a matched positive
-card payment. Other methods, in-flight payments and refunds are kept for review.
-A failed attempt is never counted as a receipt. A blank invoice total stays
-unknown and is flagged for review; it never becomes $0. An unmatched transaction may
+balances are blocked. Positive Successful card and Cash rows are counted separately.
+Cash is staff-recorded evidence only; neither physical receipt nor bank deposit is
+verified. Pass known discrepancies to `reconcile` as `scope.disputedPaymentIds`
+(a Set of transaction IDs for that tenant). The two-file CLI cannot see external
+disputes. Cash with card metadata is automatically flagged. Disputed payments,
+other methods, in-flight payments and refunds remain for review.
+A failed attempt is never counted as a receipt. Closed establishes zero remaining,
+even when the original total is unknown. Count blank Closed totals separately;
+never infer a payment or settlement method from status. Explicit zero stays zero.
+Blank totals on other statuses still require review. An unmatched transaction may
 mean the due-date and payment-date export windows differ; do not guess its invoice.
 
 The reconciliation module joins the invoice UUID, preserves each distinct

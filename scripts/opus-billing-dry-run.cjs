@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-require-imports -- Standalone CommonJS dry-run CLI. */
 'use strict';
 
 const fs = require('node:fs');
@@ -7,7 +8,7 @@ const invoiceFields = ['Invoice', 'Identifier', 'Client Id 1', 'Client Id 2', 'C
   'Due Date', 'Closed Date', 'Total Due', 'Taxes Due', 'Discounts', 'Status'];
 const paymentFields = ['Id', 'Invoice Id', 'Payer ID', 'Payment Type', 'Amount',
   'Date posted', 'Date funded', 'Status'];
-const optionalPaymentFields = ['Surcharge'];
+const optionalPaymentFields = ['Surcharge', 'Brand', 'Last 4'];
 const invoiceStates = new Set(['Open', 'Closed', 'Voided', 'Processing']);
 const heldPaymentStates = new Set(['Processing', 'Refunded', 'Partially Refunded', 'Voided']);
 
@@ -82,12 +83,13 @@ function reconcile(invoiceCsv, transactionCsv, scope) {
     }
     try {
       const totalDueCents = cents(row['Total Due'], true);
-      if (totalDueCents === null) note('invoices', record, 'missing_invoice_total');
+      if (totalDueCents === null && row.Status !== 'Closed') note('invoices', record, 'missing_invoice_total');
       invoiceById.set(id, {
         record, sourceKey: sourceKey(id), identifier: row.Identifier,
         studentIds: [row['Client Id 1'], row['Client Id 2'], row['Client Id 3']].filter(Boolean),
         sourceStatus: row.Status, dueDate: row['Due Date'], closedDate: row['Closed Date'],
-        totalDueCents, taxesDueCents: cents(row['Taxes Due'], true),
+        totalDueCents, remainingDueCents: row.Status === 'Closed' ? 0 : null,
+        taxesDueCents: cents(row['Taxes Due'], true),
         discountsCents: cents(row.Discounts, true),
       });
     } catch {
@@ -98,6 +100,9 @@ function reconcile(invoiceCsv, transactionCsv, scope) {
   for (const [record, row] of transactions.rows) {
     const id = row.Id;
     const invoiceId = row['Invoice Id'];
+    const cash = row['Payment Type'] === 'Cash';
+    const disputed = scope.disputedPaymentIds?.has(id) || Boolean(cash && (row.Brand?.trim() || row['Last 4']?.trim()));
+    if (disputed) note('transactions', record, 'payment_method_discrepancy');
     if (!id.trim() || txCount.get(id) !== 1) {
       note('transactions', record, id.trim() ? 'duplicate_transaction' : 'missing_transaction_id');
       continue;
@@ -123,16 +128,24 @@ function reconcile(invoiceCsv, transactionCsv, scope) {
       if (row.Status === 'Failed') disposition = 'failed_attempt';
       else if (heldPaymentStates.has(row.Status)) note('transactions', record, 'non_final_or_reversed_payment');
       else if (row.Status !== 'Successful') note('transactions', record, 'unmapped_transaction_status');
-      else if (row['Payment Type'] !== 'Credit Card') note('transactions', record, 'payment_type_not_verified');
+      else if (!cash && row['Payment Type'] !== 'Credit Card') note('transactions', record, 'payment_type_not_verified');
       else if (amountCents <= 0 || (surchargeCents !== null && surchargeCents < 0)) {
         note('transactions', record, 'unexpected_payment_amount');
       } else if (surchargeCents !== null && surchargeCents > amountCents) {
         note('transactions', record, 'surcharge_exceeds_payment');
-      } else if (invoice && invoice.totalDueCents !== null && payerId.trim()) disposition = 'matched_successful_card';
+      } else if (invoice && payerId.trim() && !disputed) {
+        if (invoice.sourceStatus === 'Voided' || invoice.sourceStatus === 'Processing') {
+          note('transactions', record, 'invoice_status_requires_review');
+        } else if (invoice.totalDueCents !== null || invoice.sourceStatus === 'Closed') {
+          disposition = cash ? 'matched_recorded_cash' : 'matched_successful_card';
+        }
+      }
 
       payments.push({
         sourceKey: sourceKey(id), invoiceSourceKey: sourceKey(invoiceId), payerId,
         paymentType: row['Payment Type'], sourceStatus: row.Status,
+        methodDisputed: disputed,
+        ...(cash ? { evidence: 'staff_recorded', bankVerified: false } : {}),
         postedDate: row['Date posted'], fundedDate: row['Date funded'],
         amountCents, surchargeCents, disposition,
       });
@@ -143,7 +156,7 @@ function reconcile(invoiceCsv, transactionCsv, scope) {
 
   const receivedByInvoice = new Map();
   for (const payment of payments) {
-    if (payment.disposition !== 'matched_successful_card') continue;
+    if (!['matched_successful_card', 'matched_recorded_cash'].includes(payment.disposition)) continue;
     const invoiceId = payment.invoiceSourceKey[2];
     receivedByInvoice.set(invoiceId, (receivedByInvoice.get(invoiceId) ?? 0) + payment.amountCents);
   }
@@ -160,6 +173,8 @@ function reconcile(invoiceCsv, transactionCsv, scope) {
     summary: {
       mode: 'dry_run', writes: 0, openingBalances: 'blocked',
       invoiceRows: invoices.rows.length, transactionRows: transactions.rows.length,
+      closedUnknownTotals: [...invoiceById.values()].filter(x => x.sourceStatus === 'Closed' && x.totalDueCents === null).length,
+      matchedRecordedCash: payments.filter(x => x.disposition === 'matched_recorded_cash').length,
       matchedSuccessfulCards: payments.filter(x => x.disposition === 'matched_successful_card').length,
       failedAttempts: payments.filter(x => x.disposition === 'failed_attempt').length,
       surcharge: {

@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-require-imports -- Node CommonJS tests for the offline CLI. */
 'use strict';
 
 const test = require('node:test');
@@ -72,7 +73,7 @@ test('failed attempts, pending and refund entries, unverified methods and missin
     { ...pay, Id: '4', 'Payer ID': '' },
     { ...pay, Id: '5', Status: 'Partially Refunded' },
     { ...pay, Id: '6', Status: 'Unknown' },
-    { ...pay, Id: '7', 'Payment Type': 'Cash' },
+    { ...pay, Id: '7', 'Payment Type': 'Check' },
     { ...pay, Id: '8', Amount: '$52.501' },
   ]);
   assert.equal(r.summary.failedAttempts, 1);
@@ -137,6 +138,41 @@ test('retains the source identity for a blank invoice total without inventing ze
   const r = go([{ ...pay, Id: 'TX1' }], [{ ...invoice, 'Total Due': '' }]);
   assert.equal(r.invoices.length, 1);
   assert.equal(r.invoices[0].totalDueCents, null);
-  assert.equal(r.payments[0].disposition, 'hold');
-  assert.deepEqual(r.summary.issues, { missing_invoice_total: 1 });
+  assert.equal(r.invoices[0].remainingDueCents, 0);
+  assert.equal(r.summary.closedUnknownTotals, 1);
+  assert.equal(r.payments[0].disposition, 'matched_successful_card');
+  assert.deepEqual(r.summary.issues, {});
+  const zero = go([], [{ ...invoice, 'Total Due': '$0.00' }]);
+  assert.equal(zero.invoices[0].totalDueCents, 0);
+  assert.equal(zero.summary.closedUnknownTotals, 0);
+  const open = go([], [{ ...invoice, Status: 'Open', 'Total Due': '' }]);
+  assert.equal(open.invoices[0].remainingDueCents, null);
+  assert.deepEqual(open.summary.issues, { missing_invoice_total: 1 });
+});
+
+const cash = { ...pay, Id: 'cash', 'Payment Type': 'Cash', 'Last 4': '', 'Date funded': '' };
+test('staff-recorded Cash retains its method and participates in mixed payment checks', () => {
+  const r = go([cash, { ...pay, Id: 'card' }]);
+  assert.equal(r.summary.matchedRecordedCash, 1);
+  assert.equal(r.summary.matchedSuccessfulCards, 1);
+  assert.deepEqual(r.summary.issues, {});
+  assert.equal(r.payments[0].paymentType, 'Cash');
+  assert.equal(r.payments[0].bankVerified, false);
+  assert.equal(r.payments[0].evidence, 'staff_recorded');
+  assert.equal(r.payments[0].fundedDate, '');
+  assert.equal(go([cash, { ...pay, Id: 'card', Amount: '$52.51' }]).summary.issues.payments_exceed_invoice_total, 1);
+});
+
+test('method conflicts stay flagged and excluded from recorded payments', () => {
+  const r = reconcile(csv(ih, [invoice]), csv(th, [cash, { ...cash, Id: 'other', Brand: 'Visa' }]),
+    { tenant: 'school-a', disputedPaymentIds: new Set(['cash']) });
+  assert.equal(r.summary.issues.payment_method_discrepancy, 2);
+  assert.equal(r.summary.matchedRecordedCash, 0);
+  assert.ok(r.payments.every(p => p.methodDisputed && p.disposition === 'hold' && p.paymentType === 'Cash'));
+  for (const Status of ['Voided', 'Processing']) {
+    assert.equal(go([cash], [{ ...invoice, Status }]).summary.issues.invoice_status_requires_review, 1);
+  }
+  for (const change of [{ Status: 'Failed' }, { 'Payer ID': '' }, { Amount: '-$1.00' }]) {
+    assert.equal(go([{ ...cash, ...change }]).summary.matchedRecordedCash, 0);
+  }
 });
