@@ -21,6 +21,8 @@ export type Charge = {
 
 export type BillingTransaction = {
   id: string; charge: string; date: string; cents: number
+  /** Processing fee kept with the payment; never added to the customer balance. */
+  surchargeCents?: number | null
   payer?: string; reference?: string; payerId?: string; method?: string
   source?: 'opus1'; sourceStatus?: string; postedDate?: string; fundedDate?: string
   receiptEligible?: boolean

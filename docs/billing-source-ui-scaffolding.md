@@ -162,11 +162,12 @@ Local implementation on `integration/contact-ui-billing-20261217`. The existing
 shared Billing workspace, table, invoice preview, navigation and editing
 compositions are retained. This is not a replacement UI or a live-data rollout.
 
-Importer reference: local `work/opus-billing-dry-run`, commit `dbbad6be`,
-`docs/opus-billing-dry-run.md`. Read via `git show`; no checkout, cherry-pick,
-importer duplication or real-export execution. That importer is already built
-and tested against real exports according to the owner; this branch does not
-repeat that verification or claim its own real-export test.
+Importer reference: local `work/opus-billing-dry-run`, commit `ec234b5f`,
+`docs/opus-billing-dry-run.md`. Read via `git show`; no checkout, cherry-pick or
+importer duplication. That importer now accepts the real 30-column transaction
+export without a `Surcharge` column, preserves reported surcharges separately,
+and flags surcharge/overpayment discrepancies. This branch does not wire the
+importer into the UI or claim a live import.
 
 ## Display and backend contract
 
@@ -190,6 +191,12 @@ repeat that verification or claim its own real-export test.
   Missing payer ownership is unavailable, not the account name. Payer ID, payment
   type, source status, posted date and funded date remain in the transaction
   contract; Transactions displays source status beside its existing metadata.
+- `BillingTransaction.surchargeCents` is optional: a number is a reported
+  processing fee, `null` is unknown/not reported, and a missing field means the
+  source did not provide one. It remains attached to the payment but is never
+  added to the amount applied, invoice total, paid total, remaining balance,
+  cash allocation or outstanding. The invoice receipt and Transactions table
+  display it separately as **Processing fee**; unknown is shown as “not reported.”
 - Failed attempts do not enter invoice payment history or recorded paid totals.
   Transactions retains failed attempts. Card payments are never relabeled cash.
 - Operational POST create/issue/cash actions require explicit server environment

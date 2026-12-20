@@ -31,6 +31,9 @@ export function readOnlySourceBilling(snapshot: BillingSourceSnapshot, scope: { 
   for (const transaction of snapshot.transactions) {
     if (!transaction.id || transactionIds.has(transaction.id) || !ids.has(transaction.charge)
       || transaction.source !== 'opus1' || !Number.isSafeInteger(transaction.cents)
+      || transaction.surchargeCents !== undefined && transaction.surchargeCents !== null
+        && (!Number.isSafeInteger(transaction.surchargeCents) || transaction.surchargeCents < 0
+          || transaction.surchargeCents > transaction.cents)
       || transaction.receiptEligible && (transaction.sourceStatus !== 'Successful'
         || transaction.method !== 'Credit Card' || transaction.cents <= 0 || !transaction.payerId)) {
       throw Error('Invalid billing transaction.')

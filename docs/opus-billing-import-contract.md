@@ -13,6 +13,24 @@ for the owner to resupply headers or the split. Current UI/backend scaffolding
 uses normalized fictional fixtures only; it neither parses CSVs nor consumes the
 dry-run output. See `docs/billing-source-ui-scaffolding.md`.
 
+## Owner clarification — surcharges — 19 December 2026
+
+Surcharges belong to their payment and are processing expenses, not customer
+balances. Preserve a reported surcharge on the payment, show it separately on
+the receipt, and never add it to the invoice amount, paid total, remaining
+balance, cash allocation or account outstanding.
+
+The importer must accept a transaction export with no `Surcharge` column. A
+missing column or blank value is unknown, never zero. Headliner absorbs the card
+processing cost, so a customer owing $180 pays $180 and the school records the
+processing cost separately. Another academy may choose to display the surcharge.
+The source policy is therefore not inferred from the presence of the column.
+
+A surcharge larger than the payment, a negative surcharge, or successful
+payments exceeding a known invoice total must be held for reconciliation before
+any balance import. Missing invoice totals, unpaid-invoice payer ownership and
+unused credits remain opening-balance gates.
+
 ## Owner-supplied requirements — December 17, 2026
 
 Two source CSVs are available from Opus1: Invoices and Transactions. This is a

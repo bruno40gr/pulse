@@ -24,21 +24,36 @@
   it was excluded from the clean billing rehearsal and is unrelated to this
   billing release. Do not include it in a production batch without correction
   and a new rehearsal.
-- The existing importer dry run was tested against the available real exports:
-  `invoice_report_November_27,_2026_12_00_PM_PST.csv` and
-  `transactions_report_December_2,_2026_4_06_PM_PST.csv`. It rejects the
-  transactions file with `Transactions: expected one Surcharge column.` The
-  actual 30-column transaction export has no `Surcharge` header. No source file
-  was modified and no import was performed.
-- A diagnostic-only copy with a blank `Surcharge` column produced 580 invoice
-  rows and 216 transaction rows, with 210 matched successful card payments.
-  It still held 78 invoices with missing totals, 3 transactions whose invoice
-  was absent from the export, one unexpected payment amount, one unverified
-  payment type and one pending/reversed payment; exit 2, opening balances
-  blocked. Summary: `/private/tmp/opus-billing-dry-run-diagnostic.json`. This
-  diagnostic is not evidence that a blank surcharge is authoritative.
-- Next gates: obtain a current production schema-only dump, confirm whether
-  `Surcharge` is genuinely absent or has different semantics, reconcile the
+- Owner clarified surcharge handling: keep a reported surcharge attached to its
+  payment, show it separately on the receipt, and keep it out of customer
+  balances. Headliner absorbs the card processing cost; another academy may
+  display it. A missing or blank surcharge is unknown, never zero.
+- `BillingTransaction.surchargeCents` is now optional and separate. The invoice
+  receipt and Transactions table show **Processing fee** beneath the payment;
+  `null` displays “not reported,” and a missing field shows no fee line. No
+  balance, paid, remaining, allocation or outstanding calculation includes it.
+  The source review fixture exercises a fictional $3.00 fee on one $52.50 split
+  payment. Browser checks passed at 1440px and 390px with the split amounts,
+  separate fee, unavailable balance and no horizontal overflow. Screenshots:
+  `/private/tmp/billing-surcharge-{1440,390}.png` and
+  `/private/tmp/billing-surcharge-transactions-390.png`.
+- Full security suite: 1,938/1,938 pass; TypeScript and scoped lint pass (0
+  errors, one existing `img` warning).
+- Local importer `work/opus-billing-dry-run` commit `ec234b5f` now accepts a
+  transaction export without a `Surcharge` column, preserves a reported value
+  with the payment, and flags a negative surcharge, a surcharge larger than the
+  payment, or successful payments exceeding a known invoice total. Its focused
+  suite passes 10/10. It does not write payment records or import balances.
+- The real exports now parse: `invoice_report_November_27,_2026_12_00_PM_PST.csv`
+  and `transactions_report_December_2,_2026_4_06_PM_PST.csv` produced 580
+  invoice rows and 216 transaction rows, with 210 matched successful card
+  payments. The transactions file has no surcharge column, so the summary keeps
+  it unknown. It still held 78 invoices with missing totals, 3 transactions
+  whose invoice was absent from the export, one unexpected payment amount, one
+  unverified payment type and one pending/reversed payment; exit 2, opening
+  balances blocked. Summary:
+  `/private/tmp/opus-billing-dry-run-real-after.json`.
+- Next gates: obtain a current production schema-only dump, reconcile the
   missing invoice totals and unmatched transactions, and verify partial
   payments, unpaid-invoice payer ownership and unused credits before any
   opening-balance import. No production writes, migrations, charges, imports

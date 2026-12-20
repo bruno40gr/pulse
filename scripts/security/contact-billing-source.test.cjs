@@ -24,6 +24,8 @@ test('two distinct $52.50 card payments do not establish a $105 invoice remainin
   assert.equal(payments.length, 2)
   assert.notEqual(payments[0].id, payments[1].id)
   assert.equal(payments[0].cents, 5250)
+  assert.equal(payments[0].surchargeCents, 300)
+  assert.equal(payments[1].surchargeCents, undefined)
   assert.equal(payments[0].method, 'Credit Card')
   assert.equal(payments[0].postedDate, '2026-12-10')
   assert.equal(payments[0].fundedDate, '2026-12-12')
@@ -48,6 +50,21 @@ test('normalized snapshot boundary rejects cross-account data and never trusts s
   const data = readOnlySourceBilling(snapshot, snapshot)
   assert.equal(data.balancesVerified, false)
   assert.equal(data.canWrite, false)
+})
+
+test('a source payment keeps its processing fee separate from the customer amount', () => {
+  const invoice = { id: 'invoice', reference: 'INV', student: null,
+    status: 'Closed', due: '2026-12-16', totalCents: 1000, recordedPaidCents: 1000 }
+  const payment = { id: 'payment', charge: 'invoice', date: '2026-12-16', cents: 1000,
+    surchargeCents: 300, payerId: 'payer', method: 'Credit Card', source: 'opus1',
+    sourceStatus: 'Successful', receiptEligible: true }
+  const snapshot = { tenant: 'tenant', account: 'account', name: 'Test', students: [], invoices: [invoice], transactions: [payment] }
+  const data = readOnlySourceBilling(snapshot, snapshot)
+  assert.equal(data.transactions[0].surchargeCents, 300)
+  assert.equal(data.transactions[0].cents, 1000)
+  assert.equal(data.charges[0].paid, 1000)
+  assert.throws(() => readOnlySourceBilling({ ...snapshot, transactions: [{ ...payment, surchargeCents: -1 }] }, snapshot))
+  assert.throws(() => readOnlySourceBilling({ ...snapshot, transactions: [{ ...payment, surchargeCents: 1001 }] }, snapshot))
 })
 test('billing writes are opt-in on the server, not enabled by owner role alone', () => {
   const route = fs.readFileSync(path.resolve(__dirname, '../../app/api/contacts/billing/route.ts'), 'utf8')
