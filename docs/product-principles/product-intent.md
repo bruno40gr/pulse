@@ -1,5 +1,11 @@
 # Product intent before implementation history
 
+- **Billing is independent of enrollment.** Prospects, trial customers,
+  à la carte buyers and service clients can owe invoices. Reuse their verified
+  identity and billing account. Invoicing must preserve CRM history and status
+  and must never require or create a student or enrollment. Keep the student
+  reference empty when the charge belongs to the account alone.
+
 - **Headliner uses lesson makeup credits only.** Track them in lessons. Never
   convert them to dollars or deduct them from outstanding invoices. Confirm
   each other school's monetary credit policy independently.
