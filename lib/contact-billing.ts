@@ -124,21 +124,6 @@ export function transactionStatus(entry: BillingTransaction) {
   }
 }
 
-export function outstandingFailures(charges: Charge[], transactions: BillingTransaction[] = []) {
-  const latest = new Map<string, BillingTransaction>()
-  for (const entry of transactions) {
-    if (transactionStatus(entry) !== 'Failed') continue
-    const previous = latest.get(entry.charge)
-    if (!previous || Date.parse(previous.date) < Date.parse(entry.date)) latest.set(entry.charge, entry)
-  }
-  return charges.flatMap(invoice => {
-    const attempt = latest.get(invoice.id)
-    const due = remaining(invoice)
-    return attempt && !invoice.draft && invoice.sourceStatus !== 'Voided' && invoice.sourceStatus !== 'Closed' && due !== null && due > 0
-      ? [{ invoice, attempt, due }] : []
-  })
-}
-
 export function isReceipt(transaction: BillingTransaction) {
   if (transaction.cashHistory || transaction.cents <= 0 || (transaction.sourceStatus !== undefined && transaction.sourceStatus !== 'Successful')) return false
   return transaction.receiptEligible === true || transaction.source !== 'opus1' && transaction.receiptEligible !== false
@@ -225,15 +210,30 @@ export function recentBillingActivity(charges: Charge[], transactions: BillingTr
     cents: charge.totalUnavailable ? null : charge.cents - charge.credit,
   }))
   const receipts = new Map<string, { id: string; kind: string; description: string; date: string; cents: number }>()
-  const visible = new Set(charges.map(charge => charge.id))
+  const outcomes: { id: string; invoiceId: string; kind: string; description: string; date: string; cents: number }[] = []
+  const visible = new Map(charges.filter(charge => !charge.draft).map(charge => [charge.id, charge]))
   for (const transaction of transactions) {
-    if (!visible.has(transaction.charge) || !isReceipt(transaction)) continue
+    const invoice = visible.get(transaction.charge)
+    if (!invoice) continue
+    const status = transactionStatus(transaction)
+    if (status !== 'Successful') {
+      // A positive original marked refunded or reversed is not a second return.
+      const kind = status === 'Failed' ? 'Payment failed'
+        : transaction.cents >= 0 ? null
+        : status === 'Reversed' ? (transaction.cashHistory ? 'Cash reversal' : 'Payment reversed')
+        : status === 'Refunded' ? 'Refund' : status === 'Partially refunded' ? 'Partial refund' : null
+      if (!kind) continue
+      const description = (status === 'Failed' && transaction.failureReason) || invoice.reference || ''
+      outcomes.push({ id: `outcome:${transaction.id}:${invoice.id}`, invoiceId: invoice.id, kind,
+        description, date: transaction.date, cents: transaction.cents })
+      continue
+    }
     const prior = receipts.get(transaction.id)
     if (prior) prior.cents += transaction.cents
-    else receipts.set(transaction.id, { id: `payment:${transaction.id}`, kind: 'Payment',
-      description: paymentMethodLabel(transaction.method || 'Payment received'), date: transaction.date, cents: transaction.cents })
+    else receipts.set(transaction.id, { id: `payment:${transaction.id}`, kind: 'Payment received',
+      description: paymentMethodLabel(transaction.method || ''), date: transaction.date, cents: transaction.cents })
   }
-  return [...invoices, ...receipts.values()]
+  return [...invoices, ...receipts.values(), ...outcomes]
     .filter(event => Number.isFinite(Date.parse(event.date)))
     .sort((a, b) => Date.parse(b.date) - Date.parse(a.date) || a.id.localeCompare(b.id))
     .slice(0, 3)

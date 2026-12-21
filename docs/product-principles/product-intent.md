@@ -6,6 +6,11 @@
   and must never require or create a student or enrollment. Keep the student
   reference empty when the charge belongs to the account alone.
 
+- **Account balance shows what is owed, not payment attempts.** Use Recent
+  activity for the three newest events, including failed attempts, refunds and
+  reversals. A failed attempt is never a receipt. Show only verified reasons,
+  and preserve history in Transactions and on the invoice after settlement.
+
 - **A recorded cash reversal is not proof of a payout.** Link it to the original
   payment by verified transaction IDs when available. Keep cash returned
   unverified without a cash log, signed receipt or staff confirmation. Never

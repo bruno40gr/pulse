@@ -5,7 +5,7 @@ import { useState, type CSSProperties, type ReactNode } from 'react'
 import { Badge, Button, Input, DenseSectionPanel, Select, DetailField } from '@/components/ui'
 import { ButtonBase } from '@/components/ui/ButtonBase'
 import { ResponsiveDataTable } from '@/components/ui/DataGridTable'
-import { paymentMethodLabel, billingPayers, remaining, totals, isReceipt, invoiceDisplayStatus as state, transactionStatus, outstandingFailures, recentBillingActivity, type BillingAccount, type Charge, type InvoiceDetail } from '@/lib/contact-billing'
+import { paymentMethodLabel, billingPayers, remaining, totals, isReceipt, invoiceDisplayStatus as state, transactionStatus, recentBillingActivity, type BillingAccount, type Charge, type InvoiceDetail } from '@/lib/contact-billing'
 import { COMMUNICATION_TIME_ZONE } from '@/lib/communication-time'
 import { Modal, ModalHeader, ModalBody } from '@/components/ui/Modal'
 import { InvoiceFieldStep, InvoiceTools } from './InvoiceTools'
@@ -163,7 +163,6 @@ export function BillingViews({ manage, history, remember, documentId, closeDocum
       </>)}
   </Modal>
   if (tab === 'overview') {
-    const failures = data.unavailable || data.balancesVerified === false ? [] : outstandingFailures(charges, transactions)
     const activity = recentBillingActivity(charges, transactions)
     const scheduled = data.arrangements?.filter(a => !filter || a.student === filter)
       .flatMap(a => a.nextPayment && a.nextPayment.date >= today ? [{ ...a.nextPayment, plan: a }] : [])
@@ -178,15 +177,6 @@ export function BillingViews({ manage, history, remember, documentId, closeDocum
             <div><small style={outstanding ? { color: colors.error } : undefined}>Outstanding</small><strong>{money(outstanding)}</strong></div>
             <div><small style={overdue ? { color: colors.error } : undefined}>Overdue</small><strong>{money(overdue)}</strong></div>
           </div>
-          {!!failures.length && <ol className={s.activity} aria-label="Needs attention">
-            {failures.map(({ invoice, attempt, due }) => <li key={invoice.id}>
-              <ButtonBase type="button" className={`${s.item} ${tableStyles.row}`} onClick={() => openInvoice(invoice.id)}>
-                <span><Badge variant="error" size="sm">Payment failed</Badge> {attempt.failureReason}
-                  <small>{invoice.reference || reference(invoice.id)} · {date(attempt.date)}</small>
-                </span><span>{money(due)} due</span>
-              </ButtonBase>
-            </li>)}
-          </ol>}
           <DetailField label="Next scheduled payment" value="Unavailable">
             {scheduled && <div>
               <strong>{money(scheduled.cents)} · {date(scheduled.date)}</strong>
@@ -198,8 +188,11 @@ export function BillingViews({ manage, history, remember, documentId, closeDocum
       <DenseSectionPanel title="Recent activity" headingLevel="h2">
         {data.unavailable ? missing : !activity.length ? <p>{transactions ? 'No recent activity' : 'Activity unavailable'}</p> :
           <ol className={s.activity} aria-label="Recent activity">{activity.map(event => {
-            const content = <><span><strong>{event.kind}</strong><small>{event.description} · {date(event.date)}</small></span><span>{money(event.cents)}</span></>
-            return 'invoiceId' in event && event.kind === 'Invoice'
+            const content = <><span>
+              <strong style={event.kind === 'Payment failed' ? { color: colors.error } : undefined}>{event.kind}</strong>
+              <small>{[event.description, date(event.date)].filter(Boolean).join(' · ')}</small>
+            </span><span>{money(event.cents)}</span></>
+            return 'invoiceId' in event && event.kind !== 'Charge'
               ? <li key={event.id}><ButtonBase type="button" className={`${s.item} ${tableStyles.row}`} onClick={() => openInvoice(event.invoiceId)}>{content}</ButtonBase></li>
               : <li className={s.item} key={event.id}>{content}</li>
           })}</ol>}

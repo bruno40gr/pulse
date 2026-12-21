@@ -193,7 +193,7 @@ test('overview activity merges dated invoices, charges and receipts newest first
   const activity = recentBillingActivity(invoices, [receipt, { ...receipt, charge: 'fee', cents: 2000 },
     { ...receipt, id: 'failed', receiptEligible: false, date: '2026-12-18' },
     { ...receipt, id: 'sibling', charge: 'other-account', date: '2026-12-19' }])
-  assert.deepEqual(JSON.parse(JSON.stringify(activity.map(event => [event.kind, event.cents]))), [['Payment', 3500], ['Charge', 9000], ['Invoice', 9000]])
+  assert.deepEqual(JSON.parse(JSON.stringify(activity.map(event => [event.kind, event.cents]))), [['Payment received', 3500], ['Charge', 9000], ['Invoice', 9000]])
   assert.equal(recentBillingActivity([], [receipt]).length, 0)
   assert.equal(recentBillingActivity([{ ...invoices[0], totalUnavailable: true }])[0].cents, null)
 })

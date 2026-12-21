@@ -8,7 +8,7 @@ const vm = require('node:vm')
 function load(file) {
   const exports = {}
   const source = fs.readFileSync(path.resolve(__dirname, '../../', file + '.ts'), 'utf8')
-  const { outputText } = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS } })
+  const { outputText } = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2017 } })
   vm.runInNewContext(outputText, { exports, require: name => load(path.posix.join(path.posix.dirname(file), name)) })
   return exports
 }
@@ -120,18 +120,32 @@ test('history labels separate attempts, refunds and cash reversals from receipts
   for (const entry of cash.transactions) assert.equal(transactionStatus(entry), 'Reversed')
 })
 
-test('follow-up uses the latest failure per verified unpaid invoice and the remaining amount', () => {
-  const { outstandingFailures } = load('lib/contact-billing')
+test('activity preserves attempted amounts and invoice links after partial or full settlement', () => {
+  const { recentBillingActivity, remaining } = load('lib/contact-billing')
   const bill = { id: 'one', cents: 16000, paid: 4000, credit: 0, draft: false }
-  const failure = { id: 'first', charge: bill.id, sourceStatus: 'Failed', cents: 16000, date: '2026-10-01' }
-  const attempts = [{ ...failure, id: 'second', date: '2026-10-02' }, failure,
-    { ...failure, id: 'other', charge: 'two', sourceStatus: 'Successful', date: '2026-10-03' }]
-  const alerts = outstandingFailures([bill], attempts)
-  assert.equal(alerts.length, 1)
-  assert.equal(alerts[0].attempt.id, 'second')
-  assert.equal(alerts[0].due, 12000)
-  for (const patch of [{ paid: 16000 }, { sourceStatus: 'Voided' }, { sourceStatus: 'Closed' },
-    { draft: true }, { balance: { verified: false, cents: null } }, { id: 'two' }]) {
-    assert.equal(outstandingFailures([{ ...bill, ...patch }], attempts).length, 0)
+  const failed = { id: 'first', charge: bill.id, sourceStatus: 'Failed', cents: 16000, date: '2026-10-01', failureReason: 'Insufficient funds' }
+  const paid = { id: 'second', charge: bill.id, cents: 4000, date: '2026-10-02' }
+  for (const amount of [4000, 16000]) {
+    const invoice = { ...bill, paid: amount }
+    const events = recentBillingActivity([invoice], [failed, { ...paid, cents: amount }, { ...failed, charge: 'other' }])
+    assert.equal(events.length, 2)
+    assert.equal(events[0].kind, 'Payment received')
+    assert.equal(events[1].kind, 'Payment failed')
+    assert.equal(events[1].invoiceId, invoice.id)
+    assert.equal(events[1].description, 'Insufficient funds')
+    assert.equal(events[1].cents, 16000)
+    assert.equal(remaining(invoice), 16000 - amount)
   }
+})
+
+test('activity shows only signed return events, not their originals or unknown negatives', () => {
+  const { recentBillingActivity } = load('lib/contact-billing')
+  const tx = { id: 'refund', charge: 'one', cents: -16000, sourceStatus: 'Refunded', date: '2026-10-22' }
+  const events = recentBillingActivity([{ id: 'one' }], [tx,
+    { ...tx, id: 'original', cents: 16000 }, { ...tx, id: 'unknown', sourceStatus: undefined },
+    { ...tx, id: 'cash', cashHistory: { kind: 'reversal' }, date: '2026-10-23' }])
+  assert.equal(events.length, 2)
+  assert.equal(events[0].kind, 'Cash reversal')
+  assert.equal(events[0].cents, -16000)
+  assert.equal(events[1].kind, 'Refund')
 })
