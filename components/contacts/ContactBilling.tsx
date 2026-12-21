@@ -42,7 +42,7 @@ const tabs = [
 export type BillingDrafts = { invoice?: InvoiceDraft; payment?: { id: string; value: string }; manual?: import('./RecordPayment').PaymentDraft; scopes?: Record<string, BillingDrafts> }
 type InvoiceDraft = { id: string; learner: string; payer: string; lines: { description: string; quantity: string; rate: string }[]; fields: InvoiceDetail['fields']; message: string; credit: string; due: string }
 type Props = {
-  drafts?: BillingDrafts; initialTab?: 'overview' | 'arrangements'; contactName?: string; back?: () => void; onViewFunding?: () => void
+  drafts?: BillingDrafts; initialTab?: 'overview' | 'arrangements' | 'transactions'; contactName?: string; back?: () => void; onViewFunding?: () => void
   people?: Contact[]; tenant: string; account: string; student?: string; compact?: boolean
 }
 

@@ -27,6 +27,7 @@ export function readOnlySourceBilling(snapshot: BillingSourceSnapshot, scope: { 
       sourceStatus: invoice.status, cents: invoice.totalCents ?? 0, totalUnavailable: invoice.totalCents === null,
       credit: 0, paid: invoice.recordedPaidCents, draft: false, balance: { verified: false, cents: null } }
   })
+  const entries = new Map(snapshot.transactions.map(t => [t.id, t]))
   const transactionIds = new Set<string>()
   for (const transaction of snapshot.transactions) {
     if (!transaction.id || transactionIds.has(transaction.id) || !ids.has(transaction.charge)
@@ -37,6 +38,25 @@ export function readOnlySourceBilling(snapshot: BillingSourceSnapshot, scope: { 
       || transaction.receiptEligible && (transaction.sourceStatus !== 'Successful'
         || transaction.method !== 'Credit Card' || transaction.cents <= 0 || !transaction.payerId)) {
       throw Error('Invalid billing transaction.')
+    }
+    const history = transaction.cashHistory
+    if (history) {
+      const original = history.kind === 'original'
+      const linkedId = original ? history.reversalId : history.originalId
+      const linked = linkedId && entries.get(linkedId)
+      const opposite = linked ? linked.cashHistory : undefined
+      const invoice = charges.find(c => c.id === transaction.charge)
+      if (invoice?.sourceStatus !== 'Voided' || transaction.method !== 'Cash' || !transaction.payerId?.trim()
+        || transaction.receiptEligible !== false || transaction.surchargeCents || invoice.totalUnavailable
+        || !transaction.cents || Math.abs(transaction.cents) !== invoice.cents
+        || (original ? transaction.cents < 0 || !['Successful', 'Refunded'].includes(transaction.sourceStatus ?? '')
+          : history.kind !== 'reversal' || transaction.cents > 0 || transaction.sourceStatus !== 'Successful' || history.cashReturnVerified !== false)
+        || (original || linkedId !== undefined) && (!linked || linked.charge !== transaction.charge
+          || linked.payerId !== transaction.payerId || linked.cents !== -transaction.cents
+          || (original ? opposite?.kind !== 'reversal' || opposite.originalId !== transaction.id
+            : opposite?.kind !== 'original' || opposite.reversalId !== transaction.id))) {
+        throw Error('Invalid historical cash link.')
+      }
     }
     transactionIds.add(transaction.id)
   }

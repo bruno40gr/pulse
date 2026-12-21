@@ -6,6 +6,11 @@
   and must never require or create a student or enrollment. Keep the student
   reference empty when the charge belongs to the account alone.
 
+- **A recorded cash reversal is not proof of a payout.** Link it to the original
+  payment by verified transaction IDs when available. Keep cash returned
+  unverified without a cash log, signed receipt or staff confirmation. Never
+  infer the reason or reopen a voided invoice.
+
 - **Headliner uses lesson makeup credits only.** Track them in lessons. Never
   convert them to dollars or deduct them from outstanding invoices. Confirm
   each other school's monetary credit policy independently.

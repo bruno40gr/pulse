@@ -21,3 +21,24 @@ export function createSourceBillingReview() {
   }
   return readOnlySourceBilling(snapshot, { tenant: snapshot.tenant, account: snapshot.account })
 }
+
+/** Fictional originals and IDs for inspecting how a corroborated pair will look. */
+export function createCashReversalReview() {
+  const scope = { tenant: 'review:tenant', account: 'review:account' }
+  const invoices = [16000, 14000].map((totalCents, i) => ({
+    id: `void${i}`, reference: `INV-10${51+i}`, student: null, status: 'Voided',
+    due: '2026-10-01', totalCents, recordedPaidCents: 0,
+  }))
+  const transactions: BillingSourceSnapshot['transactions'] = []
+  for (const { id: charge, totalCents } of invoices) {
+    const originalId = `P${totalCents / 10}`, reversalId = `R${totalCents / 10}`
+    const common = { charge, method: 'Cash', payer: 'Sam Kim', payerId: 'sample', receiptEligible: false, source: 'opus1' as const }
+    transactions.push(
+      { ...common, id: reversalId, sourceStatus: 'Successful', date: '2026-10-22', cents: -totalCents,
+        cashHistory: { kind: 'reversal', originalId, cashReturnVerified: false } },
+      { ...common, id: originalId, sourceStatus: 'Refunded', date: '2026-10-01', cents: totalCents,
+        cashHistory: { kind: 'original', reversalId } })
+  }
+  transactions.sort((a, b) => b.date.localeCompare(a.date))
+  return readOnlySourceBilling({ ...scope, name: 'Kim family', invoices, transactions, students: [] }, scope)
+}

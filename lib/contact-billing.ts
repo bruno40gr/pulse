@@ -25,6 +25,10 @@ export type BillingTransaction = {
   surchargeCents?: number | null
   payer?: string; reference?: string; payerId?: string; method?: string
   source?: 'opus1'; sourceStatus?: string; postedDate?: string; fundedDate?: string
+  /** Only normalized, verified reasons; never raw gateway messages. */
+  failureReason?: 'Insufficient funds' | 'Card expired' | 'Card declined' | 'Invalid card details' | 'Card no longer valid' | 'Processing error'
+  cashHistory?: { kind: 'reversal'; originalId?: string; cashReturnVerified: false }
+    | { kind: 'original'; reversalId: string }
   receiptEligible?: boolean
 }
 
@@ -54,7 +58,7 @@ export type BillingAccount = {
   detailed?: boolean
   transactions?: BillingTransaction[]
   holders?: BillingPayer[]
-  paymentMethods?: { id: string; payerId: string; label: string; cardholderName?: string }[]
+  paymentMethods?: { id: string; payerId: string; label: string; cardholderName?: string; status?: 'Expired' | 'Invalid' }[]
   arrangements?: BillingArrangement[]
   schoolName?: string
   schoolLogo?: string
@@ -99,7 +103,44 @@ export function totals(charges: Charge[], today: string, verified = true) {
   return { outstanding, overdue }
 }
 
+export function invoiceDisplayStatus(invoice: Charge, today: string) {
+  if (invoice.sourceStatus === 'Voided') return 'Voided'
+  if (invoice.draft) return 'Draft'
+  const due = remaining(invoice)
+  if (due === null) return invoice.sourceStatus || 'Unavailable'
+  if (due === 0) return 'Paid'
+  if (invoice.due < today) return 'Overdue'
+  return invoice.paid ? 'Partial' : 'Open'
+}
+
+export function transactionStatus(entry: BillingTransaction) {
+  if (entry.cashHistory) return 'Reversed'
+  if (isReceipt(entry)) return 'Successful'
+  switch (entry.sourceStatus) {
+    case 'Failed': case 'Refunded': case 'Voided': case 'Reversed': return entry.sourceStatus
+    case 'Pending': case 'Processing': return 'Processing'
+    case 'Partially Refunded': case 'Partially refunded': return 'Partially refunded'
+    default: return 'Unverified'
+  }
+}
+
+export function outstandingFailures(charges: Charge[], transactions: BillingTransaction[] = []) {
+  const latest = new Map<string, BillingTransaction>()
+  for (const entry of transactions) {
+    if (transactionStatus(entry) !== 'Failed') continue
+    const previous = latest.get(entry.charge)
+    if (!previous || Date.parse(previous.date) < Date.parse(entry.date)) latest.set(entry.charge, entry)
+  }
+  return charges.flatMap(invoice => {
+    const attempt = latest.get(invoice.id)
+    const due = remaining(invoice)
+    return attempt && !invoice.draft && invoice.sourceStatus !== 'Voided' && invoice.sourceStatus !== 'Closed' && due !== null && due > 0
+      ? [{ invoice, attempt, due }] : []
+  })
+}
+
 export function isReceipt(transaction: BillingTransaction) {
+  if (transaction.cashHistory || transaction.cents <= 0 || (transaction.sourceStatus !== undefined && transaction.sourceStatus !== 'Successful')) return false
   return transaction.receiptEligible === true || transaction.source !== 'opus1' && transaction.receiptEligible !== false
 }
 

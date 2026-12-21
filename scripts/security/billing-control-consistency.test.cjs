@@ -29,7 +29,10 @@ test('payment history and Transactions show only customer amounts', () => {
   const billing = source('lib/contact-billing.ts')
   assert.match(billing, /surchargeCents\?: number \| null/)
   assert.doesNotMatch(views, /surchargeCents|Processing fee not reported/)
-  assert.match(views, /header:'Amount applied'.*render:p => money\(p\.cents\)/)
+  assert.match(views, /header:'Amount'.*render:p => money\(p\.cents\)/)
+  assert.doesNotMatch(views, /Cash return unverified|Reverses #|Reversed · #|Amount applied/)
+  assert.match(views, /Cash payment reversed/)
+  assert.match(views, /transactions\?\.filter\(t => t\.charge === current\.id\)\.map/)
 })
 
 test('payers and plans keeps tables distinct and offers a funding route', () => {

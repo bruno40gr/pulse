@@ -80,3 +80,58 @@ test('billing writes are opt-in on the server, not enabled by owner role alone',
   assert.ok(route.includes("owner && process.env.CONTACT_BILLING_WRITES_ENABLED === '1'"))
   assert.ok(route.indexOf('if (write && !canWrite)') < route.indexOf('supabaseAdmin.rpc'))
 })
+test('voided cash history is linked without posting receipts or confirming cash out', () => {
+  const data = load('lib/academy/contact-billing-source-review').createCashReversalReview()
+  assert.equal(data.transactions.filter(isReceipt).length, 0)
+  assert.equal(data.transactions.filter(p => p.cashHistory.kind === 'reversal').reduce((sum, p) => sum + p.cents, 0), -30000)
+  assert.ok(data.charges.every(c => c.paid === 0 && c.sourceStatus === 'Voided'))
+  const reversal = data.transactions[0]
+  const original = data.transactions.find(p => p.id === reversal.cashHistory.originalId)
+  const scope = { tenant: 'school', account: 'test' }
+  const run = transactions => readOnlySourceBilling({ ...scope, name: 'Test', students: [], transactions,
+    invoices: [{ id: reversal.charge, reference: 'test', status: 'Voided', student: null, due: '2026-10-01',
+      totalCents: original.cents, recordedPaidCents: 0 }] }, scope)
+  assert.throws(() => run([reversal]))
+  assert.throws(() => run([reversal, { ...original, payerId: 'other' }]))
+  assert.throws(() => run([{ ...reversal, cashHistory: { ...reversal.cashHistory, cashReturnVerified: true } }, original]))
+  const missing = run([{ ...reversal, cashHistory: { kind: 'reversal', cashReturnVerified: false } }])
+  assert.equal(isReceipt(missing.transactions[0]), false)
+})
+
+test('a zero balance cannot relabel a voided invoice as paid', () => {
+  const { invoiceDisplayStatus } = load('lib/contact-billing')
+  const bill = { draft: false, sourceStatus: 'Voided', balance: { verified: true, cents: 0 } }
+  assert.equal(invoiceDisplayStatus(bill, '2026-12-20'), 'Voided')
+  assert.equal(invoiceDisplayStatus({ ...bill, balance: undefined, source: 'opus1' }, '2026-12-20'), 'Voided')
+  assert.equal(invoiceDisplayStatus({ ...bill, sourceStatus: undefined }, '2026-12-20'), 'Paid')
+})
+
+test('history labels separate attempts, refunds and cash reversals from receipts', () => {
+  const { transactionStatus } = load('lib/contact-billing')
+  const payment = { id: 'pay', charge: 'one', date: '2026-10-01', cents: 15000 }
+  assert.equal(transactionStatus(payment), 'Successful')
+  for (const sourceStatus of ['Failed', 'Processing', 'Refunded', 'Partially refunded', 'Voided', 'Reversed']) {
+    const attempt = { ...payment, sourceStatus, receiptEligible: true }
+    assert.equal(transactionStatus(attempt), sourceStatus)
+    assert.equal(isReceipt(attempt), false)
+  }
+  assert.equal(transactionStatus({ ...payment, sourceStatus: 'Successful', cents: -15000 }), 'Unverified')
+  const cash = load('lib/academy/contact-billing-source-review').createCashReversalReview()
+  for (const entry of cash.transactions) assert.equal(transactionStatus(entry), 'Reversed')
+})
+
+test('follow-up uses the latest failure per verified unpaid invoice and the remaining amount', () => {
+  const { outstandingFailures } = load('lib/contact-billing')
+  const bill = { id: 'one', cents: 16000, paid: 4000, credit: 0, draft: false }
+  const failure = { id: 'first', charge: bill.id, sourceStatus: 'Failed', cents: 16000, date: '2026-10-01' }
+  const attempts = [{ ...failure, id: 'second', date: '2026-10-02' }, failure,
+    { ...failure, id: 'other', charge: 'two', sourceStatus: 'Successful', date: '2026-10-03' }]
+  const alerts = outstandingFailures([bill], attempts)
+  assert.equal(alerts.length, 1)
+  assert.equal(alerts[0].attempt.id, 'second')
+  assert.equal(alerts[0].due, 12000)
+  for (const patch of [{ paid: 16000 }, { sourceStatus: 'Voided' }, { sourceStatus: 'Closed' },
+    { draft: true }, { balance: { verified: false, cents: null } }, { id: 'two' }]) {
+    assert.equal(outstandingFailures([{ ...bill, ...patch }], attempts).length, 0)
+  }
+})
