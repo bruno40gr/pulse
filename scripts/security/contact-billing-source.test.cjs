@@ -14,7 +14,29 @@ function load(file) {
 }
 const { createSourceBillingReview } = load('lib/academy/contact-billing-source-review')
 const { remaining, totals, isReceipt, invoiceAmount, validDetail } = load('lib/contact-billing')
-const { readOnlySourceBilling } = load('lib/contact-billing-source')
+const { readOnlySourceBilling, reviewedSourceBilling } = load('lib/contact-billing-source')
+test('reviewed checks apply without receipt eligibility; failures and signed reversals preserve debt', () => {
+  const scope = {tenant:'school',account:'test',asOf:'2026-12-19'}
+  const invoice = {id:'a',reference:'#same',student:null,payerId:'payer',due:scope.asOf,
+    status:'Open',totalCents:12000,recordedPaidCents:8000,remainingCents:4000}
+  const check = {id:'check',charge:'a',payerId:'payer',source:'opus1',date:scope.asOf,sourceStatus:'Successful',
+    method:'Check',cents:8000,receiptEligible:false,evidence:'matched_recorded_check'}
+  const snapshot = {...scope,name:'Test',students:[],invoiceCount:3,transactionCount:3,expectedBalance:4000,
+    invoices:[invoice,{...invoice,id:'b',status:'Closed',totalCents:null,recordedPaidCents:0,remainingCents:0},
+      {...invoice,id:'v',status:'Voided',recordedPaidCents:0,remainingCents:0}],
+    transactions:[check,{...check,id:'failed',charge:'b',method:'Credit Card',sourceStatus:'Failed',evidence:'failed_attempt'},
+      {...check,id:'return',charge:'v',method:'Cash',cents:-12000,evidence:'cash_reversal',cashHistory:{kind:'reversal',cashReturnVerified:false}}]}
+  const data = reviewedSourceBilling(snapshot,scope)
+  assert.equal(data.transactions.filter(isReceipt).length,0)
+  assert.equal(data.charges[0].paid,8000)
+  assert.equal(invoiceAmount(data.charges[1]),null)
+  assert.equal(remaining(data.charges[2]),0)
+  assert.equal(totals(data.charges,scope.asOf,data.balancesVerified).outstanding,4000)
+  for (const patch of [{receiptEligible:true},{evidence:''},{id:'failed'},{charge:'b'},{cents:1}]) {
+    assert.throws(()=>reviewedSourceBilling({...snapshot,transactions:[{...check,...patch},...snapshot.transactions.slice(1)]},scope))
+  }
+  assert.throws(()=>reviewedSourceBilling({...snapshot,invoices:[{...invoice,student:'other'},...snapshot.invoices.slice(1)]},scope))
+})
 test('an explicit customer fee counts once as an ordinary invoice line', () => {
   const detail = { fields: [], message: '', lines: [
     { description: 'Piano lessons', quantity: 1, rate: 10500 },

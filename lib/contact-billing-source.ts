@@ -15,6 +15,10 @@ export type BillingSourceSnapshot = {
 
 /** Opus1 stays authoritative. This boundary cannot establish opening balances. */
 export function readOnlySourceBilling(snapshot: BillingSourceSnapshot, scope: { tenant: string; account: string }): BillingAccount {
+  return projectSource(snapshot, scope, new Set())
+}
+
+function projectSource(snapshot: BillingSourceSnapshot, scope: { tenant: string; account: string }, recorded: Set<string>): BillingAccount {
   if (snapshot.tenant !== scope.tenant || snapshot.account !== scope.account) throw Error('Billing scope does not match.')
   const ids = new Set<string>()
   const charges: Charge[] = snapshot.invoices.map(invoice => {
@@ -61,11 +65,58 @@ export function readOnlySourceBilling(snapshot: BillingSourceSnapshot, scope: { 
     transactionIds.add(transaction.id)
   }
   for (const charge of charges) {
-    const received = snapshot.transactions.filter(transaction => transaction.charge === charge.id && transaction.receiptEligible === true)
+    const received = snapshot.transactions.filter(transaction => transaction.charge === charge.id
+      && (transaction.receiptEligible === true || recorded.has(transaction.id)))
       .reduce((sum, transaction) => sum + transaction.cents, 0)
     if (received !== charge.paid) throw Error('Recorded payments do not match receipts.')
   }
   return { name: snapshot.name, students: snapshot.students.map(student => ({ ...student })), charges,
     transactions: snapshot.transactions.map(transaction => ({ ...transaction })),
     balancesVerified: false, detailed: true, canWrite: false, canSelectPayer: false, canEditArrangements: false }
+}
+
+type ReviewedSnapshot = Omit<BillingSourceSnapshot, 'invoices' | 'transactions'> & {
+  asOf: string; expectedBalance: number; invoiceCount: number; transactionCount: number
+  invoices: (BillingSourceSnapshot['invoices'][number] & { remainingCents: number })[]
+  transactions: (BillingTransaction & { evidence: string })[]
+}
+
+/** Only for the server's scoped, reviewed snapshot query. Never infer an amount due. */
+export function reviewedSourceBilling(snapshot: ReviewedSnapshot, scope: { tenant: string; account: string; asOf: string }): BillingAccount {
+  if (snapshot.asOf !== scope.asOf || !snapshot.invoices.length || snapshot.invoiceCount !== snapshot.invoices.length
+    || snapshot.transactionCount !== snapshot.transactions.length || !Number.isSafeInteger(snapshot.expectedBalance)) {
+    throw Error('Incomplete billing snapshot.')
+  }
+  const students = new Set(snapshot.students.map(s => s.id))
+  let total = 0
+  for (const invoice of snapshot.invoices) {
+    const { status, totalCents, recordedPaidCents, remainingCents } = invoice
+    if (!invoice.payerId?.trim() || (invoice.student !== null && !students.has(invoice.student))
+      || !Number.isSafeInteger(remainingCents) || remainingCents < 0
+      || !['Open', 'Closed', 'Voided'].includes(status) || (status === 'Voided' && recordedPaidCents !== 0)
+      || (totalCents !== null && recordedPaidCents > totalCents)
+      || (status === 'Open' ? totalCents === null || remainingCents === 0 || totalCents - recordedPaidCents !== remainingCents : remainingCents !== 0)) {
+      throw Error('Invalid verified invoice.')
+    }
+    total += remainingCents
+  }
+  if (total !== snapshot.expectedBalance) throw Error('Balance mismatch.')
+  const recorded = new Set<string>()
+  for (const payment of snapshot.transactions) {
+    if (payment.cashHistory) {
+      const expected = payment.cashHistory.kind === 'original' ? 'cash_original' : 'cash_reversal'
+      if (payment.evidence !== expected) throw Error('Invalid reversal evidence.')
+      continue // projectSource checks both directions, signed amounts and void status.
+    }
+    const successful = payment.sourceStatus === 'Successful'
+    const evidence = payment.method === 'Credit Card' ? 'matched_successful_card'
+      : payment.method === 'Check' ? 'matched_recorded_check' : payment.method === 'Cash' ? 'matched_recorded_cash' : null
+    if (!evidence || !payment.payerId?.trim() || payment.cents <= 0 || payment.cashHistory
+      || (!successful && payment.sourceStatus !== 'Failed') || payment.receiptEligible !== (successful && payment.method === 'Credit Card')
+      || payment.evidence !== (successful ? evidence : 'failed_attempt')) throw Error('Invalid payment evidence.')
+    if (successful && !payment.receiptEligible) recorded.add(payment.id)
+  }
+  const data = projectSource(snapshot, scope, recorded)
+  data.charges.forEach((charge, i) => { charge.balance = { verified: true, cents: snapshot.invoices[i].remainingCents } })
+  return { ...data, balancesVerified: true }
 }

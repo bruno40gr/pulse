@@ -169,7 +169,40 @@ export without a `Surcharge` column, preserves reported surcharges separately,
 and flags surcharge/overpayment discrepancies. This branch does not wire the
 importer into the UI or claim a live import.
 
-## Display and backend contract
+## Reviewed snapshot path — December 20, 2026 (local only)
+
+The ordinary display adapter below remains unverified. The separate reviewed
+path uses `read_opus_billing` and `reviewedSourceBilling`. Both server settings
+`OPUS_BILLING_READ_TENANT` and `OPUS_BILLING_READ_AS_OF` are unset by default.
+Either setting disables native writes across the instance. Only the selected
+tenant and exact snapshot date can read; other tenants and incomplete settings
+return unavailable. Use only in a dedicated review environment. Existing
+account-data review mode still blocks all billing RPCs. No UI changes.
+
+The migration stores dated USD snapshots with source provenance, separately
+evidenced payer mappings, full tenant/date-scoped invoice and transaction keys,
+and private holds. Repeated keys fail; no loader or upsert is installed. A future
+loader must compare exact replays, reject conflicts, validate full source IDs,
+and publish complete reviewed snapshots atomically. No browser or service-role
+table grants. The service role can call the scoped read function. The server
+checks membership and access before calling it. Keep opening balances blocked.
+
+Remaining cents are explicit for every published invoice. Unknown debt blocks
+publication. Matched recorded cash/check amounts reconcile applied amounts
+without becoming card receipts, proof of clearance or native ledger entries.
+The existing transaction view treats non-receipt successes as Unverified; agree
+on presentation before live use. Cash reversals retain a negative sign and no
+claim of payout. Hold unverified card refunds and unsupported history separately.
+Do not activate against a partial history or present a stale snapshot as current.
+
+Rollback-only SQL coverage: `scripts/security/opus-billing-snapshot.sql`.
+December 19 open-only rehearsal used anonymous replacement identifiers for
+39 invoices and four transactions; ten payer totals matched $4,543. This does
+not verify real account provisioning or establish complete historical coverage.
+Fresh production schema rehearsal, mapping approval, current balance verification
+and separate migration/import approval remain required.
+
+## Original display and backend contract
 
 - `lib/contact-billing-source.ts` accepts an explicitly tenant/account-scoped
   normalized snapshot. It is a pure display boundary, not a CSV parser or an

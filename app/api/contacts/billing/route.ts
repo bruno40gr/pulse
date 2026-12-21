@@ -4,6 +4,7 @@ import { supabaseAdmin } from '@/lib/supabase/admin'
 import { UUID_PATTERN } from '@/lib/band-creation-draft'
 import { validCharge, validDetail, paymentMethods } from '@/lib/contact-billing'
 import { accountDataReviewEnabled } from '@/lib/account-data-review'
+import { reviewedSourceBilling } from '@/lib/contact-billing-source'
 
 const reply = (body: unknown, status = 200) => Response.json(body, {
   status, headers: { 'Cache-Control': 'private, no-store', Vary: 'Cookie, Authorization' },
@@ -14,7 +15,10 @@ async function billing(request: Request, write: boolean) {
   if (!access.ok) return reply({ error: access.error }, access.status)
   const actor = access.context
   const owner = actor?.roleKey === 'owner'
-  const canWrite = owner && process.env.CONTACT_BILLING_WRITES_ENABLED === '1'
+  const sourceTenant = process.env.OPUS_BILLING_READ_TENANT
+  const sourceDate = process.env.OPUS_BILLING_READ_AS_OF
+  const sourceMode = !!(sourceTenant || sourceDate)
+  const canWrite = owner && process.env.CONTACT_BILLING_WRITES_ENABLED === '1' && !sourceMode
   if (!actor || (!owner && (write || !actor.permissions.has(PERMISSIONS.contactsRead)))) {
     return reply({ error: 'Billing access required.' }, 403)
   }
@@ -27,6 +31,19 @@ async function billing(request: Request, write: boolean) {
   if (accountDataReviewEnabled()) return write
     ? reply({ error: 'This review is read-only.' }, 403)
     : reply({ unavailable: true, canWrite: false })
+  if (sourceMode) {
+    const unavailable = () => reply({ unavailable: true, canWrite: false })
+    if (sourceTenant !== access.tenantId || !sourceDate || !/^\d{4}-\d{2}-\d{2}$/.test(sourceDate)) return unavailable()
+    try {
+      const { data, error } = await supabaseAdmin.rpc('read_opus_billing', {
+        p_tenant: access.tenantId, p_account: account, p_as_of: sourceDate,
+      })
+      if (error || !data) return unavailable()
+      return reply(reviewedSourceBilling(data, { tenant: access.tenantId, account, asOf: sourceDate }))
+    } catch {
+      return unavailable()
+    }
+  }
   let action = null
   if (write) {
     if (request.headers.get('origin') !== url.origin || request.headers.get('sec-fetch-site') === 'cross-site') {

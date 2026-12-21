@@ -6,11 +6,11 @@ const fs = require('node:fs')
 const path = require('node:path')
 const vm = require('node:vm')
 
-function load(file, deps = {}, writesEnabled = true) {
+function load(file, deps = {}, writesEnabled = true, env = {}) {
   const exports = {}
   const source = fs.readFileSync(path.join(__dirname, '../..', file + '.ts'), 'utf8')
   const {outputText} = ts.transpileModule(source, {compilerOptions:{target:ts.ScriptTarget.ES2022, module:ts.ModuleKind.CommonJS}})
-  vm.runInNewContext(outputText, {exports, URL, Response, process: { env: writesEnabled ? { CONTACT_BILLING_WRITES_ENABLED: '1' } : {} }, require: key => deps[key]})
+  vm.runInNewContext(outputText, {exports, URL, Response, process: { env: { CONTACT_BILLING_WRITES_ENABLED: writesEnabled ? '1' : '0', ...env } }, require: key => deps[key]})
   return exports
 }
 const billing = load('lib/contact-billing')
@@ -37,7 +37,7 @@ test('balances exclude drafts, credits, payments and amounts due today from over
   assert.equal(billing.cents('4.01'),401)
   for (const input of ['-1','0.001','1e2','']) assert.ok(Number.isNaN(billing.cents(input)))
 })
-function setup(roleKey, error, review = false, writesEnabled = true) {
+function setup(roleKey, error, review = false, writesEnabled = true, env = {}, data = {charges:[]}) {
   const calls = []
   const route = load('app/api/contacts/billing/route', {
     '@/lib/tenant-request': {authorizeTenantRequest: async (_, opts) => {
@@ -45,17 +45,42 @@ function setup(roleKey, error, review = false, writesEnabled = true) {
       assert.equal(opts.allowDemo,false)
       return {ok:true,tenantId:'school',context:{roleKey,membershipId:'staff',permissions:new Set(['contacts.read'])}}
     }},
-    '@/lib/supabase/admin': {supabaseAdmin:{rpc:async (_,args)=>{calls.push(args);return {error,data:{charges:[]}}}}},
+    '@/lib/supabase/admin': {supabaseAdmin:{rpc:async (name,args)=>{calls.push(args);if(env.OPUS_BILLING_READ_TENANT) assert.equal(name,'read_opus_billing');return {error,data}}}},
+    '@/lib/contact-billing-source':load('lib/contact-billing-source'),
     '@/lib/permissions':load('lib/permissions'),
     '@/lib/band-creation-draft':load('lib/band-creation-draft'),
     '@/lib/contact-billing':billing,
     '@/lib/account-data-review':{accountDataReviewEnabled:()=>review},
-  }, writesEnabled)
+  }, writesEnabled, env)
   const url = 'https://school.test/api/contacts/billing?account='+id
   return {calls, get:()=>route.GET(new Request(url)),post:(body,origin='https://school.test')=>route.POST(new Request(url,{
     method:'POST',headers:{origin,'content-type':'application/json'},body:JSON.stringify(body),
   }))}
 }
+test('dated Opus reads never permit writes or fall back to native balances', async () => {
+  const env = { OPUS_BILLING_READ_TENANT: 'school', OPUS_BILLING_READ_AS_OF: '2026-12-19' }
+  const snapshot = { tenant:'school', account:id, name:'Test', students:[], asOf:'2026-12-19', expectedBalance:4000,
+    invoiceCount:1, transactionCount:0, transactions:[], invoices:[{id:'invoice',reference:'INV',student:null,payerId:'p',
+      status:'Open',due:'2026-12-22',totalCents:4000,recordedPaidCents:0,remainingCents:4000}] }
+  const api = setup('owner',null,false,true,env,snapshot)
+  assert.equal((await api.post(charge)).status,403)
+  const result = await (await api.get()).json()
+  assert.equal(result.canWrite,false)
+  assert.equal(result.charges[0].balance.cents,4000)
+  assert.deepEqual(JSON.parse(JSON.stringify(api.calls)),[{p_tenant:'school',p_account:id,p_as_of:'2026-12-19'}])
+  for (const patch of [{account:'other'},{tenant:'other'},{asOf:'2026-12-18'},{invoiceCount:2},{expectedBalance:0}]) {
+    const bad = setup('owner',null,false,true,env,{...snapshot,...patch})
+    assert.equal((await (await bad.get()).json()).unavailable,true)
+    assert.equal(bad.calls.length,1)
+  }
+  for (const gated of [setup('owner',null,true,true,env,snapshot),setup('owner',null,false,true,{...env,OPUS_BILLING_READ_TENANT:'other'},snapshot)]) {
+    assert.equal((await (await gated.get()).json()).unavailable,true)
+    assert.equal(gated.calls.length,0)
+  }
+  const missing = setup('owner',{code:'PGRST202'},false,true,env,snapshot)
+  assert.equal((await (await missing.get()).json()).unavailable,true)
+  assert.equal(missing.calls.length,1)
+})
 test('read permission cannot create invoices or record payments',async()=>{
   const api = setup('admin')
   assert.equal((await (await api.get()).json()).canWrite,false)
