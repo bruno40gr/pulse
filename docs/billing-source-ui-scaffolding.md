@@ -202,6 +202,30 @@ not verify real account provisioning or establish complete historical coverage.
 Fresh production schema rehearsal, mapping approval, current balance verification
 and separate migration/import approval remain required.
 
+### Repeat-load rehearsal — December 20, 2026
+
+Run `scripts/security/opus-billing-replay.sql` through psql only in the
+network-isolated disposable database after the snapshot migration. The temporary
+function compares all five staged tables with one tenant/date, using both set
+differences including duplicates. An exact repeat skips inserts. A changed or
+partial repeat fails. A first load checks every account through the read function
+before returning. The surrounding test always rolls back. No installed loader,
+application permissions, automatic imports or production connection are added.
+
+The two-account fixture covers a partial card payment, failed attempt, account-only
+prospect, and held transaction. A second synthetic fixture exercises volume and
+unknown totals with deliberately repeated references and failed attempts only.
+The checks assume independently reviewed input; counts alone cannot detect an
+omitted record if its manifest also omits it. A real load still requires an
+independent inventory and evidence for every published account and exception.
+
+Offline full-ID joins using October Original once: 1,739 Closed and 585 Voided
+invoices have no transaction payer ID. Six Closed invoices have two distinct
+transaction payer IDs. Neither one nor multiple transaction payers prove invoice
+ownership. The separate verified file supplies the payer IDs for all 39 Open
+invoices, including 36 with no transaction payer. Obtain invoice-level ownership
+and verified account mappings before presenting complete history.
+
 ## Original display and backend contract
 
 - `lib/contact-billing-source.ts` accepts an explicitly tenant/account-scoped
