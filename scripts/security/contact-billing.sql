@@ -95,6 +95,7 @@ declare
   actor uuid := gen_random_uuid();
   original_contact jsonb;
   original_lead jsonb;
+  original_reminder public.follow_ups;
   invoice jsonb := jsonb_build_object('kind','create','id',gen_random_uuid(),'student',null,
     'description','Trial','cents',4000,'credit',0,'draft',false,'due','2026-12-22');
   result jsonb;
@@ -102,7 +103,10 @@ begin
   insert into public.tenants(id,name) values(t,'Prospect rehearsal');
   insert into public.crm_contacts(id,tenant_id,full_name) values(crm,t,'Example Prospect');
   insert into public.lead_intakes(id,tenant_id,contact_id,intake_type,source_form,payload)
-    values(lead,t,crm,'lesson_inquiry','trial','{"note":"Keep inquiry history"}');
+    values(lead,t,crm,'lesson_inquiry','trial',
+      '{"note":"Keep inquiry history","follow_up_at":"2026-12-23T18:00:00Z","follow_up_note":"Call after trial"}');
+  select * into strict original_reminder from public.follow_ups where tenant_id=t and lead_intake_id=lead;
+  assert original_reminder.status='open' and original_reminder.person_id is null;
   select to_jsonb(c) into strict original_contact from public.crm_contacts c where c.id=crm;
   select to_jsonb(l)-'updated_at'-'person_id' into strict original_lead from public.lead_intakes l where l.id=lead;
 
@@ -121,6 +125,16 @@ begin
   result := public.contact_invoice_workspace(t,acct,actor,invoice);
   assert jsonb_array_length(result->'charges')=1;
   assert result#>'{charges,0}' @> '{"student":null,"cents":4000,"paid":0,"draft":false}'::jsonb;
+  -- Exercise the same null action and service role as the billing GET.
+  set local role service_role;
+  assert not has_table_privilege(current_user,'public.contact_charges','select');
+  assert public.contact_invoice_workspace(t,acct,actor,null) = result;
+  assert public.contact_invoice_workspace(t,acct,actor,null)->'transactions' = '[]'::jsonb;
+  begin
+    perform public.contact_invoice_workspace(gen_random_uuid(),acct,actor,null);
+    assert false, 'Cross-tenant invoice read succeeded';
+  exception when no_data_found then null; end;
+  reset role;
   result := public.contact_invoice_workspace(t,acct,actor,invoice ||
     jsonb_build_object('id',gen_random_uuid(),'description','Standalone service','cents',2500));
   assert jsonb_array_length(result->'charges')=2 and result->'students'='[]'::jsonb;
@@ -129,6 +143,10 @@ begin
   assert not exists(select 1 from public.students where tenant_id=t);
   assert not exists(select 1 from public.enrollments where tenant_id=t);
   assert exists(select 1 from public.crm_contacts c where c.id=crm and to_jsonb(c)=original_contact);
+  assert (select count(*) from public.follow_ups where tenant_id=t and lead_intake_id=lead)=1;
+  assert exists(select 1 from public.follow_ups f where f.id=original_reminder.id
+    and f.person_id=holder and f.version=original_reminder.version+1
+    and to_jsonb(f)-'updated_at'-'person_id'-'version' = to_jsonb(original_reminder)-'updated_at'-'person_id'-'version');
   assert exists(select 1 from public.lead_intakes l join public.account_holders h
     on h.tenant_id=l.tenant_id and h.person_id=l.person_id
     where l.tenant_id=t and l.id=lead and h.account_id=acct and l.person_id=holder
