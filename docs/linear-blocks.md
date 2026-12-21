@@ -20,14 +20,14 @@ reconciles" is a tagline that tells you nothing about where a ticket goes.
 | `Calendar` | What a teacher sees: their day, their lessons, cover and attendance |
 | `Scheduling` | Moving work around: reschedule, cancel, credits, rooms, rehearsal |
 | `Billing` | Charges, invoices, plans, deposits, refunds |
+| `Reporting` | Read-only school-wide reports, comparisons, reconciliation, exports and forecasts. Source blocks own records, policies and actions. |
 | `Onboarding` | School setup and enrolment, including public signup |
 | `Communications` | The inbox, approvals, follow-ups, messages to families |
 | `Integrations` | Import, connectors, MCP surfaces |
 | `Platform` | Architecture, audit, accuracy, performance, test health, tech debt |
 | `Vision` | Ideas, not work — see below |
 
-`Subscriptions` and `Reporting` are named directions with no live tickets. They
-do not exist as projects yet, and must not be created empty.
+`Subscriptions` remains a named direction. Create its project with its first live ticket.
 
 Odeon's original top-level project holds completed history only.
 
