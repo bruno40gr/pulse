@@ -29,6 +29,7 @@ export type BillingTransaction = {
   failureReason?: 'Insufficient funds' | 'Card expired' | 'Card declined' | 'Invalid card details' | 'Card no longer valid' | 'Processing error'
   cashHistory?: { kind: 'reversal'; originalId?: string; cashReturnVerified: false }
     | { kind: 'original'; reversalId: string }
+  recordedPayment?: true
   recordedReturn?: 'full' | 'partial'
   differentActor?: boolean; originalId?: string | null; settlementVerified?: false
   receiptEligible?: boolean
@@ -133,9 +134,17 @@ export function matchesInvoiceStatus(invoice: Charge, status: string, today: str
   return invoiceDisplayStatus(invoice, today) === status
 }
 
+/** A reviewed offline entry is neither a receipt nor evidence of clearance. */
+export function isRecordedPayment(entry: BillingTransaction) {
+  return entry.recordedPayment === true && entry.source === 'opus1' && entry.sourceStatus === 'Successful'
+    && (entry.method === 'Check' || entry.method === 'Cash') && entry.cents > 0 && !entry.cashHistory
+    && !entry.recordedReturn && entry.receiptEligible === false && !entry.settlementVerified
+}
+
 export function transactionStatus(entry: BillingTransaction) {
   if (entry.cashHistory) return 'Reversed'
   if (entry.recordedReturn && entry.cents < 0) return entry.recordedReturn === 'partial' ? 'Partially refunded' : 'Refunded'
+  if (isRecordedPayment(entry)) return 'Recorded'
   if (isReceipt(entry)) return 'Successful'
   switch (entry.sourceStatus) {
     case 'Failed': case 'Refunded': case 'Voided': case 'Reversed': return entry.sourceStatus
@@ -146,7 +155,7 @@ export function transactionStatus(entry: BillingTransaction) {
 }
 
 export function isReceipt(transaction: BillingTransaction) {
-  if (transaction.cashHistory || transaction.cents <= 0 || (transaction.sourceStatus !== undefined && transaction.sourceStatus !== 'Successful')) return false
+  if (transaction.recordedPayment || transaction.cashHistory || transaction.cents <= 0 || (transaction.sourceStatus !== undefined && transaction.sourceStatus !== 'Successful')) return false
   return transaction.receiptEligible === true || transaction.source !== 'opus1' && transaction.receiptEligible !== false
 }
 
@@ -237,6 +246,11 @@ export function recentBillingActivity(charges: Charge[], transactions: BillingTr
     const invoice = visible.get(transaction.charge)
     if (!invoice) continue
     const status = transactionStatus(transaction)
+    if (status === 'Recorded' && transaction.method) {
+      outcomes.push({ id: `recorded:${transaction.id}`, invoiceId: invoice.id, kind: transaction.method,
+        description: invoice.reference || '', date: transaction.date, cents: transaction.cents })
+      continue
+    }
     if (status !== 'Successful') {
       // A positive original marked refunded or reversed is not a second return.
       const kind = status === 'Failed' ? 'Payment failed'
