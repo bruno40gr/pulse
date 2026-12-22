@@ -1,5 +1,16 @@
 # Product intent before implementation history
 
+- **Carry the user’s explicit choice through the whole workflow.** Preserve
+  who or what they chose, in which role, and for which action. Defaults and
+  stored relationships can fill gaps but must never silently replace a choice.
+  Texting an adult directly and texting a one-member band can start with the
+  same person ID and correctly reach different destinations. Likewise, choosing
+  a learner for a lesson does not choose the payer for an invoice.
+  Recheck permissions, consent and eligibility before acting. If the choice
+  is no longer valid, stop and explain why. Record what actually happened so
+  later changes to defaults cannot rewrite history. Test the same person in
+  different roles from selection through preview, execution and reopened history.
+
 - **Billing is independent of enrollment.** Prospects, trial customers,
   à la carte buyers and service clients can owe invoices. Reuse their verified
   identity and billing account. Invoicing must preserve CRM history and status
