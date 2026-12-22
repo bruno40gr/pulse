@@ -23,7 +23,7 @@ export type SubscriptionTeacher = {
   custom_fields?: Record<string, unknown> | null
 }
 
-export function currentStudentEnrollments(enrollments: Enrollment[] = []): Enrollment[] {
+export function currentStudentEnrollments<T extends Enrollment = Enrollment>(enrollments: T[] = []): T[] {
   return enrollments.filter(entry => !isNonStudentBooking(entry) && isCurrentEnrollment(entry))
 }
 
