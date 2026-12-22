@@ -29,6 +29,8 @@ export type BillingTransaction = {
   failureReason?: 'Insufficient funds' | 'Card expired' | 'Card declined' | 'Invalid card details' | 'Card no longer valid' | 'Processing error'
   cashHistory?: { kind: 'reversal'; originalId?: string; cashReturnVerified: false }
     | { kind: 'original'; reversalId: string }
+  recordedReturn?: 'full' | 'partial'
+  differentActor?: boolean; originalId?: string | null; settlementVerified?: false
   receiptEligible?: boolean
 }
 
@@ -115,6 +117,7 @@ export function invoiceDisplayStatus(invoice: Charge, today: string) {
 
 export function transactionStatus(entry: BillingTransaction) {
   if (entry.cashHistory) return 'Reversed'
+  if (entry.recordedReturn && entry.cents < 0) return entry.recordedReturn === 'partial' ? 'Partially refunded' : 'Refunded'
   if (isReceipt(entry)) return 'Successful'
   switch (entry.sourceStatus) {
     case 'Failed': case 'Refunded': case 'Voided': case 'Reversed': return entry.sourceStatus

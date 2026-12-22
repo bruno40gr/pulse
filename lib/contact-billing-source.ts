@@ -40,7 +40,7 @@ function projectSource(snapshot: BillingSourceSnapshot, scope: { tenant: string;
         && (!Number.isSafeInteger(transaction.surchargeCents) || transaction.surchargeCents < 0
           || transaction.surchargeCents > transaction.cents)
       || transaction.receiptEligible && (transaction.sourceStatus !== 'Successful'
-        || transaction.method !== 'Credit Card' || transaction.cents <= 0 || !transaction.payerId)) {
+        || transaction.method !== 'Credit Card' || transaction.cents <= 0 || (!transaction.payerId && !transaction.differentActor))) {
       throw Error('Invalid billing transaction.')
     }
     const history = transaction.cashHistory
@@ -50,13 +50,13 @@ function projectSource(snapshot: BillingSourceSnapshot, scope: { tenant: string;
       const linked = linkedId && entries.get(linkedId)
       const opposite = linked ? linked.cashHistory : undefined
       const invoice = charges.find(c => c.id === transaction.charge)
-      if (invoice?.sourceStatus !== 'Voided' || transaction.method !== 'Cash' || !transaction.payerId?.trim()
+      if (invoice?.sourceStatus !== 'Voided' || transaction.method !== 'Cash' || (!transaction.payerId?.trim() && !transaction.differentActor)
         || transaction.receiptEligible !== false || transaction.surchargeCents || invoice.totalUnavailable
         || !transaction.cents || Math.abs(transaction.cents) !== invoice.cents
         || (original ? transaction.cents < 0 || !['Successful', 'Refunded'].includes(transaction.sourceStatus ?? '')
           : history.kind !== 'reversal' || transaction.cents > 0 || transaction.sourceStatus !== 'Successful' || history.cashReturnVerified !== false)
         || (original || linkedId !== undefined) && (!linked || linked.charge !== transaction.charge
-          || linked.payerId !== transaction.payerId || linked.cents !== -transaction.cents
+          || linked.differentActor !== transaction.differentActor || linked.payerId !== transaction.payerId || linked.cents !== -transaction.cents
           || (original ? opposite?.kind !== 'reversal' || opposite.originalId !== transaction.id
             : opposite?.kind !== 'original' || opposite.reversalId !== transaction.id))) {
         throw Error('Invalid historical cash link.')
@@ -94,6 +94,7 @@ export function reviewedSourceBilling(snapshot: ReviewedSnapshot, scope: { tenan
     if (!invoice.payerId?.trim() || (invoice.student !== null && !students.has(invoice.student))
       || !Number.isSafeInteger(remainingCents) || remainingCents < 0
       || !['Open', 'Closed', 'Voided'].includes(status) || (status === 'Voided' && recordedPaidCents !== 0)
+      || (status === 'Closed' && recordedPaidCents !== (totalCents ?? 0))
       || (totalCents !== null && recordedPaidCents > totalCents)
       || (status === 'Open' ? totalCents === null || remainingCents === 0 || totalCents - recordedPaidCents !== remainingCents : remainingCents !== 0)) {
       throw Error('Invalid verified invoice.')
@@ -102,7 +103,35 @@ export function reviewedSourceBilling(snapshot: ReviewedSnapshot, scope: { tenan
   }
   if (total !== snapshot.expectedBalance) throw Error('Balance mismatch.')
   const recorded = new Set<string>()
+  const payments = new Map(snapshot.transactions.map(t => [t.id, t]))
+  const reversed = new Set<string>()
   for (const payment of snapshot.transactions) {
+    const invoice = snapshot.invoices.find(i => i.id === payment.charge)
+    if (!invoice || payment.recordedReturn !== undefined || (payment.differentActor === true ? payment.payerId != null : payment.payerId !== invoice.payerId)
+      || (payment.settlementVerified !== undefined && payment.settlementVerified !== false)) throw Error('Invalid transaction identity.')
+    if (payment.evidence === 'card_original' || payment.evidence === 'card_reversal') {
+      if (payment.cashHistory || payment.method !== 'Credit Card' || payment.receiptEligible !== false
+        || payment.settlementVerified !== false || invoice.totalCents === null || invoice.status === 'Open'
+        || !Number.isFinite(Date.parse(payment.date))) throw Error('Invalid card history.')
+      if (payment.evidence === 'card_original') {
+        if (payment.originalId != null || payment.cents <= 0 || !['Refunded', 'Partially Refunded'].includes(payment.sourceStatus ?? '')) {
+          throw Error('Invalid original charge.')
+        }
+      } else {
+        const original = payments.get(payment.originalId ?? '')
+        if (!original || original.evidence !== 'card_original' || original.charge !== payment.charge
+          || original.payerId !== payment.payerId || original.differentActor !== payment.differentActor
+          || reversed.has(original.id) || payment.cents >= 0 || payment.sourceStatus !== 'Successful'
+          || Date.parse(original.date) > Date.parse(payment.date)
+          || (original.sourceStatus === 'Refunded' ? original.cents !== -payment.cents : original.cents <= -payment.cents)) {
+          throw Error('Invalid signed reversal.')
+        }
+        reversed.add(original.id)
+      }
+      recorded.add(payment.id)
+      continue
+    }
+    if (!payment.cashHistory && payment.originalId != null) throw Error('Unexpected reversal link.')
     if (payment.cashHistory) {
       const expected = payment.cashHistory.kind === 'original' ? 'cash_original' : 'cash_reversal'
       if (payment.evidence !== expected) throw Error('Invalid reversal evidence.')
@@ -111,12 +140,18 @@ export function reviewedSourceBilling(snapshot: ReviewedSnapshot, scope: { tenan
     const successful = payment.sourceStatus === 'Successful'
     const evidence = payment.method === 'Credit Card' ? 'matched_successful_card'
       : payment.method === 'Check' ? 'matched_recorded_check' : payment.method === 'Cash' ? 'matched_recorded_cash' : null
-    if (!evidence || !payment.payerId?.trim() || payment.cents <= 0 || payment.cashHistory
+    if (!evidence || (!payment.payerId?.trim() && !payment.differentActor) || payment.cents <= 0 || payment.cashHistory
       || (!successful && payment.sourceStatus !== 'Failed') || payment.receiptEligible !== (successful && payment.method === 'Credit Card')
       || payment.evidence !== (successful ? evidence : 'failed_attempt')) throw Error('Invalid payment evidence.')
     if (successful && !payment.receiptEligible) recorded.add(payment.id)
   }
+  if (snapshot.transactions.some(t => t.evidence === 'card_original' && !reversed.has(t.id))) throw Error('Missing reversal.')
   const data = projectSource(snapshot, scope, recorded)
+  for (const entry of data.transactions) {
+    if (entry.method === 'Credit Card' && entry.originalId) {
+      entry.recordedReturn = payments.get(entry.originalId)?.sourceStatus === 'Refunded' ? 'full' : 'partial'
+    }
+  }
   data.charges.forEach((charge, i) => { charge.balance = { verified: true, cents: snapshot.invoices[i].remainingCents } })
   return { ...data, balancesVerified: true }
 }

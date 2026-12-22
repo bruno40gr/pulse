@@ -89,8 +89,8 @@ begin
   insert into pg_temp.invoices values(t,a,d,i,'#same',p,null,'Open',d,10500,5250,5250),
     (t,b,d,j,'#same',q,null,'Open',d,4000,0,4000);
   insert into pg_temp.transactions values
-    (t,a,d,gen_random_uuid(),i,p,d,null,'Credit Card','Successful',5250,null,300,'matched_successful_card'),
-    (t,a,d,gen_random_uuid(),i,p,d,null,'Credit Card','Failed',5250,null,null,'failed_attempt');
+    (t,a,d,gen_random_uuid(),i,p,d,null,'Credit Card','Successful',5250,null,300,'matched_successful_card',p),
+    (t,a,d,gen_random_uuid(),i,p,d,null,'Credit Card','Failed',5250,null,null,'failed_attempt',p);
   insert into pg_temp.holds values(t,d,'transaction',h,-16000,'refund pending','fixture');
   begin
     update pg_temp.invoices set invoice_id='#same' where account_id=b;
@@ -129,8 +129,8 @@ begin
   exception when raise_exception then assert sqlerrm='Conflicting snapshot replay'; end;
   assert exists(select from public.opus_billing_snapshots where tenant_id=t and account_id=a and ctid=first_version);
   assert public.read_opus_billing(t,b,d) @> '{"expectedBalance":4000,"students":[]}'::jsonb;
-  assert not exists(select from public.contact_cash_receipts where tenant_id=t);
-  assert not exists(select from public.contact_charges where tenant_id=t);
+  if to_regclass('public.contact_cash_receipts') is not null then assert not exists(select from public.contact_cash_receipts where tenant_id=t); end if;
+  if to_regclass('public.contact_charges') is not null then assert not exists(select from public.contact_charges where tenant_id=t); end if;
   assert not exists(select from public.enrollments where tenant_id=t);
 end $$;
 
@@ -149,11 +149,11 @@ begin
   insert into pg_temp.invoices
     select t,a,d,gen_random_uuid(),'#repeat',p,null,
       case when n<=2889 then 'Closed' when n<=3477 then 'Voided' else 'Open' end,
-      d,case when n<=235 then null else 100 end,0,case when n>3477 then 100 else 0 end
+      d,case when n<=235 then null when n<=2889 then 0 else 100 end,0,case when n>3477 then 100 else 0 end
     from generate_series(1,3516) n;
   insert into pg_temp.transactions
-    select t,a,d,gen_random_uuid(),invoice_id,p,d,null,'Credit Card','Failed',100,null,null,'failed_attempt'
-    from pg_temp.invoices where status='Closed' order by invoice_id limit 1477;
+    select t,a,d,gen_random_uuid(),invoice_id,p,d,null,'Credit Card','Failed',100,null,null,'failed_attempt',p
+    from pg_temp.invoices where status='Closed' and total_cents is not null order by invoice_id limit 1477;
   insert into pg_temp.holds values(t,d,'transaction',gen_random_uuid(),-100,'unverified','synthetic');
   assert pg_temp.replay(t,d,1,3900,1)='loaded';
   assert pg_temp.replay(t,d,1,3900,1)='unchanged';
@@ -211,7 +211,7 @@ begin
       =to_jsonb(reminder)-'updated_at'-'version'-'person_id');
   assert not exists(select from public.students where tenant_id=t);
   assert not exists(select from public.enrollments where tenant_id=t);
-  assert not exists(select from public.contact_charges where tenant_id=t);
-  assert not exists(select from public.contact_cash_receipts where tenant_id=t);
+  if to_regclass('public.contact_charges') is not null then assert not exists(select from public.contact_charges where tenant_id=t); end if;
+  if to_regclass('public.contact_cash_receipts') is not null then assert not exists(select from public.contact_cash_receipts where tenant_id=t); end if;
 end $$;
 rollback;

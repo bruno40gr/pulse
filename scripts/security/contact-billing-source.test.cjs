@@ -171,3 +171,24 @@ test('activity shows only signed return events, not their originals or unknown n
   assert.equal(events[0].cents, -16000)
   assert.equal(events[1].kind, 'Refund')
 })
+
+test('reviewed signed card history nets once, with an independent private actor', () => {
+  const scope = { tenant:'school', account:'a', asOf:'2026-12-21' }
+  const base = { charge:'i', source:'opus1', date:scope.asOf, method:'Credit Card', differentActor:true,
+    payerId:null, settlementVerified:false, receiptEligible:false }
+  const original = {...base,id:'x',sourceStatus:'Partially Refunded',evidence:'card_original',cents:1000}
+  const reversal = {...base,id:'y',sourceStatus:'Successful',evidence:'card_reversal',originalId:'x',cents:-400}
+  const charge = {...base,id:'z',sourceStatus:'Successful',evidence:'matched_successful_card',receiptEligible:true,cents:100}
+  const read = (transactions, paid=700) => reviewedSourceBilling({...scope,name:'Test',students:[],invoiceCount:1,
+    transactionCount:transactions.length,expectedBalance:0,invoices:[{id:'i',payerId:'owner',reference:'test',student:null,
+      status:'Closed',due:scope.asOf,totalCents:paid,recordedPaidCents:paid,remainingCents:0}],transactions},scope)
+  assert.equal(load('lib/contact-billing').transactionStatus(read([reversal,original,charge]).transactions[0]),'Partially refunded')
+  assert.equal(read([reversal,original,charge]).transactions.filter(isReceipt).length,1)
+  assert.equal(read([{...original,sourceStatus:'Refunded'},{...reversal,cents:-1000}],0).charges[0].paid,0)
+  for (const patch of [{originalId:'z'},{settlementVerified:true},{payerId:'other'},{receiptEligible:true},
+    {cents:-1000},{charge:'other'},{date:'2026-12-01'},{method:'Cash'}]) {
+    assert.throws(()=>read([original,{...reversal,...patch},charge]))
+  }
+  assert.throws(()=>read([original],1000))
+  assert.throws(()=>read([original,reversal,{...reversal,id:'second'}],200))
+})

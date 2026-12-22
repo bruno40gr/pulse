@@ -22,9 +22,9 @@ begin
     assert false;
   exception when foreign_key_violation then null; end;
   insert into public.opus_billing_transactions values
-    (t,a,d,'check','full-a','payer',d,null,'Check','Successful',8000,null,null,'matched_recorded_check'),
-    (t,a,d,'fail','full-b','payer',d,null,'Credit Card','Failed',900,null,null,'failed_attempt'),
-    (t,a,d,'return','full-c','payer',d,null,'Cash','Successful',-16000,null,null,'cash_reversal');
+    (t,a,d,'check','full-a','payer',d,null,'Check','Successful',8000,null,null,'matched_recorded_check','payer'),
+    (t,a,d,'fail','full-b','payer',d,null,'Credit Card','Failed',900,null,null,'failed_attempt','payer'),
+    (t,a,d,'return','full-c','payer',d,null,'Cash','Successful',-16000,null,null,'cash_reversal','payer');
   begin
     insert into public.opus_billing_transactions select * from public.opus_billing_transactions where tenant_id=t;
     assert false;
@@ -47,7 +47,7 @@ begin
   reset role;
   update public.opus_billing_snapshots set balance_cents=0 where tenant_id=t;
   assert public.read_opus_billing(t,a,d) is null;
-  assert not exists(select from public.contact_charges where tenant_id=t);
+  if to_regclass('public.contact_charges') is not null then assert not exists(select from public.contact_charges where tenant_id=t); end if;
   assert not exists(select from public.enrollments where tenant_id=t);
 end $$;
 rollback;
