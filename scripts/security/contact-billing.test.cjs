@@ -210,9 +210,9 @@ test('dated limited account totals keep later December dues separate from Januar
   const charges = [{...charge,credit:0,due:'2026-12-30'}, {...charge,credit:0,due:'2027-01-01',cents:13200}]
   const figures = billing.billingFigures(data,charges,'2027-03-01')
   assert.equal(figures.outstanding,2400)
-  assert.equal(figures.overdue,13200)
-  assert.equal(figures.first,'Through Dec 2026')
-  assert.equal(figures.second,'Jan 2027 onward')
+  assert.equal(figures.overdue,0)
+  assert.equal(figures.first,'Outstanding')
+  assert.equal(figures.second,'Overdue')
   assert.equal(billing.billingFigures({...data,balancesVerified:false},charges,'2027-03-01').outstanding,null)
   assert.equal(billing.billingFigures({},charges,'2027-03-01').outstanding,15600)
 })

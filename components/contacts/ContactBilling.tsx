@@ -178,11 +178,13 @@ function AccountBilling({ tenant, account, student, compact, contactName, back, 
 
   const charges = (data.charges ?? []).filter(c => !filter || c.student === filter)
   const { outstanding, overdue, first, second } = billingFigures(data, charges, today())
-  const snapshotLabel = data.partialAsOf && `Partial account history · ${new Date(data.partialAsOf + 'T12:00:00Z').toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' })}${data.partialAsOf === '2026-12-21' ? ' at 8:46 PM PST' : ''}`
   const change = (next: typeof mode) => { setError(''); setNotice(''); setMode(next) }
   const studentName = (id: string | null) => students.find(s => s.id === id)?.name || (id ? 'Former student' : data.name)
-  const subscriptions = students.filter(s => !filter || filter === s.id).flatMap(s =>
-    (people.find(p => p.student_id === s.id)?.profile_enrollments ?? []).map(e => ({
+  // Imported invoices belong to the account. Profile subscriptions have their own student links.
+  const planPeople = data.partialAsOf ? people.filter(p => p.tenant_id === tenant && p.account_id === account && p.student_id) : people
+  const planStudents = data.partialAsOf ? planPeople.map(p => ({ id: p.student_id ?? '', name: [p.first_name, p.last_name].join(' ').trim() })) : students
+  const subscriptions = planStudents.filter(s => !filter || filter === s.id).flatMap(s =>
+    (planPeople.find(p => p.student_id === s.id)?.profile_enrollments ?? []).filter(e => e.status !== 'ended').map(e => ({
       ...e, studentId: s.id, name: s.name, label: e.instrument || e.session_name || e.plan_name || 'Subscription',
     })))
   const arrangements: BillingArrangement[] = data.arrangements?.filter(item => !filter || item.student === filter) ?? []
@@ -215,7 +217,6 @@ function AccountBilling({ tenant, account, student, compact, contactName, back, 
       charges={charges} studentName={studentName} busy={busy} error={error} submit={save}
       close={closePayment} />
   const messages = <>
-    {snapshotLabel && <small>{snapshotLabel}</small>}
     {!documentId && paymentForm}
     {!documentId && notice && <div role="status">{notice}</div>}
     {!documentId && error && paymentTarget === null && mode !== 'add' && <div role="alert" style={{ color: colors.error }}>{error}</div>}
@@ -228,7 +229,7 @@ function AccountBilling({ tenant, account, student, compact, contactName, back, 
       {data.unavailable ? missing : <>
         <div style={columns}>
           <NotificationCard fullWidth tone={(outstanding ?? 0) > 0 ? 'danger' : 'neutral'} label={first} value={money(outstanding)} />
-          <NotificationCard fullWidth tone={!data.partialAsOf && (overdue ?? 0) > 0 ? 'danger' : 'neutral'} label={second} value={money(overdue)} />
+          <NotificationCard fullWidth tone={(overdue ?? 0) > 0 ? 'danger' : 'neutral'} label={second} value={money(overdue)} />
         </div>
         <DetailField label="Unpaid invoices" value={outstanding === null ? 'Unavailable' : String(charges.filter(c => (remaining(c) ?? 0) > 0).length)} />
       </>}
@@ -258,9 +259,9 @@ function AccountBilling({ tenant, account, student, compact, contactName, back, 
         <section style={{ display: 'grid', gap: spacing.lg, minWidth: 0 }}>
         <SectionTitle as="h2" variant="card">Subscription billing</SectionTitle>
         <ResponsiveDataTable rows={rows} getRowKey={item => item.id} ariaLabel="Subscription billing" minDesktopWidth={920}
-          stickyHeader={false} emptyContent="No current subscriptions" columns={[
+          stickyHeader={false} emptyContent={data.partialAsOf && (!planPeople.length || planPeople.some(p => !p.profile_enrollments)) ? 'Unavailable' : 'No current subscriptions'} columns={[
             { id: 'plan', header: 'Subscription', width: '1.5fr', render: lesson },
-            { id: 'student', header: 'Student', width: '1fr', render: item => studentName(item.student) },
+            { id: 'student', header: 'Student', width: '1fr', render: item => planStudents.find(s => s.id === item.student)?.name || studentName(item.student) },
             { id: 'price', header: 'Price', width: '1fr', render: item => money(item.priceCents ?? null) },
             { id: 'frequency', header: 'Frequency', width: '1fr', render: item => item.frequency || 'Unavailable' },
             { id: 'payer', header: 'Payer', width: '1fr', render: item => payers.find(h => h.id === item.payerId)?.name || 'Unavailable' },

@@ -107,16 +107,9 @@ export function totals(charges: Charge[], today: string, verified = true) {
 }
 
 export function billingFigures(data: BillingAccount, charges: Charge[], day: string) {
-  const verified = data.balancesVerified !== false
-  if (!data.partialAsOf) return { ...totals(charges, day, verified), first: 'Outstanding', second: 'Overdue' }
-  const month = data.partialAsOf.slice(0, 7)
-  const date = new Date(data.partialAsOf + 'T12:00:00Z')
-  const label = () => date.toLocaleDateString('en-US', { month: 'short', year: 'numeric', timeZone: 'UTC' })
-  const first = `Through ${label()}`
-  date.setUTCFullYear(date.getUTCFullYear(), date.getUTCMonth() + 1, 1)
-  return { first, second: `${label()} onward`,
-    outstanding: totals(charges.filter(c => c.due.slice(0, 7) <= month), data.partialAsOf, verified).outstanding,
-    overdue: totals(charges.filter(c => c.due.slice(0, 7) > month), data.partialAsOf, verified).outstanding }
+  const asOf = data.partialAsOf
+  const period = asOf ? charges.filter(c => c.due.slice(0, 7) <= asOf.slice(0, 7)) : charges
+  return { ...totals(period, asOf ?? day, data.balancesVerified !== false), first: 'Outstanding', second: 'Overdue' }
 }
 
 export function invoiceDisplayStatus(invoice: Charge, today: string) {
