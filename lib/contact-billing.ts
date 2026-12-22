@@ -2,6 +2,8 @@ export type Charge = {
   id: string
   student: string | null
   description: string
+  recipient?: string
+  studentNames?: string[]
   cents: number
   credit: number
   paid: number
@@ -276,6 +278,22 @@ export function recentBillingActivity(charges: Charge[], transactions: BillingTr
 
 export function paymentMethodLabel(method: string) {
   return method === 'Cheque' ? 'Check' : method
+}
+
+// Invoice attribution never populates payment contacts or changes account scope.
+export function invoiceRecipient(data: BillingAccount, invoice: Charge) {
+  return invoice.recipient || billingPayers(data).find(p => p.id === invoice.payerId)?.name
+    || (invoice.source ? 'Unavailable' : data.name)
+}
+
+export function invoiceStudents(data: BillingAccount, invoice?: Charge) {
+  return invoice?.studentNames?.join(', ') || (invoice?.student
+    ? data.students.find(s => s.id === invoice.student)?.name || 'Former student' : undefined)
+}
+
+export function invoiceCaption(invoice: Charge) {
+  return invoice.source && invoice.reference && invoice.description !== invoice.reference
+    ? `${invoice.reference} · ${invoice.description}` : invoice.description
 }
 
 export function billingPayers(data: BillingAccount) {

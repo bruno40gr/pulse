@@ -5,7 +5,7 @@ import { useState, type CSSProperties, type ReactNode } from 'react'
 import { Badge, Button, Input, DenseSectionPanel, Select, DetailField } from '@/components/ui'
 import { ButtonBase } from '@/components/ui/ButtonBase'
 import { ResponsiveDataTable } from '@/components/ui/DataGridTable'
-import { paymentMethodLabel, billingPayers, remaining, billingFigures, isReceipt, isRecordedPayment, invoiceDisplayStatus as state, matchesInvoiceStatus, transactionStatus, recentBillingActivity, type BillingAccount, type Charge, type InvoiceDetail } from '@/lib/contact-billing'
+import { paymentMethodLabel, invoiceCaption, invoiceRecipient, invoiceStudents, billingPayers, remaining, billingFigures, isReceipt, isRecordedPayment, invoiceDisplayStatus as state, matchesInvoiceStatus, transactionStatus, recentBillingActivity, type BillingAccount, type Charge, type InvoiceDetail } from '@/lib/contact-billing'
 import { COMMUNICATION_TIME_ZONE } from '@/lib/communication-time'
 import { Modal, ModalHeader, ModalBody } from '@/components/ui/Modal'
 import { InvoiceFieldStep, InvoiceTools } from './InvoiceTools'
@@ -52,7 +52,7 @@ export function InvoiceDocument({ tools, school, detail, due, credit, total, stu
     {school?.schoolLogo ? <img src={school.schoolLogo} alt={school.schoolName || 'School logo'} referrerPolicy="no-referrer" style={{ maxWidth: '50%', height: spacing['4xl'], objectFit: 'contain', objectPosition: 'left' }} /> : school?.schoolName && <strong>{school.schoolName}</strong>}
     {tools}</div>
     <div className={s.between}>
-      <div><h2>Invoice</h2>{invoice && <small title={invoice.id}>{invoice.reference || '#' + reference(invoice.id)}</small>}</div>
+      <div><h2>Invoice</h2>{invoice && <small title={invoice.id}>{invoice.source && invoice.reference ? invoiceCaption(invoice) : invoice.reference || '#' + reference(invoice.id)}</small>}</div>
       <Status unpaid={!!invoice && (remaining(invoice) ?? 0) > 0} label={invoice ? state(invoice, today) : 'Draft'} />
     </div>
     <div className={s.facts}>
@@ -125,17 +125,17 @@ export function BillingViews({ manage, history, remember, documentId, closeDocum
       : last ? `${methodName(last)} · ${date(last.date)}` : 'Paid'
     return <ButtonBase key={c.id} type="button" aria-label={`View invoice ${c.reference || reference(c.id)}`} className={`${s.invoice} ${tableStyles.row}`} aria-pressed={selected}
       onClick={() => openInvoice(c.id)}>
-      <span><strong>{c.description}{(c.detail?.lines.length ?? 0) > 1 && ' + ' + ((c.detail?.lines.length ?? 1) - 1)}</strong>
-        <small>{[studentName(c.student), subtitle].filter(Boolean).join(' · ')}</small></span>
+      <span><strong>{invoiceCaption(c)}{(c.detail?.lines.length ?? 0) > 1 && ' + ' + ((c.detail?.lines.length ?? 1) - 1)}</strong>
+        <small>{[invoiceStudents(data, c) || studentName(c.student), subtitle].filter(Boolean).join(' · ')}</small></span>
       <Status unpaid={(remaining(c) ?? 0) > 0} label={label} />
       <span className={s.amount}>{money(c.totalUnavailable ? null : c.cents - c.credit)}{c.paid > 0 && (remaining(c) ?? 0) > 0 && <small>{money(remaining(c))} due</small>}</span>
     </ButtonBase>
   }
   function renderDocument(current: Charge, inModal = false) {
     return <div className={s.document} key={current.id}>
-          <InvoiceDocument tools={!current.draft && <InvoiceTools addField={inModal ? () => setFields(current.detail?.fields.length) : undefined} invoice={current} data={data} busy={busy} manage={manage} status={state(current,today)} />} school={data} invoice={current} today={today} student={current.student ? studentName(current.student) : undefined}
+          <InvoiceDocument tools={!current.draft && <InvoiceTools addField={inModal ? () => setFields(current.detail?.fields.length) : undefined} invoice={current} data={data} busy={busy} manage={manage} status={state(current,today)} />} school={data} invoice={current} today={today} student={invoiceStudents(data, current)}
             detail={current.detail ?? {lines:[{description:current.description,quantity:1,rate:current.cents}],fields:[],message:''}}
-            total={current.cents} credit={current.credit} due={current.due} billTo={billingPayers(data).find(holder => holder.id === current.payerId)?.name || (current.source === 'opus1' ? 'Unavailable' : data.name)}
+            total={current.cents} credit={current.credit} due={current.due} billTo={invoiceRecipient(data, current)}
             payments={transactions?.filter(t => t.charge === current.id).map(t => ({ ...t, payer: t.payer || billingPayers(data).find(holder => holder.id === t.payerId)?.name }))}
             actions={data.canWrite && data.manualPayments && (remaining(current) ?? 0) > 0
               ? <div className={s.between}><Button disabled={busy} onClick={() => record(current.id)}>{data.canEditArrangements && data.payerContacts ? 'Take payment' : 'Record payment'}</Button></div>
@@ -232,14 +232,15 @@ export function BillingViews({ manage, history, remember, documentId, closeDocum
         ...narrow ? [] : [{id:'date',header:'Date',width:'1fr',render:(p: Receipt) => date(p.date)}],
         {id:'invoice',header:'Invoice',width:narrow ? '1.15fr' : '1.4fr',render:p => {
           const invoice = byId.get(p.charge)
+          const names = invoiceStudents(data, invoice)
           const number = invoice?.reference || reference(p.charge)
           return <span><Button size="sm" variant="secondary" aria-label={`View invoice ${number}`} onClick={() => { remember({ transaction: receiptKey(p) }); openInvoice(p.charge) }}>
             <FileText size={16} aria-hidden="true" />{number}
-          </Button>{narrow && <small>{date(p.date)}{invoice?.student && ` · ${studentName(invoice.student)}`}</small>}</span>
+          </Button>{invoice?.source && invoice.description !== number && <small>{invoice.description}</small>}
+          {narrow && <small>{date(p.date)}{names && ` · ${names}`}</small>}</span>
         }},
         ...narrow ? [] : [{id:'student',header:'Student',width:'1fr',render:(p: Receipt) => {
-          const id = byId.get(p.charge)?.student
-          return id ? studentName(id) : '—'
+          return invoiceStudents(data, byId.get(p.charge)) || '—'
         }}],
         {id:'method',header:narrow ? 'Payment' : 'Method',width:'1.5fr',render:p => <span>{methodName(p)}
           {narrow && <span style={{ display: 'block' }}><TransactionStatus entry={p} /></span>}

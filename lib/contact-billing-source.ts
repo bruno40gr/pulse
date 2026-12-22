@@ -75,9 +75,17 @@ function projectSource(snapshot: BillingSourceSnapshot, scope: { tenant: string;
     balancesVerified: false, detailed: true, canWrite: false, canSelectPayer: false, canEditArrangements: false }
 }
 
+function checkedText(value: unknown): string {
+  if (typeof value !== 'string' || !value.trim() || value.length > 256 || /[\r\n\t]/.test(value)) {
+    throw Error('Invalid invoice text.')
+  }
+  return value.trim()
+}
+
 type ReviewedSnapshot = Omit<BillingSourceSnapshot, 'invoices' | 'transactions'> & {
   asOf: string; expectedBalance: number; invoiceCount: number; transactionCount: number
-  invoices: (BillingSourceSnapshot['invoices'][number] & { remainingCents: number })[]
+  invoices: (BillingSourceSnapshot['invoices'][number] & { remainingCents: number
+    recipient?: string | null; studentNames?: string[] | null; description?: string | null })[]
   transactions: (BillingTransaction & { evidence: string })[]
 }
 
@@ -153,6 +161,17 @@ export function reviewedSourceBilling(snapshot: ReviewedSnapshot, scope: { tenan
       entry.recordedReturn = payments.get(entry.originalId)?.sourceStatus === 'Refunded' ? 'full' : 'partial'
     }
   }
-  data.charges.forEach((charge, i) => { charge.balance = { verified: true, cents: snapshot.invoices[i].remainingCents } })
+  data.charges.forEach((charge, i) => {
+    const { remainingCents, recipient, studentNames, description } = snapshot.invoices[i]
+    charge.balance = { verified: true, cents: remainingCents }
+    if (recipient != null) charge.recipient = checkedText(recipient)
+    if (studentNames != null) {
+      if (charge.student || !Array.isArray(studentNames) || !studentNames.length || studentNames.length > 3) {
+        throw Error('Invalid invoice students.')
+      }
+      charge.studentNames = studentNames.map(checkedText)
+      if (description != null) charge.description = checkedText(description)
+    } else if (description != null) throw Error('Missing invoice students.')
+  })
   return { ...data, balancesVerified: true, partialAsOf: snapshot.asOf }
 }

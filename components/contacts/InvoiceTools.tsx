@@ -4,7 +4,7 @@ import { useState } from 'react'
 import { Button, FieldGrid, Input } from '@/components/ui'
 import { Modal, ModalHeader, ModalBody, ModalFooter } from '@/components/ui/Modal'
 import { invoiceTextPdf } from '@/lib/academy/academy-invoice-document'
-import { billingPayers, remaining, type BillingAccount, type Charge } from '@/lib/contact-billing'
+import { invoiceRecipient, invoiceStudents, remaining, type BillingAccount, type Charge } from '@/lib/contact-billing'
 import { OverflowMenu } from '@/components/ui/OverflowMenu'
 import type { ManagePayer } from './BillingPayers'
 
@@ -20,9 +20,11 @@ export function InvoiceTools({ invoice, data, status, busy, manage, addField }: 
   const reference = invoice.reference || invoice.id.split('-')[0].toUpperCase()
   function documentFile() {
     const detail = invoice.detail
+    const names = invoiceStudents(data, invoice)
     const contents = [data.schoolName || '', `Invoice ${reference}`, `Status: ${status}`,
-      `Bill to: ${billingPayers(data).find(p => p.id === invoice.payerId)?.name || (invoice.source ? 'Unavailable' : data.name)}`,
-      ...(invoice.student ? [`Student: ${data.students.find(s => s.id === invoice.student)?.name || 'Former student'}`] : []),
+      ...(invoice.source && invoice.description !== reference ? [invoice.description] : []),
+      `Bill to: ${invoiceRecipient(data, invoice)}`,
+      ...(names ? [`Student: ${names}`] : []),
       `Issued: ${invoice.issuedOn || 'Unavailable'}    Due: ${invoice.due}`,
       ...(detail?.fields.map(f => `${f.label}: ${f.value}`) ?? []), '',
       ...(detail?.lines.map(l => `${l.description}   ${l.quantity} x ${money(l.rate)}   ${money(l.quantity*l.rate)}`)
