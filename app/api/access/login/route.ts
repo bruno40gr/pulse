@@ -45,6 +45,10 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'This staff account is not active.' }, { status: 403 })
     }
 
+    if (body.expectedWorkspace && body.expectedWorkspace !== membership.id) {
+      return NextResponse.json({ error: 'Sign in with the account that opened this workspace.' }, { status: 403 })
+    }
+
     const isClaimed = membership.status === 'active' && Boolean(membership.auth_user_id)
     if (isClaimed) {
       const person = Array.isArray(membership.person) ? membership.person[0] : membership.person
