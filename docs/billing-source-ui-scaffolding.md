@@ -226,6 +226,43 @@ ownership. The separate verified file supplies the payer IDs for all 39 Open
 invoices, including 36 with no transaction payer. Obtain invoice-level ownership
 and verified account mappings before presenting complete history.
 
+### December 21, 2026 (Pacific) — production account and release boundary
+
+The approved account-only prospect was provisioned in Headliner. A separate
+read verified one primary self-holder, the same contacted inquiry, unchanged
+CRM contact and 34 events, and the same open reminder linked to the person.
+People/accounts/holders increased by one each; students (310) and enrollments
+(559) were unchanged. No account invitation, balance or source crosswalk was
+created. Do not provision again. The 4000 cents remain source evidence only.
+
+The December 19 open report reconciled 483900 original cents less 29600
+applied to 454300 remaining across 39 invoices and ten payers. Nine provisional
+account matches cover 11 invoiced clients. The later production Opus batches
+cover attendance and subscriptions only. Before activation obtain current
+invoice-level balances, payment changes, credit treatment and reviewed account
+mappings. Resolve historical coverage above, including 235 closed invoices
+with blank totals and two transaction references outside the inventory.
+Do not publish the open-only file or substitute a subscription for ownership.
+
+**Schema-only recovery drill.** The December 21 schema dump restored with
+platform errors (extensions, realtime, roles and privileges). With stop-on-error
+enabled after restore, migration `202612200001` installed independently. All
+five tables had RLS and no direct privileges for anon, authenticated or
+service_role. Only service_role among those roles could execute the reader.
+The native charge and cash migrations are unnecessary for this isolated step.
+No production schema change or read activation was performed in this drill.
+
+For a separately approved reversal of that exact empty migration, first keep
+source reads disabled. In one transaction acquire ACCESS EXCLUSIVE NOWAIT on
+all five snapshot tables and abort if any contains rows. Drop the scoped
+`public.read_opus_billing(uuid,uuid,date)` function, then the five public
+`opus_billing_` tables (transactions, invoices, holds, payers, snapshots), then
+`public.opus_student_scope` and `public.opus_account_scope`. Never use CASCADE.
+Stop on drift, dependencies or data; a populated snapshot needs a separate
+recovery review. The empty rollback and reinstall succeeded in disposable
+Docker. With all three billing migrations installed, contact billing, snapshot
+and replay SQL checks completed with rollback. No production loader is installed.
+
 ## Original display and backend contract
 
 - `lib/contact-billing-source.ts` accepts an explicitly tenant/account-scoped
