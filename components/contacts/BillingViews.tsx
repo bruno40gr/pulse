@@ -5,7 +5,7 @@ import { useState, type CSSProperties, type ReactNode } from 'react'
 import { Badge, Button, Input, DenseSectionPanel, Select, DetailField } from '@/components/ui'
 import { ButtonBase } from '@/components/ui/ButtonBase'
 import { ResponsiveDataTable } from '@/components/ui/DataGridTable'
-import { paymentMethodLabel, billingPayers, remaining, billingFigures, isReceipt, invoiceDisplayStatus as state, matchesInvoiceStatus, transactionStatus, recentBillingActivity, type BillingAccount, type Charge, type InvoiceDetail } from '@/lib/contact-billing'
+import { paymentMethodLabel, billingPayers, remaining, billingFigures, isReceipt, isRecordedPayment, invoiceDisplayStatus as state, matchesInvoiceStatus, transactionStatus, recentBillingActivity, type BillingAccount, type Charge, type InvoiceDetail } from '@/lib/contact-billing'
 import { COMMUNICATION_TIME_ZONE } from '@/lib/communication-time'
 import { Modal, ModalHeader, ModalBody } from '@/components/ui/Modal'
 import { InvoiceFieldStep, InvoiceTools } from './InvoiceTools'
@@ -116,7 +116,7 @@ export function BillingViews({ manage, history, remember, documentId, closeDocum
     return (!from || day >= from) && (!to || day <= to)
   })
   const missing = <p role="status">Invoice and payment records aren’t connected yet.</p>
-  const latest = (c: Charge) => transactions?.find(t => t.charge === c.id && isReceipt(t))
+  const latest = (c: Charge) => transactions?.find(t => t.charge === c.id && (isReceipt(t) || isRecordedPayment(t)))
   function invoiceRow(c: Charge, selected?: boolean) {
     const last = latest(c)
     const label = state(c, today)

@@ -34,7 +34,7 @@ function projectSource(snapshot: BillingSourceSnapshot, scope: { tenant: string;
   const entries = new Map(snapshot.transactions.map(t => [t.id, t]))
   const transactionIds = new Set<string>()
   for (const transaction of snapshot.transactions) {
-    if (!transaction.id || transactionIds.has(transaction.id) || !ids.has(transaction.charge)
+    if (transaction.recordedPayment !== undefined || !transaction.id || transactionIds.has(transaction.id) || !ids.has(transaction.charge)
       || transaction.source !== 'opus1' || !Number.isSafeInteger(transaction.cents)
       || transaction.surchargeCents !== undefined && transaction.surchargeCents !== null
         && (!Number.isSafeInteger(transaction.surchargeCents) || transaction.surchargeCents < 0
@@ -148,6 +148,7 @@ export function reviewedSourceBilling(snapshot: ReviewedSnapshot, scope: { tenan
   if (snapshot.transactions.some(t => t.evidence === 'card_original' && !reversed.has(t.id))) throw Error('Missing reversal.')
   const data = projectSource(snapshot, scope, recorded)
   for (const entry of data.transactions ?? []) {
+    if (recorded.has(entry.id) && (entry.method === 'Cash' || entry.method === 'Check')) entry.recordedPayment = true
     if (entry.method === 'Credit Card' && entry.originalId) {
       entry.recordedReturn = payments.get(entry.originalId)?.sourceStatus === 'Refunded' ? 'full' : 'partial'
     }

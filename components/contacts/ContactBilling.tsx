@@ -1,5 +1,6 @@
 'use client'
 
+import { currentStudentEnrollments } from '@/lib/contact-subscriptions'
 import { Plus, X } from 'lucide-react'
 import { NotificationCard } from '@/components/ui/NotificationCard'
 import { LoadingSkeleton } from '@/components/ui/LoadingSkeleton'
@@ -164,7 +165,8 @@ function AccountBilling({ tenant, account, student, compact, contactName, back, 
     if (tab !== 'invoices' || narrow) setDocumentId(id)
     setNotice('')
   }
-  const students = data?.unavailable ? people.map(p => ({ id: p.student_id ?? '', name: [p.first_name, p.last_name].join(' ').trim() })) : data?.students ?? []
+  const scopedPeople = people.filter(p => p.tenant_id === tenant && p.account_id === account && p.student_id)
+  const students = data?.unavailable ? scopedPeople.map(p => ({ id: p.student_id ?? '', name: [p.first_name, p.last_name].join(' ').trim() })) : data?.students ?? []
   const header = !compact && back && <SlidePanelHeader profileHeight compact={mobile} title="Billing"
     breadcrumbs={contactName ? [{ label: contactName, onClick: back }] : undefined}
     breadcrumbPlacement="subtitle"
@@ -181,10 +183,10 @@ function AccountBilling({ tenant, account, student, compact, contactName, back, 
   const change = (next: typeof mode) => { setError(''); setNotice(''); setMode(next) }
   const studentName = (id: string | null) => students.find(s => s.id === id)?.name || (id ? 'Former student' : data.name)
   // Imported invoices belong to the account. Profile subscriptions have their own student links.
-  const planPeople = data.partialAsOf ? people.filter(p => p.tenant_id === tenant && p.account_id === account && p.student_id) : people
+  const planPeople = data.partialAsOf || data.unavailable ? scopedPeople : people
   const planStudents = data.partialAsOf ? planPeople.map(p => ({ id: p.student_id ?? '', name: [p.first_name, p.last_name].join(' ').trim() })) : students
   const subscriptions = planStudents.filter(s => !filter || filter === s.id).flatMap(s =>
-    (planPeople.find(p => p.student_id === s.id)?.profile_enrollments ?? []).filter(e => e.status !== 'ended').map(e => ({
+    currentStudentEnrollments(planPeople.find(p => p.student_id === s.id)?.profile_enrollments ?? []).map(e => ({
       ...e, studentId: s.id, name: s.name, label: e.instrument || e.session_name || e.plan_name || 'Subscription',
     })))
   const arrangements: BillingArrangement[] = data.arrangements?.filter(item => !filter || item.student === filter) ?? []
@@ -259,7 +261,7 @@ function AccountBilling({ tenant, account, student, compact, contactName, back, 
         <section style={{ display: 'grid', gap: spacing.lg, minWidth: 0 }}>
         <SectionTitle as="h2" variant="card">Subscription billing</SectionTitle>
         <ResponsiveDataTable rows={rows} getRowKey={item => item.id} ariaLabel="Subscription billing" minDesktopWidth={920}
-          stickyHeader={false} emptyContent={data.partialAsOf && (!planPeople.length || planPeople.some(p => !p.profile_enrollments)) ? 'Unavailable' : 'No current subscriptions'} columns={[
+          stickyHeader={false} emptyContent={(data.partialAsOf || data.unavailable) && (!planPeople.length || planPeople.some(p => (!filter || p.student_id === filter) && !p.profile_enrollments)) ? 'Unavailable' : 'No current subscriptions'} columns={[
             { id: 'plan', header: 'Subscription', width: '1.5fr', render: lesson },
             { id: 'student', header: 'Student', width: '1fr', render: item => planStudents.find(s => s.id === item.student)?.name || studentName(item.student) },
             { id: 'price', header: 'Price', width: '1fr', render: item => money(item.priceCents ?? null) },

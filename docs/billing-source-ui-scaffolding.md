@@ -190,8 +190,8 @@ checks membership and access before calling it. Keep opening balances blocked.
 Remaining cents are explicit for every published invoice. Unknown debt blocks
 publication. Matched recorded cash/check amounts reconcile applied amounts
 without becoming card receipts, proof of clearance or native ledger entries.
-The existing transaction view treats non-receipt successes as Unverified; agree
-on presentation before live use. Cash reversals retain a negative sign and no
+Reviewed matched cash/check entries show Recorded in transaction status and
+Cash or Check in recent activity. Unmatched successes remain Unverified. Cash reversals retain a negative sign and no
 claim of payout. Hold unverified card refunds and unsupported history separately.
 Do not activate against a partial history or present a stale snapshot as current.
 

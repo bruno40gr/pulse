@@ -28,11 +28,27 @@ test('reviewed checks apply without receipt eligibility; failures and signed rev
       {...check,id:'return',charge:'v',method:'Cash',cents:-12000,evidence:'cash_reversal',cashHistory:{kind:'reversal',cashReturnVerified:false}}]}
   const data = reviewedSourceBilling(snapshot,scope)
   assert.equal(data.transactions.filter(isReceipt).length,0)
+  const { isRecordedPayment, recentBillingActivity, transactionStatus } = load('lib/contact-billing')
+  assert.deepEqual(Array.from(data.transactions, isRecordedPayment), [true,false,false])
+  assert.equal(isRecordedPayment(check), false)
+  assert.equal(transactionStatus(check),'Unverified')
+  assert.equal(transactionStatus(data.transactions[0]),'Recorded')
+  const cash = reviewedSourceBilling({...snapshot,transactions:[{...check,method:'Cash',evidence:'matched_recorded_cash'},...snapshot.transactions.slice(1)]},scope)
+  assert.equal(isRecordedPayment(cash.transactions[0]),true)
+  assert.equal(isReceipt(cash.transactions[0]),false)
+  for (const patch of [{sourceStatus:'Failed'},{cents:-1},{method:'Credit Card'},{receiptEligible:true},{settlementVerified:true}]) {
+    assert.equal(isRecordedPayment({...data.transactions[0],...patch}),false)
+  }
+  const events = recentBillingActivity(data.charges, data.transactions)
+  assert.equal(events.filter(e=>e.cents===8000 && e.invoiceId==='a' && e.kind==='Check').length,1)
+  assert.equal(recentBillingActivity(cash.charges,cash.transactions).filter(e=>e.kind==='Cash').length,1)
+  assert.equal(events.filter(e=>e.cents<0).length,1)
+  assert.equal(recentBillingActivity([],data.transactions).length,0)
   assert.equal(data.charges[0].paid,8000)
   assert.equal(invoiceAmount(data.charges[1]),null)
   assert.equal(remaining(data.charges[2]),0)
   assert.equal(totals(data.charges,scope.asOf,data.balancesVerified).outstanding,4000)
-  for (const patch of [{receiptEligible:true},{evidence:''},{id:'failed'},{charge:'b'},{cents:1}]) {
+  for (const patch of [{recordedPayment:true},{receiptEligible:true},{evidence:''},{id:'failed'},{charge:'b'},{cents:1}]) {
     assert.throws(()=>reviewedSourceBilling({...snapshot,transactions:[{...check,...patch},...snapshot.transactions.slice(1)]},scope))
   }
   assert.throws(()=>reviewedSourceBilling({...snapshot,invoices:[{...invoice,student:'other'},...snapshot.invoices.slice(1)]},scope))
