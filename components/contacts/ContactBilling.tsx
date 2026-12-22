@@ -16,7 +16,7 @@ import { RecordPayment } from './RecordPayment'
 import { BillingViews, money, type BillingHistory } from './BillingViews'
 import s from './Billing.module.css'
 import { Tabs } from '@/components/ui/Tabs'
-import { billingPayers, cents, remaining, totals, validCharge, validDetail, type InvoiceDetail, type BillingAccount, type BillingArrangement, type Charge } from '@/lib/contact-billing'
+import { billingPayers, cents, remaining, billingFigures, validCharge, validDetail, type InvoiceDetail, type BillingAccount, type BillingArrangement, type Charge } from '@/lib/contact-billing'
 import { ResponsiveDataTable } from '@/components/ui/DataGridTable'
 import { COMMUNICATION_TIME_ZONE } from '@/lib/communication-time'
 import { colors, spacing, typography } from '@/lib/tokens'
@@ -63,7 +63,8 @@ function AccountBilling({ tenant, account, student, compact, contactName, back, 
   const [documentId, setDocumentId] = useState('')
   const [histories, setHistories] = useState<Record<string, BillingHistory>>({})
   const positions = useRef(new Map<string, { top: number; left: number; preview: number }>())
-  const [filter, setFilter] = useState(student || '')
+  const [selectedStudent, setFilter] = useState(student || '')
+  const filter = data?.partialAsOf ? '' : selectedStudent
   const [tab, setTab] = useState<string>(initialTab)
   const scroll = useRef<HTMLDivElement>(null)
   const [paymentTarget, setPaymentTarget] = useState<string | null>(null)
@@ -176,7 +177,8 @@ function AccountBilling({ tenant, account, student, compact, contactName, back, 
   </DenseSectionPanel></>
 
   const charges = (data.charges ?? []).filter(c => !filter || c.student === filter)
-  const { outstanding, overdue } = totals(charges, today(), data.balancesVerified !== false)
+  const { outstanding, overdue, first, second } = billingFigures(data, charges, today())
+  const snapshotLabel = data.partialAsOf && `Partial account history · ${new Date(data.partialAsOf + 'T12:00:00Z').toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' })}${data.partialAsOf === '2026-12-21' ? ' at 8:46 PM PST' : ''}`
   const change = (next: typeof mode) => { setError(''); setNotice(''); setMode(next) }
   const studentName = (id: string | null) => students.find(s => s.id === id)?.name || (id ? 'Former student' : data.name)
   const subscriptions = students.filter(s => !filter || filter === s.id).flatMap(s =>
@@ -213,6 +215,7 @@ function AccountBilling({ tenant, account, student, compact, contactName, back, 
       charges={charges} studentName={studentName} busy={busy} error={error} submit={save}
       close={closePayment} />
   const messages = <>
+    {snapshotLabel && <small>{snapshotLabel}</small>}
     {!documentId && paymentForm}
     {!documentId && notice && <div role="status">{notice}</div>}
     {!documentId && error && paymentTarget === null && mode !== 'add' && <div role="alert" style={{ color: colors.error }}>{error}</div>}
@@ -224,8 +227,8 @@ function AccountBilling({ tenant, account, student, compact, contactName, back, 
     <DenseSectionPanel title="Account balance" actions={pay} headerAlignment="center" contentStyle={stack}>
       {data.unavailable ? missing : <>
         <div style={columns}>
-          <NotificationCard fullWidth tone={(outstanding ?? 0) > 0 ? 'danger' : 'neutral'} label="Outstanding" value={money(outstanding)} />
-          <NotificationCard fullWidth tone={(overdue ?? 0) > 0 ? 'danger' : 'neutral'} label="Overdue" value={money(overdue)} />
+          <NotificationCard fullWidth tone={(outstanding ?? 0) > 0 ? 'danger' : 'neutral'} label={first} value={money(outstanding)} />
+          <NotificationCard fullWidth tone={!data.partialAsOf && (overdue ?? 0) > 0 ? 'danger' : 'neutral'} label={second} value={money(overdue)} />
         </div>
         <DetailField label="Unpaid invoices" value={outstanding === null ? 'Unavailable' : String(charges.filter(c => (remaining(c) ?? 0) > 0).length)} />
       </>}
@@ -279,7 +282,7 @@ function AccountBilling({ tenant, account, student, compact, contactName, back, 
       </div> : <BillingViews manage={manage} history={history} remember={remember} openInvoice={openInvoice}
         documentId={documentId} closeDocument={paymentTarget !== null ? closePayment : () => { setDocumentId(''); setError('') }} theme={theme} narrow={narrow}
         payment={documentId && paymentTarget !== null ? paymentForm : null} notice={notice} error={error} data={data} charges={charges}
-        filter={filter} tab={tab} today={today()} studentName={studentName} busy={busy} pay={pay} record={record}
+        filter={filter} tab={tab} today={data.partialAsOf ?? today()} studentName={studentName} busy={busy} pay={pay} record={record}
         create={() => change('add')} issue={id => save({kind:'issue', id}, 'Invoice issued.')} />}
     </div></div>
   </div></>

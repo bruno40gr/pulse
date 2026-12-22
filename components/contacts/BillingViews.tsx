@@ -5,7 +5,7 @@ import { useState, type CSSProperties, type ReactNode } from 'react'
 import { Badge, Button, Input, DenseSectionPanel, Select, DetailField } from '@/components/ui'
 import { ButtonBase } from '@/components/ui/ButtonBase'
 import { ResponsiveDataTable } from '@/components/ui/DataGridTable'
-import { paymentMethodLabel, billingPayers, remaining, totals, isReceipt, invoiceDisplayStatus as state, transactionStatus, recentBillingActivity, type BillingAccount, type Charge, type InvoiceDetail } from '@/lib/contact-billing'
+import { paymentMethodLabel, billingPayers, remaining, billingFigures, isReceipt, invoiceDisplayStatus as state, transactionStatus, recentBillingActivity, type BillingAccount, type Charge, type InvoiceDetail } from '@/lib/contact-billing'
 import { COMMUNICATION_TIME_ZONE } from '@/lib/communication-time'
 import { Modal, ModalHeader, ModalBody } from '@/components/ui/Modal'
 import { InvoiceFieldStep, InvoiceTools } from './InvoiceTools'
@@ -102,7 +102,7 @@ export function BillingViews({ manage, history, remember, documentId, closeDocum
   openInvoice, data, charges, tab, filter, studentName, today, busy, create, issue, pay, record }: Props) {
   const [fields, setFields] = useState<number>()
   const { status = '', transactionInvoice = '', transactionStatus: outcome = '', from = '', to = '' } = history
-  const { outstanding, overdue } = totals(charges, today, data.balancesVerified !== false)
+  const { outstanding, overdue, first, second } = billingFigures(data, charges, today)
   const unpaid = charges.filter(c => (remaining(c) ?? 0) > 0)
   const byId = new Map(charges.map(c => [c.id, c]))
   const transactions = data.transactions?.filter(p => byId.has(p.charge))
@@ -174,8 +174,8 @@ export function BillingViews({ manage, history, remember, documentId, closeDocum
       <DenseSectionPanel title="Account balance" headingLevel="h2" actions={pay} headerAlignment="center">
         {data.unavailable ? missing : <>
           <div className={s.figures}>
-            <div><small style={outstanding ? { color: colors.error } : undefined}>Outstanding</small><strong>{money(outstanding)}</strong></div>
-            <div><small style={overdue ? { color: colors.error } : undefined}>Overdue</small><strong>{money(overdue)}</strong></div>
+            <div><small style={outstanding ? { color: colors.error } : undefined}>{first}</small><strong>{money(outstanding)}</strong></div>
+            <div><small style={!data.partialAsOf && overdue ? { color: colors.error } : undefined}>{second}</small><strong>{money(overdue)}</strong></div>
           </div>
           <DetailField label="Next scheduled payment" value="Unavailable">
             {scheduled && <div>

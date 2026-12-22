@@ -66,6 +66,7 @@ test('dated Opus reads never permit writes or fall back to native balances', asy
   assert.equal((await api.post(charge)).status,403)
   const result = await (await api.get()).json()
   assert.equal(result.canWrite,false)
+  assert.equal(result.partialAsOf,env.OPUS_BILLING_READ_AS_OF)
   assert.equal(result.charges[0].balance.cents,4000)
   assert.deepEqual(JSON.parse(JSON.stringify(api.calls)),[{p_tenant:'school',p_account:id,p_as_of:'2026-12-19'}])
   for (const patch of [{account:'other'},{tenant:'other'},{asOf:'2026-12-18'},{invoiceCount:2},{expectedBalance:0}]) {
@@ -201,4 +202,17 @@ test('manual payments require owner access, a valid receipt and matching amounts
   const missing = setup('owner',{code:'PGRST202'})
   assert.equal((await missing.post(receipt)).status,503)
   assert.equal(missing.calls.length,1)
+})
+
+
+test('dated limited account totals keep later December dues separate from January', () => {
+  const data = { partialAsOf:'2026-12-21', balancesVerified:true }
+  const charges = [{...charge,credit:0,due:'2026-12-30'}, {...charge,credit:0,due:'2027-01-01',cents:13200}]
+  const figures = billing.billingFigures(data,charges,'2027-03-01')
+  assert.equal(figures.outstanding,2400)
+  assert.equal(figures.overdue,13200)
+  assert.equal(figures.first,'Through Dec 2026')
+  assert.equal(figures.second,'Jan 2027 onward')
+  assert.equal(billing.billingFigures({...data,balancesVerified:false},charges,'2027-03-01').outstanding,null)
+  assert.equal(billing.billingFigures({},charges,'2027-03-01').outstanding,15600)
 })

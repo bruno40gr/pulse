@@ -153,5 +153,5 @@ export function reviewedSourceBilling(snapshot: ReviewedSnapshot, scope: { tenan
     }
   }
   data.charges.forEach((charge, i) => { charge.balance = { verified: true, cents: snapshot.invoices[i].remainingCents } })
-  return { ...data, balancesVerified: true }
+  return { ...data, balancesVerified: true, partialAsOf: snapshot.asOf }
 }
