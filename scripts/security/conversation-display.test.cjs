@@ -52,7 +52,8 @@ test('list channel controls share contact header placement and opening respects 
   assert.doesNotMatch(list, /<SectionTitle|<SurfacePanel/)
   assert.match(list, /<ControlButton key=\{channel\} kind="toggle"/)
   assert.match(list, /aria-pressed=\{channelFilter === channel\}/)
-  assert.match(source, /filterConversationChannels\(contacts, channelFilter\)\.filter/)
+  assert.match(source, /const listContacts = contacts\.map\(item => \{\s*const own = personalRow\(item\)/)
+  assert.match(source, /filterConversationChannels\(listContacts, channelFilter\)\.filter/)
   assert.match(source, /if \(channelFilter !== 'all'\) \{ next.channel = channelFilter/)
 })
 test('Email retains reachable contacts before summaries or older history have loaded', () => {

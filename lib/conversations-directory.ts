@@ -2,7 +2,7 @@ import { supabaseAdmin } from '@/lib/supabase/admin'
 import { crmSupabaseAdmin } from '@/lib/supabase/crm-admin'
 import { normalizePhoneNumber } from '@/lib/phone'
 import type { ConversationPerson } from '@/lib/conversations-live'
-import { recipientAccounts, routesToAccountHolder, type RecipientAccount, type RecipientContact } from '@/lib/communication-recipients'
+import { adultSmsContact, recipientAccounts, routesToAccountHolder, type RecipientAccount, type RecipientContact } from '@/lib/communication-recipients'
 
 type DirectoryContact = RecipientContact & {
   account_holders?: { account_id: string; is_primary: boolean }[]
@@ -30,7 +30,7 @@ export function conversationContact(row: DirectoryContact): ConversationPerson {
     student: student ? studentName : '', stage: '', profileType: 'contact', profileId: row.id, smsContactId: row.id,
     // R2: a member row shows only that person's own number. The household number
     // belongs to the family row; it is never copied onto a member.
-    smsPicker: { name: studentName || row.email || 'Contact', phone: row.phone || '', isStudent: !!row.students?.length,
+    smsPicker: { directAdult: adultSmsContact(row), name: studentName || row.email || 'Contact', phone: row.phone || '', isStudent: !!row.students?.length,
       families: [...families].map(([id, role]) => ({ id, role })) },
   }
 }

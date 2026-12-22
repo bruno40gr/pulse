@@ -7,7 +7,7 @@ export function validContactSelection(value: unknown): value is string[] {
   return Array.isArray(value) && value.length > 0 && value.length <= 5000 && value.every(id => typeof id === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) && new Set(value).size === value.length
 }
 
-export async function communicationRecipients(tenantId: string, ids: string[], channel: 'email' | 'sms') {
+export async function communicationRecipients(tenantId: string, ids: string[], channel: 'email' | 'sms', intent: 'routed' | 'direct' = 'routed') {
   const contacts: RecipientContact[] = []
   for (let offset = 0; offset < ids.length; offset += 100) {
     const { data, error } = await supabaseAdmin.from('people')
@@ -21,7 +21,7 @@ export async function communicationRecipients(tenantId: string, ids: string[], c
   }
   // Preserve existing SMS support for lead-only CRM contacts. Resolve them in
   // preview as well as send, instead of bypassing preview during transport.
-  if (channel === 'sms') {
+  if (channel === 'sms' && intent !== 'direct') {
     const found = new Set(contacts.map(contact => contact.id))
     const missing = ids.filter(id => !found.has(id))
     for (let offset = 0; offset < missing.length; offset += 100) {
@@ -48,7 +48,7 @@ export async function communicationRecipients(tenantId: string, ids: string[], c
     suppressed.push(...(data || []) as RecipientContact[])
     if ((data || []).length < 500) break
   }
-  return resolveCommunicationRecipients(contacts, channel, suppressed)
+  return resolveCommunicationRecipients(contacts, channel, suppressed, intent)
 }
 
 export function recipientVersion(resolution: RecipientResolution) {

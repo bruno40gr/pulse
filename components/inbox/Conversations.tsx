@@ -34,6 +34,8 @@ import { useMediaQuery } from '@/lib/useMediaQuery'
 import { groupPrototypeContacts, type PrototypeChannel, type PrototypeMessage } from '@/lib/conversations-prototype'
 import { getActiveTenantId } from '@/lib/tenant'
 import { useSearchParams } from 'next/navigation'
+import { directSmsPerson, smsHistoryOwner, directDraftId } from '@/lib/direct-sms'
+import { smsDestination } from '@/lib/communication-recipients'
 import { mergeConversationThreads, personThread, type ConversationPerson, type LiveThread, type Mailbox } from '@/lib/conversations-live'
 import ConversationProfilePanel from '@/components/inbox/ConversationProfilePanel'
 import ComposePanel from '@/components/campaigns/ComposePanel'
@@ -67,6 +69,7 @@ type ConversationLocation = {
   contactId: string
   channel: PrototypeChannel
   activeId: string
+  directDraft?: string
   screen: 'list' | 'reader'
   /** Set when a recipient was opened from a broadcast, so Back can name its destination. */
   fromBroadcastId?: string
@@ -257,8 +260,9 @@ export default function Conversations({ emailPreview: previewEnabled = false, em
       // thread (with one), which is what made recipients look duplicated. The SMS contact
       // id is the same identity, so join on it before inventing a row.
       if (!person && thread.contact_id) person = nextPeople.find(person => person.smsContactId === thread.contact_id)
+      person = smsHistoryOwner(directory.people, person, thread.other_phone)
       if (person && !person.phone && thread.other_phone) person.phone = thread.other_phone
-      if (person && thread.display_name && thread.display_name !== thread.student_name) {
+      if (person && !person.smsPicker?.directAdult && thread.display_name && thread.display_name !== thread.student_name) {
         person.name = thread.display_name
         person.student = thread.student_name || person.student
       }
@@ -266,7 +270,7 @@ export default function Conversations({ emailPreview: previewEnabled = false, em
         person = { id: `phone:${thread.thread_key}`, name: thread.display_name || thread.other_phone, phone: thread.other_phone, email: '', student: thread.student_name || '', stage: thread.client_status || '', profileType: thread.profile_type, profileId: thread.profile_id, intakeType: thread.profile_intake_type || undefined, smsContactId: thread.contact_id }
         nextPeople.push(person)
       }
-      return { ...personThread(person), id: `sms:${thread.thread_key}`, phone: thread.other_phone, unread: thread.has_unread,
+      return { ...personThread(directSmsPerson(person) || person), id: `sms:${thread.thread_key}`, phone: thread.other_phone, unread: thread.has_unread,
         messages: thread.messages.slice().sort((a, b) => a.created_at.localeCompare(b.created_at)).map(message => ({
           id: message.id, channel: 'sms', direction: message.direction, body: message.body || '', timestamp: message.created_at,
           time: `${formatCommunicationTimestamp(message.created_at)}${message.direction === 'outbound' ? ` · ${message.status}` : ''}`,
@@ -522,11 +526,20 @@ export default function Conversations({ emailPreview: previewEnabled = false, em
   }
   const newerSummaries = emailSummaries.filter(summaryIsNewer)
   const contactHistories = [...threads.filter(thread => !newerSummaries.some(summary => summary.id === thread.id)), ...newerSummaries].map(scopeEmail).filter(thread => thread.channel !== 'email' || thread.messages.length || emailDrafts[thread.id]).map(markEmailLocallyRead)
-  const contacts = groupPrototypeContacts(mergeConversationThreads(people, contactHistories)).sort((a, b) => compareConversations(a, b, sort, sortDirection))
   const directoryById = new Map(people.map(person => [person.id, person]))
+  // A personal thread can arrive before a routed email. Never use its phone as
+  // the delivery address of a group, band or household selection.
+  const contacts = groupPrototypeContacts(mergeConversationThreads(people, contactHistories)).map(item => {
+    const entry = directoryById.get(item.id)
+    return entry?.smsPicker?.directAdult ? { ...item, phone: entry.phone } : item
+  }).sort((a, b) => compareConversations(a, b, sort, sortDirection))
   const smsPickerPeople = contacts.map(contact => directoryById.get(contact.id) || contact)
-  const contact = contacts.find(item => item.id === location.contactId) || contacts[0] || { ...personThread({ id: '', name: 'Contact', email: '', phone: '', student: '', stage: '', profileType: null, profileId: null, smsContactId: null }), threads: [], newSms: 0, newEmails: 0 }
-  const selectedPerson = people.find(person => person.id === contact.id)
+  const routedContact = contacts.find(item => item.id === location.contactId) || contacts[0] || { ...personThread({ id: '', name: 'Contact', email: '', phone: '', student: '', stage: '', profileType: null, profileId: null, smsContactId: null }), threads: [], newSms: 0, newEmails: 0 }
+  const selectedPerson = directoryById.get(location.contactId)
+  const direct = location.channel === 'sms' && location.activeId.startsWith('direct-sms:')
+  const personal = direct && selectedPerson ? directSmsPerson(selectedPerson) : undefined
+  const contact = direct ? { ...routedContact, id: location.contactId, name: personal?.name || 'Contact', student: '',
+    phone: personal && directDraftId(personal) === location.activeId ? personal.phone : '' } : routedContact
   const selectedBulkContact = openBroadcast && location.recipientId ? contacts.find(item => item.id === location.recipientId) || null : null
   const selectedBulkThread = selectedBulkContact
     ? selectedBulkContact.threads.find(thread => thread.channel === 'sms' && thread.messages.some(message => message.campaignId === openBroadcast?.campaignId))
@@ -547,9 +560,12 @@ export default function Conversations({ emailPreview: previewEnabled = false, em
     })
   }, [active, desktop, location.channel, location.screen, location.view, mailboxId, tenantId])
   const emptySms = { ...contact, id: `${contact.id}-sms-draft`, contactId: contact.id, channel: 'sms' as const, messages: [] }
-  const sms = location.activeId === emptySms.id && smsDrafts[emptySms.id]?.trim() ? emptySms
-    : threads.find(thread => thread.contactId === contact.id && thread.channel === 'sms' && thread.id === location.activeId)
-      || threads.find(thread => thread.contactId === contact.id && thread.channel === 'sms') || emptySms
+  const destination = smsDestination(contact.phone)
+  const candidates = threads.filter(thread => thread.channel === 'sms' && thread.contactId === contact.id &&
+    (!selectedPerson?.smsPicker?.directAdult || (destination && smsDestination(thread.phone) === destination)))
+  const sms = direct ? { ...(candidates[0] || emptySms), id: location.activeId, name: contact.name, student: '', phone: contact.phone }
+    : location.activeId === emptySms.id && smsDrafts[emptySms.id]?.trim() ? emptySms
+    : candidates.find(thread => thread.id === location.activeId) || candidates[0] || emptySms
   const draft = active ? emailDrafts[active.id] : undefined
   // Old Back/Forward entries must not recreate a sent or discarded draft.
   const contextThread = draft?.contextThreadId ? emails.find(thread => thread.id === draft.contextThreadId) : active
@@ -598,7 +614,19 @@ export default function Conversations({ emailPreview: previewEnabled = false, em
   })
   const broadcastCampaignIds = new Set(visibleBroadcasts.map(broadcast => broadcast.campaignId))
   const smsDraftIds = new Set(Object.entries(smsDrafts).filter(([, body]) => body.trim()).map(([id]) => id))
-  const visibleContacts = filterConversationChannels(contacts, channelFilter).filter(person => {
+  // Only a personal SMS row opens the direct reader. Batch and email callers
+  // continue to consume the routed contacts above.
+  function personalRow(item: typeof contacts[number]) {
+    const entry = directoryById.get(item.id)
+    if (!entry?.student || channelFilter === 'email' || (channelFilter === 'all' && item.channel !== 'sms')) return undefined
+    const own = directSmsPerson(entry)
+    return own?.phone ? own : undefined
+  }
+  const listContacts = contacts.map(item => {
+    const own = personalRow(item)
+    return own ? { ...item, name: own.name, student: '', phone: own.phone } : item
+  })
+  const visibleContacts = filterConversationChannels(listContacts, channelFilter).filter(person => {
     if (channelFilter === 'email' && !person.threads.some(thread => thread.channel === 'email' && thread.messages.length)) return false
     // A recipient stays under the broadcast while the conversation has no gap
     // over 24 hours. Email, drafts and direct messages that start a new thread
@@ -619,7 +647,8 @@ export default function Conversations({ emailPreview: previewEnabled = false, em
   }
   for (const id of smsDraftIds) {
     const thread = threads.find(item => item.id === id && item.channel === 'sms')
-    const person = contacts.find(item => item.id === thread?.contactId || `${item.id}-sms-draft` === id)
+    const directOwner = id.startsWith('direct-sms:') ? people.find(item => directDraftId(item) === id) : undefined
+    const person = (directOwner && directSmsPerson(directOwner)) || contacts.find(item => item.id === thread?.contactId || `${item.id}-sms-draft` === id)
     if (!person) continue
     draftRows.push({ id: `sms:${id}`, name: person.name, channel: 'sms', body: smsDrafts[id],
       open: () => navigate({ view: 'contact', contactId: person.id, activeId: id, channel: 'sms', screen: 'reader' }),
@@ -660,7 +689,8 @@ export default function Conversations({ emailPreview: previewEnabled = false, em
   const showReader = desktop || location.screen === 'reader' || !emails.length
 
   function navigate(patch: Partial<ConversationLocation>) {
-    history.navigate({ ...location, ...patch })
+    const directDraft = patch.contactId && patch.contactId !== location.contactId ? undefined : location.directDraft
+    history.navigate({ ...location, directDraft, ...patch })
     setNotice('')
   }
   function openBroadcastDetail(broadcast: SmsBroadcast) {
@@ -687,8 +717,10 @@ export default function Conversations({ emailPreview: previewEnabled = false, em
     else if (location.view === 'contact' || location.view === 'broadcast') history.back()
     else history.close()
   }
-  function markSmsRead(id: string) {
-    const thread = threads.find(thread => thread.contactId === id && thread.channel === 'sms' && thread.unread)
+  function markSmsRead(id: string, phone?: string) {
+    const entry = directoryById.get(id)
+    const expected = phone ?? (entry?.smsPicker?.directAdult ? smsDestination(entry.phone) : undefined)
+    const thread = threads.find(thread => thread.contactId === id && thread.channel === 'sms' && thread.unread && (expected === undefined || (!!expected && smsDestination(thread.phone) === expected)))
     if (!thread) return
     void requestJson(`/api/inbox?tenant=${tenantId}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ other_phone: thread.phone }) }).then(() => {
       setThreads(current => current.map(item => item.id === thread.id ? { ...item, unread: false, messages: item.messages.map(message => ({ ...message, unread: false })) } : item))
@@ -696,7 +728,13 @@ export default function Conversations({ emailPreview: previewEnabled = false, em
     }).catch(error => setSendError(error.message))
   }
   function selectContact(id: string, fromBroadcastId?: string) {
-    const person = contacts.find(item => item.id === id)!
+    const person = contacts.find(item => item.id === id)
+    if (!person) return
+    const own = personalRow(person)
+    if (own && !fromBroadcastId) {
+      startNewSms([id], id)
+      return
+    }
     const next = { ...(remembered.current[id] || { ...initialLocation, contactId: id, channel: person.channel }) }
     if (channelFilter !== 'all') { next.channel = channelFilter; next.activeId = ''; next.screen = 'reader' }
     history.navigate({ ...next, view: 'contact', fromBroadcastId })
@@ -704,8 +742,9 @@ export default function Conversations({ emailPreview: previewEnabled = false, em
     if (next.channel === 'sms') markSmsRead(id)
   }
   function switchChannel(channel: PrototypeChannel) {
-    navigate({ view: 'contact', channel, activeId: channel === 'email' ? active?.id || '' : location.activeId, screen: channel === 'email' ? 'reader' : 'list' })
-    if (channel === 'sms') markSmsRead(contact.id)
+    const directDraft = direct ? location.activeId : location.directDraft
+    navigate({ view: 'contact', channel, directDraft, activeId: channel === 'email' ? active?.id || '' : directDraft || location.activeId, screen: channel === 'email' ? 'reader' : 'list' })
+    if (channel === 'sms') markSmsRead(contact.id, directDraft ? directDraft.split(':').at(-1) : undefined)
     if (channel === 'sms' && composing) setNotice('Email saved as draft.')
   }
   function readThread(id: string) {
@@ -735,11 +774,11 @@ export default function Conversations({ emailPreview: previewEnabled = false, em
     setEmailDrafts(current => ({ ...current, [active.id]: { ...next, bodyText: prototypeHtmlText(next.html) } }))
     if (!active.messages.length) setThreads(current => current.map(thread => thread.id === active.id ? { ...thread, subject: next.subject } : thread))
   }
-  async function sendSmsTo(target: { name: string; phone: string }, thread: LiveThread, body: string, mediaUrl = '', contactId: string | null = null) {
+  async function sendSmsTo(target: { name: string; phone: string }, thread: LiveThread, body: string, mediaUrl = '', contactId: string | null = null, directSms = false) {
     if (!body.trim() || !target.phone || sendLock.current) return
     sendLock.current = true; setSending(true); setSendError('')
     try {
-      await requestJson(`/api/inbox/reply?tenant=${tenantId}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ contact_id: contactId, body, to_phone: target.phone, media_url: mediaUrl || undefined }) })
+      await requestJson(`/api/inbox/reply?tenant=${tenantId}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ contact_id: contactId, ...(directSms ? { direct_sms: true } : {}), body, to_phone: target.phone, media_url: mediaUrl || undefined }) })
       setSmsDrafts(current => ({ ...current, [thread.id]: '' }))
       setNotice('Text message submitted.')
       refreshSms()
@@ -747,7 +786,7 @@ export default function Conversations({ emailPreview: previewEnabled = false, em
     finally { sendLock.current = false; setSending(false) }
   }
   async function sendSms(body = smsDrafts[sms.id] || '', mediaUrl = '') {
-    await sendSmsTo(contact, sms, body, mediaUrl, selectedPerson?.smsContactId || null)
+    await sendSmsTo(contact, sms, body, mediaUrl, selectedPerson?.smsContactId || null, direct)
   }
   async function sendEmail(body: string, html: string) {
     if (emailPreview) {
@@ -781,12 +820,14 @@ export default function Conversations({ emailPreview: previewEnabled = false, em
     setDiscardOpen(false)
   }
 
-  function startNewSms(ids: string[]) {
-    if (ids.length === 1 && contacts.some(person => person.id === ids[0] && person.phone)) {
-      const person = contacts.find(contact => contact.id === ids[0])!
+  function startNewSms(ids: string[], directId?: string) {
+    const person = ids.length === 1 ? directoryById.get(ids[0]) : undefined
+    const own = person && person.id === directId ? directSmsPerson(person) : undefined
+    if (person && (own || person.phone)) {
       setNewMessageOpen(false)
-      navigate({ view: 'contact', contactId: person.id, channel: 'sms', activeId: '', screen: 'reader' })
-      markSmsRead(person.id)
+      const directDraft = own ? directDraftId(own) : undefined
+      navigate({ view: 'contact', contactId: person.id, channel: 'sms', directDraft, activeId: directDraft || '', screen: 'reader' })
+      markSmsRead(person.id, own?.phone)
       return
     }
     const id = `new-sms-${++draftSequence.current}`
@@ -805,7 +846,7 @@ export default function Conversations({ emailPreview: previewEnabled = false, em
     {!embedded && !standalone && <div ref={heading} tabIndex={-1} style={{ outline: 'none' }}>
       <PageHeader title={openBroadcast ? broadcastLabel(openBroadcast.sentCount) : location.view === 'sms-compose' ? 'Write a text message' : location.view === 'contacts' ? 'Communications' : location.view === 'broadcast' ? 'Message unavailable' : standalone ? 'New message' : contact.name}
         breadcrumbs={!openBroadcast && !standalone && location.view !== 'contacts' && !location.fromBroadcastId ? [{ label: 'Communications', onClick: goBackToConversations }] : undefined}
-        titleContent={!openBroadcast && location.view !== 'contacts' && location.view !== 'sms-compose' && location.view !== 'broadcast' && !standalone ? <ContactProfileLink name={contact.name} disabled={!selectedPerson?.profileId || sending} onClick={() => selectedPerson && setProfile(selectedPerson)} /> : undefined}
+        titleContent={!openBroadcast && location.view !== 'contacts' && location.view !== 'sms-compose' && location.view !== 'broadcast' && !standalone ? <ContactProfileLink name={contact.name} disabled={!selectedPerson?.profileId || sending} onClick={() => selectedPerson && setProfile(personal || selectedPerson)} /> : undefined}
         onBack={openBroadcast ? () => location.recipientId ? history.backTo(1) : history.back() : location.view === 'contacts' ? undefined : goBackToConversations} backLabel={openBroadcast && location.recipientId ? 'Back to message' : location.view === 'contact' && location.fromBroadcastId ? 'Back to message' : 'Back to Communications'}
         right={!openBroadcast && location.view === 'contacts' ? <MessageActions onSms={() => { setNewMessageChannel('sms'); setNewMessageOpen(true) }} onEmail={() => { setNewMessageChannel('email'); setNewMessageOpen(true) }} /> : undefined} />
     </div>}

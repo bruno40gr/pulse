@@ -330,7 +330,7 @@ test('SMS rejects extensions, letters, invalid country codes and ambiguous inter
   assert.equal(policy.smsDestination('+44 20 7946 0123'), '+442079460123')
 })
 
-function replyHarness({ destination = '+12025550101', excluded = [], directoryError = false } = {}) {
+function replyHarness({ expectedIntent = 'routed', destination = '+12025550101', excluded = [], directoryError = false } = {}) {
   const deliveries = [], writes = []
   const query = { select() { return query }, eq() { return query }, single: async () => ({ data: { phone_number: '+12025550102' } }), insert: async row => { writes.push(row); return { error: null } } }
   const api = load('app/api/inbox/reply/route.ts', {
@@ -341,7 +341,7 @@ function replyHarness({ destination = '+12025550101', excluded = [], directoryEr
     '@/lib/supabase/admin': { supabaseAdmin: { from: () => query } },
     '@/lib/communication-recipient-directory': {
       validContactSelection: ids => ids[0] === 'contact',
-      communicationRecipients: async () => { if (directoryError) throw new Error('Directory unavailable'); return { recipients: destination ? [{ destination }] : [], excluded } },
+      communicationRecipients: async (_tenant, _ids, _channel, intent) => { assert.equal(intent, expectedIntent); if (directoryError) throw new Error('Directory unavailable'); return { recipients: destination ? [{ destination }] : [], excluded } },
     },
     '@/lib/communication-recipients': policy,
     '@/lib/phone': { toE164PhoneNumber: value => value },
@@ -349,6 +349,15 @@ function replyHarness({ destination = '+12025550101', excluded = [], directoryEr
   }, { process: { env: {} } })
   return { deliveries, writes, send: patch => api.POST(new Request('https://synthetic.invalid/api/inbox/reply', { method: 'POST', body: JSON.stringify({ contact_id: 'contact', to_phone: '+12025550101', body: 'Hello', ...patch }) })) }
 }
+
+test('a direct reply rechecks the personal destination and rejects stale or substituted numbers', async () => {
+  const h = replyHarness({ expectedIntent: 'direct' })
+  assert.equal((await h.send({ direct_sms: true, to_phone: '+12025550102' })).status, 409)
+  assert.equal(h.deliveries.length, 0)
+  assert.equal(h.writes.length, 0)
+  assert.equal((await h.send({ direct_sms: true })).status, 200)
+  assert.equal(h.deliveries[0].to, '+12025550101')
+})
 
 test('inbox SMS refuses client destination tampering, missing contacts, exclusions and directory failures', async () => {
   for (const [options, patch] of [[{}, { to_phone: '+12025550999' }], [{}, { contact_id: null }], [{ destination: '' }, {}], [{ excluded: [{ reason: 'Opted out' }] }, {}], [{ directoryError: true }, {}]]) {

@@ -1,5 +1,16 @@
 # Product intent before implementation history
 
+- **Carry the user’s explicit choice through the whole workflow.** Preserve
+  who or what they chose, in which role, and for which action. Defaults and
+  stored relationships can fill gaps but must never silently replace a choice.
+  Texting an adult directly and texting a one-member band can start with the
+  same person ID and correctly reach different destinations. Likewise, choosing
+  a learner for a lesson does not choose the payer for an invoice.
+  Recheck permissions, consent and eligibility before acting. If the choice
+  is no longer valid, stop and explain why. Record what actually happened so
+  later changes to defaults cannot rewrite history. Test the same person in
+  different roles from selection through preview, execution and reopened history.
+
 - **Billing is independent of enrollment.** Prospects, trial customers,
   à la carte buyers and service clients can owe invoices. Reuse their verified
   identity and billing account. Invoicing must preserve CRM history and status
@@ -236,6 +247,10 @@ implementation gaps live in `docs/odeon-delivery-control.md`.
   Admin Break duty can use a 10- or 20-minute slot. Other admin duties need at
   least 30 minutes. Placement and editing distinguish this week's occurrence
   from weekly recurrence.
+- **Selecting an adult directly opens that adult’s text conversation.** Use
+  their saved personal number even when they also take lessons. Block an
+  unavailable, changed or opted-out number. Family, student-routed, band and
+  bulk messages retain their configured routing even with one recipient.
 - **SMS recipient search includes people without a usable number.** Keep
   matching rows visible and disable their selection. In Families view a match
   on any linked person shows the whole account, including co-holders and

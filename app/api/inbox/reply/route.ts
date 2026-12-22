@@ -17,7 +17,7 @@ export async function POST(request: Request) {
     if (!authorization.ok) return NextResponse.json({ error: authorization.error }, { status: authorization.status })
     const { tenantId } = authorization
 
-    const { contact_id, body, to_phone, media_url } = await request.json()
+    const { contact_id, body, to_phone, media_url, direct_sms } = await request.json()
 
     if (media_url) {
       try {
@@ -31,6 +31,15 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'Body and to_phone are required' }, { status: 400 })
     }
 
+    if (direct_sms !== undefined && direct_sms !== true) return NextResponse.json({ error: 'Invalid SMS selection.' }, { status: 400 })
+    if (!validContactSelection([contact_id])) return NextResponse.json({ error: 'Choose a verified contact before replying.' }, { status: 409 })
+    const audience = await communicationRecipients(tenantId, [contact_id], 'sms', direct_sms ? 'direct' : 'routed')
+    if (typeof to_phone !== 'string') return NextResponse.json({ error: 'Invalid phone.' }, { status: 400 })
+    const recipient = audience.recipients.find(candidate => candidate.destination === smsDestination(to_phone))
+    if (audience.excluded.length || !recipient) {
+      return NextResponse.json({ error: 'SMS recipient is unavailable, ambiguous, opted out, or changed. Review the contact before replying.' }, { status: 409 })
+    }
+
     // Demo mode — simulate reply without hitting Twilio
     if (authorization.demo) {
       await supabaseAdmin.from('messages').insert({
@@ -41,18 +50,11 @@ export async function POST(request: Request) {
         body,
         status: 'delivered',
         twilio_sid: `DEMO_${Date.now()}`,
-        to_phone: to_phone,
+        to_phone: recipient.destination,
         from_phone: null,
         ...(media_url ? { media_url } : {}),
       })
       return NextResponse.json({ success: true, demo: true })
-    }
-
-    if (!validContactSelection([contact_id])) return NextResponse.json({ error: 'Choose a verified contact before replying.' }, { status: 409 })
-    const audience = await communicationRecipients(tenantId, [contact_id], 'sms')
-    const recipient = audience.recipients.find(candidate => candidate.destination === smsDestination(to_phone))
-    if (audience.excluded.length || !recipient) {
-      return NextResponse.json({ error: 'SMS recipient is unavailable, ambiguous, opted out, or changed. Review the contact before replying.' }, { status: 409 })
     }
 
     const { data: twilioConfig } = await supabaseAdmin

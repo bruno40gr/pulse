@@ -2,14 +2,15 @@
 
 The new-text and edit-recipient dialogs share the same Family/Student picker.
 
-- Family view is the default: one row per normalized SMS destination, with linked
-  students nested below and only the recipient row selectable.
-- Searching a parent or student keeps the family structure visible. Selecting a
-  student match retains that student's contact reference for conversation context.
-- Student view exposes individual student names; selection chips and the opened
-  conversation identify the actual routed recipient.
-- Switching views preserves selection. Siblings sharing a phone count as one
-  recipient; identical names with different phones remain distinct.
+- Family view groups people by linked account. Searching a member keeps the
+  family visible. Selecting a family selects its holders; selecting an adult
+  member directly opens that person's own number and SMS history.
+- A direct adult text requires the same eligible saved number at send time.
+  Never substitute the holder. Keep holder-destination messages with that
+  destination even if their historical contact reference is the adult student.
+- Selecting a band, Select all, and bulk sends retain configured routing even
+  for a single result. Minor safeguards and email routing are unchanged.
+- Switching views preserves selection. Delivery deduplicates destinations.
 - No contacts are merged or deleted. Server authorization, opt-outs and recipient
   resolution remain authoritative. Missing/invalid destinations are not selectable.
 - The shared wide modal provides space for family rows and remains viewport-bound.
