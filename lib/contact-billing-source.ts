@@ -147,7 +147,7 @@ export function reviewedSourceBilling(snapshot: ReviewedSnapshot, scope: { tenan
   }
   if (snapshot.transactions.some(t => t.evidence === 'card_original' && !reversed.has(t.id))) throw Error('Missing reversal.')
   const data = projectSource(snapshot, scope, recorded)
-  for (const entry of data.transactions) {
+  for (const entry of data.transactions ?? []) {
     if (entry.method === 'Credit Card' && entry.originalId) {
       entry.recordedReturn = payments.get(entry.originalId)?.sourceStatus === 'Refunded' ? 'full' : 'partial'
     }
