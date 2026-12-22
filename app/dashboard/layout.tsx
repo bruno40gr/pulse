@@ -1,6 +1,7 @@
 'use client'
 
 
+import SessionPause from '@/components/account/SessionPause'
 import { ControlButton } from '@/components/ui/ControlButton'
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
@@ -94,6 +95,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
 
       {/* Main content */}
       <main style={{ marginLeft: hideNavigation || isMobile ? 0 : '252px', paddingTop: !hideNavigation && isMobile ? '72px' : 0, flex: '1 1 0%', minWidth: 0, maxWidth: hideNavigation || isMobile ? '100%' : 'calc(100% - 252px)', background: colors.background, color: colors.text }}>
+        <SessionPause />
         <DemoBanner />
         <DashboardFocusContext.Provider value={setFocusedEditor}>{children}</DashboardFocusContext.Provider>
       </main>

@@ -118,6 +118,7 @@ export async function middleware(request: NextRequest) {
   const legacyAccess = (async () => {
     const legacySession = await readAccessSession(request.cookies.get(ACCESS_COOKIE_NAME)?.value)
     let legacyAuthorized = false
+    let legacyMembershipId: string | undefined
     if (legacySession) {
       const scope = getAccessScope(legacySession.actor)
       if (scope.kind === 'demo') {
@@ -131,11 +132,12 @@ export async function middleware(request: NextRequest) {
           .in('status', ['unclaimed', 'invited', 'active'])
           .maybeSingle()
         legacyAuthorized = Boolean(data)
+        legacyMembershipId = data?.id
       }
     }
-    return { legacySession, legacyAuthorized }
+    return { legacySession, legacyAuthorized, legacyMembershipId }
   })()
-  const [personalMembership, { legacySession, legacyAuthorized }] = await Promise.all([personalAccess, legacyAccess])
+  const [personalMembership, { legacySession, legacyAuthorized, legacyMembershipId }] = await Promise.all([personalAccess, legacyAccess])
 
   if (request.method === 'GET' && /^\/api\/(leads|contacts)\/[^/]+$/.test(pathname)) {
     console.info('[slidepanel][middleware]', { pathname, durationMs: Date.now() - startedAt })
@@ -148,8 +150,25 @@ export async function middleware(request: NextRequest) {
     return NextResponse.json({ error: 'You do not have access to this account.' }, { status: 403 })
   }
 
-  if (pathname.startsWith('/api/') && !isPublicPath && !isAuthorized) {
-    return NextResponse.json({ error: 'Sign in to continue.' }, { status: 401 })
+  if (pathname.startsWith('/api/') && !isPublicPath) {
+    // Match request-context's legacy-first resolution. The client hint can only
+    // reject a stale tab's request; it never establishes identity or access.
+    const workspace = legacyAuthorized ? legacyMembershipId : personalMembership?.id
+    const expected = request.headers.get('X-Pulse-Workspace')
+    if (!isAuthorized || (expected && expected !== workspace)) {
+      return NextResponse.json({ error: 'Sign in to continue.' }, {
+        status: 401, headers: { 'X-Pulse-Session': 'required', 'Cache-Control': 'private, no-store' },
+      })
+    }
+    if (pathname === '/api/account/session' && request.method === 'GET') {
+      const response = NextResponse.json({
+        workspace: workspace ?? null,
+        expiresAt: legacyAuthorized ? legacySession?.expiresAt : null,
+      }, { headers: { 'Cache-Control': 'private, no-store' } })
+      // A session check can itself rotate the Supabase refresh cookie.
+      supabaseResponse.cookies?.getAll().forEach(cookie => response.cookies.set(cookie))
+      return response
+    }
   }
 
   // Tenant isolation: a demo session may only read its own demo tenant.
