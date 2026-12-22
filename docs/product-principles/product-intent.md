@@ -236,6 +236,10 @@ implementation gaps live in `docs/odeon-delivery-control.md`.
   Admin Break duty can use a 10- or 20-minute slot. Other admin duties need at
   least 30 minutes. Placement and editing distinguish this week's occurrence
   from weekly recurrence.
+- **Selecting an adult directly opens that adult’s text conversation.** Use
+  their saved personal number even when they also take lessons. Block an
+  unavailable, changed or opted-out number. Family, student-routed, band and
+  bulk messages retain their configured routing even with one recipient.
 - **SMS recipient search includes people without a usable number.** Keep
   matching rows visible and disable their selection. In Families view a match
   on any linked person shows the whole account, including co-holders and

@@ -12,8 +12,9 @@ import { spacing } from '@/lib/tokens'
 
 type Band = { name: string; members?: { person_id: string }[] }
 /** Contacts identities stay intact; only the recipient presentation is grouped. */
-export default function ConversationSmsRecipientPicker({ people, selected, onChange, query, onQueryChange }: {
+export default function ConversationSmsRecipientPicker({ people, selected, onChange, onDirect, query, onQueryChange }: {
   people: SmsPickerContact[]; selected: string[]; onChange: (ids: string[]) => void
+  onDirect?: (id?: string) => void
   query: string; onQueryChange: (query: string) => void
 }) {
   const [view, setView] = useState<TablePersonView>('family')
@@ -29,6 +30,10 @@ export default function ConversationSmsRecipientPicker({ people, selected, onCha
       .catch(() => { /* Bands are an optional shortcut; contact search remains available. */ })
     return () => controller.abort()
   }, [])
+  function change(ids: string[], directId?: string) {
+    onDirect?.(directId)
+    onChange(ids)
+  }
   const groups = smsPickerGroups(people)
   const selectedIds = eligibleSmsPickerSelection(people, selected)
   const bandIds = (band: Band) => eligibleSmsPickerSelection(people, bandRecipientIds(band, people))
@@ -51,7 +56,7 @@ export default function ConversationSmsRecipientPicker({ people, selected, onCha
     controls={<div style={{ display: 'flex', gap: spacing.sm, flexWrap: 'wrap', alignItems: 'center' }}>
       {availableBands.length > 0 && <Select aria-label="Add band" controlSize="compact" fullWidth={false} value={bandPick} onChange={event => {
         const band = availableBands.find(item => item.name === event.target.value)
-        if (band) onChange([...new Set([...selectedIds, ...bandIds(band)])])
+        if (band) change([...new Set([...selectedIds, ...bandIds(band)])])
         setBandPick('')
       }}>
         <option value="">Add a band…</option>
@@ -59,5 +64,12 @@ export default function ConversationSmsRecipientPicker({ people, selected, onCha
       </Select>}
       <TablePersonViewToggle variant="segmented" ariaLabel="Recipient view" value={view} onChange={setView} />
     </div>}
-    people={options} selected={selectedOptions} onChange={ids => onChange(eligibleSmsPickerSelection(people, smsPickerFamilySelection(groups, people, ids)))} />
+    onTogglePerson={person => {
+      const adding = !selectedIds.includes(person.id)
+      const ids = adding ? [...selectedIds, person.id] : selectedIds.filter(id => id !== person.id)
+      const individual = !person.rowKey?.startsWith('family:')
+      if (adding && individual && !selectedIds.length) change(ids, person.id)
+      else change(eligibleSmsPickerSelection(people, smsPickerFamilySelection(groups, people, ids)))
+    }}
+    people={options} selected={selectedOptions} onChange={ids => change(eligibleSmsPickerSelection(people, smsPickerFamilySelection(groups, people, ids)))} />
 }

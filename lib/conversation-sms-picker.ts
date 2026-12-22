@@ -1,7 +1,7 @@
 import { smsDestination } from '@/lib/communication-recipients'
 import type { MockRecipient } from '@/lib/prototype-messaging'
 
-export type SmsPickerIdentity = { name: string; phone: string; isStudent: boolean; families: { id: string; role: 'primary' | 'holder' | 'student' }[] }
+export type SmsPickerIdentity = { directAdult?: boolean; name: string; phone: string; isStudent: boolean; families: { id: string; role: 'primary' | 'holder' | 'student' }[] }
 export type SmsPickerContact = MockRecipient & { profileId?: string | null; smsContactId?: string | null; smsPicker?: SmsPickerIdentity }
 export type SmsPickerGroup = { id: string; members: SmsPickerContact[] }
 
