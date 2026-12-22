@@ -162,4 +162,56 @@ begin
   assert (select count(*) from jsonb_array_elements(result->'invoices') x where x->'totalCents'='null'::jsonb)=235;
   assert not exists(select from jsonb_array_elements(result->'transactions') x where x->'receiptEligible' is distinct from 'false'::jsonb);
 end $$;
+
+-- Fictional, independently approved self-payer. Never infer eligibility from email.
+truncate pg_temp.snapshots,pg_temp.payers,pg_temp.invoices,pg_temp.transactions,pg_temp.holds;
+do $$
+declare
+  t uuid := gen_random_uuid(); crm uuid := gen_random_uuid(); lead uuid := gen_random_uuid();
+  holder uuid := gen_random_uuid(); acct uuid := gen_random_uuid(); payer text := gen_random_uuid();
+  d date := '2026-12-19'; reminder public.follow_ups; result jsonb;
+  contact_before jsonb; inquiry_before jsonb; events_before jsonb;
+begin
+  insert into public.tenants(id,name) values(t,'Account-only replay');
+  insert into public.crm_contacts(id,tenant_id,full_name) values(crm,t,'Example Prospect');
+  insert into public.lead_intakes(id,tenant_id,contact_id,intake_type,source_form,payload)
+    values(lead,t,crm,'lesson_inquiry','trial','{"follow_up_at":"2026-12-23T18:00:00Z","follow_up_note":"Keep reminder"}');
+  insert into public.lead_events(id,tenant_id,lead_intake_id,contact_id,event_type)
+    select gen_random_uuid(),t,lead,crm,'note' from generate_series(1,
+      26-(select count(*)::int from public.lead_events where tenant_id=t));
+  select jsonb_agg(to_jsonb(e) order by id) into events_before from public.lead_events e where tenant_id=t;
+  assert jsonb_array_length(events_before)=26;
+  select to_jsonb(c) into strict contact_before from public.crm_contacts c where id=crm;
+  select to_jsonb(l)-'updated_at'-'person_id' into strict inquiry_before from public.lead_intakes l where id=lead;
+  select * into strict reminder from public.follow_ups where tenant_id=t and lead_intake_id=lead;
+  assert reminder.status='open' and reminder.person_id is null;
+  insert into public.people(id,tenant_id,first_name,last_name) values(holder,t,'Example','Prospect');
+  insert into public.accounts(id,tenant_id,name) values(acct,t,'Example Prospect');
+  insert into public.account_holders(tenant_id,account_id,person_id,relationship,is_primary)
+    values(t,acct,holder,'self',true);
+  update public.lead_intakes set person_id=holder where tenant_id=t and id=lead and contact_id=crm and person_id is null;
+  assert found;
+  update public.lead_intakes set person_id=gen_random_uuid() where tenant_id=t and id=lead and person_id is null;
+  assert not found;
+  insert into pg_temp.snapshots values(t,acct,'fixture',d,1,0,4000,true);
+  insert into pg_temp.payers values(t,acct,d,payer,'fixture only');
+  insert into pg_temp.invoices values(t,acct,d,gen_random_uuid(),'#trial',payer,null,'Open',d,4000,0,4000);
+  assert pg_temp.replay(t,d,1,4000,0)='loaded';
+  assert pg_temp.replay(t,d,1,4000,0)='unchanged';
+  result := public.read_opus_billing(t,acct,d);
+  assert result @> '{"expectedBalance":4000,"invoiceCount":1,"transactionCount":0,"invoices":[{"student":null,"remainingCents":4000}]}';
+  assert result->'students'='[]'::jsonb and result->'transactions'='[]'::jsonb;
+  assert (select jsonb_agg(to_jsonb(e) order by id) from public.lead_events e where tenant_id=t)=events_before;
+  assert exists(select from public.crm_contacts c where id=crm and to_jsonb(c)=contact_before);
+  assert exists(select from public.lead_intakes l where id=lead and person_id=holder
+    and to_jsonb(l)-'updated_at'-'person_id'=inquiry_before);
+  assert (select count(*) from public.follow_ups where tenant_id=t)=1;
+  assert exists(select from public.follow_ups f where f.id=reminder.id and f.person_id=holder
+    and f.version=reminder.version+1 and to_jsonb(f)-'updated_at'-'version'-'person_id'
+      =to_jsonb(reminder)-'updated_at'-'version'-'person_id');
+  assert not exists(select from public.students where tenant_id=t);
+  assert not exists(select from public.enrollments where tenant_id=t);
+  assert not exists(select from public.contact_charges where tenant_id=t);
+  assert not exists(select from public.contact_cash_receipts where tenant_id=t);
+end $$;
 rollback;
