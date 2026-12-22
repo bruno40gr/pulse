@@ -1,18 +1,20 @@
 'use client'
 
 import { createPortal } from 'react-dom'
-import { createContext, useLayoutEffect, useState, useRef, useEffect } from 'react'
+import { createContext, useLayoutEffect, useState, useRef, useEffect, useCallback } from 'react'
 import { colors, shadows, typography } from '@/lib/tokens'
 import { DialogTitleContext, useDialogLayer } from '@/lib/useDialogLayer'
 import styles from './SlidePanel.module.css'
 import { SlidePanelCloseContext } from './SlidePanelCloseContext'
 
 /** A workspace inside a drawer expands that same dialog; it never stacks a second panel. */
-export const SlidePanelWidthContext = createContext<((width: string | undefined) => void) | null>(null)
+export type SlidePanelWidthSetter = (width: string | undefined, options?: { animate?: boolean }) => void
+export const SlidePanelWidthContext = createContext<SlidePanelWidthSetter | null>(null)
 
 interface SlidePanelProps {
   isOpen: boolean
   onClose: () => void
+  viewportWidthOnly?: boolean
   width?: string
   children: React.ReactNode
   overlayOpacity?: number
@@ -23,8 +25,13 @@ interface SlidePanelProps {
 }
 
 /** Presentation changes never change the portal or the children's React identity. */
-export function SlidePanel({ isOpen, onClose, width = 'min(75vw, 900px)', children, overlayOpacity = 0.3, fullScreen = false, ariaLabel, closeOnBackdrop = true, closeOnEscape = true }: SlidePanelProps) {
+export function SlidePanel({ viewportWidthOnly = false, isOpen, onClose, width = 'min(75vw, 900px)', children, overlayOpacity = 0.3, fullScreen = false, ariaLabel, closeOnBackdrop = true, closeOnEscape = true }: SlidePanelProps) {
   const [workspaceWidth, setWorkspaceWidth] = useState<string>()
+  const [animateWidth, setAnimateWidth] = useState(true)
+  const updateWorkspaceWidth = useCallback<SlidePanelWidthSetter>((next, options) => {
+    setAnimateWidth(options?.animate !== false)
+    setWorkspaceWidth(next)
+  }, [])
   const [closing, setClosing] = useState(false)
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const close = useRef(onClose)
@@ -51,9 +58,9 @@ export function SlidePanel({ isOpen, onClose, width = 'min(75vw, 900px)', childr
         if (event.target === event.currentTarget && closeOnBackdrop && isTop()) requestClose()
       }} className={closing ? styles.backdropExit : styles.backdropEnter} style={{ position: 'absolute', inset: 0, pointerEvents: 'auto', background: fullScreen ? colors.background : `rgba(0,0,0,${overlayOpacity})` }} />
       <div ref={dialogRef} role="dialog" aria-modal="true" aria-label={ariaLabel} aria-labelledby={ariaLabel ? undefined : titleId} tabIndex={-1}
-        className={`slide-panel slide-panel--${fullScreen ? 'fullscreen' : 'drawer'} ${styles.panel} ${closing ? styles.exit : styles.enter}`}
-        style={{ position: 'absolute', top: 0, right: 0, width: fullScreen ? '100%' : `var(--slide-panel-width, ${workspaceWidth || width})`, maxWidth: '100%', minWidth: 0, height: '100%', maxHeight: '100%', boxSizing: 'border-box', pointerEvents: 'auto', background: fullScreen ? colors.background : colors.surface, boxShadow: fullScreen ? undefined : shadows.panel, display: 'flex', flexDirection: 'column', overflow: 'clip', overscrollBehavior: 'contain', outline: 'none' }}>
-        <SlidePanelWidthContext.Provider value={setWorkspaceWidth}><DialogTitleContext.Provider value={titleId}><SlidePanelCloseContext.Provider value={requestClose}>{children}</SlidePanelCloseContext.Provider></DialogTitleContext.Provider></SlidePanelWidthContext.Provider>
+        className={`slide-panel slide-panel--${fullScreen ? 'fullscreen' : 'drawer'} ${styles.panel} ${animateWidth ? '' : styles.instantWidth} ${closing ? styles.exit : styles.enter}`}
+        style={{ position: 'absolute', top: 0, right: 0, width: fullScreen ? '100%' : viewportWidthOnly ? workspaceWidth || width : `var(--slide-panel-width, ${workspaceWidth || width})`, maxWidth: '100%', minWidth: 0, height: '100%', maxHeight: '100%', boxSizing: 'border-box', pointerEvents: 'auto', background: fullScreen ? colors.background : colors.surface, boxShadow: fullScreen ? undefined : shadows.panel, display: 'flex', flexDirection: 'column', overflow: 'clip', overscrollBehavior: 'contain', outline: 'none' }}>
+        <SlidePanelWidthContext.Provider value={updateWorkspaceWidth}><DialogTitleContext.Provider value={titleId}><SlidePanelCloseContext.Provider value={requestClose}>{children}</SlidePanelCloseContext.Provider></DialogTitleContext.Provider></SlidePanelWidthContext.Provider>
       </div>
     </div>, document.body,
   )

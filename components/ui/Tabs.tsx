@@ -66,7 +66,7 @@ export function Tabs<T extends string>({ items, activeKey, onChange, style, comp
               alignItems: 'center',
               justifyContent: compact ? 'center' : undefined,
               gap: spacing.xs,
-              flex: compact || prominent ? '1 1 0' : undefined,
+              flex: compact && scrollable ? '1 0 auto' : compact || prominent ? '1 1 0' : undefined,
               minWidth: 0,
               ...(scrollable ? { flexShrink: 0 } : {}),
               whiteSpace: 'nowrap',

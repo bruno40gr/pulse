@@ -1,5 +1,48 @@
 # Product intent before implementation history
 
+- **Billing is independent of enrollment.** Prospects, trial customers,
+  à la carte buyers and service clients can owe invoices. Reuse their verified
+  identity and billing account. Invoicing must preserve CRM history and status
+  and must never require or create a student or enrollment. Keep the student
+  reference empty when the charge belongs to the account alone.
+
+- **Account balance shows what is owed, not payment attempts.** Use Recent
+  activity for the three newest events, including failed attempts, refunds and
+  reversals. A failed attempt is never a receipt. Show only verified reasons,
+  and preserve history in Transactions and on the invoice after settlement.
+
+- **A recorded cash reversal is not proof of a payout.** Link it to the original
+  payment by verified transaction IDs when available. Keep cash returned
+  unverified without a cash log, signed receipt or staff confirmation. Never
+  infer the reason or reopen a voided invoice.
+
+- **Headliner uses lesson makeup credits only.** Track them in lessons. Never
+  convert them to dollars or deduct them from outstanding invoices. Confirm
+  each other school's monetary credit policy independently.
+
+- **Profile headers keep secondary actions in overflow.** Contacts keeps Call,
+  SMS and Email visible; Edit contact, View as the named person and Delete contact
+  use the header menu. Separate destructive actions and retain existing edit
+  permissions, confirmations and save/draft behavior. Do not add a contact status
+  badge where none existed. Show invalid saved communication details explicitly.
+  Leads uses one compact editable current-status pill beside its overflow menu
+  and Close, in the existing app style. Preserve Lost-reason confirmation and
+  conditional enrollment actions; move Edit lead into that menu. On narrow screens
+  wrap header controls rather than squeeze the person's identity. This supersedes
+  the earlier mobile placement of lead status beside section navigation.
+
+- **Subscription cards prioritize current subscriptions without losing history.**
+  Show current subscriptions by default; put ended subscriptions behind
+  **Show ended**. Include instructor names in current and ended cards. Use the
+  quieter card direction: bold title, compact plain-text lesson/schedule/instructor
+  details, optional separate payment information, and the existing action menu.
+  Do not repeat field labels or add an avatar. Show the Active badge beside the
+  subscription title, superseding the earlier no-Active-badge decision. Any status distinction must use authoritative
+  native subscription data, not a new tracker, student classification, session
+  status or Opus import logic. Nothing is being brought in from Opus for this work.
+  Pending has no agreed subscription meaning; earlier Active/Pending/Ended
+  recommendations based on import code are not product requirements.
+
 - **Compact card hierarchy.** Card section titles use 1rem; read-only metadata
   labels use 0.8rem at weight 500. Heading placement outside cards and removing
   family-table column labels remain proposals, not approved changes.

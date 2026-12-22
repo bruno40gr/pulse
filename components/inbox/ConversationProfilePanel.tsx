@@ -11,7 +11,7 @@ import { Button, Notice, SlidePanel } from '@/components/ui'
 import { useIsMobile } from '@/lib/useMediaQuery'
 import { useMobilePanelHistory } from '@/lib/useMobilePanelHistory'
 import type { ConversationPerson } from '@/lib/conversations-live'
-import { PROFILE_PANEL_WIDTH } from '@/lib/conversation-display'
+import { CONTACT_PANEL_WIDTH } from '@/lib/conversation-display'
 import { ProfilePanelSkeleton } from '@/components/ui/ProfilePanelSkeleton'
 import { ConversationComposeContext } from '@/components/inbox/ConversationComposeContext'
 import type { ConversationChannel } from '@/lib/conversation-links'
@@ -142,7 +142,7 @@ export default function ConversationProfilePanel({ person, tenantId, onClose, on
         setRoster(rows => rows.map(row => row.id === id ? { ...row, [field]: notes } : row))
       }}
       onClose={history.closePanel} onCompose={contact.id === person.profileId ? channel => history.dismissPanel(() => onCompose(channel)) : undefined} /> :
-      <SlidePanel isOpen onClose={history.closePanel} fullScreen={mobile} width={PROFILE_PANEL_WIDTH} ariaLabel={person.profileType === 'lead' ? 'Lead details' : 'Contact details'}>
+      <SlidePanel isOpen onClose={history.closePanel} fullScreen={mobile} width={CONTACT_PANEL_WIDTH} ariaLabel={person.profileType === 'lead' ? 'Lead details' : 'Contact details'}>
         {error && <Notice variant="error">{error}</Notice>}
         {lead ? <LeadDetailPanel lead={lead} saving={saving} calling={calling} isMobile={mobile} draft={draft} onDraftChange={setDraft}
           onPatch={patchLead} onClose={history.closePanel} onCompose={() => history.dismissPanel(() => onCompose('sms'))}

@@ -5,7 +5,7 @@ export type LeadColumnId = typeof LEAD_COLUMN_IDS[number]
 export type LeadTablePreferences = import('./table-preferences').TablePreferences & { columns: LeadColumnId[] }
 export const LEAD_TABLE_SCHEMA = {
   columnIds: LEAD_COLUMN_IDS,
-  defaultColumns: ['signal', 'status', 'name', 'phone', 'email', 'followUp', 'followUpNote', 'lastActivity', 'program'],
+  defaultColumns: ['signal', 'status', 'name', 'followUp', 'followUpNote', 'phone', 'email', 'lastActivity', 'program'],
   requiredColumns: ['name'],
   storagePrefix: 'pulse_lead_table_v1',
   sortKeys: ['status', 'name', 'followUp', 'program', 'created', 'lastActivity'],

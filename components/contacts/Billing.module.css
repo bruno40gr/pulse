@@ -1,0 +1,104 @@
+.root, .scroll {
+  min-width: 0;
+  min-height: 0;
+  flex: 1;
+  background: var(--ground);
+  font-size: var(--base);
+  font-variant-numeric: tabular-nums;
+}
+.root { display: flex; flex-direction: column; }
+.scroll { overflow: auto; overscroll-behavior: contain; }
+.body {
+  max-width: 1680px;
+  margin-inline: auto;
+  padding: clamp(16px, 2vw, 32px) clamp(16px, 4vw, 80px);
+  overflow-wrap: anywhere;
+}
+.body > [role] { margin-bottom: var(--gap); }
+:is(.body, .modalDocument) small, :is(.body, .modalDocument) p { color: var(--quiet); font-size: var(--small); display: block; line-height: 1.6; }
+:is(.body, .modalDocument) strong { font-weight: 600; }
+.stack, .overview, .split {
+  display: grid;
+  align-items: start;
+  gap: var(--gap);
+  min-width: 0;
+  grid-template-columns: minmax(0,1fr);
+}
+.overview { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.activity { list-style: none; margin: 0; padding: 0; }
+.activity button { text-align: left; cursor: pointer; color: inherit; background: transparent; }
+.activity li + li > button.item { border-top: 1px solid var(--line); }
+.activity .item > span:first-child { min-width: 0; overflow-wrap: anywhere; }
+.paper h3 { font-size: 1rem; font-weight: 600; }
+.between, .item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.item, .invoice, .listHead {
+  width: 100%;
+  min-height: 56px;
+  padding-block: 11px;
+  line-height: 1.45;
+  border-top: 1px solid var(--line);
+}
+.item:first-child, .invoice:first-child { border-top: 0; }
+.item > span:last-child { flex-shrink: 0; max-width: 50%; }
+.figures { display: flex; flex-wrap: wrap; gap: 16px; padding: 6px 0 var(--gap); }
+.figures > div { flex: 1; }
+.figures strong { font-size: 1.25rem; line-height: 1.6; }
+.invoice, .listHead {
+  display: grid;
+  grid-template-columns: minmax(0,1fr) 84px minmax(90px,auto);
+  gap: 8px;
+  align-items: center;
+  justify-items: start;
+  text-align: left;
+  background: transparent;
+}
+.invoice { cursor: pointer; }
+.invoice[aria-pressed=true] { background: var(--ground); }
+.invoice:focus-visible { outline-offset: -3px; }
+.amount { text-align: right; justify-self: end; font-weight: 500; }
+.list .invoice, .listHead { padding-inline: var(--gap); }
+.listHead { min-height: 40px; color: var(--quiet); font-size: var(--small); border: 0; }
+.split { grid-template-columns: minmax(0, 1.08fr) minmax(0, 1fr); gap: clamp(18px, 2vw, 32px); }
+.list, .reader { min-width: 0; }
+.reader { position: sticky; top: var(--gap); max-height: calc(100dvh - 190px); overflow: auto; }
+.document { max-width: 800px; margin-inline: auto; min-width: 0; }
+.modalDocument { overflow-wrap: anywhere; font-size: var(--base); font-variant-numeric: tabular-nums; }
+.modalDocument .paper { border: none; padding: 0; }
+.paper {
+  background: var(--sheet);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  display: grid;
+  gap: clamp(20px, 2vw, 36px);
+  padding: clamp(22px, 3vw, 54px);
+}
+.paper h2 { font-size: 1.5rem; font-weight: 600; letter-spacing: -.025em; }
+.facts { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 16px; }
+.lines { width: 100%; border-collapse: collapse; }
+.lines td, .lines th { padding: 12px 0 12px 10px; text-align: right; border-bottom: 1px solid var(--line); }
+.lines th { font-size: var(--small); font-weight: 500; color: var(--quiet); }
+.lines :is(td,th):first-child { padding-left: 0; text-align: left; width: 46%; }
+.lines td:not(:first-child) { white-space: nowrap; }
+.totals { width: min(100%,280px); justify-self: end; display: grid; gap: 10px; }
+.totals strong { font-size: 1rem; }
+@media(max-width: 980px) {
+  .overview, .split { grid-template-columns: minmax(0, 1fr); }
+  .split .reader { display: none; }
+  .reader { position: static; max-height: none; }
+
+}
+@media(max-width: 760px) {
+  .invoice, .listHead { grid-template-columns: minmax(0,1fr) auto; }
+  .invoice > span:first-child { grid-row: span 2; }
+  .invoice > span:nth-child(2) { justify-self: end; grid-area: 2 / 2; }
+  .listHead > span:nth-child(2) { display: none; }
+  .paper { padding: 16px; }
+  .lines { font-size: var(--small); }
+  .lines td, .lines th { padding-inline-start: 6px; }
+  .lines td:not(:first-child) { white-space: normal; }
+}

@@ -1,0 +1,104 @@
+import { authorizeTenantRequest } from '@/lib/tenant-request'
+import { PERMISSIONS } from '@/lib/permissions'
+import { supabaseAdmin } from '@/lib/supabase/admin'
+import { UUID_PATTERN } from '@/lib/band-creation-draft'
+import { validCharge, validDetail, paymentMethods } from '@/lib/contact-billing'
+import { accountDataReviewEnabled } from '@/lib/account-data-review'
+import { reviewedSourceBilling } from '@/lib/contact-billing-source'
+
+const reply = (body: unknown, status = 200) => Response.json(body, {
+  status, headers: { 'Cache-Control': 'private, no-store', Vary: 'Cookie, Authorization' },
+})
+
+async function billing(request: Request, write: boolean) {
+  const access = await authorizeTenantRequest(request, { permission: PERMISSIONS.billingRead, allowDemo: false })
+  if (!access.ok) return reply({ error: access.error }, access.status)
+  const actor = access.context
+  const owner = actor?.roleKey === 'owner'
+  const sourceTenant = process.env.OPUS_BILLING_READ_TENANT
+  const sourceDate = process.env.OPUS_BILLING_READ_AS_OF
+  const sourceMode = !!(sourceTenant || sourceDate)
+  const canWrite = owner && process.env.CONTACT_BILLING_WRITES_ENABLED === '1' && !sourceMode
+  if (!actor || (!owner && (write || !actor.permissions.has(PERMISSIONS.contactsRead)))) {
+    return reply({ error: 'Billing access required.' }, 403)
+  }
+  if (write && !canWrite) return reply({ error: 'Billing changes are unavailable.' }, 403)
+  const url = new URL(request.url)
+  const account = url.searchParams.get('account') || ''
+  if (!UUID_PATTERN.test(account) || url.searchParams.getAll('account').length !== 1) return reply({ error: 'Choose an account.' }, 400)
+  // Do not invoke an unverified production RPC even with a null action.
+  // Identity/subscription/funding reads remain available through their existing routes.
+  if (accountDataReviewEnabled()) return write
+    ? reply({ error: 'This review is read-only.' }, 403)
+    : reply({ unavailable: true, canWrite: false })
+  if (sourceMode) {
+    const unavailable = () => reply({ unavailable: true, canWrite: false })
+    if (sourceTenant !== access.tenantId || !sourceDate || !/^\d{4}-\d{2}-\d{2}$/.test(sourceDate)) return unavailable()
+    try {
+      const { data, error } = await supabaseAdmin.rpc('read_opus_billing', {
+        p_tenant: access.tenantId, p_account: account, p_as_of: sourceDate,
+      })
+      if (error || !data) return unavailable()
+      return reply(reviewedSourceBilling(data, { tenant: access.tenantId, account, asOf: sourceDate }))
+    } catch {
+      return unavailable()
+    }
+  }
+  let action = null
+  if (write) {
+    if (request.headers.get('origin') !== url.origin || request.headers.get('sec-fetch-site') === 'cross-site') {
+      return reply({ error: 'Use the billing panel to make changes.' }, 403)
+    }
+    if (request.headers.get('content-type')?.split(';')[0] !== 'application/json') return reply({ error: 'Use JSON.' }, 415)
+    const text = await request.text()
+    if (text.length > 16384) return reply({ error: 'Request too large.' }, 413)
+    let body
+    try { body = JSON.parse(text) } catch { return reply({ error: 'Invalid request.' }, 400) }
+    if (typeof body?.id !== 'string' || !UUID_PATTERN.test(body.id)) return reply({ error: 'Invalid invoice.' }, 400)
+    const { kind, id, student, description, cents, credit, draft, due } = body
+    const validStudent = student === null || (typeof student === 'string' && UUID_PATTERN.test(student))
+    if (kind === 'record') {
+      const { invoice, expected, method, date, payer, reference, allocations } = body
+      const today = new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Los_Angeles' }).format(new Date())
+      if (!validStudent || !(invoice === null || (typeof invoice === 'string' && UUID_PATTERN.test(invoice)))
+        || !Number.isSafeInteger(expected) || !Number.isSafeInteger(cents) || cents < 1 || cents > 999999999 || cents > expected
+        || !paymentMethods.includes(method) || typeof date !== 'string' || !/^20\d\d-\d\d-\d\d$/.test(date)
+        || !Number.isFinite(Date.parse(date)) || !new Date(date).toISOString().startsWith(date) || date > today
+        || typeof payer !== 'string' || !payer.trim() || payer.length > 120
+        || typeof reference !== 'string' || reference.length > 100 || (method === 'Cash' && reference)
+        || !Array.isArray(allocations) || !allocations.length
+        || allocations.some(a => typeof a?.charge !== 'string' || !UUID_PATTERN.test(a.charge) ||
+          !Number.isSafeInteger(a.cents) || a.cents <= 0 || (invoice && invoice !== a.charge))
+        || allocations.reduce((n,a) => n + a.cents, 0) !== cents) return reply({ error: 'Check the payment details.' }, 400)
+      action = { kind, id, student, invoice, expected, cents, method, date, payer: payer.trim(), reference: reference.trim(),
+        allocations: allocations.map(({ charge, cents }) => ({ charge, cents })) }
+    } else if (kind === 'cash' && validStudent && Number.isSafeInteger(body.expected) && Number.isSafeInteger(cents)
+      && cents > 0 && cents <= body.expected && cents <= 999999999) {
+      action = { kind, id, student, cents, expected: body.expected }
+    } else if (kind === 'issue') action = { kind, id }
+    else if (kind === 'create' && validCharge(body) && validStudent) {
+      if (body.detail !== undefined && (!validDetail(body.detail, cents) || body.detail.lines[0].description.trim() !== description.trim())) {
+        return reply({ error: 'Check invoice lines and totals.' }, 400)
+      }
+      action = { kind, id, student, ...(body.detail ? { detail: body.detail } : {}), description: description.trim(), cents, credit, draft, due }
+    } else return reply({ error: 'Check the charge details.' }, 400)
+  }
+  const args = {
+    p_tenant: access.tenantId, p_account: account, p_actor: actor.membershipId, p_action: action,
+  }
+  let result = await supabaseAdmin.rpc('contact_invoice_workspace', args)
+  if (result.error?.code === 'PGRST202' && !(action && ('detail' in action || action.kind === 'record'))) {
+    result = await supabaseAdmin.rpc('contact_billing', args)
+  }
+  const { data, error } = result
+  // Only a missing billing function allows the existing contact view to continue.
+  // Never turn permission failures or connectivity errors into an empty account.
+  if (!write && error?.code === 'PGRST202') return reply({ unavailable: true, canWrite: false })
+  if (error?.code === 'P0002') return reply({ error: 'Check the account and student.' }, 404)
+  if (error?.code === 'P0001') return reply({ error: 'Billing changed. Reopen the account before continuing.' }, 409)
+  if (error || !data) return reply({ error: 'Billing is unavailable. Try again.' }, 503)
+  return reply({ ...data, canWrite })
+}
+
+export const GET = (request: Request) => billing(request, false)
+export const POST = (request: Request) => billing(request, true)

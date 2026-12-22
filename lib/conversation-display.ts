@@ -1,6 +1,8 @@
 import type { LiveThread } from '@/lib/conversations-live'
 
 export const PROFILE_PANEL_WIDTH = 'min(75vw, 960px)'
+/** Wider shared profile drawer used by Contacts, Leads and communication profiles. */
+export const CONTACT_PANEL_WIDTH = 'min(100dvw, clamp(960px, 65dvw, 1100px))'
 export const CONVERSATIONS_HOME_EVENT = 'pulse:conversations-home'
 export type ConversationSort = 'name' | 'time' | 'date'
 export type ConversationFilter = 'all' | 'sms' | 'email'

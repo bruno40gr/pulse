@@ -1,3 +1,118 @@
+### Billing migration and import readiness — 19 December 2026 (local only)
+
+- Release package: `3662bdf7` on `integration/contact-ui-billing-20261217`
+  passed 1,936 security tests, TypeScript, scoped lint (0 errors) and the
+  production build. The branch is pushed; no merge or deployment has occurred.
+- Billing migration rehearsal passed in a disposable, network-isolated
+  PostgreSQL container. It restored the stored 5 December production
+  schema-only baseline, applied 56 post-baseline migrations, then strictly
+  applied `202612150001_contact_billing.sql` and
+  `202612160001_contact_invoice_workspace.sql`, followed by
+  `scripts/security/contact-billing.sql`. Both rollback-only assertion blocks
+  passed. All three billing tables have RLS enabled; `anon` and `authenticated`
+  have no table access; both functions are executable only by `service_role`;
+  the declared composite foreign keys are present. Logs:
+  `/private/tmp/pulse-billing-current2.out` and
+  `/private/tmp/pulse-billing-current-26756.log`.
+- This is still a historical clone, not a refreshed production schema
+  comparison. `.env.local` supplies an API service-role credential, not a
+  database credential, and no current production schema dump is available.
+  Production catalog presence and compatibility remain unverified.
+- `202612140001_brand_sources.sql` is not strictly replayable: its
+  `(tenant_id, source_id)` foreign key references `(tenant_id, id)` without a
+  matching unique constraint. The migration is marked prepared and unapplied;
+  it was excluded from the clean billing rehearsal and is unrelated to this
+  billing release. Do not include it in a production batch without correction
+  and a new rehearsal.
+- Owner clarification: keep Headliner’s processing expense with the payment
+  for reconciliation. Omit fee annotations from receipts and Transactions.
+  Only an explicit customer charge appears as an ordinary invoice line.
+  A missing or blank surcharge is unknown, never zero.
+- `BillingTransaction.surchargeCents` is optional and separate. No
+  balance, paid, remaining, allocation or outstanding calculation includes it.
+  The source review fixture exercises a fictional $3.00 fee on one $52.50 split
+  payment. Historical screenshots before the fee annotations were removed:
+  `/private/tmp/billing-surcharge-{1440,390}.png` and
+  `/private/tmp/billing-surcharge-transactions-390.png`.
+- Full security suite: 1,938/1,938 pass; TypeScript and scoped lint pass (0
+  errors, one existing `img` warning).
+- Local importer `work/opus-billing-dry-run` commit `ec234b5f` now accepts a
+  transaction export without a `Surcharge` column, preserves a reported value
+  with the payment, and flags a negative surcharge, a surcharge larger than the
+  payment, or successful payments exceeding a known invoice total. Its focused
+  suite passes 10/10. It does not write payment records or import balances.
+- The real exports now parse: `invoice_report_November_27,_2026_12_00_PM_PST.csv`
+  and `transactions_report_December_2,_2026_4_06_PM_PST.csv` produced 580
+  invoice rows and 216 transaction rows, with 210 matched successful card
+  payments. The transactions file has no surcharge column, so the summary keeps
+  it unknown. It still held 78 invoices with missing totals, 3 transactions
+  whose invoice was absent from the export, one unexpected payment amount, one
+  unverified payment type and one pending/reversed payment; exit 2, opening
+  balances blocked. Summary:
+  `/private/tmp/opus-billing-dry-run-real-after.json`.
+- December 19, 2026 Headliner snapshot: 39 open invoices, 10 source payers,
+  $4,839 original less $296 in matched partial payments = $4,543 remaining.
+  Owner confirmed lesson makeup credits only; monetary adjustment $0.
+- Next gates: obtain a current production schema-only dump, reconcile the
+  historical exceptions and verify all 10 payer mappings to Pulse before any
+  opening-balance import. No production writes, migrations, charges, imports
+  or deployment occurred.
+
+
+### Contact and lead header actions — 16 December 2026
+
+- Owner approved the screenshot's action hierarchy in existing Odeon styles:
+  secondary contact actions in header overflow, visible communication actions,
+  no newly invented contact status badge; Leads current-status dropdown beside
+  overflow and Close. Existing contact badges remain unchanged.
+- Local implementation reuses OverflowMenu, SlidePanelHeader and Select. Shared
+  overflow adds optional icons, disabled items and a separated destructive action;
+  keyboard navigation skips disabled items. Contacts retains edit/delete permission
+  gates and deletion confirmation. View as still opens the existing Impersonate
+  Coming soon response, not a working impersonation session. Invalid saved phone
+  or email disables its actions and displays the approved inline validation copy.
+- Leads preserves saved status, Lost-reason confirmation, band-enrollment routing,
+  and conditional Send enrollment request (now in the header menu). Mobile controls
+  wrap below identity rather than squeezing the name. No backend/write scope added.
+- Local review uses the existing Contacts experience at
+  `http://127.0.0.1:3320/subscription-experience` and the actual LeadDetailPanel at
+  `http://127.0.0.1:3320/lead-header-review`, with isolated fictional data only.
+  Desktop/mobile checks cover menus, edit/cancel, delete confirmation, Lost-reason
+  selection/save and page overflow. No deployment or owner acceptance claimed.
+
+### Subscription-card direction — 16 December 2026
+
+- Owner decision: current subscriptions appear by default; ended subscriptions
+  remain accessible behind **Show ended**. Include instructor names in both.
+  Retain the quiet card direction, optional separate payment information and
+  existing action menu. Do not add another status tracker. The owner's subsequent
+  clarification requests an Active badge beside the title, superseding the
+  earlier no-Active-badge decision.
+- Correction: Opus import code is not authority for this work; nothing is being
+  brought in from Opus. The earlier Active/Pending/Ended recommendation is
+  withdrawn as a product requirement. Pending has no verified native meaning.
+- Decision recorded only. The subscription previews remain local examples;
+  this entry does not establish shared-card implementation, live ended-history
+  support, deployment, or visual acceptance. Verify the native read/write path
+  before wiring history or status. The owner subsequently requested the full
+  connected local experience; this authorizes local implementation, not deployment.
+- Local implementation now uses the existing Contacts panel and SubscriptionCard:
+  Active beside the title when saved as active, compact lesson/schedule/instructor
+  details, instructor contact navigation, and Show/Hide ended. Separate
+  `profile_ended_enrollments` preserves the current-only list/filter contract;
+  tenant-local linked former instructors remain readable on historical cards only.
+  No subscription status is written or inferred from student classification.
+- Local review: `http://127.0.0.1:3320/subscription-experience` uses the real Contacts
+  table/panel with existing Beta seed records through an isolated data adapter and
+  one explicit ended-history fixture for Sophie Kim. It is not live account data.
+  No payment details are fabricated. Existing Add/Manage and other Coming soon
+  features remain unimplemented; this change does not connect subscription writes.
+- Desktop 1440px/mobile 390px browser checks passed title badges, history
+  reveal/hide and instructor navigation; screenshots inspected. Existing mobile
+  tab crowding remains outside this card change. TypeScript passed; the security
+  suite passed 1,878 tests before the additional historical-instructor assertion.
+  No deployment or owner acceptance claimed.
+
 ### Family phone visibility and duplicate holders — December 2026
 
 Owner correction on Platform › ODE-80: preserve each person's saved phone and show
@@ -398,6 +513,248 @@ Open cause: the repeated left-edge clipping is not fully explained. Compare raw 
 processed for the same attempt once (1) exists.
 
 # Odeon delivery control
+
+## Billing reconciliation — December 17, 2026 (local, release blocked)
+
+- Active checkout: `/Users/brunowong/pulse`, branch
+  `integration/contact-ui-billing-20261217`. Reconciles fetched billing tip
+  `24598158` with local documentation `197e758e` and preserved profile work
+  `04e28f18`. Nothing merged into main, pushed or deployed.
+- Full-screen Manage billing entry and return stay intact. Normal Contacts no
+  longer exposes the obsolete Billing tab; funding-only keeps its separate tab.
+  Direct `initialSection="billing"` opens the full-screen workspace. Shared page
+  container, compact subscription identity/details, authoritative Active badges,
+  instructor contact links and separate ended history are integrated. Student
+  entry starts scoped to that student. Existing profile/header permissions remain.
+- The existing Show/Hide ended treatment is retained provisionally; the proposed
+  Include ended checkbox remains unapproved and unimplemented.
+- Backup: `/Users/brunowong/pulse-backups/billing-reconcile-20261217-124130/`
+  contains all-ref bundle (verified), tracked patch and untracked archive. Original
+  local-only commit is also protected by `backup/contact-ui-before-billing-20261217`.
+  No branch/worktree was deleted. An initial dirty-tree checkout was refused by Git
+  with no changes; integration then proceeded after preserving all work in a commit.
+- Verification: security suite 1,888/1,888 before an additional navigation
+  regression; TypeScript passed; scoped lint no errors, one pre-existing
+  `openingContact` warning. Desktop 1440px/mobile 390px isolated browser checks
+  passed entry, all five sections, badges/history, unavailable balances, return
+  and no page overflow; screenshots inspected. Review uses existing Beta people
+  plus an explicit history fixture, intercepts all fetches, rejects mutations and
+  has no production credentials. This is presentation evidence only.
+- Both billing migrations applied successfully to disposable Docker PostgreSQL 17
+  with minimal synthetic prerequisite tables; `scripts/security/contact-billing.sql`
+  passed both rollback-only blocks. This does not establish compatibility with
+  production schema or imported financial data.
+
+### Billing continuation and release blockers
+
+Current local direction (Billing › ODE-14): the contact Billing tab opens
+Overview, Invoices, Transactions and Billing arrangements. This supersedes
+the earlier Manage billing button, subscription duplication and embedded
+Funding subsection. Arrangements shows the student’s program, coverage and
+status only. Funding case management stays in its dedicated workspace.
+Review uses fictional intercepted requests on port 3320. No release or
+operational acceptance implied.
+
+Previous reconciliation (Billing › ODE-14): fetched and verified incoming
+`origin/billing/contact-actions` at `98d85956`; reconciled its full-screen layout,
+manual-payment modal and owner-approved placements with local source safeguards,
+Funding, arrangement/editor draft behavior and isolated persistence. This
+supersedes the cash-recording toolbar placement described immediately below.
+Incoming migration was not copied/applied; production gates remain off.
+1,919 security tests and 34 focused tests pass; desktop/mobile browser and visual
+evidence and exact remaining limitations are indexed in
+`docs/billing-source-ui-scaffolding.md`, “Current: reconcile owner-refined payment
+flow from 98d85956”. Working tree remains uncommitted; no push/deployment,
+production writes or Linear mutation.
+
+Owner follow-up prioritizes finishing the existing UI experience before backend
+connections (Billing › ODE-14). Local payment-recording pass replaces misleading
+Pay now with Record cash payment, adds entry points in Invoices/Transactions,
+retains navigation during entry and previews earliest-due allocations. It does
+not complete card/ACH collection, account credits, cash-payer identity or the
+whole billing experience. Existing layout/components and live-write gates remain.
+Evidence and remaining gaps: `docs/billing-source-ui-scaffolding.md`,
+“Owner follow-up: payment UI first”. No production write, release or owner
+acceptance is implied; no Linear mutation was made.
+
+December 17 continuation evidence (local only):
+
+- Added `scripts/diagnostics/billing-read-only.mjs` with a separately tested
+  fail-closed transport in `scripts/security/billing-read-only.cjs`. Only named
+  table GETs, fixed columns, an explicit tenant and ordered pagination are allowed;
+  mutations, RPCs, other destinations, schema overrides and redirects are blocked.
+  This protects this diagnostic only. The integrated app remains unprotected and
+  was not opened with actual data. No production writes were performed.
+- Production API reads for the configured tenant returned 239 accounts, 277
+  holder links, 309 students and 555 enrollments. Across those returned records,
+  38 accounts have multiple holders; no account lacks an explicit holder, no
+  student lacks a valid account and no enrollment lacks a student. These are
+  paginated reads, not a transactionally consistent snapshot or verified UI.
+- All three new billing tables returned HTTP 404 / `PGRST205`. This proves API
+  unavailability only; physical catalog absence and imported financial compatibility
+  remain unverified. Financial totals remain unavailable. No totals were invented.
+- Docker rehearsal strictly applied both pending billing migrations against the
+  stored December 5 production schema-only baseline. The SQL assertions initially
+  failed because the synthetic fixture omitted required tenant/person records;
+  the fixture now supplies them with real foreign keys retained. Both rollback-only
+  assertion blocks then passed. This baseline is historical, not a refreshed
+  December 17 schema comparison. Restore logs include platform-schema conflicts.
+- Security suite: 1,892/1,892 pass; TypeScript passes; the three new JavaScript
+  files pass scoped lint. No UI files changed and no new browser evidence is claimed.
+- Still required: enforced integrated-app mutation blocking, current production
+  catalog comparison and imported-finance reconciliation, draft retention, the
+  ODE-14/50/100 audit and populated/error/delayed browser checks. Database credentials
+  for direct catalog access were not supplied by `.env.local`; its service-role
+  credential is an API credential. Do not open the actual-data app on that basis.
+
+1. Verify actual account holders/co-holders/students, enrollments, imported
+   finances and account/student totals through enforced read-only production
+   access. `.env.local` is production. Before opening an integrated actual-data
+   app, enforce mutation blocking; never rely on browser intent or a service-role
+   key with a promise not to write. No production access occurred in this pass.
+2. Compare actual schema against `202612150001_contact_billing.sql` and
+   `202612160001_contact_invoice_workspace.sql`; rehearse with an actual schema
+   baseline. Production application requires separate approval.
+3. New billing tables/RPCs do not yet reconcile imported financial records.
+   Payers/payment methods are unavailable; no actual-data end-to-end verification
+   or populated invoice/payment browser checks are claimed. Add/Manage subscription
+   and View as remain Coming soon. Missing balances must remain unavailable.
+4. Audit ODE-14/50/100: subscription-level payer/method, one active invoice per
+   charge, multiple payments/payers, draft duplicate warnings, no reinvoicing paid
+   charges, drafts excluded from outstanding and legitimate repeat purchases.
+   Current cash allocation supports repeated receipts, but payer identity and
+   subscription charge linkage remain absent. Stripe stays in Cohen's workstream.
+5. Invoice/payment forms now retain browser-memory drafts across billing close and
+   reopen while the same contact panel stays mounted (see restoration evidence
+   below). Entire-contact close, reload and cross-device persistence remain absent.
+   No additional confirmation workflow was introduced.
+
+### Actual account data readiness — December 17, 2026 (local only)
+
+Latest owner direction: importer already exists at local `work/opus-billing-dry-run`
+commit `dbbad6be`; reference read without switching branches. Do not rebuild it.
+UI/backend display scaffolding and fictional source cases are recorded in
+`docs/billing-source-ui-scaffolding.md`. Shared overview/invoice balances now handle
+unknown explicitly; source receipts preserve two distinct $52.50 card payments for
+the $105 fixture, failed attempts stay outside paid totals, source line items/payer
+ownership are not invented. Operational billing writes are now off by default via
+server opt-in, independently of review mode. No live source adapter or importer
+execution. Opus1 remains authoritative pending verified amounts owed, payer
+ownership and carryover credits. Browser assertions passed at 1440/390; desktop
+partial/mobile split screenshots inspected. No production writes or deployment.
+
+Owner follow-up identifies two Opus1 CSVs: join Invoices.Invoice to Transactions.Invoice
+Id; Transactions.Id is the source transaction key. Contract and remaining inputs:
+`docs/opus-billing-import-contract.md`. Preserve payment metadata, exclude failed
+attempts from receipts, and never relabel card/ACH/PPL as cash. Invoice export does
+not establish line items or remaining balance. Opening balances require verified
+partial payments, unpaid-invoice payer ownership and unused payer credits. Exact
+redacted $105 split fixture and CSV header/value contract remain needed; no files
+received/imported/sent, production access or importer implementation in this step.
+
+Owner authorized starting real-information work with a read-only boundary, not
+production writes. Implementation and bounded database evidence are recorded in
+`docs/account-data-read-only-review.md`. Explicit-tenant table GET audit found 239
+accounts, 309 students, 277 account-holder links and 555 enrollment records, with
+no missing/unmatched IDs for the relationships checked. One funding case and no
+funding invoices were returned. The three contact charge/cash tables returned
+404/PGRST205; authoritative invoice/payment history remains unresolved. Financial
+readiness is not claimed and no empty tables were installed.
+
+Opt-in application review blocks mutations before middleware bypasses and in
+shared Supabase transports, disallows RPCs and limits API reads. Production defaults
+are unchanged. This supersedes the earlier "mutation blocking unfinished" statement
+only for this restricted local implementation; actual-data browser verification,
+business reconciliation and write-enabled delivery remain unfinished. No UI change,
+actual-data app opening, production writes, migrations or deployment in this step.
+
+### Populated billing restoration — December 17, 2026 (local only)
+
+Subsequent owner screenshot correction: Invoices now uses a selectable three-column
+list beside a single detail document, rather than expanded documents in the list.
+Status filtering (including empty results), student scoping, selected-row treatment,
+paid/overdue/draft badges, payment history and separate total/paid/balance are present.
+Tabs/student filter share the upper row; status/Create invoice share the next row.
+The exact screenshot composition was not found in retained Beta files searched;
+`ContactInvoices` is an explicitly new shared composition of canonical primitives,
+not a claim of recovered Beta source. Desktop columns stack on mobile, with table
+scrolling internal. Fictional fixture amounts/records remain those of the existing
+review adapter; screenshot sample records were not copied into operational data.
+No new payment backend, production access, push or deployment was introduced.
+Browser checks: `/private/tmp/billing-split-browser.cjs`; screenshot evidence:
+`/private/tmp/billing-reconcile-{1440,390}-split-invoices.png`.
+Security suite after this correction: 1,897/1,897 pass; TypeScript and scoped lint pass.
+
+Owner follow-up: Create invoice now appears only inside Invoices. The selected
+invoice uses a white, square-edged document sheet on a neutral preview canvas,
+with school name when supplied and the retained Beta document's ruled table
+composition/styles, rather than a rounded data-table card inside another card.
+Selection, payment arithmetic, filters and form persistence contracts are unchanged.
+Desktop/mobile rendered screenshots inspected; selected document stays within the
+viewport and table scrolling stays internal. Evidence:
+`/private/tmp/billing-document-browser.cjs` and
+`/private/tmp/billing-reconcile-{1440,390}-document-preview.png`.
+
+Further owner direction: normal student contact Funding is now a Billing subsection,
+reusing FundingContactDetails and its existing actions. Legacy direct funding entry
+opens that subsection; contacts without a billing account and the isolated funding-only
+workspace retain their existing entry so funding does not become inaccessible.
+The Funding subsection hides the account-wide student selector because the existing
+funding case belongs to the current contact, not every sibling on the billing account.
+Font audit at 1440/390: DM Sans, root 16px, table/buttons 14px and tabs 15px.
+New preview totals had inherited 16px and its heading was 24px; corrected to 14px
+document text/totals and the shared 18px heading, with 18px section gaps and 22px
+page padding. No global font/control-size change. Browser evidence:
+`/private/tmp/billing-funding-browser.cjs` verifies Funding empty/loading completion,
+compact computed sizes, split payments and no clipping. Populated operational funding
+actions were preserved by component reuse, not exercised against production.
+
+- Shared `ContactBilling` now includes the two-column overview with next scheduled
+  invoice, recent invoices/View all and compact subscription cards; subscription
+  payer/method summaries; expandable invoices with paid dates and split-payment
+  details; transactions with payer/method/reference; and arrangement columns for
+  payer, method, frequency and next invoice. Existing instructor links and history
+  controls remain. Show/Hide ended remains provisional.
+- The existing invoice form now presents a document/editor composition, line-item
+  table, optional bill-to selection, custom fields and multiline message. Existing
+  create/draft/issue and cash-allocation contracts are retained. This extends the
+  current shared workspace using canonical panels, fields, table and disclosure;
+  it does not claim unchanged reuse of the older retained AccountWorkspace editor.
+- Optional payer/arrangement capabilities default off. Production route does not
+  expose them. Only the isolated localhost adapter supplies capabilities and handles
+  those actions in memory. `lib/academy/contact-billing-review.ts` reuses existing
+  Beta family identities and provides fictional invoices and receipts; no operational
+  route imports it. Account holders exclude student payers in this fixture.
+- `LiveContactPanel` owns drafts, keyed by tenant/account/entry student, with further
+  account/student scope inside billing. Invoice/payment fields and request IDs survive
+  billing close/reopen, cancel/re-entry and retries. Successful writes clear that
+  form's draft. No localStorage, production draft writes or new confirmation flow.
+- Isolated harness: `/private/tmp/breadcrumb-review/app/billing-reconcile-review/page.tsx`,
+  served at `http://127.0.0.1:3320/billing-reconcile-review`. All intercepted billing
+  writes apply an in-memory reducer; other mutations/external requests are rejected.
+  `?unavailable`, `?error` and `?delay` exercise unavailable, failed and delayed reads.
+  Harness changes remain outside the repository; fixtures and shared UI are tracked.
+- Browser evidence at 1440px and 390px: populated overview, all five sections,
+  expandable split invoices, arrangement edit/save, invoice draft save, partial cash
+  payment, invoice/payment draft retention across billing return, and no page-wide
+  overflow passed. Unavailable totals never displayed `$0.00`; delayed billing showed
+  the skeleton without false empty data. Desktop/mobile overview, editor and
+  arrangements screenshots inspected; table horizontal scrolling stays internal.
+  Scripts/logs: `/private/tmp/billing-restoration-browser.cjs`,
+  `/private/tmp/billing-restoration-browser.log`,
+  `/private/tmp/billing-restoration-states.cjs`,
+  `/private/tmp/billing-restoration-states.log`. Screenshots:
+  `/private/tmp/billing-reconcile-{1440,390}-restored-*.png`.
+- Verification: full security suite 1,896/1,896; focused billing regressions 11/11;
+  TypeScript passes; scoped lint has no errors and one existing unused
+  `openingContact` warning; `git diff --check` passes. Full suite preceded the final
+  scope/document-table refinements; rerun recorded with final local verification.
+- Remaining gaps: invoice-specific cash allocation is absent; cash still allocates
+  by account/student. Production payer/method/arrangement persistence, Stripe,
+  entire-contact/reload draft retention, schema/import reconciliation and enforced
+  actual-data app mutation blocking remain unfinished. No actual-data app opened,
+  production writes, migration, push, main merge or deployment occurred. Original
+  screenshot parity and owner acceptance are not claimed by these checks.
 
 ## Events poster and shared People Picker — December 10, 2026
 

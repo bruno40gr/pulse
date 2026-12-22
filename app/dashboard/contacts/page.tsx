@@ -63,7 +63,8 @@ export interface Contact {
   account_id?: string | null
   linked_account_ids?: string[]
   account_member_since?: string | null
-  profile_enrollments?: { id: string; instrument: string | null; service_type?: string | null; instructor_person_id?: string | null; appointment_class_name?: string | null; plan_name: string | null; session_name: string | null; lesson_day: string | null; lesson_time: string | null; level?: string | number | null; duration?: string | number | null; teacher_assignment_needs_review?: boolean; instructor: string | null }[]
+  profile_enrollments?: { id: string; status?: string | null; instrument: string | null; service_type?: string | null; instructor_person_id?: string | null; appointment_class_name?: string | null; plan_name: string | null; session_name: string | null; lesson_day: string | null; lesson_time: string | null; level?: string | number | null; duration?: string | number | null; teacher_assignment_needs_review?: boolean; instructor: string | null }[]
+  profile_ended_enrollments?: Contact['profile_enrollments']
   first_name: string
   last_name: string
   phone: string | null

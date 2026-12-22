@@ -1,5 +1,7 @@
 'use client'
 
+import { SampleCardForm } from '@/components/contacts/SampleCardForm'
+
 import { Receipt, Repeat } from 'lucide-react'
 import { ConfirmActionButton } from './ConfirmActionButton'
 import { IssueInvoice } from './IssueInvoice'
@@ -194,10 +196,6 @@ function BillingForm({ data, account, intent, onApply, onClose, paymentFormId }:
 
 export function Cards({ data, account, onApply, payerOptions }: Props) {
   const [removeId, setRemoveId] = useState<string | null>(null)
-  const [payerId, setPayerId] = useState(account.holderId)
-  const [preset, setPreset] = useState<'visa' | 'mastercard'>('visa')
-  const [cardholderName, setCardholderName] = useState(account.holderName)
-  const [authorized, setAuthorized] = useState(false)
   const [error, setError] = useState('')
   const payers = payerOptions || accountPayers(data, account)
   const cards = data.cards.filter(card => card.accountId === account.id)
@@ -208,10 +206,11 @@ export function Cards({ data, account, onApply, payerOptions }: Props) {
     <Modal isOpen={Boolean(removing)} onClose={() => setRemoveId(null)} ariaLabel="Remove saved card"><ModalHeader title="Remove saved card" onClose={() => setRemoveId(null)} /><ModalBody><p>Remove {removing?.label}? Recorded payments and invoice history will not be deleted.</p>{removing?.isDefault && <p>{replacement ? `${replacement.label} will become the default card for this payer.` : 'This payer will have no saved default card. Add a card before collecting future card payments.'}</p>}<div style={{ display: 'flex', gap: spacing.sm }}><Button variant="secondary" onClick={() => setRemoveId(null)}>Cancel</Button><ConfirmActionButton onClick={() => { if (!removing) return; const message = onApply({ kind: 'remove-card', accountId: account.id, cardId: removing.id }); setError(message || ''); if (!message) setRemoveId(null) }}>Confirm remove card</ConfirmActionButton></div>{error && <p role="alert">{error}</p>}</ModalBody></Modal>
     {cards.map(card => <DenseSectionPanel key={card.id} title={card.label} actions={<div style={{ display: 'flex', flexWrap: 'wrap', gap: spacing.sm }}><Button size="sm" variant="secondary" disabled={card.isDefault} aria-label={`Set ${card.label} as default`} onClick={() => apply({ kind: 'default-card', accountId: account.id, cardId: card.id })}>{card.isDefault ? 'Default' : 'Set default'}</Button><Button size="sm" variant="ghost" aria-label={`Remove ${card.label}`} onClick={() => { setError(''); setRemoveId(card.id) }}>Remove</Button></div>}><div style={typography.bodySmall}>Name on card: {card.cardholderName || payers.find(payer => payer.id === card.payerId)?.name}<br />Saved for: {payers.find(payer => payer.id === card.payerId)?.name} · Expires {card.expires}</div></DenseSectionPanel>)}
     {!cards.length && <SurfacePanel appearance="flat" tone="muted">No saved cards.</SurfacePanel>}
-    <form style={stack} onSubmit={event => { event.preventDefault(); if (!authorized) { setError('Confirm you are authorized to use this card.'); return }; const message = onApply({ kind: 'add-card', accountId: account.id, payerId, cardholderName, id: `preview:${crypto.randomUUID()}`, preset }); setError(message || ''); if (!message) setAuthorized(false) }}>
-      <FieldGrid><Input label="Name on card" autoComplete="cc-name" required maxLength={120} value={cardholderName} onChange={event => setCardholderName(event.target.value)} /><Select label="Save card for" value={payerId} onChange={event => setPayerId(event.target.value)}>{payers.map(payer => <option key={payer.id} value={payer.id}>{payer.name}</option>)}</Select><Select label="Sample card" value={preset} onChange={event => setPreset(event.target.value as typeof preset)}><option value="visa">Visa ···· 4242</option><option value="mastercard">Mastercard ···· 4444</option></Select></FieldGrid>
-      <label style={{ display: 'flex', alignItems: 'center', gap: spacing.sm }}><input type="checkbox" required checked={authorized} onChange={event => setAuthorized(event.target.checked)} />I am authorized to use this card</label>
-      <div><Button type="submit">Add card</Button></div>
-    </form>{error && <p role="alert">{error}</p>}
+    <SampleCardForm payers={payers} initialPayer={account.holderId} name={account.holderName}
+      onSave={details => {
+        const message = onApply({ kind: 'add-card', accountId: account.id, ...details, id: `preview:${crypto.randomUUID()}` })
+        setError(message || '')
+        return !message
+      }} />{error && <p role="alert">{error}</p>}
   </div>
 }

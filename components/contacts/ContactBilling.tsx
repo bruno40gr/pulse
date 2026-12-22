@@ -1,0 +1,393 @@
+'use client'
+
+import { Plus, X } from 'lucide-react'
+import { NotificationCard } from '@/components/ui/NotificationCard'
+import { LoadingSkeleton } from '@/components/ui/LoadingSkeleton'
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
+import { Button, DenseSectionPanel, DetailField, FieldGrid, Input, Select, SlidePanelHeader, SlidePanelTabBar, Textarea } from '@/components/ui'
+import type { Contact } from '@/app/dashboard/contacts/page'
+import { BillingFundingSummary } from './BillingFundingSummary'
+import { LessonSummary } from '@/components/ui/LessonSummary'
+import { SectionTitle } from '@/components/ui/SectionTitle'
+import { useMediaQuery } from '@/lib/useMediaQuery'
+import { BillingPayers } from './BillingPayers'
+import { Modal, ModalBody, ModalFooter, ModalHeader } from '@/components/ui/Modal'
+import { RecordPayment } from './RecordPayment'
+import { BillingViews, money, type BillingHistory } from './BillingViews'
+import s from './Billing.module.css'
+import { Tabs } from '@/components/ui/Tabs'
+import { billingPayers, cents, remaining, totals, validCharge, validDetail, type InvoiceDetail, type BillingAccount, type BillingArrangement, type Charge } from '@/lib/contact-billing'
+import { ResponsiveDataTable } from '@/components/ui/DataGridTable'
+import { COMMUNICATION_TIME_ZONE } from '@/lib/communication-time'
+import { colors, spacing, typography } from '@/lib/tokens'
+
+const dateLabel = (date: string) => new Date(date + 'T12:00:00Z').toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' })
+const today = () => new Intl.DateTimeFormat('sv-SE', { timeZone: COMMUNICATION_TIME_ZONE }).format(new Date())
+const theme = {
+  '--sheet': colors.surface, '--line': colors.border, '--quiet': colors.textSecondary, '--ground': colors.surfaceMuted,
+  '--table-row-hover': colors.tableRowHover,
+  '--gap': spacing.xl, '--base': typography.sizeBase, '--small': typography.sizeSm,
+} as CSSProperties
+const stack = { display: 'grid', minWidth: 0, gap: spacing.lg }
+const row = { display: 'flex', alignItems: 'center', flexWrap: 'wrap' as const, gap: spacing.md }
+const columns = { display: 'grid', gridTemplateColumns: 'repeat(2,minmax(0,1fr))', gap: spacing.sm }
+
+const tabs = [
+  { key: 'overview', label: 'Overview' },
+  { key: 'invoices', label: 'Invoices' },
+  { key: 'transactions', label: 'Transactions' },
+  { key: 'arrangements', label: 'Payers & plans' },
+]
+
+export type BillingDrafts = { invoice?: InvoiceDraft; payment?: { id: string; value: string }; manual?: import('./RecordPayment').PaymentDraft; scopes?: Record<string, BillingDrafts> }
+type InvoiceDraft = { id: string; learner: string; payer: string; lines: { description: string; quantity: string; rate: string }[]; fields: InvoiceDetail['fields']; message: string; credit: string; due: string }
+type Props = {
+  drafts?: BillingDrafts; initialTab?: 'overview' | 'arrangements' | 'transactions'; contactName?: string; back?: () => void; onViewFunding?: () => void
+  people?: Contact[]; tenant: string; account: string; student?: string; compact?: boolean
+}
+
+export function ContactBilling(props: Props) {
+  return <AccountBilling key={[props.tenant, props.account, props.student].join('/')} {...props} />
+}
+
+function AccountBilling({ tenant, account, student, compact, contactName, back, onViewFunding, people = [], drafts, initialTab = 'overview' }: Props) {
+  const url = '/api/contacts/billing?' + new URLSearchParams({ tenant, account })
+  const [data, setData] = useState<BillingAccount>()
+  const [error, setError] = useState('')
+  const [notice, setNotice] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [retry, setRetry] = useState(0)
+  const [mode, setMode] = useState<'summary' | 'add'>('summary')
+  const mobile = useMediaQuery('(max-width: 960px)')
+  const narrow = useMediaQuery('(max-width: 980px)')
+  const [documentId, setDocumentId] = useState('')
+  const [histories, setHistories] = useState<Record<string, BillingHistory>>({})
+  const positions = useRef(new Map<string, { top: number; left: number; preview: number }>())
+  const [filter, setFilter] = useState(student || '')
+  const [tab, setTab] = useState<string>(initialTab)
+  const scroll = useRef<HTMLDivElement>(null)
+  const [paymentTarget, setPaymentTarget] = useState<string | null>(null)
+  const [editingArrangement, setEditingArrangement] = useState<string>()
+  const [arrangementPayer, setArrangementPayer] = useState('')
+  const [arrangementMethod, setArrangementMethod] = useState('')
+  const pending = useRef(false)
+  const history = histories[filter] ?? {}
+  const remember = (patch: BillingHistory, key = filter) => setHistories(previous => ({
+    ...previous, [key]: { ...previous[key], ...patch },
+  }))
+  const positionKey = JSON.stringify([filter, tab])
+  const ready = !!data
+  useLayoutEffect(() => {
+    const pane = scroll.current
+    if (!pane) return
+    const table = pane.querySelector<HTMLElement>('[role="table"] > div:last-child')
+    const saved = positions.current.get(positionKey)
+    if (saved) {
+      pane.scrollTop = saved.top
+      if (table) table.scrollLeft = saved.left
+      const preview = pane.querySelector<HTMLElement>(`.${s.reader}`)
+      if (preview) preview.scrollTop = saved.preview
+    }
+    function capture() {
+      if (!pane) return
+      positions.current.set(positionKey, { top: pane.scrollTop, left: table?.scrollLeft ?? 0,
+        preview: pane.querySelector<HTMLElement>(`.${s.reader}`)?.scrollTop ?? 0 })
+    }
+    pane.addEventListener('scroll', capture, true)
+    return () => pane.removeEventListener('scroll', capture, true)
+  }, [positionKey, ready])
+  const scope = filter || 'account'
+  if (drafts && !drafts.scopes) drafts.scopes = {}
+  if (drafts?.scopes && !drafts.scopes[scope]) drafts.scopes[scope] = {}
+  const formDrafts = drafts?.scopes?.[scope]
+
+  useEffect(() => {
+    const cancel = new AbortController()
+    fetch(url, { cache: 'no-store', signal: cancel.signal }).then(async response => {
+      const result = await response.json()
+      if (cancel.signal.aborted) return
+      if (response.ok) setData(result)
+      else setError(response.status === 403 ? 'Billing access required.' : 'Could not load billing.')
+    }).catch(() => { if (!cancel.signal.aborted) setError('Could not load billing.') })
+    return () => cancel.abort()
+  }, [url, retry])
+
+  async function manage(action: Record<string, unknown>) {
+    if (pending.current || !data?.canWrite || (action.kind === 'append-field' ? !data.canAppendFields : !data.payerContacts || !data.canEditArrangements)) throw Error('Changes unavailable.')
+    pending.current = true
+    setBusy(true)
+    try {
+      const response = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(action) })
+      const result = await response.json()
+      if (!response.ok) throw Error(result.error || 'Could not save changes.')
+      setData(result)
+    } finally { pending.current = false; setBusy(false) }
+  }
+
+  async function save(action: object, message: string, invoice?: Charge) {
+    if (pending.current) return
+    pending.current = true
+    setBusy(true)
+    setError('')
+    setNotice('')
+    try {
+      const response = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(action) })
+      const result = await response.json()
+      if (!response.ok) return setError(result.error || 'Check your changes.')
+      setData(result)
+      setEditingArrangement(undefined)
+      if (invoice) {
+        if (formDrafts) delete formDrafts.invoice
+        if (filter && filter !== invoice.student) setFilter(invoice.student || '')
+        remember({ invoice: invoice.id, status: '' }, filter ? invoice.student || '' : '')
+        if (narrow) setDocumentId(invoice.id)
+        scroll.current?.scrollTo(0, 0)
+      } else if (paymentTarget !== null && formDrafts) delete formDrafts.manual
+      setPaymentTarget(null)
+      setMode('summary')
+      setNotice(message)
+    } catch {
+      setError('Save could not be confirmed. Retry here or check billing before entering it again.')
+    } finally {
+      pending.current = false
+      setBusy(false)
+    }
+  }
+
+  function openInvoice(id: string) {
+    if (tab === 'invoices') {
+      remember({ invoice: id })
+      const saved = positions.current.get(positionKey)
+      if (saved && history.invoice !== id) saved.preview = 0
+    }
+    if (tab !== 'invoices' || narrow) setDocumentId(id)
+    setNotice('')
+  }
+  const students = data?.unavailable ? people.map(p => ({ id: p.student_id ?? '', name: [p.first_name, p.last_name].join(' ').trim() })) : data?.students ?? []
+  const header = !compact && back && <SlidePanelHeader profileHeight compact={mobile} title="Billing"
+    breadcrumbs={contactName ? [{ label: contactName, onClick: back }] : undefined}
+    breadcrumbPlacement="subtitle"
+    titleSize={mobile ? typography.sizeLg : typography.size2xl}
+    headingLevel="h1" onClose={back} />
+  if (!data && !error) return <>{header}<LoadingSkeleton label="Loading billing" /></>
+  if (!data && compact && error === 'Billing access required.') return null
+  if (!data) return <>{header}<DenseSectionPanel title="Billing"><div role="alert">{error}</div>
+    {error !== 'Billing access required.' && <Button variant="secondary" onClick={() => { setError(''); setRetry(retry + 1) }}>Retry</Button>}
+  </DenseSectionPanel></>
+
+  const charges = (data.charges ?? []).filter(c => !filter || c.student === filter)
+  const { outstanding, overdue } = totals(charges, today(), data.balancesVerified !== false)
+  const change = (next: typeof mode) => { setError(''); setNotice(''); setMode(next) }
+  const studentName = (id: string | null) => students.find(s => s.id === id)?.name || (id ? 'Former student' : data.name)
+  const subscriptions = students.filter(s => !filter || filter === s.id).flatMap(s =>
+    (people.find(p => p.student_id === s.id)?.profile_enrollments ?? []).map(e => ({
+      ...e, studentId: s.id, name: s.name, label: e.instrument || e.session_name || e.plan_name || 'Subscription',
+    })))
+  const arrangements: BillingArrangement[] = data.arrangements?.filter(item => !filter || item.student === filter) ?? []
+  const rows = [...arrangements]
+  for (const sub of subscriptions) {
+    if (!arrangements.some(a => a.student === sub.studentId && a.subscriptionId === sub.id)) {
+      rows.push({ id: `${sub.studentId}/${sub.id}`, subscriptionId: sub.id, student: sub.studentId, title: sub.label })
+    }
+  }
+  function lesson(item: BillingArrangement) {
+    const sub = subscriptions.find(e => e.studentId === item.student && e.id === item.subscriptionId)
+    if (!sub) return <span>{item.title}<small>{item.description}</small></span>
+    const plan = sub.plan_name || sub.session_name
+    return <span><LessonSummary part="identity" instrument={sub.label} level={sub.level} plan={plan} />
+      <small><LessonSummary part="details" format={sub.service_type} duration={sub.duration} plan={plan} /></small></span>
+  }
+  const record = (invoice = '') => {
+    setError('')
+    setNotice('')
+    if (data.manualPayments) setPaymentTarget(invoice)
+  }
+  const canManage = data.canWrite && data.canEditArrangements && !!data.payerContacts
+  const pay = data.canWrite && data.manualPayments && outstanding !== null && outstanding > 0 && <Button disabled={busy} onClick={() => record()}>{canManage ? 'Take payment' : 'Record payment'}</Button>
+  const payers = billingPayers(data)
+  const payerNames = [...new Set([...(payers.map(holder => holder.name) ?? []), ...people.flatMap(p => (p.account_holders ?? []).flatMap(h =>
+    (!h.account_id || h.account_id === account) && h.name?.trim() ? [h.name.trim()] : []))])]
+  const missing = <div role="status">Invoice and payment records aren’t connected yet.</div>
+  const closePayment = () => { setPaymentTarget(null); setError('') }
+  const paymentForm = paymentTarget !== null && <RecordPayment embedded={!!documentId} data={data} manage={canManage ? manage : undefined} drafts={formDrafts} selected={paymentTarget} student={filter || null} payers={payerNames}
+      charges={charges} studentName={studentName} busy={busy} error={error} submit={save}
+      close={closePayment} />
+  const messages = <>
+    {!documentId && paymentForm}
+    {!documentId && notice && <div role="status">{notice}</div>}
+    {!documentId && error && paymentTarget === null && mode !== 'add' && <div role="alert" style={{ color: colors.error }}>{error}</div>}
+    {mode === 'add' && <ChargeForm error={error} drafts={formDrafts} data={data} student={filter} busy={busy} cancel={() => change('summary')}
+      submit={charge => save({ ...charge, kind: 'create' }, charge.draft ? 'Draft saved.' : 'Invoice issued for ' + money(remaining(charge)) + '.', charge)} />}
+  </>
+  if (compact) return <div style={stack}>
+    {messages}
+    <DenseSectionPanel title="Account balance" actions={pay} headerAlignment="center" contentStyle={stack}>
+      {data.unavailable ? missing : <>
+        <div style={columns}>
+          <NotificationCard fullWidth tone={(outstanding ?? 0) > 0 ? 'danger' : 'neutral'} label="Outstanding" value={money(outstanding)} />
+          <NotificationCard fullWidth tone={(overdue ?? 0) > 0 ? 'danger' : 'neutral'} label="Overdue" value={money(overdue)} />
+        </div>
+        <DetailField label="Unpaid invoices" value={outstanding === null ? 'Unavailable' : String(charges.filter(c => (remaining(c) ?? 0) > 0).length)} />
+      </>}
+    </DenseSectionPanel>
+  </div>
+  const go = (next: string) => {
+    setTab(next)
+    change('summary')
+  }
+  return <>{header}<div style={theme} className={s.root}>
+    <SlidePanelTabBar isMobile={mobile} style={{ padding: '0 clamp(16px, 4vw, 80px)', gap: spacing.sm }}>
+      {students.length > 1 ? <Select aria-label="Billing student" controlSize="toolbar" fullWidth={false}
+        wrapperStyle={{ alignSelf: 'center', width: 'fit-content', flexShrink: 0 }}
+        value={filter} onChange={event => {
+          setEditingArrangement(undefined); setDocumentId(''); setFilter(event.target.value); change('summary')
+        }}>
+        <option value="">All students</option>
+        {students.map(st => <option key={st.id} value={st.id}>{st.name}</option>)}
+      </Select> : students.length === 1 ? <span style={{ alignSelf: 'center', color: colors.textSecondary, fontSize: typography.sizeSm, whiteSpace: 'nowrap', flexShrink: 0 }}>{students[0].name}</span> : null}
+      <Tabs scrollable ariaLabel="Billing sections" items={tabs} activeKey={tab} onChange={go}
+        style={{ flex: 1, borderBottom: 'none', alignSelf: 'stretch' }} />
+    </SlidePanelTabBar>
+    <div className={s.scroll} key={positionKey} ref={scroll}><div className={s.body}>
+      {messages}
+      {tab === 'arrangements' ? <div className={s.stack} style={{ gap: spacing['3xl'] }}>
+        {canManage && <BillingPayers data={data} manage={manage} busy={busy} />}
+        <section style={{ display: 'grid', gap: spacing.lg, minWidth: 0 }}>
+        <SectionTitle as="h2" variant="card">Subscription billing</SectionTitle>
+        <ResponsiveDataTable rows={rows} getRowKey={item => item.id} ariaLabel="Subscription billing" minDesktopWidth={920}
+          stickyHeader={false} emptyContent="No current subscriptions" columns={[
+            { id: 'plan', header: 'Subscription', width: '1.5fr', render: lesson },
+            { id: 'student', header: 'Student', width: '1fr', render: item => studentName(item.student) },
+            { id: 'price', header: 'Price', width: '1fr', render: item => money(item.priceCents ?? null) },
+            { id: 'frequency', header: 'Frequency', width: '1fr', render: item => item.frequency || 'Unavailable' },
+            { id: 'payer', header: 'Payer', width: '1fr', render: item => payers.find(h => h.id === item.payerId)?.name || 'Unavailable' },
+            { id: 'method', header: 'Payment method', width: '1.2fr', render: item => data.paymentMethods?.find(m => m.id === item.methodId && m.payerId === item.payerId)?.label || 'Unavailable' },
+            { id: 'next', header: 'Next invoice', width: '1.2fr', render: item => item.nextInvoice ? `${money(item.nextInvoice.cents)} · ${dateLabel(item.nextInvoice.date)}` : 'Unavailable' },
+            { id: 'edit', header: '', width: 'auto', render: item => data.canWrite && data.canEditArrangements && arrangements.includes(item) &&
+              <Button variant="secondary" size="sm" disabled={busy} aria-label={`Change payer for ${item.title}`} onClick={() => { setEditingArrangement(item.id); setArrangementPayer(item.payerId || ''); setArrangementMethod(item.methodId || '') }}>Change payer</Button> },
+          ]} />
+        {editingArrangement && <div style={stack}>
+          <FieldGrid><Select label="Payer" value={arrangementPayer} onChange={event => { setArrangementPayer(event.target.value); setArrangementMethod('') }}>
+            <option value="">Choose payer</option>{payers.map(holder => <option key={holder.id} value={holder.id}>{holder.name}</option>)}
+          </Select><Select label="Payment method" value={arrangementMethod} onChange={event => setArrangementMethod(event.target.value)}>
+            <option value="">Choose payment method</option>{data.paymentMethods?.filter(method => method.payerId === arrangementPayer).map(method => <option key={method.id} value={method.id}>{method.label}</option>)}
+          </Select></FieldGrid>
+          <div style={row}><Button variant="secondary" onClick={() => setEditingArrangement(undefined)}>Cancel</Button><Button disabled={busy || !arrangementPayer || !arrangementMethod} onClick={async () => { await save({ kind: 'arrangement', id: editingArrangement, payerId: arrangementPayer, methodId: arrangementMethod }, 'Billing arrangement saved.') }}>Save changes</Button></div>
+        </div>}
+        </section>
+        <BillingFundingSummary tenant={tenant} account={account} people={people} students={students} filter={filter} onView={onViewFunding} />
+      </div> : <BillingViews manage={manage} history={history} remember={remember} openInvoice={openInvoice}
+        documentId={documentId} closeDocument={paymentTarget !== null ? closePayment : () => { setDocumentId(''); setError('') }} theme={theme} narrow={narrow}
+        payment={documentId && paymentTarget !== null ? paymentForm : null} notice={notice} error={error} data={data} charges={charges}
+        filter={filter} tab={tab} today={today()} studentName={studentName} busy={busy} pay={pay} record={record}
+        create={() => change('add')} issue={id => save({kind:'issue', id}, 'Invoice issued.')} />}
+    </div></div>
+  </div></>
+}
+
+function ChargeForm({ error, data, student, busy, cancel, submit, drafts }: {
+  error: string; data: BillingAccount; student?: string; busy: boolean; cancel: () => void; submit: (charge: Charge) => void; drafts?: BillingDrafts
+}) {
+  const payers = billingPayers(data)
+  const [id] = useState(() => drafts?.invoice?.id || crypto.randomUUID())
+  const [learner, setLearner] = useState(drafts?.invoice?.learner ?? (data.students.find(s => s.id === student)?.id || ''))
+  const prices = [
+    ...(data.arrangements ?? []).flatMap(a => a.student === learner && a.priceCents != null && a.priceCents > 0
+      ? [{ id: `plan:${a.id}`, description: a.title, cents: a.priceCents, note: a.frequency }] : []),
+    ...(data.products ?? []).map(p => ({ id: `product:${p.id}`, description: p.name, cents: p.cents, note: '' })),
+  ]
+  const blank = { description: '', quantity: '1', rate: '' }
+  const [lines, setLines] = useState(drafts?.invoice?.lines ?? [blank])
+  const [fields, setFields] = useState<InvoiceDetail['fields']>(drafts?.invoice?.fields ?? [])
+  const [message, setMessage] = useState(drafts?.invoice?.message ?? '')
+  const [payer, setPayer] = useState(drafts?.invoice?.payer ?? (data.canSelectPayer ? payers[0]?.id || '' : ''))
+  const [credit, setCredit] = useState(drafts?.invoice?.credit ?? '')
+  const [due, setDue] = useState(drafts?.invoice?.due ?? today)
+  useEffect(() => {
+    if (drafts) drafts.invoice = { id, learner, payer, lines, fields, message, credit, due }
+  }, [drafts, id, learner, payer, lines, fields, message, credit, due])
+  const detail = { fields, message, lines: lines.map(l => ({ description: l.description.trim(), quantity: /^\d+$/.test(l.quantity) ? Number(l.quantity) : NaN, rate: cents(l.rate) })) }
+  const total = detail.lines.reduce((sum, l) => sum + l.rate * l.quantity, 0)
+  const charge = { id, student: learner || null, description: detail.lines[0].description, cents: total, credit: cents(credit || '0'), paid: 0, due, draft: false,
+    ...(payer ? { payerId: payer } : {}),
+    ...(data.detailed ? { detail } : {}) }
+  const valid = validCharge(charge) && validDetail(detail, total)
+  const duplicate = valid && data.charges.some(c => c.student === charge.student && c.description.toLowerCase() === charge.description.toLowerCase() && c.cents === total)
+  const [showCredit, setShowCredit] = useState(!!credit)
+  const [showMessage, setShowMessage] = useState(!!message)
+  const form = useRef<HTMLDivElement>(null)
+  function focusAdded(field: string, index = 0) {
+    requestAnimationFrame(() => {
+      const control = form.current?.querySelectorAll<HTMLElement>(`[data-invoice="${field}"]`)[index]
+      control?.focus({ preventScroll: true })
+      control?.scrollIntoView({ block: 'center' })
+    })
+  }
+  const close = () => { if (!busy) cancel() }
+  return <Modal isOpen size="lg" layout="fixed" ariaLabel="Create invoice" onClose={close}>
+    <ModalHeader title="Create invoice" onClose={close} />
+    <div style={{ ...row, padding: `${spacing.md} ${spacing.xl}`, gap: spacing.sm }}>
+      <Button size="sm" variant="secondary" disabled={busy} onClick={() => { setShowCredit(true); focusAdded('credit') }}>
+        {!showCredit && <Plus size={15} aria-hidden="true" />}{showCredit ? 'Edit credit' : 'Add credit'}
+      </Button>
+      {data.detailed && <Button size="sm" variant="secondary" disabled={busy || fields.length >= 10} onClick={() => {
+        setFields([...fields, { label: '', value: '' }]); focusAdded('label', fields.length)
+      }}><Plus size={15} aria-hidden="true" />Add custom field</Button>}
+      {data.detailed && <Button size="sm" variant="secondary" disabled={busy} onClick={() => { setShowMessage(true); focusAdded('message') }}>
+        {!showMessage && <Plus size={15} aria-hidden="true" />}{showMessage ? 'Edit message' : 'Add message'}
+      </Button>}
+    </div>
+    <ModalBody style={{ paddingTop: spacing.sm }}>
+      <div ref={form} style={stack}>
+        <FieldGrid>
+        {data.canSelectPayer && !!payers.length && <Select label="Bill to" disabled={busy} value={payer} onChange={event => setPayer(event.target.value)}>{payers.map(holder => <option key={holder.id} value={holder.id}>{holder.name}</option>)}</Select>}
+        {data.students.length > 0 && <Select label="Student" disabled={busy} value={learner} onChange={e => setLearner(e.target.value)}>
+          <option value="">Entire account</option>{data.students.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
+        </Select>}
+        </FieldGrid>
+        <Input label="Due date" type="date" disabled={busy} value={due} onChange={e => setDue(e.target.value)} />
+        {lines.map((l, i) => {
+          const edit = (patch: Partial<typeof blank>) => setLines(lines.map((v, j) => i === j ? { ...v, ...patch } : v))
+          const amount = detail.lines[i].rate * detail.lines[i].quantity
+          const descriptionId = `${id}-description-${i}`
+          return <DenseSectionPanel key={i} title={`Line item ${i + 1}`} contentStyle={stack} headerAlignment="center"
+            actions={i === 0 ? data.detailed && lines.length < 30 && <Button type="button" size="sm" variant="secondary" disabled={busy}
+              onClick={() => { setLines([...lines, blank]); focusAdded('line', lines.length) }}>
+              <Plus size={15} aria-hidden="true" />Add line item</Button> : <div style={row}>
+              {Number.isFinite(amount) && <strong>{money(amount)}</strong>}
+              <Button type="button" variant="ghost" disabled={busy} aria-label={`Remove line item ${i + 1}`}
+                onClick={() => setLines(lines.filter((_, j) => i !== j))}><X size={16} aria-hidden="true" /></Button>
+            </div>}>
+            <Input data-invoice="line" list={prices.length ? descriptionId : undefined} label="Description" placeholder={prices.length ? 'Select or enter a description' : undefined}
+              disabled={busy} maxLength={120} value={l.description} onChange={e => {
+                const description = e.target.value
+                const match = prices.find(p => `${p.description} · ${money(p.cents)}${p.note ? ' · ' + p.note : ''}` === description)
+                edit(match ? { description: match.description, rate: (match.cents / 100).toFixed(2) } : { description })
+              }} />
+            <datalist id={descriptionId}>{prices.map(p => <option key={p.id} value={`${p.description} · ${money(p.cents)}${p.note ? ' · ' + p.note : ''}`} />)}</datalist>
+            <FieldGrid>
+              {data.detailed && <Input label="Quantity" inputMode="numeric" disabled={busy} value={l.quantity} onChange={e => edit({ quantity: e.target.value })} />}
+              <Input label="Rate ($)" inputMode="decimal" disabled={busy} value={l.rate} onChange={e => edit({ rate: e.target.value })} />
+            </FieldGrid>
+          </DenseSectionPanel>
+        })}
+        {showCredit && <Input data-invoice="credit" label="Credit ($)" inputMode="decimal" disabled={busy} value={credit} onChange={e => setCredit(e.target.value)} />}
+        {data.detailed && fields.map((f, i) => <DenseSectionPanel key={i} unframed title={`Custom field ${i + 1}`} headerAlignment="center"
+          actions={<Button type="button" variant="ghost" disabled={busy} aria-label={`Remove custom field ${i + 1}`}
+            onClick={() => setFields(fields.filter((_, j) => i !== j))}><X size={16} aria-hidden="true" /></Button>}>
+          <FieldGrid>{(['label', 'value'] as const).map(k => <Input key={k} data-invoice={k} label={k === 'label' ? 'Label' : 'Value'} disabled={busy} maxLength={k === 'label' ? 60 : 200}
+            value={f[k]} onChange={e => setFields(fields.map((v, j) => i === j ? { ...v, [k]: e.target.value } : v))} />)}</FieldGrid>
+        </DenseSectionPanel>)}
+        {data.detailed && showMessage && <Textarea data-invoice="message" label="Message on invoice" rows={4} disabled={busy} maxLength={1000} value={message} onChange={e => setMessage(e.target.value)} />}
+        {duplicate && <div role="alert">A similar invoice exists. Only continue for a separate purchase.</div>}
+      </div>
+    </ModalBody>
+    <ModalFooter>
+      {error && <div role="alert" style={{ width: '100%', color: colors.error }}>{error}</div>}
+      <strong aria-live="polite" style={{ width: '100%', display: 'flex', justifyContent: 'space-between' }}>Invoice total<span>{money(total - charge.credit)}</span></strong>
+      <Button variant="ghost" disabled={busy} onClick={cancel}>Cancel</Button>
+      <Button variant="secondary" disabled={busy || !valid} onClick={() => submit({ ...charge, draft: true })}>Save draft</Button>
+      <Button disabled={busy || !valid} onClick={() => submit(charge)}>Issue invoice</Button>
+    </ModalFooter>
+  </Modal>
+}

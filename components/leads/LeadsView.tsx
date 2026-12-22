@@ -3,7 +3,7 @@ import { LeadWorkspaceContext, type LeadWorkspaceAdapter, useLeadWorkspaceReques
 import { LeadFollowUpCell } from './LeadFollowUpCell'
 import { useTablePreferences } from '@/components/ui/TableDisplayControls'
 import { LEAD_COUNT_EVENT } from '@/lib/lead-count'
-import { PROFILE_PANEL_WIDTH } from '@/lib/conversation-display'
+import { CONTACT_PANEL_WIDTH } from '@/lib/conversation-display'
 import { ProfilePanelSkeleton } from '@/components/ui/ProfilePanelSkeleton'
 
 
@@ -1559,22 +1559,6 @@ function LeadWorkspace({ adapter, correctionPrototype, matching }: { adapter?: L
       sortKey: 'name',
       render: (lead) => <div style={{ display: 'flex', alignItems: 'center', gap: spacing.sm, minWidth: 0 }}><TablePersonName onOpen={() => openLead(lead.id, lead.intake_type)}>{lead.contact?.full_name || 'Unknown'}</TablePersonName>{lead.opportunity_origin === 'existing_student' ? <Badge size="sm" variant="info">Enrolled</Badge> : null}</div>,
     },
-    ...(matching && !adapter ? [{
-      id: 'tentativeBands', header: 'Tentative bands', width: 'minmax(150px, 1fr)',
-      render: (lead: LeadRecord) => <div style={secondaryCellStyle}>{tentativeBandsState === 'loading' ? 'Loading…' : tentativeBandsState === 'error' ? 'Unavailable' : tentativeBands[lead.id]?.join(', ') || '—'} {lead.source_form === 'contact-band-opportunity' && process.env.NEXT_PUBLIC_ENABLE_CONTACT_BAND_OPPORTUNITIES === 'true' && <Button variant="secondary" size="sm" onClick={() => setEditingTentativeLead(lead.id)}>Edit</Button>}</div>,
-    }] : []),
-    {
-      id: 'phone',
-      header: 'Phone',
-      width: 'minmax(140px, 0.9fr)',
-      render: (lead) => <div style={secondaryCellStyle}>{leadTablePhone(lead.contact?.phone)}</div>,
-    },
-    {
-      id: 'email',
-      header: 'Email',
-      width: 'minmax(200px, 1.25fr)',
-      render: (lead) => <div style={secondaryCellStyle}>{lead.contact?.email || ''}</div>,
-    },
     {
       id: 'followUp',
       header: 'Follow-up date',
@@ -1598,6 +1582,22 @@ function LeadWorkspace({ adapter, correctionPrototype, matching }: { adapter?: L
         return <LeadFollowUpCell field="reminder" name={lead.contact?.full_name || 'Unknown'} date={toDateInputValue(followUp)} reminder={getLeadFollowUpNote(lead)} dateLabel={followUp ? formatFollowUpDate(followUp) : ''}
           onSave={(date, reminder) => saveTableFollowUp(lead, date, reminder)} />
       },
+    },
+    ...(matching && !adapter ? [{
+      id: 'tentativeBands', header: 'Tentative bands', width: 'minmax(150px, 1fr)',
+      render: (lead: LeadRecord) => <div style={secondaryCellStyle}>{tentativeBandsState === 'loading' ? 'Loading…' : tentativeBandsState === 'error' ? 'Unavailable' : tentativeBands[lead.id]?.join(', ') || '—'} {lead.source_form === 'contact-band-opportunity' && process.env.NEXT_PUBLIC_ENABLE_CONTACT_BAND_OPPORTUNITIES === 'true' && <Button variant="secondary" size="sm" onClick={() => setEditingTentativeLead(lead.id)}>Edit</Button>}</div>,
+    }] : []),
+    {
+      id: 'phone',
+      header: 'Phone',
+      width: 'minmax(140px, 0.9fr)',
+      render: (lead) => <div style={secondaryCellStyle}>{leadTablePhone(lead.contact?.phone)}</div>,
+    },
+    {
+      id: 'email',
+      header: 'Email',
+      width: 'minmax(200px, 1.25fr)',
+      render: (lead) => <div style={secondaryCellStyle}>{lead.contact?.email || ''}</div>,
     },
     {
       id: 'lastActivity',
@@ -2303,7 +2303,7 @@ function LeadWorkspace({ adapter, correctionPrototype, matching }: { adapter?: L
         </div>
       </SlidePanel>
 
-      <SlidePanel isOpen={Boolean(selectedLeadId)} onClose={leadHistory.closePanel} closeOnBackdrop={!(correctionPrototype && isEditLeadOpen)} closeOnEscape={!(correctionPrototype && isEditLeadOpen)} fullScreen={isMobileLayout} width={PROFILE_PANEL_WIDTH}>
+      <SlidePanel isOpen={Boolean(selectedLeadId)} onClose={leadHistory.closePanel} closeOnBackdrop={!(correctionPrototype && isEditLeadOpen)} closeOnEscape={!(correctionPrototype && isEditLeadOpen)} fullScreen={isMobileLayout} width={CONTACT_PANEL_WIDTH}>
         <div style={leadPanelBodyStyle}>
           {detailError && <MessageBox>{detailError}</MessageBox>}
           {detailLoading && <><SlidePanelHeader title="Loading lead…" onClose={leadHistory.closePanel} /><ProfilePanelSkeleton /></>}

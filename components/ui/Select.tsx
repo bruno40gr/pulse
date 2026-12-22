@@ -1,7 +1,7 @@
 'use client'
 
 import { useId, type SelectHTMLAttributes } from 'react'
-import { buttonSizeStyles, buttonVariantStyles } from './Button'
+import { buttonSizeStyles } from './Button'
 import styles from './FormControl.module.css'
 import { colors, typography, radius, spacing } from '@/lib/tokens'
 
@@ -45,9 +45,7 @@ export function Select({ controlSize = 'default', label, hint, error, style, chi
           maxWidth: '100%',
           boxSizing: 'border-box' as const,
           cursor: 'pointer',
-          ...(controlSize === 'toolbar' ? { ...buttonVariantStyles.secondary, ...buttonSizeStyles.toolbar, borderRadius: radius.sm, fontWeight: typography.weightMedium } : {}),
-          // Toolbar button backgrounds/padding must not erase the select affordance.
-          ...(controlSize === 'toolbar' ? { background: undefined, backgroundColor: colors.surface, paddingRight: 38 } : {}),
+          ...(controlSize === 'toolbar' ? { ...buttonSizeStyles.toolbar, borderRadius: radius.sm, border: `1px solid ${colors.border}`, color: colors.text, background: colors.surface, fontWeight: typography.weightMedium, paddingRight: 38 } : {}),
           ...(controlSize === 'compact' ? { minHeight: 34, paddingBlock: spacing.xs, fontSize: typography.sizeSm } : {}),
           ...style,
           ...(error ? { borderColor: colors.error } : {}),

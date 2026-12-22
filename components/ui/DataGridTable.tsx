@@ -50,6 +50,8 @@ export interface ResponsiveDataTableProps<Row, SortKey extends string> {
   sort?: DataTableSort<SortKey>
   onSortChange?: (sort: DataTableSort<SortKey>) => void
   selection?: DataTableSelection<Row>
+  /** Current record in a list/detail workspace, without adding checkbox selection. */
+  activeRowKey?: string
   loading?: boolean
   skeletonRows?: number
   emptyContent: ReactNode
@@ -130,6 +132,7 @@ export function ResponsiveDataTable<Row, SortKey extends string>({
   sort,
   onSortChange,
   selection,
+  activeRowKey,
   loading = false,
   skeletonRows = 6,
   emptyContent,
@@ -267,7 +270,7 @@ export function ResponsiveDataTable<Row, SortKey extends string>({
             <EmptyTableRegion content={emptyContent} />
           ) : rows.map((row, index) => {
             const rowKey = getRowKey(row)
-            const selected = selection?.selectedKeys.has(rowKey) || false
+            const selected = selection?.selectedKeys.has(rowKey) || activeRowKey === rowKey
             const selectable = selection?.isSelectable?.(row) ?? true
             const customRowStyle = getRowStyle?.(row, index)
             const rowBackground = customRowStyle?.background || (selected ? colors.surfaceMuted : colors.surface)
@@ -278,7 +281,7 @@ export function ResponsiveDataTable<Row, SortKey extends string>({
                 key={rowKey}
                 className={styles.row}
                 role="row"
-                aria-selected={selection ? selected : undefined}
+                aria-selected={selection || activeRowKey !== undefined ? selected : undefined}
                 onClick={(event) => {
                   if (!onRowClick || isInteractiveTarget(event.target, event.currentTarget)) return
                   onRowClick(row, index, event)

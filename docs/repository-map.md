@@ -68,9 +68,9 @@ order, and fails only when a migration needs a `public` object that is absent. P
 (`auth`, `storage`, `realtime` grants) is expected when replaying a `--no-owner` dump and is not a
 failure. A clean run reports the public table and function counts and `PASS`.
 
-**Current baseline:** `main-schema-20261205.sql` in
-`/Users/brunowong/odeon-private/staging/baseline/` - schema-only, 146 tables, exported read-only
-from production on 5 December 2026 by `export-main-schema-20261205.sh` in the same folder.
+**Current baseline:** `main-schema-20261221.sql` in
+`/Users/brunowong/odeon-private/staging/baseline/` - schema-only, 165 tables, exported read-only
+from production on 21 December 2026 by `export-main-schema-20261221.sh` in the same folder.
 
 It lives outside this repository on purpose: it describes production and must not ship with the
 code. Refresh it whenever the base schema moves, or the rehearsal starts reporting live tables as

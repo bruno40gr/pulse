@@ -1,0 +1,286 @@
+/* eslint-disable @typescript-eslint/no-require-imports -- Execute the actual local adapter with TypeScript. */
+const { test } = require('node:test')
+const assert = require('node:assert/strict')
+const fs = require('node:fs')
+const path = require('node:path')
+const ts = require('typescript')
+const vm = require('node:vm')
+const cache = new Map()
+function load(file) {
+  const resolved = path.resolve(__dirname, '../..', file)
+  if (cache.has(resolved)) return cache.get(resolved)
+  const exports = {}
+  cache.set(resolved, exports)
+  const source = fs.readFileSync(resolved + '.ts', 'utf8')
+  const { outputText } = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } })
+  vm.runInNewContext(outputText, { exports, console, Date, Intl, crypto: globalThis.crypto, require: name => {
+    if (name.startsWith('.')) return load(path.relative(path.resolve(__dirname, '../..'), path.resolve(path.dirname(resolved), name)))
+    if (name.startsWith('@/')) return load(name.slice(2))
+    return require(name)
+  } })
+  return exports
+}
+const { createContactBillingReview, applyContactBillingReview } = load('lib/academy/contact-billing-review')
+const { createBillingReviewStore } = load('lib/academy/contact-billing-review-store')
+
+function reviewStorage() {
+  const values = new Map()
+  return { getItem: key => values.get(key) ?? null, setItem: (key, value) => values.set(key, value), values }
+}
+
+test('manual payment methods preserve receipt metadata, exact allocations and scoped persistence', () => {
+  const storage = reviewStorage()
+  const scope = { tenant: 'test:manual', account: 'test:account' }
+  const store = createBillingReviewStore(storage, scope)
+  const { paymentPreview } = load('lib/contact-billing')
+  for (const method of ['Cash', 'Cheque', 'Bank transfer']) {
+    const data = store.read()
+    const preview = paymentPreview(data.charges, 'review:nov', 1000)
+    const action = { kind: 'record', id: `test:${method}`, student: null, invoice: 'review:nov', cents: 1000,
+      expected: preview.expected, method, date: '2026-12-01', payer: 'Sam Kim', reference: method === 'Cash' ? '' : 'REF-123',
+      allocations: preview.allocations.filter(item => item.cents > 0) }
+    const saved = store.save(action)
+    assert.equal(saved.transactions[0].payer, 'Sam Kim')
+    assert.equal(saved.transactions[0].method, method)
+    assert.equal(saved.transactions[0].date, '2026-12-01')
+    assert.equal(store.save(action).charges[0].paid, saved.charges[0].paid)
+    assert.throws(() => store.save({ ...action, payer: 'Other' }), /different details/)
+    assert.throws(() => store.save({ ...action, id: 'stale' }), /Billing changed/)
+    const restored = createBillingReviewStore(storage, scope).read()
+    assert.equal(restored.charges[0].paid, saved.charges[0].paid)
+    assert.throws(() => applyContactBillingReview({ ...restored, balancesVerified: false }, { ...action, id: 'unverified' }))
+  }
+  assert.equal(store.read().charges[0].paid, 3000)
+})
+
+test('saved invoices, issue state, cash receipts and arrangements survive store recreation without crossing scope', () => {
+  const storage = reviewStorage()
+  const scope = { tenant: 'test:tenant', account: 'test:account' }
+  const store = createBillingReviewStore(storage, scope)
+  const initial = store.read()
+  const invoice = { ...initial.charges[0], id: 'test:draft', draft: true, paid: 0,
+    description: 'Test book', cents: 2500, detail: { lines: [{ description: 'Test book', quantity: 1, rate: 2500 }], fields: [], message: '' } }
+  store.save({ ...invoice, kind: 'create' })
+  assert.equal(createBillingReviewStore(storage, scope).read().charges[0].draft, true)
+  store.save({ kind: 'issue', id: invoice.id })
+  const issued = createBillingReviewStore(storage, scope).read()
+  assert.equal(issued.charges[0].draft, false)
+  const owed = issued.charges.reduce((sum, charge) => sum + (charge.draft ? 0 : charge.cents - charge.credit - charge.paid), 0)
+  store.save({ kind: 'cash', id: 'test:receipt', student: null, cents: 1000, expected: owed })
+  const arrangement = issued.arrangements[0]
+  const method = issued.paymentMethods.find(item => item.id !== arrangement.methodId)
+  store.save({ kind: 'arrangement', id: arrangement.id, payerId: method.payerId, methodId: method.id })
+  const restored = createBillingReviewStore(storage, scope).read()
+  assert.equal(restored.transactions.filter(item => item.id === 'test:receipt').reduce((sum, item) => sum + item.cents, 0), 1000)
+  assert.equal(restored.arrangements[0].methodId, method.id)
+  assert.equal(createBillingReviewStore(storage, { ...scope, tenant: 'other' }).read().charges.length, initial.charges.length)
+  assert.equal(createBillingReviewStore(storage, { ...scope, account: 'other' }).read().charges.length, initial.charges.length)
+})
+
+test('local backend rechecks fresh balances and rejects conflicting retries, unknown scopes and read-only actions', () => {
+  const data = createContactBillingReview()
+  const action = { kind: 'cash', id: 'test:cash', student: null, cents: 1000, expected: 18000 }
+  const paid = applyContactBillingReview(data, action)
+  assert.equal(applyContactBillingReview(paid, action), paid)
+  assert.throws(() => applyContactBillingReview(paid, { ...action, cents: 2000 }), /different details/)
+  assert.throws(() => applyContactBillingReview(data, { ...action, student: 'unknown' }))
+  assert.throws(() => applyContactBillingReview(data, { kind: 'issue', id: 'unknown' }))
+  assert.throws(() => applyContactBillingReview({ ...data, canWrite: false }, action))
+  assert.throws(() => applyContactBillingReview({ ...data, balancesVerified: false }, action))
+  const storage = reviewStorage()
+  const scope = { tenant: 'tenant', account: 'account' }
+  const one = createBillingReviewStore(storage, scope), two = createBillingReviewStore(storage, scope)
+  two.read()
+  one.save(action)
+  assert.throws(() => two.save({ ...action, id: 'test:second' }), /Billing changed/)
+  assert.equal(two.read().transactions.filter(item => item.id === 'test:cash').length, 1)
+})
+
+test('storage failures or corrupt records never return simulated save success or overwrite history', () => {
+  const data = createContactBillingReview()
+  const scope = { tenant: 'tenant', account: 'account' }
+  const failing = createBillingReviewStore({ getItem: () => null, setItem: () => { throw Error('Storage full') } }, scope)
+  assert.throws(() => failing.save({ kind: 'issue', id: data.charges[0].id }), /Storage full/)
+  for (const raw of ['broken', JSON.stringify({ version: 2 }), JSON.stringify({ version: 1, scope: { ...scope, tenant: 'other' }, data })]) {
+    const corrupt = createBillingReviewStore({ getItem: () => raw, setItem: () => assert.fail('must not overwrite') }, scope)
+    assert.throws(() => corrupt.read())
+    assert.throws(() => corrupt.save({ kind: 'issue', id: data.charges[0].id }))
+  }
+})
+
+test('invoice retries preserve content and reject reuse of an ID for a different charge', () => {
+  const data = createContactBillingReview()
+  const invoice = { ...data.charges[0], id: 'test:new', paid: 0, draft: true, kind: 'create' }
+  const created = applyContactBillingReview(data, invoice)
+  assert.equal(applyContactBillingReview(created, invoice), created)
+  assert.throws(() => applyContactBillingReview(created, { ...invoice, payerId: data.holders[1].id }), /different details/)
+  assert.throws(() => applyContactBillingReview(created, { ...invoice, due: '2026-12-31' }), /different details/)
+})
+test('populated billing review reuses seed identities and shows split payments and subscription methods', () => {
+  const data = createContactBillingReview()
+  assert.equal(data.charges.length, 4)
+  assert.equal(data.transactions.filter(item => item.charge === 'review:sep').length, 2)
+  assert.ok(data.holders.length > 1)
+  assert.ok(data.arrangements.every(item => data.students.some(student => student.id === item.student)))
+  assert.ok(data.arrangements.every(item => data.paymentMethods.some(method => method.id === item.methodId && method.payerId === item.payerId)))
+})
+test('local arrangement changes enforce payer ownership without changing original data', () => {
+  const data = createContactBillingReview()
+  const method = data.paymentMethods.find(item => item.payerId !== data.arrangements[0].payerId)
+  const action = { kind: 'arrangement', id: data.arrangements[0].id, payerId: method.payerId, methodId: method.id }
+  const result = applyContactBillingReview(data, action)
+  assert.equal(result.arrangements[0].payerId, method.payerId)
+  assert.notEqual(data.arrangements[0].payerId, method.payerId)
+  assert.throws(() => applyContactBillingReview(data, { ...action, payerId: 'foreign' }))
+})
+test('local cash payments are partial, retry safe and reject stale totals', () => {
+  const data = createContactBillingReview()
+  const action = { kind: 'cash', id: 'receipt', student: 'preview:sophie', cents: 5000, expected: 18000 }
+  const result = applyContactBillingReview(data, action)
+  assert.equal(result.charges[0].paid, 5000)
+  assert.equal(applyContactBillingReview(result, action), result)
+  assert.throws(() => applyContactBillingReview(result, { ...action, id: 'other' }))
+})
+test('restored billing keeps unavailable production data and explicitly gated local-only capabilities', () => {
+  const source = fs.readFileSync(path.resolve(__dirname, '../../components/contacts/ContactBilling.tsx'), 'utf8')
+  for (const text of ['data.unavailable', 'data.canEditArrangements', 'data.canSelectPayer', 'Next invoice', 'Payment method', 'Message on invoice', 'drafts.invoice', 'formDrafts.manual']) assert.ok(source.includes(text), text)
+  const route = fs.readFileSync(path.resolve(__dirname, '../../app/api/contacts/billing/route.ts'), 'utf8')
+  assert.ok(!route.includes('canEditArrangements'))
+  assert.ok(!route.includes('contact-billing-review'))
+})
+test('incoming manual-payment placement uses shared modal, contextual invoices and capability gates', () => {
+  const panel = fs.readFileSync(path.resolve(__dirname, '../../components/contacts/ContactBilling.tsx'), 'utf8')
+  const views = fs.readFileSync(path.resolve(__dirname, '../../components/contacts/BillingViews.tsx'), 'utf8')
+  const modal = fs.readFileSync(path.resolve(__dirname, '../../components/contacts/RecordPayment.tsx'), 'utf8')
+  assert.ok(!panel.includes('Pay now'))
+  assert.ok(panel.includes('size="sm" variant="secondary"'))
+  assert.ok(panel.includes('data.canWrite && data.manualPayments && outstanding !== null'))
+  assert.ok(views.includes('onClick={() => record(current.id)}'))
+  assert.ok(views.includes('onClick={create}>Create invoice'))
+  assert.ok(modal.includes("from '@/components/ui/Modal'"))
+  assert.ok(modal.includes('drafts.manual'))
+  assert.ok(views.includes('isReceipt(t)'))
+})
+test('invoice workspace uses a selectable split view with truthful payment totals', () => {
+  const source = fs.readFileSync(path.resolve(__dirname, '../../components/contacts/ContactInvoices.tsx'), 'utf8')
+  for (const text of ['All statuses', 'aria-pressed={selected?.id === charge.id}', 'setSelectedId(charge.id)', 'Invoice total', 'Balance due', 'selected.cents - selected.credit - selected.paid', 'Invoice payments', "visible.find(charge => charge.id === selectedId) ?? visible[0]"]) assert.ok(source.includes(text), text)
+  assert.ok(!source.includes('Disclosure'))
+  assert.ok(source.includes('activeRowKey={selected?.id}'))
+  assert.ok(!source.includes('getRowStyle='))
+  assert.ok(!source.includes('density="comfortable"'))
+  assert.ok(!source.includes('interaction.selected'))
+  assert.ok(source.includes('className={styles.previewCanvas}'))
+  assert.ok(source.includes('documentStyles.table'))
+  assert.ok(!fs.readFileSync(path.resolve(__dirname, '../../components/contacts/ContactBilling.tsx'), 'utf8').includes('>Create invoice</Button>'))
+  const file = path.resolve(__dirname, '../../components/contacts/ContactInvoices.tsx')
+  const js = ts.transpileModule(fs.readFileSync(file, 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.React, target: ts.ScriptTarget.ES2022 } }).outputText
+  const exports = {}
+  vm.runInNewContext(js, { exports, require: name => name === '@/lib/contact-billing' ? load('lib/contact-billing') : {} })
+  const data = createContactBillingReview()
+  const charge = data.charges[0]
+  assert.equal(exports.invoiceStatus(charge, '2026-12-17'), 'Overdue')
+  assert.equal(exports.invoiceStatus(charge, charge.due), 'Open')
+  assert.equal(exports.invoiceStatus({ ...charge, paid: charge.cents }, '2026-12-17'), 'Paid')
+  assert.equal(exports.invoiceStatus({ ...charge, draft: true }, '2026-12-17'), 'Draft')
+  assert.equal(exports.invoiceStatus({ ...charge, paid: 1000 }, '2026-12-17'), 'Overdue')
+})
+test('overview activity merges dated invoices, charges and receipts newest first with a three-entry limit', () => {
+  const { recentBillingActivity } = load('lib/contact-billing')
+  const charge = (id, issuedOn, kind = 'invoice') => ({ id, issuedOn, kind, description: id, student: 'one', cents: 9000, credit: 0, paid: 0, draft: false, due: '2027-01-01' })
+  const invoices = [charge('old', '2026-10-01'), charge('invoice', '2026-12-10'), charge('fee', '2026-12-12', 'charge'),
+    { ...charge('draft', '2026-12-15'), draft: true }, charge('undated', undefined)]
+  const receipt = { id: 'receipt', charge: 'invoice', cents: 1500, method: 'Cheque', date: '2026-12-13' }
+  const activity = recentBillingActivity(invoices, [receipt, { ...receipt, charge: 'fee', cents: 2000 },
+    { ...receipt, id: 'failed', receiptEligible: false, date: '2026-12-18' },
+    { ...receipt, id: 'sibling', charge: 'other-account', date: '2026-12-19' }])
+  assert.deepEqual(JSON.parse(JSON.stringify(activity.map(event => [event.kind, event.cents]))), [['Payment received', 3500], ['Charge', 9000], ['Invoice', 9000]])
+  assert.equal(recentBillingActivity([], [receipt]).length, 0)
+  assert.equal(recentBillingActivity([{ ...invoices[0], totalUnavailable: true }])[0].cents, null)
+})
+
+test('overview has two summary cards; arrangement rows reuse lesson details without duplicating the profile', () => {
+  const component = name => fs.readFileSync(path.resolve(__dirname, `../../components/contacts/${name}.tsx`), 'utf8')
+  const views = component('BillingViews')
+  const billing = component('ContactBilling')
+  const overview = views.slice(views.indexOf("if (tab === 'overview')"), views.indexOf("if (tab === 'transactions')"))
+  assert.equal(overview.match(/<DenseSectionPanel title=/g)?.length, 2)
+  for (const text of ['Next scheduled payment', 'title="Recent activity"', 'actions={pay}']) assert.ok(overview.includes(text), text)
+  assert.doesNotMatch(views + billing, /SubscriptionCard|Recent invoices|Recent payments|<DenseSectionPanel title="Billing arrangements"/)
+  for (const text of ['<LessonSummary part="identity"', '<LessonSummary part="details"', 'item.priceCents', 'item.frequency', 'item.payerId', 'item.methodId']) assert.ok(billing.includes(text), text)
+  const summary = component('BillingFundingSummary')
+  assert.doesNotMatch(summary, /FundingContactDetails|amountExpected|amountPaid|POST|PATCH/)
+  for (const text of ['student_person_id', 'item.studentId === target.id', 'item.studentPersonId === target.person', 'coverageCap', 'coveragePercent', 'statusLabel']) assert.ok(summary.includes(text), text)
+  const css = fs.readFileSync(path.resolve(__dirname, '../../components/contacts/Billing.module.css'), 'utf8')
+  assert.ok(css.includes('.overview, .split { grid-template-columns: minmax(0, 1fr); }'))
+})
+
+test('one-off card choices are scoped to the payer; adding a payer never grants holder access', () => {
+  const { paymentAssignment } = load('lib/contact-billing')
+  const store = createBillingReviewStore(reviewStorage(), { tenant: 'local', account: 'cards' })
+  const original = store.read()
+  const first = original.charges[0]
+  const assignment = original.arrangements[0]
+  assert.equal(paymentAssignment(original, [first]).methodId, assignment.methodId)
+  const other = { ...first, subscriptionId: original.arrangements[1].subscriptionId }
+  assert.equal(paymentAssignment(original, [first, other]).mixed, true)
+  assert.equal(paymentAssignment(original, [first, other]).methodId, undefined)
+  assert.equal(paymentAssignment(original, [{ ...first, subscriptionId: undefined }]).methodId, undefined)
+  const added = store.save({ kind:'payer', id:'new', firstName:'Test', lastName:'Payer', email:'test@example.invalid', phone:'555', birthday:'1982-01-01' })
+  assert.equal(added.additionalPayers[0].birthday, '1982-01-01')
+  assert.equal(added.holders.length, original.holders.length)
+  const card = { kind:'method', id:'card', payerId:'new', cardholderName:'Test Payer', preset:'visa', authorized:true }
+  assert.throws(() => store.save({ ...card, authorized:false }))
+  assert.throws(() => store.save({ ...card, payerId:'unknown' }))
+  assert.throws(() => store.save({ kind:'remove-method',id:assignment.methodId }))
+  const next = store.save(card)
+  assert.equal(paymentAssignment(next,[first]).methodId, assignment.methodId)
+  assert.throws(() => store.save({ kind:'arrangement',id:assignment.id, payerId:assignment.payerId, methodId:'card' }))
+  assert.equal(paymentAssignment(store.save({kind:'arrangement',id:assignment.id,payerId:'new',methodId:'card'}),[first]).methodId, 'card')
+  assert.throws(() => store.save({kind:'charge-card'}))
+  assert.equal(store.read().transactions.length, original.transactions.length)
+})
+
+test('retail uses one invoice, consumes an inclusion once and keeps guest receipts and pickup separate', () => {
+  const { saleDue } = load('lib/contact-billing')
+  const store = createBillingReviewStore(reviewStorage(), { tenant:'local', account:'sales' })
+  const start = store.read()
+  const sale = { kind:'sale', id:'book', student:'preview:sophie', payerId:start.holders[0].id, quantities:[2,0,0,0,0], expected:2500, due:'2026-12-01' }
+  const result = store.save(sale)
+  const order = result.orders[0]
+  assert.equal(order.lines[0].included,true)
+  assert.equal(saleDue(result,order),2500)
+  assert.equal(store.save(sale).products[0].stock,start.products[0].stock-2)
+  assert.throws(() => store.save({ ...sale, id:'repeat' }))
+  assert.throws(() => store.save({ ...sale, id:'stock', quantities:[100,0,0,0,0] }))
+  const pay = { kind:'record',id:'p1',date:'2026-12-01',student:sale.student,invoice:order.invoice,cents:1000,expected:2500,method:'Cash',payer:'Test',reference:'',allocations:[{charge:order.invoice,cents:1000}] }
+  assert.equal(saleDue(store.save(pay),order),1500)
+  assert.throws(() => store.save({kind:'collect-order',orderId:order.id}))
+  const paid = store.save({...pay,id:'p2',expected:1500,cents:1500,allocations:[{charge:order.invoice,cents:1500}]})
+  assert.equal(paid.orders[0].collected,false)
+  assert.equal(store.save({kind:'collect-order',orderId:order.id}).orders[0].collected,true)
+  const guest = store.save({...sale,student:null,guest:'Guest',id:'guest',quantities:[0,0,1,0,0],expected:3000})
+  const settled = store.save({...pay,kind:'guest-payment',orderId:'guest',student:null,invoice:'guest',id:'p3',cents:3000,expected:3000,allocations:[{charge:'guest',cents:3000}]})
+  assert.equal(saleDue(settled,settled.orders[0]),0)
+  assert.equal(guest.charges.length,paid.charges.length)
+  assert.equal(settled.transactions.length,paid.transactions.length)
+})
+
+test('issued invoice fields append without changing totals or accepting stale, draft or source writes', () => {
+  const scope = {tenant:'local',account:'invoice-fields'}
+  const storage = reviewStorage()
+  const store = createBillingReviewStore(storage,scope)
+  const before = store.read()
+  const item = before.charges[0]
+  const add = { kind:'append-field',id:item.id,expected:0,label:'PO',value:'1127' }
+  const saved = store.save(add)
+  assert.equal(saved.charges[0].paid,item.paid)
+  assert.equal(saved.charges[0].cents,item.cents)
+  assert.equal(saved.charges[0].detail.fields[0].value,'1127')
+  assert.equal(store.save(add).charges[0].detail.fields.length,1)
+  assert.throws(()=>store.save({...add,value:'other'}))
+  assert.throws(()=>store.save({...add,expected:1,label:' '}))
+  for(const patch of [{draft:true},{source:'opus1'}]) assert.throws(()=>applyContactBillingReview({...before,charges:[{...item,...patch}]},add))
+  assert.throws(()=>applyContactBillingReview({...before,canWrite:false},add))
+  assert.equal(createBillingReviewStore(storage,scope).read().charges[0].detail.fields.length,1)
+  assert.equal(load('lib/contact-billing').recentBillingActivity(before.charges,[])[0].invoiceId,item.id)
+})

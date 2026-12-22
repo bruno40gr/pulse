@@ -61,7 +61,7 @@ export function LeadInlineEditor({ lead, onClose, onSaved, renderHeader }: {
           <option value="lesson_inquiry">Lesson inquiry</option><option value="tour_request">Tour request</option><option value="service_inquiry">Service inquiry</option>
           {!['lesson_inquiry', 'tour_request', 'service_inquiry'].includes(type) && <option value={type}>{type}</option>}
         </Select>
-        <DenseSectionPanel title={<SectionTitle>Contact</SectionTitle>}>
+        <DenseSectionPanel title={<SectionTitle variant="card">Contact</SectionTitle>}>
           <div style={{ display: 'grid', gap: spacing.md }}>
             <Input label="Contact name" aria-label="Contact name" value={contact.name} onChange={event => changeContact({ ...contact, name: event.target.value })} />
             <Input label="Email" aria-label="Email" type="email" value={contact.email} onChange={event => changeContact({ ...contact, email: event.target.value })} />
