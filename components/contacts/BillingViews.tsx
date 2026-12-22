@@ -5,7 +5,7 @@ import { useState, type CSSProperties, type ReactNode } from 'react'
 import { Badge, Button, Input, DenseSectionPanel, Select, DetailField } from '@/components/ui'
 import { ButtonBase } from '@/components/ui/ButtonBase'
 import { ResponsiveDataTable } from '@/components/ui/DataGridTable'
-import { paymentMethodLabel, billingPayers, remaining, billingFigures, isReceipt, invoiceDisplayStatus as state, transactionStatus, recentBillingActivity, type BillingAccount, type Charge, type InvoiceDetail } from '@/lib/contact-billing'
+import { paymentMethodLabel, billingPayers, remaining, billingFigures, isReceipt, invoiceDisplayStatus as state, matchesInvoiceStatus, transactionStatus, recentBillingActivity, type BillingAccount, type Charge, type InvoiceDetail } from '@/lib/contact-billing'
 import { COMMUNICATION_TIME_ZONE } from '@/lib/communication-time'
 import { Modal, ModalHeader, ModalBody } from '@/components/ui/Modal'
 import { InvoiceFieldStep, InvoiceTools } from './InvoiceTools'
@@ -120,7 +120,7 @@ export function BillingViews({ manage, history, remember, documentId, closeDocum
   function invoiceRow(c: Charge, selected?: boolean) {
     const last = latest(c)
     const label = state(c, today)
-    const subtitle = label === 'Voided' ? null : c.draft ? '#' + reference(c.id)
+    const subtitle = label === 'Voided' || label === 'Closed' ? null : c.draft ? '#' + reference(c.id)
       : remaining(c) === null ? 'Unavailable' : remaining(c) ? 'Due ' + date(c.due)
       : last ? `${methodName(last)} · ${date(last.date)}` : 'Paid'
     return <ButtonBase key={c.id} type="button" aria-label={`View invoice ${c.reference || reference(c.id)}`} className={`${s.invoice} ${tableStyles.row}`} aria-pressed={selected}
@@ -252,7 +252,7 @@ export function BillingViews({ manage, history, remember, documentId, closeDocum
         {id:'amount',header:'Amount',align:'right',width:'max-content',render:p => money(p.cents)},
       ]} />
   </div>
-  const visible = charges.filter(c => !status || state(c,today) === status)
+  const visible = charges.filter(c => matchesInvoiceStatus(c, status, today))
   const current = visible.find(c => c.id === history.invoice) ?? visible[0]
   return <div className={s.stack}>
     {invoiceModal}

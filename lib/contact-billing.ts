@@ -117,9 +117,20 @@ export function invoiceDisplayStatus(invoice: Charge, today: string) {
   if (invoice.draft) return 'Draft'
   const due = remaining(invoice)
   if (due === null) return invoice.sourceStatus || 'Unavailable'
+  if (due === 0 && invoice.source === 'opus1' && invoice.sourceStatus === 'Closed' && !invoice.paid) return invoice.sourceStatus
   if (due === 0) return 'Paid'
   if (invoice.due < today) return 'Overdue'
   return invoice.paid ? 'Partial' : 'Open'
+}
+
+// A single badge has a priority; filter membership can overlap.
+export function matchesInvoiceStatus(invoice: Charge, status: string, today: string) {
+  if (!status) return true
+  if (status === 'Open' || status === 'Partial') {
+    return !invoice.draft && invoice.sourceStatus !== 'Voided' && (remaining(invoice) ?? 0) > 0
+      && (status === 'Open' || invoice.paid > 0)
+  }
+  return invoiceDisplayStatus(invoice, today) === status
 }
 
 export function transactionStatus(entry: BillingTransaction) {
