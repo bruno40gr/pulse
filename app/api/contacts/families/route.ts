@@ -3,6 +3,7 @@ import { authorizeTenantRequest } from '@/lib/tenant-request'
 import { PERMISSIONS } from '@/lib/permissions'
 import { supabaseAdmin } from '@/lib/supabase/admin'
 import { buildFamilyPage, type ThinPerson } from '@/lib/contact-family-page'
+import { contactSubscriptions, type SubscriptionTeacher } from '@/lib/contact-subscriptions'
 import { contactRelationshipBadges } from '@/lib/contact-relationship'
 
 const headers = { 'Cache-Control': 'private, no-store' }
@@ -54,7 +55,7 @@ export async function GET(request: Request) {
       // Thin enrollments power the programme/instructor filters, and a filter decides
       // which families match, so this read stays tenant-wide until the page is
       // resolved in the database rather than after it.
-      readAll('enrollments', 'id,student_id,status,instrument,service_type,plan_name,session_name,instructor_person_id', tenantId, ['id']),
+      readAll('enrollments', 'id,student_id,status,instrument,service_type,plan_name,session_name,instructor_person_id,lesson_day,lesson_time,custom_fields', tenantId, ['id']),
       // An archived funding case is not funding. The flat endpoint has always excluded
       // them, so the two views disagreed: a family read as funded here and not there.
       readAll('funding_cases', 'student:students(person_id)', tenantId, ['id'], { liveOnly: true }),
@@ -62,6 +63,10 @@ export async function GET(request: Request) {
     const nameById = new Map(people.map(person => [String(person.id), `${person.first_name || ''} ${person.last_name || ''}`.trim()]))
     // A co-holder who is a real person still needs a row with somewhere to reach them.
     const personById = new Map(people.map(person => [String(person.id), person]))
+    const teachers = new Map<string, SubscriptionTeacher>(people.map(p => [String(p.id), {
+      id: String(p.id), first_name: String(p.first_name || ''), last_name: String(p.last_name || ''),
+      custom_fields: p.custom_fields as Record<string, unknown> | null,
+    }]))
     const studentByPerson = new Map(students.map(student => [String(student.person_id), student]))
     const holdersByAccount = new Map<string, Row[]>()
     for (const holder of holders) {
@@ -80,6 +85,10 @@ export async function GET(request: Request) {
       const list = Array.isArray(case_.student) ? case_.student : case_.student ? [case_.student] : []
       for (const student of list as Array<{ person_id?: string | null }>) if (student?.person_id) fundedIds.add(student.person_id)
     }
+    const profilePlans = (plans: Parameters<typeof contactSubscriptions>[0], history = false) =>
+      contactSubscriptions(plans, teachers, history).map(plan => ({ ...plan,
+        appointment_class_name: plan.appointment_class_name == null ? null : String(plan.appointment_class_name),
+      }))
     const rows: ThinPerson[] = people.map(person => {
       const student = studentByPerson.get(String(person.id))
       const accountId = student?.account_id ? String(student.account_id) : null
@@ -92,6 +101,13 @@ export async function GET(request: Request) {
       const accountEmail = accountId && typeof account?.email === 'string' ? account.email : null
       const accountPhone = accountId ? String(account?.phone || '') || null : null
       const personEnrollments = enrollmentsByPerson.get(String(person.id)) || []
+      const plans = personEnrollments.filter(e => e.student_id === student?.id).map(e => ({
+        id: String(e.id), status: String(e.status || ''), instrument: String(e.instrument || '') || null,
+        plan_name: String(e.plan_name || '') || null, session_name: String(e.session_name || '') || null,
+        service_type: String(e.service_type || '') || null, instructor_person_id: String(e.instructor_person_id || '') || null,
+        lesson_day: String(e.lesson_day || '') || null, lesson_time: String(e.lesson_time || '') || null,
+        custom_fields: e.custom_fields as Record<string, unknown> | null,
+      }))
       return {
         id: String(person.id), tenant_id: String(person.tenant_id),
         first_name: String(person.first_name || ''), last_name: String(person.last_name || ''),
@@ -130,15 +146,8 @@ export async function GET(request: Request) {
         client_status: student?.client_status ? String(student.client_status) : null,
         date_of_birth: typeof person.date_of_birth === 'string' ? person.date_of_birth : null,
         funded: fundedIds.has(String(person.id)),
-        profile_enrollments: (enrollmentsByPerson.get(String(person.id)) || []).map(enrollment => ({
-          id: String(enrollment.id),
-          instructor: enrollment.instructor_person_id ? nameById.get(String(enrollment.instructor_person_id)) || null : null,
-          service_type: enrollment.service_type ? String(enrollment.service_type) : null,
-          instrument: enrollment.instrument ? String(enrollment.instrument) : null,
-          session_name: enrollment.session_name ? String(enrollment.session_name) : null,
-          plan_name: enrollment.plan_name ? String(enrollment.plan_name) : null,
-          instructor_person_id: enrollment.instructor_person_id ? String(enrollment.instructor_person_id) : null,
-        })),
+        profile_enrollments: profilePlans(plans),
+        profile_ended_enrollments: profilePlans(plans, true),
       }
     })
     const result = buildFamilyPage(rows, page, pageSize, { query, sort, status, filters })

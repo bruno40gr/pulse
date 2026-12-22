@@ -192,3 +192,20 @@ test('reviewed signed card history nets once, with an independent private actor'
   assert.throws(()=>read([original],1000))
   assert.throws(()=>read([original,reversal,{...reversal,id:'second'}],200))
 })
+
+test('outstanding and partial filters include overdue debt without including drafts or unknown balances', () => {
+  const { matchesInvoiceStatus, invoiceDisplayStatus } = load('lib/contact-billing')
+  const today = '2026-12-21'
+  const bill = {source:'opus1', sourceStatus:'Open', draft:false, due:'2026-12-10', paid:200, cents:500, balance:{verified:true,cents:300}}
+  for (const status of ['Open','Overdue','Partial']) assert.equal(matchesInvoiceStatus(bill,status,today),true)
+  assert.equal(matchesInvoiceStatus({...bill,due:'2027-01-01'},'Open',today),true)
+  for (const patch of [{draft:true},{sourceStatus:'Voided'},{balance:undefined},{balance:{verified:true,cents:0}}]) {
+    for (const status of ['Open','Partial']) assert.equal(matchesInvoiceStatus({...bill,...patch},status,today),false)
+  }
+  for (const totalUnavailable of [true,false]) {
+    const closed = {...bill,sourceStatus:'Closed',paid:0,cents:0,totalUnavailable,balance:{verified:true,cents:0}}
+    assert.equal(invoiceDisplayStatus(closed,today),'Closed')
+    assert.equal(matchesInvoiceStatus(closed,'Paid',today),false)
+    assert.equal(matchesInvoiceStatus({...closed,cents:200,paid:200,totalUnavailable:false},'Paid',today),true)
+  }
+})
