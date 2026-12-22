@@ -225,3 +225,24 @@ test('outstanding and partial filters include overdue debt without including dra
     assert.equal(matchesInvoiceStatus({...closed,cents:200,paid:200,totalUnavailable:false},'Paid',today),true)
   }
 })
+
+test('reviewed invoice names do not become payers, student filters, or payment actors', () => {
+  const { invoiceRecipient, invoiceStudents } = load('lib/contact-billing')
+  const scope = {tenant:'school',account:'family',asOf:'2026-12-21'}
+  const invoice = {id:'i',payerId:'p',reference:'#1',status:'Open',student:null,due:scope.asOf,
+    totalCents:100,recordedPaidCents:0,remainingCents:100}
+  const snapshot = {...scope,name:'Account',students:[],invoiceCount:1,transactionCount:0,
+    expectedBalance:100,transactions:[],invoices:[invoice]}
+  const read = fields => reviewedSourceBilling({...snapshot,invoices:[{...invoice,...fields}]},scope)
+  const data = read({recipient:'Holder',studentNames:['A','B'],description:'Music'})
+  const [charge] = data.charges
+  assert.equal(invoiceRecipient(data,charge),'Holder')
+  assert.equal(invoiceStudents(data,charge),'A, B')
+  assert.equal(charge.description,'Music')
+  assert.equal(charge.student,null)
+  assert.equal(data.students.length,0)
+  assert.equal(data.holders,undefined)
+  assert.equal(data.canWrite,false)
+  assert.equal(invoiceRecipient(data,read({}).charges[0]),'Unavailable')
+  for (const fields of [{studentNames:['A','']},{recipient:42},{description:'bad\nfield'},{studentNames:'A'}]) assert.throws(()=>read(fields))
+})
