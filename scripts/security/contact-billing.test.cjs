@@ -43,7 +43,7 @@ function setup(roleKey, error, review = false, writesEnabled = true, env = {}, d
     '@/lib/tenant-request': {authorizeTenantRequest: async (_, opts) => {
       assert.equal(opts.permission, 'billing.read')
       assert.equal(opts.allowDemo,false)
-      return {ok:true,tenantId:'school',context:{roleKey,membershipId:'staff',authSource:'supabase',permissions:new Set(staff.permissions ?? ['contacts.read'])}}
+      return {ok:true,tenantId:staff.tenant ?? 'school',context:{roleKey,membershipId:'staff',authSource:'supabase',permissions:new Set(staff.permissions ?? ['contacts.read'])}}
     }},
     '@/lib/supabase/admin': {supabaseAdmin:{from:staff.from,rpc:async (name,args)=>{
       calls.push(args)
@@ -84,6 +84,57 @@ function rateApi({ role='owner', env, scope, service, plan, levels=['level1'], d
     reviewedPlans:[{student,enrollment,payerName:'Sam Kim',priceCents:20000}],...scope,
   },{data:{revision,setup:saved},error:null},staff)
 }
+
+function nativeRates({tenant='school',permissions=['contacts.read','subscriptions.read'],row={},error=null,env,...config}={}) {
+  const reads=[]
+  const record={tenant_id:tenant,id:enrollment,student_id:student,'students.tenant_id':tenant,'students.account_id':id,
+    'students.id':student,status:'active',service_type:'private',plan_name:'Ongoing subscription',
+    'custom_fields->>origin':'native_enrollment_v1',...row}
+  const staff={tenant,permissions,from(table){
+    const filters={}
+    reads.push(table)
+    return {select(){return this},eq(key,value){filters[key]=value;return this},async maybeSingle(){
+      const match=Object.entries(filters).every(([key,value])=>record[key]===value)
+      return {data:match?{id:record.id}:null,error}
+    }}
+  }}
+  return {...rateApi({...config,staff,env:{OPUS_BILLING_READ_TENANT:'',OPUS_BILLING_READ_AS_OF:'',...env}}),reads}
+}
+
+test('native school rates follow the authenticated academy even for identical catalogue IDs',async()=>{
+  for (const [tenant,plan,unit,amountCents] of [['east',{basis:'Fixed amount',cadence:'Every two weeks',price:'120'},'twoWeeks',12000],
+    ['west',{basis:'Per scheduled lesson',cadence:'Weekly',price:'35'},'scheduledLesson',3500]]) {
+    const api=nativeRates({tenant,plan})
+    const params=lookup.replace('tenant=school','tenant='+tenant)
+    const response=await api.get(params+'&revision=7')
+    assert.match(response.headers.get('cache-control'),/private, no-store/)
+    assert.deepEqual(await response.json(),{rate:{amountCents,unit,cadence:plan.cadence,basis:plan.basis,firstPeriod:'Full amount'},revision:7,canWrite:false})
+    assert.deepEqual(api.reads,['enrollments'])
+    assert.deepEqual(JSON.parse(JSON.stringify(api.calls)),[{p_tenant:tenant,p_actor:'staff',p_auth_source:'supabase',p_action:'read'}])
+    assert.equal((await api.get(params+'&revision=6')).status,409)
+  }
+})
+
+test('native rates require a matching active private subscription before reading school settings',async()=>{
+  for(const row of [{tenant_id:'other'},{student_id:id},{id:student},{'students.id':id},{'students.tenant_id':'other'},
+    {'students.account_id':student},{status:'ended'},{service_type:'group'},{plan_name:'Single lesson'},{'custom_fields->>origin':'opus'}]) {
+    const api=nativeRates({row})
+    assert.deepEqual(await (await api.get(lookup)).json(),{unavailable:true,canWrite:false})
+    assert.deepEqual(api.calls,[])
+  }
+  for(const config of [{role:'admin'},{permissions:['contacts.read']},{permissions:['subscriptions.read']},{review:true},
+    {tenant:'other'},{env:{CONTACT_SUBSCRIPTION_RATES_ENABLED:'0'}},{env:{ENABLE_CONNECTED_SCHOOL_ONBOARDING:'false'}},
+    {env:{OPUS_BILLING_READ_TENANT:'school'}},{env:{OPUS_BILLING_READ_AS_OF:'2026-12-19'}}]) {
+    const api=nativeRates(config)
+    const result=await (await api.get(lookup)).json()
+    assert.ok(result.unavailable || result.error)
+    assert.deepEqual(api.reads,[])
+    assert.deepEqual(api.calls,[])
+  }
+  const failed=nativeRates({error:{message:'Unavailable'}})
+  assert.equal((await (await failed.get(lookup)).json()).unavailable,true)
+  assert.deepEqual(failed.calls,[])
+})
 
 const teaching = lookup.replace('Rate=1','Rate=teaching').replace('level1','level2')+'&revision=7'
 const instructor = id.slice(0,-1)+'4'

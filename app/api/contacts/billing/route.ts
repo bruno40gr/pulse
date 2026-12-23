@@ -11,6 +11,15 @@ const reply = (body: unknown, status = 200) => Response.json(body, {
   status, headers: { 'Cache-Control': 'private, no-store', Vary: 'Cookie, Authorization' },
 })
 
+async function nativeSubscription(tenant: string, account: string, student: string, enrollment: string) {
+  const { data, error } = await supabaseAdmin.from('enrollments').select('id,students!inner(id)')
+    .eq('tenant_id', tenant).eq('id', enrollment).eq('student_id', student)
+    .eq('students.tenant_id', tenant).eq('students.account_id', account).eq('students.id', student)
+    .eq('status', 'active').eq('service_type', 'private').eq('plan_name', 'Ongoing subscription')
+    .eq('custom_fields->>origin', 'native_enrollment_v1').maybeSingle()
+  return !error && data?.id === enrollment
+}
+
 async function currentInstructor(tenant: string, account: string, student: string, enrollment: string) {
   const lesson = await supabaseAdmin.from('enrollments').select('instructor_person_id,students!inner(id)')
     .eq('tenant_id', tenant).eq('id', enrollment).eq('student_id', student).eq('status', 'active').eq('service_type', 'private')
@@ -46,11 +55,13 @@ async function billing(request: Request, write: boolean) {
   const rate = query.has('subscriptionRate')
   const list = query.get('subscriptionRate') === 'options'
   const teaching = query.get('subscriptionRate') === 'teaching'
-  const ratesEnabled = owner && actor.authSource === 'supabase' && !!actor.membershipId && sourceMode &&
+  const ratesEnabled = owner && actor.authSource === 'supabase' && !!actor.membershipId &&
     process.env.CONTACT_SUBSCRIPTION_RATES_ENABLED === '1' && process.env.ENABLE_CONNECTED_SCHOOL_ONBOARDING === 'true'
   if (rate) {
     if (write || !owner || actor.authSource !== 'supabase' || !actor.membershipId) return reply({ error: 'Owner access required.' }, 403)
     if (!ratesEnabled) return reply({ unavailable: true, canWrite: false }, 404)
+    if (!sourceMode && (teaching || !actor.permissions.has(PERMISSIONS.contactsRead) ||
+      !actor.permissions.has(PERMISSIONS.subscriptionsRead))) return reply({ unavailable: true, canWrite: false }, 403)
     const fields = ['tenant', 'account', 'subscriptionRate', 'student', 'enrollment']
     if (!list) fields.push('service', 'plan', 'level', 'minutes')
     if (teaching && ![PERMISSIONS.staffRead, PERMISSIONS.contactsRead, PERMISSIONS.subscriptionsRead].every(key => actor.permissions.has(key))) {
@@ -71,17 +82,23 @@ async function billing(request: Request, write: boolean) {
   if (accountDataReviewEnabled()) return write
     ? reply({ error: 'This review is read-only.' }, 403)
     : reply({ unavailable: true, canWrite: false })
-  if (sourceMode) {
+  if (sourceMode || rate) {
     const unavailable = () => reply({ unavailable: true, canWrite: false })
-    if (sourceTenant !== access.tenantId || !sourceDate || !/^\d{4}-\d{2}-\d{2}$/.test(sourceDate)) return unavailable()
     try {
-      const { data, error } = await supabaseAdmin.rpc('read_opus_billing', {
-        p_tenant: access.tenantId, p_account: account, p_as_of: sourceDate,
-      })
-      if (error || !data) return unavailable()
-      const reviewed = reviewedSourceBilling(data, { tenant: access.tenantId, account, asOf: sourceDate })
-      if (rate) {
+      // An incomplete or failed Opus review must never fall through to native reads.
+      if (sourceMode) {
+        if (sourceTenant !== access.tenantId || !sourceDate || !/^\d{4}-\d{2}-\d{2}$/.test(sourceDate)) return unavailable()
+        const { data, error } = await supabaseAdmin.rpc('read_opus_billing', {
+          p_tenant: access.tenantId, p_account: account, p_as_of: sourceDate,
+        })
+        if (error || !data) return unavailable()
+        const reviewed = reviewedSourceBilling(data, { tenant: access.tenantId, account, asOf: sourceDate })
+        if (!rate) return reply({ ...reviewed, canOpenBillingForms: owner, ...(ratesEnabled ? { canReadSubscriptionRates: true } : {}) })
         if (!reviewed.reviewedPlans?.some(item => item.student === query.get('student') && item.enrollment === query.get('enrollment'))) return unavailable()
+      } else if (!await nativeSubscription(access.tenantId, account, query.get('student') || '', query.get('enrollment') || '')) {
+        return unavailable()
+      }
+      if (rate) {
         const school = await supabaseAdmin.rpc('operational_onboarding_gateway', {
           p_tenant: access.tenantId, p_actor: actor.membershipId, p_auth_source: actor.authSource, p_action: 'read',
         })
@@ -108,7 +125,7 @@ async function billing(request: Request, write: boolean) {
         const result = subscriptionRate(school.data.setup, target)
         return result ? reply({ rate: result, revision, canWrite: false }) : unavailable()
       }
-      return reply({ ...reviewed, canOpenBillingForms: owner, ...(ratesEnabled ? { canReadSubscriptionRates: true } : {}) })
+      return unavailable()
     } catch {
       return unavailable()
     }
