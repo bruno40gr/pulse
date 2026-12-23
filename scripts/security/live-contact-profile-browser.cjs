@@ -31,6 +31,9 @@ const row = (id, first_name, last_name, patch) => ({
       await page.route('**/api/**', route => {
         const request = route.request(), url = new URL(request.url()), path = url.pathname
         const method = request.method()
+        if (path === '/api/contacts/billing' && method === 'GET') return route.fulfill({ json: {
+          canWrite: false, canOpenBillingForms: !viewOnly, partialAsOf: '2026-12-21', students: [], charges: [], transactions: [], balancesVerified: true,
+        } })
         if (path === '/api/contacts') return route.fulfill({ json: roster, headers: {
           'x-contacts-can-edit': String(!viewOnly), 'x-contacts-can-read-notes': 'true', 'x-contacts-can-edit-notes': String(!viewOnly),
         } })
@@ -111,13 +114,11 @@ const row = (id, first_name, last_name, patch) => ({
       assert.equal(await dialog.getByRole('button', { name: 'Open profile', exact: true }).count(), 0)
       await button('Add subscription').waitFor()
       await button('Ivy Lee Piano subscription actions').click()
-      await dialog.getByRole('menuitem', { name: 'Manage subscription' }).click()
-      const manage = page.getByRole('dialog', { name: 'Manage subscription', exact: true })
-      await manage.getByText('Coming soon', { exact: true }).waitFor()
-      await button('Close', manage).click()
+      await dialog.getByRole('menuitem', { name: 'Edit subscription' }).click()
+      await dialog.getByRole('heading', { name: 'Edit subscription' }).waitFor()
+      assert.ok(await button('Save payer').isDisabled())
+      await button('Close').click()
       await button('Ivy Lee Guitar subscription actions').waitFor()
-      await dialog.getByText('Account Balance', { exact: true }).waitFor()
-      assert.ok(await dialog.getByText('Coming soon', { exact: true }).count() >= 2)
       assert.equal(await button('Send SMS').isEnabled(), true)
       await button('Send SMS').click()
       await dialog.getByRole('region', { name: 'SMS history' }).getByText('Previous SMS fixture', { exact: true }).waitFor().catch(async error => {

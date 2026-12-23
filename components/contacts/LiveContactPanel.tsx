@@ -1,6 +1,7 @@
 'use client'
 
 import { Switch } from '@/components/ui/Switch'
+import { currentStudentEnrollments } from '@/lib/contact-subscriptions'
 import { holderBillingAccount } from '@/lib/contact-billing'
 import { ContactBilling, type BillingDrafts } from './ContactBilling'
 import { ContactProfileLink } from '@/components/ui/ContactProfileLink'
@@ -151,7 +152,11 @@ export default function LiveContactPanel({ subject, tenantId, capabilities, init
   const phone = account ? account.phone : person?.phone ?? null
   const email = account ? account.email : person?.email ?? null
   const [billingOpen, setBillingOpen] = useState((initialSection === 'billing' || initialSection === 'funding') && !fundingOnly)
-  const workspace = billingOpen && billingProps
+  const [planAccess, setPlanAccess] = useState('')
+  const [planTarget, setPlanTarget] = useState<{ scope: string; student: string; enrollment: string }>()
+  const planScope = JSON.stringify([tenantId, billingAccount, billingProps?.student])
+  const profilePlan = planTarget?.scope === planScope ? planTarget : undefined
+  const workspace = (billingOpen || !!profilePlan) && billingProps
   const openBilling = () => { setCompose(null); setBillingOpen(true) }
   const [section, setSection] = useState<Section>(fundingOnly ? 'funding' : startOnNotes ? 'notes' : initialSection === 'billing' || (initialSection === 'funding' && billingProps) ? 'account' : initialSection || 'account')
   const [notesTab, setNotesTab] = useState(initialNotesTab)
@@ -316,7 +321,7 @@ export default function LiveContactPanel({ subject, tenantId, capabilities, init
     finally { setCalling(false) }
   }
 
-  const close = () => { if (workspace) setBillingOpen(false); else if (compose) setCompose(null); else leaveEditor('panel') }
+  const close = () => { if (profilePlan) setPlanTarget(undefined); else if (workspace) setBillingOpen(false); else if (compose) setCompose(null); else leaveEditor('panel') }
   const [deleteOpen, setDeleteOpen] = useState(false)
   const [deleteError, setDeleteError] = useState('')
   const [deleting, setDeleting] = useState(false)
@@ -328,7 +333,8 @@ export default function LiveContactPanel({ subject, tenantId, capabilities, init
     : section === 'billing' ? { icon: <CreditCard />, title: 'Billing' } : { icon: <RotateCcw />, title: 'Makeups' }
 
   return <SlidePanel isOpen onClose={close} closeOnBackdrop={!editing} closeOnEscape={!editing} fullScreen={mobile || !!workspace} width={profileWidth} viewportWidthOnly>
-      {workspace ? <ContactBilling {...workspace} contactName={name} back={() => setBillingOpen(false)}
+      {workspace && profilePlan ? <ContactBilling {...workspace} profilePlan={profilePlan} student={profilePlan.student}
+        contactName={name} back={() => setPlanTarget(undefined)} /> : workspace ? <ContactBilling {...workspace} contactName={name} back={() => setBillingOpen(false)}
         onViewFunding={() => { setBillingOpen(false); setSection('funding'); if (!fundingLoaded) void loadFunding() }}
         initialTab={initialSection === 'funding' ? 'arrangements' : 'overview'} /> : <ProfileComposerLayout profileWidth={profileWidth} mobileLayout={mobile} open={!!compose} onCancel={() => setCompose(null)} header={
       <SlidePanelHeader profileHeight compact={mobile} title={editing ? 'Edit Contact' : name.replace(/\s*\(account\)\s*$/i, '')} subtitle={editing ? name : isInstructor ? 'Instructor profile' : subject.kind === 'student' ? 'Student profile' : 'Account holder'} titleSize={mobile ? typography.sizeLg : typography.size2xl}
@@ -431,10 +437,18 @@ export default function LiveContactPanel({ subject, tenantId, capabilities, init
                   const schedule = [enrollment.lesson_day, enrollment.lesson_time].filter(Boolean).join(' at ')
                   const teacher = enrollment.instructor?.trim()
                   const label = enrollment.instrument || 'Subscription'
+                  const learner = student.student_id
+                  const canEditPlan = billingProps && planAccess === planScope && learner && student.tenant_id === tenantId &&
+                    student.account_id === billingAccount && currentStudentEnrollments(student.profile_enrollments).includes(enrollment)
                   return <SubscriptionCard key={enrollment.id}
                     title={<LessonSummary part="identity" instrument={label} level={enrollment.level} plan={plan} />}
                     status={enrollment.status === 'active' ? { key: 'active', label: 'Active' } : enrollment.status === 'ended' ? { key: 'ended', label: 'Ended' } : undefined}
-                    actions={{ label: `${personName(student)} ${label} subscription actions`, onManage: () => setComingSoonFeature('Manage subscription') }}
+                    actions={canEditPlan && learner ? { label: `${personName(student)} ${label} subscription actions`, actionLabel: 'Edit subscription',
+                      onManage: () => {
+                        if (!canLeave()) return
+                        setCompose(null)
+                        setPlanTarget({ scope: planScope, student: learner, enrollment: enrollment.id })
+                      } } : undefined}
                     detail={<div>
                       <LessonSummary part="details" format={enrollment.service_type} duration={enrollment.duration} plan={plan} />
                       {schedule && <div>{schedule}</div>}
@@ -444,7 +458,7 @@ export default function LiveContactPanel({ subject, tenantId, capabilities, init
                 {!student.profile_enrollments?.length && <div style={muted}>No current subscriptions</div>}
               </DenseSectionPanel>)}
           </>} side={teacherScoped ? null : <>
-              {billingProps ? <ContactBilling {...billingProps} compact /> : <DenseSectionPanel title="Account Balance">
+              {billingProps ? <ContactBilling {...billingProps} compact onPlanAccess={setPlanAccess} /> : <DenseSectionPanel title="Account Balance">
                 <div style={{ ...stack, gap: spacing.sm }}><strong>Coming soon</strong><DetailField label="Unpaid invoices" value="Coming soon" /><DetailField label="Next payment" value="Coming soon" /></div>
               </DenseSectionPanel>}
               {!simulated && (showsAccount && familyId

@@ -1,6 +1,6 @@
 # Product intent before implementation history
 
-- **Keep Change payer in Payers & plans.** Open the existing subscription editor from the plan name. Reviewed Opus1 accounts leave unverified funding assignments blank and final actions disabled.
+- **Use one Edit subscription action.** Keep the plan name plain in Payers & plans. The row button and the student profile’s subscription menu open the same editor, including payer selection and Add payment method. Return to the originating view. Reviewed Opus1 accounts leave unverified funding assignments blank and final actions disabled.
 
 - **A payer change in Take payment applies to that payment only.** Clear the selected card when the payer changes and show only their valid cards. Keep the invoice recipient and subscription assignments unchanged. Attribute refunds to the original payment.
 

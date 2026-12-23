@@ -13,7 +13,7 @@ import { SectionTitle } from '@/components/ui/SectionTitle'
 import { useMediaQuery } from '@/lib/useMediaQuery'
 import { AccountWorkspace, InlineWorkspaceContext } from '@/components/academy/content-studio-prototype/students/AccountWorkspace'
 import { SubscriptionEditor } from '@/components/academy/content-studio-prototype/students/SubscriptionEditor'
-import { BillingPayers } from './BillingPayers'
+import { AddMethod, BillingPayers } from './BillingPayers'
 import { Modal, ModalBody, ModalFooter, ModalHeader } from '@/components/ui/Modal'
 import { Notice } from '@/components/ui/Notice'
 import { RecordPayment } from './RecordPayment'
@@ -46,6 +46,8 @@ const tabs = [
 export type BillingDrafts = { invoice?: InvoiceDraft; payment?: { id: string; value: string }; manual?: import('./RecordPayment').PaymentDraft; scopes?: Record<string, BillingDrafts> }
 type InvoiceDraft = { id: string; learner: string; payer: string; lines: { description: string; quantity: string; rate: string }[]; fields: InvoiceDetail['fields']; message: string; credit: string; discount?: string; due: string }
 type Props = {
+  profilePlan?: { student: string; enrollment: string }
+  onPlanAccess?: (scope: string) => void
   localReview?: ReturnType<typeof import('@/lib/academy/kim-billing-session').createKimBillingSession>
   drafts?: BillingDrafts; initialTab?: 'overview' | 'arrangements' | 'transactions'; contactName?: string; back?: () => void; onViewFunding?: () => void
   people?: Contact[]; tenant: string; account: string; student?: string; compact?: boolean
@@ -53,10 +55,10 @@ type Props = {
 
 export function ContactBilling(props: Props) {
   if (props.localReview && (props.tenant !== 'preview' || props.account !== 'preview:kim')) throw Error('Invalid review scope.')
-  return <AccountBilling key={[props.tenant, props.account, props.student, !!props.localReview].join('/')} {...props} />
+  return <AccountBilling key={[props.tenant, props.account, props.student, props.profilePlan?.student, props.profilePlan?.enrollment, !!props.localReview].join('/')} {...props} />
 }
 
-function AccountBilling({ tenant, account, student, compact, contactName, back, onViewFunding, people = [], drafts, initialTab = 'overview', localReview }: Props) {
+function AccountBilling({ tenant, account, student, compact, profilePlan, onPlanAccess, contactName, back, onViewFunding, people = [], drafts, initialTab = 'overview', localReview }: Props) {
   const url = '/api/contacts/billing?' + new URLSearchParams({ tenant, account })
   const [data, setData] = useState<BillingAccount>()
   const [error, setError] = useState('')
@@ -75,7 +77,7 @@ function AccountBilling({ tenant, account, student, compact, contactName, back, 
   const scroll = useRef<HTMLDivElement>(null)
   const [paymentTarget, setPaymentTarget] = useState<string | null>(null)
   const payerFormId = useId()
-  const [editor, setEditor] = useState(false)
+  const [addingCard, setAddingCard] = useState(false)
   const [editingArrangement, setEditingArrangement] = useState<string>()
   const [arrangementPayer, setArrangementPayer] = useState('')
   const [arrangementMethod, setArrangementMethod] = useState('')
@@ -84,7 +86,13 @@ function AccountBilling({ tenant, account, student, compact, contactName, back, 
   const remember = (patch: BillingHistory, key = filter) => setHistories(previous => ({
     ...previous, [key]: { ...previous[key], ...patch },
   }))
-  const positionKey = JSON.stringify([filter, tab, editor && editingArrangement])
+  const positionKey = JSON.stringify([filter, tab, editingArrangement])
+  const reviewPlans = data?.canOpenBillingForms === true && !data.canWrite && !!data.partialAsOf && !data.unavailable
+  useEffect(() => {
+    if (!onPlanAccess) return
+    onPlanAccess(reviewPlans ? JSON.stringify([tenant, account, student]) : '')
+    return () => onPlanAccess('')
+  }, [onPlanAccess, reviewPlans, tenant, account, student])
   const ready = !!data
   useLayoutEffect(() => {
     const pane = scroll.current
@@ -184,7 +192,7 @@ function AccountBilling({ tenant, account, student, compact, contactName, back, 
   }
   const scopedPeople = people.filter(p => p.tenant_id === tenant && p.account_id === account && p.student_id)
   const students = data?.unavailable ? scopedPeople.map(p => ({ id: p.student_id ?? '', name: [p.first_name, p.last_name].join(' ').trim() })) : data?.students ?? []
-  const header = !compact && back && <SlidePanelHeader profileHeight compact={mobile} title="Billing"
+  const header = !compact && back && <SlidePanelHeader profileHeight compact={mobile} title={profilePlan ? 'Edit subscription' : 'Billing'}
     breadcrumbs={contactName ? [{ label: contactName, onClick: back }] : undefined}
     breadcrumbPlacement="subtitle"
     titleSize={mobile ? typography.sizeLg : typography.size2xl}
@@ -237,29 +245,29 @@ function AccountBilling({ tenant, account, student, compact, contactName, back, 
   const canManage = data.canWrite && data.canEditArrangements && !!data.payerContacts
   const pay = (openOnly || (data.canWrite && data.manualPayments)) && outstanding !== null && outstanding > 0 && <Button disabled={busy} onClick={() => record()}>{openOnly || canManage ? 'Take payment' : 'Record payment'}</Button>
   const payers = billingPayers(formData)
-  const reviewPlans = openOnly && !!data.partialAsOf && !data.unavailable
-  const canChange = (item: BillingArrangement) => reviewPlans || (!!canManage && arrangements.includes(item))
-  const canOpen = (item: BillingArrangement) => reviewPlans || (!!localReview && canChange(item))
+  const canOpen = (item: BillingArrangement) => reviewPlans || (!!canManage && arrangements.includes(item))
   const learnerName = (item: BillingArrangement) => planStudents.find(s => s.id === item.student)?.name || studentName(item.student)
   function closePlan() {
-    setEditor(false)
+    setAddingCard(false)
     setEditingArrangement(undefined)
     setArrangementPayer('')
     setArrangementMethod('')
   }
-  function openPlan(item: BillingArrangement, full: boolean) {
-    if (busy || !canChange(item) || (full && !canOpen(item))) return
+  function openPlan(item: BillingArrangement) {
+    if (busy || !canOpen(item)) return
     change('summary')
-    setEditor(full)
     setEditingArrangement(item.id)
     const payer = !reviewPlans && payers.find(p => p.id === item.payerId)
     setArrangementPayer(payer ? payer.id : '')
     setArrangementMethod(payer && formData.paymentMethods?.some(m => !m.status && m.payerId === payer.id && m.id === item.methodId) ? item.methodId || '' : '')
   }
-  const active = rows.find(item => item.id === editingArrangement && (editor ? canOpen(item) : canChange(item)))
+  const active = profilePlan
+    ? reviewPlans && !localReview ? rows.find(item => item.student === profilePlan.student && item.subscriptionId === profilePlan.enrollment) : undefined
+    : rows.find(item => item.id === editingArrangement && canOpen(item))
   const selected = subscriptions.find(e => e.studentId === active?.student && e.id === active?.subscriptionId)
   const cards = reviewPlans ? [] : data.paymentMethods?.filter(m => !m.status && m.payerId === arrangementPayer) ?? []
-  const canAssign = !!canManage && !!active && !busy && payers.some(p => p.id === arrangementPayer) && cards.some(m => m.id === arrangementMethod)
+  const selectedPayer = payers.find(p => p.id === arrangementPayer)
+  const canAssign = !!canManage && !!active && !busy && !!selectedPayer && cards.some(m => m.id === arrangementMethod)
   const assignment = active && <form id={payerFormId} style={stack} onSubmit={event => {
     event.preventDefault()
     if (canAssign) void save({ kind: 'arrangement', id: active.id, payerId: arrangementPayer, methodId: arrangementMethod }, 'Billing arrangement saved.')
@@ -269,10 +277,10 @@ function AccountBilling({ tenant, account, student, compact, contactName, back, 
     </Select><Select label="Payment method" value={arrangementMethod} onChange={event => setArrangementMethod(event.target.value)}>
       <option value="">Choose payment method</option>{cards.map(method => <option key={method.id} value={method.id}>{method.label}</option>)}
     </Select></FieldGrid>
-    {!editor && <div style={row}><Button type="button" variant="secondary" onClick={closePlan}>Cancel</Button><Button type="submit" disabled={!canAssign}>Save changes</Button></div>}
+    <div><Button type="button" variant="secondary" size="sm" disabled={!selectedPayer || busy}
+      onClick={() => setAddingCard(true)}>Add payment method</Button></div>
   </form>
-  const subscriptionEditor = editor && active && <InlineWorkspaceContext.Provider value={true}>
-    <AccountWorkspace title="Manage subscription" accountName={learnerName(active)} backLabel="Payers & plans" onBack={closePlan}>
+  const subscriptionEditor = active && <>
       <SubscriptionEditor extended paymentFormId={payerFormId} payer={assignment} disablePayer={!canAssign}
         student={learnerName(active)} enrollment={{ program: active.title, ...(reviewPlans ? {
           level: [1, 2, 3].find(n => String(n) === String(selected?.level)),
@@ -281,8 +289,9 @@ function AccountBilling({ tenant, account, student, compact, contactName, back, 
           regularTime: selected?.lesson_day && selected.lesson_time ? `${selected.lesson_day} at ${selected.lesson_time}` : undefined,
           status: selected?.status || undefined,
         } : active.lesson) }} />
-    </AccountWorkspace>
-  </InlineWorkspaceContext.Provider>
+      {addingCard && selectedPayer && <AddMethod payer={selectedPayer} busy={busy} manage={canManage ? manage : undefined}
+        close={() => setAddingCard(false)} saved={id => { setArrangementMethod(id); setAddingCard(false) }} />}
+  </>
   const payerNames = openOnly ? holders.map(h => h.name) : [...new Set([...(payers.map(holder => holder.name) ?? []), ...people.flatMap(p => (p.account_holders ?? []).flatMap(h =>
     (!h.account_id || h.account_id === account) && h.name?.trim() ? [h.name.trim()] : []))])]
   const missing = <div role="status">Invoice and payment records aren’t connected yet.</div>
@@ -306,6 +315,11 @@ function AccountBilling({ tenant, account, student, compact, contactName, back, 
     {mode === 'add' && <ChargeForm discounts={openOnly || !!localReview} error={error} drafts={formDrafts} data={formData} student={filter} busy={busy} cancel={() => change('summary')}
       submit={charge => save({ ...charge, kind: 'create' }, charge.draft ? 'Draft saved.' : 'Invoice issued for ' + money(remaining(charge)) + '.', charge)} />}
   </>
+  if (profilePlan) return <>{header}<div style={theme} className={s.root}>
+    <div className={s.scroll}><div className={s.body}>
+      {subscriptionEditor || <div role="alert">Subscription unavailable.</div>}
+    </div></div>
+  </div></>
   if (compact) return <div style={stack}>
     {messages}
     <DenseSectionPanel title="Account balance" actions={pay} headerAlignment="center" contentStyle={stack}>
@@ -338,25 +352,26 @@ function AccountBilling({ tenant, account, student, compact, contactName, back, 
     </SlidePanelTabBar>
     <div className={s.scroll} key={positionKey} ref={scroll}><div className={s.body}>
       {messages}
-      {tab === 'arrangements' ? subscriptionEditor || <div className={s.stack} style={{ gap: spacing['3xl'] }}>
+      {tab === 'arrangements' ? active ? <InlineWorkspaceContext.Provider value={true}>
+        <AccountWorkspace title="Edit subscription" accountName={learnerName(active)} backLabel="Payers & plans" onBack={closePlan}>
+          {subscriptionEditor}
+        </AccountWorkspace>
+      </InlineWorkspaceContext.Provider> : <div className={s.stack} style={{ gap: spacing['3xl'] }}>
         {(openOnly || canManage) && <BillingPayers data={formData} manage={canManage ? manage : undefined} busy={busy} />}
         <section style={{ display: 'grid', gap: spacing.lg, minWidth: 0 }}>
         <SectionTitle as="h2" variant="card">Subscription billing</SectionTitle>
         <ResponsiveDataTable rows={rows} getRowKey={item => item.id} ariaLabel="Subscription billing" minDesktopWidth={920}
           stickyHeader={false} emptyContent={(data.partialAsOf || data.unavailable) && (!planPeople.length || planPeople.some(p => (!filter || p.student_id === filter) && !p.profile_enrollments)) ? 'Unavailable' : 'No current subscriptions'} columns={[
-            { id: 'plan', header: 'Subscription', width: '1.5fr', render: item => canOpen(item) ?
-              <Button variant="ghost" size="sm" style={{ padding: 0, color: colors.link, textAlign: 'left', whiteSpace: 'normal' }}
-                disabled={busy} aria-label={`Manage ${item.title} for ${learnerName(item)}`} onClick={() => openPlan(item, true)}>{lesson(item)}</Button> : lesson(item) },
+            { id: 'plan', header: 'Subscription', width: '1.5fr', render: lesson },
             { id: 'student', header: 'Student', width: '1fr', render: item => planStudents.find(s => s.id === item.student)?.name || studentName(item.student) },
             { id: 'price', header: 'Price', width: '1fr', render: item => money(item.priceCents ?? null) },
             { id: 'frequency', header: 'Frequency', width: '1fr', render: item => item.frequency || 'Unavailable' },
             { id: 'payer', header: 'Payer', width: '1fr', render: item => item.reviewedPayer || payers.find(h => h.id === item.payerId)?.name || 'Unavailable' },
             { id: 'method', header: 'Payment method', width: '1.2fr', render: item => data.paymentMethods?.find(m => m.id === item.methodId && m.payerId === item.payerId)?.label || 'Unavailable' },
             { id: 'next', header: 'Next invoice', width: '1.2fr', render: item => item.nextInvoice ? `${money(item.nextInvoice.cents)} · ${dateLabel(item.nextInvoice.date)}` : 'Unavailable' },
-            { id: 'edit', header: '', width: reviewPlans || canManage ? '7rem' : '0fr', render: item => canChange(item) &&
-              <Button variant="secondary" size="sm" disabled={busy} aria-label={`Change payer for ${item.title}`} onClick={() => openPlan(item, false)}>Change payer</Button> },
+            { id: 'edit', header: '', width: reviewPlans || canManage ? '9rem' : '0fr', render: item => canOpen(item) &&
+              <Button variant="secondary" size="sm" disabled={busy} aria-label={`Edit subscription: ${item.title} for ${learnerName(item)}`} onClick={() => openPlan(item)}>Edit subscription</Button> },
           ]} />
-        {assignment}
         </section>
         {!localReview && <BillingFundingSummary tenant={tenant} account={account} people={people} students={students} filter={filter} onView={onViewFunding} />}
       </div> : <BillingViews manage={manage} history={history} remember={remember} openInvoice={openInvoice}

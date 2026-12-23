@@ -152,6 +152,20 @@ test('a holder must have one explicit billing account, even across siblings', ()
   assert.equal(billing.holderBillingAccount('holder',[child,{...child,account_id:'two'}]),null)
 })
 
+test('subscription editing has one billing entry and a scoped profile entry with the same payer form', () => {
+  const read = name => require('node:fs').readFileSync(require('node:path').join(__dirname, '../../components/contacts', name + '.tsx'), 'utf8')
+  const panel = read('LiveContactPanel')
+  const billing = read('ContactBilling')
+  assert.doesNotMatch(panel, /setComingSoonFeature\('Manage subscription'/)
+  assert.match(panel, /planAccess === planScope[\s\S]*student.tenant_id === tenantId[\s\S]*student.account_id === billingAccount[\s\S]*currentStudentEnrollments/)
+  assert.match(billing, /reviewPlans && !localReview[\s\S]*item.student === profilePlan.student && item.subscriptionId === profilePlan.enrollment/)
+  assert.match(billing, /render: lesson }/)
+  assert.match(billing, /openPlan\(item\)}>Edit subscription/)
+  assert.doesNotMatch(billing, /Change payer for|openPlan\(item, /)
+  assert.equal(billing.match(/<SubscriptionEditor /g)?.length, 1)
+  assert.match(billing, /<AddMethod payer=\{selectedPayer\} busy=\{busy\} manage=\{canManage \? manage : undefined\}/)
+})
+
 test('billing workspace preserves profile navigation and authoritative subscription presentation', () => {
   const fs = require('node:fs')
   const path = require('node:path')

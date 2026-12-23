@@ -39,7 +39,7 @@ test('payers and plans keeps tables distinct and offers a funding route', () => 
   const panel = source('components/contacts/ContactBilling.tsx')
   const payers = source('components/contacts/BillingPayers.tsx')
   const funding = source('components/contacts/BillingFundingSummary.tsx')
-  assert.match(panel, />Change payer<\/Button>/)
+  assert.match(panel, />Edit subscription<\/Button>/)
   assert.doesNotMatch(panel, />Edit<\/Button>/)
   assert.match(panel, /style=\{\{ gap: spacing\['3xl'\] \}\}/)
   assert.match(payers, /<section style=\{\{ display: 'grid', gap: spacing\.lg, minWidth: 0 \}\}>/)
