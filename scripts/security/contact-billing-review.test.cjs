@@ -24,6 +24,61 @@ const { createContactBillingReview, applyContactBillingReview } = load('lib/acad
 const { createBillingReviewStore } = load('lib/academy/contact-billing-review-store')
 const { createKimBillingSession } = load('lib/academy/kim-billing-session')
 
+test('Kim schedules one linked change without altering current terms, sibling plans or invoice history', () => {
+  const session = createKimBillingSession()
+  const before = session.read()
+  const plan = before.arrangements.find(p => p.subscriptionId === 'preview:sophie-piano')
+  const [choice] = session.replacements(plan.id)
+  assert.equal(choice.title, 'Piano')
+  assert.equal(choice.duration, 60)
+  assert.equal(choice.priceCents, 40000)
+  assert.equal(choice.effectiveFrom, plan.nextInvoice.date)
+  assert.notEqual(choice.subscriptionId, plan.subscriptionId)
+  const { id, student, subscriptionId, payerId, methodId } = plan
+  const action = { kind: 'migrate', id, student, subscriptionId, payerId, methodId, target: choice.subscriptionId,
+    priceCents: choice.priceCents, effectiveFrom: choice.effectiveFrom }
+  for (const patch of [{ id: 'missing' }, { student: 'preview:ethan' }, { subscriptionId: 'preview:sophie-voice' },
+    { payerId: 'preview:riley-kim' }, { methodId: 'preview:riley-visa' }, { priceCents: 1 }, { effectiveFrom: '2026-12-01' },
+    { target: session.replacements(before.arrangements.find(p => p.student === 'preview:ethan').id)[0].subscriptionId }]) {
+    assert.throws(() => session.save({ ...action, ...patch }))
+    assert.deepEqual(session.read(), before)
+  }
+  const after = session.save(action)
+  const changed = after.arrangements.find(p => p.id === id)
+  assert.deepEqual(changed.scheduledChange, choice)
+  assert.equal(changed.nextInvoice.cents, choice.priceCents)
+  assert.equal(changed.nextPayment.cents, choice.priceCents)
+  const expected = createKimBillingSession().read()
+  const item = expected.arrangements.find(p => p.id === id)
+  item.scheduledChange = choice
+  item.nextInvoice.cents = item.nextPayment.cents = choice.priceCents
+  assert.deepEqual(after, expected)
+  assert.equal(session.replacements(id).length, 0)
+  assert.deepEqual(session.save(action), after)
+  assert.throws(() => session.save({ ...action, priceCents: 0 }))
+  assert.deepEqual(session.read(), after)
+  assert.deepEqual(createKimBillingSession().read(), before)
+})
+
+test('Kim rechecks funding and rejects competing migrations for the same plan', () => {
+  const session = createKimBillingSession()
+  const plan = session.read().arrangements.find(p => p.student === 'preview:ethan')
+  const { id, student, subscriptionId, payerId, methodId } = plan
+  const options = session.replacements(id)
+  const next = options.find(p => p.title === 'Voice' && p.level === 2)
+  const action = { kind: 'migrate', id, student, subscriptionId, payerId, methodId, target: next.subscriptionId,
+    priceCents: next.priceCents, effectiveFrom: next.effectiveFrom }
+  const other = session.read().paymentMethods.find(m => m.payerId !== payerId && !m.status)
+  const reassigned = session.save({ kind: 'arrangement', id, payerId: other.payerId, methodId: other.id })
+  assert.throws(() => session.save(action))
+  assert.deepEqual(session.read(), reassigned)
+  const current = { ...action, payerId: other.payerId, methodId: other.id }
+  const after = session.save(current)
+  const different = options.find(p => p.title === 'Piano')
+  assert.throws(() => session.save({ ...current, target: different.subscriptionId, priceCents: different.priceCents }))
+  assert.deepEqual(session.read(), after)
+})
+
 test('Kim discounts reduce one invoice once across payment methods without creating credit', () => {
   const { remaining, invoiceAmount } = load('lib/contact-billing')
   for (const method of ['Cash', 'Cheque', 'Bank transfer', 'Card']) {

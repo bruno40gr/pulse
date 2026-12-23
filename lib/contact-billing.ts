@@ -44,7 +44,12 @@ export type ReviewedPlan = {
   priceCents?: number; frequency?: 'Monthly plan'
 }
 
+export type SubscriptionChange = {
+  subscriptionId: string; title: string; level: number; duration: number; priceCents: number; effectiveFrom: string
+}
+
 export type BillingArrangement = {
+  scheduledChange?: SubscriptionChange
   id: string; subscriptionId: string; student: string; title: string; description?: string
   lesson?: { level: number; duration: number; teacher: string; regularTime: string; status: string }
   payerId?: string; methodId?: string; frequency?: string

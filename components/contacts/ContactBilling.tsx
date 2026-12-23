@@ -1,6 +1,7 @@
 'use client'
 
 import { currentStudentEnrollments } from '@/lib/contact-subscriptions'
+import type { SubscriptionChange } from '@/lib/contact-billing'
 import { Plus, X } from 'lucide-react'
 import { NotificationCard } from '@/components/ui/NotificationCard'
 import { LoadingSkeleton } from '@/components/ui/LoadingSkeleton'
@@ -27,6 +28,32 @@ import { colors, spacing, typography } from '@/lib/tokens'
 
 const dateLabel = (date: string) => new Date(date + 'T12:00:00Z').toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' })
 const today = () => new Intl.DateTimeFormat('sv-SE', { timeZone: COMMUNICATION_TIME_ZONE }).format(new Date())
+
+function SubscriptionMigration({ plan, choices, schedule }: {
+  plan: BillingArrangement; choices: SubscriptionChange[]; schedule?: (change: SubscriptionChange) => void
+}) {
+  const [target, setTarget] = useState('')
+  const pending = plan.scheduledChange
+  const choice = pending ?? choices.find(item => item.subscriptionId === target)
+  const label = (item: SubscriptionChange) => `${item.title} · Level ${item.level} · ${item.duration} min`
+  return <DenseSectionPanel title="Change subscription" actions={!pending &&
+    <Button type="button" disabled={!choice || !schedule} onClick={() => choice && schedule?.(choice)}>Schedule change</Button>}>
+    <FieldGrid columns={1}>
+      {pending ? <DetailField label="New subscription" value={label(pending)} /> :
+        <Select label="New subscription" value={target} disabled={!choices.length} onChange={event => setTarget(event.target.value)}>
+          <option value="">{choices.length ? 'Choose subscription' : 'Unavailable'}</option>
+          {choices.map(item => <option key={item.subscriptionId} value={item.subscriptionId}>{label(item)}</option>)}
+        </Select>}
+      <FieldGrid>
+        <DetailField label="Current price" value={money(plan.priceCents ?? null)} />
+        <DetailField label="New monthly price" value={money(choice?.priceCents ?? null)} />
+      </FieldGrid>
+      <DetailField label="Effective date" value={choice ? new Date(`${choice.effectiveFrom}T12:00:00Z`).toLocaleDateString('en-US', {
+        month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC',
+      }) : 'Unavailable'} />
+    </FieldGrid>
+  </DenseSectionPanel>
+}
 const theme = {
   '--sheet': colors.surface, '--line': colors.border, '--quiet': colors.textSecondary, '--ground': colors.surfaceMuted,
   '--table-row-hover': colors.tableRowHover,
@@ -226,7 +253,8 @@ function AccountBilling({ tenant, account, student, compact, profilePlan, onPlan
   }
   function lesson(item: BillingArrangement) {
     const sub = subscriptions.find(e => e.studentId === item.student && e.id === item.subscriptionId)
-    if (!sub) return <span>{item.title}<small>{item.description}</small></span>
+    if (!sub) return <span>{item.title}<small>{item.description}</small>
+      {item.scheduledChange && <small>{dateLabel(item.scheduledChange.effectiveFrom)}: {item.scheduledChange.title} · Level {item.scheduledChange.level} · {item.scheduledChange.duration} min</small>}</span>
     const plan = sub.plan_name || sub.session_name
     return <span><LessonSummary part="identity" instrument={sub.label} level={sub.level} plan={plan} />
       <small><LessonSummary part="details" format={sub.service_type} duration={sub.duration} plan={plan} /></small></span>
@@ -282,6 +310,12 @@ function AccountBilling({ tenant, account, student, compact, profilePlan, onPlan
   </form>
   const subscriptionEditor = active && <>
       <SubscriptionEditor extended paymentFormId={payerFormId} payer={assignment} disablePayer={!canAssign}
+        migration={<SubscriptionMigration key={active.id} plan={active}
+          choices={localReview && canManage ? localReview.replacements(active.id) : []}
+          schedule={localReview && canAssign && !addingCard && active.payerId === arrangementPayer && active.methodId === arrangementMethod
+            ? change => void save({ kind: 'migrate', id: active.id, student: active.student, subscriptionId: active.subscriptionId,
+              payerId: active.payerId, methodId: active.methodId, target: change.subscriptionId, priceCents: change.priceCents,
+              effectiveFrom: change.effectiveFrom }, 'Subscription change scheduled.') : undefined} />}
         student={learnerName(active)} enrollment={{ program: active.title, ...(reviewPlans ? {
           level: [1, 2, 3].find(n => String(n) === String(selected?.level)),
           duration: [30, 45, 60].find(n => String(n) === String(selected?.duration)),

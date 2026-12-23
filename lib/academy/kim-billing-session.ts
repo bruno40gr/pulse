@@ -1,5 +1,36 @@
 import { billingPayers, isReceipt, remaining, type BillingAccount, type BillingTransaction } from '../contact-billing'
 import { applyContactBillingReview, createContactBillingReview } from './contact-billing-review'
+import { availableScheduleTeachers, shiftDate } from './academy-enrollment-schedule'
+import { lessonPrice, newLesson } from './academy-staff-enrollment'
+import type { BillingArrangement, SubscriptionChange } from '../contact-billing'
+
+// The walkthrough has four lessons per invoice. Keep its sample rates and
+// first-cycle availability out of operational subscription decisions.
+function choices(plan: BillingArrangement, plans: BillingArrangement[]): SubscriptionChange[] {
+  const lesson = plan.lesson
+  const start = plan.nextInvoice?.date
+  if (!start || !lesson || lesson.status !== 'active' || plan.scheduledChange) return []
+  const [weekday, time] = lesson.regularTime.split(' at ')
+  const first = Array.from({ length: 7 }, (_, i) => shiftDate(start, i)).find(date =>
+    new Date(`${date}T12:00:00Z`).toLocaleDateString('en-US', { weekday: 'long', timeZone: 'UTC' }) === weekday)
+  if (!first || !time) return []
+  return plans.flatMap(source => {
+    const level = source.lesson?.level
+    if (!level || plans.some(p => p.student === plan.student && p.id !== plan.id &&
+      (p.title === source.title || p.scheduledChange?.title === source.title))) return []
+    const durations = level === 1 ? [30, 60] : [30]
+    return durations.flatMap(duration => {
+      if (source.title === plan.title && level === lesson.level && duration === lesson.duration) return []
+      const target = { ...newLesson(plan.subscriptionId), studentId: plan.student, instrument: source.title,
+        day: weekday, time, start: first, duration: String(duration), teacher: lesson.teacher }
+      const priceCents = duration === source.lesson?.duration ? source.priceCents : lessonPrice(target, null).total * 4
+      if (!priceCents || ![0, 7, 14, 21].every(offset => availableScheduleTeachers(target, shiftDate(first, offset), time, null, [])
+        .some(teacher => teacher.name === lesson.teacher))) return []
+      return [{ subscriptionId: `${plan.subscriptionId}:${start}:${source.title}:${level}:${duration}`,
+        title: source.title, level, duration, priceCents, effectiveFrom: start }]
+    })
+  })
+}
 
 export type KimEvent = { id: string; invoice: string; date: string; cents: number } & (
   | { kind: 'payment' | 'decline'; payerId?: string; methodId: string; discount?: number; expected?: number }
@@ -25,7 +56,28 @@ export function createKimBillingSession(schoolLogo?: string) {
     return { ...charge, discount: (charge.discount ?? 0) + discount }
   }
 
+  function replacements(id: string) {
+    const plans = data.arrangements ?? []
+    const plan = plans.find(p => p.id === id)
+    return plan ? choices(plan, plans) : []
+  }
+
   function save(action: Record<string, unknown>) {
+    if (action.kind === 'migrate') {
+      const plans = data.arrangements ?? []
+      const plan = plans.find(p => p.id === action.id && p.student === action.student && p.subscriptionId === action.subscriptionId)
+      if (!plan || !data.canWrite || !data.canEditArrangements || !plan.nextInvoice || !plan.nextPayment ||
+        plan.payerId !== action.payerId || plan.methodId !== action.methodId || !billingPayers(data).some(p => p.id === plan.payerId) ||
+        !data.paymentMethods?.some(m => m.id === plan.methodId && m.payerId === plan.payerId && !m.status)) throw Error('Review the subscription and payer.')
+      const change = plan.scheduledChange ?? replacements(plan.id).find(item => item.subscriptionId === action.target)
+      if (!change || change.subscriptionId !== action.target || change.priceCents !== action.priceCents ||
+        change.effectiveFrom !== action.effectiveFrom) throw Error('Review the new subscription.')
+      if (plan.scheduledChange) return read()
+      const updated = { ...plan, scheduledChange: change, nextInvoice: { ...plan.nextInvoice, cents: change.priceCents },
+        nextPayment: { ...plan.nextPayment, cents: change.priceCents } }
+      data = { ...data, arrangements: plans.map(p => p === plan ? updated : p) }
+      return read()
+    }
     if (!['record', 'cash', 'arrangement', 'issue', 'create', 'append-field', 'payer', 'method', 'remove-method'].includes(String(action.kind))) {
       throw Error('Unsupported local action.')
     }
@@ -101,5 +153,5 @@ export function createKimBillingSession(schoolLogo?: string) {
     processed.set(id, signature)
     return read()
   }
-  return { read, save, post, refundable }
+  return { read, save, post, refundable, replacements }
 }
