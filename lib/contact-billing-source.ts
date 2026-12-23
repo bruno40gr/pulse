@@ -83,6 +83,7 @@ function checkedText(value: unknown): string {
 }
 
 type ReviewedSnapshot = Omit<BillingSourceSnapshot, 'invoices' | 'transactions'> & {
+  reviewedPlans?: BillingAccount['reviewedPlans']
   asOf: string; expectedBalance: number; invoiceCount: number; transactionCount: number
   invoices: (BillingSourceSnapshot['invoices'][number] & { remainingCents: number
     recipient?: string | null; studentNames?: string[] | null; description?: string | null })[]
@@ -173,5 +174,17 @@ export function reviewedSourceBilling(snapshot: ReviewedSnapshot, scope: { tenan
       if (description != null) charge.description = checkedText(description)
     } else if (description != null) throw Error('Missing invoice students.')
   })
+  if (Array.isArray(snapshot.reviewedPlans)) {
+    const ids = new Set<string>()
+    data.reviewedPlans = snapshot.reviewedPlans.map(plan => {
+      const enrollment = checkedText(plan.enrollment)
+      const { priceCents, frequency } = plan
+      if (ids.has(enrollment) || (priceCents != null && (!Number.isSafeInteger(priceCents) || priceCents < 0))
+        || (frequency != null && frequency !== 'Monthly plan')) throw Error('Invalid reviewed plan.')
+      ids.add(enrollment)
+      return { enrollment, student: checkedText(plan.student), payerName: checkedText(plan.payerName),
+        priceCents: priceCents ?? undefined, frequency: frequency ?? undefined }
+    })
+  }
   return { ...data, balancesVerified: true, partialAsOf: snapshot.asOf }
 }

@@ -177,12 +177,12 @@ export function BillingViews({ manage, history, remember, documentId, closeDocum
             <div><small style={outstanding ? { color: colors.error } : undefined}>{first}</small><strong>{money(outstanding)}</strong></div>
             <div><small style={overdue ? { color: colors.error } : undefined}>{second}</small><strong>{money(overdue)}</strong></div>
           </div>
-          {(!data.partialAsOf || scheduled) && <DetailField label="Next scheduled payment" value="Unavailable">
+          <DetailField label="Next scheduled payment" value="Unavailable">
             {scheduled && <div>
               <strong>{money(scheduled.cents)} · {date(scheduled.date)}</strong>
               <small>{[!filter && studentName(scheduled.plan.student), scheduled.plan.title, payer?.name, method?.label].filter(Boolean).join(' · ')}</small>
             </div>}
-          </DetailField>}
+          </DetailField>
         </>}
       </DenseSectionPanel>
       <DenseSectionPanel title="Recent activity" headingLevel="h2">
