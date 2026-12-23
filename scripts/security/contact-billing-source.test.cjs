@@ -21,7 +21,8 @@ test('reviewed plan fields cannot supply a payment, method or editable assignmen
   const read = reviewedPlans => reviewedSourceBilling({...scope,reviewedPlans,name:'Test',students:[],transactions:[],
     invoiceCount:1,transactionCount:0,expectedBalance:0,invoices:[{id:'a',reference:'a',student:null,payerId:'payer',
       status:'Closed',due:scope.asOf,totalCents:0,recordedPaidCents:0,remainingCents:0}]},scope)
-  const data = read([{...plan,methodId:'hidden',nextPayment:{date:'2027-01-01',cents:4000},client_ref:'hidden'}])
+  const data = read([{...plan,methodId:'hidden',nextPayment:{date:'2027-01-01',cents:4000},client_ref:'hidden',
+    nextInvoice:{date:'2027-01-01',cents:4000},effectiveFrom:'2027-01-01'}])
   assert.deepEqual(JSON.parse(JSON.stringify(data.reviewedPlans)),[plan])
   assert.equal(data.arrangements,undefined)
   assert.equal(data.canWrite,false)
@@ -29,6 +30,23 @@ test('reviewed plan fields cannot supply a payment, method or editable assignmen
   assert.throws(()=>read([plan,plan]))
   assert.throws(()=>read([{...plan,priceCents:-1}]))
   assert.throws(()=>read([{...plan,frequency:'guessed'}]))
+})
+
+test('reviewed balances require real snapshot and due dates; a future due date is not a next invoice', () => {
+  function read(asOf, due) {
+    const scope = {tenant:'school',account:'test',asOf}
+    return reviewedSourceBilling({...scope,name:'Test',students:[],transactions:[],invoiceCount:1,transactionCount:0,
+      expectedBalance:4000,invoices:[{id:'a',reference:'a',student:null,payerId:'payer',status:'Open',due,
+        totalCents:4000,recordedPaidCents:0,remainingCents:4000}]},scope)
+  }
+  const data = read('2028-02-29','2028-03-01')
+  assert.equal(data.balancesVerified,true)
+  assert.equal(data.charges[0].due,'2028-03-01')
+  assert.equal(data.arrangements,undefined)
+  for (const invalid of [undefined,null,'','0000-01-01','2026-02-29','2028-02-30','2028-04-31','2028-03-01T00:00:00Z']) {
+    assert.throws(()=>read(invalid,'2028-03-01'),/Incomplete billing snapshot/)
+    assert.throws(()=>read('2028-02-29',invalid),/Invalid verified invoice/)
+  }
 })
 test('reviewed checks apply without receipt eligibility; failures and signed reversals preserve debt', () => {
   const scope = {tenant:'school',account:'test',asOf:'2026-12-19'}

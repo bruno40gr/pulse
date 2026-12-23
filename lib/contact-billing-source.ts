@@ -90,9 +90,14 @@ type ReviewedSnapshot = Omit<BillingSourceSnapshot, 'invoices' | 'transactions'>
   transactions: (BillingTransaction & { evidence: string })[]
 }
 
+function validSourceDate(value: unknown) {
+  return typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) && !value.startsWith('0000-') &&
+    Number.isFinite(Date.parse(value)) && new Date(value).toISOString().slice(0, 10) === value
+}
+
 /** Only for the server's scoped, reviewed snapshot query. Never infer an amount due. */
 export function reviewedSourceBilling(snapshot: ReviewedSnapshot, scope: { tenant: string; account: string; asOf: string }): BillingAccount {
-  if (snapshot.asOf !== scope.asOf || !snapshot.invoices.length || snapshot.invoiceCount !== snapshot.invoices.length
+  if (!validSourceDate(snapshot.asOf) || snapshot.asOf !== scope.asOf || !snapshot.invoices.length || snapshot.invoiceCount !== snapshot.invoices.length
     || snapshot.transactionCount !== snapshot.transactions.length || !Number.isSafeInteger(snapshot.expectedBalance)) {
     throw Error('Incomplete billing snapshot.')
   }
@@ -100,7 +105,7 @@ export function reviewedSourceBilling(snapshot: ReviewedSnapshot, scope: { tenan
   let total = 0
   for (const invoice of snapshot.invoices) {
     const { status, totalCents, recordedPaidCents, remainingCents } = invoice
-    if (!invoice.payerId?.trim() || (invoice.student !== null && !students.has(invoice.student))
+    if (!validSourceDate(invoice.due) || !invoice.payerId?.trim() || (invoice.student !== null && !students.has(invoice.student))
       || !Number.isSafeInteger(remainingCents) || remainingCents < 0
       || !['Open', 'Closed', 'Voided'].includes(status) || (status === 'Voided' && recordedPaidCents !== 0)
       || (status === 'Closed' && recordedPaidCents !== (totalCents ?? 0))
