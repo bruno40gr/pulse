@@ -6,6 +6,7 @@ import { Badge, Button, Input, DenseSectionPanel, Select, DetailField } from '@/
 import { ButtonBase } from '@/components/ui/ButtonBase'
 import { ResponsiveDataTable } from '@/components/ui/DataGridTable'
 import { paymentMethodLabel, invoiceCaption, invoiceRecipient, invoiceStudents, billingPayers, remaining, billingFigures, isReceipt, isRecordedPayment, invoiceDisplayStatus as state, matchesInvoiceStatus, transactionStatus, recentBillingActivity, type BillingAccount, type Charge, type InvoiceDetail } from '@/lib/contact-billing'
+import { useMediaQuery } from '@/lib/useMediaQuery'
 import { COMMUNICATION_TIME_ZONE } from '@/lib/communication-time'
 import { Modal, ModalHeader, ModalBody, ModalFooter } from '@/components/ui/Modal'
 import { OverflowMenu } from '@/components/ui/OverflowMenu'
@@ -108,6 +109,7 @@ type Props = {
 
 export function BillingViews({ manage, refunds, history, remember, documentId, closeDocument, theme, narrow, payment, notice, error,
   openInvoice, data, charges, tab, filter, studentName, today, busy, create, issue, pay, record }: Props) {
+  const compactTransactions = useMediaQuery('(max-width: 560px)')
   const [fields, setFields] = useState<number>()
   const [refund, setRefund] = useState<{ key: string; id: string; value: string; error?: string }>()
   const { status = '', transactionInvoice = '', transactionStatus: outcome = '', from = '', to = '' } = history
@@ -260,30 +262,30 @@ export function BillingViews({ manage, refunds, history, remember, documentId, c
     {from && to && from > to && <div role="alert">Choose an end date on or after the start date.</div>}
     <ResponsiveDataTable rows={filtered ?? []}
       getRowKey={receiptKey} activeRowKey={history.transaction}
-      onRowClick={p => remember({ transaction: receiptKey(p) })} ariaLabel="Transactions" minDesktopWidth="100%" stickyHeader={false}
+      onRowClick={p => remember({ transaction: receiptKey(p) })} ariaLabel="Transactions" minDesktopWidth={compactTransactions ? '100%' : undefined} stickyHeader={false}
       emptyContent={!transactions ? 'Payment history unavailable' : filtering ? 'No matching transactions' : 'No transactions yet'} columns={[
-        ...narrow ? [] : [{id:'date',header:'Date',width:'1fr',render:(p: Receipt) => date(p.date)}],
-        {id:'invoice',header:'Invoice',width:narrow ? '1.15fr' : '1.4fr',render:p => {
+        ...compactTransactions ? [] : [{id:'date',header:'Date',width:'1fr',render:(p: Receipt) => date(p.date)}],
+        {id:'invoice',header:'Invoice',width:compactTransactions ? '1.15fr' : '1.4fr',render:p => {
           const invoice = byId.get(p.charge)
           const names = invoiceStudents(data, invoice)
           const number = invoice?.reference || reference(p.charge)
           return <span><Button size="sm" variant="secondary" aria-label={`View invoice ${number}`} onClick={() => { remember({ transaction: receiptKey(p) }); openInvoice(p.charge) }}>
             <FileText size={16} aria-hidden="true" />{number}
           </Button>{invoice?.source && invoice.description !== number && <small>{invoice.description}</small>}
-          {narrow && <small>{date(p.date)}{names && ` · ${names}`}</small>}</span>
+          {compactTransactions && <small>{date(p.date)}{names && ` · ${names}`}</small>}</span>
         }},
-        ...narrow ? [] : [{id:'student',header:'Student',width:'1fr',render:(p: Receipt) => {
+        ...compactTransactions ? [] : [{id:'student',header:'Student',width:'1fr',render:(p: Receipt) => {
           return invoiceStudents(data, byId.get(p.charge)) || '—'
         }}],
-        {id:'method',header:narrow ? 'Payment' : 'Method',width:'1.5fr',render:p => <span>{methodName(p)}
-          {narrow && <span style={{ display: 'block' }}><TransactionStatus entry={p} /></span>}
+        {id:'method',header:compactTransactions ? 'Payment' : 'Method',width:'1.5fr',render:p => <span>{methodName(p)}
+          {compactTransactions && <span style={{ display: 'block' }}><TransactionStatus entry={p} /></span>}
           <small>{[p.payer || billingPayers(data).find(holder => holder.id === p.payerId)?.name, p.reference].filter(Boolean).join(' · ')}</small>
         </span>},
-        ...narrow ? [] : [
+        ...compactTransactions ? [] : [
           {id:'status',header:'Status',width:'1.4fr',render:(p: Receipt) => <TransactionStatus entry={p} />},
           {id:'receipt',header:'Transaction ID',width:'1fr',render:(p: Receipt) => <span title={p.id}>#{reference(p.id)}</span>},
         ],
-        {id:'amount',header:'Amount',align:'right',width:narrow ? '5rem' : '7rem',render:p => money(p.cents)},
+        {id:'amount',header:'Amount',align:'right',width:compactTransactions ? '5rem' : '7rem',render:p => money(p.cents)},
         ...refunds ? [{id:'actions',header:'',width:spacing['3xl'],render:(p: Receipt) => {
           const available = refunds.available(p.charge, p.id)
           return available > 0 ? <OverflowMenu label={`Payment actions for ${reference(p.id)}`} items={[{

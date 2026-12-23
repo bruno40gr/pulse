@@ -1,5 +1,7 @@
 # Product intent before implementation history
 
+- **Keep Transactions readable on tablets and desktops.** Keep Date, Invoice, Student, Method, Status, Transaction ID and Amount separate. Use the compact Invoice, Payment and Amount layout only on phones.
+
 - **Show the complete Billing workflow.** Owners reviewing verified Opus1 accounts can open the existing invoice, payment and payer forms and calculate totals. Keep final actions disabled until writes are supported. Preserve role and account boundaries.
 
 - **Carry the user’s explicit choice through the whole workflow.** Preserve

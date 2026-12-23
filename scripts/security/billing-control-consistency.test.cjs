@@ -48,3 +48,13 @@ test('payers and plans keeps tables distinct and offers a funding route', () => 
   assert.match(panel, /onView=\{onViewFunding\}/)
   assert.match(source('components/contacts/LiveContactPanel.tsx'), /onViewFunding=\{\(\) => \{ setBillingOpen\(false\); setSection\('funding'\)/)
 })
+
+test('Transactions keeps seven separate columns on tablets and desktops', () => {
+  const views = source('components/contacts/BillingViews.tsx')
+  const table = views.slice(views.indexOf('ariaLabel="Transactions"'), views.indexOf('...refunds ?'))
+  assert.ok(views.includes("const compactTransactions = useMediaQuery('(max-width: 560px)')"))
+  assert.doesNotMatch(table, /narrow/)
+  assert.ok(table.includes("minDesktopWidth={compactTransactions ? '100%' : undefined}"))
+  assert.deepEqual([...table.matchAll(/header:(?:compactTransactions \? 'Payment' : )?'([^']+)'/g)].map(match => match[1]),
+    ['Date', 'Invoice', 'Student', 'Method', 'Status', 'Transaction ID', 'Amount'])
+})
