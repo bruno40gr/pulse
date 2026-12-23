@@ -5,7 +5,7 @@ import { UUID_PATTERN } from '@/lib/band-creation-draft'
 import { validCharge, validDetail, paymentMethods } from '@/lib/contact-billing'
 import { accountDataReviewEnabled } from '@/lib/account-data-review'
 import { reviewedSourceBilling } from '@/lib/contact-billing-source'
-import { subscriptionRate } from '@/lib/contact-subscription-rate'
+import { monthlyOffers, subscriptionRate } from '@/lib/contact-subscription-rate'
 
 const reply = (body: unknown, status = 200) => Response.json(body, {
   status, headers: { 'Cache-Control': 'private, no-store', Vary: 'Cookie, Authorization' },
@@ -29,18 +29,21 @@ async function billing(request: Request, write: boolean) {
   if (!UUID_PATTERN.test(account) || url.searchParams.getAll('account').length !== 1) return reply({ error: 'Choose an account.' }, 400)
   const query = url.searchParams
   const rate = query.has('subscriptionRate')
+  const list = query.get('subscriptionRate') === 'options'
+  const ratesEnabled = owner && actor.authSource === 'supabase' && !!actor.membershipId && sourceMode &&
+    process.env.CONTACT_SUBSCRIPTION_RATES_ENABLED === '1' && process.env.ENABLE_CONNECTED_SCHOOL_ONBOARDING === 'true'
   if (rate) {
     if (write || !owner || actor.authSource !== 'supabase' || !actor.membershipId) return reply({ error: 'Owner access required.' }, 403)
-    if (!sourceMode || process.env.CONTACT_SUBSCRIPTION_RATES_ENABLED !== '1' ||
-      process.env.ENABLE_CONNECTED_SCHOOL_ONBOARDING !== 'true') return reply({ unavailable: true, canWrite: false }, 404)
-    const fields = ['tenant', 'account', 'subscriptionRate', 'student', 'enrollment', 'service', 'plan', 'level', 'minutes']
+    if (!ratesEnabled) return reply({ unavailable: true, canWrite: false }, 404)
+    const fields = ['tenant', 'account', 'subscriptionRate', 'student', 'enrollment']
+    if (!list) fields.push('service', 'plan', 'level', 'minutes')
     if (query.has('revision')) fields.push('revision')
-    if (query.get('subscriptionRate') !== '1' || query.get('tenant') !== access.tenantId ||
+    if ((!list && query.get('subscriptionRate') !== '1') || query.get('tenant') !== access.tenantId ||
       [...query.keys()].some(key => !fields.includes(key)) || fields.some(key => {
         const value = query.get(key)
         return query.getAll(key).length !== 1 || !value || value !== value.trim() || value.length > 128
       }) || !UUID_PATTERN.test(query.get('student') || '') || !UUID_PATTERN.test(query.get('enrollment') || '') ||
-      !/^[1-9]\d{0,2}$/.test(query.get('minutes') || '') || (query.has('revision') && !/^(0|[1-9]\d*)$/.test(query.get('revision') || ''))) {
+      (!list && !/^[1-9]\d{0,2}$/.test(query.get('minutes') || '')) || (query.has('revision') && !/^(0|[1-9]\d*)$/.test(query.get('revision') || ''))) {
       return reply({ error: 'Check the subscription selection.' }, 400)
     }
   }
@@ -66,12 +69,17 @@ async function billing(request: Request, write: boolean) {
         const revision = school.data?.revision
         if (school.error || !school.data?.setup || !Number.isSafeInteger(revision) || revision < 0) return unavailable()
         if (query.has('revision') && query.get('revision') !== String(revision)) return reply({ unavailable: true, canWrite: false }, 409)
+        if (list) {
+          const options = monthlyOffers(school.data.setup)
+          return options ? reply({ options, revision, canWrite: false, tenant: access.tenantId, account,
+            student: query.get('student'), enrollment: query.get('enrollment') }) : unavailable()
+        }
         const result = subscriptionRate(school.data.setup, {
           service: query.get('service') || '', plan: query.get('plan') || '', level: query.get('level') || '', minutes: Number(query.get('minutes')),
         })
         return result ? reply({ rate: result, revision, canWrite: false }) : unavailable()
       }
-      return reply({ ...reviewed, canOpenBillingForms: owner })
+      return reply({ ...reviewed, canOpenBillingForms: owner, ...(ratesEnabled ? { canReadSubscriptionRates: true } : {}) })
     } catch {
       return unavailable()
     }

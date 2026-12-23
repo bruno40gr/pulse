@@ -86,6 +86,7 @@ export type BillingAccount = {
   canSelectPayer?: boolean
   canWrite: boolean
   canOpenBillingForms?: boolean
+  canReadSubscriptionRates?: boolean
   partialAsOf?: string
   balancesVerified?: boolean
 }

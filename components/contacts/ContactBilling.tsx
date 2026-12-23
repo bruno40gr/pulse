@@ -29,10 +29,36 @@ import { colors, spacing, typography } from '@/lib/tokens'
 const dateLabel = (date: string) => new Date(date + 'T12:00:00Z').toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' })
 const today = () => new Intl.DateTimeFormat('sv-SE', { timeZone: COMMUNICATION_TIME_ZONE }).format(new Date())
 
-function SubscriptionMigration({ plan, choices, schedule }: {
+type MonthlyOffer = { service: string; plan: string; level: string; minutes: number; title: string; levelName: string; priceCents: number }
+
+function SubscriptionMigration({ plan, choices, schedule, catalogue, current }: {
+  catalogue?: string; current?: { level?: string | number | null; duration?: string | number | null }
   plan: BillingArrangement; choices: SubscriptionChange[]; schedule?: (change: SubscriptionChange) => void
 }) {
   const [target, setTarget] = useState('')
+  const [offers, setOffers] = useState<MonthlyOffer[] | null>()
+  useEffect(() => {
+    if (!catalogue) return
+    const cancel = new AbortController()
+    const params = new URLSearchParams(catalogue.split('?')[1])
+    fetch(catalogue, { cache: 'no-store', signal: cancel.signal }).then(async response => {
+      const body = await response.json()
+      if (!response.ok || body.canWrite !== false || body.unavailable || !Number.isSafeInteger(body.revision) || body.revision < 0 ||
+        ['tenant', 'account', 'student', 'enrollment'].some(field => params.get(field) !== body[field]) ||
+        !Array.isArray(body.options) || !body.options.every((item: MonthlyOffer) => item &&
+          [item.service, item.plan, item.level, item.title, item.levelName].every(v => typeof v === 'string' && v.trim()) &&
+          Number.isInteger(item.minutes) && item.minutes > 0 && Number.isSafeInteger(item.priceCents) && item.priceCents >= 0)) {
+        throw Error('Subscription options unavailable.')
+      }
+      if (!cancel.signal.aborted) setOffers(body.options)
+    }).catch(() => { if (!cancel.signal.aborted) setOffers(null) })
+    return () => cancel.abort()
+  }, [catalogue])
+  if (catalogue && offers === undefined) return <LoadingSkeleton label="Loading subscription options" />
+  const options = (offers ?? []).filter(item => item.title.toLowerCase() !== plan.title.trim().toLowerCase() ||
+    item.minutes !== Number(current?.duration) || (item.level !== `level${current?.level}` && item.levelName !== String(current?.level)))
+  const key = (item: MonthlyOffer) => JSON.stringify([item.service, item.plan, item.level, item.minutes])
+  const preview = options.find(item => key(item) === target)
   const pending = plan.scheduledChange
   const choice = pending ?? choices.find(item => item.subscriptionId === target)
   const label = (item: SubscriptionChange) => `${item.title} · Level ${item.level} · ${item.duration} min`
@@ -40,13 +66,14 @@ function SubscriptionMigration({ plan, choices, schedule }: {
     <Button type="button" disabled={!choice || !schedule} onClick={() => choice && schedule?.(choice)}>Schedule change</Button>}>
     <FieldGrid columns={1}>
       {pending ? <DetailField label="New subscription" value={label(pending)} /> :
-        <Select label="New subscription" value={target} disabled={!choices.length} onChange={event => setTarget(event.target.value)}>
-          <option value="">{choices.length ? 'Choose subscription' : 'Unavailable'}</option>
+        <Select label="New subscription" value={target} disabled={!choices.length && !options.length} onChange={event => setTarget(event.target.value)}>
+          <option value="">{choices.length || options.length ? 'Choose subscription' : 'Unavailable'}</option>
+          {options.map(item => <option key={key(item)} value={key(item)}>{item.title} · {item.levelName} · {item.minutes} min</option>)}
           {choices.map(item => <option key={item.subscriptionId} value={item.subscriptionId}>{label(item)}</option>)}
         </Select>}
       <FieldGrid>
         <DetailField label="Current price" value={money(plan.priceCents ?? null)} />
-        <DetailField label="New monthly price" value={money(choice?.priceCents ?? null)} />
+        <DetailField label="New monthly price" value={money(choice?.priceCents ?? preview?.priceCents ?? null)} />
       </FieldGrid>
       <DetailField label="Effective date" value={choice ? new Date(`${choice.effectiveFrom}T12:00:00Z`).toLocaleDateString('en-US', {
         month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC',
@@ -308,9 +335,12 @@ function AccountBilling({ tenant, account, student, compact, profilePlan, onPlan
     <div><Button type="button" variant="secondary" size="sm" disabled={!selectedPayer || busy}
       onClick={() => setAddingCard(true)}>Add payment method</Button></div>
   </form>
+  const catalogue = reviewPlans && !localReview && active && data.canReadSubscriptionRates === true &&
+    data.reviewedPlans?.some(item => item.student === active.student && item.enrollment === active.subscriptionId)
+    ? `${url}&${new URLSearchParams({ subscriptionRate: 'options', student: active.student, enrollment: active.subscriptionId })}` : undefined
   const subscriptionEditor = active && <>
       <SubscriptionEditor extended paymentFormId={payerFormId} payer={assignment} disablePayer={!canAssign}
-        migration={<SubscriptionMigration key={active.id} plan={active}
+        migration={<SubscriptionMigration key={catalogue ?? active.id} plan={active} catalogue={catalogue} current={selected}
           choices={localReview && canManage ? localReview.replacements(active.id) : []}
           schedule={localReview && canAssign && !addingCard && active.payerId === arrangementPayer && active.methodId === arrangementMethod
             ? change => void save({ kind: 'migrate', id: active.id, student: active.student, subscriptionId: active.subscriptionId,

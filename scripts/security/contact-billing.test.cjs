@@ -84,6 +84,29 @@ function rateApi({ role='owner', env, scope, service, plan, levels=['level1'], d
   },{data:{revision,setup:saved},error:null})
 }
 
+test('subscription options are scoped fixed monthly catalogue prices, never migration instructions', async () => {
+  const params = `&tenant=school&subscriptionRate=options&student=${student}&enrollment=${enrollment}`
+  const plan = { basis:'Fixed amount', price:'200' }
+  const api = rateApi({plan})
+  assert.equal((await (await api.get()).json()).canReadSubscriptionRates,true)
+  assert.equal(api.calls.length,1)
+  const response = await api.get(params)
+  assert.deepEqual(await response.json(),{tenant:'school',account:id,student,enrollment,revision:7,canWrite:false,
+    options:[30,60].map(minutes=>({service:'piano',plan:'monthly',level:'level1',minutes,title:'Piano',levelName:'Level 1',priceCents:20000}))})
+  assert.equal(api.calls.length,3)
+  assert.equal((await api.get(params+'&plan=monthly')).status,400)
+  assert.equal((await api.get(params+'&revision=6')).status,409)
+  assert.equal((await rateApi({role:'admin'}).get(params)).status,403)
+  assert.equal((await rateApi({env:{CONTACT_SUBSCRIPTION_RATES_ENABLED:'0'}}).get(params)).status,404)
+  for (const config of [{},{plan,levels:['level2']},{plan,duplicate:'plans'},{plan,service:{formats:'["group"]'}},
+    {plan,service:{planIds:'["missing"]'}},{plan:{...plan,price:'bad'}}]) {
+    assert.deepEqual((await (await rateApi(config).get(params)).json()).options,[])
+  }
+  const wrong = rateApi({plan})
+  assert.equal((await (await wrong.get(params.replace(student,id))).json()).unavailable,true)
+  assert.equal(wrong.calls.length,1)
+})
+
 test('subscription rates use only the requested school plan and report base units without funds or source data', async () => {
   const own = {ownPrice:'Has its own price',durationPrices:'[{"minutes":30,"price":"60"},{"minutes":60,"price":"95"}]'}
   for (const [config,amountCents,unit] of [[{},5025,'scheduledLesson'],[{plan:{basis:'Fixed amount',price:'200'}},20000,'month'],

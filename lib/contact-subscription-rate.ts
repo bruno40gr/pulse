@@ -1,7 +1,7 @@
 import { readCatalogueSettings } from '@/lib/catalogue-settings'
 import { cents } from '@/lib/contact-billing'
 import {
-  durationRates, ownPriceChoices, selection, serviceDurationRates, serviceDurations,
+  defaultLevelNames, durationRates, ownPriceChoices, selection, serviceDurationRates, serviceDurations,
   serviceHasOwnPrice, setupAreas, validateSetup, type SetupRecord,
 } from '@/lib/school-setup-content'
 
@@ -20,12 +20,16 @@ function offered(raw: string, id: string) {
 
 /** Base rate only. Calendar eligibility, payment instructions and cycle totals are separate decisions. */
 export function subscriptionRate(setup: Record<string, SetupRecord[]>, request: RateRequest) {
+  return resolveRate(setup, request, readCatalogueSettings(setup)?.enabledLevels ?? [])
+}
+
+function resolveRate(setup: Record<string, SetupRecord[]>, request: RateRequest, enabled: string[]) {
   if (setup.school?.length !== 1 || !Array.isArray(setup.services) || !Array.isArray(setup.plans)) return null
   const service = unique(setup.services, request.service)
   const plan = unique(setup.plans, request.plan)
   const services = setupAreas.find(area => area.id === 'services')
   const plans = setupAreas.find(area => area.id === 'plans')
-  if (!service || !plan || !services || !plans || !readCatalogueSettings(setup)?.enabledLevels.includes(request.level) ||
+  if (!service || !plan || !services || !plans || !enabled.includes(request.level) ||
     (service.bookingKind && service.bookingKind !== 'lesson') || !ownPriceChoices.includes(service.ownPrice) ||
     !offered(service.formats, 'private') || !offered(service.scheduling, 'Recurring appointments') ||
     !offered(service.levelIds, request.level) || !offered(service.planIds, request.plan) ||
@@ -50,4 +54,33 @@ export function subscriptionRate(setup: Record<string, SetupRecord[]>, request: 
   const amountCents = cents(price)
   if (!Number.isSafeInteger(amountCents)) return null
   return { amountCents, unit: fixed ? 'month' : 'scheduledLesson', cadence: 'Monthly' }
+}
+
+/** Catalogue prices only. The selector cannot distinguish two plans with the same class label. */
+export function monthlyOffers(setup: Record<string, SetupRecord[]>) {
+  const enabled = readCatalogueSettings(setup)?.enabledLevels
+  if (!enabled || setup.school.length !== 1 || !Array.isArray(setup.services) || !Array.isArray(setup.plans)) return null
+  const offers = new Map<string, (RateRequest & { title: string; levelName: string; priceCents: number }) | null>()
+  for (const { id: service, values } of setup.services) {
+    const title = values.name?.trim()
+    if (!title || !service || service !== service.trim() || service.length > 128) continue
+    const ids = selection(values.planIds)
+    if (!Array.isArray(ids)) continue
+    const fixed = ids.filter(id => typeof id === 'string' && id && id === id.trim() && id.length <= 128 &&
+      unique(setup.plans, id)?.basis === 'Fixed amount')
+    for (const level of enabled) {
+      if (!offered(values.levelIds, level)) continue
+      const levelName = setup.school[0].values[level]?.trim() || defaultLevelNames[level]
+      for (const minutes of serviceDurations(values)) {
+        for (const plan of fixed) {
+          const selection = { service, plan, level, minutes }
+          const rate = resolveRate(setup, selection, enabled)
+          if (rate?.unit !== 'month') continue
+          const key = `${title} · ${levelName} · ${minutes} min`.toLowerCase()
+          offers.set(key, offers.has(key) ? null : { ...selection, title, levelName, priceCents: rate.amountCents })
+        }
+      }
+    }
+  }
+  return [...offers.values()].filter(item => item !== null)
 }
