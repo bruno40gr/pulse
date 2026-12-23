@@ -37,15 +37,21 @@ test('balances exclude drafts, credits, payments and amounts due today from over
   assert.equal(billing.cents('4.01'),401)
   for (const input of ['-1','0.001','1e2','']) assert.ok(Number.isNaN(billing.cents(input)))
 })
-function setup(roleKey, error, review = false, writesEnabled = true, env = {}, data = {charges:[]}) {
+function setup(roleKey, error, review = false, writesEnabled = true, env = {}, data = {charges:[]}, school) {
   const calls = []
   const route = load('app/api/contacts/billing/route', {
     '@/lib/tenant-request': {authorizeTenantRequest: async (_, opts) => {
       assert.equal(opts.permission, 'billing.read')
       assert.equal(opts.allowDemo,false)
-      return {ok:true,tenantId:'school',context:{roleKey,membershipId:'staff',permissions:new Set(['contacts.read'])}}
+      return {ok:true,tenantId:'school',context:{roleKey,membershipId:'staff',authSource:'supabase',permissions:new Set(['contacts.read'])}}
     }},
-    '@/lib/supabase/admin': {supabaseAdmin:{rpc:async (name,args)=>{calls.push(args);if(env.OPUS_BILLING_READ_TENANT) assert.equal(name,'read_opus_billing');return {error,data}}}},
+    '@/lib/supabase/admin': {supabaseAdmin:{rpc:async (name,args)=>{
+      calls.push(args)
+      if (school && name === 'operational_onboarding_gateway') return school
+      if(env.OPUS_BILLING_READ_TENANT) assert.equal(name,'read_opus_billing')
+      return {error,data}
+    }}},
+    '@/lib/contact-subscription-rate':rateModule,
     '@/lib/contact-billing-source':load('lib/contact-billing-source'),
     '@/lib/permissions':load('lib/permissions'),
     '@/lib/band-creation-draft':load('lib/band-creation-draft'),
@@ -53,10 +59,70 @@ function setup(roleKey, error, review = false, writesEnabled = true, env = {}, d
     '@/lib/account-data-review':{accountDataReviewEnabled:()=>review},
   }, writesEnabled, env)
   const url = 'https://school.test/api/contacts/billing?account='+id
-  return {calls, get:()=>route.GET(new Request(url)),post:(body,origin='https://school.test')=>route.POST(new Request(url,{
+  return {calls, get:(suffix='')=>route.GET(new Request(url+suffix)),post:(body,origin='https://school.test')=>route.POST(new Request(url,{
     method:'POST',headers:{origin,'content-type':'application/json'},body:JSON.stringify(body),
   }))}
 }
+const rateModule = require('./synthetic-harness.cjs').createHarness().load('lib/contact-subscription-rate.ts')
+const student = id.slice(0,-1)+'2', enrollment = id.slice(0,-1)+'3'
+const lookup = `&tenant=school&subscriptionRate=1&student=${student}&enrollment=${enrollment}&service=piano&level=level1&minutes=30&plan=monthly`
+function rateApi({ role='owner', env, scope, service, plan, levels=['level1'], duplicate, revision=7, review=false } = {}) {
+  const asOf = '2026-12-19'
+  const settings = { version:1, enabledLevels:levels, materials:[], discounts:[], discountPolicy:{ combination:'best', order:'percentage-first' } }
+  const saved = {
+    school:[{id:'school',values:{catalogueSettings:JSON.stringify(settings)}}],
+    services:[{id:'piano',values:{name:'Piano',formats:'["private"]',scheduling:'["Recurring appointments"]',
+      durations:'30, 60',levelIds:'["level1"]',planIds:'["monthly"]',ownPrice:"Uses the school's pricing",...service}}],
+    plans:[{id:'monthly',values:{kind:'Subscription',basis:'Per scheduled lesson',cadence:'Monthly',first:'Full amount',price:'50.25',fee:'0',deposit:'0',...plan}}],
+  }
+  if (duplicate) saved[duplicate].push(saved[duplicate][0])
+  return setup(role,null,review,false,{OPUS_BILLING_READ_TENANT:'school',OPUS_BILLING_READ_AS_OF:asOf,
+    CONTACT_SUBSCRIPTION_RATES_ENABLED:'1',ENABLE_CONNECTED_SCHOOL_ONBOARDING:'true',...env}, {
+    tenant:'school',account:id,asOf,name:'Kim',students:[],transactions:[],invoiceCount:1,transactionCount:0,expectedBalance:0,
+    invoices:[{id:'a',reference:'a',student:null,payerId:'payer',status:'Closed',due:asOf,totalCents:0,recordedPaidCents:0,remainingCents:0}],
+    reviewedPlans:[{student,enrollment,payerName:'Sam Kim',priceCents:20000}],...scope,
+  },{data:{revision,setup:saved},error:null})
+}
+
+test('subscription rates use only the requested school plan and report base units without funds or source data', async () => {
+  const own = {ownPrice:'Has its own price',durationPrices:'[{"minutes":30,"price":"60"},{"minutes":60,"price":"95"}]'}
+  for (const [config,amountCents,unit] of [[{},5025,'scheduledLesson'],[{plan:{basis:'Fixed amount',price:'200'}},20000,'month'],
+    [{service:own},6000,'scheduledLesson'],[{plan:{durationPrices:'[{"minutes":30,"price":"45.01"}]'}},4501,'scheduledLesson']]) {
+    const api = rateApi(config)
+    const response = await api.get(lookup+'&revision=7')
+    assert.match(response.headers.get('cache-control'),/private, no-store/)
+    assert.deepEqual(await response.json(),{rate:{amountCents,unit,cadence:'Monthly'},revision:7,canWrite:false})
+    assert.deepEqual(JSON.parse(JSON.stringify(api.calls)),[{p_tenant:'school',p_account:id,p_as_of:'2026-12-19'},
+      {p_tenant:'school',p_actor:'staff',p_auth_source:'supabase',p_action:'read'}])
+    assert.equal((await api.post(charge)).status,403)
+  }
+})
+
+test('rate reads stop before school access on wrong scope, malformed parameters or revoked access', async () => {
+  for (const [config,params,count] of [[{role:'admin'},lookup,0],[{review:true},lookup,0],
+    [{env:{CONTACT_SUBSCRIPTION_RATES_ENABLED:'0'}},lookup,0],[{env:{ENABLE_CONNECTED_SCHOOL_ONBOARDING:'false'}},lookup,0],
+    [{},lookup+'&plan=monthly',0],[{},lookup+'&price=1',0],[{},lookup.replace('tenant=school','tenant=wrong'),0],
+    [{},lookup.replace(student,id),1],[{},lookup.replace(enrollment,id),1],[{scope:{account:student}},lookup,1],
+    [{scope:{reviewedPlans:[]}},lookup,1],[{scope:{tenant:'wrong'}},lookup,1]]) {
+    const api = rateApi(config)
+    const body = await (await api.get(params)).json()
+    assert.ok(body.error || body.unavailable)
+    assert.equal(body.rate,undefined)
+    assert.equal(api.calls.length,count)
+  }
+})
+
+test('rate lookup rejects stale settings and never guesses missing, malformed or conflicting prices', async () => {
+  assert.equal((await rateApi().get(lookup+'&revision=6')).status,409)
+  for (const config of [{duplicate:'services'},{duplicate:'plans'},{levels:['level2']},{revision:null},
+    {service:{planIds:'[]'}},{service:{formats:'["group"]'}},{service:{durations:'60'}},{service:{ownPrice:'Has its own price'}},
+    {plan:{kind:'Single lesson'}},{plan:{cadence:'Weekly'}},{plan:{price:'12.345'}},{plan:{durationPrices:'bad'}},
+    {plan:{durationPrices:'[{"minutes":60,"price":"40"}]'}},{plan:{durationPrices:'[{"minutes":30,"price":"40"},{}]'}},
+    {plan:{durationPrices:'[{"minutes":30,"price":"40"},{"minutes":30,"price":"41"}]'}}]) {
+    assert.deepEqual(await (await rateApi(config).get(lookup)).json(),{unavailable:true,canWrite:false},JSON.stringify(config))
+  }
+})
+
 test('dated Opus reads never permit writes or fall back to native balances', async () => {
   const env = { OPUS_BILLING_READ_TENANT: 'school', OPUS_BILLING_READ_AS_OF: '2026-12-19' }
   const snapshot = { tenant:'school', account:id, name:'Test', students:[], asOf:'2026-12-19', expectedBalance:4000,

@@ -5,6 +5,7 @@ import { UUID_PATTERN } from '@/lib/band-creation-draft'
 import { validCharge, validDetail, paymentMethods } from '@/lib/contact-billing'
 import { accountDataReviewEnabled } from '@/lib/account-data-review'
 import { reviewedSourceBilling } from '@/lib/contact-billing-source'
+import { subscriptionRate } from '@/lib/contact-subscription-rate'
 
 const reply = (body: unknown, status = 200) => Response.json(body, {
   status, headers: { 'Cache-Control': 'private, no-store', Vary: 'Cookie, Authorization' },
@@ -26,6 +27,23 @@ async function billing(request: Request, write: boolean) {
   const url = new URL(request.url)
   const account = url.searchParams.get('account') || ''
   if (!UUID_PATTERN.test(account) || url.searchParams.getAll('account').length !== 1) return reply({ error: 'Choose an account.' }, 400)
+  const query = url.searchParams
+  const rate = query.has('subscriptionRate')
+  if (rate) {
+    if (write || !owner || actor.authSource !== 'supabase' || !actor.membershipId) return reply({ error: 'Owner access required.' }, 403)
+    if (!sourceMode || process.env.CONTACT_SUBSCRIPTION_RATES_ENABLED !== '1' ||
+      process.env.ENABLE_CONNECTED_SCHOOL_ONBOARDING !== 'true') return reply({ unavailable: true, canWrite: false }, 404)
+    const fields = ['tenant', 'account', 'subscriptionRate', 'student', 'enrollment', 'service', 'plan', 'level', 'minutes']
+    if (query.has('revision')) fields.push('revision')
+    if (query.get('subscriptionRate') !== '1' || query.get('tenant') !== access.tenantId ||
+      [...query.keys()].some(key => !fields.includes(key)) || fields.some(key => {
+        const value = query.get(key)
+        return query.getAll(key).length !== 1 || !value || value !== value.trim() || value.length > 128
+      }) || !UUID_PATTERN.test(query.get('student') || '') || !UUID_PATTERN.test(query.get('enrollment') || '') ||
+      !/^[1-9]\d{0,2}$/.test(query.get('minutes') || '') || (query.has('revision') && !/^(0|[1-9]\d*)$/.test(query.get('revision') || ''))) {
+      return reply({ error: 'Check the subscription selection.' }, 400)
+    }
+  }
   // Do not invoke an unverified production RPC even with a null action.
   // Identity/subscription/funding reads remain available through their existing routes.
   if (accountDataReviewEnabled()) return write
@@ -40,6 +58,19 @@ async function billing(request: Request, write: boolean) {
       })
       if (error || !data) return unavailable()
       const reviewed = reviewedSourceBilling(data, { tenant: access.tenantId, account, asOf: sourceDate })
+      if (rate) {
+        if (!reviewed.reviewedPlans?.some(item => item.student === query.get('student') && item.enrollment === query.get('enrollment'))) return unavailable()
+        const school = await supabaseAdmin.rpc('operational_onboarding_gateway', {
+          p_tenant: access.tenantId, p_actor: actor.membershipId, p_auth_source: actor.authSource, p_action: 'read',
+        })
+        const revision = school.data?.revision
+        if (school.error || !school.data?.setup || !Number.isSafeInteger(revision) || revision < 0) return unavailable()
+        if (query.has('revision') && query.get('revision') !== String(revision)) return reply({ unavailable: true, canWrite: false }, 409)
+        const result = subscriptionRate(school.data.setup, {
+          service: query.get('service') || '', plan: query.get('plan') || '', level: query.get('level') || '', minutes: Number(query.get('minutes')),
+        })
+        return result ? reply({ rate: result, revision, canWrite: false }) : unavailable()
+      }
       return reply({ ...reviewed, canOpenBillingForms: owner })
     } catch {
       return unavailable()

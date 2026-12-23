@@ -1,0 +1,53 @@
+import { readCatalogueSettings } from '@/lib/catalogue-settings'
+import { cents } from '@/lib/contact-billing'
+import {
+  durationRates, ownPriceChoices, selection, serviceDurationRates, serviceDurations,
+  serviceHasOwnPrice, setupAreas, validateSetup, type SetupRecord,
+} from '@/lib/school-setup-content'
+
+type RateRequest = { service: string; plan: string; level: string; minutes: number }
+
+function unique(rows: SetupRecord[], id: string) {
+  const matches = rows.filter(row => row.id === id)
+  return matches.length === 1 ? matches[0].values : undefined
+}
+
+function offered(raw: string, id: string) {
+  const ids = selection(raw)
+  return Array.isArray(ids) && ids.every(value => typeof value === 'string' && value.trim()) &&
+    new Set(ids).size === ids.length && ids.includes(id)
+}
+
+/** Base rate only. Calendar eligibility, payment instructions and cycle totals are separate decisions. */
+export function subscriptionRate(setup: Record<string, SetupRecord[]>, request: RateRequest) {
+  if (setup.school?.length !== 1 || !Array.isArray(setup.services) || !Array.isArray(setup.plans)) return null
+  const service = unique(setup.services, request.service)
+  const plan = unique(setup.plans, request.plan)
+  const services = setupAreas.find(area => area.id === 'services')
+  const plans = setupAreas.find(area => area.id === 'plans')
+  if (!service || !plan || !services || !plans || !readCatalogueSettings(setup)?.enabledLevels.includes(request.level) ||
+    (service.bookingKind && service.bookingKind !== 'lesson') || !ownPriceChoices.includes(service.ownPrice) ||
+    !offered(service.formats, 'private') || !offered(service.scheduling, 'Recurring appointments') ||
+    !offered(service.levelIds, request.level) || !offered(service.planIds, request.plan) ||
+    !serviceDurations(service).includes(request.minutes) || plan.kind !== 'Subscription' || plan.cadence !== 'Monthly' ||
+    !['Fixed amount', 'Per scheduled lesson'].includes(plan.basis) || validateSetup(services, service) || validateSetup(plans, plan)) return null
+
+  // The school editor's display helpers skip malformed rows. A financial read
+  // must reject a damaged table rather than silently use a different rate.
+  const own = serviceHasOwnPrice(service)
+  const fixed = plan.basis === 'Fixed amount'
+  if (fixed && (own || plan.durationPrices)) return null
+  const source = own ? service : plan
+  let price = plan.price
+  if (own || source.durationPrices) {
+    const raw: unknown = JSON.parse(source.durationPrices)
+    const rates = own ? serviceDurationRates(service) : durationRates(plan)
+    if (!Array.isArray(raw) || raw.length !== rates.length) return null
+    const rate = rates.find(row => row.minutes === request.minutes)
+    if (!rate) return null
+    price = rate.price
+  }
+  const amountCents = cents(price)
+  if (!Number.isSafeInteger(amountCents)) return null
+  return { amountCents, unit: fixed ? 'month' : 'scheduledLesson', cadence: 'Monthly' }
+}
