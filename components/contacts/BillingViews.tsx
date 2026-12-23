@@ -112,6 +112,8 @@ export function BillingViews({ manage, refunds, history, remember, documentId, c
   const [refund, setRefund] = useState<{ key: string; id: string; value: string; error?: string }>()
   const { status = '', transactionInvoice = '', transactionStatus: outcome = '', from = '', to = '' } = history
   const { outstanding, overdue, first, second } = billingFigures(data, charges, today)
+  const canOpenPayment = data.canOpenBillingForms || (data.canWrite && data.manualPayments)
+  const paymentLabel = data.canOpenBillingForms || (data.canEditArrangements && data.payerContacts) ? 'Take payment' : 'Record payment'
   const unpaid = charges.filter(c => (remaining(c) ?? 0) > 0)
   const byId = new Map(charges.map(c => [c.id, c]))
   const transactions = data.transactions?.filter(p => byId.has(p.charge))
@@ -146,8 +148,8 @@ export function BillingViews({ manage, refunds, history, remember, documentId, c
             detail={current.detail ?? {lines:[{description:current.description,quantity:1,rate:current.cents}],fields:[],message:''}}
             total={current.cents} credit={current.credit} due={current.due} billTo={invoiceRecipient(data, current)}
             payments={transactions?.filter(t => t.charge === current.id).map(t => ({ ...t, payer: t.payer || billingPayers(data).find(holder => holder.id === t.payerId)?.name }))}
-            actions={data.canWrite && data.manualPayments && (remaining(current) ?? 0) > 0
-              ? <div className={s.between}><Button disabled={busy} onClick={() => record(current.id)}>{data.canEditArrangements && data.payerContacts ? 'Take payment' : 'Record payment'}</Button></div>
+            actions={canOpenPayment && (remaining(current) ?? 0) > 0
+              ? <div className={s.between}><Button disabled={busy} onClick={() => record(current.id)}>{paymentLabel}</Button></div>
               : current.draft && data.canWrite && <Button disabled={busy} onClick={() => issue(current.id)}>Issue invoice</Button>} />
     </div>
   }
@@ -251,9 +253,9 @@ export function BillingViews({ manage, refunds, history, remember, documentId, c
     </div>
     {filtering && <Button variant="secondary" size="toolbar" onClick={() => { remember({ from: '', to: '', transactionInvoice: '', transactionStatus: '' }) }}>Clear filters</Button>}
     </div>
-    {data.canWrite && data.manualPayments && outstanding !== null && (transactionInvoice
-      ? data.manualPayments && unpaid.some(c => c.id === transactionInvoice)
-      : outstanding !== null && outstanding > 0) && <Button disabled={busy} onClick={() => record(transactionInvoice)}>{data.canEditArrangements && data.payerContacts ? 'Take payment' : 'Record payment'}</Button>}
+    {canOpenPayment && outstanding !== null && (transactionInvoice
+      ? unpaid.some(c => c.id === transactionInvoice)
+      : outstanding !== null && outstanding > 0) && <Button disabled={busy} onClick={() => record(transactionInvoice)}>{paymentLabel}</Button>}
     </div>
     {from && to && from > to && <div role="alert">Choose an end date on or after the start date.</div>}
     <ResponsiveDataTable rows={filtered ?? []}
@@ -299,7 +301,7 @@ export function BillingViews({ manage, refunds, history, remember, documentId, c
         <option value="">All statuses</option>
         {[...new Set(['Open','Overdue','Partial','Paid','Draft', ...charges.map(c => state(c, today))])].map(v => <option key={v} value={v}>{v === 'Open' ? 'Outstanding' : v}</option>)}
       </Select>
-      {data.canWrite && <Button disabled={busy} onClick={create}>Create invoice</Button>}
+      {(data.canWrite || data.canOpenBillingForms) && <Button disabled={busy} onClick={create}>Create invoice</Button>}
     </div>
     {!current ? <DenseSectionPanel>{status ? 'No matching invoices' : 'No invoices yet'}</DenseSectionPanel> :
       <div className={s.split}>

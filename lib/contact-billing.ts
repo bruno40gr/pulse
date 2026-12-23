@@ -79,6 +79,7 @@ export type BillingAccount = {
   canEditArrangements?: boolean
   canSelectPayer?: boolean
   canWrite: boolean
+  canOpenBillingForms?: boolean
   partialAsOf?: string
   balancesVerified?: boolean
 }

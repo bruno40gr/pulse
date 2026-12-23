@@ -104,7 +104,7 @@ function AccountBilling({ tenant, account, student, compact, contactName, back, 
   const scope = filter || 'account'
   if (drafts && !drafts.scopes) drafts.scopes = {}
   if (drafts?.scopes && !drafts.scopes[scope]) drafts.scopes[scope] = {}
-  const formDrafts = drafts?.scopes?.[scope]
+  const formDrafts = data?.canWrite ? drafts?.scopes?.[scope] : undefined
 
   useEffect(() => {
     if (localReview) {
@@ -122,6 +122,7 @@ function AccountBilling({ tenant, account, student, compact, contactName, back, 
   }, [url, retry, localReview])
 
   async function submit(action: object) {
+    if (!data?.canWrite) throw Error('Changes unavailable.')
     if (localReview) return { ok: true, result: localReview.save({ ...action }) }
     const response = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(action) })
     return { ok: response.ok, result: await response.json() }
@@ -139,7 +140,7 @@ function AccountBilling({ tenant, account, student, compact, contactName, back, 
   }
 
   async function save(action: object, message: string, invoice?: Charge) {
-    if (pending.current) return
+    if (pending.current || !data?.canWrite) return
     pending.current = true
     setBusy(true)
     setError('')
@@ -218,19 +219,25 @@ function AccountBilling({ tenant, account, student, compact, contactName, back, 
     return <span><LessonSummary part="identity" instrument={sub.label} level={sub.level} plan={plan} />
       <small><LessonSummary part="details" format={sub.service_type} duration={sub.duration} plan={plan} /></small></span>
   }
+  // Form choices never change source attribution or imply a funding assignment.
+  const openOnly = data.canOpenBillingForms === true && !data.canWrite
+  const holders = openOnly ? [...new Map(scopedPeople.flatMap(p => (p.account_holders ?? []).flatMap(h =>
+    h.account_id === account && h.person_id && h.name?.trim()
+      ? [[h.person_id, { id: h.person_id, name: h.name.trim() }] as const] : []))).values()] : []
+  const formData = openOnly ? { ...data, holders, payerContacts: holders, students: planStudents } : data
   const record = (invoice = '') => {
     setError('')
     setNotice('')
-    if (data.manualPayments) setPaymentTarget(invoice)
+    if (openOnly || (data.canWrite && data.manualPayments)) setPaymentTarget(invoice)
   }
   const canManage = data.canWrite && data.canEditArrangements && !!data.payerContacts
-  const pay = data.canWrite && data.manualPayments && outstanding !== null && outstanding > 0 && <Button disabled={busy} onClick={() => record()}>{canManage ? 'Take payment' : 'Record payment'}</Button>
+  const pay = (openOnly || (data.canWrite && data.manualPayments)) && outstanding !== null && outstanding > 0 && <Button disabled={busy} onClick={() => record()}>{openOnly || canManage ? 'Take payment' : 'Record payment'}</Button>
   const payers = billingPayers(data)
-  const payerNames = [...new Set([...(payers.map(holder => holder.name) ?? []), ...people.flatMap(p => (p.account_holders ?? []).flatMap(h =>
+  const payerNames = openOnly ? holders.map(h => h.name) : [...new Set([...(payers.map(holder => holder.name) ?? []), ...people.flatMap(p => (p.account_holders ?? []).flatMap(h =>
     (!h.account_id || h.account_id === account) && h.name?.trim() ? [h.name.trim()] : []))])]
   const missing = <div role="status">Invoice and payment records aren’t connected yet.</div>
   const closePayment = () => { setPaymentTarget(null); setError('') }
-  const paymentForm = paymentTarget !== null && <RecordPayment embedded={!!documentId} data={data} manage={canManage ? manage : undefined} drafts={formDrafts} selected={paymentTarget} student={filter || null} payers={payerNames}
+  const paymentForm = paymentTarget !== null && <RecordPayment embedded={!!documentId} data={formData} manage={canManage ? manage : undefined} drafts={formDrafts} selected={paymentTarget} student={filter || null} payers={payerNames}
       chargeCard={localReview && canManage ? payment => {
         try {
           setData(localReview.post({ ...payment, kind: 'payment', date: today() }))
@@ -246,7 +253,7 @@ function AccountBilling({ tenant, account, student, compact, contactName, back, 
     {!documentId && paymentForm}
     {!documentId && notice && <Notice variant="success">{notice}</Notice>}
     {!documentId && error && paymentTarget === null && mode !== 'add' && <div role="alert" style={{ color: colors.error }}>{error}</div>}
-    {mode === 'add' && <ChargeForm discounts={!!localReview} error={error} drafts={formDrafts} data={data} student={filter} busy={busy} cancel={() => change('summary')}
+    {mode === 'add' && <ChargeForm discounts={openOnly || !!localReview} error={error} drafts={formDrafts} data={formData} student={filter} busy={busy} cancel={() => change('summary')}
       submit={charge => save({ ...charge, kind: 'create' }, charge.draft ? 'Draft saved.' : 'Invoice issued for ' + money(remaining(charge)) + '.', charge)} />}
   </>
   if (compact) return <div style={stack}>
@@ -281,7 +288,7 @@ function AccountBilling({ tenant, account, student, compact, contactName, back, 
     <div className={s.scroll} key={positionKey} ref={scroll}><div className={s.body}>
       {messages}
       {tab === 'arrangements' ? <div className={s.stack} style={{ gap: spacing['3xl'] }}>
-        {canManage && <BillingPayers data={data} manage={manage} busy={busy} />}
+        {(openOnly || canManage) && <BillingPayers data={formData} manage={canManage ? manage : undefined} busy={busy} />}
         <section style={{ display: 'grid', gap: spacing.lg, minWidth: 0 }}>
         <SectionTitle as="h2" variant="card">Subscription billing</SectionTitle>
         <ResponsiveDataTable rows={rows} getRowKey={item => item.id} ariaLabel="Subscription billing" minDesktopWidth={920}
@@ -376,7 +383,7 @@ function ChargeForm({ discounts, error, data, student, busy, cancel, submit, dra
     <ModalBody style={{ paddingTop: spacing.sm }}>
       <div ref={form} style={stack}>
         <FieldGrid>
-        {data.canSelectPayer && !!payers.length && <Select label="Bill to" disabled={busy} value={payer} onChange={event => setPayer(event.target.value)}>{payers.map(holder => <option key={holder.id} value={holder.id}>{holder.name}</option>)}</Select>}
+        {(data.canOpenBillingForms || (data.canSelectPayer && !!payers.length)) && <Select label="Bill to" disabled={busy || !payers.length} value={payer} onChange={event => setPayer(event.target.value)}>{data.canOpenBillingForms && <option value="">Choose payer</option>}{payers.map(holder => <option key={holder.id} value={holder.id}>{holder.name}</option>)}</Select>}
         {data.students.length > 0 && <Select label="Student" disabled={busy} value={learner} onChange={e => setLearner(e.target.value)}>
           <option value="">Entire account</option>{data.students.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
         </Select>}
@@ -425,8 +432,8 @@ function ChargeForm({ discounts, error, data, student, busy, cancel, submit, dra
       {error && <div role="alert" style={{ width: '100%', color: colors.error }}>{error}</div>}
       <strong aria-live="polite" style={{ width: '100%', display: 'flex', justifyContent: 'space-between' }}>Invoice total<span>{money(total - charge.credit - (charge.discount ?? 0))}</span></strong>
       <Button variant="ghost" disabled={busy} onClick={cancel}>Cancel</Button>
-      <Button variant="secondary" disabled={busy || !valid} onClick={() => submit({ ...charge, draft: true })}>Save draft</Button>
-      <Button disabled={busy || !valid} onClick={() => submit(charge)}>Issue invoice</Button>
+      <Button variant="secondary" disabled={!data.canWrite || busy || !valid} onClick={() => submit({ ...charge, draft: true })}>Save draft</Button>
+      <Button disabled={!data.canWrite || busy || !valid} onClick={() => submit(charge)}>Issue invoice</Button>
     </ModalFooter>
   </Modal>
 }

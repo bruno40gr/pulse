@@ -39,7 +39,8 @@ async function billing(request: Request, write: boolean) {
         p_tenant: access.tenantId, p_account: account, p_as_of: sourceDate,
       })
       if (error || !data) return unavailable()
-      return reply(reviewedSourceBilling(data, { tenant: access.tenantId, account, asOf: sourceDate }))
+      const reviewed = reviewedSourceBilling(data, { tenant: access.tenantId, account, asOf: sourceDate })
+      return reply({ ...reviewed, canOpenBillingForms: owner })
     } catch {
       return unavailable()
     }
@@ -55,6 +56,7 @@ async function billing(request: Request, write: boolean) {
     let body
     try { body = JSON.parse(text) } catch { return reply({ error: 'Invalid request.' }, 400) }
     if (typeof body?.id !== 'string' || !UUID_PATTERN.test(body.id)) return reply({ error: 'Invalid invoice.' }, 400)
+    if ('discount' in body) return reply({ error: 'Discounts are unavailable.' }, 400)
     const { kind, id, student, description, cents, credit, draft, due } = body
     const validStudent = student === null || (typeof student === 'string' && UUID_PATTERN.test(student))
     if (kind === 'record') {

@@ -1,5 +1,7 @@
 # Product intent before implementation history
 
+- **Show the complete Billing workflow.** Owners reviewing verified Opus1 accounts can open the existing invoice, payment and payer forms and calculate totals. Keep final actions disabled until writes are supported. Preserve role and account boundaries.
+
 - **Carry the user’s explicit choice through the whole workflow.** Preserve
   who or what they chose, in which role, and for which action. Defaults and
   stored relationships can fill gaps but must never silently replace a choice.

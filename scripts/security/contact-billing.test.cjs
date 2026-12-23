@@ -66,12 +66,20 @@ test('dated Opus reads never permit writes or fall back to native balances', asy
   assert.equal((await api.post(charge)).status,403)
   const result = await (await api.get()).json()
   assert.equal(result.canWrite,false)
+  assert.equal(result.canOpenBillingForms,true)
+  const reader = setup('admin',null,false,true,env,snapshot)
+  const restricted = await (await reader.get()).json()
+  assert.equal(restricted.canOpenBillingForms,false)
+  assert.equal(restricted.canWrite,false)
+  assert.equal((await reader.post(charge)).status,403)
   assert.equal(result.partialAsOf,env.OPUS_BILLING_READ_AS_OF)
   assert.equal(result.charges[0].balance.cents,4000)
   assert.deepEqual(JSON.parse(JSON.stringify(api.calls)),[{p_tenant:'school',p_account:id,p_as_of:'2026-12-19'}])
   for (const patch of [{account:'other'},{tenant:'other'},{asOf:'2026-12-18'},{invoiceCount:2},{expectedBalance:0}]) {
     const bad = setup('owner',null,false,true,env,{...snapshot,...patch})
-    assert.equal((await (await bad.get()).json()).unavailable,true)
+    const unavailable = await (await bad.get()).json()
+    assert.equal(unavailable.unavailable,true)
+    assert.equal(unavailable.canOpenBillingForms,undefined)
     assert.equal(bad.calls.length,1)
   }
   for (const gated of [setup('owner',null,true,true,env,snapshot),setup('owner',null,false,true,{...env,OPUS_BILLING_READ_TENANT:'other'},snapshot)]) {
@@ -170,7 +178,7 @@ test('the only invoice creation entry belongs to the Invoices section', () => {
   const views = fs.readFileSync(path.join(__dirname, '../../components/contacts/BillingViews.tsx'),'utf8')
   const panel = fs.readFileSync(path.join(__dirname, '../../components/contacts/ContactBilling.tsx'),'utf8')
   assert.equal(views.match(/onClick=\{create\}/g)?.length, 1)
-  assert.match(views, /aria-label="Invoice status"[\s\S]*data.canWrite && <Button[^>]+onClick=\{create\}>Create invoice/)
+  assert.match(views, /aria-label="Invoice status"[\s\S]*\(data.canWrite \|\| data.canOpenBillingForms\) && <Button[^>]+onClick=\{create\}>Create invoice/)
   assert.doesNotMatch(panel, /<Button[^>]+>Create invoice/)
 })
 
@@ -215,4 +223,14 @@ test('dated limited account totals keep later December dues separate from Januar
   assert.equal(figures.second,'Overdue')
   assert.equal(billing.billingFigures({...data,balancesVerified:false},charges,'2027-03-01').outstanding,null)
   assert.equal(billing.billingFigures({},charges,'2027-03-01').outstanding,15600)
+})
+
+test('native billing rejects unsupported discounts before calling storage', async () => {
+  const api = setup('owner')
+  for (const kind of ['create', 'record']) {
+    const response = await api.post({ ...charge, kind, discount: 100 })
+    assert.equal(response.status, 400)
+    assert.match((await response.json()).error, /Discounts/)
+  }
+  assert.equal(api.calls.length, 0)
 })

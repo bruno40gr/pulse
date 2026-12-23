@@ -7,8 +7,9 @@ import { EnrollmentCardPreview } from '@/components/enrollment/EnrollmentCardPre
 import { spacing } from '@/lib/tokens'
 
 type Card = { payerId: string; preset: 'visa' | 'mastercard'; cardholderName: string }
-export function SampleCardForm({ payers, initialPayer, name, onSave, busy, alternate, formId }: {
+export function SampleCardForm({ payers, initialPayer, name, onSave, locked, busy, alternate, formId }: {
   payers: { id: string; name: string }[]; initialPayer: string; name: string; busy?: boolean; alternate?: boolean; formId?: string
+  locked?: boolean
   onSave: (details: Card) => boolean | Promise<boolean>
 }) {
   const visa = alternate ? '4111111111111111' : '4242424242424242'
@@ -21,7 +22,7 @@ export function SampleCardForm({ payers, initialPayer, name, onSave, busy, alter
   return <form id={formId} autoComplete="off" style={{ display: 'grid', gap: spacing.lg }} onSubmit={async event => {
     event.preventDefault()
     const form = event.currentTarget
-    if (busy || error || !authorized || !cardholderName.trim() || /\d/.test(cardholderName)) return
+    if (locked || busy || error || !authorized || !cardholderName.trim() || /\d/.test(cardholderName)) return
     if (number !== visa && number !== mastercard) { setError('Choose a valid test card number.'); return }
     // Only the fixture identifier crosses the form boundary. No raw payment or address fields.
     if (await onSave({ payerId, preset: number === visa ? 'visa' : 'mastercard', cardholderName: cardholderName.trim() })) {
@@ -31,7 +32,7 @@ export function SampleCardForm({ payers, initialPayer, name, onSave, busy, alter
     {payers.length > 1 && <Select label="Save card for" value={payerId} disabled={busy} onChange={event => {
       setPayerId(event.target.value); setAuthorized(false)
     }}>{payers.map(payer => <option key={payer.id} value={payer.id}>{payer.name}</option>)}</Select>}
-    <EnrollmentCardPreview cardholder={cardholderName} entry={{ number, disabled: busy,
+    <EnrollmentCardPreview cardholder={cardholderName} entry={{ number: locked ? '' : number, locked, disabled: busy,
       onName: value => { setCardholderName(value); setAuthorized(false) },
       onNumber: value => {
         setAuthorized(false)

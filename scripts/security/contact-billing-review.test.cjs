@@ -229,7 +229,7 @@ test('incoming manual-payment placement uses shared modal, contextual invoices a
   const modal = fs.readFileSync(path.resolve(__dirname, '../../components/contacts/RecordPayment.tsx'), 'utf8')
   assert.ok(!panel.includes('Pay now'))
   assert.ok(panel.includes('size="sm" variant="secondary"'))
-  assert.ok(panel.includes('data.canWrite && data.manualPayments && outstanding !== null'))
+  assert.ok(panel.includes('(openOnly || (data.canWrite && data.manualPayments)) && outstanding !== null'))
   assert.ok(views.includes('onClick={() => record(current.id)}'))
   assert.ok(views.includes('onClick={create}>Create invoice'))
   assert.ok(modal.includes("from '@/components/ui/Modal'"))
