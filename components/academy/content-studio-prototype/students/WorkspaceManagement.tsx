@@ -6,9 +6,9 @@ import { Receipt, Repeat } from 'lucide-react'
 import { ConfirmActionButton } from './ConfirmActionButton'
 import { IssueInvoice } from './IssueInvoice'
 
-import { useContext, useId, useState, type FormEvent } from 'react'
-import { InlineWorkspaceContext } from './InlineWorkspaceContext'
-import { Button, DenseSectionPanel, DetailField, EmptyState, FieldGrid, FieldValue, Input, Modal, ModalBody, ModalHeader, Select, SurfacePanel } from '@/components/academy/ui'
+import { useId, useState, type FormEvent } from 'react'
+import { SubscriptionEditor } from './SubscriptionEditor'
+import { Button, DenseSectionPanel, EmptyState, FieldGrid, FieldValue, Input, Modal, ModalBody, ModalHeader, Select, SurfacePanel } from '@/components/academy/ui'
 import { accountPayers, accountStudents, invoiceOutstanding, invoiceTotal, type FamilyAction, type FamilyPreviewData, type PreviewAccount } from '@/lib/academy/academy-family-preview'
 import { previewMoney, previewStudentName } from '@/lib/academy/academy-student-preview'
 import { statementInvoice } from '@/lib/academy/academy-invoice-document'
@@ -18,7 +18,6 @@ import { colors, spacing, typography } from '@/lib/academy/tokens'
 import { AccountWorkspace } from './AccountWorkspace'
 import { PersonPicker } from '@/components/enrollment/StaffEnrollment'
 import LessonSchedule from '../enrollment/LessonSchedule'
-import styles from './StudentWorkspace.module.css'
 
 export type ManagementIntent = { kind: 'child' | 'enrollment' | 'subscription' | 'payment' | 'cards' | 'invoice' | 'pay' | 'pay-all' | 'statement'; studentId?: string; enrollmentId?: string; invoiceId?: string; invoiceIds?: string[] }
 type Props = { payerOptions?: { id: string; name: string }[]; onOpenBillingAccount?: () => void; onRecurringSchedule?: (enrollmentId: string) => void; previewV2?: boolean; studentId?: string; data: FamilyPreviewData; account: PreviewAccount; intent: ManagementIntent; onApply: (action: FamilyAction) => string | null; onClose: () => void; paymentFormId?: string }
@@ -35,35 +34,19 @@ export function WorkspaceManagement(props: Props) {
 }
 
 function SubscriptionManagement(props: Props) {
-  const inline = useContext(InlineWorkspaceContext)
   const paymentFormId = useId()
-  const [level, setLevel] = useState('')
-  const [duration, setDuration] = useState('')
   const [error, setError] = useState('')
-  const [confirmCancel, setConfirmCancel] = useState(false)
   const student = accountStudents(props.data, props.account).find(person => person.enrollments.some(item => item.id === props.intent.enrollmentId))
   const enrollment = student?.enrollments.find(item => item.id === props.intent.enrollmentId)
   if (!student || !enrollment) return <EmptyState icon={<Repeat />} title="Subscription unavailable" />
   function change(action: FamilyAction) { const message = props.onApply(action); setError(message || ''); if (!message) props.onClose() }
-  return <div className={`${styles.subscriptionManagement} ${inline ? styles.subscriptionManagementInline : ''}`}>
-    <DenseSectionPanel title={`${enrollment.program} • ${enrollment.duration} min`} actions={props.onRecurringSchedule && <Button variant="secondary" disabled={enrollment.frequency !== 'Weekly' || Boolean(enrollment.lifecycle) || enrollment.status !== 'active'} onClick={() => props.onRecurringSchedule?.(enrollment.id)}>Change recurring schedule</Button>}>
-      <FieldGrid><DetailField label="Student" value={previewStudentName(student)} /><DetailField label="Level" value={`Level ${enrollment.level}`} /><DetailField label="Instructor" value={enrollment.teacher} /><DetailField label="Regular time" value={`${enrollment.day} at ${enrollment.time}`} /></FieldGrid>
-    </DenseSectionPanel>
-    <div className={styles.stack} style={{ gap: spacing.lg }}>
-    <DenseSectionPanel title="Payer" actions={<Button type="submit" form={paymentFormId}>Save payer</Button>}><BillingForm {...props} paymentFormId={paymentFormId} /></DenseSectionPanel>
-    {props.previewV2 ? <>
-      {error && <p role="alert">{error}</p>}
-      <DenseSectionPanel title="Update subscription" actions={<Button disabled={enrollment.lifecycle === 'cancelled'} onClick={() => change({ kind: 'update-subscription', accountId: props.account.id, enrollmentId: enrollment.id, level: Number(level || enrollment.level) as 1 | 2 | 3, duration: Number(duration || enrollment.duration) })}>Save subscription</Button>}>
-        <FieldGrid><Select label="Level" value={level || enrollment.level} onChange={event => setLevel(event.target.value)}>{[1, 2, 3].map(value => <option key={value} value={value}>Level {value}</option>)}</Select><Select label="Duration" value={duration || enrollment.duration} onChange={event => setDuration(event.target.value)}>{[30, 45, 60].map(value => <option key={value} value={value}>{value} minutes</option>)}</Select></FieldGrid>
-      </DenseSectionPanel>
-      <DenseSectionPanel title="Subscription status" actions={enrollment.lifecycle !== 'cancelled' ? <div style={{ display: 'flex', gap: spacing.sm, flexWrap: 'wrap' }}><Button variant="secondary" onClick={() => change({ kind: 'subscription-state', accountId: props.account.id, enrollmentId: enrollment.id, state: enrollment.lifecycle === 'frozen' ? 'active' : 'frozen' })}>{enrollment.lifecycle === 'frozen' ? 'Resume subscription' : 'Freeze subscription'}</Button><Button variant="destructive" onClick={() => setConfirmCancel(true)}>Cancel subscription</Button></div> : undefined}>
-        <FieldValue>{enrollment.lifecycle || enrollment.status}</FieldValue>
-        {confirmCancel && <div role="alert"><p>Cancel this subscription? Its future lessons will disappear from this preview calendar. Existing invoices are kept.</p><ConfirmActionButton variant="destructive" onClick={() => change({ kind: 'subscription-state', accountId: props.account.id, enrollmentId: enrollment.id, state: 'cancelled' })}>Confirm cancellation</ConfirmActionButton><Button variant="secondary" onClick={() => setConfirmCancel(false)}>Keep subscription</Button></div>}
-        <p style={typography.bodySmall}>Local preview only. Freeze hides future lessons until resumed. No refunds, billing changes or live subscription integration. {props.onRecurringSchedule ? 'Change recurring schedule updates upcoming regular lessons after availability checks and confirmation.' : 'Updates here cover level and duration; recurring teacher/time changes are not available.'}</p>
-      </DenseSectionPanel>
-    </> : <p style={typography.bodySmall}>Local preview: payer changes are available here. Recurring schedule changes, pauses and ending a subscription are not available yet.</p>}
-    </div>
-  </div>
+  const target = { accountId: props.account.id, enrollmentId: enrollment.id }
+  return <SubscriptionEditor student={previewStudentName(student)} extended={props.previewV2} error={error}
+    enrollment={{ ...enrollment, regularTime: `${enrollment.day} at ${enrollment.time}` }}
+    paymentFormId={paymentFormId} payer={<BillingForm {...props} paymentFormId={paymentFormId} />}
+    onRecurringSchedule={props.onRecurringSchedule && (() => props.onRecurringSchedule?.(enrollment.id))}
+    onUpdate={(level, duration) => change({ kind: 'update-subscription', ...target, level, duration })}
+    onState={state => change({ kind: 'subscription-state', ...target, state })} />
 }
 
 export function PayInvoiceForm({ data, account, intent, onApply, onClose, onOpenBillingAccount, payerOptions }: Props) {

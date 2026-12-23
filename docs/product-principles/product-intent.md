@@ -1,5 +1,7 @@
 # Product intent before implementation history
 
+- **Keep Change payer in Payers & plans.** Open the existing subscription editor from the plan name. Reviewed Opus1 accounts leave unverified funding assignments blank and final actions disabled.
+
 - **A payer change in Take payment applies to that payment only.** Clear the selected card when the payer changes and show only their valid cards. Keep the invoice recipient and subscription assignments unchanged. Attribute refunds to the original payment.
 
 - **Keep Transactions readable on tablets and desktops.** Keep Date, Invoice, Student, Method, Status, Transaction ID and Amount separate. Use the compact Invoice, Payment and Amount layout only on phones.

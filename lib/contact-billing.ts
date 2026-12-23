@@ -46,6 +46,7 @@ export type ReviewedPlan = {
 
 export type BillingArrangement = {
   id: string; subscriptionId: string; student: string; title: string; description?: string
+  lesson?: { level: number; duration: number; teacher: string; regularTime: string; status: string }
   payerId?: string; methodId?: string; frequency?: string
   priceCents?: number
   nextPayment?: { cents: number; date: string }

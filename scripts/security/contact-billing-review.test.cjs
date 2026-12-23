@@ -273,6 +273,11 @@ test('local arrangement changes enforce payer ownership without changing origina
   const data = createContactBillingReview()
   const method = data.paymentMethods.find(item => item.payerId !== data.arrangements[0].payerId)
   const action = { kind: 'arrangement', id: data.arrangements[0].id, payerId: method.payerId, methodId: method.id }
+  for (const status of ['Expired', 'Invalid']) {
+    const paymentMethods = [{ ...method, status }]
+    assert.throws(() => applyContactBillingReview({ ...data, paymentMethods }, action), /Choose a payer/)
+  }
+  assert.throws(() => applyContactBillingReview({ ...data, holders: [], additionalPayers: [] }, action), /Choose a payer/)
   const result = applyContactBillingReview(data, action)
   assert.equal(result.arrangements[0].payerId, method.payerId)
   assert.notEqual(data.arrangements[0].payerId, method.payerId)

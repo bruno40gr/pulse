@@ -42,6 +42,8 @@ export function createContactBillingReview(): BillingAccount {
     arrangements: students.flatMap(student => student.enrollments.map((enrollment, index) => {
       const holder = holders[index % holders.length]
       return { id: `arrangement:${enrollment.id}`, subscriptionId: enrollment.id, student: student.id,
+        lesson: { level: enrollment.level, duration: enrollment.duration, teacher: enrollment.teacher,
+          regularTime: `${enrollment.day} at ${enrollment.time}`, status: enrollment.lifecycle || enrollment.status },
         title: enrollment.program, description: `${enrollment.service} · ${enrollment.duration} min`,
         payerId: holder.id, methodId: methods.find(method => method.payerId === holder.id)?.id,
         frequency: 'Monthly', priceCents: enrollment.amountMinor * 4,
@@ -171,7 +173,8 @@ export function applyContactBillingReview(data: BillingAccount, action: Record<s
   }
   if (action.kind === 'arrangement') {
     const method = data.paymentMethods?.find(item => item.id === action.methodId && item.payerId === action.payerId)
-    if (!method || !data.arrangements?.some(item => item.id === action.id)) throw Error('Choose a payer and their payment method.')
+    if (!method || method.status || !billingPayers(data).some(p => p.id === method.payerId)
+      || !data.arrangements?.some(item => item.id === action.id)) throw Error('Choose a payer and their payment method.')
     return { ...data, arrangements: data.arrangements.map(item => item.id === action.id ? { ...item, payerId: method.payerId, methodId: method.id } : item) }
   }
   if (action.kind === 'create') {
