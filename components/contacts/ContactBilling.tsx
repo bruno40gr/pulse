@@ -43,15 +43,17 @@ const tabs = [
 export type BillingDrafts = { invoice?: InvoiceDraft; payment?: { id: string; value: string }; manual?: import('./RecordPayment').PaymentDraft; scopes?: Record<string, BillingDrafts> }
 type InvoiceDraft = { id: string; learner: string; payer: string; lines: { description: string; quantity: string; rate: string }[]; fields: InvoiceDetail['fields']; message: string; credit: string; due: string }
 type Props = {
+  localReview?: { read: () => BillingAccount; save: (action: Record<string, unknown>) => BillingAccount }
   drafts?: BillingDrafts; initialTab?: 'overview' | 'arrangements' | 'transactions'; contactName?: string; back?: () => void; onViewFunding?: () => void
   people?: Contact[]; tenant: string; account: string; student?: string; compact?: boolean
 }
 
 export function ContactBilling(props: Props) {
-  return <AccountBilling key={[props.tenant, props.account, props.student].join('/')} {...props} />
+  if (props.localReview && (props.tenant !== 'preview' || props.account !== 'preview:kim')) throw Error('Invalid review scope.')
+  return <AccountBilling key={[props.tenant, props.account, props.student, !!props.localReview].join('/')} {...props} />
 }
 
-function AccountBilling({ tenant, account, student, compact, contactName, back, onViewFunding, people = [], drafts, initialTab = 'overview' }: Props) {
+function AccountBilling({ tenant, account, student, compact, contactName, back, onViewFunding, people = [], drafts, initialTab = 'overview', localReview }: Props) {
   const url = '/api/contacts/billing?' + new URLSearchParams({ tenant, account })
   const [data, setData] = useState<BillingAccount>()
   const [error, setError] = useState('')
@@ -104,6 +106,10 @@ function AccountBilling({ tenant, account, student, compact, contactName, back, 
   const formDrafts = drafts?.scopes?.[scope]
 
   useEffect(() => {
+    if (localReview) {
+      setData(localReview.read())
+      return
+    }
     const cancel = new AbortController()
     fetch(url, { cache: 'no-store', signal: cancel.signal }).then(async response => {
       const result = await response.json()
@@ -112,16 +118,21 @@ function AccountBilling({ tenant, account, student, compact, contactName, back, 
       else setError(response.status === 403 ? 'Billing access required.' : 'Could not load billing.')
     }).catch(() => { if (!cancel.signal.aborted) setError('Could not load billing.') })
     return () => cancel.abort()
-  }, [url, retry])
+  }, [url, retry, localReview])
+
+  async function submit(action: object) {
+    if (localReview) return { ok: true, result: localReview.save({ ...action }) }
+    const response = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(action) })
+    return { ok: response.ok, result: await response.json() }
+  }
 
   async function manage(action: Record<string, unknown>) {
     if (pending.current || !data?.canWrite || (action.kind === 'append-field' ? !data.canAppendFields : !data.payerContacts || !data.canEditArrangements)) throw Error('Changes unavailable.')
     pending.current = true
     setBusy(true)
     try {
-      const response = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(action) })
-      const result = await response.json()
-      if (!response.ok) throw Error(result.error || 'Could not save changes.')
+      const { ok, result } = await submit(action)
+      if (!ok) throw Error(result.error || 'Could not save changes.')
       setData(result)
     } finally { pending.current = false; setBusy(false) }
   }
@@ -133,9 +144,8 @@ function AccountBilling({ tenant, account, student, compact, contactName, back, 
     setError('')
     setNotice('')
     try {
-      const response = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(action) })
-      const result = await response.json()
-      if (!response.ok) return setError(result.error || 'Check your changes.')
+      const { ok, result } = await submit(action)
+      if (!ok) return setError(result.error || 'Check your changes.')
       setData(result)
       setEditingArrangement(undefined)
       if (invoice) {
@@ -284,7 +294,7 @@ function AccountBilling({ tenant, account, student, compact, contactName, back, 
           <div style={row}><Button variant="secondary" onClick={() => setEditingArrangement(undefined)}>Cancel</Button><Button disabled={busy || !arrangementPayer || !arrangementMethod} onClick={async () => { await save({ kind: 'arrangement', id: editingArrangement, payerId: arrangementPayer, methodId: arrangementMethod }, 'Billing arrangement saved.') }}>Save changes</Button></div>
         </div>}
         </section>
-        <BillingFundingSummary tenant={tenant} account={account} people={people} students={students} filter={filter} onView={onViewFunding} />
+        {!localReview && <BillingFundingSummary tenant={tenant} account={account} people={people} students={students} filter={filter} onView={onViewFunding} />}
       </div> : <BillingViews manage={manage} history={history} remember={remember} openInvoice={openInvoice}
         documentId={documentId} closeDocument={paymentTarget !== null ? closePayment : () => { setDocumentId(''); setError('') }} theme={theme} narrow={narrow}
         payment={documentId && paymentTarget !== null ? paymentForm : null} notice={notice} error={error} data={data} charges={charges}

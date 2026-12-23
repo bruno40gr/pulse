@@ -22,6 +22,45 @@ function load(file) {
 }
 const { createContactBillingReview, applyContactBillingReview } = load('lib/academy/contact-billing-review')
 const { createBillingReviewStore } = load('lib/academy/contact-billing-review-store')
+const { createKimBillingSession } = load('lib/academy/kim-billing-session')
+
+test('Kim session isolates declines, retries, refunds and sibling plans and resets on recreation', () => {
+  const { totals, transactionStatus, isReceipt } = load('lib/contact-billing')
+  const session = createKimBillingSession()
+  const start = session.read()
+  const invoice = start.charges.find(c => c.id === 'review:nov')
+  const method = start.paymentMethods.find(m => m.payerId === invoice.payerId)
+  const other = start.paymentMethods.find(m => m.payerId !== invoice.payerId)
+  const due = () => totals(session.read().charges, '2026-12-22').outstanding
+  const payment = {kind:'payment',id:'retry',invoice:invoice.id,methodId:method.id,cents:18000,date:'2026-12-20'}
+  assert.throws(()=>session.post({...payment,methodId:other.id}))
+  const failed = session.post({...payment,kind:'decline',id:'decline'}).transactions[0]
+  assert.equal(transactionStatus(failed),'Failed')
+  assert.equal(isReceipt(failed),false)
+  assert.equal(due(),18000)
+  session.post(payment)
+  session.post(payment)
+  assert.equal(due(),0)
+  const refund = {kind:'refund',id:'return',invoice:invoice.id,originalId:payment.id,date:'2026-12-21',cents:4000}
+  for (const patch of [{originalId:'decline'},{invoice:'review:oct'},{date:'2026-12-01'},{cents:-1}]) {
+    assert.throws(()=>session.post({...refund,...patch}))
+  }
+  const returned = session.post(refund).transactions[0]
+  assert.equal(transactionStatus(returned),'Partially refunded')
+  assert.equal(returned.originalId,payment.id)
+  session.post(refund)
+  assert.equal(due(),4000)
+  assert.throws(()=>session.post({...refund,id:'over',cents:14001}))
+  assert.equal(transactionStatus(session.post({...refund,id:'rest',cents:14000}).transactions[0]),'Refunded')
+  assert.equal(due(),18000)
+  const plan = start.arrangements[0]
+  const changed = session.save({kind:'arrangement',id:plan.id,payerId:other.payerId,methodId:other.id})
+  assert.equal(changed.arrangements[0].methodId,other.id)
+  assert.deepEqual(changed.arrangements.slice(1),start.arrangements.slice(1))
+  changed.charges.length = 0
+  assert.equal(due(),18000)
+  assert.deepEqual(createKimBillingSession().read(),start)
+})
 
 function reviewStorage() {
   const values = new Map()
