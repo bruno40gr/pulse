@@ -12,6 +12,9 @@ export function createKimBillingSession(schoolLogo?: string) {
   let data: BillingAccount = { ...initial, ...(schoolLogo ? { schoolLogo } : {}), payerContacts: initial.payerContacts?.filter(p =>
     initial.holders?.some(holder => holder.id === p.id)) }
   const processed = new Map<string, string>()
+  // Removing a saved card must not revoke a refund against its original receipt.
+  const cardReceipts = new Set((initial.transactions ?? []).filter(t => isReceipt(t) &&
+    initial.paymentMethods?.some(m => m.payerId === t.payerId && m.label === t.method)).map(t => t.id))
   const read = () => JSON.parse(JSON.stringify(data)) as BillingAccount
 
   function discounted(invoice: unknown, discount: unknown, expected: unknown) {
@@ -23,9 +26,11 @@ export function createKimBillingSession(schoolLogo?: string) {
   }
 
   function save(action: Record<string, unknown>) {
-    if (!['record', 'cash', 'arrangement', 'issue', 'create', 'append-field'].includes(String(action.kind))) {
+    if (!['record', 'cash', 'arrangement', 'issue', 'create', 'append-field', 'payer', 'method', 'remove-method'].includes(String(action.kind))) {
       throw Error('Unsupported local action.')
     }
+    if (action.kind === 'remove-method' && !data.paymentMethods?.some(m => m.id === action.id)) throw Error('Card unavailable.')
+    if (action.kind === 'payer' && data.students.some(s => s.id === action.id)) throw Error('Check contact details.')
     if (action.kind === 'record' && action.discount !== undefined) {
       const { id, invoice, discount, expected } = action
       if (typeof id !== 'string' || typeof expected !== 'number' || typeof discount !== 'number') throw Error('Invalid payment.')
@@ -48,7 +53,7 @@ export function createKimBillingSession(schoolLogo?: string) {
     const charge = data.charges.find(c => c.id === invoice)
     const original = history.find(t => t.id === originalId && t.charge === invoice)
     if (!charge || charge.source || charge.draft || charge.balance || !original || original.source || !isReceipt(original)
-      || !data.paymentMethods?.some(m => m.payerId === original.payerId && m.label === original.method)) return 0
+      || !cardReceipts.has(original.id)) return 0
     const left = history.filter(t => t.originalId === originalId && t.charge === invoice)
       .reduce((sum, t) => sum + t.cents, original.cents)
     return Math.max(0, Math.min(left, charge.paid))
@@ -92,6 +97,7 @@ export function createKimBillingSession(schoolLogo?: string) {
     }
     data = { ...data, transactions: [entry, ...history], charges: data.charges.map(c =>
       c.id === invoice ? { ...adjusted, paid: c.paid + delta } : c) }
+    if (kind === 'payment') cardReceipts.add(id)
     processed.set(id, signature)
     return read()
   }

@@ -54,6 +54,48 @@ test('Kim discounts reduce one invoice once across payment methods without creat
   }
 })
 
+test('Kim payer and card management stays local and retains refunds after card removal', () => {
+  const session = createKimBillingSession()
+  const before = session.read()
+  const payer = {kind:'payer', id:'payer-test', firstName:'Test', lastName:'Kim', email:'', phone:'', birthday:''}
+  assert.throws(() => session.save({...payer, id:before.students[0].id}))
+  const added = session.save(payer)
+  assert.deepEqual(added.holders, before.holders)
+  assert.equal(added.additionalPayers[0].id, payer.id)
+  assert.throws(() => session.save(payer))
+  const card = {kind:'method', id:'card-test', payerId:payer.id, preset:'visa', cardholderName:'Test Kim', authorized:true}
+  for (const patch of [{payerId:'unknown'}, {authorized:false}, {preset:'other'}]) {
+    assert.throws(() => session.save({...card, ...patch}))
+  }
+  session.save(card)
+  assert.throws(() => session.save({...card, id:'duplicate'}))
+  const plan = before.arrangements[0]
+  const assign = {kind:'arrangement', id:plan.id, payerId:payer.id, methodId:card.id}
+  assert.throws(() => session.save({...assign, payerId:plan.payerId}))
+  const changed = session.save(assign)
+  assert.equal(changed.arrangements[0].payerId, payer.id)
+  assert.deepEqual(changed.arrangements.slice(1), before.arrangements.slice(1))
+  assert.deepEqual(changed.charges, before.charges)
+  const remove = {kind:'remove-method', id:card.id}
+  assert.throws(() => session.save(remove))
+  session.save({...assign, payerId:plan.payerId, methodId:plan.methodId})
+  const pay = {kind:'payment', id:'one-off', invoice:'review:nov', payerId:payer.id, methodId:card.id,
+    cents:4000, date:'2026-12-20'}
+  const receipt = session.post(pay).transactions[0]
+  const removed = session.save(remove)
+  assert.deepEqual(removed.paymentMethods, before.paymentMethods)
+  assert.deepEqual(removed.transactions[0], receipt)
+  assert.throws(() => session.save(remove))
+  assert.throws(() => session.post({...pay, id:'stale'}))
+  assert.equal(session.refundable(pay.invoice, receipt.id), 4000)
+  const refund = session.post({kind:'refund', id:'return', originalId:receipt.id, invoice:pay.invoice,
+    date:pay.date, cents:4000}).transactions[0]
+  assert.equal(refund.payerId, payer.id)
+  assert.equal(refund.method, receipt.method)
+  assert.equal(session.refundable(pay.invoice, receipt.id), 0)
+  assert.deepEqual(createKimBillingSession().read(), before)
+})
+
 test('one-time Kim card payer owns the payment and refund without changing billing assignments', () => {
   const session = createKimBillingSession()
   const before = session.read()
