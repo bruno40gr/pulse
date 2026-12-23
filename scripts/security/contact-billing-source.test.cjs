@@ -15,6 +15,21 @@ function load(file) {
 const { createSourceBillingReview } = load('lib/academy/contact-billing-source-review')
 const { remaining, totals, isReceipt, invoiceAmount, validDetail } = load('lib/contact-billing')
 const { readOnlySourceBilling, reviewedSourceBilling } = load('lib/contact-billing-source')
+test('reviewed plan fields cannot supply a payment, method or editable assignment', () => {
+  const scope = {tenant:'school',account:'test',asOf:'2026-12-21'}
+  const plan = {enrollment:'lesson',student:'student',payerName:'Test Holder',priceCents:4000,frequency:'Monthly plan'}
+  const read = reviewedPlans => reviewedSourceBilling({...scope,reviewedPlans,name:'Test',students:[],transactions:[],
+    invoiceCount:1,transactionCount:0,expectedBalance:0,invoices:[{id:'a',reference:'a',student:null,payerId:'payer',
+      status:'Closed',due:scope.asOf,totalCents:0,recordedPaidCents:0,remainingCents:0}]},scope)
+  const data = read([{...plan,methodId:'hidden',nextPayment:{date:'2027-01-01',cents:4000},client_ref:'hidden'}])
+  assert.deepEqual(JSON.parse(JSON.stringify(data.reviewedPlans)),[plan])
+  assert.equal(data.arrangements,undefined)
+  assert.equal(data.canWrite,false)
+  assert.equal(read([{...plan,priceCents:0}]).reviewedPlans[0].priceCents,0)
+  assert.throws(()=>read([plan,plan]))
+  assert.throws(()=>read([{...plan,priceCents:-1}]))
+  assert.throws(()=>read([{...plan,frequency:'guessed'}]))
+})
 test('reviewed checks apply without receipt eligibility; failures and signed reversals preserve debt', () => {
   const scope = {tenant:'school',account:'test',asOf:'2026-12-19'}
   const invoice = {id:'a',reference:'#same',student:null,payerId:'payer',due:scope.asOf,

@@ -37,6 +37,12 @@ export type BillingTransaction = {
   receiptEligible?: boolean
 }
 
+// Historical subscription evidence is never a funding or collection instruction.
+export type ReviewedPlan = {
+  enrollment: string; student: string; payerName: string
+  priceCents?: number; frequency?: 'Monthly plan'
+}
+
 export type BillingArrangement = {
   id: string; subscriptionId: string; student: string; title: string; description?: string
   payerId?: string; methodId?: string; frequency?: string
@@ -65,6 +71,7 @@ export type BillingAccount = {
   holders?: BillingPayer[]
   paymentMethods?: { id: string; payerId: string; label: string; cardholderName?: string; status?: 'Expired' | 'Invalid' }[]
   arrangements?: BillingArrangement[]
+  reviewedPlans?: ReviewedPlan[]
   schoolName?: string
   schoolLogo?: string
   canAppendFields?: boolean

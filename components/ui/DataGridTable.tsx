@@ -155,6 +155,7 @@ export function ResponsiveDataTable<Row, SortKey extends string>({
   const groupedRowStyle = { minHeight: comfortable ? 44 : 32, paddingTop: 0, paddingBottom: 0, borderBottom: 'none', opacity: 1 }
   const groupEdgeSpacing = comfortable ? spacing.sm : spacing.xs
   const headerScrollRef = useRef<HTMLDivElement>(null)
+  const bodyScrollRef = useRef<HTMLDivElement>(null)
   const columnTemplate = `${selection ? '48px ' : ''}${columns.map((column) => column.width).join(' ')}`
   const desktopMinWidth = typeof minDesktopWidth === 'number' ? `${minDesktopWidth}px` : minDesktopWidth
   const someSelected = selection?.someSelected ?? Boolean(selection && selection.selectedKeys.size > 0 && !selection.allSelected)
@@ -181,6 +182,11 @@ export function ResponsiveDataTable<Row, SortKey extends string>({
     >
       <div
         ref={headerScrollRef}
+        onScroll={event => {
+          // Focus and scrollIntoView can move the clipped header independently.
+          const body = bodyScrollRef.current
+          if (body && body.scrollLeft !== event.currentTarget.scrollLeft) body.scrollLeft = event.currentTarget.scrollLeft
+        }}
         style={{
           ...stickyHeaderViewportStyle,
           position: stickyHeader ? 'sticky' : 'static',
@@ -241,8 +247,10 @@ export function ResponsiveDataTable<Row, SortKey extends string>({
       </div>
 
       <div
+        ref={bodyScrollRef}
         onScroll={(event) => {
-          if (headerScrollRef.current) headerScrollRef.current.scrollLeft = event.currentTarget.scrollLeft
+          const header = headerScrollRef.current
+          if (header && header.scrollLeft !== event.currentTarget.scrollLeft) header.scrollLeft = event.currentTarget.scrollLeft
         }}
         style={{
           ...tableBodyScrollerStyle,

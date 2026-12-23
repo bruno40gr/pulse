@@ -190,10 +190,13 @@ function AccountBilling({ tenant, account, student, compact, contactName, back, 
       ...e, studentId: s.id, name: s.name, label: e.instrument || e.session_name || e.plan_name || 'Subscription',
     })))
   const arrangements: BillingArrangement[] = data.arrangements?.filter(item => !filter || item.student === filter) ?? []
-  const rows = [...arrangements]
+  const rows: (BillingArrangement & { reviewedPayer?: string })[] = [...arrangements]
   for (const sub of subscriptions) {
     if (!arrangements.some(a => a.student === sub.studentId && a.subscriptionId === sub.id)) {
-      rows.push({ id: `${sub.studentId}/${sub.id}`, subscriptionId: sub.id, student: sub.studentId, title: sub.label })
+      const evidence = data.partialAsOf && !data.canWrite ? data.reviewedPlans?.find(plan =>
+        plan.student === sub.studentId && plan.enrollment === sub.id) : undefined
+      rows.push({ id: `${sub.studentId}/${sub.id}`, subscriptionId: sub.id, student: sub.studentId, title: sub.label,
+        priceCents: evidence?.priceCents, frequency: evidence?.frequency, reviewedPayer: evidence?.payerName })
     }
   }
   function lesson(item: BillingArrangement) {
@@ -266,7 +269,7 @@ function AccountBilling({ tenant, account, student, compact, contactName, back, 
             { id: 'student', header: 'Student', width: '1fr', render: item => planStudents.find(s => s.id === item.student)?.name || studentName(item.student) },
             { id: 'price', header: 'Price', width: '1fr', render: item => money(item.priceCents ?? null) },
             { id: 'frequency', header: 'Frequency', width: '1fr', render: item => item.frequency || 'Unavailable' },
-            { id: 'payer', header: 'Payer', width: '1fr', render: item => payers.find(h => h.id === item.payerId)?.name || 'Unavailable' },
+            { id: 'payer', header: 'Payer', width: '1fr', render: item => item.reviewedPayer || payers.find(h => h.id === item.payerId)?.name || 'Unavailable' },
             { id: 'method', header: 'Payment method', width: '1.2fr', render: item => data.paymentMethods?.find(m => m.id === item.methodId && m.payerId === item.payerId)?.label || 'Unavailable' },
             { id: 'next', header: 'Next invoice', width: '1.2fr', render: item => item.nextInvoice ? `${money(item.nextInvoice.cents)} · ${dateLabel(item.nextInvoice.date)}` : 'Unavailable' },
             { id: 'edit', header: '', width: 'auto', render: item => data.canWrite && data.canEditArrangements && arrangements.includes(item) &&
