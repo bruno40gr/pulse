@@ -1,5 +1,7 @@
 # Product intent before implementation history
 
+- **School Onboarding owns recurring billing rules.** Contacts and Billing use the selected school plan’s saved billing frequency, pricing basis and first-period treatment. Keep one source of truth when a subscription changes.
+
 - **A change of level, lesson length or instrument is a subscription migration.** Move the student to the new subscription at its applicable price in one continuous transition. Link the two subscriptions and preserve the original terms, invoices and payment history. In Contacts and Billing, keep these class details read-only during ordinary edits. Never require staff to cancel and re-enroll the student or count the move as a cancellation. This supersedes the earlier cancellation and replacement rule.
 
 - **Use one Edit subscription action.** Keep the plan name plain in Payers & plans. The row button and the student profile’s subscription menu open the same editor, including payer selection and Add payment method. Return to the originating view. Reviewed Opus1 accounts leave unverified funding assignments blank and final actions disabled.

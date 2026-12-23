@@ -147,7 +147,8 @@ test('subscription options are scoped fixed monthly catalogue prices, never migr
   assert.equal(api.calls.length,1)
   const response = await api.get(params)
   assert.deepEqual(await response.json(),{tenant:'school',account:id,student,enrollment,revision:7,canWrite:false,
-    options:[30,60].map(minutes=>({service:'piano',plan:'monthly',level:'level1',minutes,title:'Piano',levelName:'Level 1',priceCents:20000}))})
+    options:[30,60].map(minutes=>({service:'piano',plan:'monthly',level:'level1',minutes,title:'Piano',levelName:'Level 1',priceCents:20000,
+      cadence:'Monthly',basis:'Fixed amount',firstPeriod:'Full amount'}))})
   assert.equal(api.calls.length,3)
   assert.equal((await api.get(params+'&plan=monthly')).status,400)
   assert.equal((await api.get(params+'&revision=6')).status,409)
@@ -169,10 +170,26 @@ test('subscription rates use only the requested school plan and report base unit
     const api = rateApi(config)
     const response = await api.get(lookup+'&revision=7')
     assert.match(response.headers.get('cache-control'),/private, no-store/)
-    assert.deepEqual(await response.json(),{rate:{amountCents,unit,cadence:'Monthly'},revision:7,canWrite:false})
+    assert.deepEqual(await response.json(),{rate:{amountCents,unit,cadence:'Monthly',firstPeriod:'Full amount',
+      basis:unit==='month'?'Fixed amount':'Per scheduled lesson'},revision:7,canWrite:false})
     assert.deepEqual(JSON.parse(JSON.stringify(api.calls)),[{p_tenant:'school',p_account:id,p_as_of:'2026-12-19'},
       {p_tenant:'school',p_actor:'staff',p_auth_source:'supabase',p_action:'read'}])
     assert.equal((await api.post(charge)).status,403)
+  }
+})
+
+test('the same plan follows the saved onboarding terms at each revision without relabeling weekly prices as monthly', async () => {
+  const params = `&tenant=school&subscriptionRate=options&student=${student}&enrollment=${enrollment}`
+  for (const [cadence,unit,first] of [['Weekly','week','Full amount'],['Every two weeks','twoWeeks','Prorate by scheduled lessons'],
+    ['Monthly','month','Prorate by calendar days'],['Weekly','scheduledLesson','Remaining scheduled lessons']]) {
+    const basis = unit === 'scheduledLesson' ? 'Per scheduled lesson' : 'Fixed amount'
+    const api = rateApi({revision:8,plan:{basis,cadence,first}})
+    assert.equal((await api.get(lookup+'&revision=7')).status,409)
+    assert.deepEqual(await (await api.get(lookup+'&revision=8')).json(),{
+      rate:{amountCents:5025,unit,cadence,basis,firstPeriod:first},revision:8,canWrite:false})
+    const {options} = await (await api.get(params+'&revision=8')).json()
+    if (unit === 'month') assert.equal(options[0].firstPeriod,first)
+    else assert.deepEqual(options,[])
   }
 })
 
@@ -194,7 +211,9 @@ test('rate lookup rejects stale settings and never guesses missing, malformed or
   assert.equal((await rateApi().get(lookup+'&revision=6')).status,409)
   for (const config of [{duplicate:'services'},{duplicate:'plans'},{levels:['level2']},{revision:null},
     {service:{planIds:'[]'}},{service:{formats:'["group"]'}},{service:{durations:'60'}},{service:{ownPrice:'Has its own price'}},
-    {plan:{kind:'Single lesson'}},{plan:{cadence:'Weekly'}},{plan:{price:'12.345'}},{plan:{durationPrices:'bad'}},
+    {plan:{kind:'Single lesson'}},{plan:{cadence:'Quarterly'}},{plan:{cadence:''}},{plan:{first:''}},
+    {plan:{basis:'Fixed amount',first:'Remaining scheduled lessons'}},{plan:{first:'Prorate by calendar days'}},
+    {plan:{price:'12.345'}},{plan:{durationPrices:'bad'}},
     {plan:{durationPrices:'[{"minutes":60,"price":"40"}]'}},{plan:{durationPrices:'[{"minutes":30,"price":"40"},{}]'}},
     {plan:{durationPrices:'[{"minutes":30,"price":"40"},{"minutes":30,"price":"41"}]'}}]) {
     assert.deepEqual(await (await rateApi(config).get(lookup)).json(),{unavailable:true,canWrite:false},JSON.stringify(config))

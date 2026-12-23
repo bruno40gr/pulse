@@ -55,7 +55,7 @@ function resolveRate(setup: Record<string, SetupRecord[]>, request: RateRequest,
     (service.bookingKind && service.bookingKind !== 'lesson') || !ownPriceChoices.includes(service.ownPrice) ||
     !offered(service.formats, 'private') || !offered(service.scheduling, 'Recurring appointments') ||
     !offered(service.levelIds, request.level) || !offered(service.planIds, request.plan) ||
-    !serviceDurations(service).includes(request.minutes) || plan.kind !== 'Subscription' || plan.cadence !== 'Monthly' ||
+    !serviceDurations(service).includes(request.minutes) || plan.kind !== 'Subscription' ||
     !['Fixed amount', 'Per scheduled lesson'].includes(plan.basis) || validateSetup(services, service) || validateSetup(plans, plan)) return null
 
   // The school editor's display helpers skip malformed rows. A financial read
@@ -75,14 +75,19 @@ function resolveRate(setup: Record<string, SetupRecord[]>, request: RateRequest,
   }
   const amountCents = cents(price)
   if (!Number.isSafeInteger(amountCents)) return null
-  return { amountCents, unit: fixed ? 'month' : 'scheduledLesson', cadence: 'Monthly' }
+  const cadence = plan.cadence.trim()
+  const unit = !fixed ? 'scheduledLesson' : cadence === 'Monthly' ? 'month' : cadence === 'Weekly' ? 'week' :
+    cadence === 'Every two weeks' ? 'twoWeeks' : null
+  if (!unit) return null
+  return { amountCents, unit, cadence, basis: plan.basis, firstPeriod: plan.first.trim() }
 }
 
 /** Catalogue prices only. The selector cannot distinguish two plans with the same class label. */
 export function monthlyOffers(setup: Record<string, SetupRecord[]>) {
   const enabled = readCatalogueSettings(setup)?.enabledLevels
   if (!enabled || setup.school.length !== 1 || !Array.isArray(setup.services) || !Array.isArray(setup.plans)) return null
-  const offers = new Map<string, (RateRequest & { title: string; levelName: string; priceCents: number }) | null>()
+  const offers = new Map<string, (RateRequest & { title: string; levelName: string; priceCents: number;
+    cadence: string; basis: string; firstPeriod: string }) | null>()
   for (const { id: service, values } of setup.services) {
     const title = values.name?.trim()
     if (!title || !service || service !== service.trim() || service.length > 128) continue
@@ -99,7 +104,8 @@ export function monthlyOffers(setup: Record<string, SetupRecord[]>) {
           const rate = resolveRate(setup, selection, enabled)
           if (rate?.unit !== 'month') continue
           const key = `${title} · ${levelName} · ${minutes} min`.toLowerCase()
-          offers.set(key, offers.has(key) ? null : { ...selection, title, levelName, priceCents: rate.amountCents })
+          offers.set(key, offers.has(key) ? null : { ...selection, title, levelName, priceCents: rate.amountCents,
+            cadence: rate.cadence, basis: rate.basis, firstPeriod: rate.firstPeriod })
         }
       }
     }
