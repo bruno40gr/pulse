@@ -1,6 +1,6 @@
 # Product intent before implementation history
 
-- **Changing lesson length or instrument requires a new subscription.** Both define the class. Cancel the existing subscription and create a new one at the applicable price. Keep the original subscription and its billing history intact. Neither field can be changed through Edit subscription in Contacts or Billing.
+- **A change of level, lesson length or instrument is a subscription migration.** Move the student to the new subscription at its applicable price in one continuous transition. Link the two subscriptions and preserve the original terms, invoices and payment history. In Contacts and Billing, keep these class details read-only during ordinary edits. Never require staff to cancel and re-enroll the student or count the move as a cancellation. This supersedes the earlier cancellation and replacement rule.
 
 - **Use one Edit subscription action.** Keep the plan name plain in Payers & plans. The row button and the student profile’s subscription menu open the same editor, including payer selection and Add payment method. Return to the originating view. Reviewed Opus1 accounts leave unverified funding assignments blank and final actions disabled.
 
