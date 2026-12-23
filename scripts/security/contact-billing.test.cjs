@@ -37,15 +37,15 @@ test('balances exclude drafts, credits, payments and amounts due today from over
   assert.equal(billing.cents('4.01'),401)
   for (const input of ['-1','0.001','1e2','']) assert.ok(Number.isNaN(billing.cents(input)))
 })
-function setup(roleKey, error, review = false, writesEnabled = true, env = {}, data = {charges:[]}, school) {
+function setup(roleKey, error, review = false, writesEnabled = true, env = {}, data = {charges:[]}, school, staff = {}) {
   const calls = []
   const route = load('app/api/contacts/billing/route', {
     '@/lib/tenant-request': {authorizeTenantRequest: async (_, opts) => {
       assert.equal(opts.permission, 'billing.read')
       assert.equal(opts.allowDemo,false)
-      return {ok:true,tenantId:'school',context:{roleKey,membershipId:'staff',authSource:'supabase',permissions:new Set(['contacts.read'])}}
+      return {ok:true,tenantId:'school',context:{roleKey,membershipId:'staff',authSource:'supabase',permissions:new Set(staff.permissions ?? ['contacts.read'])}}
     }},
-    '@/lib/supabase/admin': {supabaseAdmin:{rpc:async (name,args)=>{
+    '@/lib/supabase/admin': {supabaseAdmin:{from:staff.from,rpc:async (name,args)=>{
       calls.push(args)
       if (school && name === 'operational_onboarding_gateway') return school
       if(env.OPUS_BILLING_READ_TENANT) assert.equal(name,'read_opus_billing')
@@ -66,10 +66,11 @@ function setup(roleKey, error, review = false, writesEnabled = true, env = {}, d
 const rateModule = require('./synthetic-harness.cjs').createHarness().load('lib/contact-subscription-rate.ts')
 const student = id.slice(0,-1)+'2', enrollment = id.slice(0,-1)+'3'
 const lookup = `&tenant=school&subscriptionRate=1&student=${student}&enrollment=${enrollment}&service=piano&level=level1&minutes=30&plan=monthly`
-function rateApi({ role='owner', env, scope, service, plan, levels=['level1'], duplicate, revision=7, review=false } = {}) {
+function rateApi({ role='owner', env, scope, service, plan, levels=['level1'], duplicate, revision=7, review=false, teachers=[], staff } = {}) {
   const asOf = '2026-12-19'
   const settings = { version:1, enabledLevels:levels, materials:[], discounts:[], discountPolicy:{ combination:'best', order:'percentage-first' } }
   const saved = {
+    teachers,
     school:[{id:'school',values:{catalogueSettings:JSON.stringify(settings)}}],
     services:[{id:'piano',values:{name:'Piano',formats:'["private"]',scheduling:'["Recurring appointments"]',
       durations:'30, 60',levelIds:'["level1"]',planIds:'["monthly"]',ownPrice:"Uses the school's pricing",...service}}],
@@ -81,8 +82,62 @@ function rateApi({ role='owner', env, scope, service, plan, levels=['level1'], d
     tenant:'school',account:id,asOf,name:'Kim',students:[],transactions:[],invoiceCount:1,transactionCount:0,expectedBalance:0,
     invoices:[{id:'a',reference:'a',student:null,payerId:'payer',status:'Closed',due:asOf,totalCents:0,recordedPaidCents:0,remainingCents:0}],
     reviewedPlans:[{student,enrollment,payerName:'Sam Kim',priceCents:20000}],...scope,
-  },{data:{revision,setup:saved},error:null})
+  },{data:{revision,setup:saved},error:null},staff)
 }
+
+const teaching = lookup.replace('Rate=1','Rate=teaching').replace('level1','level2')+'&revision=7'
+const instructor = id.slice(0,-1)+'4'
+function teachingApi({values, permissions, rows, ...config} = {}) {
+  const reads = []
+  const records = {enrollments:{instructor_person_id:instructor}, instructors:{person_id:instructor},
+    people:{id:instructor,staff_status:'active'},...rows}
+  const staff = {permissions: permissions ?? ['staff.read','contacts.read','subscriptions.read'],from(table) {
+    const filters = {}
+    reads.push({table,filters})
+    return {select(){return this},eq(key,value){filters[key]=value;return this},async maybeSingle(){return {data:records[table],error:null}}}
+  }}
+  const teacher = {id:instructor,values:{serviceIds:'["piano"]',assignments:'[{"serviceId":"piano","maxLevel":2}]',...values}}
+  return {...rateApi({staff,teachers:[teacher],levels:['level1','level2'],service:{levelIds:'["level1","level2"]'},
+    plan:{basis:'Fixed amount'},...config}),reads}
+}
+
+test('teaching preflight uses the current private enrollment and active staff identity without disclosing either',async()=>{
+  const api = teachingApi()
+  const response = await api.get(teaching)
+  assert.match(response.headers.get('cache-control'),/private, no-store/)
+  assert.deepEqual(await response.json(),{currentInstructorTeachesLevel:true,revision:7,canWrite:false})
+  assert.deepEqual(api.reads,[
+    {table:'enrollments',filters:{tenant_id:'school',id:enrollment,student_id:student,status:'active',service_type:'private',
+      'students.tenant_id':'school','students.account_id':id,'students.id':student}},
+    {table:'instructors',filters:{tenant_id:'school',person_id:instructor}},
+    {table:'people',filters:{tenant_id:'school',id:instructor}},
+  ])
+  for (const values of [{assignments:'[{"serviceId":"piano","maxLevel":1}]'},{serviceIds:'[]',assignments:'[]'}]) {
+    assert.deepEqual(await (await teachingApi({values}).get(teaching)).json(),{currentInstructorTeachesLevel:false,revision:7,canWrite:false})
+  }
+})
+
+test('teaching preflight rejects ambiguous, missing or inactive evidence',async()=>{
+  for (const config of [{teachers:[]},{duplicate:'teachers'},{values:{assignments:'[]'}},{values:{assignments:'bad'}},
+    {values:{assignments:'[{"serviceId":"piano","maxLevel":1},{"serviceId":"piano","maxLevel":2}]'}},
+    {values:{assignments:'[{"serviceId":"piano","maxLevel":3}]'}},{values:{serviceIds:'[]'}},
+    {rows:{enrollments:null}},{rows:{instructors:null}},{rows:{people:{id:instructor,staff_status:'archived'}}}]) {
+    assert.deepEqual(await (await teachingApi(config).get(teaching)).json(),{unavailable:true,canWrite:false})
+  }
+})
+
+test('teaching requests reject spoofed identities and stale or unscoped targets before staff reads',async()=>{
+  for (const [config,params,status] of [[{role:'admin'},teaching,403],[{permissions:['contacts.read']},teaching,403],
+    [{env:{CONTACT_SUBSCRIPTION_RATES_ENABLED:'0'}},teaching,404],[{},teaching.split('&revision')[0],400],
+    [{},teaching+'&instructor='+instructor,400],[{revision:8},teaching,409],[{scope:{account:student}},teaching,200],
+    [{},teaching.replace(student,id),200],[{},teaching.replace(enrollment,id),200],[{},teaching.replace('minutes=30','minutes=45'),200]]) {
+    const api = teachingApi(config)
+    const response = await api.get(params)
+    assert.equal(response.status,status)
+    if (status===200) assert.equal((await response.json()).unavailable,true)
+    assert.deepEqual(api.reads,[])
+  }
+})
 
 test('subscription options are scoped fixed monthly catalogue prices, never migration instructions', async () => {
   const params = `&tenant=school&subscriptionRate=options&student=${student}&enrollment=${enrollment}`

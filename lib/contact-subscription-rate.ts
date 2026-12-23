@@ -1,11 +1,33 @@
 import { readCatalogueSettings } from '@/lib/catalogue-settings'
 import { cents } from '@/lib/contact-billing'
 import {
-  defaultLevelNames, durationRates, ownPriceChoices, selection, serviceDurationRates, serviceDurations,
+  defaultLevelNames, durationRates, levelIds, ownPriceChoices, selection, serviceDurationRates, serviceDurations,
   serviceHasOwnPrice, setupAreas, validateSetup, type SetupRecord,
 } from '@/lib/school-setup-content'
 
 type RateRequest = { service: string; plan: string; level: string; minutes: number }
+
+/** Service assignment alone does not establish the teacher's maximum level. */
+export function teachingMatch(setup: Record<string, SetupRecord[]>, person: string, target: RateRequest) {
+  const teacher = unique(setup.teachers ?? [], person)
+  const enabled = readCatalogueSettings(setup)?.enabledLevels
+  if (!teacher || !enabled?.includes(target.level) || typeof teacher.serviceIds !== 'string' ||
+    !teacher.serviceIds || typeof teacher.assignments !== 'string' || !teacher.assignments) return null
+  const ids = selection(teacher.serviceIds)
+  const assignments: unknown = JSON.parse(teacher.assignments)
+  if (!Array.isArray(ids) || new Set(ids).size !== ids.length || ids.some(id => typeof id !== 'string' ||
+    !id.trim() || !unique(setup.services, id)) || !Array.isArray(assignments)) return null
+  const limits = new Map<string, number>()
+  for (const row of assignments) {
+    if (!row || !ids.includes(row.serviceId) || limits.has(row.serviceId) || !Number.isInteger(row.maxLevel) ||
+      !enabled.includes(levelIds[row.maxLevel - 1])) return null
+    limits.set(row.serviceId, row.maxLevel)
+  }
+  if (!ids.includes(target.service)) return false
+  const limit = limits.get(target.service)
+  const index = levelIds.indexOf(target.level)
+  return limit === undefined || index < 0 ? null : index < limit
+}
 
 function unique(rows: SetupRecord[], id: string) {
   const matches = rows.filter(row => row.id === id)

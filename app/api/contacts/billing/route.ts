@@ -5,11 +5,26 @@ import { UUID_PATTERN } from '@/lib/band-creation-draft'
 import { validCharge, validDetail, paymentMethods } from '@/lib/contact-billing'
 import { accountDataReviewEnabled } from '@/lib/account-data-review'
 import { reviewedSourceBilling } from '@/lib/contact-billing-source'
-import { monthlyOffers, subscriptionRate } from '@/lib/contact-subscription-rate'
+import { monthlyOffers, subscriptionRate, teachingMatch } from '@/lib/contact-subscription-rate'
 
 const reply = (body: unknown, status = 200) => Response.json(body, {
   status, headers: { 'Cache-Control': 'private, no-store', Vary: 'Cookie, Authorization' },
 })
+
+async function currentInstructor(tenant: string, account: string, student: string, enrollment: string) {
+  const lesson = await supabaseAdmin.from('enrollments').select('instructor_person_id,students!inner(id)')
+    .eq('tenant_id', tenant).eq('id', enrollment).eq('student_id', student).eq('status', 'active').eq('service_type', 'private')
+    .eq('students.tenant_id', tenant).eq('students.account_id', account).eq('students.id', student).maybeSingle()
+  const person = lesson.data?.instructor_person_id
+  if (lesson.error || typeof person !== 'string' || !UUID_PATTERN.test(person)) return null
+  const [instructor, staff] = await Promise.all([
+    supabaseAdmin.from('instructors').select('person_id').eq('tenant_id', tenant).eq('person_id', person).maybeSingle(),
+    supabaseAdmin.from('people').select('id,staff_status:custom_fields->>staff_status').eq('tenant_id', tenant).eq('id', person).maybeSingle(),
+  ])
+  if (instructor.error || staff.error || instructor.data?.person_id !== person || staff.data?.id !== person) return null
+  const status = staff.data.staff_status
+  return status === null || (typeof status === 'string' && status.trim().toLowerCase() === 'active') ? person : null
+}
 
 async function billing(request: Request, write: boolean) {
   const access = await authorizeTenantRequest(request, { permission: PERMISSIONS.billingRead, allowDemo: false })
@@ -30,6 +45,7 @@ async function billing(request: Request, write: boolean) {
   const query = url.searchParams
   const rate = query.has('subscriptionRate')
   const list = query.get('subscriptionRate') === 'options'
+  const teaching = query.get('subscriptionRate') === 'teaching'
   const ratesEnabled = owner && actor.authSource === 'supabase' && !!actor.membershipId && sourceMode &&
     process.env.CONTACT_SUBSCRIPTION_RATES_ENABLED === '1' && process.env.ENABLE_CONNECTED_SCHOOL_ONBOARDING === 'true'
   if (rate) {
@@ -37,8 +53,11 @@ async function billing(request: Request, write: boolean) {
     if (!ratesEnabled) return reply({ unavailable: true, canWrite: false }, 404)
     const fields = ['tenant', 'account', 'subscriptionRate', 'student', 'enrollment']
     if (!list) fields.push('service', 'plan', 'level', 'minutes')
-    if (query.has('revision')) fields.push('revision')
-    if ((!list && query.get('subscriptionRate') !== '1') || query.get('tenant') !== access.tenantId ||
+    if (teaching && ![PERMISSIONS.staffRead, PERMISSIONS.contactsRead, PERMISSIONS.subscriptionsRead].every(key => actor.permissions.has(key))) {
+      return reply({ error: 'Teaching access required.' }, 403)
+    }
+    if (teaching || query.has('revision')) fields.push('revision')
+    if ((!list && !teaching && query.get('subscriptionRate') !== '1') || query.get('tenant') !== access.tenantId ||
       [...query.keys()].some(key => !fields.includes(key)) || fields.some(key => {
         const value = query.get(key)
         return query.getAll(key).length !== 1 || !value || value !== value.trim() || value.length > 128
@@ -74,9 +93,19 @@ async function billing(request: Request, write: boolean) {
           return options ? reply({ options, revision, canWrite: false, tenant: access.tenantId, account,
             student: query.get('student'), enrollment: query.get('enrollment') }) : unavailable()
         }
-        const result = subscriptionRate(school.data.setup, {
+        const target = {
           service: query.get('service') || '', plan: query.get('plan') || '', level: query.get('level') || '', minutes: Number(query.get('minutes')),
-        })
+        }
+        if (teaching) {
+          const offer = monthlyOffers(school.data.setup)?.find(item => item.service === target.service && item.plan === target.plan &&
+            item.level === target.level && item.minutes === target.minutes)
+          if (!offer) return unavailable()
+          const person = await currentInstructor(access.tenantId, account, query.get('student') || '', query.get('enrollment') || '')
+          if (!person) return unavailable()
+          const matches = teachingMatch(school.data.setup, person, offer)
+          return matches === null ? unavailable() : reply({ currentInstructorTeachesLevel: matches, revision, canWrite: false })
+        }
+        const result = subscriptionRate(school.data.setup, target)
         return result ? reply({ rate: result, revision, canWrite: false }) : unavailable()
       }
       return reply({ ...reviewed, canOpenBillingForms: owner, ...(ratesEnabled ? { canReadSubscriptionRates: true } : {}) })
