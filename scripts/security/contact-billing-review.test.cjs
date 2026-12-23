@@ -60,6 +60,32 @@ test('Kim schedules one linked change without altering current terms, sibling pl
   assert.deepEqual(createKimBillingSession().read(), before)
 })
 
+test('Kim never reprices a different monthly cycle or a partial payment', t => {
+  const plan = createKimBillingSession().read().arrangements.find(p => p.subscriptionId === 'preview:sophie-piano')
+  const { id, student, subscriptionId, payerId, methodId } = plan
+  const [choice] = createKimBillingSession().replacements(id)
+  const action = { kind:'migrate', id, student, subscriptionId, payerId, methodId, target:choice.subscriptionId,
+    priceCents:choice.priceCents, effectiveFrom:choice.effectiveFrom }
+  const seed = t.mock.method(load('lib/academy/contact-billing-review'), 'createContactBillingReview')
+  for (const patch of [
+    { nextPayment:{...plan.nextPayment,date:'2026-12-10'} }, { nextPayment:{...plan.nextPayment,date:'2027-02-01'} },
+    { nextInvoice:{...plan.nextInvoice,date:'2027-01-10'} }, { nextPayment:{...plan.nextPayment,date:'2027-01-32'} },
+    { nextInvoice:{...plan.nextInvoice,cents:1} }, { nextPayment:{...plan.nextPayment,cents:1} },
+    { nextInvoice:undefined }, { nextPayment:undefined }, { frequency:undefined },
+  ]) {
+    seed.mock.mockImplementation(() => {
+      const data = createContactBillingReview()
+      Object.assign(data.arrangements.find(item => item.id === id),patch)
+      return data
+    })
+    const session = createKimBillingSession()
+    const before = session.read()
+    assert.equal(session.replacements(id).length,0)
+    assert.throws(() => session.save(action))
+    assert.deepEqual(session.read(),before)
+  }
+})
+
 test('Kim rechecks funding and rejects competing migrations for the same plan', () => {
   const session = createKimBillingSession()
   const plan = session.read().arrangements.find(p => p.student === 'preview:ethan')

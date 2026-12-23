@@ -4,11 +4,26 @@ import { availableScheduleTeachers, shiftDate } from './academy-enrollment-sched
 import { lessonPrice, newLesson } from './academy-staff-enrollment'
 import type { BillingArrangement, SubscriptionChange } from '../contact-billing'
 
+function validDay(value: string) {
+  return /^20\d\d-\d\d-\d\d$/.test(value) && Number.isFinite(Date.parse(value)) &&
+    new Date(value).toISOString().slice(0, 10) === value
+}
+
+// Kim has one full payment per calendar month. Never reprice a different cycle or a partial amount.
+function replacementDate(plan: BillingArrangement) {
+  const { nextInvoice, nextPayment, priceCents } = plan
+  if (plan.frequency !== 'Monthly' || !nextInvoice || !nextPayment || !Number.isSafeInteger(priceCents) ||
+    nextInvoice.cents !== priceCents || nextPayment.cents !== priceCents || !validDay(nextInvoice.date) ||
+    !validDay(nextPayment.date) || nextPayment.date < nextInvoice.date ||
+    nextPayment.date.slice(0, 7) !== nextInvoice.date.slice(0, 7)) return null
+  return nextInvoice.date
+}
+
 // The walkthrough has four lessons per invoice. Keep its sample rates and
 // first-cycle availability out of operational subscription decisions.
 function choices(plan: BillingArrangement, plans: BillingArrangement[]): SubscriptionChange[] {
   const lesson = plan.lesson
-  const start = plan.nextInvoice?.date
+  const start = replacementDate(plan)
   if (!start || !lesson || lesson.status !== 'active' || plan.scheduledChange) return []
   const [weekday, time] = lesson.regularTime.split(' at ')
   const first = Array.from({ length: 7 }, (_, i) => shiftDate(start, i)).find(date =>
