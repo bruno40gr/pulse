@@ -1,3 +1,4 @@
+import { addBillingDays, addBillingMonths, billingDate } from '@/lib/academy/academy-billing'
 import { readCatalogueSettings } from '@/lib/catalogue-settings'
 import { cents } from '@/lib/contact-billing'
 import {
@@ -80,6 +81,44 @@ function resolveRate(setup: Record<string, SetupRecord[]>, request: RateRequest,
     cadence === 'Every two weeks' ? 'twoWeeks' : null
   if (!unit) return null
   return { amountCents, unit, cadence, basis: plan.basis, firstPeriod: plan.first.trim() }
+}
+
+/** Hypothetical tuition only. Dates and lesson counts are scenario inputs, never invoice evidence. */
+export function estimateTuition(rate: NonNullable<ReturnType<typeof subscriptionRate>>, scenario: {
+  cycleStart: string; serviceStart: string; totalLessons?: number; remainingLessons?: number
+}) {
+  const { cycleStart, serviceStart, totalLessons, remainingLessons } = scenario
+  if (![cycleStart, serviceStart].every(day => /^20\d{2}-/.test(day) && billingDate(day))) return null
+  const end = rate.cadence === 'Monthly' ? addBillingMonths(cycleStart, 1) :
+    rate.cadence === 'Weekly' ? addBillingDays(cycleStart, 7) :
+    rate.cadence === 'Every two weeks' ? addBillingDays(cycleStart, 14) : null
+  if (!end || serviceStart < cycleStart || serviceStart >= end) return null
+  const partial = serviceStart > cycleStart
+  const rule = partial ? rate.firstPeriod : 'Full amount'
+  const perLesson = rate.unit === 'scheduledLesson'
+  let tuitionCents = rate.amountCents
+  if (perLesson || rule === 'Prorate by scheduled lessons') {
+    if (totalLessons === undefined || !Number.isSafeInteger(totalLessons) || totalLessons < 0) return null
+    const remaining = remainingLessons ?? (partial ? undefined : totalLessons)
+    if (remaining !== undefined && (!Number.isSafeInteger(remaining) || remaining < 0 || remaining > totalLessons ||
+      (!partial && remaining !== totalLessons))) return null
+    if (perLesson) {
+      const count = rule === 'Full amount' ? totalLessons : rule === 'Remaining scheduled lessons' ? remaining : undefined
+      if (count === undefined) return null
+      tuitionCents *= count
+    } else {
+      if (!totalLessons || remaining === undefined || !Number.isSafeInteger(tuitionCents * remaining)) return null
+      tuitionCents = Math.round(tuitionCents * remaining / totalLessons)
+    }
+  } else {
+    if (totalLessons !== undefined || remainingLessons !== undefined) return null
+    if (rule === 'Prorate by calendar days') {
+      const days = (start: string) => (Date.parse(end) - Date.parse(start)) / 86400000
+      tuitionCents = Math.round(tuitionCents * days(serviceStart) / days(cycleStart))
+    } else if (rule !== 'Full amount') return null
+  }
+  if (!Number.isSafeInteger(tuitionCents) || tuitionCents < 0 || tuitionCents > 999999999) return null
+  return { cycleStart, cycleEndExclusive: end, serviceStart, tuitionCents }
 }
 
 /** Catalogue prices only. The selector cannot distinguish two plans with the same class label. */

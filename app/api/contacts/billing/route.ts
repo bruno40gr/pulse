@@ -5,7 +5,7 @@ import { UUID_PATTERN } from '@/lib/band-creation-draft'
 import { validCharge, validDetail, paymentMethods } from '@/lib/contact-billing'
 import { accountDataReviewEnabled } from '@/lib/account-data-review'
 import { reviewedSourceBilling } from '@/lib/contact-billing-source'
-import { monthlyOffers, subscriptionRate, teachingMatch } from '@/lib/contact-subscription-rate'
+import { estimateTuition, monthlyOffers, subscriptionRate, teachingMatch } from '@/lib/contact-subscription-rate'
 
 const reply = (body: unknown, status = 200) => Response.json(body, {
   status, headers: { 'Cache-Control': 'private, no-store', Vary: 'Cookie, Authorization' },
@@ -54,6 +54,7 @@ async function billing(request: Request, write: boolean) {
   const query = url.searchParams
   const rate = query.has('subscriptionRate')
   const list = query.get('subscriptionRate') === 'options'
+  const estimate = query.get('subscriptionRate') === 'estimate'
   const teaching = query.get('subscriptionRate') === 'teaching'
   const ratesEnabled = owner && actor.authSource === 'supabase' && !!actor.membershipId &&
     process.env.CONTACT_SUBSCRIPTION_RATES_ENABLED === '1' && process.env.ENABLE_CONNECTED_SCHOOL_ONBOARDING === 'true'
@@ -67,8 +68,16 @@ async function billing(request: Request, write: boolean) {
     if (teaching && ![PERMISSIONS.staffRead, PERMISSIONS.contactsRead, PERMISSIONS.subscriptionsRead].every(key => actor.permissions.has(key))) {
       return reply({ error: 'Teaching access required.' }, 403)
     }
-    if (teaching || query.has('revision')) fields.push('revision')
-    if ((!list && !teaching && query.get('subscriptionRate') !== '1') || query.get('tenant') !== access.tenantId ||
+    if (estimate) {
+      fields.push('cycleStart', 'serviceStart')
+      for (const key of ['totalLessons', 'remainingLessons']) {
+        if (!query.has(key)) continue
+        if (!/^(0|[1-9]\d{0,5})$/.test(query.get(key) || '')) return reply({ error: 'Check the lesson count.' }, 400)
+        fields.push(key)
+      }
+    }
+    if (estimate || teaching || query.has('revision')) fields.push('revision')
+    if ((!list && !estimate && !teaching && query.get('subscriptionRate') !== '1') || query.get('tenant') !== access.tenantId ||
       [...query.keys()].some(key => !fields.includes(key)) || fields.some(key => {
         const value = query.get(key)
         return query.getAll(key).length !== 1 || !value || value !== value.trim() || value.length > 128
@@ -123,7 +132,16 @@ async function billing(request: Request, write: boolean) {
           return matches === null ? unavailable() : reply({ currentInstructorTeachesLevel: matches, revision, canWrite: false })
         }
         const result = subscriptionRate(school.data.setup, target)
-        return result ? reply({ rate: result, revision, canWrite: false }) : unavailable()
+        if (!result) return unavailable()
+        if (estimate) {
+          const tuitionEstimate = estimateTuition(result, {
+            cycleStart: query.get('cycleStart') || '', serviceStart: query.get('serviceStart') || '',
+            totalLessons: query.has('totalLessons') ? Number(query.get('totalLessons')) : undefined,
+            remainingLessons: query.has('remainingLessons') ? Number(query.get('remainingLessons')) : undefined,
+          })
+          return tuitionEstimate ? reply({ tuitionEstimate, rate: result, revision, canWrite: false }) : unavailable()
+        }
+        return reply({ rate: result, revision, canWrite: false })
       }
       return unavailable()
     } catch {

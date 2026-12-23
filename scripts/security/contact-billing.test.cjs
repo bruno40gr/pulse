@@ -101,6 +101,47 @@ function nativeRates({tenant='school',permissions=['contacts.read','subscription
   return {...rateApi({...config,staff,env:{OPUS_BILLING_READ_TENANT:'',OPUS_BILLING_READ_AS_OF:'',...env}}),reads}
 }
 
+const estimate = lookup.replace('Rate=1','Rate=estimate')+'&cycleStart=2028-02-01&serviceStart=2028-02-04&revision=7'
+test('tuition estimates use saved cadence, price basis and first-period rule without issuing invoices',async()=>{
+  const fixed = {basis:'Fixed amount',price:'145.01'}
+  const daily = {...fixed,first:'Prorate by calendar days'}
+  const counts = '&totalLessons=4&remainingLessons=2'
+  for(const [plan,extra,end,tuitionCents] of [
+    [fixed,'','2028-03-01',14501], [daily,'','2028-03-01',13001],
+    [{...daily,cadence:'Weekly'},'','2028-02-08',8286],
+    [{...daily,cadence:'Every two weeks'},'','2028-02-15',11394],
+    [{...fixed,first:'Prorate by scheduled lessons'},counts,'2028-03-01',7251],
+    [{first:'Remaining scheduled lessons'},counts,'2028-03-01',10050],
+    [{first:'Full amount'},counts,'2028-03-01',20100],
+    [{first:'Remaining scheduled lessons'},'&totalLessons=4&remainingLessons=0','2028-03-01',0],
+  ]) {
+    const api=nativeRates({plan})
+    const result=await (await api.get(estimate+extra)).json()
+    assert.deepEqual(result.tuitionEstimate,{cycleStart:'2028-02-01',serviceStart:'2028-02-04',cycleEndExclusive:end,tuitionCents})
+    assert.equal(result.canWrite,false)
+    assert.equal(result.revision,7)
+    assert.deepEqual(api.calls.map(call=>call.p_action),['read'])
+  }
+  const full=await (await rateApi({plan:{first:'Remaining scheduled lessons'}}).get(estimate.replace('02-04','02-01')+'&totalLessons=3')).json()
+  assert.equal(full.tuitionEstimate.tuitionCents,15075)
+})
+
+test('estimates reject stale settings, spoofed prices, invalid periods and unreliable lesson counts',async()=>{
+  const plan={basis:'Fixed amount',first:'Prorate by scheduled lessons'}
+  const params=estimate+'&totalLessons=4&remainingLessons=2'
+  for(const [config,query] of [[{role:'admin'},params],[{row:{'students.account_id':student}},params],
+    [{revision:8},params],[{},params.split('&revision')[0]+'&totalLessons=4&remainingLessons=2'],
+    [{},params+'&price=1'],[{},params+'&totalLessons=4'],[{},params.replace('02-04','02-30')],
+    [{},params.replace('02-04','01-31')],[{},params.replace('02-04','03-01')],
+    [{},estimate],[{},estimate+'&totalLessons=4'],[{},estimate+'&totalLessons=0&remainingLessons=0'],
+    [{},params.replace('Lessons=2','Lessons=5')],[{},params.replace('Lessons=2','Lessons=-1')],
+    [{plan:{price:'9999999'}},params]]) {
+    const result=await (await nativeRates({plan,...config}).get(query)).json()
+    assert.ok(result.unavailable || result.error,query)
+    assert.equal(result.tuitionEstimate,undefined)
+  }
+})
+
 test('native school rates follow the authenticated academy even for identical catalogue IDs',async()=>{
   for (const [tenant,plan,unit,amountCents] of [['east',{basis:'Fixed amount',cadence:'Every two weeks',price:'120'},'twoWeeks',12000],
     ['west',{basis:'Per scheduled lesson',cadence:'Weekly',price:'35'},'scheduledLesson',3500]]) {
