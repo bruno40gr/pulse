@@ -43,7 +43,7 @@ const tabs = [
 export type BillingDrafts = { invoice?: InvoiceDraft; payment?: { id: string; value: string }; manual?: import('./RecordPayment').PaymentDraft; scopes?: Record<string, BillingDrafts> }
 type InvoiceDraft = { id: string; learner: string; payer: string; lines: { description: string; quantity: string; rate: string }[]; fields: InvoiceDetail['fields']; message: string; credit: string; due: string }
 type Props = {
-  localReview?: { read: () => BillingAccount; save: (action: Record<string, unknown>) => BillingAccount }
+  localReview?: ReturnType<typeof import('@/lib/academy/kim-billing-session').createKimBillingSession>
   drafts?: BillingDrafts; initialTab?: 'overview' | 'arrangements' | 'transactions'; contactName?: string; back?: () => void; onViewFunding?: () => void
   people?: Contact[]; tenant: string; account: string; student?: string; compact?: boolean
 }
@@ -229,6 +229,14 @@ function AccountBilling({ tenant, account, student, compact, contactName, back, 
   const missing = <div role="status">Invoice and payment records aren’t connected yet.</div>
   const closePayment = () => { setPaymentTarget(null); setError('') }
   const paymentForm = paymentTarget !== null && <RecordPayment embedded={!!documentId} data={data} manage={canManage ? manage : undefined} drafts={formDrafts} selected={paymentTarget} student={filter || null} payers={payerNames}
+      chargeCard={localReview && canManage ? payment => {
+        try {
+          setData(localReview.post({ ...payment, kind: 'payment', date: today() }))
+          if (formDrafts) delete formDrafts.manual
+          closePayment()
+          setNotice(`${money(payment.cents)} charged`)
+        } catch { setError('Check the invoice, amount and card.') }
+      } : undefined}
       charges={charges} studentName={studentName} busy={busy} error={error} submit={save}
       close={closePayment} />
   const messages = <>
@@ -296,6 +304,10 @@ function AccountBilling({ tenant, account, student, compact, contactName, back, 
         </section>
         {!localReview && <BillingFundingSummary tenant={tenant} account={account} people={people} students={students} filter={filter} onView={onViewFunding} />}
       </div> : <BillingViews manage={manage} history={history} remember={remember} openInvoice={openInvoice}
+        refunds={localReview && canManage ? { available: localReview.refundable, submit: event => {
+          setData(localReview.post({ ...event, kind: 'refund', date: today() }))
+          setNotice(`${money(event.cents)} refunded`)
+        } } : undefined}
         documentId={documentId} closeDocument={paymentTarget !== null ? closePayment : () => { setDocumentId(''); setError('') }} theme={theme} narrow={narrow}
         payment={documentId && paymentTarget !== null ? paymentForm : null} notice={notice} error={error} data={data} charges={charges}
         filter={filter} tab={tab} today={data.partialAsOf ?? today()} studentName={studentName} busy={busy} pay={pay} record={record}

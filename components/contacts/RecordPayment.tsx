@@ -20,6 +20,7 @@ const line = '1px solid ' + colors.border
 
 export type PaymentDraft = { id: string; target: string; value: string; method: ManualPayment['method']; payer: string; other: string; date: string; reference: string }
 type Props = {
+  chargeCard?: (payment: { id: string; invoice: string; methodId: string; cents: number }) => void
   drafts?: { manual?: PaymentDraft }
   data: BillingAccount
   manage?: ManagePayer
@@ -37,7 +38,7 @@ type Props = {
   error: string
 }
 
-export function RecordPayment({ selected, charges, student, payers, data, manage, embedded, locked, guest, studentName, close, submit, busy, error, drafts }: Props) {
+export function RecordPayment({ selected, charges, student, payers, data, manage, embedded, locked, guest, studentName, close, submit, chargeCard, busy, error, drafts }: Props) {
   const mobile = useIsMobile(560)
   const resume = drafts?.manual && drafts.manual.target === selected ? drafts.manual : undefined
   const [id] = useState(() => resume?.id || crypto.randomUUID())
@@ -64,6 +65,9 @@ export function RecordPayment({ selected, charges, student, payers, data, manage
   const person = people.find(p => p.id === (choice ?? assignment).payerId)
   const cards = data.paymentMethods?.filter(m => m.payerId === person?.id) ?? []
   const selectedCard = cards.find(c => c.id === (choice ?? assignment).methodId)
+  const cardAction = channel === 'Card on file' && !guest && manage ? chargeCard : undefined
+  const invoice = due.length === 1 ? due[0] : undefined
+  const eligible = invoice && selectedCard && !selectedCard.status && selectedCard.payerId === invoice.payerId
   const channelOptions = guest ? ['In person', 'Payment link', 'Other'] : ['Card on file', 'In person', 'Payment link', 'Other']
   const cancel = () => { if (!busy) close() }
   const valid = amount > 0 && amount <= expected && (!guest || amount === expected)
@@ -77,7 +81,7 @@ export function RecordPayment({ selected, charges, student, payers, data, manage
     <ModalHeader title="Take payment" onBack={embedded ? cancel : undefined} backLabel="Invoice" onClose={cancel} />
     <ModalBody style={{ display: 'grid', gridAutoRows: 'max-content', gridTemplateColumns: 'minmax(0, 1fr)', alignContent: 'start', gap: spacing.lg, fontVariantNumeric: 'tabular-nums' }}>
       {manage && <Tabs ariaLabel="Payment channel" compact style={mobile ? { display: 'grid', gridTemplateColumns: `repeat(${guest ? 1 : 2}, minmax(0, 1fr))` } : undefined} variant="prominent" activeKey={channel}
-        items={channelOptions.map(key => ({ key, label: key }))} onChange={next => { if (!busy) setChannel(next) }} />}
+        items={channelOptions.map(key => ({ key, label: key }))} onChange={next => { if (!busy) { setChannel(next); setAuthorized(false) } }} />}
       <Select label="Apply to" disabled={busy || locked} value={target} onChange={event => {
         const invoice = event.target.value
         setChoice(undefined); setAuthorized(false); setDestination(undefined)
@@ -134,14 +138,20 @@ export function RecordPayment({ selected, charges, student, payers, data, manage
           {target ? 'Invoice balance after payment' : 'Balance after payment'}<span>{valid ? money(expected - amount) : '—'}</span>
         </div>
       </div>
-      <div style={small}>{manual ? 'Only record money you’ve already received.' : channel === 'Payment link' ? 'Payment links unavailable' : 'Card collection unavailable'}</div>
+      {cardAction ? !assignment.mixed && (!invoice || (selectedCard && !eligible)) && <div role="status" style={small}>
+        {!invoice ? 'Choose one invoice.' : 'Choose a valid card belonging to the invoice payer.'}
+      </div> : <div style={small}>{manual ? 'Only record money you’ve already received.' : channel === 'Payment link' ? 'Payment links unavailable' : 'Card collection unavailable'}</div>}
       {error && <div role="alert" style={{ color: colors.error }}>{error}</div>}
     </ModalBody>
     <ModalFooter>
       <Button variant="ghost" disabled={busy} onClick={close}>Cancel</Button>
       {manual ? <Button disabled={busy || !valid || !receivedFrom || !date || date < '2000-01-01' || date > today()} onClick={confirm}>
         {busy ? 'Recording…' : 'Record payment'}
-      </Button> : <Button disabled>{channel === 'Payment link' ? 'Send payment link' : `${channel === 'In person' ? 'Collect' : 'Charge'} ${money(amount)}`}</Button>}
+      </Button> : cardAction ? <Button disabled={busy || !authorized || !eligible || !valid} onClick={() => {
+        if (!busy && authorized && valid && eligible && invoice && selectedCard) {
+          cardAction({ id, invoice: invoice.id, methodId: selectedCard.id, cents: amount })
+        }
+      }}>Charge {money(amount)}</Button> : <Button disabled>{channel === 'Payment link' ? 'Send payment link' : `${channel === 'In person' ? 'Collect' : 'Charge'} ${money(amount)}`}</Button>}
     </ModalFooter>
   </>
   return embedded ? content : <Modal isOpen onClose={cancel} size="lg" layout="fixed" ariaLabel="Take payment">{content}</Modal>

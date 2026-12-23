@@ -1,7 +1,7 @@
 import { isReceipt, remaining, type BillingAccount, type BillingTransaction } from '../contact-billing'
 import { applyContactBillingReview, createContactBillingReview } from './contact-billing-review'
 
-type Event = { id: string; invoice: string; date: string; cents: number } & (
+export type KimEvent = { id: string; invoice: string; date: string; cents: number } & (
   | { kind: 'payment' | 'decline'; methodId: string }
   | { kind: 'refund'; originalId: string }
 )
@@ -23,7 +23,18 @@ export function createKimBillingSession() {
     return read()
   }
 
-  function post(event: Event) {
+  function refundable(invoice: string, originalId: string) {
+    const history = data.transactions ?? []
+    const charge = data.charges.find(c => c.id === invoice)
+    const original = history.find(t => t.id === originalId && t.charge === invoice)
+    if (!charge || charge.source || charge.draft || charge.balance || !original || original.source || !isReceipt(original)
+      || !data.paymentMethods?.some(m => m.payerId === original.payerId && m.label === original.method)) return 0
+    const left = history.filter(t => t.originalId === originalId && t.charge === invoice)
+      .reduce((sum, t) => sum + t.cents, original.cents)
+    return Math.max(0, Math.min(left, charge.paid))
+  }
+
+  function post(event: KimEvent) {
     const { id, invoice, cents, date, kind } = event
     if (!id.trim() || !Number.isSafeInteger(cents) || cents <= 0 || !/^20\d\d-\d\d-\d\d$/.test(date)
       || !Number.isFinite(Date.parse(date)) || !new Date(date).toISOString().startsWith(date)) throw Error('Invalid payment.')
@@ -39,13 +50,11 @@ export function createKimBillingSession() {
     let delta = 0
     if (kind === 'refund') {
       const original = history.find(t => t.id === event.originalId && t.charge === invoice)
-      if (!original || !isReceipt(original) || original.source || original.date.slice(0, 10) > date
-        || !data.paymentMethods?.some(m => m.payerId === original.payerId && m.label === original.method)) {
+      if (!original || original.date.slice(0, 10) > date) {
         throw Error('Choose an original card payment.')
       }
-      const available = history.filter(t => t.originalId === original.id && t.charge === invoice)
-        .reduce((sum, t) => sum + t.cents, original.cents)
-      if (cents > available || cents > charge.paid) throw Error('Refund exceeds payment.')
+      const available = refundable(invoice, original.id)
+      if (cents > available) throw Error('Refund exceeds payment.')
       delta = -cents
       entry = { id, charge: invoice, date, cents: delta, payerId: original.payerId, method: original.method,
         originalId: original.id, receiptEligible: false, recordedReturn: cents === available ? 'full' : 'partial' }
@@ -62,5 +71,5 @@ export function createKimBillingSession() {
     processed.set(id, signature)
     return read()
   }
-  return { read, save, post }
+  return { read, save, post, refundable }
 }

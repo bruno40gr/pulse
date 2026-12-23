@@ -28,6 +28,8 @@ test('Kim session isolates declines, retries, refunds and sibling plans and rese
   const { totals, transactionStatus, isReceipt } = load('lib/contact-billing')
   const session = createKimBillingSession()
   const start = session.read()
+  assert.equal(session.refundable('review:sep','review:receipt:sep:cash'),0)
+  assert.equal(session.refundable('review:sep','review:receipt:sep:card'),10000)
   const invoice = start.charges.find(c => c.id === 'review:nov')
   const method = start.paymentMethods.find(m => m.payerId === invoice.payerId)
   const other = start.paymentMethods.find(m => m.payerId !== invoice.payerId)
@@ -37,6 +39,7 @@ test('Kim session isolates declines, retries, refunds and sibling plans and rese
   const failed = session.post({...payment,kind:'decline',id:'decline'}).transactions[0]
   assert.equal(transactionStatus(failed),'Failed')
   assert.equal(isReceipt(failed),false)
+  assert.equal(session.refundable(invoice.id,failed.id),0)
   assert.equal(due(),18000)
   session.post(payment)
   session.post(payment)
@@ -48,10 +51,13 @@ test('Kim session isolates declines, retries, refunds and sibling plans and rese
   const returned = session.post(refund).transactions[0]
   assert.equal(transactionStatus(returned),'Partially refunded')
   assert.equal(returned.originalId,payment.id)
+  assert.equal(session.refundable(invoice.id,payment.id),14000)
+  assert.equal(session.refundable(invoice.id,returned.id),0)
   session.post(refund)
   assert.equal(due(),4000)
   assert.throws(()=>session.post({...refund,id:'over',cents:14001}))
   assert.equal(transactionStatus(session.post({...refund,id:'rest',cents:14000}).transactions[0]),'Refunded')
+  assert.equal(session.refundable(invoice.id,payment.id),0)
   assert.equal(due(),18000)
   const plan = start.arrangements[0]
   const changed = session.save({kind:'arrangement',id:plan.id,payerId:other.payerId,methodId:other.id})

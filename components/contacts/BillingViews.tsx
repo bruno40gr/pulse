@@ -7,7 +7,9 @@ import { ButtonBase } from '@/components/ui/ButtonBase'
 import { ResponsiveDataTable } from '@/components/ui/DataGridTable'
 import { paymentMethodLabel, invoiceCaption, invoiceRecipient, invoiceStudents, billingPayers, remaining, billingFigures, isReceipt, isRecordedPayment, invoiceDisplayStatus as state, matchesInvoiceStatus, transactionStatus, recentBillingActivity, type BillingAccount, type Charge, type InvoiceDetail } from '@/lib/contact-billing'
 import { COMMUNICATION_TIME_ZONE } from '@/lib/communication-time'
-import { Modal, ModalHeader, ModalBody } from '@/components/ui/Modal'
+import { Modal, ModalHeader, ModalBody, ModalFooter } from '@/components/ui/Modal'
+import { OverflowMenu } from '@/components/ui/OverflowMenu'
+import { cents } from '@/lib/contact-billing'
 import { InvoiceFieldStep, InvoiceTools } from './InvoiceTools'
 import type { ManagePayer } from './BillingPayers'
 import { colors, spacing } from '@/lib/tokens'
@@ -90,6 +92,10 @@ export type BillingHistory = {
 const receiptKey = (receipt: Receipt) => JSON.stringify([receipt.id, receipt.charge])
 
 type Props = {
+  refunds?: {
+    available: (invoice: string, originalId: string) => number
+    submit: (event: { id: string; invoice: string; originalId: string; cents: number }) => void
+  }
   manage: ManagePayer; history: BillingHistory; remember: (patch: BillingHistory) => void
   openInvoice: (id: string) => void; data: BillingAccount; charges: Charge[]
   documentId: string; closeDocument: () => void; theme: CSSProperties; narrow: boolean
@@ -98,9 +104,10 @@ type Props = {
   create: () => void; issue: (id: string) => void; pay: ReactNode; record: (invoice?: string) => void
 }
 
-export function BillingViews({ manage, history, remember, documentId, closeDocument, theme, narrow, payment, notice, error,
+export function BillingViews({ manage, refunds, history, remember, documentId, closeDocument, theme, narrow, payment, notice, error,
   openInvoice, data, charges, tab, filter, studentName, today, busy, create, issue, pay, record }: Props) {
   const [fields, setFields] = useState<number>()
+  const [refund, setRefund] = useState<{ key: string; id: string; value: string; error?: string }>()
   const { status = '', transactionInvoice = '', transactionStatus: outcome = '', from = '', to = '' } = history
   const { outstanding, overdue, first, second } = billingFigures(data, charges, today)
   const unpaid = charges.filter(c => (remaining(c) ?? 0) > 0)
@@ -200,8 +207,30 @@ export function BillingViews({ manage, history, remember, documentId, closeDocum
     </div>
   }
   if (data.unavailable) return <DenseSectionPanel>{missing}</DenseSectionPanel>
+  const original = refund && filtered?.find(p => receiptKey(p) === refund.key)
+  const limit = original && refunds ? refunds.available(original.charge, original.id) : 0
+  const amount = cents(refund?.value ?? '')
+  const valid = amount > 0 && amount <= limit
+  const closeRefund = () => setRefund(undefined)
   if (tab === 'transactions') return <div className={s.stack}>
     {invoiceModal}
+    {refund && refunds && original && limit > 0 && <Modal isOpen layout="fixed" size="sm" ariaLabel="Refund payment" onClose={closeRefund}>
+      <ModalHeader title="Refund payment" onClose={closeRefund} />
+      <ModalBody><div className={s.stack}>
+        <DetailField label="Payment" value={`${methodName(original)} · ${date(original.date)} · ${money(original.cents)}`} />
+        <Input label="Refund amount ($)" inputMode="decimal" value={refund.value}
+          error={refund.error || (refund.value && !valid ? `Enter up to ${money(limit)}` : undefined)}
+          onChange={e => setRefund({ ...refund, value: e.target.value, error: undefined })} />
+      </div></ModalBody>
+      <ModalFooter><Button variant="ghost" onClick={closeRefund}>Cancel</Button>
+        <Button disabled={busy || !valid} onClick={() => {
+          try {
+            refunds.submit({ id: refund.id, invoice: original.charge, originalId: original.id, cents: amount })
+            closeRefund()
+          } catch { setRefund({ ...refund, error: 'Check the remaining refundable amount.' }) }
+        }}>Refund</Button>
+      </ModalFooter>
+    </Modal>}
     <div className={s.between} style={{flexWrap:'wrap',alignItems:'flex-end'}}>
     <div style={{display:'flex',alignItems:'end',flexWrap:'wrap',gap:spacing.sm,minWidth:0,maxWidth:'100%'}}>
     <Select controlSize="toolbar" label="Invoice" aria-label="Filter payments by invoice" fullWidth={false} wrapperStyle={{width:'fit-content'}}
@@ -251,6 +280,12 @@ export function BillingViews({ manage, history, remember, documentId, closeDocum
           {id:'receipt',header:'Transaction ID',width:'1fr',render:(p: Receipt) => <span title={p.id}>#{reference(p.id)}</span>},
         ],
         {id:'amount',header:'Amount',align:'right',width:'max-content',render:p => money(p.cents)},
+        ...refunds ? [{id:'actions',header:'',width:'max-content',render:(p: Receipt) => {
+          const available = refunds.available(p.charge, p.id)
+          return available > 0 ? <OverflowMenu label={`Payment actions for ${reference(p.id)}`} items={[{
+            label: 'Refund', disabled: busy, onSelect: () => setRefund({ key: receiptKey(p), id: crypto.randomUUID(), value: (available / 100).toFixed(2) }),
+          }]} /> : null
+        }}] : [],
       ]} />
   </div>
   const visible = charges.filter(c => matchesInvoiceStatus(c, status, today))
