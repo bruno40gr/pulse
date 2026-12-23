@@ -13,6 +13,7 @@ import { SectionTitle } from '@/components/ui/SectionTitle'
 import { useMediaQuery } from '@/lib/useMediaQuery'
 import { BillingPayers } from './BillingPayers'
 import { Modal, ModalBody, ModalFooter, ModalHeader } from '@/components/ui/Modal'
+import { Notice } from '@/components/ui/Notice'
 import { RecordPayment } from './RecordPayment'
 import { BillingViews, money, type BillingHistory } from './BillingViews'
 import s from './Billing.module.css'
@@ -41,7 +42,7 @@ const tabs = [
 ]
 
 export type BillingDrafts = { invoice?: InvoiceDraft; payment?: { id: string; value: string }; manual?: import('./RecordPayment').PaymentDraft; scopes?: Record<string, BillingDrafts> }
-type InvoiceDraft = { id: string; learner: string; payer: string; lines: { description: string; quantity: string; rate: string }[]; fields: InvoiceDetail['fields']; message: string; credit: string; due: string }
+type InvoiceDraft = { id: string; learner: string; payer: string; lines: { description: string; quantity: string; rate: string }[]; fields: InvoiceDetail['fields']; message: string; credit: string; discount?: string; due: string }
 type Props = {
   localReview?: ReturnType<typeof import('@/lib/academy/kim-billing-session').createKimBillingSession>
   drafts?: BillingDrafts; initialTab?: 'overview' | 'arrangements' | 'transactions'; contactName?: string; back?: () => void; onViewFunding?: () => void
@@ -157,6 +158,7 @@ function AccountBilling({ tenant, account, student, compact, contactName, back, 
       } else if (paymentTarget !== null && formDrafts) delete formDrafts.manual
       setPaymentTarget(null)
       setMode('summary')
+      if (paymentTarget !== null) scroll.current?.scrollTo(0, 0)
       setNotice(message)
     } catch {
       setError('Save could not be confirmed. Retry here or check billing before entering it again.')
@@ -234,16 +236,17 @@ function AccountBilling({ tenant, account, student, compact, contactName, back, 
           setData(localReview.post({ ...payment, kind: 'payment', date: today() }))
           if (formDrafts) delete formDrafts.manual
           closePayment()
-          setNotice(`${money(payment.cents)} charged`)
+          scroll.current?.scrollTo(0, 0)
+          setNotice(`Payment successful · ${money(payment.cents)}`)
         } catch { setError('Check the invoice, amount and card.') }
       } : undefined}
       charges={charges} studentName={studentName} busy={busy} error={error} submit={save}
       close={closePayment} />
   const messages = <>
     {!documentId && paymentForm}
-    {!documentId && notice && <div role="status">{notice}</div>}
+    {!documentId && notice && <Notice variant="success">{notice}</Notice>}
     {!documentId && error && paymentTarget === null && mode !== 'add' && <div role="alert" style={{ color: colors.error }}>{error}</div>}
-    {mode === 'add' && <ChargeForm error={error} drafts={formDrafts} data={data} student={filter} busy={busy} cancel={() => change('summary')}
+    {mode === 'add' && <ChargeForm discounts={!!localReview} error={error} drafts={formDrafts} data={data} student={filter} busy={busy} cancel={() => change('summary')}
       submit={charge => save({ ...charge, kind: 'create' }, charge.draft ? 'Draft saved.' : 'Invoice issued for ' + money(remaining(charge)) + '.', charge)} />}
   </>
   if (compact) return <div style={stack}>
@@ -290,7 +293,7 @@ function AccountBilling({ tenant, account, student, compact, contactName, back, 
             { id: 'payer', header: 'Payer', width: '1fr', render: item => item.reviewedPayer || payers.find(h => h.id === item.payerId)?.name || 'Unavailable' },
             { id: 'method', header: 'Payment method', width: '1.2fr', render: item => data.paymentMethods?.find(m => m.id === item.methodId && m.payerId === item.payerId)?.label || 'Unavailable' },
             { id: 'next', header: 'Next invoice', width: '1.2fr', render: item => item.nextInvoice ? `${money(item.nextInvoice.cents)} · ${dateLabel(item.nextInvoice.date)}` : 'Unavailable' },
-            { id: 'edit', header: '', width: 'auto', render: item => data.canWrite && data.canEditArrangements && arrangements.includes(item) &&
+            { id: 'edit', header: '', width: data.canWrite && data.canEditArrangements ? '7rem' : '0fr', render: item => data.canWrite && data.canEditArrangements && arrangements.includes(item) &&
               <Button variant="secondary" size="sm" disabled={busy} aria-label={`Change payer for ${item.title}`} onClick={() => { setEditingArrangement(item.id); setArrangementPayer(item.payerId || ''); setArrangementMethod(item.methodId || '') }}>Change payer</Button> },
           ]} />
         {editingArrangement && <div style={stack}>
@@ -316,8 +319,8 @@ function AccountBilling({ tenant, account, student, compact, contactName, back, 
   </div></>
 }
 
-function ChargeForm({ error, data, student, busy, cancel, submit, drafts }: {
-  error: string; data: BillingAccount; student?: string; busy: boolean; cancel: () => void; submit: (charge: Charge) => void; drafts?: BillingDrafts
+function ChargeForm({ discounts, error, data, student, busy, cancel, submit, drafts }: {
+  discounts: boolean; error: string; data: BillingAccount; student?: string; busy: boolean; cancel: () => void; submit: (charge: Charge) => void; drafts?: BillingDrafts
 }) {
   const payers = billingPayers(data)
   const [id] = useState(() => drafts?.invoice?.id || crypto.randomUUID())
@@ -332,14 +335,16 @@ function ChargeForm({ error, data, student, busy, cancel, submit, drafts }: {
   const [fields, setFields] = useState<InvoiceDetail['fields']>(drafts?.invoice?.fields ?? [])
   const [message, setMessage] = useState(drafts?.invoice?.message ?? '')
   const [payer, setPayer] = useState(drafts?.invoice?.payer ?? (data.canSelectPayer ? payers[0]?.id || '' : ''))
+  const [discount, setDiscount] = useState(discounts ? drafts?.invoice?.discount ?? '' : '')
   const [credit, setCredit] = useState(drafts?.invoice?.credit ?? '')
   const [due, setDue] = useState(drafts?.invoice?.due ?? today)
   useEffect(() => {
-    if (drafts) drafts.invoice = { id, learner, payer, lines, fields, message, credit, due }
-  }, [drafts, id, learner, payer, lines, fields, message, credit, due])
+    if (drafts) drafts.invoice = { id, learner, payer, lines, fields, message, credit, discount, due }
+  }, [drafts, id, learner, payer, lines, fields, message, credit, discount, due])
   const detail = { fields, message, lines: lines.map(l => ({ description: l.description.trim(), quantity: /^\d+$/.test(l.quantity) ? Number(l.quantity) : NaN, rate: cents(l.rate) })) }
   const total = detail.lines.reduce((sum, l) => sum + l.rate * l.quantity, 0)
   const charge = { id, student: learner || null, description: detail.lines[0].description, cents: total, credit: cents(credit || '0'), paid: 0, due, draft: false,
+    ...(discounts && discount ? { discount: cents(discount) } : {}),
     ...(payer ? { payerId: payer } : {}),
     ...(data.detailed ? { detail } : {}) }
   const valid = validCharge(charge) && validDetail(detail, total)
@@ -402,6 +407,9 @@ function ChargeForm({ error, data, student, busy, cancel, submit, drafts }: {
             </FieldGrid>
           </DenseSectionPanel>
         })}
+        {discounts && <Input label="Discount ($)" inputMode="decimal" disabled={busy} value={discount}
+          error={discount && (!Number.isSafeInteger(cents(discount)) || cents(discount) >= total - charge.credit) ? 'Enter less than the invoice balance.' : undefined}
+          onChange={e => setDiscount(e.target.value)} />}
         {showCredit && <Input data-invoice="credit" label="Credit ($)" inputMode="decimal" disabled={busy} value={credit} onChange={e => setCredit(e.target.value)} />}
         {data.detailed && fields.map((f, i) => <DenseSectionPanel key={i} unframed title={`Custom field ${i + 1}`} headerAlignment="center"
           actions={<Button type="button" variant="ghost" disabled={busy} aria-label={`Remove custom field ${i + 1}`}
@@ -415,7 +423,7 @@ function ChargeForm({ error, data, student, busy, cancel, submit, drafts }: {
     </ModalBody>
     <ModalFooter>
       {error && <div role="alert" style={{ width: '100%', color: colors.error }}>{error}</div>}
-      <strong aria-live="polite" style={{ width: '100%', display: 'flex', justifyContent: 'space-between' }}>Invoice total<span>{money(total - charge.credit)}</span></strong>
+      <strong aria-live="polite" style={{ width: '100%', display: 'flex', justifyContent: 'space-between' }}>Invoice total<span>{money(total - charge.credit - (charge.discount ?? 0))}</span></strong>
       <Button variant="ghost" disabled={busy} onClick={cancel}>Cancel</Button>
       <Button variant="secondary" disabled={busy || !valid} onClick={() => submit({ ...charge, draft: true })}>Save draft</Button>
       <Button disabled={busy || !valid} onClick={() => submit(charge)}>Issue invoice</Button>

@@ -24,6 +24,36 @@ const { createContactBillingReview, applyContactBillingReview } = load('lib/acad
 const { createBillingReviewStore } = load('lib/academy/contact-billing-review-store')
 const { createKimBillingSession } = load('lib/academy/kim-billing-session')
 
+test('Kim discounts reduce one invoice once across payment methods without creating credit', () => {
+  const { remaining, invoiceAmount } = load('lib/contact-billing')
+  for (const method of ['Cash', 'Cheque', 'Bank transfer', 'Card']) {
+    const session = createKimBillingSession()
+    const bill = () => session.read().charges.find(c => c.id === 'review:nov')
+    const invoice = bill().id
+    const methodId = session.read().paymentMethods.find(m => m.payerId === bill().payerId).id
+    const base = { id: 'discount', invoice, date: '2026-12-20', cents: 16000, discount: 2000 }
+    const action = method === 'Card' ? { ...base, kind: 'payment', methodId, expected: 18000 }
+      : { ...base, kind: 'record', method, student: null, payer: 'Sam Kim', reference: '', expected: 16000,
+          allocations: [{ charge: invoice, cents: 16000 }] }
+    const pay = event => method === 'Card' ? session.post(event) : session.save(event)
+    for (const patch of [{ discount: -1 }, { discount: 18000 }, { expected: 1 }, { cents: 17000 }]) {
+      assert.throws(() => pay({ ...action, ...patch }))
+      assert.equal(remaining(bill()), 18000)
+    }
+    pay(action)
+    pay(action)
+    assert.throws(() => pay({ ...action, discount: 1000 }))
+    assert.equal(invoiceAmount(bill()), 16000)
+    assert.equal(bill().credit, 0)
+    assert.equal(remaining(bill()), 0)
+    if (method === 'Card') {
+      assert.equal(session.refundable(invoice, base.id), 16000)
+      session.post({ id: 'return', invoice, date: base.date, kind: 'refund', originalId: base.id, cents: 16000 })
+      assert.equal(remaining(bill()), 16000)
+    }
+  }
+})
+
 test('Kim session isolates declines, retries, refunds and sibling plans and resets on recreation', () => {
   const { totals, transactionStatus, isReceipt } = load('lib/contact-billing')
   const session = createKimBillingSession()

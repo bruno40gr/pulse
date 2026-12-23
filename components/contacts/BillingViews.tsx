@@ -9,7 +9,8 @@ import { paymentMethodLabel, invoiceCaption, invoiceRecipient, invoiceStudents, 
 import { COMMUNICATION_TIME_ZONE } from '@/lib/communication-time'
 import { Modal, ModalHeader, ModalBody, ModalFooter } from '@/components/ui/Modal'
 import { OverflowMenu } from '@/components/ui/OverflowMenu'
-import { cents } from '@/lib/contact-billing'
+import { Notice } from '@/components/ui/Notice'
+import { cents, invoiceAmount } from '@/lib/contact-billing'
 import { InvoiceFieldStep, InvoiceTools } from './InvoiceTools'
 import type { ManagePayer } from './BillingPayers'
 import { colors, spacing } from '@/lib/tokens'
@@ -71,10 +72,11 @@ export function InvoiceDocument({ tools, school, detail, due, credit, total, stu
       </tr>)}</tbody>
     </table>}
     <div className={s.totals}>
+      {!!invoice?.discount && <div className={s.between}>Discount<span>−{money(invoice.discount)}</span></div>}
       {credit > 0 && <div className={s.between}>Credit<span>−{money(credit)}</span></div>}
-      {paid > 0 && <><div className={s.between}>Invoice total<span>{money(invoice?.totalUnavailable ? null : total - credit)}</span></div>
+      {paid > 0 && <><div className={s.between}>Invoice total<span>{money(invoice?.totalUnavailable ? null : total - credit - (invoice?.discount ?? 0))}</span></div>
         <div className={s.between}>Paid<span>−{money(paid)}</span></div></>}
-      {voided ? <strong className={s.between}>Voided invoice total<span>{money(invoice.totalUnavailable ? null : total)}</span></strong> : <strong className={s.between}>{draft ? 'Invoice total' : 'Balance due'}<span>{money(invoice && !draft ? remaining(invoice) : invoice?.totalUnavailable ? null : total - credit - paid)}</span></strong>}
+      {voided ? <strong className={s.between}>Voided invoice total<span>{money(invoice.totalUnavailable ? null : total)}</span></strong> : <strong className={s.between}>{draft ? 'Invoice total' : 'Balance due'}<span>{money(invoice && !draft ? remaining(invoice) : invoice?.totalUnavailable ? null : total - credit - (invoice?.discount ?? 0) - paid)}</span></strong>}
     </div>
     {detail.message && <p>{detail.message}</p>}
     {!!payments?.length && <div><h3>Payment history</h3>{payments.map(p => <div className={s.item} key={p.id}>
@@ -135,7 +137,7 @@ export function BillingViews({ manage, refunds, history, remember, documentId, c
       <span><strong>{invoiceCaption(c)}{(c.detail?.lines.length ?? 0) > 1 && ' + ' + ((c.detail?.lines.length ?? 1) - 1)}</strong>
         <small>{[invoiceStudents(data, c) || studentName(c.student), subtitle].filter(Boolean).join(' · ')}</small></span>
       <Status unpaid={(remaining(c) ?? 0) > 0} label={label} />
-      <span className={s.amount}>{money(c.totalUnavailable ? null : c.cents - c.credit)}{c.paid > 0 && (remaining(c) ?? 0) > 0 && <small>{money(remaining(c))} due</small>}</span>
+      <span className={s.amount}>{money(invoiceAmount(c))}{c.paid > 0 && (remaining(c) ?? 0) > 0 && <small>{money(remaining(c))} due</small>}</span>
     </ButtonBase>
   }
   function renderDocument(current: Charge, inModal = false) {
@@ -163,7 +165,7 @@ export function BillingViews({ manage, refunds, history, remember, documentId, c
       : <>
         <ModalHeader title={title} onClose={dismiss} />
         <ModalBody style={theme}>
-          {notice && <div role="status">{notice}</div>}
+          {notice && <Notice variant="success">{notice}</Notice>}
           {error && <div role="alert">{error}</div>}
           <div className={s.modalDocument}>{renderDocument(linked, true)}</div>
         </ModalBody>
@@ -216,7 +218,7 @@ export function BillingViews({ manage, refunds, history, remember, documentId, c
     {invoiceModal}
     {refund && refunds && original && limit > 0 && <Modal isOpen layout="fixed" size="sm" ariaLabel="Refund payment" onClose={closeRefund}>
       <ModalHeader title="Refund payment" onClose={closeRefund} />
-      <ModalBody><div className={s.stack}>
+      <ModalBody style={theme}><div className={s.stack}>
         <DetailField label="Payment" value={`${methodName(original)} · ${date(original.date)} · ${money(original.cents)}`} />
         <Input label="Refund amount ($)" inputMode="decimal" value={refund.value}
           error={refund.error || (refund.value && !valid ? `Enter up to ${money(limit)}` : undefined)}
@@ -279,8 +281,8 @@ export function BillingViews({ manage, refunds, history, remember, documentId, c
           {id:'status',header:'Status',width:'1.4fr',render:(p: Receipt) => <TransactionStatus entry={p} />},
           {id:'receipt',header:'Transaction ID',width:'1fr',render:(p: Receipt) => <span title={p.id}>#{reference(p.id)}</span>},
         ],
-        {id:'amount',header:'Amount',align:'right',width:'max-content',render:p => money(p.cents)},
-        ...refunds ? [{id:'actions',header:'',width:'max-content',render:(p: Receipt) => {
+        {id:'amount',header:'Amount',align:'right',width:narrow ? '5rem' : '7rem',render:p => money(p.cents)},
+        ...refunds ? [{id:'actions',header:'',width:spacing['3xl'],render:(p: Receipt) => {
           const available = refunds.available(p.charge, p.id)
           return available > 0 ? <OverflowMenu label={`Payment actions for ${reference(p.id)}`} items={[{
             label: 'Refund', disabled: busy, onSelect: () => setRefund({ key: receiptKey(p), id: crypto.randomUUID(), value: (available / 100).toFixed(2) }),

@@ -182,7 +182,7 @@ export function applyContactBillingReview(data: BillingAccount, action: Record<s
     const previous = data.charges.find(item => item.id === charge.id)
     if (previous) {
       const same = previous.student === charge.student && previous.description === charge.description
-        && previous.cents === charge.cents && previous.credit === charge.credit && previous.due === charge.due
+        && previous.cents === charge.cents && previous.credit === charge.credit && previous.discount === charge.discount && previous.due === charge.due
         && previous.payerId === charge.payerId && (!charge.draft || previous.draft)
         && JSON.stringify(previous.detail) === JSON.stringify(charge.detail)
       if (!same) throw Error('Invoice ID already has different details.')

@@ -69,7 +69,7 @@ export function BillingPayers({ data, manage, busy }: Props) {
           const cards = data.paymentMethods?.filter(m => m.payerId === p.id)
           return cards?.length ? <div>{cards.map(m => <div key={m.id}>{m.label}{m.status && ` · ${m.status}`}</div>)}</div> : cards ? 'No payment method' : 'Unavailable'
         } },
-        { id: 'actions', header: '', width: 'auto', render: p => {
+        { id: 'actions', header: '', width: '12rem', render: p => {
           const cards = data.paymentMethods?.filter(m => m.payerId === p.id) ?? []
           return <><Button size="sm" variant="secondary" onClick={() => setCard(p)}>Add payment method</Button>
             {!!cards.length && <OverflowMenu label={`${p.name} payment methods`} items={cards.map(m => ({

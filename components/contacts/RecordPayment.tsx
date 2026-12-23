@@ -6,7 +6,7 @@ import { Button, Input, Select } from '@/components/ui'
 import { RadioOptionGroup } from '@/components/ui/RadioOptionGroup'
 import { Tabs } from '@/components/ui/Tabs'
 import { useIsMobile } from '@/lib/useMediaQuery'
-import { Checkbox } from '@/components/ui/Checkbox'
+import { FieldGrid } from '@/components/ui'
 import { AddMethod, type ManagePayer } from './BillingPayers'
 import { colors, radius, spacing, typography } from '@/lib/tokens'
 import { billingPayers, paymentAssignment, type BillingAccount, cents, remaining, paymentMethodLabel, paymentMethods, paymentPreview, type ManualPayment, type Charge } from '@/lib/contact-billing'
@@ -18,9 +18,9 @@ const pair = { display: 'flex', justifyContent: 'space-between', alignItems: 'ce
 const small = { color: colors.textSecondary, fontSize: typography.sizeSm }
 const line = '1px solid ' + colors.border
 
-export type PaymentDraft = { id: string; target: string; value: string; method: ManualPayment['method']; payer: string; other: string; date: string; reference: string }
+export type PaymentDraft = { id: string; target: string; value: string; discount?: string; method: ManualPayment['method']; payer: string; other: string; date: string; reference: string }
 type Props = {
-  chargeCard?: (payment: { id: string; invoice: string; methodId: string; cents: number }) => void
+  chargeCard?: (payment: { id: string; invoice: string; methodId: string; cents: number; discount?: number; expected: number }) => void
   drafts?: { manual?: PaymentDraft }
   data: BillingAccount
   manage?: ManagePayer
@@ -44,36 +44,39 @@ export function RecordPayment({ selected, charges, student, payers, data, manage
   const [id] = useState(() => resume?.id || crypto.randomUUID())
   const [target, setTarget] = useState(resume?.target ?? selected)
   const [value, setValue] = useState(() => resume?.value ?? (paymentPreview(charges, selected, 0).expected / 100).toFixed(2))
+  const [discount, setDiscount] = useState(chargeCard ? resume?.discount ?? '' : '')
   const [method, choose] = useState<ManualPayment['method']>(resume?.method ?? 'Cash')
   const [payer, setPayer] = useState(resume?.payer ?? payers[0] ?? '')
   const [other, setOther] = useState(resume?.other ?? '')
   const [date, setDate] = useState(() => resume?.date ?? today())
   const [reference, setReference] = useState(resume?.reference ?? '')
-  useEffect(() => { if (drafts) drafts.manual = { id, target, value, method, payer, other, date, reference } }, [drafts, id, target, value, method, payer, other, date, reference])
+  useEffect(() => { if (drafts) drafts.manual = { id, target, value, discount, method, payer, other, date, reference } }, [drafts, id, target, value, discount, method, payer, other, date, reference])
   const [channel, setChannel] = useState(manage && !guest ? 'Card on file' : 'Other')
   const [choice, setChoice] = useState<{ payerId: string; methodId?: string }>()
   const [adding, setAdding] = useState(false)
   const [delivery, setDelivery] = useState('Email')
   const [destination, setDestination] = useState<string>()
-  const [authorized, setAuthorized] = useState(false)
   const manual = channel === 'Other'
   const amount = cents(value)
   const all = paymentPreview(charges, null, 0)
-  const { due, allocations, expected } = paymentPreview(charges, target, amount)
-  const assignment = paymentAssignment(data, due)
-  const people = billingPayers(data)
-  const person = people.find(p => p.id === (choice ?? assignment).payerId)
-  const cards = data.paymentMethods?.filter(m => m.payerId === person?.id) ?? []
-  const selectedCard = cards.find(c => c.id === (choice ?? assignment).methodId)
-  const cardAction = channel === 'Card on file' && !guest && manage ? chargeCard : undefined
+  const { due, allocations, expected: balance } = paymentPreview(charges, target, amount)
   const invoice = due.length === 1 ? due[0] : undefined
-  const eligible = invoice && selectedCard && !selectedCard.status && selectedCard.payerId === invoice.payerId
+  const deduction = chargeCard && invoice ? cents(discount || '0') : 0
+  const expected = balance - deduction
+  const assignment = paymentAssignment(data, due)
+  const onCard = channel === 'Card on file'
+  const cardAction = onCard && !guest && manage ? chargeCard : undefined
+  const people = billingPayers(data)
+  const person = people.find(p => p.id === (onCard ? invoice?.payerId ?? assignment.payerId : (choice ?? assignment).payerId))
+  const cards = data.paymentMethods?.filter(m => !m.status && m.payerId === person?.id) ?? []
+  const selectedCard = cards.find(c => c.id === (choice ?? assignment).methodId)
+  const eligible = invoice && selectedCard && selectedCard.payerId === invoice.payerId
   const channelOptions = guest ? ['In person', 'Payment link', 'Other'] : ['Card on file', 'In person', 'Payment link', 'Other']
   const cancel = () => { if (!busy) close() }
   const valid = amount > 0 && amount <= expected && (!guest || amount === expected)
   const receivedFrom = (payer || other).trim()
   const confirm = () => submit({
-    kind: 'record', id, student, invoice: target || null, cents: amount, expected, method, date,
+    kind: 'record', id, student, invoice: deduction ? invoice?.id ?? null : target || null, ...(deduction ? { discount: deduction } : {}), cents: amount, expected, method, date,
     payer: receivedFrom, reference, allocations: allocations.filter(a => a.cents > 0),
   }, money(amount) + ' recorded · ' + paymentMethodLabel(method) + ' · ' + receivedFrom)
 
@@ -81,10 +84,11 @@ export function RecordPayment({ selected, charges, student, payers, data, manage
     <ModalHeader title="Take payment" onBack={embedded ? cancel : undefined} backLabel="Invoice" onClose={cancel} />
     <ModalBody style={{ display: 'grid', gridAutoRows: 'max-content', gridTemplateColumns: 'minmax(0, 1fr)', alignContent: 'start', gap: spacing.lg, fontVariantNumeric: 'tabular-nums' }}>
       {manage && <Tabs ariaLabel="Payment channel" compact style={mobile ? { display: 'grid', gridTemplateColumns: `repeat(${guest ? 1 : 2}, minmax(0, 1fr))` } : undefined} variant="prominent" activeKey={channel}
-        items={channelOptions.map(key => ({ key, label: key }))} onChange={next => { if (!busy) { setChannel(next); setAuthorized(false) } }} />}
+        items={channelOptions.map(key => ({ key, label: key }))} onChange={next => { if (!busy) { setChannel(next) } }} />}
       <Select label="Apply to" disabled={busy || locked} value={target} onChange={event => {
         const invoice = event.target.value
-        setChoice(undefined); setAuthorized(false); setDestination(undefined)
+        setChoice(undefined); setDestination(undefined)
+        setDiscount(''); setAdding(false)
         setTarget(invoice)
         setValue((paymentPreview(charges, invoice, 0).expected / 100).toFixed(2))
       }}>
@@ -92,20 +96,29 @@ export function RecordPayment({ selected, charges, student, payers, data, manage
         {all.due.map(c => <option key={c.id} value={c.id}>#{c.reference || c.id.split('-')[0]} · {studentName(c.student)} · {money(remaining(c))}</option>)}
       </Select>
       <Input label={manual ? 'Amount received ($)' : 'Amount ($)'} disabled={busy} inputMode="decimal" value={value} onFocus={e => e.target.select()}
-        onChange={e => { setValue(e.target.value); setAuthorized(false) }} error={value && !valid ? (guest ? 'Enter ' : 'Enter up to ') + money(expected) : undefined} />
-      {!manual && !guest && <Select label="Payer" value={person?.id ?? ''} onChange={e => {
-        setChoice({ payerId: e.target.value }); setAuthorized(false); setDestination(undefined)
+        onChange={e => { setValue(e.target.value) }} error={value && !valid ? (guest ? 'Enter ' : 'Enter up to ') + money(expected) : undefined} />
+      {chargeCard && <Input label="Discount ($)" inputMode="decimal" disabled={busy || !invoice} value={discount}
+        error={discount && (!Number.isSafeInteger(deduction) || expected <= 0) ? `Enter less than ${money(balance)}` : undefined}
+        onChange={e => {
+          const next = cents(e.target.value || '0')
+          if (amount === expected || amount === balance || !Number.isFinite(expected) || expected <= 0) {
+            setValue(((next < balance ? balance - next : balance) / 100).toFixed(2))
+          }
+          setDiscount(e.target.value)
+        }} />}
+      {!manual && !guest && !onCard && <Select label="Payer" value={person?.id ?? ''} onChange={e => {
+        setChoice({ payerId: e.target.value }); setDestination(undefined)
       }}>
         <option value="">Choose payer</option>{people.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
       </Select>}
-      {channel === 'Card on file' && (assignment.mixed ? <div role="status">Choose one invoice to use its assigned card.</div> : person && <>
-        <Select label="Card" value={selectedCard?.id ?? ''} onChange={e => { setChoice({ payerId: person.id, methodId: e.target.value }); setAuthorized(false) }}>
+      {onCard && (assignment.mixed || (cardAction && !invoice) ? <div role="status">Choose one invoice to use its assigned card.</div> : person && <>
+        <Select label="Payer" disabled value={person.id}><option value={person.id}>{person.name}</option></Select>
+        <Select label="Card" value={selectedCard?.id ?? ''} onChange={e => { setChoice({ payerId: person.id, methodId: e.target.value }) }}>
           <option value="">Choose card</option>{cards.map(c => <option key={c.id} value={c.id}>{c.label}{c.id === assignment.methodId ? ' · Assigned' : ''}</option>)}
         </Select>
         <div><Button variant="secondary" size="sm" onClick={() => setAdding(true)}>Add payment method</Button></div>
-        {selectedCard && <Checkbox label="Payer authorized this payment" checked={authorized} onChange={e => setAuthorized(e.target.checked)} />}
         {adding && manage && <AddMethod payer={person} manage={manage} busy={busy} close={() => setAdding(false)} saved={methodId => {
-          setChoice({ payerId: person.id, methodId }); setAuthorized(false); setAdding(false)
+          setChoice({ payerId: person.id, methodId }); setAdding(false)
         }} />}
       </>)}
       {channel === 'In person' && <Select label="Device" disabled><option>No terminal connected</option></Select>}
@@ -120,6 +133,10 @@ export function RecordPayment({ selected, charges, student, payers, data, manage
           const selectedMethod = paymentMethods.find(item => item === next)
           if (!busy && selectedMethod && selectedMethod !== method) { choose(selectedMethod); setReference('') }
         }} />
+      {chargeCard && method === 'Bank transfer' && <FieldGrid>
+        <Input label="Routing number" readOnly value="••••• 0000" />
+        <Input label="Account number" readOnly value="•••••• 0000" />
+      </FieldGrid>}
       <Input label="Date received" disabled={busy} type="date" min="2000-01-01" max={today()} value={date} onChange={e => setDate(e.target.value)} />
       {!!payers.length && <Select label="Received from" disabled={busy} value={payer} onChange={e => setPayer(e.target.value)}>
         {payers.map(name => <option key={name}>{name}</option>)}<option value="">Someone else</option>
@@ -138,18 +155,16 @@ export function RecordPayment({ selected, charges, student, payers, data, manage
           {target ? 'Invoice balance after payment' : 'Balance after payment'}<span>{valid ? money(expected - amount) : '—'}</span>
         </div>
       </div>
-      {cardAction ? !assignment.mixed && (!invoice || (selectedCard && !eligible)) && <div role="status" style={small}>
-        {!invoice ? 'Choose one invoice.' : 'Choose a valid card belonging to the invoice payer.'}
-      </div> : <div style={small}>{manual ? 'Only record money you’ve already received.' : channel === 'Payment link' ? 'Payment links unavailable' : 'Card collection unavailable'}</div>}
+      {manual && <div style={small}>Only record money you’ve already received.</div>}
       {error && <div role="alert" style={{ color: colors.error }}>{error}</div>}
     </ModalBody>
     <ModalFooter>
       <Button variant="ghost" disabled={busy} onClick={close}>Cancel</Button>
       {manual ? <Button disabled={busy || !valid || !receivedFrom || !date || date < '2000-01-01' || date > today()} onClick={confirm}>
         {busy ? 'Recording…' : 'Record payment'}
-      </Button> : cardAction ? <Button disabled={busy || !authorized || !eligible || !valid} onClick={() => {
-        if (!busy && authorized && valid && eligible && invoice && selectedCard) {
-          cardAction({ id, invoice: invoice.id, methodId: selectedCard.id, cents: amount })
+      </Button> : cardAction ? <Button disabled={busy || !eligible || !valid} onClick={() => {
+        if (!busy && valid && eligible && invoice && selectedCard) {
+          cardAction({ id, invoice: invoice.id, methodId: selectedCard.id, cents: amount, expected: balance, ...(deduction ? { discount: deduction } : {}) })
         }
       }}>Charge {money(amount)}</Button> : <Button disabled>{channel === 'Payment link' ? 'Send payment link' : `${channel === 'In person' ? 'Collect' : 'Charge'} ${money(amount)}`}</Button>}
     </ModalFooter>

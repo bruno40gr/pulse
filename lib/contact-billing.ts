@@ -6,6 +6,7 @@ export type Charge = {
   studentNames?: string[]
   cents: number
   credit: number
+  discount?: number
   paid: number
   due: string
   detail?: InvoiceDetail
@@ -92,6 +93,7 @@ export function validCharge(charge: Charge) {
   return typeof charge.description === 'string' && !!charge.description.trim() && charge.description.length <= 120
     && Number.isSafeInteger(charge.cents) && charge.cents > 0 && charge.cents <= 999999999
     && Number.isSafeInteger(charge.credit) && charge.credit >= 0 && charge.credit < charge.cents
+    && Number.isSafeInteger(charge.discount ?? 0) && (charge.discount ?? 0) >= 0 && (charge.discount ?? 0) < charge.cents - charge.credit
     && typeof charge.draft === 'boolean' && typeof charge.due === 'string'
     && /^20\d\d-\d\d-\d\d$/.test(charge.due) && Number.isFinite(Date.parse(charge.due))
     && new Date(charge.due).toISOString().startsWith(charge.due)
@@ -100,7 +102,7 @@ export function validCharge(charge: Charge) {
 export function remaining(c: Charge) {
   if (c.balance) return c.balance.verified && Number.isSafeInteger(c.balance.cents) ? c.balance.cents : null
   if (c.source === 'opus1' || c.totalUnavailable) return null
-  return c.draft ? 0 : c.cents - c.credit - c.paid
+  return c.draft ? 0 : c.cents - c.credit - (c.discount ?? 0) - c.paid
 }
 
 export function totals(charges: Charge[], today: string, verified = true) {
@@ -169,7 +171,7 @@ export function isReceipt(transaction: BillingTransaction) {
 }
 
 export function invoiceAmount(charge: Charge) {
-  return charge.totalUnavailable ? null : charge.cents - charge.credit
+  return charge.totalUnavailable ? null : charge.cents - charge.credit - (charge.discount ?? 0)
 }
 
 /** Cash follows the existing earliest-due allocation rule; never allocates drafts. */
@@ -217,6 +219,7 @@ export function holderBillingAccount(personId: string, students: {
 export const paymentMethods = ['Cash', 'Cheque', 'Bank transfer'] as const
 export type ManualPayment = {
   kind: 'record'
+  discount?: number
   id: string
   student: string | null
   invoice: string | null
@@ -246,7 +249,7 @@ export function recentBillingActivity(charges: Charge[], transactions: BillingTr
   const invoices = charges.filter((charge): charge is Charge & { issuedOn: string } => !charge.draft && typeof charge.issuedOn === 'string').map(charge => ({
     id: `charge:${charge.id}`, invoiceId: charge.id, kind: charge.kind === 'charge' ? 'Charge' : 'Invoice',
     description: charge.description, date: charge.issuedOn,
-    cents: charge.totalUnavailable ? null : charge.cents - charge.credit,
+    cents: invoiceAmount(charge),
   }))
   const receipts = new Map<string, { id: string; kind: string; description: string; date: string; cents: number }>()
   const outcomes: { id: string; invoiceId: string; kind: string; description: string; date: string; cents: number }[] = []

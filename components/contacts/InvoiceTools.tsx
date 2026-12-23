@@ -4,7 +4,7 @@ import { useState } from 'react'
 import { Button, FieldGrid, Input } from '@/components/ui'
 import { Modal, ModalHeader, ModalBody, ModalFooter } from '@/components/ui/Modal'
 import { invoiceTextPdf } from '@/lib/academy/academy-invoice-document'
-import { invoiceRecipient, invoiceStudents, remaining, type BillingAccount, type Charge } from '@/lib/contact-billing'
+import { invoiceAmount, invoiceRecipient, invoiceStudents, remaining, type BillingAccount, type Charge } from '@/lib/contact-billing'
 import { OverflowMenu } from '@/components/ui/OverflowMenu'
 import type { ManagePayer } from './BillingPayers'
 
@@ -29,8 +29,9 @@ export function InvoiceTools({ invoice, data, status, busy, manage, addField }: 
       ...(detail?.fields.map(f => `${f.label}: ${f.value}`) ?? []), '',
       ...(detail?.lines.map(l => `${l.description}   ${l.quantity} x ${money(l.rate)}   ${money(l.quantity*l.rate)}`)
         ?? [invoice.source ? 'Line items unavailable' : invoice.description]), '',
+      ...(invoice.discount ? [`Discount: ${money(invoice.discount)}`] : []),
       ...(invoice.credit ? [`Credit: ${money(invoice.credit)}`] : []),
-      `Invoice total: ${money(invoice.totalUnavailable ? null : invoice.cents - invoice.credit)}`,
+      `Invoice total: ${money(invoiceAmount(invoice))}`,
       `Paid: ${money(invoice.paid)}`, `Balance due: ${money(remaining(invoice))}`, detail?.message || '']
     return new File([invoiceTextPdf(contents)], `Invoice-${reference.replace(/[^a-zA-Z0-9-]/g, '_')}.pdf`, { type: 'application/pdf' })
   }
