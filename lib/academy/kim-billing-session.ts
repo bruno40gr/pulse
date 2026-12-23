@@ -1,8 +1,8 @@
-import { isReceipt, remaining, type BillingAccount, type BillingTransaction } from '../contact-billing'
+import { billingPayers, isReceipt, remaining, type BillingAccount, type BillingTransaction } from '../contact-billing'
 import { applyContactBillingReview, createContactBillingReview } from './contact-billing-review'
 
 export type KimEvent = { id: string; invoice: string; date: string; cents: number } & (
-  | { kind: 'payment' | 'decline'; methodId: string; discount?: number; expected?: number }
+  | { kind: 'payment' | 'decline'; payerId?: string; methodId: string; discount?: number; expected?: number }
   | { kind: 'refund'; originalId: string }
 )
 
@@ -81,7 +81,9 @@ export function createKimBillingSession(schoolLogo?: string) {
       entry = { id, charge: invoice, date, cents: delta, payerId: original.payerId, method: original.method,
         originalId: original.id, receiptEligible: false, recordedReturn: cents === available ? 'full' : 'partial' }
     } else {
-      const method = data.paymentMethods?.find(m => m.id === event.methodId && m.payerId === charge.payerId)
+      const payerId = event.payerId === undefined ? charge.payerId : event.payerId
+      if (!payerId || !billingPayers(data).some(p => p.id === payerId)) throw Error('Choose an account payer.')
+      const method = data.paymentMethods?.find(m => m.id === event.methodId && m.payerId === payerId)
       if (!method || method.status || cents > (remaining(adjusted) ?? 0)
         || (kind !== 'payment' && kind !== 'decline')) throw Error('Check payment details.')
       if (kind === 'payment') delta = cents

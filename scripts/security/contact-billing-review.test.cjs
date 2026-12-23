@@ -54,6 +54,34 @@ test('Kim discounts reduce one invoice once across payment methods without creat
   }
 })
 
+test('one-time Kim card payer owns the payment and refund without changing billing assignments', () => {
+  const session = createKimBillingSession()
+  const before = session.read()
+  const invoice = before.charges.find(c => c.id === 'review:nov')
+  const sam = before.paymentMethods.find(m => m.payerId === invoice.payerId)
+  const riley = before.paymentMethods.find(m => m.payerId !== invoice.payerId && !m.status)
+  const payment = { kind:'payment', id:'alternate', invoice:invoice.id, payerId:riley.payerId,
+    methodId:riley.id, cents:16000, expected:18000, discount:2000, date:'2026-12-20' }
+  for (const patch of [{payerId:sam.payerId}, {methodId:sam.id}, {payerId:'unknown'}, {payerId:''}]) {
+    assert.throws(() => session.post({...payment, ...patch}))
+  }
+  assert.deepEqual(session.read(), before)
+  const paid = session.post(payment)
+  assert.deepEqual(session.post(payment), paid)
+  assert.throws(() => session.post({...payment, payerId:sam.payerId, methodId:sam.id}))
+  assert.equal(paid.transactions[0].payerId, riley.payerId)
+  assert.equal(paid.transactions[0].method, riley.label)
+  assert.equal(session.refundable(invoice.id, payment.id), 16000)
+  const returned = session.post({kind:'refund', id:'alternate-return', invoice:invoice.id,
+    originalId:payment.id, date:payment.date, cents:16000})
+  assert.equal(returned.transactions[0].payerId, riley.payerId)
+  assert.equal(returned.transactions[0].method, riley.label)
+  for (const state of [paid, returned]) {
+    assert.equal(state.charges.find(c => c.id === invoice.id).payerId, sam.payerId)
+    assert.deepEqual(state.arrangements, before.arrangements)
+  }
+})
+
 test('Kim session isolates declines, retries, refunds and sibling plans and resets on recreation', () => {
   const { totals, transactionStatus, isReceipt } = load('lib/contact-billing')
   const session = createKimBillingSession()

@@ -20,7 +20,7 @@ const line = '1px solid ' + colors.border
 
 export type PaymentDraft = { id: string; target: string; value: string; discount?: string; method: ManualPayment['method']; payer: string; other: string; date: string; reference: string }
 type Props = {
-  chargeCard?: (payment: { id: string; invoice: string; methodId: string; cents: number; discount?: number; expected: number }) => void
+  chargeCard?: (payment: { id: string; invoice: string; payerId: string; methodId: string; cents: number; discount?: number; expected: number }) => void
   drafts?: { manual?: PaymentDraft }
   data: BillingAccount
   manage?: ManagePayer
@@ -69,10 +69,13 @@ export function RecordPayment({ selected, charges, student, payers, data, manage
   const onCard = channel === 'Card on file'
   const cardAction = onCard && !guest && manage ? chargeCard : undefined
   const people = billingPayers(data)
-  const person = people.find(p => p.id === (onCard ? invoice?.payerId ?? assignment.payerId : (choice ?? assignment).payerId))
+  const canChooseCardPayer = openOnly || !!cardAction
+  const defaultPayer = onCard ? invoice?.payerId ?? assignment.payerId : assignment.payerId
+  const payerId = !onCard || canChooseCardPayer ? choice?.payerId ?? defaultPayer : defaultPayer
+  const person = people.find(p => p.id === payerId)
   const cards = data.paymentMethods?.filter(m => !m.status && m.payerId === person?.id) ?? []
   const selectedCard = cards.find(c => c.id === (choice ?? assignment).methodId)
-  const eligible = invoice && selectedCard && selectedCard.payerId === invoice.payerId
+  const eligible = invoice && selectedCard && selectedCard.payerId === person?.id
   const channelOptions = guest ? ['In person', 'Payment link', 'Other'] : ['Card on file', 'In person', 'Payment link', 'Other']
   const cancel = () => { if (!busy) close() }
   const valid = amount > 0 && amount <= expected && (!guest || amount === expected)
@@ -108,24 +111,23 @@ export function RecordPayment({ selected, charges, student, payers, data, manage
           }
           setDiscount(e.target.value)
         }} />}
-      {!manual && !guest && !onCard && <Select label="Payer" value={person?.id ?? ''} onChange={e => {
-        setChoice({ payerId: e.target.value }); setDestination(undefined)
-      }}>
-        <option value="">Choose payer</option>{people.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
-      </Select>}
-      {onCard && (assignment.mixed || ((openOnly || cardAction) && !invoice) ? <div role="status">Choose one invoice to use its assigned card.</div> : openOnly && !person ? <>
-        <Select label="Payer" disabled><option>{invoice?.recipient || 'Unavailable'}</option></Select>
-        <Select label="Card" disabled><option>Choose card</option></Select>
-      </> : person && <>
-        <Select label="Payer" disabled value={person.id}><option value={person.id}>{person.name}</option></Select>
-        <Select label="Card" disabled={openOnly} value={selectedCard?.id ?? ''} onChange={e => { setChoice({ payerId: person.id, methodId: e.target.value }) }}>
-          <option value="">Choose card</option>{cards.map(c => <option key={c.id} value={c.id}>{c.label}{c.id === assignment.methodId ? ' · Assigned' : ''}</option>)}
+      {onCard && (assignment.mixed || (canChooseCardPayer && !invoice)) ? <div role="status">Choose one invoice to use its assigned card.</div> : !manual && !guest && <>
+        <Select label="Payer" disabled={busy || !people.length || (onCard && !canChooseCardPayer)} value={person?.id ?? ''} onChange={e => {
+          setChoice({ payerId: e.target.value }); setDestination(undefined); setAdding(false)
+        }}>
+          <option value="">{onCard && !people.length ? 'Unavailable' : 'Choose payer'}</option>
+          {people.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
         </Select>
-        <div><Button variant="secondary" size="sm" onClick={() => setAdding(true)}>Add payment method</Button></div>
-        {adding && (openOnly || manage) && <AddMethod payer={person} manage={manage} busy={busy} close={() => setAdding(false)} saved={methodId => {
-          setChoice({ payerId: person.id, methodId }); setAdding(false)
-        }} />}
-      </>)}
+        {onCard && <>
+          <Select label="Card" disabled={openOnly || !person || busy} value={selectedCard?.id ?? ''} onChange={e => { if (person) setChoice({ payerId: person.id, methodId: e.target.value }) }}>
+            <option value="">Choose card</option>{cards.map(c => <option key={c.id} value={c.id}>{c.label}{c.id === assignment.methodId ? ' · Assigned' : ''}</option>)}
+          </Select>
+          {person && <div><Button variant="secondary" size="sm" onClick={() => setAdding(true)}>Add payment method</Button></div>}
+          {person && adding && (openOnly || manage) && <AddMethod payer={person} manage={manage} busy={busy} close={() => setAdding(false)} saved={methodId => {
+            setChoice({ payerId: person.id, methodId }); setAdding(false)
+          }} />}
+        </>}
+      </>}
       {channel === 'In person' && <Select label="Device" disabled><option>No terminal connected</option></Select>}
       {channel === 'Payment link' && <>
         <Select label="Send by" value={delivery} onChange={e => { setDelivery(e.target.value); setDestination(undefined) }}><option>Email</option><option>SMS</option></Select>
@@ -168,8 +170,8 @@ export function RecordPayment({ selected, charges, student, payers, data, manage
       {manual ? <Button disabled={!data.canWrite || busy || !valid || !receivedFrom || !date || date < '2000-01-01' || date > today()} onClick={confirm}>
         {busy ? 'Recording…' : 'Record payment'}
       </Button> : cardAction ? <Button disabled={busy || !eligible || !valid} onClick={() => {
-        if (!busy && valid && eligible && invoice && selectedCard) {
-          cardAction({ id, invoice: invoice.id, methodId: selectedCard.id, cents: amount, expected: balance, ...(deduction ? { discount: deduction } : {}) })
+        if (!busy && valid && eligible && invoice && person && selectedCard) {
+          cardAction({ id, invoice: invoice.id, payerId: person.id, methodId: selectedCard.id, cents: amount, expected: balance, ...(deduction ? { discount: deduction } : {}) })
         }
       }}>Charge {money(amount)}</Button> : <Button disabled>{channel === 'Payment link' ? 'Send payment link' : `${channel === 'In person' ? 'Collect' : 'Charge'} ${money(amount)}`}</Button>}
     </ModalFooter>

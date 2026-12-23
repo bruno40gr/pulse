@@ -1,5 +1,7 @@
 # Product intent before implementation history
 
+- **A payer change in Take payment applies to that payment only.** Clear the selected card when the payer changes and show only their valid cards. Keep the invoice recipient and subscription assignments unchanged. Attribute refunds to the original payment.
+
 - **Keep Transactions readable on tablets and desktops.** Keep Date, Invoice, Student, Method, Status, Transaction ID and Amount separate. Use the compact Invoice, Payment and Amount layout only on phones.
 
 - **Show the complete Billing workflow.** Owners reviewing verified Opus1 accounts can open the existing invoice, payment and payer forms and calculate totals. Keep final actions disabled until writes are supported. Preserve role and account boundaries.
