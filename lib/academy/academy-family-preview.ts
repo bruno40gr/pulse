@@ -2,7 +2,7 @@ import { createConnectedPreview, previewStudentName, type PreviewEnrollment, typ
 import { enrollmentGroupPrograms, enrollmentInstruments, enrollmentServices, enrollmentTeachers } from './academy-staff-enrollment'
 import { availableScheduleTeachers } from './academy-enrollment-schedule'
 import { validBirthday } from './lead-birthday'
-import { billingDate, monthCoverage, previewBillingSchedule, priceBillingSegment, rangesOverlap, splitBillingMonths, subtractBillingCoverage, validateBillingRanges, validateBillingSchedule, type BillingArrangement, type BillingConflict, type BillingSelection } from './academy-billing'
+import { billingDate, monthCoverage, previewBillingSchedule, priceBillingSegment, rangesOverlap, splitBillingMonths, subtractBillingCoverage, validateBillingRanges, validateBillingSchedule, type BillingArrangement, type BillingConflict, type BillingRange, type BillingSelection } from './academy-billing'
 import { recordPaymentAttempt, recordPaymentRefund, type PaymentAttempt, type PaymentReceipt, type PaymentRefund } from './academy-payment-ledger'
 import { reviseSubscription, type SubscriptionTerms } from './academy-subscription-history'
 
@@ -64,22 +64,50 @@ export type FamilyAction =
 export function accountStudents(data: FamilyPreviewData, account: PreviewAccount) { return data.students.filter(student => account.studentIds.includes(student.id)) }
 
 /** Coverage belongs to a subscription/month, not a payment or invoice issue date. */
-export function invoiceMonthCoverage(data: FamilyPreviewData, enrollmentId: string, period: string) {
+export function invoiceMonthCoverage(data: FamilyPreviewData, accountId: string, enrollmentId: string, period: string) {
   const range = monthCoverage(period, 1)
-  return data.invoices.filter(invoice => (invoice.status !== 'Replaced' || Boolean(invoice.voided)) && !invoice.voided?.releaseCoverage && invoice.lines.some(line => line.enrollmentId === enrollmentId && rangesOverlap(invoiceLineRange(invoice, line), range)))
+  return data.invoices.filter(invoice => invoice.accountId === accountId && (invoice.status !== 'Replaced' || Boolean(invoice.voided)) && !invoice.voided?.releaseCoverage && invoice.lines.some(line => line.enrollmentId === enrollmentId && rangesOverlap(invoiceLineRange(invoice, line), range)))
 }
 
 export function invoiceLineRange(invoice: PreviewInvoice, line: PreviewInvoice['lines'][number]) {
-  return line.serviceStart && line.serviceEnd ? { start: line.serviceStart, end: line.serviceEnd } : monthCoverage(line.period || invoice.due.slice(0, 7), 1)
+  const { serviceStart: start, serviceEnd: end, period } = line
+  if (start === undefined && end === undefined && typeof period === 'string') return monthCoverage(period, 1)
+  if (!start || !end || (period !== undefined && period !== start.slice(0, 7))) {
+    throw new Error(`Check the service period on ${invoice.id}.`)
+  }
+  validateBillingRanges([{ start, end }])
+  return { start, end }
+}
+
+function lineMonth(invoice: PreviewInvoice, line: PreviewInvoice['lines'][number]) {
+  const range = invoiceLineRange(invoice, line)
+  const month = range.start.slice(0, 7)
+  if (range.end > monthCoverage(month, 1).end) throw new Error('Include the full invoice service period.')
+  return month
 }
 
 /** Replacement is explicit and preserves every source line and payment record. */
 export function invoiceReplacementSources(data: FamilyPreviewData, request: Pick<FlexibleInvoiceRequest, 'accountId' | 'replacementInvoiceIds' | 'selections'>) {
   const ids = request.replacementInvoiceIds || []
   if (new Set(ids).size !== ids.length) throw new Error('Duplicate replacement invoice.')
+  if (!ids.length) return []
+  const account = data.accounts.find(item => item.id === request.accountId)
+  if (!account) throw new Error('Account unavailable.')
+  const students = accountStudents(data, account)
+  const seen = new Map<string, BillingRange[]>()
   return ids.map(id => {
-    const invoice = data.invoices.find(item => item.id === id && item.accountId === request.accountId)
+    const matches = data.invoices.filter(item => item.id === id && item.accountId === request.accountId)
+    const invoice = matches.length === 1 ? matches[0] : undefined
     if (!invoice || invoice.status !== 'Open' || invoice.voided || !Number.isSafeInteger(invoice.paidMinor || 0) || (invoice.paidMinor || 0) < 0 || (invoice.paidMinor || 0) >= invoiceTotal(invoice)) throw new Error('The original invoice changed or was paid. Go back and review again.')
+    for (const line of invoice.lines) {
+      const owners = students.flatMap(student => student.enrollments.filter(item => item.id === line.enrollmentId).map(() => student.id))
+      if (owners.length !== 1 || owners[0] !== line.studentId) throw new Error('Check the student on the original invoice.')
+      const range = invoiceLineRange(invoice, line)
+      const previous = seen.get(line.enrollmentId) ?? []
+      if (previous.some(other => rangesOverlap(other, range))) throw new Error('Original invoice service periods overlap.')
+      previous.push(range)
+      seen.set(line.enrollmentId, previous)
+    }
     const selected = invoice.lines.filter(line => request.selections.some(item => item.subscriptionId === line.enrollmentId))
     if (!selected.length || selected.some(line => !request.selections.some(item => item.subscriptionId === line.enrollmentId && item.ranges.some(range => range.start <= invoiceLineRange(invoice, line).start && range.end >= invoiceLineRange(invoice, line).end)))) throw new Error('Include the original invoice service periods in the replacement.')
     return invoice
@@ -95,19 +123,24 @@ export function quoteFlexibleInvoice(data: FamilyPreviewData, request: FlexibleI
   const payer = accountPayers(data, account).find(item => item.id === request.payerId)
   if (request.payerId && !payer) throw new Error('Choose a payer in this account.')
   if ((request.billTo || '').length > 200 || (request.billingDetails || '').length > 2000) throw new Error('Billing details are too long.')
+  const accountId = account.id
   const sources = invoiceReplacementSources(data, request)
   const conflicts: BillingConflict[] = [], lines: PreviewInvoice['lines'] = []
   for (const selection of request.selections) {
     validateBillingRanges(selection.ranges)
     if (request.fullBillingMonths && (request.proration !== 'whole-month' || selection.ranges.some(range => !range.start.endsWith('-01') || !range.end.endsWith('-01')))) throw new Error('Choose whole billing months.')
-    const student = accountStudents(data, account).find(item => item.enrollments.some(enrollment => enrollment.id === selection.subscriptionId))
-    const enrollment = student?.enrollments.find(item => item.id === selection.subscriptionId)
-    if (!student || !enrollment) throw new Error('Subscription unavailable in this account.')
-    const coverage = data.invoices.filter(invoice => (invoice.status !== 'Replaced' || Boolean(invoice.voided)) && !invoice.voided?.releaseCoverage).flatMap(invoice => invoice.lines.filter(line => line.enrollmentId === enrollment.id).map(line => ({ ...invoiceLineRange(invoice, line), subscriptionId: enrollment.id, invoiceId: invoice.id, status: invoice.voided ? 'Voided · coverage retained' : invoice.status })))
-    coverage.push(...(data.billingDrafts || []).filter(draft => draft.id !== request.reservationId && draft.expiresAt > now).flatMap(draft => draft.selections.filter(item => item.subscriptionId === enrollment.id).flatMap(item => item.ranges.map(range => ({ ...range, subscriptionId: enrollment.id, invoiceId: draft.id, status: 'Reserved draft' })))))
+    const matches = accountStudents(data, account).flatMap(student => student.enrollments
+      .filter(enrollment => enrollment.id === selection.subscriptionId).map(enrollment => ({ student, enrollment })))
+    if (matches.length !== 1) throw new Error('Subscription unavailable in this account.')
+    const [{ student, enrollment }] = matches
+    const coverage = data.invoices.filter(invoice => invoice.accountId === accountId && (invoice.status !== 'Replaced' || Boolean(invoice.voided)) && !invoice.voided?.releaseCoverage).flatMap(invoice => invoice.lines.filter(line => line.enrollmentId === enrollment.id).map(line => {
+      if (line.studentId !== student.id) throw new Error('Check the student on the original invoice.')
+      return { ...invoiceLineRange(invoice, line), subscriptionId: enrollment.id, invoiceId: invoice.id, status: invoice.voided ? 'Voided · coverage retained' : invoice.status }
+    }))
+    coverage.push(...(data.billingDrafts || []).filter(draft => draft.accountId === accountId && draft.id !== request.reservationId && draft.expiresAt > now).flatMap(draft => draft.selections.filter(item => item.subscriptionId === enrollment.id).flatMap(item => item.ranges.map(range => ({ ...range, subscriptionId: enrollment.id, invoiceId: draft.id, status: 'Reserved draft' })))))
     for (const range of splitBillingMonths(selection.ranges)) {
       const matching = coverage.filter(item => rangesOverlap(item, range))
-      conflicts.push(...matching)
+      conflicts.push(...matching.filter(item => item.status === 'Reserved draft' || !sources.some(source => source.id === item.invoiceId)))
       for (const uncovered of subtractBillingCoverage(range, matching)) {
         if (enrollment.status !== 'active' || enrollment.lifecycle || enrollment.frequency !== 'Weekly' || !enrollment.collection.startsWith('Monthly')) throw new Error(`${enrollment.program} is not an active monthly subscription.`)
         const start = !request.fullBillingMonths && uncovered.start < enrollment.start ? enrollment.start : uncovered.start
@@ -130,7 +163,7 @@ export function quoteFlexibleInvoice(data: FamilyPreviewData, request: FlexibleI
   }
   lines.sort((a, b) => (a.serviceStart || '').localeCompare(b.serviceStart || '') || a.studentName.localeCompare(b.studentName))
   const invoice: PreviewInvoice = { sourceInvoiceIds: sources.length ? sources.map(item => item.id) : undefined, paidMinor: sources.length ? sources.reduce((sum, item) => sum + (item.paidMinor || 0), 0) : undefined, id: request.id, accountId: account.id, payerId: payer?.id || '', payerName: payer?.name || '', billTo: request.billTo?.trim() || undefined, billingDetails: request.billingDetails?.trim() || undefined, date: request.date, due: request.due, status: 'Open', lines, requestKey: request.requestKey, requestFingerprint: flexibleInvoiceFingerprint(request), arrangementId: request.arrangement?.id }
-  return { invoice, conflicts: conflicts.filter(item => !sources.some(source => source.id === item.invoiceId)).filter((item, index, remaining) => remaining.findIndex(other => other.invoiceId === item.invoiceId && other.subscriptionId === item.subscriptionId && other.start === item.start && other.end === item.end) === index) }
+  return { invoice, conflicts: conflicts.filter((item, index, remaining) => remaining.findIndex(other => other.invoiceId === item.invoiceId && other.subscriptionId === item.subscriptionId && other.start === item.start && other.end === item.end) === index) }
 }
 function flexibleInvoiceFingerprint(request: FlexibleInvoiceRequest) {
   return JSON.stringify({ accountId: request.accountId, payerId: request.payerId, selections: request.selections, date: request.date, due: request.due, billTo: request.billTo || '', billingDetails: request.billingDetails || '', proration: request.proration, arrangement: request.arrangement, replacementInvoiceIds: request.replacementInvoiceIds, expectedReplacement: request.expectedReplacement, fullBillingMonths: request.fullBillingMonths })
@@ -167,14 +200,14 @@ export function buildSubscriptionInvoice(data: FamilyPreviewData, action: Extrac
     const enrollment = student.enrollments.find(item => item.id === enrollmentId)
     if (!enrollment) throw new Error('Subscription unavailable.')
     for (const period of [...action.periods].sort()) {
-      const coverage = invoiceMonthCoverage(data, enrollment.id, period)
+      const coverage = invoiceMonthCoverage(data, account.id, enrollment.id, period)
       if (coverage.some(invoice => invoice.accountId !== account.id || invoice.status !== 'Open' || Boolean(invoice.paidMinor))) throw new Error(`${period} is already paid, refunded or reserved.`)
       if (coverage.length > 1) throw new Error(`${period} has overlapping invoices.`)
       if (coverage.length) {
         const source = coverage[0]
-        if (source.lines.some(line => line.studentId !== student.id || !action.enrollmentIds.includes(line.enrollmentId) || !action.periods.includes(line.period || source.due.slice(0, 7)))) throw new Error(`Include all charges from ${source.id}.`)
+        if (source.lines.some(line => line.studentId !== student.id || !action.enrollmentIds.includes(line.enrollmentId) || !action.periods.includes(lineMonth(source, line)))) throw new Error(`Include all charges from ${source.id}.`)
         sources.set(source.id, source)
-        lines.push(...source.lines.filter(line => line.enrollmentId === enrollment.id && (line.period || source.due.slice(0, 7)) === period).map(line => ({ ...line, period, sourceInvoiceId: line.sourceInvoiceId || source.id })))
+        lines.push(...source.lines.filter(line => line.enrollmentId === enrollment.id && (lineMonth(source, line)) === period).map(line => ({ ...line, period, sourceInvoiceId: line.sourceInvoiceId || source.id })))
       } else {
         if (enrollment.status !== 'active' || enrollment.lifecycle === 'frozen' || enrollment.lifecycle === 'cancelled' || enrollment.frequency !== 'Weekly' || !enrollment.collection.startsWith('Monthly') || period < enrollment.start.slice(0, 7)) throw new Error(`${enrollment.program} is not billed monthly for ${period}.`)
         const monthlyRate = /per month|monthly/i.test(enrollment.priceUnit)
@@ -199,22 +232,22 @@ export function issueMonthlyInvoice(data: FamilyPreviewData, action: { accountId
   const sources = new Map<string, PreviewInvoice>()
   const lines: PreviewInvoice['lines'] = []
   for (const period of [...action.periods].sort()) {
-    const coverage = invoiceMonthCoverage(data, enrollment.id, period)
+    const coverage = invoiceMonthCoverage(data, account.id, enrollment.id, period)
     if (coverage.length && !replaceUnpaid) throw new Error(`${period} is already invoiced. Skip it in scheduled billing or reuse its existing unpaid invoice.`)
     if (coverage.some(invoice => invoice.status !== 'Open' || Boolean(invoice.paidMinor))) throw new Error(`${period} is already paid, refunded or reserved. It cannot be billed again.`)
     for (const invoice of coverage) {
       if (invoice.accountId !== account.id || invoice.payerId !== payer.id) throw new Error('Existing coverage belongs to a different account or payer.')
       // Do not silently void unrelated months or siblings on a mixed invoice.
-      if (invoice.lines.some(line => line.enrollmentId !== enrollment.id || !action.periods.includes(line.period || invoice.due.slice(0, 7)))) throw new Error('An existing invoice includes other charges. Select all its covered months or combine the full invoice instead.')
+      if (invoice.lines.some(line => line.enrollmentId !== enrollment.id || !action.periods.includes(lineMonth(invoice, line)))) throw new Error('An existing invoice includes other charges. Select all its covered months or combine the full invoice instead.')
       sources.set(invoice.id, invoice)
     }
     if (coverage.length) {
       if (coverage.length > 1) throw new Error(`${period} has overlapping invoices. Resolve those duplicates before issuing.`)
-      for (const line of coverage[0].lines.filter(line => line.enrollmentId === enrollment.id && (line.period || coverage[0].due.slice(0, 7)) === period)) lines.push({ ...line, period, sourceInvoiceId: line.sourceInvoiceId || coverage[0].id })
+      for (const line of coverage[0].lines.filter(line => line.enrollmentId === enrollment.id && (lineMonth(coverage[0], line)) === period)) lines.push({ ...line, period, sourceInvoiceId: line.sourceInvoiceId || coverage[0].id })
     } else lines.push({ enrollmentId: enrollment.id, studentId: student.id, studentName: previewStudentName(student), program: enrollment.program, quantity: action.quantity, unitMinor: enrollment.amountMinor, period })
   }
   const invoice: PreviewInvoice = { id: action.id, accountId: account.id, payerId: payer.id, payerName: payer.name, date: action.date, due: action.due, status: 'Open', lines, ...(sources.size ? { sourceInvoiceIds: [...sources.keys()], notes: [...sources.values()].map(source => [source.id, source.notes, ...(source.customFields || []).map(field => `${field.label}: ${field.value}`)].filter(Boolean).join('\n')).join('\n\n') } : {}) }
-  return { ...data, invoices: [invoice, ...data.invoices.map(source => sources.has(source.id) ? { ...source, status: 'Replaced' as const, replacedByInvoiceId: invoice.id } : source)] }
+  return { ...data, invoices: [invoice, ...data.invoices.map(source => source.accountId === account.id && sources.has(source.id) ? { ...source, status: 'Replaced' as const, replacedByInvoiceId: invoice.id } : source)] }
 }
 export function accountPayers(data: FamilyPreviewData, account: PreviewAccount) {
   const students = accountStudents(data, account)
@@ -273,10 +306,10 @@ export function createFamilyPreview(): FamilyPreviewData {
     { id: 'preview:alex-account', name: 'Alex Morgan', holderId: 'preview:alex', holderName: 'Alex Morgan', email: 'alex@example.invalid', studentIds: ['preview:alex'] },
     { id: 'preview:mia-account', name: 'Mia Chen', holderId: 'preview:mia', holderName: 'Mia Chen', email: 'mia@example.invalid', studentIds: ['preview:mia'] },
   ]
-  const line = (id: string, quantity: number) => {
+  const line = (id: string, quantity: number, period: string) => {
     const student = data.students.find(person => person.enrollments.some(item => item.id === id))!
     const enrollment = student.enrollments.find(item => item.id === id)!
-    return { enrollmentId: id, studentId: student.id, studentName: previewStudentName(student), program: enrollment.program, quantity, unitMinor: enrollment.amountMinor }
+    return { period, enrollmentId: id, studentId: student.id, studentName: previewStudentName(student), program: enrollment.program, quantity, unitMinor: enrollment.amountMinor }
   }
   return { ...data, accounts,
     cards: [
@@ -286,10 +319,10 @@ export function createFamilyPreview(): FamilyPreviewData {
       { id: 'preview:riley-mc', accountId: 'preview:kim', payerId: 'preview:riley-kim', label: 'Mastercard ···· 0005', expires: '11/2027', isDefault: false },
     ],
     invoices: [
-      { id: 'DEMO-1003', accountId: 'preview:kim', payerId: 'preview:sam-kim', payerName: 'Sam Kim', date: '2026-10-30', due: '2026-11-01', status: 'Open', lines: [line('preview:sophie-piano', 4)] },
-      { id: 'DEMO-1004', accountId: 'preview:kim', payerId: 'preview:riley-kim', payerName: 'Riley Kim', date: '2026-10-31', due: '2026-11-15', status: 'Open', lines: [line('preview:ethan-guitar', 4)] },
-      { id: 'DEMO-1002', accountId: 'preview:kim', payerId: 'preview:sam-kim', payerName: 'Sam Kim', date: '2026-10-01', due: '2026-10-01', status: 'Paid', lines: [line('preview:sophie-voice', 4)] },
-      { id: 'DEMO-1001', accountId: 'preview:alex-account', payerId: 'preview:alex', payerName: 'Alex Morgan', date: '2026-10-30', due: '2026-11-01', status: 'Open', lines: [line('preview:alex-guitar', 4)] },
+      { id: 'DEMO-1003', accountId: 'preview:kim', payerId: 'preview:sam-kim', payerName: 'Sam Kim', date: '2026-10-30', due: '2026-11-01', status: 'Open', lines: [line('preview:sophie-piano', 4, '2026-11')] },
+      { id: 'DEMO-1004', accountId: 'preview:kim', payerId: 'preview:riley-kim', payerName: 'Riley Kim', date: '2026-10-31', due: '2026-11-15', status: 'Open', lines: [line('preview:ethan-guitar', 4, '2026-11')] },
+      { id: 'DEMO-1002', accountId: 'preview:kim', payerId: 'preview:sam-kim', payerName: 'Sam Kim', date: '2026-10-01', due: '2026-10-01', status: 'Paid', lines: [line('preview:sophie-voice', 4, '2026-10')] },
+      { id: 'DEMO-1001', accountId: 'preview:alex-account', payerId: 'preview:alex', payerName: 'Alex Morgan', date: '2026-10-30', due: '2026-11-01', status: 'Open', lines: [line('preview:alex-guitar', 4, '2026-11')] },
     ],
   }
 }
@@ -333,7 +366,7 @@ export function applyFamilyAction(data: FamilyPreviewData, action: FamilyAction,
   }
   if (action.kind === 'flexible-invoice') {
     const previous = data.invoices.find(item => item.accountId === account.id && item.requestKey === action.requestKey)
-    if (previous) { if (previous.requestFingerprint !== flexibleInvoiceFingerprint(action)) throw new Error('This request key was already used with different invoice details.'); return data }
+    if (previous) { if (previous.id !== action.id || previous.requestFingerprint !== flexibleInvoiceFingerprint(action)) throw new Error('This request key was already used with different invoice details.'); return data }
     if (data.invoices.some(item => item.id === action.id)) throw new Error('Invoice reference already exists.')
     if (action.replacementInvoiceIds?.length && action.expectedReplacement !== invoiceReplacementSnapshot(data, action)) throw new Error('The original invoice or payment changed. Go back and review again.')
     const { invoice, conflicts } = quoteFlexibleInvoice(data, action)
@@ -345,7 +378,7 @@ export function applyFamilyAction(data: FamilyPreviewData, action: FamilyAction,
       if (arrangement.accountId !== account.id || arrangement.payerId !== action.payerId || !arrangement.id.trim() || (data.billingArrangements || []).some(item => item.id === arrangement.id) || arrangement.status !== 'active' || arrangement.generatedKeys.length || arrangement.proration !== action.proration || new Set(arrangement.subscriptionIds).size !== arrangement.subscriptionIds.length || arrangement.subscriptionIds.length !== action.selections.length || arrangement.subscriptionIds.some(id => !action.selections.some(item => item.subscriptionId === id))) throw new Error('Check the billing arrangement and selected subscriptions.')
       validateBillingSchedule(arrangement.schedule, arrangement.subscriptionIds)
     }
-    return { ...data, invoices: [...data.invoices.map(item => action.replacementInvoiceIds?.includes(item.id) ? { ...item, status: 'Replaced' as const, replacedByInvoiceId: invoice.id } : item), invoice], billingDrafts: (data.billingDrafts || []).filter(item => item.id !== action.reservationId), billingArrangements: action.arrangement ? [...(data.billingArrangements || []), action.arrangement] : data.billingArrangements }
+    return { ...data, invoices: [...data.invoices.map(item => item.accountId === account.id && action.replacementInvoiceIds?.includes(item.id) ? { ...item, status: 'Replaced' as const, replacedByInvoiceId: invoice.id } : item), invoice], billingDrafts: (data.billingDrafts || []).filter(item => item.accountId !== account.id || item.id !== action.reservationId), billingArrangements: action.arrangement ? [...(data.billingArrangements || []), action.arrangement] : data.billingArrangements }
   }
   if (action.kind === 'billing-arrangement-state') {
     if (!(data.billingArrangements || []).some(item => item.id === action.id && item.accountId === account.id) || !['active', 'paused', 'cancelled'].includes(action.status)) throw new Error('Billing arrangement unavailable.')
@@ -499,8 +532,8 @@ export function applyFamilyAction(data: FamilyPreviewData, action: FamilyAction,
       const validDate = (value: string) => /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(value)) && new Date(value).toISOString().slice(0, 10) === value
       if (!validDate(action.date) || !validDate(action.due) || action.due < action.date) throw new Error('Choose a valid issue date and a due date on or after it.')
       if (!action.id.trim() || action.id.startsWith('STATEMENT') || data.invoices.some(invoice => invoice.id === action.id)) throw new Error('Choose a unique invoice number.')
-      const combined: PreviewInvoice = { id: action.id, accountId: account.id, payerId: invoices[0].payerId, payerName: invoices[0].payerName, date: action.date, due: action.due, status: 'Open', sourceInvoiceIds: invoices.map(invoice => invoice.id), lines: invoices.flatMap(invoice => invoice.lines.map(line => ({ ...line, period: line.period || invoice.due.slice(0, 7), sourceInvoiceId: line.sourceInvoiceId || invoice.id }))), notes: invoices.map(invoice => [invoice.id, invoice.notes, ...(invoice.customFields || []).map(field => `${field.label}: ${field.value}`)].filter(Boolean).join('\n')).join('\n\n') }
-      return { ...data, invoices: [combined, ...data.invoices.map(invoice => ids.has(invoice.id) ? { ...invoice, status: 'Replaced' as const, replacedByInvoiceId: combined.id } : invoice)] }
+      const combined: PreviewInvoice = { id: action.id, accountId: account.id, payerId: invoices[0].payerId, payerName: invoices[0].payerName, date: action.date, due: action.due, status: 'Open', sourceInvoiceIds: invoices.map(invoice => invoice.id), lines: invoices.flatMap(invoice => invoice.lines.map(line => ({ ...line, sourceInvoiceId: line.sourceInvoiceId || invoice.id }))), notes: invoices.map(invoice => [invoice.id, invoice.notes, ...(invoice.customFields || []).map(field => `${field.label}: ${field.value}`)].filter(Boolean).join('\n')).join('\n\n') }
+      return { ...data, invoices: [combined, ...data.invoices.map(invoice => invoice.accountId === account.id && ids.has(invoice.id) ? { ...invoice, status: 'Replaced' as const, replacedByInvoiceId: combined.id } : invoice)] }
     }
     case 'refund-invoice': {
       if (actor?.role === 'parent') throw new Error('Only staff can issue refunds.')
@@ -556,14 +589,14 @@ export function applyFamilyAction(data: FamilyPreviewData, action: FamilyAction,
     case 'build-invoice': {
       if (actor?.role === 'parent') throw new Error('Only staff can issue invoices.')
       const invoice = buildSubscriptionInvoice(data, action)
-      return { ...data, invoices: [...data.invoices.map(item => invoice.sourceInvoiceIds?.includes(item.id) ? { ...item, status: 'Replaced' as const, replacedByInvoiceId: invoice.id } : item), invoice] }
+      return { ...data, invoices: [...data.invoices.map(item => item.accountId === account.id && invoice.sourceInvoiceIds?.includes(item.id) ? { ...item, status: 'Replaced' as const, replacedByInvoiceId: invoice.id } : item), invoice] }
     }
     case 'invoice-months':
       if (actor?.role === 'parent') throw new Error('Only staff can issue invoices.')
       return issueMonthlyInvoice(data, action, true)
     case 'invoice':
       if (actor?.role === 'parent') throw new Error('Only staff can issue invoices.')
-      return issueMonthlyInvoice(data, { ...action, periods: [action.period || action.due.slice(0, 7)] })
+      return issueMonthlyInvoice(data, { ...action, periods: action.period ? [action.period] : [] })
   }
 }
 

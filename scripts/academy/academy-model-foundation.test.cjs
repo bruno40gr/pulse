@@ -24,8 +24,72 @@ const { changeSessionOccurrence, markParticipantAttendance, detachParticipantOcc
 const { reviseSubscription, subscriptionTermsOn, subscriptionScheduledOn } = lib('academy-subscription-history')
 const { recordPaymentAttempt, recordPaymentRefund } = lib('academy-payment-ledger')
 const { upgradeAcademyModel } = lib('academy-model-upgrade')
-const { applyFamilyAction } = lib('academy-family-preview')
+const { applyFamilyAction, createFamilyPreview, invoiceLineRange, invoiceReplacementSnapshot, quoteFlexibleInvoice } = lib('academy-family-preview')
 const plain = value => JSON.parse(JSON.stringify(value))
+function coverageFixture() {
+  const data = createFamilyPreview()
+  const source = data.invoices[0]
+  source.paidMinor = 500
+  source.lines[0].period = '2026-11'
+  const request = { kind: 'flexible-invoice', accountId: source.accountId, id: 'new', requestKey: 'retry', payerId: source.payerId,
+    date: '2026-10-31', due: '2026-12-15', proration: 'calendar-days', replacementInvoiceIds: [source.id],
+    selections: [{ subscriptionId: source.lines[0].enrollmentId, ranges: [{ start: '2026-11-01', end: '2026-12-01' }] }] }
+  return { data, source, request }
+}
+
+test('coverage requires an explicit month or a complete consistent service range', () => {
+  const { source } = coverageFixture()
+  const dates = { serviceStart: '2026-11-08', serviceEnd: '2026-12-01' }
+  for (const line of [{}, { period: '2026-11', serviceStart: dates.serviceStart }, { ...dates, period: '2026-10' },
+    { ...dates, serviceEnd: '2026-11-08' }, { ...dates, serviceStart: '2026-11-31' }]) {
+    assert.throws(() => invoiceLineRange(source, line))
+  }
+  assert.deepEqual(plain(invoiceLineRange(source, dates)), { start: '2026-11-08', end: '2026-12-01' })
+})
+
+test('replacement and retry preserve partial payment, siblings and other accounts with colliding references', () => {
+  const { data, source, request } = coverageFixture()
+  const foreign = { ...source, accountId: 'preview:alex-account' }
+  data.invoices.push(foreign)
+  data.billingDrafts = ['elsewhere', 'mine'].map(id => ({ id, accountId: foreign.accountId, selections: request.selections, expiresAt: '2099-01-01T00:00:00Z' }))
+  request.reservationId = 'mine'
+  request.expectedReplacement = invoiceReplacementSnapshot(data, request)
+  assert.equal(quoteFlexibleInvoice(data, request).conflicts.length, 0)
+  const result = applyFamilyAction(data, request)
+  assert.equal(result.invoices.at(-1).paidMinor, 500)
+  assert.equal(result.invoices.at(-1).lines[0].unitMinor, source.lines[0].unitMinor)
+  assert.deepEqual(plain(result.invoices.slice(1, -1)), plain(data.invoices.slice(1)))
+  assert.deepEqual(plain(result.billingDrafts), plain(data.billingDrafts))
+  assert.equal(applyFamilyAction(result, request), result)
+  assert.throws(() => applyFamilyAction(result, { ...request, id: 'changed' }))
+  source.paidMinor++
+  assert.throws(() => applyFamilyAction(data, request), /payment changed/)
+})
+
+test('adjacent periods remain separate and replacement checks unselected sibling lines', () => {
+  const { data, source, request } = coverageFixture()
+  data.invoices.push({ ...source, id: 'prior', status: 'Paid', lines: [{ ...source.lines[0], period: '2026-10' }] })
+  const sibling = { ...data.invoices[1].lines[0], period: '2026-12' }
+  source.lines.push(sibling)
+  const quote = quoteFlexibleInvoice(data, request)
+  assert.equal(quote.conflicts.length, 0)
+  assert.equal(quote.invoice.lines[1].studentId, sibling.studentId)
+  sibling.studentId = source.lines[0].studentId
+  assert.throws(() => quoteFlexibleInvoice(data, request), /student/)
+})
+
+test('replacement blocks duplicate service coverage, wrong student and same-ID reservations', () => {
+  const { data, source, request } = coverageFixture()
+  const line = source.lines[0]
+  source.lines.push({ ...line })
+  assert.throws(() => quoteFlexibleInvoice(data, request))
+  source.lines.pop()
+  source.lines = [{ ...line, studentId: 'preview:ethan' }]
+  assert.throws(() => quoteFlexibleInvoice(data, request))
+  source.lines = [line]
+  data.billingDrafts = [{ id: source.id, accountId: source.accountId, selections: request.selections, expiresAt: '2099-01-01T00:00:00Z' }]
+  assert.equal(quoteFlexibleInvoice(data, request).conflicts.length, 1)
+})
 const shared = data => betaLessonOccurrences(data).find(item => item.studentIds.length > 1)
 const context = (id, effectiveFrom) => ({ id, effectiveFrom, recordedAt: '2026-11-14T12:00:00Z', actor: 'staff:test', reason: 'Explicit test change' })
 
