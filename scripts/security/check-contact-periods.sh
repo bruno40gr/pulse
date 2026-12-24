@@ -15,7 +15,8 @@ create role anon;
 create role authenticated;
 create role service_role;
 create table accounts(id uuid primary key, tenant_id uuid, name text);
-create table students(id uuid primary key, tenant_id uuid, account_id uuid, unique(tenant_id,account_id,id));
+create table people(id uuid primary key,tenant_id uuid,first_name text,last_name text);
+create table students(id uuid primary key, tenant_id uuid, account_id uuid, person_id uuid references people, unique(tenant_id,account_id,id));
 create table enrollments(id uuid primary key,tenant_id uuid,student_id uuid,status text,service_type text,plan_name text,custom_fields jsonb);
 create table native_enrollment_identities(enrollment_id uuid primary key references enrollments,tenant_id uuid,account_id uuid,student_id uuid);
 SQL

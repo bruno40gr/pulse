@@ -21,7 +21,8 @@ begin
     assert not has_table_privilege('anon',item,'SELECT,INSERT,UPDATE,DELETE');
   end loop;
   insert into accounts values(f.a,f.t,'Test');
-  insert into students values(f.s,f.t,f.a),(sibling,f.t,f.a);
+  insert into people values(f.s,f.t,'Test','One'),(sibling,f.t,'Test','Two');
+  insert into students values(f.s,f.t,f.a,f.s),(sibling,f.t,f.a,sibling);
   insert into enrollments select id,f.t,f.s,'active','private','Ongoing subscription','{"origin":"native_enrollment_v1"}'
     from unnest(array[f.e,successor]) id;
   insert into native_enrollment_identities select id,f.t,f.a,f.s from enrollments;
