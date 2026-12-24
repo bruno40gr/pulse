@@ -45,3 +45,38 @@ test('reject truncated, duplicated and cross-account snapshots',()=>{
   assert.throws(()=>schoolCycle({...data,expected:2,rows:[row,row]}))
   assert.throws(()=>schoolCycle({...data,expected:2,rows:[row,{...row,enrollment:'f',account:'b'}]}))
 })
+
+const rule=(field,amount='10',unit='%')=>({id:field,name:field,match:'all',amount,unit,
+  conditions:[{id:'condition',field,comparison:'gte',value:'2'}]})
+const both=[rule('familyStudents'),rule('activeEnrollments')]
+function price(discounts,combination='best',order='percentage-first',extra={}) {
+  const rows=[row,{...row,enrollment:'second',format:'group'},
+    {...row,enrollment:'sibling',student:'s2'}, {...row,enrollment:'other',student:'s3',account:'b'}]
+  return schoolCycle({...data,expected:4,rows,settings:JSON.stringify({...JSON.parse(settings),
+    discounts,discountPolicy:{combination,order}}),...extra})
+}
+test('school chooses best or sequential discounts with no policy bleed across accounts or runs',()=>{
+  const best=price(both),combined=price(both,'combine')
+  assert.equal(best.rows[0].netCents,7200)
+  assert.equal(best.rows[0].applied.length,1)
+  assert.equal(combined.rows[0].netCents,6480)
+  assert.equal(combined.rows[2].netCents,7200)
+  assert.equal(combined.rows[3].netCents,8000)
+  assert.equal(combined.summary.candidateNetCents,21680)
+  assert.equal(combined.summary.discountCents,2320)
+  assert.equal(price([]).summary.discountCents,0)
+  assert.equal(price([both[0]],'best','percentage-first',{rows:[row,{...row,enrollment:'other'}],expected:2}).summary.discountCents,0)
+})
+test('the biggest saving wins in best mode and the school controls fixed and percentage order',()=>{
+  const mixed=[rule('familyStudents','10','$'),both[1]]
+  assert.equal(price(mixed).rows[0].netCents,7000)
+  assert.equal(price(mixed,'combine').rows[0].netCents,6200)
+  assert.equal(price(mixed,'combine','fixed-first').rows[0].netCents,6300)
+  assert.equal(price([rule('familyStudents','100','$')]).rows[0].netCents,0)
+})
+test('respect inclusive effective dates, hold unknown eligibility and reject invalid settings',()=>{
+  assert.equal(price([{...both[0],endsOn:'2026-12-31'}]).summary.discountCents,0)
+  assert.equal(price([{...both[0],startsOn:data.month,endsOn:data.month}]).rows[0].netCents,7200)
+  assert.equal(price([rule('ageYears')]).rows[0].status,'review')
+  assert.throws(()=>price(both,'unknown'))
+})

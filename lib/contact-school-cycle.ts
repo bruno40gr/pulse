@@ -1,3 +1,5 @@
+import { readCatalogueSettings } from './catalogue-settings'
+import { tuitionDiscounts } from './contact-tuition-discounts'
 import { addBillingMonths, billingDate } from './academy/academy-billing'
 import { simulateTuition } from './contact-cycle-simulation'
 import { ownPriceChoices, selection, serviceDurations, type SetupRecord } from './school-setup-content'
@@ -81,7 +83,29 @@ export function schoolCycle(input: Snapshot) {
       throw Error('Inconsistent student scope')
     accounts.set(r.student, r.account)
   }
-  const rows = input.rows.map(row => propose(input, row))
+  const settings = readCatalogueSettings({ school: [{ id: 'snapshot', values: { catalogueSettings: input.settings } }] })
+  if (!settings) throw Error('Missing school discount configuration')
+  // Count the full active roster, including classes whose own price is still under review.
+  const family = new Map<string, Set<string>>()
+  const active = new Map<string, number>()
+  for (const r of input.rows) {
+    if (!r.account) continue
+    if (!family.has(r.account)) family.set(r.account, new Set())
+    family.get(r.account)?.add(r.student)
+    active.set(r.student, (active.get(r.student) ?? 0) + 1)
+  }
+  const rows = input.rows.map(row => {
+    const line = propose(input, row)
+    if (line.status !== 'candidate') return line
+    const discount = tuitionDiscounts(settings, {
+      familyStudents: String(family.get(line.account ?? '')?.size),
+      activeEnrollments: String(active.get(line.student)),
+      level: line.level.slice(5), lessonMinutes: String(line.minutes), status: 'active',
+    }, line.start, line.scenarioCents)
+    if (!discount) return { account: row.account, student: row.student, enrollment: row.enrollment,
+      linked: row.linked, status: 'review' as const, reason: 'Check discount eligibility' }
+    return { ...line, ...discount }
+  })
   const candidates = rows.filter(r => r.status === 'candidate')
   const subtotal = candidates.reduce((total, r) => total + r.scenarioCents, 0)
   if (!Number.isSafeInteger(subtotal)) throw Error('Invalid tuition subtotal')
@@ -91,5 +115,7 @@ export function schoolCycle(input: Snapshot) {
     missingNativeLinks: rows.filter(r => !r.linked).length, needsServiceLinks: candidates.filter(r => r.needsServiceLink).length,
     assumedSchoolRates: candidates.filter(r => r.assumedSchoolRate).length,
     lessons: candidates.reduce((total, r) => total + r.lessons, 0), candidateSubtotalCents: subtotal,
+    discountCents: candidates.reduce((sum, r) => sum + r.discountCents, 0),
+    candidateNetCents: candidates.reduce((sum, r) => sum + r.netCents, 0),
     review, amountDue: null }, rows }
 }
