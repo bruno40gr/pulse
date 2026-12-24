@@ -18,12 +18,18 @@ declare
   agreement jsonb:='{"anchor":"2028-01-31","startsOn":"2028-02-03","plan":"monthly","revision":7,"service":"piano",
     "minutes":30,"level":"level1","catalogueCents":4000,"rateCents":3600,"overrideEvidence":"Signed exception","evidence":"Agreement 1"}';
   series uuid:=gen_random_uuid(); invoice uuid:=gen_random_uuid(); preview jsonb; changed jsonb;
+  sib uuid:=gen_random_uuid(); fixed_id uuid; second_invoice uuid:=gen_random_uuid();
+  settings jsonb:='{"version":1,"enabledLevels":["level1"],"discounts":[],"discountPolicy":{"combination":"best","order":"percentage-first"}}';
+  rules jsonb:='[{"id":"sib","name":"Sibling","amount":"10","unit":"%","match":"all","conditions":[{"id":"a","field":"familyStudents","comparison":"gte","value":"2"}]},
+    {"id":"multi","name":"Multi","amount":"10","unit":"%","match":"all","conditions":[{"id":"b","field":"activeEnrollments","comparison":"gte","value":"2"}]}]';
+  facts jsonb:='{"familyStudents":2,"activeEnrollments":2}';
   bad jsonb; role_name text;
 begin
   assert exists(select from contact_billing_links where native_id=enrollment_id and approval is null);
   assert not exists(select from contact_billing_terms b left join contact_billing_links l using(enrollment_id)
     where l.native_id is distinct from b.enrollment_id);
   foreach role_name in array array['anon','authenticated','service_role'] loop
+    assert not has_function_privilege(role_name,'contact_cycle_discounts(jsonb,jsonb,date,integer)','execute');
     assert not has_table_privilege(role_name,'contact_cycle_drafts','SELECT,INSERT,UPDATE,DELETE');
     assert not has_function_privilege(role_name,'preview_contact_cycle_draft(uuid,uuid,uuid,uuid,uuid)','execute');
     assert not has_function_privilege(role_name,'save_contact_cycle_draft(uuid,uuid,uuid,uuid,uuid,uuid,date,jsonb,text)','execute');
@@ -89,6 +95,8 @@ begin
   next_id:=record_contact_billing_cycle(t,a,s,other,t,
     agreement||'{"revision":9,"catalogueCents":14500,"rateCents":14500,"overrideEvidence":null}',0,'2028-01-22','Calendar');
   -- Jan 31 through Feb 28 spans 29 days. Starting Feb 3 leaves 26 days.
+  update academy_workspaces set state=jsonb_set(state,'{setup,school,0,values,catalogueSettings}',to_jsonb(settings::text));
+  fixed_id:=next_id;
   assert preview_contact_cycle_draft(t,a,s,t,next_id)->>'grossCents'='13000';
   update academy_workspaces set revision=8,state='{}';
   next_id:=record_contact_billing_cycle(t,a,s,e,t,agreement,1,'2028-02-22','Calendar');
@@ -97,6 +105,7 @@ begin
   assert not exists(select from contact_charges where tenant_id=t);
   assert not exists(select from contact_tuition_totals);
   update academy_workspaces set state='{"setup":{"school":[{"values":{"timezone":"America/Los_Angeles"}}]}}';
+  update academy_workspaces set state=jsonb_set(state,'{setup,school,0,values,catalogueSettings}',to_jsonb(settings::text));
   insert into operational_calendar_series values(series,t,s,e,'America/Los_Angeles','2028-01-31','2028-03-30',null);
   insert into operational_calendar_occurrences(tenant_id,series_id,wall_start,duration_minutes,status) values
     (t,series,'2028-02-01',30,'confirmed'),(t,series,'2028-02-08',30,'confirmed'),
@@ -148,6 +157,39 @@ begin
   assert exists(select from contact_charges where id=invoice and issued_at is null and cents=7200
     and invoice_detail#>>'{lines,0,rate}'='7200');
   assert not exists(select from contact_tuition_coverage where period_id=first_id);
+  settings:=jsonb_set(settings,'{discounts}',rules);
+  update academy_workspaces set state=jsonb_set(state,'{setup,school,0,values,catalogueSettings}',to_jsonb(settings::text));
+  preview:=preview_contact_cycle_draft(t,a,s,t,fixed_id);
+  assert preview#>>'{applied,0,id}'='multi' and preview->>'netCents'='11700';
+  begin
+    perform preview_contact_cycle_draft(t,a,s,t,next_id);
+    raise exception 'Discount applied to negotiated exception';
+  exception when raise_exception then assert sqlerrm like 'Review individual pricing%'; end;
+  insert into people values(sib,t,'Test','Sibling');
+  insert into students values(sib,t,a,sib);
+  insert into enrollments values(gen_random_uuid(),t,sib,'active','group','Monthly','{}','Band');
+  preview:=preview_contact_cycle_draft(t,a,s,t,fixed_id);
+  assert preview#>>'{applied,0,id}'='sib' and preview->>'netCents'='11700' and jsonb_array_length(preview->'applied')=1;
+  settings:=jsonb_set(settings,'{discountPolicy,combination}','"combine"');
+  update academy_workspaces set state=jsonb_set(state,'{setup,school,0,values,catalogueSettings}',to_jsonb(settings::text));
+  begin
+    perform save_contact_cycle_draft(t,a,s,t,fixed_id,second_invoice,'2028-02-10',preview,'Reviewed');
+    raise exception 'Superseded policy accepted';
+  exception when sqlstate 'PT409' then null; end;
+  changed:=preview_contact_cycle_draft(t,a,s,t,fixed_id);
+  assert changed->>'netCents'='10530' and changed->>'discountCents'='2470';
+  perform save_contact_cycle_draft(t,a,s,t,fixed_id,second_invoice,'2028-02-10',changed,'Reviewed');
+  assert exists(select from contact_charges where id=second_invoice and cents=10530 and issued_at is null);
+  settings:=jsonb_set(settings,'{discounts,0,unit}','"$"');
+  assert contact_cycle_discounts(settings,facts,'2028-02-03',8000)->>'netCents'='6200';
+  settings:=jsonb_set(settings,'{discountPolicy,order}','"fixed-first"');
+  assert contact_cycle_discounts(settings,facts,'2028-02-03',8000)->>'netCents'='6300';
+  settings:=jsonb_set(settings,'{discounts,0,endsOn}','"2028-02-02"');
+  assert contact_cycle_discounts(settings,facts,'2028-02-03',8000)->>'netCents'='7200';
+  begin
+    perform contact_cycle_discounts(settings,'{}','2028-02-03',8000);
+    raise exception 'Missing facts ignored';
+  exception when raise_exception then assert sqlerrm='Check discount eligibility'; end;
   assert not exists(select from contact_cash_receipts where tenant_id=t);
 end $$;
 rollback;

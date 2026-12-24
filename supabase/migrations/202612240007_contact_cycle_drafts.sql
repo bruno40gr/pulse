@@ -12,6 +12,73 @@ revoke all on public.contact_cycle_drafts from public,anon,authenticated,service
 create trigger preserve_cycle_draft before update or delete on public.contact_cycle_drafts
   for each row execute function public.protect_contact_billing_history();
 
+-- Match School Onboarding's all/any conditions and best/combined order.
+-- Missing facts cannot silently turn eligibility into a full-price charge.
+create function public.contact_cycle_discounts(
+  p_catalogue jsonb,p_facts jsonb,p_day date,p_gross integer
+) returns jsonb language plpgsql immutable set search_path='' as $$
+declare
+  policy jsonb:=p_catalogue->'discountPolicy';
+  rules jsonb:=p_catalogue->'discounts';
+  r jsonb; c jsonb; actual text; target text; comparison text; matched boolean;
+  yes boolean; no boolean; unknown_fact boolean;
+  balance integer:=p_gross; saving integer; best integer:=0; item jsonb;
+  applied jsonb:='[]'; starts date; ends date;
+begin
+  if jsonb_typeof(rules) is distinct from 'array' or p_day is null or p_gross is null or p_gross<0
+    or coalesce(policy->>'combination','') not in ('best','combine')
+    or coalesce(policy->>'order','') not in ('percentage-first','fixed-first')
+    or jsonb_array_length(rules)<>(select count(distinct value->>'id') from jsonb_array_elements(rules))
+    then raise exception 'Review school discount settings'; end if;
+  for r in select value from jsonb_array_elements(rules) with ordinality
+    order by case when policy->>'combination'='best' then 0
+      when (value->>'unit'='%')=(policy->>'order'='percentage-first') then 0 else 1 end,ordinality
+  loop
+    starts:=nullif(r->>'startsOn','')::date; ends:=nullif(r->>'endsOn','')::date;
+    if starts>ends or coalesce(btrim(r->>'name'),'')='' or coalesce(btrim(r->>'id'),'')=''
+      or coalesce(r->>'match','') not in ('all','any') or coalesce(r->>'unit','') not in ('%','$')
+      or coalesce(r->>'amount','') !~ '^[0-9]{1,7}(\.[0-9]{1,2})?$' or (r->>'amount')::numeric<=0
+      or (r->>'unit'='%' and (r->>'amount')::numeric>100)
+      or coalesce(jsonb_array_length(r->'conditions'),0)=0 then raise exception 'Invalid school discount'; end if;
+    if p_day<starts or p_day>ends then continue; end if;
+    yes:=false; no:=false; unknown_fact:=false;
+    for c in select value from jsonb_array_elements(r->'conditions') loop
+      actual:=p_facts->>(c->>'field'); target:=c->>'value'; comparison:=c->>'comparison';
+      if c->>'field'='familyStudents' and (comparison,target) is distinct from ('gte'::text,'2'::text)
+        then raise exception 'Invalid sibling rule'; end if;
+      if actual is null then unknown_fact:=true; continue; end if;
+      if c->>'field'='status' then
+        if coalesce(target,'') not in ('active','pending') or coalesce(comparison,'') not in ('eq','neq')
+          then raise exception 'Invalid status rule'; end if;
+        matched:=(actual=target)=(comparison='eq');
+      else
+        if coalesce(target,'') !~ '^[0-9]+$' then raise exception 'Invalid discount threshold'; end if;
+        matched:=case comparison
+          when 'gte' then actual::numeric>=target::numeric when 'gt' then actual::numeric>target::numeric
+          when 'lte' then actual::numeric<=target::numeric when 'lt' then actual::numeric<target::numeric
+          when 'eq' then actual::numeric=target::numeric when 'neq' then actual::numeric<>target::numeric end;
+      end if;
+      if matched is null then raise exception 'Invalid discount comparison'; end if;
+      yes:=yes or matched; no:=no or not matched;
+    end loop;
+    if r->>'match'='all' and no then continue; end if;
+    if unknown_fact and not (r->>'match'='any' and yes) then raise exception 'Check discount eligibility'; end if;
+    if not yes then continue; end if;
+    saving:=least(balance,round((r->>'amount')::numeric *
+      case when r->>'unit'='%' then balance::numeric/100 else 100 end)::integer);
+    if saving=0 then continue; end if;
+    item:=jsonb_build_object('id',r->>'id','name',r->>'name','savedCents',saving);
+    if policy->>'combination'='best' then
+      if saving>best then best:=saving; applied:=jsonb_build_array(item); end if;
+    else
+      balance:=balance-saving; applied:=applied||jsonb_build_array(item);
+    end if;
+  end loop;
+  balance:=balance-best;
+  return jsonb_build_object('policy',policy,'applied',applied,'discountCents',p_gross-balance,'netCents',balance);
+end $$;
+revoke all on function public.contact_cycle_discounts(jsonb,jsonb,date,integer) from public,anon,authenticated,service_role;
+
 -- The current catalogue cannot reprice an agreement. Use school-local dates.
 create function public.preview_contact_cycle_draft(
   p_tenant uuid,p_account uuid,p_student uuid,p_actor uuid,p_period uuid
@@ -29,6 +96,7 @@ declare
   cents bigint;
   series_id_checked uuid;
   minutes integer;
+  catalogue jsonb; setup_revision bigint; facts jsonb; discount jsonb;
 begin
   perform public.operational_onboarding_owner(p_tenant,p_actor,'supabase');
   select * into strict p from public.contact_billing_periods where id=p_period;
@@ -82,7 +150,18 @@ begin
     cents := t.rate_cents;
   end if;
   if cents is null or cents not between 1 and 999999999 then raise exception 'Review tuition amount'; end if;
-  return jsonb_build_object('period',p.id,'enrollment',t.enrollment_id,'student',p_student,'plan',t.plan_id,
+  select (state#>>'{setup,school,0,values,catalogueSettings}')::jsonb, revision into strict catalogue,setup_revision
+    from public.academy_workspaces where tenant_id=p_tenant for share;
+  select jsonb_build_object('familyStudents',count(distinct s.id),
+    'activeEnrollments',count(*) filter(where s.id=p_student),
+    'level',substr(agreement->>'level',6),'lessonMinutes',agreement->>'minutes','status','active')
+    into facts from public.students s join public.enrollments e on e.tenant_id=s.tenant_id and e.student_id=s.id
+    where s.tenant_id=p_tenant and s.account_id=p_account and e.status='active'
+      and coalesce(lower(e.custom_fields->>'status'),'active')='active';
+  discount:=public.contact_cycle_discounts(catalogue,facts,p.service_start,cents::integer);
+  if (discount->>'discountCents')::integer>0 and t.rate_cents<>(agreement->>'catalogueCents')::integer
+    then raise exception 'Review individual pricing before applying a school discount'; end if;
+  return discount || jsonb_build_object('discountRevision',setup_revision,'period',p.id,'enrollment',t.enrollment_id,'student',p_student,'plan',t.plan_id,
     'cycleStart',cycle_start,'start',p.service_start,'endExclusive',p.service_end,'issueDate',p.issue_date,
     'rateCents',t.rate_cents,'basis',t.basis,'rule',rule,'lessons',lesson_rows,
     'remainingLessons',remaining,'grossCents',cents);
@@ -112,8 +191,9 @@ begin
   end if;
   preview := public.preview_contact_cycle_draft(p_tenant,p_account,p_student,p_actor,p_period);
   if preview is distinct from p_reviewed then raise exception 'Review changed tuition' using errcode='PT409'; end if;
+  if (preview->>'netCents')::integer=0 then raise exception 'No payable tuition remains'; end if;
   insert into public.contact_tuition_totals(period_id,cents,evidence,verified_by)
-    values(p_period,(preview->>'grossCents')::integer,p_evidence,p_actor);
+    values(p_period,(preview->>'netCents')::integer,p_evidence,p_actor);
   perform public.create_contact_tuition(p_tenant,p_account,p_actor,p_student,p_invoice,array[p_period],p_due,true);
   insert into public.contact_cycle_drafts(period_id,tenant_id,account_id,invoice_id,reviewed,evidence)
     values(p_period,p_tenant,p_account,p_invoice,preview,p_evidence);
