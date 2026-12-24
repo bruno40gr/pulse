@@ -46,7 +46,13 @@ export function subscriptionRate(setup: Record<string, SetupRecord[]>, request: 
   return resolveRate(setup, request, readCatalogueSettings(setup)?.enabledLevels ?? [])
 }
 
-function resolveRate(setup: Record<string, SetupRecord[]>, request: RateRequest, enabled: string[]) {
+/** Offline recurring class proposals only. Never infer a plan from private pricing. */
+export function classCatalogueRate(setup: Record<string, SetupRecord[]>, request: RateRequest, format: 'group' | 'semi') {
+  return resolveRate(setup, request, readCatalogueSettings(setup)?.enabledLevels ?? [], format)
+}
+
+function resolveRate(setup: Record<string, SetupRecord[]>, request: RateRequest, enabled: string[],
+  format: 'private' | 'group' | 'semi' = 'private') {
   if (setup.school?.length !== 1 || !Array.isArray(setup.services) || !Array.isArray(setup.plans)) return null
   const service = unique(setup.services, request.service)
   const plan = unique(setup.plans, request.plan)
@@ -54,7 +60,7 @@ function resolveRate(setup: Record<string, SetupRecord[]>, request: RateRequest,
   const plans = setupAreas.find(area => area.id === 'plans')
   if (!service || !plan || !services || !plans || !enabled.includes(request.level) ||
     (service.bookingKind && service.bookingKind !== 'lesson') || !ownPriceChoices.includes(service.ownPrice) ||
-    !offered(service.formats, 'private') || !offered(service.scheduling, 'Recurring appointments') ||
+    !offered(service.formats, format) || !offered(service.scheduling, 'Recurring appointments') ||
     !offered(service.levelIds, request.level) || !offered(service.planIds, request.plan) ||
     !serviceDurations(service).includes(request.minutes) || plan.kind !== 'Subscription' ||
     !['Fixed amount', 'Per scheduled lesson'].includes(plan.basis) || validateSetup(services, service) || validateSetup(plans, plan)) return null

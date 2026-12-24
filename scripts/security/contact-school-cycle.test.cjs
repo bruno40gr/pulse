@@ -35,11 +35,26 @@ test('preserve every roster row, holding recorded terms, unsupported formats and
   const result=schoolTerms({...data,rows,expected:rows.length})
   assert.equal(result.summary.provisional,1)
   assert.equal(result.rows.length,rows.length)
-  assert.equal(result.summary.review['Separate class pricing'],2)
+  assert.equal(result.summary.review['Service format mismatch'],2)
   assert.ok(result.rows.slice(1).every(r=>r.status==='review' && r.reason && !r.catalogueRate))
   assert.equal(schoolTerms({...data,plans:[plan,{...plan,id:'other'}]}).summary.provisional,0)
   assert.throws(()=>schoolTerms({...data,expected:2}))
   assert.throws(()=>schoolTerms({...data,expected:2,rows:[row,row]}))
+})
+test('recurring class proposals require explicit links, pricing and matching format; forecasts stay private',()=>{
+  for(const [format,key] of [['group','group'],['semi-private','semi']]){
+    const values={...service.values,formats:JSON.stringify([key]),planIds:'["class"]',ownPrice:"Uses the school's pricing"}
+    const assigned={...row,format,service:'p',plan:'class'}
+    const snapshot={...data,services:[{...service,values}],rows:[assigned],plans:[plan,{id:'class',values:{...plan.values,price:'24'}}]}
+    const result=schoolTerms(snapshot).rows[0]
+    assert.equal(result.catalogueRate.amountCents,2400)
+    assert.equal(result.assumedSchoolRate,false)
+    assert.equal(schoolCycle(snapshot).summary.candidates,0)
+    for(const patch of [{service:null},{plan:null},{plan:'m'},{terms:true},{minutes:null},{level:null},{format:'private'},{format:'semi'}])
+      assert.equal(schoolTerms({...snapshot,rows:[{...assigned,...patch}]}).summary.provisional,0)
+    for(const patch of [{planIds:'[]'},{ownPrice:undefined},{scheduling:'["Scheduled class series"]'},{formats:'["private"]'}])
+      assert.equal(schoolTerms({...snapshot,services:[{...service,values:{...values,...patch}}]}).summary.provisional,0)
+  }
 })
 test('school cycle proposes links only in memory and never converts projected tuition into a balance',()=>{
   const original=JSON.stringify(data)

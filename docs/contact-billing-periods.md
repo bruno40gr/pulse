@@ -169,7 +169,12 @@ ended enrolment. Neither may contribute to the target school's counts.
 Use the same school snapshot described below with `node scripts/security/contact-school-cycle.cjs --terms`.
 Add `--details` for one provisional catalogue rate or review reason per active enrolment.
 This mode checks the service, plan, level, duration and school revision independently
-of lesson coverage. It keeps existing agreements for review and gives no class a private rate.
+of lesson coverage. It keeps existing agreements for review. Recurring group and
+semi-private proposals require an explicit service and plan on the enrolment,
+the plan linked to that service, a saved pricing source, compatible format,
+duration and level. Never infer a class plan from the school's only subscription.
+The monthly forecast still excludes these classes; a rate alone cannot verify
+class dates, coverage or a billable period.
 Check proposed links, any assumed school rate and individual agreements before approval.
 Effective dates and anchors remain unset. A proposal cannot establish a payment date,
 prior coverage, a discount, a balance or permission to invoice. Run a fresh snapshot after policy edits.

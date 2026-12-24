@@ -2,7 +2,7 @@ import { readCatalogueSettings } from './catalogue-settings'
 import { tuitionDiscounts } from './contact-tuition-discounts'
 import { addBillingMonths, billingDate } from './academy/academy-billing'
 import { simulateTuition } from './contact-cycle-simulation'
-import { subscriptionRate } from './contact-subscription-rate'
+import { classCatalogueRate, subscriptionRate } from './contact-subscription-rate'
 import { ownPriceChoices, selection, serviceDurations, type SetupRecord } from './school-setup-content'
 
 type Row = {
@@ -16,18 +16,25 @@ type Snapshot = {
   expected: number; rows: Row[]
 }
 
-function matchCatalogue(input: Snapshot, row: Row) {
+function matchCatalogue(input: Snapshot, row: Row, mode: 'forecast' | 'terms') {
   const { account, student, enrollment } = row
   const identity = { account, student, enrollment, linked: row.linked }
   const hold = (reason: string) => ({ ...identity, status: 'review' as const, reason })
   if (!account) return hold('Missing account')
   if (row.terms !== false) return hold('Check existing terms and coverage')
-  if (row.format !== 'private') return hold('Separate class pricing')
+  if (row.format !== 'private' && row.format !== 'group' && row.format !== 'semi-private') return hold('Check enrollment format')
+  if (mode === 'forecast' && row.format !== 'private') return hold('Separate class pricing')
+  const format = row.format === 'semi-private' ? 'semi' : row.format
   const services = input.services.filter(s => row.service !== null ? s.id === row.service :
     row.title && s.values.name.trim().toLowerCase() === row.title.trim().toLowerCase())
   if (services.length !== 1 || !services[0].id) return hold('Check service')
   const service = services[0], values = service.values
-  if (!selection(values.formats).includes('private')) return hold('Service format mismatch')
+  if (!selection(values.formats).includes(format)) return hold('Service format mismatch')
+  if (format !== 'private') {
+    if (!row.service || !row.plan) return hold('Assign class service and plan')
+    if (!selection(values.planIds).includes(row.plan)) return hold('Link class plan to service')
+    if (!values.ownPrice) return hold('Confirm class pricing source')
+  }
   const minutes = Number(row.minutes)
   if (!minutes || !serviceDurations(values).includes(minutes)) return hold('Check duration')
   const level = /^\d$/.test(row.level ?? '') ? 'level' + row.level : row.level?.toLowerCase().replace(/^level /, 'level')
@@ -47,12 +54,12 @@ function matchCatalogue(input: Snapshot, row: Row) {
       planIds: links.length ? values.planIds : JSON.stringify([plan.id]) } }],
     plans: input.plans,
   }
-  return { status: 'matched' as const, identity, account, setup, service, plan, level, minutes,
-    needsServiceLink: !links.length, assumedSchoolRate: values.ownPrice == null }
+  return { status: 'matched' as const, identity, account, setup, service, plan, level, minutes, format,
+    needsServiceLink: !links.length, assumedSchoolRate: values.ownPrice == null } as const
 }
 
 function propose(input: Snapshot, row: Row) {
-  const match = matchCatalogue(input, row)
+  const match = matchCatalogue(input, row, 'forecast')
   if (match.status === 'review') return match
   const { month, revision } = input
   const { identity, account, setup, service, plan, level, minutes, needsServiceLink, assumedSchoolRate } = match
@@ -105,10 +112,11 @@ export function schoolTerms(input: Snapshot) {
     const scope = { account, student, enrollment, linked, format, revision: input.revision }
     const hold = (reason: string) => ({ ...scope, status: 'review' as const, reason })
     try {
-      const match = matchCatalogue(input, row)
+      const match = matchCatalogue(input, row, 'terms')
       if (match.status === 'review') return hold(match.reason)
       const selection = { service: match.service.id, plan: match.plan.id, level: match.level, minutes: match.minutes }
-      const rate = subscriptionRate(match.setup, selection)
+      const rate = match.format === 'private' ? subscriptionRate(match.setup, selection)
+        : classCatalogueRate(match.setup, selection, match.format)
       if (!rate || !['Monthly', 'Weekly', 'Every two weeks'].includes(rate.cadence) || rate.amountCents < 0)
         return hold('Check catalogue rules')
       return { ...scope, status: 'provisional' as const, ...selection, catalogueRate: rate,
