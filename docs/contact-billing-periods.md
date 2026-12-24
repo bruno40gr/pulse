@@ -163,3 +163,30 @@ be resolved before running the strict catalogue calculation.
 Test with `bash scripts/security/check-contact-cycle-readiness.sh`. The
 isolated fixture includes a second school with matching local IDs and an
 ended enrolment. Neither may contribute to the target school's counts.
+
+### Propose monthly links and simulate a school month
+
+Use `scripts/security/contact-school-cycle.sql` as a single read-only
+operator query. Set the school UUID and the first day of the requested
+month in the first CTE. Run on the active roster for a prospective month.
+The query does not reconstruct historical enrolments. Use one consistent
+snapshot. Pipe the raw snapshot JSON (psql unaligned, tuples only) into
+`node scripts/security/contact-school-cycle.cjs`. Keep this data private.
+No credentials or database access are needed by the calculator.
+
+The default report groups exceptions and shows a candidate subtotal.
+Use `--details` for one proposal or reason per enrolment. Row numbers
+are specific to this run. Only in an authorized local review, setting
+`include_ids` to true in the SQL returns the school record IDs for
+matching. Never commit snapshots or detailed results.
+
+The simulation asks what a full calendar month would cost for a new
+private subscription starting on day one with no previous coverage.
+A unique service and subscription plan may be linked in memory. Missing
+pricing mode without a service price uses the school rate for this
+scenario only. The report counts both assumptions. Existing terms,
+unsupported class formats, uncertain dates, unconfigured levels and
+ambiguous matches require review. Amount due stays null. No assignments,
+agreements, invoices, discounts, credits, fees or balances are written.
+Check actual cutover dates, coverage and agreed individual rates before
+approving any of these proposals.

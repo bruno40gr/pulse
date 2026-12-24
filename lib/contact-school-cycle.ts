@@ -1,0 +1,95 @@
+import { addBillingMonths, billingDate } from './academy/academy-billing'
+import { simulateTuition } from './contact-cycle-simulation'
+import { ownPriceChoices, selection, serviceDurations, type SetupRecord } from './school-setup-content'
+
+type Row = {
+  account: string | null; student: string; enrollment: string; format: string
+  service: string | null; title: string | null; plan: string | null; level: string | null
+  minutes: string | null; linked: boolean; terms: boolean
+  complete: boolean | null; lessons: [string, number][]
+}
+type Snapshot = {
+  month: string; revision: number; settings: string; services: SetupRecord[]; plans: SetupRecord[]
+  expected: number; rows: Row[]
+}
+
+// Only answer "what would a full month at catalogue prices cost?".
+// No approved link, invoice date, balance or authority to issue is produced.
+function propose(input: Snapshot, row: Row) {
+  const { month, revision } = input
+  const { account, student, enrollment } = row
+  const identity = { account, student, enrollment, linked: row.linked }
+  const hold = (reason: string) => ({ ...identity, status: 'review' as const, reason })
+  if (!account) return hold('Missing account')
+  if (row.terms !== false) return hold('Check existing terms and coverage')
+  if (row.format !== 'private') return hold('Separate class pricing')
+  const services = input.services.filter(s => row.service !== null ? s.id === row.service :
+    row.title && s.values.name.trim().toLowerCase() === row.title.trim().toLowerCase())
+  if (services.length !== 1 || !services[0].id) return hold('Check service')
+  const service = services[0], values = service.values
+  if (!selection(values.formats).includes('private')) return hold('Service format mismatch')
+  const minutes = Number(row.minutes)
+  if (!minutes || !serviceDurations(values).includes(minutes)) return hold('Check duration')
+  const level = /^\d$/.test(row.level ?? '') ? 'level' + row.level : row.level?.toLowerCase().replace(/^level /, 'level')
+  if (!level || !selection(values.levelIds).includes(level)) return hold('Check level')
+  const links = selection(values.planIds)
+  if (!Array.isArray(links) || new Set(links).size !== links.length ||
+      links.some(id => input.plans.filter(p => p.id === id).length !== 1)) return hold('Check service plans')
+  const candidates = input.plans.filter(p => p.values.kind === 'Subscription' &&
+    (row.plan === null || row.plan === p.id) && (!links.length || links.includes(p.id)))
+  if (candidates.length !== 1 || !candidates[0].id) return hold('Check plan assignment')
+  const plan = candidates[0]
+  if (plan.values.cadence !== 'Monthly') return hold('Requires a verified cycle anchor')
+  if (row.complete !== true || !row.lessons.length) return hold('Incomplete calendar')
+  if (new Set(row.lessons.map(([day]) => day)).size !== row.lessons.length ||
+      row.lessons.some(([day, length]) => !billingDate(day) || day.slice(0,7) !== month.slice(0,7) || length !== minutes))
+    return hold('Check lesson dates and lengths')
+  if (values.ownPrice == null && values.durationPrices) return hold('Check service pricing')
+  // Apply proposed links only to this copy. Never mutate the catalogue or enrolment.
+  const setup = {
+    school: [{ id: 'snapshot', values: { catalogueSettings: input.settings } }],
+    services: [{ ...service, values: { ...values, ownPrice: values.ownPrice ?? ownPriceChoices[0],
+      planIds: links.length ? values.planIds : JSON.stringify([plan.id]) } }],
+    plans: input.plans,
+  }
+  const tenant = 'snapshot'
+  const result = simulateTuition({ tenant, account, revision, day: month, setup,
+    // Hypothetical new term only. Zero prior coverage is a scenario assumption.
+    coverage: [], subscriptions: [{ tenant, account, student, enrollment, service: service.id, plan: plan.id,
+      level, minutes, startsOn: month, anchor: month, calendar: {
+        start: month, end: addBillingMonths(month, 1), complete: true,
+        confirmed: row.lessons.map(([date, minutes]) => ({ id: date, date, minutes })),
+      } }] })
+  const line = result.rows[0]
+  if (line.status !== 'proposed') return hold('Check catalogue rules')
+  return { ...identity, status: 'candidate' as const, service: service.id, plan: plan.id, level, minutes,
+    needsServiceLink: !links.length, assumedSchoolRate: values.ownPrice == null,
+    start: month, end: line.end, lessons: row.lessons.length, basis: line.terms.basis,
+    rateCents: line.terms.amountCents, scenarioCents: line.tuitionCents }
+}
+
+export function schoolCycle(input: Snapshot) {
+  if (!billingDate(input.month) || !input.month.endsWith('-01') || !Number.isSafeInteger(input.revision) ||
+      input.revision < 0 || !input.expected || input.rows.length !== input.expected ||
+      new Set(input.rows.map(r => r.enrollment)).size !== input.expected ||
+      new Set(input.services.map(s => s.id)).size !== input.services.length ||
+      new Set(input.plans.map(p => p.id)).size !== input.plans.length)
+    throw Error('Invalid or incomplete school snapshot')
+  const accounts = new Map<string, string | null>()
+  for (const r of input.rows) {
+    if (!r.student || !r.enrollment || (accounts.has(r.student) && accounts.get(r.student) !== r.account))
+      throw Error('Inconsistent student scope')
+    accounts.set(r.student, r.account)
+  }
+  const rows = input.rows.map(row => propose(input, row))
+  const candidates = rows.filter(r => r.status === 'candidate')
+  const subtotal = candidates.reduce((total, r) => total + r.scenarioCents, 0)
+  if (!Number.isSafeInteger(subtotal)) throw Error('Invalid tuition subtotal')
+  const review: Record<string, number> = {}
+  for (const r of rows) if (r.status === 'review') review[r.reason] = (review[r.reason] ?? 0) + 1
+  return { summary: { month: input.month, revision: input.revision, active: rows.length, candidates: candidates.length,
+    missingNativeLinks: rows.filter(r => !r.linked).length, needsServiceLinks: candidates.filter(r => r.needsServiceLink).length,
+    assumedSchoolRates: candidates.filter(r => r.assumedSchoolRate).length,
+    lessons: candidates.reduce((total, r) => total + r.lessons, 0), candidateSubtotalCents: subtotal,
+    review, amountDue: null }, rows }
+}
