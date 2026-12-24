@@ -129,3 +129,23 @@ credits and non-tuition items cannot be inferred from a past payment.
 
 Run `bash scripts/security/check-contact-periods.sh` in Docker and
 `node scripts/security/contact-tuition-outlook.test.cjs` for isolated checks.
+
+## Billing › ODE-14 · Offline cycle simulation
+
+Run `node scripts/security/contact-cycle-simulation.test.cjs` for a complete
+synthetic tuition cycle with no network, history or payment provider.
+`simulateTuition` in `lib/contact-cycle-simulation.ts` takes one school's
+catalogue revision, one account's private subscriptions, and a local day.
+Each row describes the cycle containing that day. All ends are exclusive.
+Supply the original cycle anchor, full cycle calendar including any lessons
+before a partial start, and all existing tuition coverage including drafts
+and settled lines. Pass null when coverage is unknown. Each confirmed
+lesson must belong to the supplied subscription. The caller must verify
+ownership and completeness before constructing the input.
+
+The result is a proposed gross tuition amount. An unresolved subscription
+withholds the account total. Existing coverage suppresses a line. Partial
+overlap requires review. This module cannot approve terms, issue invoices,
+or collect payment. Remaining work includes connecting the native records,
+checking legacy coverage at cutover, applying adjustments, and verifying
+invoice dates and payer arrangements before issuance.

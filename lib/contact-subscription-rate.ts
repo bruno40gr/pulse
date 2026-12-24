@@ -85,11 +85,17 @@ function resolveRate(setup: Record<string, SetupRecord[]>, request: RateRequest,
 
 /** Hypothetical tuition only. Dates and lesson counts are scenario inputs, never invoice evidence. */
 export function estimateTuition(rate: NonNullable<ReturnType<typeof subscriptionRate>>, scenario: {
-  cycleStart: string; serviceStart: string; totalLessons?: number; remainingLessons?: number
+  cycleStart: string; serviceStart: string; anchor?: string; totalLessons?: number; remainingLessons?: number
 }) {
   const { cycleStart, serviceStart, totalLessons, remainingLessons } = scenario
   if (![cycleStart, serviceStart].every(day => /^20\d{2}-/.test(day) && billingDate(day))) return null
-  const end = rate.cadence === 'Monthly' ? addBillingMonths(cycleStart, 1) :
+  // A short month can clip the anchor day. Advance from the original date.
+  const anchor = scenario.anchor ?? cycleStart
+  if (!billingDate(anchor) || anchor > cycleStart) return null
+  const months = (Number(cycleStart.slice(0, 4)) - Number(anchor.slice(0, 4))) * 12 +
+    Number(cycleStart.slice(5, 7)) - Number(anchor.slice(5, 7))
+  if (rate.cadence === 'Monthly' && addBillingMonths(anchor, months) !== cycleStart) return null
+  const end = rate.cadence === 'Monthly' ? addBillingMonths(anchor, months + 1) :
     rate.cadence === 'Weekly' ? addBillingDays(cycleStart, 7) :
     rate.cadence === 'Every two weeks' ? addBillingDays(cycleStart, 14) : null
   if (!end || serviceStart < cycleStart || serviceStart >= end) return null
