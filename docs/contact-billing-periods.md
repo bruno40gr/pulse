@@ -44,3 +44,31 @@ writes, verify legacy coverage, confirm the school-local issue day, implement
 audited replacements and voids, and reconcile any unlinked manual tuition.
 The service role can read the scoped migration review after installation.
 It cannot create tuition records through the private command.
+
+## Existing subscriptions
+
+In Billing → Payers & plans, Review change opens the read-only monthly
+catalogue for eligible native enrollments. The owner must have billing,
+contacts and subscription read access. Both connected School Onboarding
+and subscription rate reads must be enabled. Imported Opus plans keep
+their existing separate flow.
+
+For each existing native subscription, match the school, account, student
+and enrollment IDs to the original signed terms or an authoritative billing
+schedule. Record its effective start and original cycle anchor separately.
+Use the original approved plan revision and price. If they cannot be
+established, leave the subscription unverified.
+
+For each period, require an explicit service range and issue date from
+an itemized invoice or approved schedule. Convert an inclusive final
+service day to the next day for storage. Keep the dated document reference
+and verifier on each record. Check that every period up to the proposed
+transition is accounted for, including pauses. Reconcile existing invoices
+and any payments against the individual service dates before attesting a
+total. A payment date, a first lesson, and the current price list cannot
+supply missing historical dates. Conflicting or partial evidence requires
+review. An empty result never authorizes a charge.
+
+The Opus snapshot and enrollment schema in this branch lack the complete
+evidence. There is no automatic backfill. Review links open only issued
+invoices already visible for the selected student.

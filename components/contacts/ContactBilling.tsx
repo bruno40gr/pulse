@@ -13,6 +13,7 @@ import { LessonSummary } from '@/components/ui/LessonSummary'
 import { SectionTitle } from '@/components/ui/SectionTitle'
 import { useMediaQuery } from '@/lib/useMediaQuery'
 import { AccountWorkspace, InlineWorkspaceContext } from '@/components/academy/content-studio-prototype/students/AccountWorkspace'
+import { TuitionReview } from './TuitionReview'
 import { SubscriptionEditor } from '@/components/academy/content-studio-prototype/students/SubscriptionEditor'
 import { AddMethod, BillingPayers } from './BillingPayers'
 import { Modal, ModalBody, ModalFooter, ModalHeader } from '@/components/ui/Modal'
@@ -31,11 +32,13 @@ const today = () => new Intl.DateTimeFormat('sv-SE', { timeZone: COMMUNICATION_T
 
 type MonthlyOffer = { service: string; plan: string; level: string; minutes: number; title: string; levelName: string; priceCents: number }
 
-function SubscriptionMigration({ plan, choices, schedule, catalogue, current }: {
+function SubscriptionMigration({ plan, choices, schedule, catalogue, current, native }: {
+  native?: { invoices: Charge[]; open: (id: string) => void }
   catalogue?: string; current?: { level?: string | number | null; duration?: string | number | null }
   plan: BillingArrangement; choices: SubscriptionChange[]; schedule?: (change: SubscriptionChange) => void
 }) {
   const [target, setTarget] = useState('')
+  const [revision, setRevision] = useState<number>()
   const [offers, setOffers] = useState<MonthlyOffer[] | null>()
   useEffect(() => {
     if (!catalogue) return
@@ -50,7 +53,7 @@ function SubscriptionMigration({ plan, choices, schedule, catalogue, current }: 
           Number.isInteger(item.minutes) && item.minutes > 0 && Number.isSafeInteger(item.priceCents) && item.priceCents >= 0)) {
         throw Error('Subscription options unavailable.')
       }
-      if (!cancel.signal.aborted) setOffers(body.options)
+      if (!cancel.signal.aborted) { setRevision(body.revision); setOffers(body.options) }
     }).catch(() => { if (!cancel.signal.aborted) setOffers(null) })
     return () => cancel.abort()
   }, [catalogue])
@@ -62,7 +65,7 @@ function SubscriptionMigration({ plan, choices, schedule, catalogue, current }: 
   const pending = plan.scheduledChange
   const choice = pending ?? choices.find(item => item.subscriptionId === target)
   const label = (item: SubscriptionChange) => `${item.title} · Level ${item.level} · ${item.duration} min`
-  return <DenseSectionPanel title="Change subscription" actions={!pending &&
+  return <DenseSectionPanel title={native ? plan.title : "Change subscription"} actions={!native && !pending &&
     <Button type="button" disabled={!choice || !schedule} onClick={() => choice && schedule?.(choice)}>Schedule change</Button>}>
     <FieldGrid columns={1}>
       {pending ? <DetailField label="New subscription" value={label(pending)} /> :
@@ -71,6 +74,9 @@ function SubscriptionMigration({ plan, choices, schedule, catalogue, current }: 
           {options.map(item => <option key={key(item)} value={key(item)}>{item.title} · {item.levelName} · {item.minutes} min</option>)}
           {choices.map(item => <option key={item.subscriptionId} value={item.subscriptionId}>{label(item)}</option>)}
         </Select>}
+      {native ? (preview && catalogue && revision !== undefined ?
+        <TuitionReview key={target} catalogue={catalogue} revision={revision} offer={preview} invoices={native.invoices} open={native.open} /> :
+        !options.length && <Notice>No alternative monthly plans are available.</Notice>) : <>
       <FieldGrid>
         <DetailField label="Current price" value={money(plan.priceCents ?? null)} />
         <DetailField label="New monthly price" value={money(choice?.priceCents ?? preview?.priceCents ?? null)} />
@@ -78,6 +84,7 @@ function SubscriptionMigration({ plan, choices, schedule, catalogue, current }: 
       <DetailField label="Effective date" value={choice ? new Date(`${choice.effectiveFrom}T12:00:00Z`).toLocaleDateString('en-US', {
         month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC',
       }) : 'Unavailable'} />
+      </>}
     </FieldGrid>
   </DenseSectionPanel>
 }
@@ -300,7 +307,9 @@ function AccountBilling({ tenant, account, student, compact, profilePlan, onPlan
   const canManage = data.canWrite && data.canEditArrangements && !!data.payerContacts
   const pay = (openOnly || (data.canWrite && data.manualPayments)) && outstanding !== null && outstanding > 0 && <Button disabled={busy} onClick={() => record()}>{openOnly || canManage ? 'Take payment' : 'Record payment'}</Button>
   const payers = billingPayers(formData)
-  const canOpen = (item: BillingArrangement) => reviewPlans || (!!canManage && arrangements.includes(item))
+  const nativePlan = (item: BillingArrangement) => !localReview && !data.partialAsOf &&
+    data.nativeReviewPlans?.some(row => row.student === item.student && row.enrollment === item.subscriptionId)
+  const canOpen = (item: BillingArrangement) => nativePlan(item) || reviewPlans || (!!canManage && arrangements.includes(item))
   const learnerName = (item: BillingArrangement) => planStudents.find(s => s.id === item.student)?.name || studentName(item.student)
   function closePlan() {
     setAddingCard(false)
@@ -335,10 +344,14 @@ function AccountBilling({ tenant, account, student, compact, profilePlan, onPlan
     <div><Button type="button" variant="secondary" size="sm" disabled={!selectedPayer || busy}
       onClick={() => setAddingCard(true)}>Add payment method</Button></div>
   </form>
-  const catalogue = reviewPlans && !localReview && active && data.canReadSubscriptionRates === true &&
-    data.reviewedPlans?.some(item => item.student === active.student && item.enrollment === active.subscriptionId)
+  const native = !!active && nativePlan(active)
+  const catalogue = active && (native || (reviewPlans && !localReview && data.canReadSubscriptionRates === true &&
+    data.reviewedPlans?.some(item => item.student === active.student && item.enrollment === active.subscriptionId)))
     ? `${url}&${new URLSearchParams({ subscriptionRate: 'options', student: active.student, enrollment: active.subscriptionId })}` : undefined
-  const subscriptionEditor = active && <>
+  const subscriptionEditor = native && active
+    ? <SubscriptionMigration native={{ invoices: charges.filter(c => !c.draft && c.student === active.student),
+        open: id => { closePlan(); setTab('invoices'); remember({ invoice: id, status: '' }); openInvoice(id) } }} key={catalogue} plan={active} catalogue={catalogue} current={selected} choices={[]} />
+    : active && <>
       <SubscriptionEditor extended paymentFormId={payerFormId} payer={assignment} disablePayer={!canAssign}
         migration={<SubscriptionMigration key={catalogue ?? active.id} plan={active} catalogue={catalogue} current={selected}
           choices={localReview && canManage ? localReview.replacements(active.id) : []}
@@ -417,7 +430,7 @@ function AccountBilling({ tenant, account, student, compact, profilePlan, onPlan
     <div className={s.scroll} key={positionKey} ref={scroll}><div className={s.body}>
       {messages}
       {tab === 'arrangements' ? active ? <InlineWorkspaceContext.Provider value={true}>
-        <AccountWorkspace title="Edit subscription" accountName={learnerName(active)} backLabel="Payers & plans" onBack={closePlan}>
+        <AccountWorkspace title={native ? 'Review subscription change' : 'Edit subscription'} accountName={learnerName(active)} backLabel="Payers & plans" onBack={closePlan}>
           {subscriptionEditor}
         </AccountWorkspace>
       </InlineWorkspaceContext.Provider> : <div className={s.stack} style={{ gap: spacing['3xl'] }}>
@@ -433,7 +446,8 @@ function AccountBilling({ tenant, account, student, compact, profilePlan, onPlan
             { id: 'payer', header: 'Payer', width: '1fr', render: item => item.reviewedPayer || payers.find(h => h.id === item.payerId)?.name || 'Unavailable' },
             { id: 'method', header: 'Payment method', width: '1.2fr', render: item => data.paymentMethods?.find(m => m.id === item.methodId && m.payerId === item.payerId)?.label || 'Unavailable' },
             { id: 'next', header: 'Next invoice', width: '1.2fr', render: item => item.nextInvoice ? `${money(item.nextInvoice.cents)} · ${dateLabel(item.nextInvoice.date)}` : 'Unavailable' },
-            { id: 'edit', header: '', width: reviewPlans || canManage ? '9rem' : '0fr', render: item => canOpen(item) &&
+            { id: 'edit', header: '', width: reviewPlans || canManage || rows.some(nativePlan) ? '9rem' : '0fr', render: item => nativePlan(item) ?
+              <Button variant="secondary" size="sm" disabled={busy} aria-label={`Review change: ${item.title} for ${learnerName(item)}`} onClick={() => openPlan(item)}>Review change</Button> : canOpen(item) &&
               <Button variant="secondary" size="sm" disabled={busy} aria-label={`Edit subscription: ${item.title} for ${learnerName(item)}`} onClick={() => openPlan(item)}>Edit subscription</Button> },
           ]} />
         </section>

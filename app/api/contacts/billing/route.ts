@@ -151,7 +151,8 @@ async function billing(request: Request, write: boolean) {
             typeof current.periodReviewRequired !== 'boolean' || !Array.isArray(current.blockingInvoices) ||
             current.blockingInvoices.some((id: unknown) => typeof id !== 'string' || !UUID_PATTERN.test(id)) ||
             !Number.isSafeInteger(current.currentRateCents) || current.currentRateCents < 0) return unavailable()
-          return reply({ migrationReview: current, proposedRate: result, revision, canWrite: false })
+          return reply({ migrationReview: current, proposedRate: result, revision, canWrite: false,
+            tenant: access.tenantId, account, student: query.get('student'), enrollment: query.get('enrollment') })
         }
         if (estimate) {
           const tuitionEstimate = estimateTuition(result, {
@@ -232,6 +233,23 @@ async function billing(request: Request, write: boolean) {
   if (error?.code === 'PT409') return reply({ error: 'These tuition dates are already on another invoice.' }, 409)
   if (error?.code === 'P0001') return reply({ error: 'Billing changed. Reopen the account before continuing.' }, 409)
   if (error || !data) return reply({ error: 'Billing is unavailable. Try again.' }, 503)
+  if (!write && ratesEnabled && actor.permissions.has(PERMISSIONS.contactsRead) &&
+    actor.permissions.has(PERMISSIONS.subscriptionsRead)) {
+    // Only advertise subscriptions that can use the native review. Recheck
+    // membership, enrollment and pricing on every subsequent request.
+    try {
+      const eligible = await supabaseAdmin.from('enrollments').select('id,student_id,students!inner(id)')
+        .eq('tenant_id', access.tenantId).eq('students.tenant_id', access.tenantId).eq('students.account_id', account)
+        .eq('status', 'active').eq('service_type', 'private').eq('plan_name', 'Ongoing subscription')
+        .eq('custom_fields->>origin', 'native_enrollment_v1')
+      if (!eligible.error && Array.isArray(eligible.data)) {
+        const nativeReviewPlans = eligible.data.map(row => ({ student: row.student_id, enrollment: row.id }))
+        return reply({ ...data, canWrite, nativeReviewPlans })
+      }
+    } catch {
+      // A failed eligibility lookup must leave existing billing history accessible.
+    }
+  }
   return reply({ ...data, canWrite })
 }
 

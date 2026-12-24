@@ -79,6 +79,7 @@ export type BillingAccount = {
   paymentMethods?: { id: string; payerId: string; label: string; cardholderName?: string; status?: 'Expired' | 'Invalid' }[]
   arrangements?: BillingArrangement[]
   reviewedPlans?: ReviewedPlan[]
+  nativeReviewPlans?: { student: string; enrollment: string }[]
   schoolName?: string
   schoolLogo?: string
   canAppendFields?: boolean

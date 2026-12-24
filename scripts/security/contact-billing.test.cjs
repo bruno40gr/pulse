@@ -553,3 +553,23 @@ test('manual billing cannot discard subscription coverage and issue an untracked
   }
   assert.equal(api.calls.length,0)
 })
+
+test('only eligible owners receive native review links and an enrollment outage preserves billing history',async()=>{
+  const env={CONTACT_SUBSCRIPTION_RATES_ENABLED:'1', ENABLE_CONNECTED_SCHOOL_ONBOARDING:'true'}
+  const data={charges:[charge]}
+  const permissions=['contacts.read','subscriptions.read']
+  const filters={}
+  const from=table=>{
+    assert.equal(table,'enrollments')
+    return {select(){return this},eq(key,value){filters[key]=value;return this},
+      data:[{id:enrollment,student_id:student}]}
+  }
+  const read=async(role,staff)=> (await setup(role,null,false,false,env,data,null,staff).get()).json()
+  assert.deepEqual((await read('owner',{permissions,from})).nativeReviewPlans,[{student,enrollment}])
+  assert.deepEqual(filters,{tenant_id:'school','students.tenant_id':'school','students.account_id':id,
+    status:'active',service_type:'private',plan_name:'Ongoing subscription','custom_fields->>origin':'native_enrollment_v1'})
+  for(const result of [await read('owner',{permissions,from(){throw Error()}}),
+    await read('owner',{permissions:['contacts.read'],from}),await read('staff',{permissions,from})]){
+    assert.deepEqual(result,{...data,canWrite:false})
+  }
+})
