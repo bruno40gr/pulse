@@ -149,3 +149,17 @@ overlap requires review. This module cannot approve terms, issue invoices,
 or collect payment. Remaining work includes connecting the native records,
 checking legacy coverage at cutover, applying adjustments, and verifying
 invoice dates and payer arrangements before issuance.
+
+### Check enrolment links before cutover
+
+Use `scripts/security/contact-cycle-readiness.sql` with one school UUID in
+the target CTE. Its default null target returns no rows. This single query
+reports counts by format and the first catalogue issue found. Missing
+identity, plan and term counts can overlap. A single school plan means
+only that there is one subscription plan of a supported cadence. The report
+does not approve rates or check lesson dates. A missing service link must
+be resolved before running the strict catalogue calculation.
+
+Test with `bash scripts/security/check-contact-cycle-readiness.sh`. The
+isolated fixture includes a second school with matching local IDs and an
+ended enrolment. Neither may contribute to the target school's counts.
