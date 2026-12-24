@@ -47,6 +47,7 @@ function setup(roleKey, error, review = false, writesEnabled = true, env = {}, d
     }},
     '@/lib/supabase/admin': {supabaseAdmin:{from:staff.from,rpc:async (name,args)=>{
       calls.push(args)
+      if (name === 'preview_contact_reconciliation') return staff.reconciliation ?? { data: null }
       if (name === 'review_contact_migration') return staff.migration ?? { data: null }
       if (school && name === 'operational_onboarding_gateway') return school
       if(env.OPUS_BILLING_READ_TENANT) assert.equal(name,'read_opus_billing')
@@ -86,12 +87,12 @@ function rateApi({ role='owner', env, scope, service, plan, levels=['level1'], d
   },{data:{revision,setup:saved},error:null},staff)
 }
 
-function nativeRates({tenant='school',permissions=['contacts.read','subscriptions.read'],row={},error=null,env,migration,...config}={}) {
+function nativeRates({tenant='school',permissions=['contacts.read','subscriptions.read'],row={},error=null,env,migration,reconciliation,...config}={}) {
   const reads=[]
   const record={tenant_id:tenant,id:enrollment,student_id:student,'students.tenant_id':tenant,'students.account_id':id,
     'students.id':student,status:'active',service_type:'private',plan_name:'Ongoing subscription',
     'custom_fields->>origin':'native_enrollment_v1',...row}
-  const staff={tenant,permissions,migration,from(table){
+  const staff={tenant,permissions,migration,reconciliation,from(table){
     const filters={}
     reads.push(table)
     return {select(){return this},eq(key,value){filters[key]=value;return this},async maybeSingle(){
@@ -585,5 +586,27 @@ test('missing historical evidence stays distinct from a clean migration review',
   for(const patch of [{firstGap:undefined},{firstGap:{start:'2028-02-30',last:'2028-03-01'}},
     {firstGap:{start:'2028-04-01',last:effectiveFrom}},{incompleteCoverage:-1},{missingTotals:null},{unlinkedInvoices:0.1}]){
     assert.deepEqual(await review({...data,...patch}),{unavailable:true,canWrite:false})
+  }
+})
+
+test('reconciliation previews use verified native scope, explicit dates and current school revision',async()=>{
+  const request=change+'&invoice='+id+'&serviceStart=2028-03-01&serviceLast=2028-03-31&issued=2028-02-25'
+  const data={status:'preview',invoice:id,start:'2028-03-01',last:'2028-03-31',issued:'2028-02-25',cents:18000,
+    remainingStart:null,gapLast:'2028-03-31'}
+  const api=nativeRates({reconciliation:{data}})
+  assert.deepEqual(await (await api.get(request)).json(),{preview:data,revision:7,canWrite:false})
+  assert.deepEqual(JSON.parse(JSON.stringify(api.calls.at(-1))),{p_tenant:'school',p_account:id,p_student:student,
+    p_enrollment:enrollment,p_effective:'2028-04-07',p_invoice:id,p_start:data.start,p_last:data.last,p_issued:data.issued})
+  for(const suffix of [request+'&invoice='+id,request.replace('03-31','04-07'),request.replace('03-01','02-30'),
+    request.replace('02-25','02-31'),request.split('&issued')[0],request.replace(id,'invalid')]){
+    assert.equal((await nativeRates().get(suffix)).status,400)
+  }
+  assert.equal((await nativeRates({revision:9}).get(request)).status,409)
+  assert.equal((await nativeRates({role:'staff'}).get(request)).status,403)
+  assert.equal((await rateApi().get(request)).status,404)
+  for(const reconciliation of [{data:null},{data:{...data,invoice:student}},{data,error:{code:'PGRST202'}}]){
+    const blocked=nativeRates({reconciliation})
+    assert.deepEqual(await (await blocked.get(request)).json(),{unavailable:true,canWrite:false})
+    assert.equal(blocked.calls.length,2)
   }
 })

@@ -56,6 +56,7 @@ async function billing(request: Request, write: boolean) {
   const list = query.get('subscriptionRate') === 'options'
   const estimate = query.get('subscriptionRate') === 'estimate'
   const migration = query.get('subscriptionRate') === 'migration'
+  const reconcile = migration && query.has('invoice')
   const teaching = query.get('subscriptionRate') === 'teaching'
   const ratesEnabled = owner && actor.authSource === 'supabase' && !!actor.membershipId &&
     process.env.CONTACT_SUBSCRIPTION_RATES_ENABLED === '1' && process.env.ENABLE_CONNECTED_SCHOOL_ONBOARDING === 'true'
@@ -75,6 +76,15 @@ async function billing(request: Request, write: boolean) {
       if (!/^20\d{2}-\d{2}-\d{2}$/.test(day) || !Number.isFinite(Date.parse(day)) ||
         !new Date(day).toISOString().startsWith(day)) return reply({ error: 'Check the change date.' }, 400)
       fields.push('effectiveFrom')
+      if (reconcile) {
+        const dates = ['serviceStart', 'serviceLast', 'issued'].map(key => query.get(key) || '')
+        if (!UUID_PATTERN.test(query.get('invoice') || '') || dates.some(value =>
+          !/^20\d{2}-\d{2}-\d{2}$/.test(value) || !Number.isFinite(Date.parse(value)) ||
+          !new Date(value).toISOString().startsWith(value)) || dates[0] > dates[1] || dates[1] >= day) {
+          return reply({ error: 'Check the original invoice and dates.' }, 400)
+        }
+        fields.push('invoice', 'serviceStart', 'serviceLast', 'issued')
+      }
     }
     if (estimate) {
       fields.push('cycleStart', 'serviceStart')
@@ -143,10 +153,22 @@ async function billing(request: Request, write: boolean) {
         if (!result) return unavailable()
         if (migration) {
           const effectiveFrom = query.get('effectiveFrom')
-          const { data: current, error } = await supabaseAdmin.rpc('review_contact_migration', {
+          const args = {
             p_tenant: access.tenantId, p_account: account, p_student: query.get('student'),
             p_enrollment: query.get('enrollment'), p_effective: effectiveFrom,
-          })
+          }
+          if (reconcile) {
+            const { data: preview, error } = await supabaseAdmin.rpc('preview_contact_reconciliation', {
+              ...args, p_invoice: query.get('invoice'), p_start: query.get('serviceStart'),
+              p_last: query.get('serviceLast'), p_issued: query.get('issued'),
+            })
+            if (error || !preview || !['preview','linked','outsideGap','issueDate','cycle','itemized','price'].includes(preview.status)) return unavailable()
+            if (preview.status === 'preview' && (preview.invoice !== query.get('invoice') ||
+              preview.start !== query.get('serviceStart') || preview.last !== query.get('serviceLast') ||
+              preview.issued !== query.get('issued') || !Number.isSafeInteger(preview.cents) || preview.cents <= 0)) return unavailable()
+            return reply({ preview, revision, canWrite: false })
+          }
+          const { data: current, error } = await supabaseAdmin.rpc('review_contact_migration', args)
           if (error || !current || !effectiveFrom || current.effectiveFrom !== effectiveFrom) return unavailable()
           const scope = { tenant: access.tenantId, account, student: query.get('student'), enrollment: query.get('enrollment') }
           if (current.missingTerms === true) {

@@ -111,3 +111,43 @@ begin
   assert review_contact_migration(f.t,f.a,f.s,sub,'2028-02-12')->>'incompleteCoverage'='0';
 end $$;
 rollback;
+
+-- Preview from source dates only. Even a matching invoice creates no record.
+begin;
+do $$
+declare
+  f fixture;
+  sub uuid := gen_random_uuid();
+  actor uuid := gen_random_uuid();
+  inv uuid := gen_random_uuid();
+  report jsonb;
+  claims bigint;
+  periods bigint;
+  before_bill jsonb;
+begin
+  select * into strict f from fixture;
+  assert not has_function_privilege('authenticated','public.preview_contact_reconciliation(uuid,uuid,uuid,uuid,date,uuid,date,date,date)','execute');
+  insert into enrollments values(sub,f.t,f.s,'active','private','Ongoing subscription','{"origin":"native_enrollment_v1"}');
+  insert into native_enrollment_identities values(sub,f.t,f.a,f.s);
+  insert into contact_billing_terms values(f.t,f.a,f.s,sub,null,'2024-02-29',null,'2024-01-31','Monthly','plan',7,18000,'Fixed amount','Full amount',actor,'signed terms');
+  insert into contact_charges(tenant_id,account_id,id,student_id,description,cents,credit,due,created_by,issued_at)
+    values(f.t,f.a,inv,f.s,'Tuition',18000,0,'2024-03-07',actor,'2024-02-22');
+  select count(*) into claims from contact_tuition_coverage;
+  select count(*) into periods from contact_billing_periods;
+  select to_jsonb(c) into before_bill from contact_charges c where id=inv;
+  report := preview_contact_reconciliation(f.t,f.a,f.s,sub,'2024-05-01',inv,'2024-02-29','2024-03-30','2024-02-22');
+  assert report->>'status'='preview' and report->>'remainingStart'='2024-03-31' and report->>'gapLast'='2024-04-30';
+  assert preview_contact_reconciliation(f.t,f.a,f.s,sub,'2024-03-31',inv,'2024-02-29','2024-03-30','2024-02-22')->'remainingStart'='null'::jsonb;
+  assert preview_contact_reconciliation(f.t,gen_random_uuid(),f.s,sub,'2024-05-01',inv,'2024-02-29','2024-03-30','2024-02-22') is null;
+  assert preview_contact_reconciliation(f.t,f.a,f.s,sub,'2024-05-01',f.inv,'2024-02-29','2024-03-30','2024-02-22')->>'status'='linked';
+  assert preview_contact_reconciliation(f.t,f.a,f.s,sub,'2024-05-01',inv,'2024-02-29','2024-03-28','2024-02-22')->>'status'='cycle';
+  assert preview_contact_reconciliation(f.t,f.a,f.s,sub,'2024-05-01',inv,'2024-03-01','2024-03-30','2024-02-22')->>'status'='outsideGap';
+  assert preview_contact_reconciliation(f.t,f.a,f.s,sub,'2024-05-01',inv,'2024-02-29','2024-03-30','2024-03-08')->>'status'='issueDate';
+  assert (select count(*) from contact_tuition_coverage)=claims and (select count(*) from contact_billing_periods)=periods;
+  assert (select to_jsonb(c) from contact_charges c where id=inv)=before_bill;
+  update contact_charges set cents=18500 where id=inv;
+  assert preview_contact_reconciliation(f.t,f.a,f.s,sub,'2024-05-01',inv,'2024-02-29','2024-03-30','2024-02-22')->>'status'='price';
+  update contact_charges set student_id=null where id=inv;
+  assert preview_contact_reconciliation(f.t,f.a,f.s,sub,'2024-05-01',inv,'2024-02-29','2024-03-30','2024-02-22') is null;
+end $$;
+rollback;

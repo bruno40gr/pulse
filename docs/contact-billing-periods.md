@@ -89,3 +89,18 @@ Only verified overlaps appear as conflicting invoices. Drafts and charges
 assigned solely to another student are excluded. Missing terms, unavailable
 records and a history without detected conflicts have distinct messages.
 No check imports historical records or changes balances.
+
+### Comparing an existing invoice
+
+When the review finds both a gap and unlinked invoices, select **Compare
+an invoice**. Choose the original student invoice and enter the issue date
+and inclusive service dates from the document. Preview match runs a read
+against the current school revision and billing records. It compares one
+complete fixed-price cycle at the beginning of the first gap, including
+month-end anchors. It reports any remaining part of that gap.
+
+An equal price and compatible dates cannot identify a purchase. The issue
+date is checked for plausibility against today and the due date. Staff
+must verify the item and dates on the original invoice. The preview creates
+no link, credit, receipt or service record. Drafts, shared invoices, credits,
+multiple items, per-lesson rates and partial cycles need separate review.
