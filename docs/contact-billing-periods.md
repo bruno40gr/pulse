@@ -23,9 +23,24 @@ proposed change onward, including future periods for that enrollment.
 A gap in these records cannot prove there was no historical invoice.
 Verify legacy coverage before enabling issuance.
 
-For future integration, issue and claim each tuition interval in the same
-transaction. Use a stable claim ID per interval. A false result means an
-identical claim already exists. Roll back the entire issue on any exception.
-The existing invoice command does not yet require claims. Keep operational
-writes disabled until all issuance paths participate, legacy periods are
-reconciled and audited replacement and void handling is in place.
+## Invoice and change rehearsal
+
+The private create_contact_tuition command uses verified period totals.
+A reviewer must reconcile each total against prior billing and pricing evidence
+before inserting it. A single invoice can include multiple periods for one
+student. It goes through the existing draft and issue commands. The issue
+trigger claims all linked dates or rolls back every line on a conflict.
+Ordinary free-text invoices have no period links. Staff can still type the
+same description twice. The manual API refuses explicit coverage fields.
+
+The owner-only subscriptionRate=migration read takes the same proposed
+School Onboarding selection and revision as an estimate plus effectiveFrom.
+It checks the day before the transition, returns the current terms separately
+from the proposed rate and lists overlapping invoices and later periods.
+A clear result still requires a fresh check when committing a change.
+
+No live migration or tuition creation endpoint is enabled. Before enabling
+writes, verify legacy coverage, confirm the school-local issue day, implement
+audited replacements and voids, and reconcile any unlinked manual tuition.
+The service role can read the scoped migration review after installation.
+It cannot create tuition records through the private command.

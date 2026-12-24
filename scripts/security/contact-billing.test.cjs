@@ -47,6 +47,7 @@ function setup(roleKey, error, review = false, writesEnabled = true, env = {}, d
     }},
     '@/lib/supabase/admin': {supabaseAdmin:{from:staff.from,rpc:async (name,args)=>{
       calls.push(args)
+      if (name === 'review_contact_migration') return staff.migration ?? { data: null }
       if (school && name === 'operational_onboarding_gateway') return school
       if(env.OPUS_BILLING_READ_TENANT) assert.equal(name,'read_opus_billing')
       return {error,data}
@@ -85,12 +86,12 @@ function rateApi({ role='owner', env, scope, service, plan, levels=['level1'], d
   },{data:{revision,setup:saved},error:null},staff)
 }
 
-function nativeRates({tenant='school',permissions=['contacts.read','subscriptions.read'],row={},error=null,env,...config}={}) {
+function nativeRates({tenant='school',permissions=['contacts.read','subscriptions.read'],row={},error=null,env,migration,...config}={}) {
   const reads=[]
   const record={tenant_id:tenant,id:enrollment,student_id:student,'students.tenant_id':tenant,'students.account_id':id,
     'students.id':student,status:'active',service_type:'private',plan_name:'Ongoing subscription',
     'custom_fields->>origin':'native_enrollment_v1',...row}
-  const staff={tenant,permissions,from(table){
+  const staff={tenant,permissions,migration,from(table){
     const filters={}
     reads.push(table)
     return {select(){return this},eq(key,value){filters[key]=value;return this},async maybeSingle(){
@@ -502,4 +503,53 @@ test('native billing rejects unsupported discounts before calling storage', asyn
     assert.match((await response.json()).error, /Discounts/)
   }
   assert.equal(api.calls.length, 0)
+})
+
+const change = lookup.replace('Rate=1','Rate=migration')+'&revision=7&effectiveFrom=2028-04-07'
+test('migration review keeps verified current terms separate from the proposed school rate',async()=>{
+  const data={effectiveFrom:'2028-04-07',currentRateCents:7000,periodReviewRequired:true,blockingInvoices:[id]}
+  const api=nativeRates({migration:{data}})
+  const body=await (await api.get(change)).json()
+  assert.deepEqual(body.migrationReview,data)
+  assert.equal(body.proposedRate.amountCents,5025)
+  assert.equal(body.canWrite,false)
+  assert.deepEqual(JSON.parse(JSON.stringify(api.calls.at(-1))),{
+    p_tenant:'school',p_account:id,p_student:student,p_enrollment:enrollment,p_effective:'2028-04-07',
+  })
+  for(const migration of [{data:null},{data,error:{code:'PGRST202'}},{data:{...data,effectiveFrom:'2028-04-08'}}]){
+    const missing=nativeRates({migration})
+    assert.deepEqual(await (await missing.get(change)).json(),{unavailable:true,canWrite:false})
+    assert.equal(missing.calls.length,2)
+  }
+})
+test('migration review blocks stale pricing, wrong scope, invalid dates and Opus accounts',async()=>{
+  for(const [api,suffix,status] of [
+    [nativeRates(),change.replace('04-07','02-30'),400],
+    [nativeRates(),change+'&effectiveFrom=2028-04-07',400],
+    [nativeRates(),change.replace('&revision=7',''),400],
+    [nativeRates({revision:8}),change,409],
+    [nativeRates({permissions:['contacts.read']}),change,403],
+    [nativeRates({role:'staff'}),change,403],
+    [rateApi(),change,404],
+  ]){
+    assert.equal((await api.get(suffix)).status,status)
+    assert.ok(!api.calls.some(args=>args.p_effective))
+  }
+  const wrong=nativeRates({row:{student_id:id}})
+  assert.equal((await (await wrong.get(change)).json()).unavailable,true)
+  assert.equal(wrong.calls.length,0)
+})
+test('overlapping issue returns a conflict without falling back to a second billing command',async()=>{
+  const api=setup('owner',{code:'PT409'})
+  assert.equal((await api.post({kind:'issue',id})).status,409)
+  assert.equal(api.calls.length,1)
+})
+
+test('manual billing cannot discard subscription coverage and issue an untracked invoice',async()=>{
+  const api=setup('owner')
+  for(const command of [{...charge,subscriptionId:id},{kind:'issue',id,periods:[id]},
+    {...charge,detail:{lines:[{description:'Book',quantity:2,rate:1200,periodId:id}],fields:[],message:''}}]){
+    assert.equal((await api.post(command)).status,409)
+  }
+  assert.equal(api.calls.length,0)
 })

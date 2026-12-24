@@ -55,6 +55,7 @@ async function billing(request: Request, write: boolean) {
   const rate = query.has('subscriptionRate')
   const list = query.get('subscriptionRate') === 'options'
   const estimate = query.get('subscriptionRate') === 'estimate'
+  const migration = query.get('subscriptionRate') === 'migration'
   const teaching = query.get('subscriptionRate') === 'teaching'
   const ratesEnabled = owner && actor.authSource === 'supabase' && !!actor.membershipId &&
     process.env.CONTACT_SUBSCRIPTION_RATES_ENABLED === '1' && process.env.ENABLE_CONNECTED_SCHOOL_ONBOARDING === 'true'
@@ -68,6 +69,13 @@ async function billing(request: Request, write: boolean) {
     if (teaching && ![PERMISSIONS.staffRead, PERMISSIONS.contactsRead, PERMISSIONS.subscriptionsRead].every(key => actor.permissions.has(key))) {
       return reply({ error: 'Teaching access required.' }, 403)
     }
+    if (migration) {
+      if (sourceMode) return reply({ unavailable: true, canWrite: false }, 404)
+      const day = query.get('effectiveFrom') || ''
+      if (!/^20\d{2}-\d{2}-\d{2}$/.test(day) || !Number.isFinite(Date.parse(day)) ||
+        !new Date(day).toISOString().startsWith(day)) return reply({ error: 'Check the change date.' }, 400)
+      fields.push('effectiveFrom')
+    }
     if (estimate) {
       fields.push('cycleStart', 'serviceStart')
       for (const key of ['totalLessons', 'remainingLessons']) {
@@ -76,8 +84,8 @@ async function billing(request: Request, write: boolean) {
         fields.push(key)
       }
     }
-    if (estimate || teaching || query.has('revision')) fields.push('revision')
-    if ((!list && !estimate && !teaching && query.get('subscriptionRate') !== '1') || query.get('tenant') !== access.tenantId ||
+    if (estimate || teaching || migration || query.has('revision')) fields.push('revision')
+    if ((!list && !estimate && !teaching && !migration && query.get('subscriptionRate') !== '1') || query.get('tenant') !== access.tenantId ||
       [...query.keys()].some(key => !fields.includes(key)) || fields.some(key => {
         const value = query.get(key)
         return query.getAll(key).length !== 1 || !value || value !== value.trim() || value.length > 128
@@ -133,6 +141,18 @@ async function billing(request: Request, write: boolean) {
         }
         const result = subscriptionRate(school.data.setup, target)
         if (!result) return unavailable()
+        if (migration) {
+          const effectiveFrom = query.get('effectiveFrom')
+          const { data: current, error } = await supabaseAdmin.rpc('review_contact_migration', {
+            p_tenant: access.tenantId, p_account: account, p_student: query.get('student'),
+            p_enrollment: query.get('enrollment'), p_effective: effectiveFrom,
+          })
+          if (error || !current || current.effectiveFrom !== effectiveFrom ||
+            typeof current.periodReviewRequired !== 'boolean' || !Array.isArray(current.blockingInvoices) ||
+            current.blockingInvoices.some((id: unknown) => typeof id !== 'string' || !UUID_PATTERN.test(id)) ||
+            !Number.isSafeInteger(current.currentRateCents) || current.currentRateCents < 0) return unavailable()
+          return reply({ migrationReview: current, proposedRate: result, revision, canWrite: false })
+        }
         if (estimate) {
           const tuitionEstimate = estimateTuition(result, {
             cycleStart: query.get('cycleStart') || '', serviceStart: query.get('serviceStart') || '',
@@ -161,6 +181,15 @@ async function billing(request: Request, write: boolean) {
     if (typeof body?.id !== 'string' || !UUID_PATTERN.test(body.id)) return reply({ error: 'Invalid invoice.' }, 400)
     if ('discount' in body) return reply({ error: 'Discounts are unavailable.' }, 400)
     const { kind, id, student, description, cents, credit, draft, due } = body
+    // The manual command must never silently discard a tuition claim.
+    if (kind === 'create' || kind === 'issue') {
+      const scoped = (value: unknown) => !!value && typeof value === 'object' &&
+        ['subscriptionId','enrollmentId','periodId','periods','serviceStart','serviceEnd','coverage','claimId']
+          .some(key => key in value)
+      if (scoped(body) || scoped(body.detail) || (Array.isArray(body.detail?.lines) && body.detail.lines.some(scoped))) {
+        return reply({ error: 'Subscription invoicing is unavailable.' }, 409)
+      }
+    }
     const validStudent = student === null || (typeof student === 'string' && UUID_PATTERN.test(student))
     if (kind === 'record') {
       const { invoice, expected, method, date, payer, reference, allocations } = body
@@ -200,6 +229,7 @@ async function billing(request: Request, write: boolean) {
   // Never turn permission failures or connectivity errors into an empty account.
   if (!write && error?.code === 'PGRST202') return reply({ unavailable: true, canWrite: false })
   if (error?.code === 'P0002') return reply({ error: 'Check the account and student.' }, 404)
+  if (error?.code === 'PT409') return reply({ error: 'These tuition dates are already on another invoice.' }, 409)
   if (error?.code === 'P0001') return reply({ error: 'Billing changed. Reopen the account before continuing.' }, 409)
   if (error || !data) return reply({ error: 'Billing is unavailable. Try again.' }, 503)
   return reply({ ...data, canWrite })

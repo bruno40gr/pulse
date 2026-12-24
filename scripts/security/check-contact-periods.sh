@@ -23,7 +23,9 @@ SQL
 sql < supabase/migrations/202612150001_contact_billing.sql
 sql < supabase/migrations/202612160001_contact_invoice_workspace.sql
 sql < supabase/migrations/202612240001_contact_billing_periods.sql
+sql < supabase/migrations/202612240002_contact_tuition_invoices.sql
 sql < scripts/security/contact-periods.sql
+sql < scripts/security/contact-tuition-invoices.sql
 
 # Hold a coverage claim while a different invoice tries to claim overlapping days.
 sql <<'SQL' &
