@@ -2,6 +2,7 @@ import { readCatalogueSettings } from './catalogue-settings'
 import { tuitionDiscounts } from './contact-tuition-discounts'
 import { addBillingMonths, billingDate } from './academy/academy-billing'
 import { simulateTuition } from './contact-cycle-simulation'
+import { subscriptionRate } from './contact-subscription-rate'
 import { ownPriceChoices, selection, serviceDurations, type SetupRecord } from './school-setup-content'
 
 type Row = {
@@ -15,10 +16,7 @@ type Snapshot = {
   expected: number; rows: Row[]
 }
 
-// Only answer "what would a full month at catalogue prices cost?".
-// No approved link, invoice date, balance or authority to issue is produced.
-function propose(input: Snapshot, row: Row) {
-  const { month, revision } = input
+function matchCatalogue(input: Snapshot, row: Row) {
   const { account, student, enrollment } = row
   const identity = { account, student, enrollment, linked: row.linked }
   const hold = (reason: string) => ({ ...identity, status: 'review' as const, reason })
@@ -41,11 +39,6 @@ function propose(input: Snapshot, row: Row) {
     (row.plan === null || row.plan === p.id) && (!links.length || links.includes(p.id)))
   if (candidates.length !== 1 || !candidates[0].id) return hold('Check plan assignment')
   const plan = candidates[0]
-  if (plan.values.cadence !== 'Monthly') return hold('Requires a verified cycle anchor')
-  if (row.complete !== true || !row.lessons.length) return hold('Incomplete calendar')
-  if (new Set(row.lessons.map(([day]) => day)).size !== row.lessons.length ||
-      row.lessons.some(([day, length]) => !billingDate(day) || day.slice(0,7) !== month.slice(0,7) || length !== minutes))
-    return hold('Check lesson dates and lengths')
   if (values.ownPrice == null && values.durationPrices) return hold('Check service pricing')
   // Apply proposed links only to this copy. Never mutate the catalogue or enrolment.
   const setup = {
@@ -54,6 +47,22 @@ function propose(input: Snapshot, row: Row) {
       planIds: links.length ? values.planIds : JSON.stringify([plan.id]) } }],
     plans: input.plans,
   }
+  return { status: 'matched' as const, identity, account, setup, service, plan, level, minutes,
+    needsServiceLink: !links.length, assumedSchoolRate: values.ownPrice == null }
+}
+
+function propose(input: Snapshot, row: Row) {
+  const match = matchCatalogue(input, row)
+  if (match.status === 'review') return match
+  const { month, revision } = input
+  const { identity, account, setup, service, plan, level, minutes, needsServiceLink, assumedSchoolRate } = match
+  const { student, enrollment } = identity
+  const hold = (reason: string) => ({ ...identity, status: 'review' as const, reason })
+  if (plan.values.cadence !== 'Monthly') return hold('Requires a verified cycle anchor')
+  if (row.complete !== true || !row.lessons.length) return hold('Incomplete calendar')
+  if (new Set(row.lessons.map(([day]) => day)).size !== row.lessons.length ||
+      row.lessons.some(([day, length]) => !billingDate(day) || day.slice(0,7) !== month.slice(0,7) || length !== minutes))
+    return hold('Check lesson dates and lengths')
   const tenant = 'snapshot'
   const result = simulateTuition({ tenant, account, revision, day: month, setup,
     // Hypothetical new term only. Zero prior coverage is a scenario assumption.
@@ -65,12 +74,12 @@ function propose(input: Snapshot, row: Row) {
   const line = result.rows[0]
   if (line.status !== 'proposed') return hold('Check catalogue rules')
   return { ...identity, status: 'candidate' as const, service: service.id, plan: plan.id, level, minutes,
-    needsServiceLink: !links.length, assumedSchoolRate: values.ownPrice == null,
+    needsServiceLink, assumedSchoolRate,
     start: month, end: line.end, lessons: row.lessons.length, basis: line.terms.basis,
     rateCents: line.terms.amountCents, scenarioCents: line.tuitionCents }
 }
 
-export function schoolCycle(input: Snapshot) {
+function validateSnapshot(input: Snapshot) {
   if (!billingDate(input.month) || !input.month.endsWith('-01') || !Number.isSafeInteger(input.revision) ||
       input.revision < 0 || !input.expected || input.rows.length !== input.expected ||
       new Set(input.rows.map(r => r.enrollment)).size !== input.expected ||
@@ -85,6 +94,44 @@ export function schoolCycle(input: Snapshot) {
   }
   const settings = readCatalogueSettings({ school: [{ id: 'snapshot', values: { catalogueSettings: input.settings } }] })
   if (!settings) throw Error('Missing school discount configuration')
+  return settings
+}
+
+// A catalogue proposal cannot establish an agreement, a cycle anchor or prior coverage.
+export function schoolTerms(input: Snapshot) {
+  validateSnapshot(input)
+  const rows = input.rows.map(row => {
+    const { account, student, enrollment, linked, format } = row
+    const scope = { account, student, enrollment, linked, format, revision: input.revision }
+    const hold = (reason: string) => ({ ...scope, status: 'review' as const, reason })
+    try {
+      const match = matchCatalogue(input, row)
+      if (match.status === 'review') return hold(match.reason)
+      const selection = { service: match.service.id, plan: match.plan.id, level: match.level, minutes: match.minutes }
+      const rate = subscriptionRate(match.setup, selection)
+      if (!rate || !['Monthly', 'Weekly', 'Every two weeks'].includes(rate.cadence) || rate.amountCents < 0)
+        return hold('Check catalogue rules')
+      return { ...scope, status: 'provisional' as const, ...selection, catalogueRate: rate,
+        needsPlanAssignment: row.plan === null, needsServiceLink: match.needsServiceLink,
+        assumedSchoolRate: match.assumedSchoolRate, anchor: null, effectiveFrom: null }
+    } catch (error) {
+      if (error instanceof SyntaxError) return hold('Invalid catalogue data')
+      throw error
+    }
+  })
+  const review: Record<string, number> = {}
+  for (const row of rows) if (row.status === 'review') review[row.reason] = (review[row.reason] ?? 0) + 1
+  const provisional = rows.filter(row => row.status === 'provisional')
+  return { summary: { revision: input.revision, active: rows.length, provisional: provisional.length,
+    missingNativeLinks: rows.filter(row => !row.linked).length,
+    needsPlanAssignment: provisional.filter(row => row.needsPlanAssignment).length,
+    needsServiceLinks: provisional.filter(row => row.needsServiceLink).length,
+    assumedSchoolRates: provisional.filter(row => row.assumedSchoolRate).length,
+    review, amountDue: null }, rows }
+}
+
+export function schoolCycle(input: Snapshot) {
+  const settings = validateSnapshot(input)
   // Count the full active roster, including classes whose own price is still under review.
   const family = new Map<string, Set<string>>()
   const active = new Map<string, number>()

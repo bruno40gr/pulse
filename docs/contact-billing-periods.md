@@ -164,6 +164,16 @@ Test with `bash scripts/security/check-contact-cycle-readiness.sh`. The
 isolated fixture includes a second school with matching local IDs and an
 ended enrolment. Neither may contribute to the target school's counts.
 
+### Propose catalogue terms before simulating a month
+
+Use the same school snapshot described below with `node scripts/security/contact-school-cycle.cjs --terms`.
+Add `--details` for one provisional catalogue rate or review reason per active enrolment.
+This mode checks the service, plan, level, duration and school revision independently
+of lesson coverage. It keeps existing agreements for review and gives no class a private rate.
+Check proposed links, any assumed school rate and individual agreements before approval.
+Effective dates and anchors remain unset. A proposal cannot establish a payment date,
+prior coverage, a discount, a balance or permission to invoice. Run a fresh snapshot after policy edits.
+
 ### Propose monthly links and simulate a school month
 
 Use `scripts/security/contact-school-cycle.sql` as a single read-only

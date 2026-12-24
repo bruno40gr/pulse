@@ -1,7 +1,7 @@
 /* eslint-disable @typescript-eslint/no-require-imports -- Offline snapshot tests */
 const test = require('node:test')
 const assert = require('node:assert/strict')
-const {schoolCycle}=require('./synthetic-harness.cjs').createHarness().load('lib/contact-school-cycle.ts')
+const {schoolCycle,schoolTerms}=require('./synthetic-harness.cjs').createHarness().load('lib/contact-school-cycle.ts')
 const settings = JSON.stringify({version:1,enabledLevels:['level1'],materials:[],discounts:[],
   discountPolicy:{combination:'best',order:'percentage-first'}})
 const service={id:'p',values:{name:'Piano',formats:'["private"]',scheduling:'["Recurring appointments"]',
@@ -11,6 +11,36 @@ const plan={id:'m',values:{kind:'Subscription',basis:'Per scheduled lesson',cade
 const row={account:'a',student:'s',enrollment:'e',format:'private',title:'Piano',service:null,plan:null,
   minutes:'30',level:'1',terms:false,linked:false,complete:true,lessons:[['2027-01-03',30],['2027-01-10',30]]}
 const data={month:'2027-01-01',revision:3,settings,services:[service],plans:[plan],expected:1,rows:[row]}
+test('terms use school prices without inventing dates, relying on calendar coverage or reading historical prices',()=>{
+  const prior=JSON.stringify(data)
+  const result=schoolTerms(data)
+  assert.deepEqual(result,schoolTerms({...data,rows:[{...row,complete:false,lessons:[],source_price:'123'}]}))
+  assert.equal(result.rows[0].catalogueRate.amountCents,4000)
+  assert.equal(result.rows[0].catalogueRate.firstPeriod,'Full amount')
+  assert.equal(result.rows[0].anchor,null)
+  assert.equal(result.rows[0].effectiveFrom,null)
+  assert.equal(result.summary.amountDue,null)
+  assert.equal(result.summary.needsPlanAssignment,1)
+  assert.equal(result.summary.needsServiceLinks,1)
+  assert.equal(result.summary.missingNativeLinks,1)
+  assert.equal(JSON.stringify(data),prior)
+  const weekly={...plan,values:{...plan.values,cadence:'Weekly',price:'42'}}
+  const changed=schoolTerms({...data,plans:[weekly]}).rows[0]
+  assert.equal(changed.catalogueRate.cadence,'Weekly')
+  assert.equal(changed.catalogueRate.amountCents,4200)
+})
+test('preserve every roster row, holding recorded terms, unsupported formats and uncertain matches',()=>{
+  const rows=[{}, {terms:true},{format:'group'},{format:'semi-private'},{minutes:null},{plan:'unknown'},
+    {level:null},{service:'missing'}].map((patch,i)=>({...row,...patch,enrollment:String(i)}))
+  const result=schoolTerms({...data,rows,expected:rows.length})
+  assert.equal(result.summary.provisional,1)
+  assert.equal(result.rows.length,rows.length)
+  assert.equal(result.summary.review['Separate class pricing'],2)
+  assert.ok(result.rows.slice(1).every(r=>r.status==='review' && r.reason && !r.catalogueRate))
+  assert.equal(schoolTerms({...data,plans:[plan,{...plan,id:'other'}]}).summary.provisional,0)
+  assert.throws(()=>schoolTerms({...data,expected:2}))
+  assert.throws(()=>schoolTerms({...data,expected:2,rows:[row,row]}))
+})
 test('school cycle proposes links only in memory and never converts projected tuition into a balance',()=>{
   const original=JSON.stringify(data)
   const r=schoolCycle(data)
