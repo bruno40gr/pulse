@@ -223,3 +223,26 @@ total, issue an invoice or collect money. Existing subscription migration
 reviews still require a native enrolment. Run
 `bash scripts/security/check-contact-periods.sh` for synthetic agreement,
 legacy identity, invoice, retry and concurrent coverage tests.
+
+### Reviewed tuition drafts (prepared migration only)
+
+After the assignment migration, `202612240007_contact_cycle_drafts.sql`
+adds two private functions. The owner preview prices one approved period
+from its original terms. For lesson pricing it checks the full local
+calendar window, service start, duration and confirmed occurrences. Dates
+at the exclusive end belong to the next period. Calendar-day proration
+uses the actual number of days between anchored boundaries.
+
+Saving requires the exact reviewed preview, a due date, a stable draft ID
+and evidence that the amount and prior coverage have been reconciled.
+Reviewers must hold periods requiring discounts, credits, fees or other
+adjustments. The calculation covers gross tuition only. An unmatched
+manual invoice cannot be ruled out from dates alone. The caller must check
+it before approval. Never pass a forecast as reconciliation evidence.
+
+The save recalculates the preview and writes the reviewed total, invoice
+draft, line and review record atomically. An identical retry returns the
+same draft ID. The draft has no issued balance, coverage claim or payment.
+A saved draft is a snapshot. Changes after saving require separate review
+before issuing. Neither new function has an application execution grant.
+The rehearsal applies migrations only inside disposable PostgreSQL.

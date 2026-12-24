@@ -3,6 +3,10 @@ begin;
 set local plpgsql.check_asserts=on;
 alter table enrollments add column instrument text;
 create table academy_workspaces(tenant_id uuid,revision bigint,state jsonb);
+create table operational_calendar_series(id uuid primary key,tenant_id uuid,student_id uuid,enrollment_id uuid,
+  timezone text,starts_on date,through_date date,cancel_from date);
+create table operational_calendar_occurrences(id uuid primary key default gen_random_uuid(),tenant_id uuid,
+  series_id uuid references operational_calendar_series,wall_start timestamp,duration_minutes integer,status text);
 create function operational_onboarding_owner(uuid,uuid,text) returns void language plpgsql as $$
 begin
   if $1 is distinct from $2 or $3 is distinct from 'supabase' then raise insufficient_privilege; end if;
@@ -13,12 +17,16 @@ declare
   e uuid:=gen_random_uuid(); other uuid:=gen_random_uuid(); first_id uuid; next_id uuid;
   agreement jsonb:='{"anchor":"2028-01-31","startsOn":"2028-02-03","plan":"monthly","revision":7,"service":"piano",
     "minutes":30,"level":"level1","catalogueCents":4000,"rateCents":3600,"overrideEvidence":"Signed exception","evidence":"Agreement 1"}';
+  series uuid:=gen_random_uuid(); invoice uuid:=gen_random_uuid(); preview jsonb; changed jsonb;
   bad jsonb; role_name text;
 begin
   assert exists(select from contact_billing_links where native_id=enrollment_id and approval is null);
   assert not exists(select from contact_billing_terms b left join contact_billing_links l using(enrollment_id)
     where l.native_id is distinct from b.enrollment_id);
   foreach role_name in array array['anon','authenticated','service_role'] loop
+    assert not has_table_privilege(role_name,'contact_cycle_drafts','SELECT,INSERT,UPDATE,DELETE');
+    assert not has_function_privilege(role_name,'preview_contact_cycle_draft(uuid,uuid,uuid,uuid,uuid)','execute');
+    assert not has_function_privilege(role_name,'save_contact_cycle_draft(uuid,uuid,uuid,uuid,uuid,uuid,date,jsonb,text)','execute');
     assert not has_function_privilege(role_name,'record_contact_billing_cycle(uuid,uuid,uuid,uuid,uuid,jsonb,integer,date,text)','execute');
     assert not has_table_privilege(role_name,'contact_billing_links','SELECT,INSERT,UPDATE,DELETE');
   end loop;
@@ -74,11 +82,72 @@ begin
     perform record_contact_billing_cycle(t,a,s,e,t,agreement||'{"rateCents":4000}',1,'2028-02-22','Calendar');
     raise exception 'Repricing accepted';
   exception when raise_exception then assert sqlerrm='Existing agreement differs'; end;
+  -- Fixed fees use the agreed cycle boundaries, including leap February.
+  update academy_workspaces set revision=9,state=jsonb_set(state,'{setup,plans,0,values}',
+    '{"kind":"Subscription","cadence":"Monthly","basis":"Fixed amount","first":"Prorate by calendar days","price":"145"}');
+  insert into enrollments values(other,t,s,'active','private','Monthly','{"duration":"30","level":"1"}','Piano');
+  next_id:=record_contact_billing_cycle(t,a,s,other,t,
+    agreement||'{"revision":9,"catalogueCents":14500,"rateCents":14500,"overrideEvidence":null}',0,'2028-01-22','Calendar');
+  -- Jan 31 through Feb 28 spans 29 days. Starting Feb 3 leaves 26 days.
+  assert preview_contact_cycle_draft(t,a,s,t,next_id)->>'grossCents'='13000';
   update academy_workspaces set revision=8,state='{}';
   next_id:=record_contact_billing_cycle(t,a,s,e,t,agreement,1,'2028-02-22','Calendar');
   assert exists(select from contact_billing_periods where id=next_id and service_start='2028-02-29' and service_end='2028-03-31');
   assert not exists(select from native_enrollment_identities where enrollment_id=e);
   assert not exists(select from contact_charges where tenant_id=t);
   assert not exists(select from contact_tuition_totals);
+  update academy_workspaces set state='{"setup":{"school":[{"values":{"timezone":"America/Los_Angeles"}}]}}';
+  insert into operational_calendar_series values(series,t,s,e,'America/Los_Angeles','2028-01-31','2028-03-30',null);
+  insert into operational_calendar_occurrences(tenant_id,series_id,wall_start,duration_minutes,status) values
+    (t,series,'2028-02-01',30,'confirmed'),(t,series,'2028-02-08',30,'confirmed'),
+    (t,series,'2028-02-15',30,'cancelled'),(t,series,'2028-02-22',30,'confirmed'),
+    (t,series,'2028-02-29',30,'confirmed'),(t,series,'2028-03-31',30,'confirmed');
+  preview:=preview_contact_cycle_draft(t,a,s,t,first_id);
+  assert preview->>'grossCents'='7200' and preview->>'remainingLessons'='2'
+    and jsonb_array_length(preview->'lessons')=3;
+  assert preview_contact_cycle_draft(t,a,s,t,next_id)->>'grossCents'='3600';
+  begin
+    perform preview_contact_cycle_draft(t,a,other,t,first_id);
+    raise exception 'Wrong student accepted';
+  exception when no_data_found then null; end;
+  begin
+    perform preview_contact_cycle_draft(t,a,s,other,first_id);
+    raise exception 'Wrong actor accepted';
+  exception when insufficient_privilege then null; end;
+  update operational_calendar_series set cancel_from='2028-02-27';
+  begin
+    perform preview_contact_cycle_draft(t,a,s,t,first_id);
+    raise exception 'Incomplete calendar accepted';
+  exception when raise_exception then assert sqlerrm='Calendar does not cover the cycle'; end;
+  update operational_calendar_series set cancel_from=null;
+  update operational_calendar_occurrences set wall_start='2028-02-09' where wall_start='2028-02-08';
+  begin
+    perform save_contact_cycle_draft(t,a,s,t,first_id,invoice,'2028-02-10',preview,'Reviewed');
+    raise exception 'Stale lesson date accepted';
+  exception when sqlstate 'PT409' then null; end;
+  changed:=preview_contact_cycle_draft(t,a,s,t,first_id);
+  begin
+    perform save_contact_cycle_draft(t,a,s,t,first_id,invoice,'2028-02-10',changed||'{"grossCents":1}','Reviewed');
+    raise exception 'Tampered amount accepted';
+  exception when sqlstate 'PT409' then null; end;
+  begin
+    perform save_contact_cycle_draft(t,a,s,t,first_id,invoice,'2028-02-10',changed,' ');
+    raise exception 'Missing reconciliation accepted';
+  exception when raise_exception then assert sqlerrm like 'Review due date%'; end;
+  begin
+    perform save_contact_cycle_draft(t,a,s,t,first_id,invoice,'2028-01-01',changed,'Reviewed');
+    raise exception 'Due before issue accepted';
+  exception when raise_exception then assert sqlerrm like 'Check verified%'; end;
+  assert not exists(select from contact_tuition_totals where period_id=first_id);
+  assert invoice=save_contact_cycle_draft(t,a,s,t,first_id,invoice,'2028-02-10',changed,'Reviewed');
+  assert invoice=save_contact_cycle_draft(t,a,s,t,first_id,invoice,'2028-02-10',changed,'Reviewed');
+  begin
+    perform save_contact_cycle_draft(t,a,s,t,first_id,other,'2028-02-10',changed,'Reviewed');
+    raise exception 'Second draft accepted';
+  exception when sqlstate 'PT409' then null; end;
+  assert exists(select from contact_charges where id=invoice and issued_at is null and cents=7200
+    and invoice_detail#>>'{lines,0,rate}'='7200');
+  assert not exists(select from contact_tuition_coverage where period_id=first_id);
+  assert not exists(select from contact_cash_receipts where tenant_id=t);
 end $$;
 rollback;
