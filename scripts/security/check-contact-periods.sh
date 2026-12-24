@@ -1,0 +1,51 @@
+#!/usr/bin/env bash
+# No environment files, external DB or host mounts. Synthetic identity tables.
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+db="period-review-$$"
+docker run --rm --network none -d --name "$db" -e POSTGRES_HOST_AUTH_METHOD=trust postgres:17-alpine >/dev/null
+trap 'docker stop -t 1 "$db" >/dev/null' EXIT
+sql() { docker exec -i "$db" psql -XqAt -v ON_ERROR_STOP=1 -U postgres; }
+for i in {1..100}; do
+  if docker exec "$db" pg_isready -h 127.0.0.1 -U postgres >/dev/null; then break; fi
+  sleep .1
+done
+sql <<'SQL'
+create role anon;
+create role authenticated;
+create role service_role;
+create table accounts(id uuid primary key, tenant_id uuid, name text);
+create table students(id uuid primary key, tenant_id uuid, account_id uuid, unique(tenant_id,account_id,id));
+create table enrollments(id uuid primary key,tenant_id uuid,student_id uuid,status text,service_type text,plan_name text,custom_fields jsonb);
+create table native_enrollment_identities(enrollment_id uuid primary key references enrollments,tenant_id uuid,account_id uuid,student_id uuid);
+SQL
+sql < supabase/migrations/202612150001_contact_billing.sql
+sql < supabase/migrations/202612160001_contact_invoice_workspace.sql
+sql < supabase/migrations/202612240001_contact_billing_periods.sql
+sql < scripts/security/contact-periods.sql
+
+# Hold a coverage claim while a different invoice tries to claim overlapping days.
+sql <<'SQL' &
+begin;
+insert into contact_tuition_coverage select period,t,a,inv,'2028-03-10','2028-03-20',gen_random_uuid() from fixture;
+select pg_advisory_xact_lock(81424);
+select pg_sleep(2);
+commit;
+SQL
+first=$!
+for i in {1..50}; do
+  if [[ $(sql <<<"select count(*) from pg_locks where locktype='advisory' and objid=81424") == 1 ]]; then break; fi
+  sleep .05
+done
+[[ $i -lt 50 ]]
+sql <<'SQL'
+do $$
+begin
+  insert into contact_tuition_coverage select period,t,a,other,'2028-03-15','2028-03-22',gen_random_uuid() from fixture;
+  raise exception 'Concurrent overlapping invoice accepted';
+exception when exclusion_violation then null;
+end $$;
+SQL
+wait "$first"
+[[ $(sql <<<"select count(*) from contact_tuition_coverage") == 3 ]]
+echo 'Billing period and concurrent coverage checks passed'
