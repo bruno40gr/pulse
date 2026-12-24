@@ -1,5 +1,7 @@
 # Product intent before implementation history
 
+- **Odeon owns current and future operations.** Calculate tuition from active subscriptions, agreed terms, School Onboarding and scheduled lessons. Use Opus for history and reconciliation only. Keep estimates separate from balances, invoice due dates and confirmed payment instructions. Never require a saved card to estimate tuition.
+
 - **School Onboarding owns recurring billing rules.** Contacts and Billing use the selected school plan’s saved billing frequency, pricing basis and first-period treatment. Keep one source of truth when a subscription changes.
 
 - **A change of level, lesson length or instrument is a subscription migration.** Move the student to the new subscription at its applicable price in one continuous transition. Link the two subscriptions and preserve the original terms, invoices and payment history. In Contacts and Billing, keep these class details read-only during ordinary edits. Never require staff to cancel and re-enroll the student or count the move as a cancellation. This supersedes the earlier cancellation and replacement rule.

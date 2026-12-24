@@ -50,6 +50,8 @@ Working rules:
 
 ## Product principles
 
+- Use Odeon records for current and future operations. Opus supplies historical evidence and reconciliation references only. See the billing rules in `docs/product-principles/product-intent.md`.
+
 - Read `docs/product-principles/README.md` and
   `docs/product-principles/product-intent.md` before planning product work.
   Keep durable owner decisions there; current delivery status and release

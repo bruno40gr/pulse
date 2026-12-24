@@ -1,3 +1,5 @@
+import { tuitionOutlook } from '@/lib/contact-tuition-outlook'
+import type { ReviewedPlan } from '@/lib/contact-billing'
 import { authorizeTenantRequest } from '@/lib/tenant-request'
 import { PERMISSIONS } from '@/lib/permissions'
 import { supabaseAdmin } from '@/lib/supabase/admin'
@@ -109,10 +111,22 @@ async function billing(request: Request, write: boolean) {
   if (accountDataReviewEnabled()) return write
     ? reply({ error: 'This review is read-only.' }, 403)
     : reply({ unavailable: true, canWrite: false })
-  if (sourceMode || rate) {
-    const unavailable = () => reply({ unavailable: true, canWrite: false })
+  const forecastTenant = access.tenantId
+  async function outlook(history?: ReviewedPlan[]) {
+    if (write || rate || !owner || actor?.authSource !== 'supabase' || !actor.membershipId ||
+        !actor.permissions.has(PERMISSIONS.contactsRead) || !actor.permissions.has(PERMISSIONS.subscriptionsRead)) return {}
     try {
-      // An incomplete or failed Opus review must never fall through to native reads.
+      const result = await supabaseAdmin.rpc('read_contact_tuition_outlook', {
+        p_tenant: forecastTenant, p_account: account, p_actor: actor.membershipId, p_auth_source: actor.authSource,
+      })
+      if (!result.error && result.data) return { outlook: tuitionOutlook(result.data, forecastTenant, account, history) }
+    } catch { /* Independent of invoice availability. Never substitute historical prices. */ }
+    return {}
+  }
+  if (sourceMode || rate) {
+    const unavailable = async () => reply({ unavailable: true, canWrite: false, ...await outlook() })
+    try {
+      // Never substitute native balances for missing history. Estimates are separate.
       if (sourceMode) {
         if (sourceTenant !== access.tenantId || !sourceDate || !/^\d{4}-\d{2}-\d{2}$/.test(sourceDate)) return unavailable()
         const { data, error } = await supabaseAdmin.rpc('read_opus_billing', {
@@ -120,7 +134,7 @@ async function billing(request: Request, write: boolean) {
         })
         if (error || !data) return unavailable()
         const reviewed = reviewedSourceBilling(data, { tenant: access.tenantId, account, asOf: sourceDate })
-        if (!rate) return reply({ ...reviewed, canOpenBillingForms: owner, ...(ratesEnabled ? { canReadSubscriptionRates: true } : {}) })
+        if (!rate) return reply({ ...reviewed, ...await outlook(reviewed.reviewedPlans), canOpenBillingForms: owner, ...(ratesEnabled ? { canReadSubscriptionRates: true } : {}) })
         if (!reviewed.reviewedPlans?.some(item => item.student === query.get('student') && item.enrollment === query.get('enrollment'))) return unavailable()
       } else if (!await nativeSubscription(access.tenantId, account, query.get('student') || '', query.get('enrollment') || '')) {
         return unavailable()
@@ -274,13 +288,13 @@ async function billing(request: Request, write: boolean) {
         .eq('custom_fields->>origin', 'native_enrollment_v1')
       if (!eligible.error && Array.isArray(eligible.data)) {
         const nativeReviewPlans = eligible.data.map(row => ({ student: row.student_id, enrollment: row.id }))
-        return reply({ ...data, canWrite, nativeReviewPlans })
+        return reply({ ...data, canWrite, nativeReviewPlans, ...await outlook() })
       }
     } catch {
       // A failed eligibility lookup must leave existing billing history accessible.
     }
   }
-  return reply({ ...data, canWrite })
+  return reply({ ...data, canWrite, ...await outlook() })
 }
 
 export const GET = (request: Request) => billing(request, false)

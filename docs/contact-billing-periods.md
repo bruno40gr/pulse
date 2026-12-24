@@ -104,3 +104,28 @@ date is checked for plausibility against today and the due date. Staff
 must verify the item and dates on the original invoice. The preview creates
 no link, credit, receipt or service record. Drafts, shared invoices, credits,
 multiple items, per-lesson rates and partial cycles need separate review.
+
+## Upcoming tuition
+
+The account panel and Billing overview use the same read-only estimate. Apply
+`202612240005_contact_tuition_outlook.sql` after the six initial Billing files.
+The new function requires a school owner and the route also requires Billing,
+Contacts and Subscriptions read permissions. It runs separately from Opus
+history and cannot create a charge. A failed estimate leaves history accessible.
+
+A confirmed collection date belongs to a payment instruction. An issued
+invoice shows its remaining balance and due date. A verified, uncovered
+period with an approved total may show its invoice date. These dates are
+distinct. The monthly projection uses the next calendar month in the school's
+time zone. It is a gross tuition estimate, never an opening balance.
+
+For private lessons without verified terms, match a unique service and
+monthly plan and price confirmed lessons of a consistent duration. If there
+is no plan assignment, a single compatible school rate is provisional.
+Never silently match a group to a private rate. Incomplete calendars,
+ambiguous plans and mixed durations cannot contribute to a whole-account
+total. A different historical price is a review hint only. Discounts,
+credits and non-tuition items cannot be inferred from a past payment.
+
+Run `bash scripts/security/check-contact-periods.sh` in Docker and
+`node scripts/security/contact-tuition-outlook.test.cjs` for isolated checks.

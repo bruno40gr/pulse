@@ -63,6 +63,7 @@ export type SaleProduct = { id: string; name: string; cents: number; stock: numb
 export type SaleOrder = { id: string; customer: string; student: string | null; guest: boolean; invoice?: string;
   lines: { product: string; quantity: number; included: boolean; cents: number }[]; collected: boolean; guestReceipt?: BillingTransaction }
 export type BillingAccount = {
+  outlook?: import('./contact-tuition-outlook').TuitionOutlook[]
   payerContacts?: BillingPayer[]
   additionalPayers?: BillingPayer[]
   products?: SaleProduct[]

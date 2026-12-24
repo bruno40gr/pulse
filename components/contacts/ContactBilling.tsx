@@ -19,7 +19,7 @@ import { AddMethod, BillingPayers } from './BillingPayers'
 import { Modal, ModalBody, ModalFooter, ModalHeader } from '@/components/ui/Modal'
 import { Notice } from '@/components/ui/Notice'
 import { RecordPayment } from './RecordPayment'
-import { BillingViews, money, type BillingHistory } from './BillingViews'
+import { BillingViews, UpcomingTuition, money, type BillingHistory } from './BillingViews'
 import s from './Billing.module.css'
 import { Tabs } from '@/components/ui/Tabs'
 import { billingPayers, cents, remaining, billingFigures, validCharge, validDetail, type InvoiceDetail, type BillingAccount, type BillingArrangement, type Charge } from '@/lib/contact-billing'
@@ -78,7 +78,7 @@ function SubscriptionMigration({ plan, choices, schedule, catalogue, current, na
         <TuitionReview key={target} catalogue={catalogue} revision={revision} offer={preview} invoices={native.invoices} open={native.open} /> :
         !options.length && <Notice>No alternative monthly plans are available.</Notice>) : <>
       <FieldGrid>
-        <DetailField label="Current price" value={money(plan.priceCents ?? null)} />
+        <DetailField label={plan.frequency?.includes('(estimate)') ? 'Estimated rate' : 'Current price'} value={[money(plan.priceCents ?? null), plan.frequency].filter(Boolean).join(' · ')} />
         <DetailField label="New monthly price" value={money(choice?.priceCents ?? preview?.priceCents ?? null)} />
       </FieldGrid>
       <DetailField label="Effective date" value={choice ? new Date(`${choice.effectiveFrom}T12:00:00Z`).toLocaleDateString('en-US', {
@@ -267,7 +267,8 @@ function AccountBilling({ tenant, account, student, compact, profilePlan, onPlan
   const charges = (data.charges ?? []).filter(c => !filter || c.student === filter)
   const { outstanding, overdue, first, second } = billingFigures(data, charges, today())
   const change = (next: typeof mode) => { setError(''); setNotice(''); setMode(next) }
-  const studentName = (id: string | null) => students.find(s => s.id === id)?.name || (id ? 'Former student' : data.name)
+  const studentName = (id: string | null) => students.find(s => s.id === id)?.name ||
+    scopedPeople.find(p => p.student_id === id)?.first_name || (id ? 'Former student' : data.name)
   // Imported invoices belong to the account. Profile subscriptions have their own student links.
   const planPeople = data.partialAsOf || data.unavailable ? scopedPeople : people
   const planStudents = data.partialAsOf ? planPeople.map(p => ({ id: p.student_id ?? '', name: [p.first_name, p.last_name].join(' ').trim() })) : students
@@ -276,13 +277,15 @@ function AccountBilling({ tenant, account, student, compact, profilePlan, onPlan
       ...e, studentId: s.id, name: s.name, label: e.instrument || e.session_name || e.plan_name || 'Subscription',
     })))
   const arrangements: BillingArrangement[] = data.arrangements?.filter(item => !filter || item.student === filter) ?? []
-  const rows: (BillingArrangement & { reviewedPayer?: string })[] = [...arrangements]
+  const rows: (BillingArrangement & { reviewedPayer?: string; historicalRate?: number })[] = [...arrangements]
   for (const sub of subscriptions) {
     if (!arrangements.some(a => a.student === sub.studentId && a.subscriptionId === sub.id)) {
       const evidence = data.partialAsOf && !data.canWrite ? data.reviewedPlans?.find(plan =>
         plan.student === sub.studentId && plan.enrollment === sub.id) : undefined
+      const nativeRate = data.outlook?.find(row => row.student === sub.studentId && row.enrollment === sub.id)
       rows.push({ id: `${sub.studentId}/${sub.id}`, subscriptionId: sub.id, student: sub.studentId, title: sub.label,
-        priceCents: evidence?.priceCents, frequency: evidence?.frequency, reviewedPayer: evidence?.payerName })
+        priceCents: nativeRate?.rate, frequency: nativeRate?.unit && 'Per ' + nativeRate.unit + (nativeRate.provisional ? ' (estimate)' : ''),
+        reviewedPayer: evidence?.payerName, historicalRate: evidence?.priceCents })
     }
   }
   function lesson(item: BillingArrangement) {
@@ -407,6 +410,7 @@ function AccountBilling({ tenant, account, student, compact, profilePlan, onPlan
         </div>
         <DetailField label="Unpaid invoices" value={outstanding === null ? 'Unavailable' : String(charges.filter(c => (remaining(c) ?? 0) > 0).length)} />
       </>}
+      <UpcomingTuition data={data} filter={filter} studentName={studentName} day={today()} compact />
     </DenseSectionPanel>
   </div>
   const go = (next: string) => {
@@ -441,7 +445,8 @@ function AccountBilling({ tenant, account, student, compact, profilePlan, onPlan
           stickyHeader={false} emptyContent={(data.partialAsOf || data.unavailable) && (!planPeople.length || planPeople.some(p => (!filter || p.student_id === filter) && !p.profile_enrollments)) ? 'Unavailable' : 'No current subscriptions'} columns={[
             { id: 'plan', header: 'Subscription', width: '1.5fr', render: lesson },
             { id: 'student', header: 'Student', width: '1fr', render: item => planStudents.find(s => s.id === item.student)?.name || studentName(item.student) },
-            { id: 'price', header: 'Price', width: '1fr', render: item => money(item.priceCents ?? null) },
+            { id: 'price', header: 'Price', width: '1fr', render: item => item.priceCents === undefined && item.historicalRate !== undefined
+              ? <span>Opus reference <small>{money(item.historicalRate)}</small></span> : money(item.priceCents ?? null) },
             { id: 'frequency', header: 'Frequency', width: '1fr', render: item => item.frequency || 'Unavailable' },
             { id: 'payer', header: 'Payer', width: '1fr', render: item => item.reviewedPayer || payers.find(h => h.id === item.payerId)?.name || 'Unavailable' },
             { id: 'method', header: 'Payment method', width: '1.2fr', render: item => data.paymentMethods?.find(m => m.id === item.methodId && m.payerId === item.payerId)?.label || 'Unavailable' },
@@ -459,7 +464,7 @@ function AccountBilling({ tenant, account, student, compact, profilePlan, onPlan
         } } : undefined}
         documentId={documentId} closeDocument={paymentTarget !== null ? closePayment : () => { setDocumentId(''); setError('') }} theme={theme} narrow={narrow}
         payment={documentId && paymentTarget !== null ? paymentForm : null} notice={notice} error={error} data={data} charges={charges}
-        filter={filter} tab={tab} today={data.partialAsOf ?? today()} studentName={studentName} busy={busy} pay={pay} record={record}
+        filter={filter} tab={tab} currentDay={today()} today={data.partialAsOf ?? today()} studentName={studentName} busy={busy} pay={pay} record={record}
         create={() => change('add')} issue={id => save({kind:'issue', id}, 'Invoice issued.')} />}
     </div></div>
   </div></>

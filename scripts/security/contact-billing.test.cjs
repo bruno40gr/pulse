@@ -47,6 +47,7 @@ function setup(roleKey, error, review = false, writesEnabled = true, env = {}, d
     }},
     '@/lib/supabase/admin': {supabaseAdmin:{from:staff.from,rpc:async (name,args)=>{
       calls.push(args)
+      if (name === 'read_contact_tuition_outlook') return staff.outlook ?? {data:null}
       if (name === 'preview_contact_reconciliation') return staff.reconciliation ?? { data: null }
       if (name === 'review_contact_migration') return staff.migration ?? { data: null }
       if (school && name === 'operational_onboarding_gateway') return school
@@ -54,6 +55,7 @@ function setup(roleKey, error, review = false, writesEnabled = true, env = {}, d
       return {error,data}
     }}},
     '@/lib/contact-subscription-rate':rateModule,
+    '@/lib/contact-tuition-outlook':outlookModule,
     '@/lib/contact-billing-source':load('lib/contact-billing-source'),
     '@/lib/permissions':load('lib/permissions'),
     '@/lib/band-creation-draft':load('lib/band-creation-draft'),
@@ -65,7 +67,9 @@ function setup(roleKey, error, review = false, writesEnabled = true, env = {}, d
     method:'POST',headers:{origin,'content-type':'application/json'},body:JSON.stringify(body),
   }))}
 }
-const rateModule = require('./synthetic-harness.cjs').createHarness().load('lib/contact-subscription-rate.ts')
+const rateHarness = require('./synthetic-harness.cjs').createHarness()
+const rateModule = rateHarness.load('lib/contact-subscription-rate.ts')
+const outlookModule = rateHarness.load('lib/contact-tuition-outlook.ts')
 const student = id.slice(0,-1)+'2', enrollment = id.slice(0,-1)+'3'
 const lookup = `&tenant=school&subscriptionRate=1&student=${student}&enrollment=${enrollment}&service=piano&level=level1&minutes=30&plan=monthly`
 function rateApi({ role='owner', env, scope, service, plan, levels=['level1'], duplicate, revision=7, review=false, teachers=[], staff } = {}) {
@@ -608,5 +612,31 @@ test('reconciliation previews use verified native scope, explicit dates and curr
     const blocked=nativeRates({reconciliation})
     assert.deepEqual(await (await blocked.get(request)).json(),{unavailable:true,canWrite:false})
     assert.equal(blocked.calls.length,2)
+  }
+})
+
+test('current tuition survives missing Opus history and never fills a balance or grants writes',async()=>{
+  const outlook={data:{tenant:'school',account:id,month:'2027-01-01',subscriptions:[
+    {student,enrollment,title:'Piano',terms:{basis:'Fixed amount',cadence:'Monthly',rate:18000}}]}}
+  const staff={permissions:['contacts.read','subscriptions.read'],outlook}
+  const api=rateApi({staff})
+  const data=await (await api.get()).json()
+  assert.deepEqual(api.calls.map(x=>x.p_account),[id,id])
+  assert.equal(data.outlook[0].rate,18000)
+  assert.equal(data.outlook[0].reference,20000)
+  assert.equal(data.canWrite,false)
+  assert.equal(data.charges[0].balance.cents,0)
+  const missing=await (await rateApi({staff,scope:{invoiceCount:2}}).get()).json()
+  assert.equal(missing.unavailable,true)
+  assert.equal(missing.outlook[0].rate,18000)
+  assert.equal(missing.outlook[0].reference,undefined)
+  assert.equal(missing.charges,undefined)
+  const native=await (await setup('owner',null,false,false,{}, {charges:[]},null,staff).get()).json()
+  assert.equal(native.outlook[0].rate,18000)
+  for(const config of [{role:'admin',staff},{staff:{...staff,permissions:['contacts.read']}},
+    {staff:{...staff,outlook:{data:{...outlook.data,account:'other'}}}},{staff:{...staff,outlook:{error:true}}}]) {
+    const result=await (await rateApi(config).get()).json()
+    assert.equal(result.outlook,undefined)
+    assert.equal(result.charges[0].balance.cents,0)
   }
 })

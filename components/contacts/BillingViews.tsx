@@ -103,12 +103,48 @@ type Props = {
   openInvoice: (id: string) => void; data: BillingAccount; charges: Charge[]
   documentId: string; closeDocument: () => void; theme: CSSProperties; narrow: boolean
   payment: ReactNode; notice: string; error: string
-  tab: string; filter: string; studentName: (id: string | null) => string; today: string; busy: boolean
+  currentDay?: string; tab: string; filter: string; studentName: (id: string | null) => string; today: string; busy: boolean
   create: () => void; issue: (id: string) => void; pay: ReactNode; record: (invoice?: string) => void
 }
 
+export function UpcomingTuition({ data, filter, studentName, day, compact = false }: {
+  data: BillingAccount; filter: string; studentName: (id: string) => string; day: string; compact?: boolean
+}) {
+  const invoice = data.charges?.filter(c => !data.unavailable && c.draft === false && !c.source && c.kind !== 'charge' &&
+    c.due >= day && (!filter || c.student === filter) && (remaining(c) ?? 0) > 0)
+    .sort((a, b) => a.due.localeCompare(b.due))[0]
+  if (invoice) return <DetailField label="Next invoice due" value={money(remaining(invoice)) + ' · ' + date(invoice.due)} />
+  const rows = data.outlook?.filter(row => !filter || row.student === filter)
+  if (!rows?.length) return null
+  const estimates = rows.filter(row => row.estimate !== undefined)
+  const month = estimates[0]?.month
+  const complete = month && estimates.length === rows.length && estimates.every(row => row.month === month)
+  const period = month && new Date(month + 'T12:00:00Z').toLocaleDateString('en-US', { month: 'long', timeZone: 'UTC' })
+  const total = complete ? money(estimates.reduce((sum, row) => sum + (row.estimate ?? 0), 0)) : null
+  const label = complete ? period + ' tuition estimate' : estimates.length ? 'Tuition estimates' : 'Subscription rates'
+  return <DetailField label={label}>
+    <div style={{ display: 'grid', gap: spacing.xs }}>
+      {total && <strong>{total}</strong>}
+      {(!compact || !total) && rows.map(row => {
+        const identity = [!filter && studentName(row.student), row.title].filter(Boolean).join(' · ')
+        const rate = row.rate === undefined ? 'Review pricing' : money(row.rate) + ' / ' + row.unit
+        const amount = row.verifiedTotal !== undefined && row.issue ? money(row.verifiedTotal) + ' · Invoice date ' + date(row.issue)
+          : row.estimate !== undefined ? [!complete && period, row.lessons + (row.lessons === 1 ? ' lesson' : ' lessons') +
+            ' × ' + money(row.rate ?? null), rows.length > 1 && money(row.estimate)].filter(Boolean).join(' · ') : rate
+        return <div key={row.enrollment}>
+          {identity} · {amount}
+          {row.reference !== undefined && <div><small>Opus reference {money(row.reference)} · Check rate difference</small></div>}
+        </div>
+      })}
+      {rows.some(row => row.provisional) ? <small>School rates before discounts · Confirm the plan</small>
+        : estimates.length > 0 && <small>Before discounts</small>}
+      {compact && total && rows.some(row => row.reference !== undefined) && <small>Rate differs from Opus</small>}
+    </div>
+  </DetailField>
+}
+
 export function BillingViews({ manage, refunds, history, remember, documentId, closeDocument, theme, narrow, payment, notice, error,
-  openInvoice, data, charges, tab, filter, studentName, today, busy, create, issue, pay, record }: Props) {
+  openInvoice, data, charges, tab, filter, studentName, today, currentDay = today, busy, create, issue, pay, record }: Props) {
   const compactTransactions = useMediaQuery('(max-width: 560px)')
   const [fields, setFields] = useState<number>()
   const [refund, setRefund] = useState<{ key: string; id: string; value: string; error?: string }>()
@@ -178,7 +214,7 @@ export function BillingViews({ manage, refunds, history, remember, documentId, c
   if (tab === 'overview') {
     const activity = recentBillingActivity(charges, transactions)
     const scheduled = data.arrangements?.filter(a => !filter || a.student === filter)
-      .flatMap(a => a.nextPayment && a.nextPayment.date >= today ? [{ ...a.nextPayment, plan: a }] : [])
+      .flatMap(a => a.nextPayment && a.nextPayment.date >= currentDay ? [{ ...a.nextPayment, plan: a }] : [])
       .sort((a, b) => a.date.localeCompare(b.date))[0]
     const payer = scheduled && billingPayers(data).find(p => p.id === scheduled.plan.payerId)
     const method = scheduled && payer && data.paymentMethods?.find(m => m.id === scheduled.plan.methodId && m.payerId === payer.id)
@@ -190,13 +226,13 @@ export function BillingViews({ manage, refunds, history, remember, documentId, c
             <div><small style={outstanding ? { color: colors.error } : undefined}>{first}</small><strong>{money(outstanding)}</strong></div>
             <div><small style={overdue ? { color: colors.error } : undefined}>{second}</small><strong>{money(overdue)}</strong></div>
           </div>
-          <DetailField label="Next scheduled payment" value="Unavailable">
-            {scheduled && <div>
+        </>}
+        {scheduled ? <DetailField label="Next scheduled payment">
+            <div>
               <strong>{money(scheduled.cents)} · {date(scheduled.date)}</strong>
               <small>{[!filter && studentName(scheduled.plan.student), scheduled.plan.title, payer?.name, method?.label].filter(Boolean).join(' · ')}</small>
-            </div>}
-          </DetailField>
-        </>}
+            </div>
+          </DetailField> : <UpcomingTuition data={data} filter={filter} studentName={studentName} day={currentDay} />}
       </DenseSectionPanel>
       <DenseSectionPanel title="Recent activity" headingLevel="h2">
         {data.unavailable ? missing : !activity.length ? <p>{transactions ? 'No recent activity' : 'Activity unavailable'}</p> :

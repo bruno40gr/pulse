@@ -26,6 +26,8 @@ sql < supabase/migrations/202612240001_contact_billing_periods.sql
 sql < supabase/migrations/202612240002_contact_tuition_invoices.sql
 sql < supabase/migrations/202612240003_contact_history_review.sql
 sql < supabase/migrations/202612240004_contact_reconciliation_preview.sql
+sql < supabase/migrations/202612240005_contact_tuition_outlook.sql
+sql < scripts/security/contact-tuition-outlook.sql
 sql < scripts/security/contact-periods.sql
 sql < scripts/security/contact-tuition-invoices.sql
 
