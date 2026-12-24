@@ -147,12 +147,20 @@ async function billing(request: Request, write: boolean) {
             p_tenant: access.tenantId, p_account: account, p_student: query.get('student'),
             p_enrollment: query.get('enrollment'), p_effective: effectiveFrom,
           })
-          if (error || !current || current.effectiveFrom !== effectiveFrom ||
+          if (error || !current || !effectiveFrom || current.effectiveFrom !== effectiveFrom) return unavailable()
+          const scope = { tenant: access.tenantId, account, student: query.get('student'), enrollment: query.get('enrollment') }
+          if (current.missingTerms === true) {
+            return reply({ ...scope, migrationReview: { effectiveFrom, missingTerms: true }, proposedRate: result, revision, canWrite: false })
+          }
+          const gap = current.firstGap
+          const day = (value: unknown): value is string => typeof value === 'string' && /^20\d{2}-\d{2}-\d{2}$/.test(value) &&
+            Number.isFinite(Date.parse(value)) && new Date(value).toISOString().startsWith(value)
+          if ((gap !== null && (!day(gap?.start) || !day(gap?.last) || gap.start > gap.last || gap.last >= effectiveFrom)) ||
+            [current.missingTotals, current.incompleteCoverage, current.unlinkedInvoices].some(n => !Number.isSafeInteger(n) || n < 0) ||
             typeof current.periodReviewRequired !== 'boolean' || !Array.isArray(current.blockingInvoices) ||
             current.blockingInvoices.some((id: unknown) => typeof id !== 'string' || !UUID_PATTERN.test(id)) ||
             !Number.isSafeInteger(current.currentRateCents) || current.currentRateCents < 0) return unavailable()
-          return reply({ migrationReview: current, proposedRate: result, revision, canWrite: false,
-            tenant: access.tenantId, account, student: query.get('student'), enrollment: query.get('enrollment') })
+          return reply({ ...scope, migrationReview: current, proposedRate: result, revision, canWrite: false })
         }
         if (estimate) {
           const tuitionEstimate = estimateTuition(result, {

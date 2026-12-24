@@ -507,7 +507,7 @@ test('native billing rejects unsupported discounts before calling storage', asyn
 
 const change = lookup.replace('Rate=1','Rate=migration')+'&revision=7&effectiveFrom=2028-04-07'
 test('migration review keeps verified current terms separate from the proposed school rate',async()=>{
-  const data={effectiveFrom:'2028-04-07',currentRateCents:7000,periodReviewRequired:true,blockingInvoices:[id]}
+  const data={firstGap:null,missingTotals:0,incompleteCoverage:0,unlinkedInvoices:0,effectiveFrom:'2028-04-07',currentRateCents:7000,periodReviewRequired:true,blockingInvoices:[id]}
   const api=nativeRates({migration:{data}})
   const body=await (await api.get(change)).json()
   assert.deepEqual(body.migrationReview,data)
@@ -571,5 +571,19 @@ test('only eligible owners receive native review links and an enrollment outage 
   for(const result of [await read('owner',{permissions,from(){throw Error()}}),
     await read('owner',{permissions:['contacts.read'],from}),await read('staff',{permissions,from})]){
     assert.deepEqual(result,{...data,canWrite:false})
+  }
+})
+
+test('missing historical evidence stays distinct from a clean migration review',async()=>{
+  const effectiveFrom='2028-04-07'
+  const review=async data=>(await nativeRates({migration:{data}}).get(change)).json()
+  const missing={effectiveFrom,missingTerms:true}
+  assert.deepEqual((await review({...missing,privateNote:'omit'})).migrationReview,missing)
+  const data={effectiveFrom,firstGap:{start:'2028-02-23',last:'2028-02-29'},missingTotals:1,
+    incompleteCoverage:2,unlinkedInvoices:1,periodReviewRequired:false,currentRateCents:7000,blockingInvoices:[]}
+  assert.deepEqual((await review(data)).migrationReview,data)
+  for(const patch of [{firstGap:undefined},{firstGap:{start:'2028-02-30',last:'2028-03-01'}},
+    {firstGap:{start:'2028-04-01',last:effectiveFrom}},{incompleteCoverage:-1},{missingTotals:null},{unlinkedInvoices:0.1}]){
+    assert.deepEqual(await review({...data,...patch}),{unavailable:true,canWrite:false})
   }
 })

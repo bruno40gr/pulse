@@ -71,3 +71,43 @@ begin
   assert (select count(*)=1 from contact_tuition_coverage where invoice_id=blocked);
 end $$;
 rollback;
+
+-- An apparently clean last week must not conceal earlier holes.
+begin;
+do $$
+declare
+  f fixture;
+  sub uuid := gen_random_uuid();
+  actor uuid := gen_random_uuid();
+  first_id uuid := gen_random_uuid();
+  last_id uuid := gen_random_uuid();
+  report jsonb;
+begin
+  select * into strict f from fixture;
+  insert into enrollments values(sub,f.t,f.s,'active','private','Ongoing subscription','{"origin":"native_enrollment_v1"}');
+  assert review_contact_migration(f.t,f.a,f.s,sub,'2028-03-01')->>'missingTerms'='true';
+  assert review_contact_migration(f.t,gen_random_uuid(),f.s,sub,'2028-03-01') is null;
+  insert into native_enrollment_identities values(sub,f.t,f.a,f.s);
+  insert into contact_billing_terms values(f.t,f.a,f.s,sub,null,'2028-02-09',null,'2028-02-09','Weekly','original',4,4500,'Fixed amount','Full amount',actor,'original terms');
+  report := review_contact_migration(f.t,f.a,f.s,sub,'2028-03-01');
+  assert report->'firstGap'='{"start":"2028-02-09","last":"2028-02-29"}'::jsonb;
+  insert into contact_billing_periods values
+    (first_id,sub,0,'2028-02-09','2028-02-16','2028-02-01',actor,'original invoice'),
+    (last_id,sub,2,'2028-02-23','2028-03-01','2028-02-20',actor,'original invoice');
+  insert into contact_tuition_totals values(last_id,4500,'verified',actor);
+  perform create_contact_tuition(f.t,f.a,actor,f.s,gen_random_uuid(),array[last_id],'2028-02-23',false);
+  report := review_contact_migration(f.t,f.a,f.s,sub,'2028-03-01');
+  assert report->'firstGap'='{"start":"2028-02-16","last":"2028-02-22"}'::jsonb;
+  assert report->>'missingTotals'='1' and report->>'incompleteCoverage'='1';
+  assert report->>'unlinkedInvoices'='0'; -- sibling and unissued draft excluded
+  assert report->>'serviceStart'='2028-02-23';
+  insert into contact_charges(tenant_id,account_id,id,description,cents,credit,due,created_by,issued_at)
+    values(f.t,f.a,gen_random_uuid(),'Unclassified',8000,0,'2028-02-20',actor,now());
+  assert review_contact_migration(f.t,f.a,f.s,sub,'2028-03-01')->>'unlinkedInvoices'='1';
+  perform claim_contact_tuition(gen_random_uuid(),first_id,f.t,f.a,f.inv,'2028-02-09','2028-02-12');
+  report := review_contact_migration(f.t,f.a,f.s,sub,'2028-02-16');
+  assert report->>'incompleteCoverage'='1' and report->'firstGap'='null'::jsonb;
+  assert report->>'periodReviewRequired'='true' and jsonb_array_length(report->'blockingInvoices')=1;
+  assert review_contact_migration(f.t,f.a,f.s,sub,'2028-02-12')->>'incompleteCoverage'='0';
+end $$;
+rollback;

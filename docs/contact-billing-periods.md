@@ -72,3 +72,20 @@ review. An empty result never authorizes a charge.
 The Opus snapshot and enrollment schema in this branch lack the complete
 evidence. There is no automatic backfill. Review links open only issued
 invoices already visible for the selected student.
+
+### Historical checks in Review change
+
+The review checks the current enrollment from the start of its verified
+terms through the day before the proposed change. It shows the first gap
+(inclusive calendar dates), counts periods without verified totals and
+counts periods with any days lacking invoice coverage. Those counts may
+refer to the same period. A partial payment still covers the invoiced
+dates. A gap can reflect a pause or missing documentation. It does not
+establish a debt.
+
+Issued invoices without any service links are counted separately for the
+student and account-wide charges. This can include books or other purchases.
+Only verified overlaps appear as conflicting invoices. Drafts and charges
+assigned solely to another student are excluded. Missing terms, unavailable
+records and a history without detected conflicts have distinct messages.
+No check imports historical records or changes balances.
