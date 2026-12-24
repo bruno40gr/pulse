@@ -190,3 +190,36 @@ ambiguous matches require review. Amount due stays null. No assignments,
 agreements, invoices, discounts, credits, fees or balances are written.
 Check actual cutover dates, coverage and agreed individual rates before
 approving any of these proposals.
+
+### Recording reviewed agreements (prepared migration only)
+
+`202612240006_contact_billing_assignments.sql` introduces billing links for
+existing private subscriptions. It preserves the native enrolment identity
+for existing terms. For a reviewed subscription without a native identity,
+the link instead records the owner's approval against the actual school,
+account, student and enrolment. No registration, calendar or payment
+operation is manufactured. The new unique index and term foreign key
+change require a production lock review before rollout.
+
+The private `record_contact_billing_cycle` function runs inside the caller's
+transaction. Public, anonymous, authenticated and service roles have no
+execution grant. A future authorized command must derive the school and
+owner from the session. Never take an actor from a client request.
+
+An agreement records the original anchor, first service date, catalogue
+revision, service, level, duration, plan, expected catalogue cents, agreed
+cents and evidence. An individual exception requires its own evidence.
+Use a verified agreement reference, never a projected amount or an
+anonymous simulation row number. The initial call validates the current
+school catalogue and creates the link, terms and first period together.
+Each cycle requires an independently verified issue date and evidence.
+Cycle zero starts at the original anchor. For an older anchor, supply
+the cycle containing the first service date. Later cycles must be
+contiguous. Reuse the identical agreement so subsequent price changes
+cannot silently reprice an existing subscription.
+
+This step records service periods only. It grants no permission to post a
+total, issue an invoice or collect money. Existing subscription migration
+reviews still require a native enrolment. Run
+`bash scripts/security/check-contact-periods.sh` for synthetic agreement,
+legacy identity, invoice, retry and concurrent coverage tests.
