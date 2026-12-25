@@ -256,7 +256,7 @@ function MakeupWeek({ item, tenant, view, busy, selected, onChoose, onReset, chi
                     const when = clock(ref.start)
                     return <CalendarBookingBlock key={ref.id + ref.studentId} detailed style={position} className={styles.familyReferenceSlot}
                       title={[ref.name, subject, when].join(' · ')} data-family-reference="">
-                      <span>{ref.name}</span><span>{subject}</span><span>{when}</span>
+                      <span>{ref.name}</span><span>{ref.subject}</span><span>{ref.makeup ? 'Makeup' : when}</span>
                     </CalendarBookingBlock>
                   }
                   const slot = date + 'T' + time
