@@ -336,7 +336,8 @@ A supplied account or person ID alone cannot establish identity.
   its returned review to confirm. Changes to the slot or outcome require
   another review. An identical retry returns the original receipt.
 * The credit must identify a cancelled lesson in that student's private
-  subscription. The first version keeps the teacher, location, room and
+  subscription. Missing or stale reviewed subscription dates and holds block
+  booking. The first version keeps the teacher, location, room and
   duration. The calendar allows one original date per series, so dates
   already occupied by that series are unavailable. Shared seats need
   separate review.

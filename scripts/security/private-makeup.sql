@@ -4,7 +4,7 @@ alter table operational_calendar_series add column revision bigint default 0;
 alter table operational_calendar_occurrences add column teacher_person_id uuid,
   add column location text,add column room text,add column is_exception boolean default false,
   add column source_evidence jsonb default '{}',add unique(series_id,original_date);
-create table operational_enrollment_lifecycles(tenant_id uuid,enrollment_id uuid,timezone text,starts_on date,ends_on date,holds tsmultirange);
+create table operational_enrollment_lifecycles(tenant_id uuid,enrollment_id uuid,timezone text,starts_on date,ends_on date,holds tsmultirange,enrollment_sha256 text);
 create table operational_calendar_segments(id uuid);
 create table operational_calendar_changes(id uuid);
 create table account_holders(tenant_id uuid,account_id uuid,person_id uuid);
@@ -50,19 +50,25 @@ begin
     raise exception 'Disabled family booking accepted';
   exception when insufficient_privilege then null; end;
   update academy_workspaces set state=state#-'{setup,policies}' where tenant_id=t;
+  update enrollments set custom_fields=custom_fields||'{"status":"active"}' where id=e;
+  begin
+    perform change_private_makeup(t,holder,'holder',a,credit,req,'2028-02-17 15:00',null);
+    raise exception 'Missing subscription dates accepted';
+  exception when raise_exception then assert sqlerrm='Reviewed private enrollment required'; end;
+  insert into operational_enrollment_lifecycles select t,e,'America/Los_Angeles','2028-01-31',null,
+    '{}'::tsmultirange,encode(sha256(convert_to(to_jsonb(en)::text,'UTF8')),'hex') from enrollments en where en.id=e;
   update makeup_credits set expires_at='2028-02-16' where id=credit;
   begin
     perform change_private_makeup(t,holder,'holder',a,credit,req,'2028-02-17 15:00',null);
     raise exception 'Slot after credit expiry accepted';
   exception when sqlstate 'PT409' then null; end;
   update makeup_credits set expires_at=null where id=credit;
-  insert into operational_enrollment_lifecycles values(t,e,'America/Los_Angeles','2028-01-31',null,
-    tsmultirange(tsrange('2028-02-17 15:20','2028-02-17 16:00')));
+  update operational_enrollment_lifecycles set holds=tsmultirange(tsrange('2028-02-17 15:20','2028-02-17 16:00')) where tenant_id=t;
   begin
     perform change_private_makeup(t,holder,'holder',a,credit,req,'2028-02-17 15:00',null);
     raise exception 'Subscription hold ignored';
   exception when raise_exception then assert sqlerrm='Subscription is on hold or outside service dates'; end;
-  delete from operational_enrollment_lifecycles where tenant_id=t;
+  update operational_enrollment_lifecycles set holds='{}' where tenant_id=t;
   begin
     perform change_private_makeup(t,holder,'holder',a,credit,req,'2028-02-17 23:00',null);
     raise exception 'Family booking hours ignored';
@@ -135,5 +141,7 @@ begin
   update academy_workspaces set state=original_state where tenant_id=t;
   delete from makeup_credits where id=credit;
   delete from operational_calendar_occurrences where series_id=series and is_exception;
+  delete from operational_enrollment_lifecycles where tenant_id=t;
+  update enrollments set custom_fields=custom_fields-'status' where id=e;
   delete from instructors where person_id=teacher;
 end $$;

@@ -60,9 +60,13 @@ begin
     then raise insufficient_privilege; end if;
   moment:=clock_timestamp();
   if p_start is not null then
-    perform 1 from public.enrollments where tenant_id=p_tenant and id=k.enrollment_id and student_id=k.student_id
-      and status='active' and service_type='private' and coalesce(lower(custom_fields->>'status'),'active')='active' for share;
-    if not found then raise exception 'Active private enrollment required'; end if;
+    perform 1 from public.enrollments e join public.operational_enrollment_lifecycles l
+      on l.tenant_id=e.tenant_id and l.enrollment_id=e.id
+      where e.tenant_id=p_tenant and e.id=k.enrollment_id and e.student_id=k.student_id
+        and e.status='active' and e.service_type='private' and e.custom_fields->>'status'='active'
+        and l.enrollment_sha256=encode(sha256(convert_to(to_jsonb(e)::text,'UTF8')),'hex')
+        and l.timezone=s.timezone and l.holds is not null for share of e,l;
+    if not found then raise exception 'Reviewed private enrollment required'; end if;
     instant:=public.operational_calendar_unique_instant(p_start,s.timezone);
     if p_kind='holder' and (rules->>'publicBooking'='no'
       or p_start::time<coalesce(nullif(rules->>'publicFrom',''),'09:00')::time
