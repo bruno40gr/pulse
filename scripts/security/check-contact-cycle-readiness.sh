@@ -37,6 +37,8 @@ end $$;
 alter table students add column person_id int;
 create table people(tenant_id uuid,id int,custom_fields jsonb);
 create table instructors(tenant_id uuid,person_id int);
+create table makeup_credits(tenant_id uuid,student_id int,enrollment_id int,status text,
+  source_occurrence_id int,booked_occurrence_id int);
 alter table academy_workspaces add column revision bigint default 1;
 update academy_workspaces set state=jsonb_set(state,'{setup,school}','[{"values":{"timezone":"UTC"}}]');
 create table operational_calendar_series(tenant_id uuid,id int,enrollment_id int,student_id int,
@@ -71,6 +73,15 @@ begin
   assert rows_by_id#>'{5,lessons}'=rows_by_id#>'{3,lessons}';
   assert rows_by_id#>'{2,lessons}'='[]'::jsonb and rows_by_id#>'{7,lessons}'='[]'::jsonb;
   assert rows_by_id#>>'{5,boundaryMove}'='false';
+  insert into makeup_credits values ('00000000-0000-0000-0000-000000000001',5,5,'booked',20,3),
+    ('00000000-0000-0000-0000-000000000002',1,3,'used',20,3);
+  select jsonb_object_agg(r->>'enrollment',r) into rows_by_id from forecast,jsonb_array_elements(snapshot->'rows') r;
+  assert rows_by_id#>>'{5,excludedMakeups}'='1' and rows_by_id#>'{5,lessons}'='[]'::jsonb;
+  assert rows_by_id#>>'{5,makeupReview}'='false' and rows_by_id#>'{3,lessons}'='[["2027-01-10",60]]'::jsonb;
+  insert into makeup_credits values ('00000000-0000-0000-0000-000000000001',5,5,'used',21,3);
+  select jsonb_object_agg(r->>'enrollment',r) into rows_by_id from forecast,jsonb_array_elements(snapshot->'rows') r;
+  assert rows_by_id#>>'{5,makeupReview}'='true';
+  delete from makeup_credits;
   update operational_calendar_occurrences set wall_start='2027-02-01' where series_id=3;
   update operational_calendar_occurrences set original_date='2026-12-31' where series_id=1;
   select jsonb_object_agg(r->>'enrollment',r) into rows_by_id from forecast,jsonb_array_elements(snapshot->'rows') r;

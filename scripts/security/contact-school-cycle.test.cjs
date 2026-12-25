@@ -11,6 +11,15 @@ const plan={id:'m',values:{kind:'Subscription',basis:'Per scheduled lesson',cade
 const row={account:'a',student:'s',enrollment:'e',format:'private',title:'Piano',service:null,plan:null,
   minutes:'30',level:'1',terms:false,linked:false,complete:true,lessons:[['2027-01-03',30],['2027-01-10',30]]}
 const data={month:'2027-01-01',revision:3,settings,services:[service],plans:[plan],expected:1,rows:[row]}
+test('forecast counts only regular lessons and holds conflicting makeup links',()=>{
+  const regular={...row,excludedMakeups:1}
+  const forecast=schoolCycle({...data,rows:[regular]})
+  assert.equal(forecast.rows[0].excludedMakeups,1)
+  assert.equal(forecast.summary.candidateSubtotalCents,8000)
+  const held=schoolCycle({...data,rows:[{...regular,makeupReview:true}]})
+  assert.equal(held.rows[0].reason,'Review makeup booking link')
+  assert.equal(held.summary.candidates,0)
+})
 test('a moved lesson holds lesson pricing without blocking agreement preparation',()=>{
   const moved={...data,rows:[{...row,boundaryMove:true}]}
   assert.deepEqual(schoolTerms(moved),schoolTerms(data))

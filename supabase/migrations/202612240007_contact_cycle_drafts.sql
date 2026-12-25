@@ -99,6 +99,9 @@ declare
   cycle_start date;
   zone text;
   lesson_rows jsonb := '[]';
+  makeup_ids uuid[] := '{}';
+  makeup_rows jsonb := '[]';
+  credit record;
   full_count integer;
   remaining integer;
   rule text;
@@ -161,9 +164,27 @@ begin
       then raise exception 'Calendar does not cover the cycle'; end if;
     perform 1 from public.operational_calendar_occurrences o where o.tenant_id=p_tenant
       and o.series_id=series_id_checked order by o.id for share;
+    -- Only the replacement seat is extra. Never subtract the original missed date.
+    for credit in
+      select c.id,c.status,c.enrollment_id,c.source_occurrence_id,o.id as booked,o.wall_start
+      from public.makeup_credits c join public.operational_calendar_occurrences o
+        on o.tenant_id=c.tenant_id and o.id=c.booked_occurrence_id
+      where c.tenant_id=p_tenant and c.student_id=p_student and o.series_id=series_id_checked
+        and o.status='confirmed' and ((o.original_date>=cycle_start and o.original_date<p.service_end)
+          or (o.wall_start>=cycle_start and o.wall_start<p.service_end))
+      order by o.id,c.id for share of c
+    loop
+      if credit.status not in ('booked','used') or credit.enrollment_id is distinct from t.enrollment_id
+        or credit.source_occurrence_id=credit.booked or credit.booked=any(makeup_ids)
+        then raise exception 'Review makeup booking link' using errcode='PT409'; end if;
+      makeup_ids:=array_append(makeup_ids,credit.booked);
+      makeup_rows:=makeup_rows||jsonb_build_array(jsonb_build_object('id',credit.booked,
+        'credit',credit.id,'status',credit.status,'start',credit.wall_start));
+    end loop;
     -- Inspect both windows: a moved lesson may now be outside the period being priced.
     if exists(select from public.operational_calendar_occurrences o
       where o.tenant_id=p_tenant and o.series_id=series_id_checked and o.status='confirmed'
+        and not (o.id=any(makeup_ids))
         and ((o.original_date>=cycle_start and o.original_date<p.service_end)
           or (o.wall_start>=cycle_start and o.wall_start<p.service_end))
         and (o.original_date is null or o.wall_start is null
@@ -176,6 +197,7 @@ begin
       into lesson_rows,full_count,remaining
       from public.operational_calendar_occurrences o where o.tenant_id=p_tenant
         and o.series_id=series_id_checked and o.status='confirmed'
+        and not (o.id=any(makeup_ids))
         and o.wall_start>=cycle_start and o.wall_start<p.service_end
       having bool_and(o.duration_minutes=minutes) and count(distinct o.wall_start::date)=count(*);
     if lesson_rows is null then raise exception 'Review lesson dates and durations'; end if;
@@ -194,7 +216,7 @@ begin
     'cycleStart',cycle_start,'start',p.service_start,'endExclusive',p.service_end,'issueDate',p.issue_date,
     'format',coalesce(agreement->>'format','private'),'service',agreement->>'service','seat',seat,
     'rateCents',t.rate_cents,'basis',t.basis,'rule',rule,'lessons',lesson_rows,
-    'remainingLessons',remaining,'grossCents',cents);
+    'excludedMakeups',makeup_rows,'remainingLessons',remaining,'grossCents',cents);
 end $$;
 revoke all on function public.contact_period_gross(uuid,uuid,uuid,uuid,uuid) from public,anon,authenticated,service_role;
 

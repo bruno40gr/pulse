@@ -4,6 +4,8 @@ set local plpgsql.check_asserts=on;
 alter table enrollments add column instrument text;
 alter table people add column custom_fields jsonb;
 create table instructors(tenant_id uuid,person_id uuid);
+create table makeup_credits(id uuid primary key default gen_random_uuid(),tenant_id uuid,student_id uuid,
+  enrollment_id uuid,status text not null,source_occurrence_id uuid,booked_occurrence_id uuid);
 create table academy_workspaces(tenant_id uuid,revision bigint,state jsonb);
 create table operational_calendar_series(id uuid primary key,tenant_id uuid,student_id uuid,enrollment_id uuid,
   timezone text,starts_on date,through_date date,cancel_from date);
@@ -121,6 +123,27 @@ begin
   assert preview->>'grossCents'='7200' and preview->>'remainingLessons'='2'
     and jsonb_array_length(preview->'lessons')=3;
   assert preview_contact_cycle_draft(t,a,s,t,next_id)->>'grossCents'='3600';
+  -- A separately booked makeup adds no charge, even on a regular lesson day.
+  insert into operational_calendar_occurrences(tenant_id,series_id,wall_start,duration_minutes,status,original_date)
+    values(t,series,'2028-02-08 15:00',30,'confirmed','2028-02-07');
+  insert into makeup_credits(tenant_id,student_id,enrollment_id,status,source_occurrence_id,booked_occurrence_id)
+    select t,s,e,'booked',(select id from operational_calendar_occurrences where original_date='2028-02-22'),id
+    from operational_calendar_occurrences where original_date='2028-02-07';
+  changed:=preview_contact_cycle_draft(t,a,s,t,first_id);
+  assert changed->'lessons'=preview->'lessons' and changed->>'grossCents'='7200'
+    and jsonb_array_length(changed->'excludedMakeups')=1;
+  update makeup_credits set status='used' where tenant_id=t;
+  begin
+    perform save_contact_cycle_draft(t,a,s,t,first_id,invoice,'2028-02-10',changed,'Reviewed');
+    raise exception 'Changed makeup evidence accepted';
+  exception when sqlstate 'PT409' then assert sqlerrm='Review changed tuition'; end;
+  update makeup_credits set enrollment_id=null where tenant_id=t;
+  begin
+    perform preview_contact_cycle_draft(t,a,s,t,first_id);
+    raise exception 'Unassigned credit accepted';
+  exception when sqlstate 'PT409' then assert sqlerrm='Review makeup booking link'; end;
+  delete from makeup_credits where tenant_id=t;
+  delete from operational_calendar_occurrences where original_date='2028-02-07';
   update operational_calendar_occurrences set wall_start='2028-03-01' where original_date='2028-02-22';
   begin
     perform preview_contact_cycle_draft(t,a,s,t,first_id);
@@ -286,12 +309,16 @@ begin
       perform save_contact_cycle_draft(t,a,s,t,period,invoice,'2027-01-01',preview,'Checked');
       raise exception 'Changed membership accepted';
     exception when sqlstate 'PT409' then assert sqlerrm='Review changed tuition'; end;
+    insert into makeup_credits(tenant_id,student_id,enrollment_id,status,booked_occurrence_id)
+      select t,s,e,'used',id from operational_calendar_occurrences where series_id=series and original_date='2027-01-06';
     preview:=preview_contact_cycle_draft(t,a,s,t,period);
+    assert preview->>'grossCents'='10500' and jsonb_array_length(preview->'excludedMakeups')=1;
     assert invoice=save_contact_cycle_draft(t,a,s,t,period,invoice,'2027-01-01',preview,'Checked');
     assert invoice=save_contact_cycle_draft(t,a,s,t,period,invoice,'2027-01-01',preview,'Checked');
     preview:=preview_contact_cycle_draft(t,a,anchor_student,t,anchor_period);
     perform save_contact_cycle_draft(t,a,anchor_student,t,anchor_period,gen_random_uuid(),'2027-01-01',preview,'Checked');
-    assert (select count(*)=2 from contact_charges where tenant_id=t and cents=14000 and issued_at is null);
+    assert (select count(*)=1 from contact_charges where tenant_id=t and cents=14000 and issued_at is null);
+    assert (select count(*)=1 from contact_charges where tenant_id=t and cents=10500 and issued_at is null);
     assert not exists(select from contact_tuition_coverage where tenant_id=t);
   end loop;
 end $$;

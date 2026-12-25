@@ -293,8 +293,17 @@ For lesson counts, inspect confirmed occurrences with either their original
 or current local date inside the cycle. Moves across the cycle or service
 start require review in the draft rehearsal. The monthly school snapshot
 flags moves into and out of the month. Same-window moves count once; a
-changed date invalidates a reviewed preview. This does not identify a
-separately booked makeup or turn lesson credits into money.
+changed date invalidates a reviewed preview.
+
+For lesson pricing, exclude a replacement occurrence only for the student
+whose booked or used `makeup_credits` record identifies it in the same
+school and enrollment. Never deduct the source lesson or convert a credit
+to money. Duplicate, self-referencing, wrong-enrollment or conflicting
+status links require review. The forecast reports excluded counts and the
+draft preview identifies the excluded bookings. No billable lessons means
+review, never an automatic payable draft. This depends on booking writing
+`booked_occurrence_id`; unlinked makeups cannot be inferred. Multiple
+series still require review. No credit or calendar records are changed.
 
 Saving requires the exact reviewed preview, a due date, a stable draft ID
 and evidence that the amount and prior coverage have been reconciled.

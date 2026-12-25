@@ -11,6 +11,7 @@ type Row = {
   minutes: string | null; linked: boolean; terms: boolean
   teacher?: boolean | null
   complete: boolean | null; boundaryMove?: boolean; lessons: [string, number][]
+  makeupReview?: boolean; excludedMakeups?: number
 }
 type Snapshot = {
   month: string; revision: number; settings: string; services: SetupRecord[]; plans: SetupRecord[]
@@ -66,6 +67,7 @@ function propose(input: Snapshot, row: Row) {
   const { student, enrollment } = identity
   const hold = (reason: string) => ({ ...identity, status: 'review' as const, reason })
   if (plan.values.cadence !== 'Monthly') return hold('Requires a verified cycle anchor')
+  if (row.makeupReview && plan.values.basis === 'Per scheduled lesson') return hold('Review makeup booking link')
   if (row.boundaryMove && plan.values.basis === 'Per scheduled lesson') return hold('Review lesson moved across billing boundary')
   if (row.complete !== true || !row.lessons.length) return hold('Incomplete calendar')
   if (new Set(row.lessons.map(([day]) => day)).size !== row.lessons.length ||
@@ -83,7 +85,7 @@ function propose(input: Snapshot, row: Row) {
   if (line.status !== 'proposed') return hold('Check catalogue rules')
   return { ...identity, status: 'candidate' as const, service: service.id, plan: plan.id, level, minutes,
     format: row.format, needsServiceLink, assumedSchoolRate,
-    start: month, end: line.end, lessons: row.lessons.length, basis: line.terms.basis,
+    start: month, end: line.end, lessons: row.lessons.length, excludedMakeups: row.excludedMakeups ?? 0, basis: line.terms.basis,
     rateCents: line.terms.amountCents, scenarioCents: line.tuitionCents }
 }
 
