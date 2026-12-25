@@ -214,7 +214,7 @@ approving any of these proposals.
 ### Recording reviewed agreements (prepared migration only)
 
 `202612240006_contact_billing_assignments.sql` introduces billing links for
-existing private subscriptions. It preserves the native enrolment identity
+existing private, group and semi-private subscriptions. It preserves the native enrolment identity
 for existing terms. For a reviewed subscription without a native identity,
 the link instead records the owner's approval against the actual school,
 account, student and enrolment. No registration, calendar or payment
@@ -261,7 +261,7 @@ and nonmatching period boundaries. `teacher` requires the student's own
 same-school instructor identity and explicit active status. Missing identity
 or ambiguous instructor status requires review. Neither uses household staff
 eligibility. Draft saves recheck rules, eligibility and comparable gross amounts.
-These scopes have no editor controls yet. Draft rehearsal remains private-lesson only.
+These scopes have no editor controls yet.
 
 Best uses the single largest saving in cents. Combine follows the owner's
 percentage-first or fixed-first order, applying each reduction to the
@@ -272,6 +272,15 @@ needs review. The preview records the policy, school revision, applied
 rules, savings, gross and net. Changing policy requires a fresh preview.
 
 ### Reviewed tuition drafts (prepared migration only)
+
+Recurring class agreements additionally require `format` (`group` or
+`semi-private`), explicit matching service and plan IDs, a linked school
+plan, an explicit price source and per-lesson pricing. `semi-private` maps
+to the catalogue's `semi` format. Each participant needs one dated roster
+membership covering the entire cycle, even the original series anchor.
+Partial or ambiguous memberships require review. Saving checks the seat
+and subscription again. Fixed-price classes and class migration history
+are outside this rehearsal.
 
 After the assignment migration, `202612240007_contact_cycle_drafts.sql`
 adds private preview, pricing and save functions. The owner preview prices one approved period

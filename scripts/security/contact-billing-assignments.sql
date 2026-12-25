@@ -7,6 +7,8 @@ create table instructors(tenant_id uuid,person_id uuid);
 create table academy_workspaces(tenant_id uuid,revision bigint,state jsonb);
 create table operational_calendar_series(id uuid primary key,tenant_id uuid,student_id uuid,enrollment_id uuid,
   timezone text,starts_on date,through_date date,cancel_from date);
+create table operational_calendar_series_students(series_id uuid,tenant_id uuid,enrollment_id uuid,student_id uuid,
+  joined_on date not null,left_on date,primary key(series_id,enrollment_id));
 create table operational_calendar_occurrences(id uuid primary key default gen_random_uuid(),tenant_id uuid,
   series_id uuid references operational_calendar_series,wall_start timestamp,duration_minutes integer,status text,original_date date);
 create function operational_onboarding_owner(uuid,uuid,text) returns void language plpgsql as $$
@@ -230,5 +232,67 @@ begin
     raise exception 'Missing facts ignored';
   exception when raise_exception then assert sqlerrm='Check discount eligibility'; end;
   assert not exists(select from contact_cash_receipts where tenant_id=t);
+end $$;
+do $$
+declare
+  kind text; t uuid; a uuid; s uuid; e uuid; anchor_student uuid; anchor_enrollment uuid;
+  series uuid; agreement jsonb; period uuid; anchor_period uuid; preview jsonb; invoice uuid;
+  settings jsonb:='{"version":1,"enabledLevels":["level1"],"discounts":[],"discountPolicy":{"combination":"best","order":"percentage-first"}}';
+begin
+  foreach kind in array array['group','semi-private'] loop
+    t:=gen_random_uuid(); a:=gen_random_uuid(); s:=gen_random_uuid(); e:=gen_random_uuid();
+    anchor_student:=gen_random_uuid(); anchor_enrollment:=gen_random_uuid();
+    series:=gen_random_uuid(); invoice:=gen_random_uuid();
+    insert into accounts values(a,t,'Class');
+    insert into people values(s,t,'Test','Member'),(anchor_student,t,'Test','Anchor');
+    insert into students values(s,t,a,s),(anchor_student,t,a,anchor_student);
+    insert into enrollments values
+      (e,t,s,'active',kind,'Monthly','{"duration":"30","level":"1","service_id":"music"}','Music'),
+      (anchor_enrollment,t,anchor_student,'active',kind,'Monthly','{"duration":"30","level":"1","service_id":"music","plan_id":"m"}','Music');
+    insert into academy_workspaces values(t,7,jsonb_set('{"setup":{
+      "school":[{"values":{"timezone":"America/Los_Angeles"}}],
+      "services":[{"id":"music","values":{"name":"Music","formats":"[\"group\",\"semi\"]","scheduling":"[\"Recurring appointments\"]",
+        "durations":"30","levelIds":"[\"level1\"]","planIds":"[\"m\"]","ownPrice":"Has its own price",
+        "durationPrices":"[{\"minutes\":30,\"price\":\"35\"}]"}}],
+      "plans":[{"id":"m","values":{"kind":"Subscription","cadence":"Monthly","first":"Full amount",
+        "basis":"Per scheduled lesson","price":"55"}}]}}','{setup,school,0,values,catalogueSettings}',to_jsonb(settings::text)));
+    agreement:=jsonb_build_object('format',kind)||'{"anchor":"2027-01-01","startsOn":"2027-01-01","plan":"m","revision":7,
+      "service":"music","minutes":30,"level":"level1","catalogueCents":3500,"rateCents":3500,"overrideEvidence":null,"evidence":"Reviewed"}'::jsonb;
+    begin
+      perform record_contact_billing_cycle(t,a,s,e,t,agreement,0,'2026-12-24','Reviewed');
+      raise exception 'Inferred a class plan';
+    exception when raise_exception then assert sqlerrm='Review enrollment format and class assignment'; end;
+    update enrollments set custom_fields=custom_fields||'{"plan_id":"m"}' where id=e;
+    period:=record_contact_billing_cycle(t,a,s,e,t,agreement,0,'2026-12-24','Reviewed');
+    anchor_period:=record_contact_billing_cycle(t,a,anchor_student,anchor_enrollment,t,agreement,0,'2026-12-24','Reviewed');
+    insert into operational_calendar_series values(series,t,anchor_student,anchor_enrollment,'America/Los_Angeles','2026-12-01','2027-02-28',null);
+    insert into operational_calendar_series_students values(series,t,e,s,'2027-01-01','2027-02-01'),
+      (series,t,anchor_enrollment,anchor_student,'2026-12-01','2027-01-01');
+    insert into operational_calendar_occurrences(tenant_id,series_id,wall_start,duration_minutes,status,original_date)
+      select t,series,d,30,'confirmed',d::date from generate_series(timestamp '2027-01-06',timestamp '2027-01-27','7 days') d;
+    begin
+      perform preview_contact_cycle_draft(t,a,anchor_student,t,anchor_period);
+      raise exception 'Departed anchor billed';
+    exception when no_data_found then null; end;
+    preview:=preview_contact_cycle_draft(t,a,s,t,period);
+    assert preview->>'netCents'='14000' and preview->>'format'=kind and preview#>>'{seat,series}'=series::text;
+    update operational_calendar_series_students set left_on='2027-01-20' where enrollment_id=e;
+    begin
+      perform save_contact_cycle_draft(t,a,s,t,period,invoice,'2027-01-01',preview,'Checked');
+      raise exception 'Partial membership billed';
+    exception when raise_exception then assert sqlerrm='Review partial class membership'; end;
+    update operational_calendar_series_students set left_on=null where series_id=series;
+    begin
+      perform save_contact_cycle_draft(t,a,s,t,period,invoice,'2027-01-01',preview,'Checked');
+      raise exception 'Changed membership accepted';
+    exception when sqlstate 'PT409' then assert sqlerrm='Review changed tuition'; end;
+    preview:=preview_contact_cycle_draft(t,a,s,t,period);
+    assert invoice=save_contact_cycle_draft(t,a,s,t,period,invoice,'2027-01-01',preview,'Checked');
+    assert invoice=save_contact_cycle_draft(t,a,s,t,period,invoice,'2027-01-01',preview,'Checked');
+    preview:=preview_contact_cycle_draft(t,a,anchor_student,t,anchor_period);
+    perform save_contact_cycle_draft(t,a,anchor_student,t,anchor_period,gen_random_uuid(),'2027-01-01',preview,'Checked');
+    assert (select count(*)=2 from contact_charges where tenant_id=t and cents=14000 and issued_at is null);
+    assert not exists(select from contact_tuition_coverage where tenant_id=t);
+  end loop;
 end $$;
 rollback;

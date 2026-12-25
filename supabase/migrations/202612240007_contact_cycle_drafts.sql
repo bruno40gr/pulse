@@ -104,6 +104,7 @@ declare
   rule text;
   cents bigint;
   series_id_checked uuid;
+  seat jsonb;
   minutes integer;
 
 begin
@@ -112,11 +113,19 @@ begin
   select b.* into strict t from public.contact_billing_terms b
     join public.enrollments e on e.tenant_id=b.tenant_id and e.student_id=b.student_id and e.id=b.enrollment_id
     where b.tenant_id=p_tenant and b.account_id=p_account and b.student_id=p_student
-      and b.enrollment_id=p.enrollment_id and e.status='active' and e.service_type='private'
+      and b.enrollment_id=p.enrollment_id and e.status='active' and e.service_type in ('private','group','semi-private')
       and coalesce(lower(e.custom_fields->>'status'),'active')='active'
     for share of b,e;
   select approval into strict agreement from public.contact_billing_links
     where enrollment_id=t.enrollment_id and approval is not null;
+  if not exists(select from public.enrollments e join public.students s on s.tenant_id=e.tenant_id and s.id=e.student_id
+    where e.tenant_id=p_tenant and e.id=t.enrollment_id and s.id=p_student and s.account_id=p_account
+      and e.service_type=coalesce(agreement->>'format','private')
+      and (e.service_type='private' or (t.basis='Per scheduled lesson'
+        and e.custom_fields->>'service_id'=agreement->>'service' and e.custom_fields->>'plan_id'=t.plan_id
+        and (e.custom_fields->>'duration')::integer=(agreement->>'minutes')::integer
+        and 'level'||regexp_replace(lower(e.custom_fields->>'level'),'^level *','')=agreement->>'level'))
+    for share of s) then raise exception 'Review current subscription assignment'; end if;
   cycle_start := case when t.cadence='Monthly'
     then (t.cycle_anchor+make_interval(months=>p.cycle_number))::date
     else t.cycle_anchor+p.cycle_number*(case when t.cadence='Weekly' then 7 else 14 end) end;
@@ -126,10 +135,26 @@ begin
     select state#>>'{setup,school,0,values,timezone}' into strict zone
       from public.academy_workspaces where tenant_id=p_tenant for share;
     -- Require a single series covering the entire calculation window.
-    select r.id into strict series_id_checked from public.operational_calendar_series r
-      where r.tenant_id=p_tenant and r.enrollment_id=t.enrollment_id and r.student_id=p_student
-        and r.starts_on<p.service_end and r.through_date>=cycle_start
-        and (r.cancel_from is null or r.cancel_from>cycle_start) for update;
+    if agreement->>'format' in ('group','semi-private') then
+      -- A shared series anchor is not evidence of a current seat.
+      select r.id,jsonb_build_object('series',r.id,'joined',m.joined_on,'left',m.left_on)
+        into strict series_id_checked,seat
+        from public.operational_calendar_series_students m join public.operational_calendar_series r
+          on r.tenant_id=m.tenant_id and r.id=m.series_id
+        where m.tenant_id=p_tenant and m.student_id=p_student and m.enrollment_id=t.enrollment_id
+          and m.joined_on<p.service_end and (m.left_on is null or m.left_on>cycle_start)
+          and r.starts_on<p.service_end and r.through_date>=cycle_start
+          and (r.cancel_from is null or r.cancel_from>cycle_start) for update of r,m;
+      if (seat->>'joined')::date>cycle_start or (seat->>'left')::date<p.service_end
+        then raise exception 'Review partial class membership'; end if;
+    else
+      select r.id into strict series_id_checked from public.operational_calendar_series r
+        where r.tenant_id=p_tenant and r.enrollment_id=t.enrollment_id and r.student_id=p_student
+          and not exists(select from public.operational_calendar_series_students m
+            where m.tenant_id=r.tenant_id and m.series_id=r.id)
+          and r.starts_on<p.service_end and r.through_date>=cycle_start
+          and (r.cancel_from is null or r.cancel_from>cycle_start) for update;
+    end if;
     if nullif(zone,'') is null or not exists(select from public.operational_calendar_series r
         where r.id=series_id_checked and r.timezone=zone and r.starts_on<=cycle_start
           and r.through_date>=p.service_end-1 and (r.cancel_from is null or r.cancel_from>=p.service_end))
@@ -167,6 +192,7 @@ begin
   if cents is null or cents not between 1 and 999999999 then raise exception 'Review tuition amount'; end if;
   return jsonb_build_object('period',p.id,'enrollment',t.enrollment_id,'student',p_student,'plan',t.plan_id,
     'cycleStart',cycle_start,'start',p.service_start,'endExclusive',p.service_end,'issueDate',p.issue_date,
+    'format',coalesce(agreement->>'format','private'),'service',agreement->>'service','seat',seat,
     'rateCents',t.rate_cents,'basis',t.basis,'rule',rule,'lessons',lesson_rows,
     'remainingLessons',remaining,'grossCents',cents);
 end $$;

@@ -70,17 +70,25 @@ begin
   select en.* into strict e from public.enrollments en join public.students s
     on s.tenant_id=en.tenant_id and s.id=en.student_id
     where en.id=p_enrollment and en.tenant_id=p_tenant and en.student_id=p_student and s.account_id=p_account
-      and en.service_type='private' and en.status='active'
+      and en.service_type in ('private','group','semi-private') and en.status='active'
       and (en.plan_name ilike '%monthly%' or en.plan_name='Ongoing subscription' or en.custom_fields->>'plan_id' is not null)
       and coalesce(lower(en.custom_fields->>'status'),'active')='active'
     for update of en,s;
+  if coalesce(p_agreement->>'format','private') is distinct from e.service_type or
+    (e.service_type<>'private' and (
+      nullif(btrim(e.custom_fields->>'service_id'),'') is null or
+      nullif(btrim(e.custom_fields->>'plan_id'),'') is null or
+      e.custom_fields->>'service_id' is distinct from p_agreement->>'service' or
+      e.custom_fields->>'plan_id' is distinct from p_agreement->>'plan'))
+    then raise exception 'Review enrollment format and class assignment'; end if;
   select * into saved from public.contact_billing_links where enrollment_id=p_enrollment;
   if found then
     if saved.approval is null or saved.approval is distinct from p_agreement
       then raise exception 'Existing agreement differs'; end if;
   else
     if jsonb_typeof(p_agreement) is distinct from 'object' or
-      (select array_agg(k order by k) from jsonb_object_keys(p_agreement) k) is distinct from
+      (select array_agg(k order by k) from jsonb_object_keys(p_agreement) k
+        where k<>'format' or e.service_type='private') is distinct from
         array['anchor','catalogueCents','evidence','level','minutes','overrideEvidence','plan',
           'rateCents','revision','service','startsOn']
       or coalesce(btrim(p_agreement->>'evidence'),'')='' or jsonb_typeof(p_agreement->'evidence')<>'string'
@@ -107,7 +115,12 @@ begin
       and level_id='level'||regexp_replace(lower(e.custom_fields->>'level'),'^level *','')
       and (service->>'levelIds')::jsonb ? level_id
       and (setup#>>'{school,0,values,catalogueSettings}')::jsonb->'enabledLevels' ? level_id
-      and (service->>'formats')::jsonb ? 'private'
+      and (service->>'formats')::jsonb ? (case when e.service_type='semi-private' then 'semi' else e.service_type end)
+      and (e.service_type='private' or (
+        jsonb_typeof((service->>'formats')::jsonb)='array'
+        and jsonb_typeof((service->>'planIds')::jsonb)='array'
+        and (service->>'planIds')::jsonb ? (p_agreement->>'plan')
+        and service->>'ownPrice' is not null and plan->>'basis'='Per scheduled lesson'))
       and (service->>'scheduling')::jsonb ? 'Recurring appointments'
       and coalesce(service->>'bookingKind','lesson')='lesson'
       and ((service->>'planIds')::jsonb='[]'::jsonb or (service->>'planIds')::jsonb ? (p_agreement->>'plan'))
