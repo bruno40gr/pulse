@@ -306,7 +306,7 @@ export const discountComparisons = [
 ] as const
 export type DiscountCondition = { id: string; field: DiscountField; comparison: typeof discountComparisons[number]['value']; value: string }
 export type DiscountPolicy = { combination: 'best' | 'combine'; order: 'percentage-first' | 'fixed-first' }
-export type SetupDiscount = { id: string; name: string; amount: string; unit: '%' | '$'; match: 'all' | 'any'; conditions: DiscountCondition[]; startsOn?: string; endsOn?: string }
+export type SetupDiscount = { tuitionScope?: 'additional' | 'teacher'; id: string; name: string; amount: string; unit: '%' | '$'; match: 'all' | 'any'; conditions: DiscountCondition[]; startsOn?: string; endsOn?: string }
 export type DiscountFacts = Partial<Record<DiscountField, string>>
 export function conditionComparisons(field: DiscountField) {
   return discountFields.find(item => item.key === field)?.type === 'choice' ? discountComparisons.filter(item => ['eq', 'neq'].includes(item.value)) : discountComparisons
@@ -326,6 +326,10 @@ export function validateDiscountCondition(condition: DiscountCondition): string 
   return /^\d+$/.test(condition.value) && Number.isSafeInteger(Number(condition.value)) && Number(condition.value) >= definition.min ? null : `Enter a whole number of ${definition.unit}, at least ${definition.min}.`
 }
 export function validateDiscount(discount: SetupDiscount): string | null {
+  if (discount.tuitionScope !== undefined && !['additional', 'teacher'].includes(discount.tuitionScope)) return 'Invalid tuition scope.'
+  if (discount.tuitionScope === 'additional' && (discount.conditions.length !== 1 ||
+      discount.conditions[0]?.field !== 'status' || discount.conditions[0].comparison !== 'eq' ||
+      discount.conditions[0].value !== 'active')) return 'Additional tuition requires active enrollment.'
   if (!discount.name.trim()) return 'Enter a discount name.'
   for (const date of [discount.startsOn, discount.endsOn]) {
     if (date && (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !Number.isFinite(Date.parse(`${date}T00:00:00Z`)) || new Date(`${date}T00:00:00Z`).toISOString().slice(0, 10) !== date)) return 'Enter a valid discount date.'
@@ -367,8 +371,13 @@ export const discountValueLabels: Record<DiscountField, string> = {
   frequency: 'Lesson frequency',
   status: 'Enrollment status',
 }
-export function evaluateDiscount(discount: SetupDiscount, facts: DiscountFacts): 'eligible' | 'not-eligible' | 'missing-data' {
+export function evaluateDiscount(discount: SetupDiscount, facts: DiscountFacts, scope?: Partial<Record<'additional' | 'teacher', boolean>>): 'eligible' | 'not-eligible' | 'missing-data' {
   if (validateDiscount(discount)) return 'missing-data'
+  if (discount.tuitionScope) {
+    const eligible = scope?.[discount.tuitionScope]
+    if (typeof eligible !== 'boolean') return 'missing-data'
+    if (!eligible) return 'not-eligible'
+  }
   const results = discount.conditions.map(condition => {
     const actual = facts[condition.field]
     if (actual === undefined || actual === '') return null

@@ -2,6 +2,8 @@
 begin;
 set local plpgsql.check_asserts=on;
 alter table enrollments add column instrument text;
+alter table people add column custom_fields jsonb;
+create table instructors(tenant_id uuid,person_id uuid);
 create table academy_workspaces(tenant_id uuid,revision bigint,state jsonb);
 create table operational_calendar_series(id uuid primary key,tenant_id uuid,student_id uuid,enrollment_id uuid,
   timezone text,starts_on date,through_date date,cancel_from date);
@@ -31,6 +33,7 @@ begin
   foreach role_name in array array['anon','authenticated','service_role'] loop
     assert not has_function_privilege(role_name,'contact_cycle_discounts(jsonb,jsonb,date,integer)','execute');
     assert not has_table_privilege(role_name,'contact_cycle_drafts','SELECT,INSERT,UPDATE,DELETE');
+    assert not has_function_privilege(role_name,'contact_period_gross(uuid,uuid,uuid,uuid,uuid)','execute');
     assert not has_function_privilege(role_name,'preview_contact_cycle_draft(uuid,uuid,uuid,uuid,uuid)','execute');
     assert not has_function_privilege(role_name,'save_contact_cycle_draft(uuid,uuid,uuid,uuid,uuid,uuid,date,jsonb,text)','execute');
     assert not has_function_privilege(role_name,'record_contact_billing_cycle(uuid,uuid,uuid,uuid,uuid,jsonb,integer,date,text)','execute');
@@ -157,6 +160,26 @@ begin
   assert exists(select from contact_charges where id=invoice and issued_at is null and cents=7200
     and invoice_detail#>>'{lines,0,rate}'='7200');
   assert not exists(select from contact_tuition_coverage where period_id=first_id);
+  settings:=jsonb_set(settings,'{discounts}','[
+    {"id":"family","name":"Additional","tuitionScope":"additional","unit":"%","amount":"10","match":"all","conditions":[{"field":"status","comparison":"eq","value":"active"}]},
+    {"id":"self","name":"Teacher","tuitionScope":"teacher","unit":"%","amount":"50","match":"all","conditions":[{"field":"status","comparison":"eq","value":"active"}]}]');
+  update academy_workspaces set state=jsonb_set(state,'{setup,school,0,values,catalogueSettings}',to_jsonb(settings::text));
+  insert into instructors values(sib,s),(t,sib);
+  preview:=preview_contact_cycle_draft(t,a,s,t,fixed_id);
+  assert preview->>'netCents'='13000' and preview#>>'{scope,additional}'='false';
+  assert contact_cycle_discounts(settings,'{"status":"active","scope":{"additional":true,"teacher":false}}','2028-02-03',7200)->>'netCents'='6480';
+  assert contact_cycle_discounts(settings,'{"status":"active","scope":{"additional":true,"teacher":true}}','2028-02-03',7200)->>'netCents'='3600';
+  insert into instructors values(t,s);
+  begin
+    perform preview_contact_cycle_draft(t,a,s,t,fixed_id);
+    raise exception 'Unknown teacher status accepted';
+  exception when raise_exception then assert sqlerrm='Check discount eligibility'; end;
+  update people set custom_fields='{"staff_status":"active"}' where id=s;
+  assert preview_contact_cycle_draft(t,a,s,t,fixed_id)->>'netCents'='6500';
+  begin
+    perform save_contact_cycle_draft(t,a,s,t,fixed_id,second_invoice,'2028-02-10',preview,'Reviewed');
+    raise exception 'Stale teacher eligibility accepted';
+  exception when sqlstate 'PT409' then null; end;
   settings:=jsonb_set(settings,'{discounts}',rules);
   update academy_workspaces set state=jsonb_set(state,'{setup,school,0,values,catalogueSettings}',to_jsonb(settings::text));
   preview:=preview_contact_cycle_draft(t,a,s,t,fixed_id);

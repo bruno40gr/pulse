@@ -113,6 +113,23 @@ test('reject truncated, duplicated and cross-account snapshots',()=>{
 const rule=(field,amount='10',unit='%')=>({id:field,name:field,match:'all',amount,unit,
   conditions:[{id:'condition',field,comparison:'gte',value:'2'}]})
 const both=[rule('familyStudents'),rule('activeEnrollments')]
+test('school-scoped additional tuition and teacher self only, with no stacking or guessed eligibility',()=>{
+  const scoped=(tuitionScope,amount)=>({...rule('status',amount),id:tuitionScope,tuitionScope,
+    conditions:[{id:'active',field:'status',comparison:'eq',value:'active'}]})
+  const discounts=[scoped('additional','10'),scoped('teacher','50')]
+  const rows=[{...row,teacher:false},{...row,teacher:false,enrollment:'second',lessons:row.lessons.slice(1)},
+    {...row,student:'parent',teacher:true,enrollment:'teacher',lessons:row.lessons.slice(1)},
+    {...row,student:'other',teacher:false,enrollment:'other',account:'b'}]
+  const run=(items,rules=discounts)=>schoolCycle({...data,rows:items,expected:items.length,
+    settings:JSON.stringify({...JSON.parse(settings),discounts:rules})}).rows.map(r=>r.netCents)
+  assert.deepEqual(run(rows),[8000,3600,2000,8000])
+  assert.deepEqual(run([...rows].reverse()),[8000,2000,3600,8000])
+  assert.deepEqual(run(rows.slice(0,2)),[8000,3600])
+  assert.deepEqual(run(rows,[]),[8000,4000,4000,8000])
+  assert.deepEqual(run([{...rows[0],teacher:null}]),[undefined])
+  assert.deepEqual(run([rows[0],{...rows[1],complete:false}]),[undefined,undefined])
+  assert.throws(()=>run(rows,[scoped('invalid','10')]))
+})
 function price(discounts,combination='best',order='percentage-first',extra={}) {
   const rows=[row,{...row,enrollment:'second',format:'group'},
     {...row,enrollment:'sibling',student:'s2'}, {...row,enrollment:'other',student:'s3',account:'b'}]

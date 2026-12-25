@@ -251,6 +251,15 @@ Sibling eligibility counts distinct actively enrolled students on the
 account. Multiple enrolments count active subscriptions for that student.
 These counts use the current roster, so historical eligibility needs review.
 
+Optional saved `tuitionScope` restricts a rule further. `additional` requires
+one active-status condition and exempts the largest gross period on the account
+from that rule (lowest enrollment ID breaks ties). Review incomplete families
+and nonmatching period boundaries. `teacher` requires the student's own
+same-school instructor identity and explicit active status. Missing identity
+or ambiguous instructor status requires review. Neither uses household staff
+eligibility. Draft saves recheck rules, eligibility and comparable gross amounts.
+These scopes have no editor controls yet. Draft rehearsal remains private-lesson only.
+
 Best uses the single largest saving in cents. Combine follows the owner's
 percentage-first or fixed-first order, applying each reduction to the
 remaining amount and rounding to cents each time. Empty rules give no

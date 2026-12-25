@@ -4,14 +4,15 @@ import { cents } from './contact-billing'
 import { evaluateDiscount, type DiscountFacts } from './school-setup-content'
 
 /** One subscription period, priced in cents. The school owns both eligibility and ordering. */
-export function tuitionDiscounts(settings: CatalogueSettings, facts: DiscountFacts, day: string, gross: number) {
+export function tuitionDiscounts(settings: CatalogueSettings, facts: DiscountFacts, day: string, gross: number,
+  scope?: Parameters<typeof evaluateDiscount>[2]) {
   if (!billingDate(day) || !Number.isSafeInteger(gross) || gross < 0 || gross > 999999999)
     throw Error('Invalid tuition discount inputs')
   const policy = settings.discountPolicy
   const eligible = []
   for (const rule of settings.discounts) {
     if ((rule.startsOn && day < rule.startsOn) || (rule.endsOn && day > rule.endsOn)) continue
-    const status = evaluateDiscount(rule, facts)
+    const status = evaluateDiscount(rule, facts, scope)
     if (status === 'missing-data') return null
     if (status !== 'eligible') continue
     const amount = cents(rule.amount)

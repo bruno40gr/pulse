@@ -9,6 +9,7 @@ type Row = {
   account: string | null; student: string; enrollment: string; format: string
   service: string | null; title: string | null; plan: string | null; level: string | null
   minutes: string | null; linked: boolean; terms: boolean
+  teacher?: boolean | null
   complete: boolean | null; lessons: [string, number][]
 }
 type Snapshot = {
@@ -148,14 +149,28 @@ export function schoolCycle(input: Snapshot) {
     family.get(r.account)?.add(r.student)
     active.set(r.student, (active.get(r.student) ?? 0) + 1)
   }
-  const rows = input.rows.map(row => {
-    const line = propose(input, row)
+  const proposals = input.rows.map(row => propose(input, row))
+  const highest = new Map<string, { gross: number; enrollment: string } | null>()
+  for (const line of proposals) {
+    if (!line.account) continue
+    const top = highest.get(line.account)
+    if (top === null) continue
+    if (line.status !== 'candidate') highest.set(line.account, null)
+    else if (!top || line.scenarioCents > top.gross ||
+      (line.scenarioCents === top.gross && line.enrollment < top.enrollment))
+      highest.set(line.account, { gross: line.scenarioCents, enrollment: line.enrollment })
+  }
+  const rows = input.rows.map((row, index) => {
+    const line = proposals[index]
     if (line.status !== 'candidate') return line
+    const top = highest.get(line.account ?? '')
     const discount = tuitionDiscounts(settings, {
       familyStudents: String(family.get(line.account ?? '')?.size),
       activeEnrollments: String(active.get(line.student)),
       level: line.level.slice(5), lessonMinutes: String(line.minutes), status: 'active',
-    }, line.start, line.scenarioCents)
+    }, line.start, line.scenarioCents, {
+      additional: top ? top.enrollment !== line.enrollment : undefined, teacher: row.teacher ?? undefined,
+    })
     if (!discount) return { account: row.account, student: row.student, enrollment: row.enrollment,
       linked: row.linked, status: 'review' as const, reason: 'Check discount eligibility' }
     return { ...line, ...discount }

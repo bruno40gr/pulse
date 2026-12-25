@@ -11,11 +11,17 @@ with target as (
   select e.id, e.tenant_id, e.student_id, s.account_id,
     dense_rank() over(order by s.account_id) account_no,
     dense_rank() over(order by e.student_id) student_no,
-    row_number() over(order by e.id) enrollment_no,
+    lpad(row_number() over(order by e.id)::text, 20, '0') enrollment_no,
+    case when p.id is null then null when i.matches=0 then false when i.matches=1 then
+      case lower(p.custom_fields->>'staff_status') when 'active' then true when 'inactive' then false
+        when 'archived' then false when 'sunset' then false when 'ended' then false end end teacher,
     e.service_type, e.instrument, e.custom_fields fields,
     n.enrollment_id is not null linked, t.enrollment_id is not null has_terms
   from school x join public.enrollments e using(tenant_id)
   left join public.students s on s.tenant_id=e.tenant_id and s.id=e.student_id
+  left join public.people p on p.tenant_id=s.tenant_id and p.id=s.person_id
+  cross join lateral (select count(*) matches from public.instructors i
+    where i.tenant_id=p.tenant_id and i.person_id=p.id) i
   left join public.native_enrollment_identities n on
     (n.tenant_id,n.account_id,n.student_id,n.enrollment_id)=(e.tenant_id,s.account_id,s.id,e.id)
   left join public.contact_billing_terms t on t.tenant_id=e.tenant_id and t.enrollment_id=e.id
@@ -23,7 +29,7 @@ with target as (
 ), inputs as (
   select a.enrollment_no, jsonb_build_object(
     'account',case when a.account_id is not null then case when x.include_ids then a.account_id::text else a.account_no::text end end,
-    'student',case when x.include_ids then a.student_id::text else a.student_no::text end,
+    'teacher',a.teacher,'student',case when x.include_ids then a.student_id::text else a.student_no::text end,
     'enrollment',case when x.include_ids then a.id::text else a.enrollment_no::text end,'format',a.service_type,
     'service',a.fields->>'service_id','title',a.instrument,'plan',a.fields->>'plan_id',
     'minutes',a.fields->>'duration','level',a.fields->>'level','linked',a.linked,'terms',a.has_terms,

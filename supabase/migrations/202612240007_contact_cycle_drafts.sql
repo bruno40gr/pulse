@@ -41,6 +41,15 @@ begin
       or (r->>'unit'='%' and (r->>'amount')::numeric>100)
       or coalesce(jsonb_array_length(r->'conditions'),0)=0 then raise exception 'Invalid school discount'; end if;
     if p_day<starts or p_day>ends then continue; end if;
+    if r ? 'tuitionScope' then
+      if coalesce(r->>'tuitionScope','') not in ('additional','teacher') or
+        (r->>'tuitionScope'='additional' and (jsonb_array_length(r->'conditions')<>1 or
+          not (r->'conditions' @> '[{"field":"status","comparison":"eq","value":"active"}]'::jsonb)))
+        then raise exception 'Invalid tuition scope'; end if;
+      if jsonb_typeof(p_facts->'scope'->(r->>'tuitionScope')) is distinct from 'boolean'
+        then raise exception 'Check discount eligibility'; end if;
+      if not (p_facts->'scope'->>(r->>'tuitionScope'))::boolean then continue; end if;
+    end if;
     yes:=false; no:=false; unknown_fact:=false;
     for c in select value from jsonb_array_elements(r->'conditions') loop
       actual:=p_facts->>(c->>'field'); target:=c->>'value'; comparison:=c->>'comparison';
@@ -80,7 +89,7 @@ end $$;
 revoke all on function public.contact_cycle_discounts(jsonb,jsonb,date,integer) from public,anon,authenticated,service_role;
 
 -- The current catalogue cannot reprice an agreement. Use school-local dates.
-create function public.preview_contact_cycle_draft(
+create function public.contact_period_gross(
   p_tenant uuid,p_account uuid,p_student uuid,p_actor uuid,p_period uuid
 ) returns jsonb language plpgsql security invoker set search_path='' as $$
 declare
@@ -96,7 +105,7 @@ declare
   cents bigint;
   series_id_checked uuid;
   minutes integer;
-  catalogue jsonb; setup_revision bigint; facts jsonb; discount jsonb;
+
 begin
   perform public.operational_onboarding_owner(p_tenant,p_actor,'supabase');
   select * into strict p from public.contact_billing_periods where id=p_period;
@@ -108,10 +117,6 @@ begin
     for share of b,e;
   select approval into strict agreement from public.contact_billing_links
     where enrollment_id=t.enrollment_id and approval is not null;
-  if exists(select from public.contact_tuition_lines where period_id=p.id)
-     or exists(select from public.contact_tuition_coverage where period_id=p.id)
-     or exists(select from public.contact_tuition_totals where period_id=p.id)
-    then raise exception 'Period already reviewed or invoiced' using errcode='PT409'; end if;
   cycle_start := case when t.cadence='Monthly'
     then (t.cycle_anchor+make_interval(months=>p.cycle_number))::date
     else t.cycle_anchor+p.cycle_number*(case when t.cadence='Weekly' then 7 else 14 end) end;
@@ -150,6 +155,30 @@ begin
     cents := t.rate_cents;
   end if;
   if cents is null or cents not between 1 and 999999999 then raise exception 'Review tuition amount'; end if;
+  return jsonb_build_object('period',p.id,'enrollment',t.enrollment_id,'student',p_student,'plan',t.plan_id,
+    'cycleStart',cycle_start,'start',p.service_start,'endExclusive',p.service_end,'issueDate',p.issue_date,
+    'rateCents',t.rate_cents,'basis',t.basis,'rule',rule,'lessons',lesson_rows,
+    'remainingLessons',remaining,'grossCents',cents);
+end $$;
+revoke all on function public.contact_period_gross(uuid,uuid,uuid,uuid,uuid) from public,anon,authenticated,service_role;
+
+create function public.preview_contact_cycle_draft(
+  p_tenant uuid,p_account uuid,p_student uuid,p_actor uuid,p_period uuid
+) returns jsonb language plpgsql security invoker set search_path='' as $$
+declare
+  t public.contact_billing_terms; p public.contact_billing_periods; agreement jsonb;
+  catalogue jsonb; setup_revision bigint; facts jsonb; discount jsonb; gross jsonb; cents integer;
+  peer record; peer_gross integer; highest integer:=0; winner uuid; teacher boolean; ranking jsonb:='[]';
+begin
+  gross:=public.contact_period_gross(p_tenant,p_account,p_student,p_actor,p_period);
+  cents:=(gross->>'grossCents')::integer;
+  select * into strict p from public.contact_billing_periods where id=p_period;
+  select * into strict t from public.contact_billing_terms where enrollment_id=p.enrollment_id;
+  select approval into strict agreement from public.contact_billing_links where enrollment_id=t.enrollment_id;
+  if exists(select from public.contact_tuition_lines where period_id=p.id)
+     or exists(select from public.contact_tuition_coverage where period_id=p.id)
+     or exists(select from public.contact_tuition_totals where period_id=p.id)
+    then raise exception 'Period already reviewed or invoiced' using errcode='PT409'; end if;
   select (state#>>'{setup,school,0,values,catalogueSettings}')::jsonb, revision into strict catalogue,setup_revision
     from public.academy_workspaces where tenant_id=p_tenant for share;
   select jsonb_build_object('familyStudents',count(distinct s.id),
@@ -158,13 +187,41 @@ begin
     into facts from public.students s join public.enrollments e on e.tenant_id=s.tenant_id and e.student_id=s.id
     where s.tenant_id=p_tenant and s.account_id=p_account and e.status='active'
       and coalesce(lower(e.custom_fields->>'status'),'active')='active';
+  if exists(select from jsonb_array_elements(catalogue->'discounts') r where r ? 'tuitionScope'
+      and (nullif(r->>'startsOn','')::date is null or (r->>'startsOn')::date<=p.service_start)
+      and (nullif(r->>'endsOn','')::date is null or (r->>'endsOn')::date>=p.service_start)
+      and r->>'tuitionScope'='additional') then
+    -- Every active enrollment needs a comparable approved period, including already drafted peers.
+    for peer in select e.id, s.id student, bp.id period from public.students s
+      join public.enrollments e on e.tenant_id=s.tenant_id and e.student_id=s.id
+      left join public.contact_billing_periods bp on bp.enrollment_id=e.id
+        and bp.service_start=p.service_start and bp.service_end=p.service_end
+      where s.tenant_id=p_tenant and s.account_id=p_account and e.status='active'
+        and coalesce(lower(e.custom_fields->>'status'),'active')='active' order by e.id for share of s,e
+    loop
+      if peer.period is null then raise exception 'Review family billing periods'; end if;
+      peer_gross:=case when peer.id=t.enrollment_id then cents else
+        (public.contact_period_gross(p_tenant,p_account,peer.student,p_actor,peer.period)->>'grossCents')::integer end;
+      ranking:=ranking||jsonb_build_array(jsonb_build_array(peer.id,peer_gross));
+      if peer_gross>highest then highest:=peer_gross; winner:=peer.id; end if;
+    end loop;
+    if winner is null then raise exception 'Review family billing periods'; end if;
+  end if;
+  if exists(select from jsonb_array_elements(catalogue->'discounts') r where r->>'tuitionScope'='teacher') then
+    select case when i.matches=0 then false when i.matches=1 then
+      case lower(person.custom_fields->>'staff_status') when 'active' then true when 'inactive' then false
+        when 'archived' then false when 'sunset' then false when 'ended' then false end end into teacher
+      from public.students s join public.people person on person.tenant_id=s.tenant_id and person.id=s.person_id
+      cross join lateral (select count(*) matches from public.instructors i
+        where i.tenant_id=person.tenant_id and i.person_id=person.id) i
+      where s.tenant_id=p_tenant and s.account_id=p_account and s.id=p_student for share of s,person;
+  end if;
+  facts:=facts||jsonb_build_object('scope',jsonb_build_object('teacher',teacher,'additional',winner<>t.enrollment_id));
   discount:=public.contact_cycle_discounts(catalogue,facts,p.service_start,cents::integer);
   if (discount->>'discountCents')::integer>0 and t.rate_cents<>(agreement->>'catalogueCents')::integer
     then raise exception 'Review individual pricing before applying a school discount'; end if;
-  return discount || jsonb_build_object('discountRevision',setup_revision,'period',p.id,'enrollment',t.enrollment_id,'student',p_student,'plan',t.plan_id,
-    'cycleStart',cycle_start,'start',p.service_start,'endExclusive',p.service_end,'issueDate',p.issue_date,
-    'rateCents',t.rate_cents,'basis',t.basis,'rule',rule,'lessons',lesson_rows,
-    'remainingLessons',remaining,'grossCents',cents);
+  return gross || discount || jsonb_build_object('discountRevision',setup_revision,
+    'scope',facts->'scope','familyGross',ranking,'discountRules',catalogue->'discounts');
 end $$;
 
 create function public.save_contact_cycle_draft(
