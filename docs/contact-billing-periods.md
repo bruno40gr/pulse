@@ -191,6 +191,9 @@ snapshot. Pipe the raw snapshot JSON (psql unaligned, tuples only) into
 `node scripts/security/contact-school-cycle.cjs`. Keep this data private.
 No credentials or database access are needed by the calculator.
 
+Use the shared roster for any series with membership history. Match school,
+student and enrollment together. The original anchor is a fallback only for
+series without a roster. Hold partial-month membership for review.
 The default report groups exceptions and shows a candidate subtotal.
 Use `--details` for one proposal or reason per enrolment. Row numbers
 are specific to this run. Only in an authorized local review, setting

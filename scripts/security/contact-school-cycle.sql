@@ -26,6 +26,17 @@ with target as (
     (n.tenant_id,n.account_id,n.student_id,n.enrollment_id)=(e.tenant_id,s.account_id,s.id,e.id)
   left join public.contact_billing_terms t on t.tenant_id=e.tenant_id and t.enrollment_id=e.id
   where e.status='active' and coalesce(lower(e.custom_fields->>'status'),'active')='active'
+), membership as (
+  -- A shared series retains its original anchor even after that student leaves.
+  select r.tenant_id,r.id series_id,m.enrollment_id,m.student_id,m.joined_on,m.left_on
+  from public.operational_calendar_series r join school x using(tenant_id)
+  join public.operational_calendar_series_students m on m.tenant_id=r.tenant_id and m.series_id=r.id
+  where m.joined_on<x.until_date and (m.left_on is null or m.left_on>x.month)
+  union all
+  select r.tenant_id,r.id,r.enrollment_id,r.student_id,r.starts_on,null::date
+  from public.operational_calendar_series r join school x using(tenant_id)
+  where not exists (select from public.operational_calendar_series_students m
+    where m.tenant_id=r.tenant_id and m.series_id=r.id)
 ), inputs as (
   select a.enrollment_no, jsonb_build_object(
     'account',case when a.account_id is not null then case when x.include_ids then a.account_id::text else a.account_no::text end end,
@@ -37,14 +48,16 @@ with target as (
   ) item
   from roster a join school x using(tenant_id)
   cross join lateral (
-    select count(distinct r.id)=1 and bool_and(r.timezone=x.zone and r.starts_on<=x.month
+    select count(distinct r.id)=1 and bool_and(m.joined_on<=x.month and (m.left_on is null or m.left_on>=x.until_date)
+      and r.timezone=x.zone and r.starts_on<=x.month
       and r.through_date>=x.until_date-1 and (r.cancel_from is null or r.cancel_from>=x.until_date)) complete,
       jsonb_agg(jsonb_build_array(o.wall_start::date,o.duration_minutes) order by o.wall_start,o.id)
         filter(where o.id is not null) lessons
-    from public.operational_calendar_series r
+    from membership m join public.operational_calendar_series r on r.tenant_id=m.tenant_id and r.id=m.series_id
     left join public.operational_calendar_occurrences o on o.tenant_id=r.tenant_id and o.series_id=r.id
       and o.status='confirmed' and o.wall_start>=x.month and o.wall_start<x.until_date
-    where r.tenant_id=a.tenant_id and r.student_id=a.student_id and r.enrollment_id=a.id
+      and o.wall_start>=m.joined_on and (m.left_on is null or o.wall_start<m.left_on)
+    where m.tenant_id=a.tenant_id and m.student_id=a.student_id and m.enrollment_id=a.id
       and r.starts_on<x.until_date and r.through_date>=x.month and (r.cancel_from is null or r.cancel_from>x.month)
   ) cal
 )

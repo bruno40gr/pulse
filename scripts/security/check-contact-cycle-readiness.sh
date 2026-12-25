@@ -34,5 +34,42 @@ begin
   assert (select count(*)=1 from audit where finding='Missing lesson duration' and active=1);
   assert (select count(*)=1 from audit where service_type='group' and active=1);
 end $$;
+alter table students add column person_id int;
+create table people(tenant_id uuid,id int,custom_fields jsonb);
+create table instructors(tenant_id uuid,person_id int);
+alter table academy_workspaces add column revision bigint default 1;
+update academy_workspaces set state=jsonb_set(state,'{setup,school}','[{"values":{"timezone":"UTC"}}]');
+create table operational_calendar_series(tenant_id uuid,id int,enrollment_id int,student_id int,
+  timezone text,starts_on date,through_date date,cancel_from date);
+create table operational_calendar_series_students(tenant_id uuid,series_id int,enrollment_id int,
+  student_id int,joined_on date,left_on date);
+create table operational_calendar_occurrences(tenant_id uuid,series_id int,id int,wall_start timestamp,
+  duration_minutes int,status text);
+insert into students select tenant_id,i,i,i from academy_workspaces cross join generate_series(5,10) i;
+insert into enrollments select tenant_id,id,id,'active',case when id=5 then 'semi-private' else 'group' end,
+  'Test','{}' from students where id>=5;
+insert into operational_calendar_series select tenant_id,i,i,1,'UTC','2026-12-01','2027-03-01',null
+  from academy_workspaces cross join generate_series(1,3) i;
+insert into operational_calendar_occurrences select tenant_id,id,id,'2027-01-10',60,'confirmed' from operational_calendar_series;
+insert into operational_calendar_series_students select tenant_id,3,i,case when i=3 then 1 when i=8 then 9 else i end,
+  case when i=6 then date '2027-01-05' else date '2026-12-01' end,
+  case when i=7 then date '2027-01-01' end from academy_workspaces cross join generate_series(3,9) i
+  where i not in (4,9) or (i=9 and tenant_id::text like '%2');
+-- An old direct anchor must not override a departed roster membership.
+insert into operational_calendar_series_students select tenant_id,2,2,1,'2026-12-01','2026-12-31' from academy_workspaces;
+create temporary table forecast as
+SQL
+sed "s/null::uuid/'00000000-0000-0000-0000-000000000001'::uuid/;s/null::date as month/'2027-01-01'::date as month/;s/false as include_ids/true as include_ids/" scripts/security/contact-school-cycle.sql
+cat <<'SQL'
+do $$
+declare rows_by_id jsonb;
+begin
+  select jsonb_object_agg(r->>'enrollment',r) into rows_by_id from forecast,jsonb_array_elements(snapshot->'rows') r;
+  assert rows_by_id is not null;
+  assert (select array_agg(k::int order by k::int)=array[1,3,5] from jsonb_each(rows_by_id) f(k,v) where v->>'complete'='true');
+  assert rows_by_id#>'{3,lessons}'='[["2027-01-10",60]]'::jsonb;
+  assert rows_by_id#>'{5,lessons}'=rows_by_id#>'{3,lessons}';
+  assert rows_by_id#>'{2,lessons}'='[]'::jsonb and rows_by_id#>'{7,lessons}'='[]'::jsonb;
+end $$;
 SQL
 } | docker exec -i "$db" psql -XqAt -v ON_ERROR_STOP=1 -U postgres
