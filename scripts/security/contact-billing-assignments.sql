@@ -8,7 +8,7 @@ create table academy_workspaces(tenant_id uuid,revision bigint,state jsonb);
 create table operational_calendar_series(id uuid primary key,tenant_id uuid,student_id uuid,enrollment_id uuid,
   timezone text,starts_on date,through_date date,cancel_from date);
 create table operational_calendar_occurrences(id uuid primary key default gen_random_uuid(),tenant_id uuid,
-  series_id uuid references operational_calendar_series,wall_start timestamp,duration_minutes integer,status text);
+  series_id uuid references operational_calendar_series,wall_start timestamp,duration_minutes integer,status text,original_date date);
 create function operational_onboarding_owner(uuid,uuid,text) returns void language plpgsql as $$
 begin
   if $1 is distinct from $2 or $3 is distinct from 'supabase' then raise insufficient_privilege; end if;
@@ -114,10 +114,26 @@ begin
     (t,series,'2028-02-01',30,'confirmed'),(t,series,'2028-02-08',30,'confirmed'),
     (t,series,'2028-02-15',30,'cancelled'),(t,series,'2028-02-22',30,'confirmed'),
     (t,series,'2028-02-29',30,'confirmed'),(t,series,'2028-03-31',30,'confirmed');
+  update operational_calendar_occurrences set original_date=wall_start::date;
   preview:=preview_contact_cycle_draft(t,a,s,t,first_id);
   assert preview->>'grossCents'='7200' and preview->>'remainingLessons'='2'
     and jsonb_array_length(preview->'lessons')=3;
   assert preview_contact_cycle_draft(t,a,s,t,next_id)->>'grossCents'='3600';
+  update operational_calendar_occurrences set wall_start='2028-03-01' where original_date='2028-02-22';
+  begin
+    perform preview_contact_cycle_draft(t,a,s,t,first_id);
+    raise exception 'Moved-out lesson silently reduced tuition';
+  exception when sqlstate 'PT409' then assert sqlerrm='Review lesson moved across billing boundary'; end;
+  begin
+    perform preview_contact_cycle_draft(t,a,s,t,next_id);
+    raise exception 'Moved-in lesson increased tuition';
+  exception when sqlstate 'PT409' then assert sqlerrm='Review lesson moved across billing boundary'; end;
+  update operational_calendar_occurrences set wall_start='2028-02-02' where original_date='2028-02-22';
+  begin
+    perform preview_contact_cycle_draft(t,a,s,t,first_id);
+    raise exception 'Move across service start silently reduced tuition';
+  exception when sqlstate 'PT409' then assert sqlerrm='Review lesson moved across billing boundary'; end;
+  update operational_calendar_occurrences set wall_start=original_date where original_date='2028-02-22';
   begin
     perform preview_contact_cycle_draft(t,a,other,t,first_id);
     raise exception 'Wrong student accepted';

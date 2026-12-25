@@ -44,19 +44,25 @@ with target as (
     'enrollment',case when x.include_ids then a.id::text else a.enrollment_no::text end,'format',a.service_type,
     'service',a.fields->>'service_id','title',a.instrument,'plan',a.fields->>'plan_id',
     'minutes',a.fields->>'duration','level',a.fields->>'level','linked',a.linked,'terms',a.has_terms,
-    'complete',cal.complete,'lessons',coalesce(cal.lessons,'[]'::jsonb)
+    'complete',cal.complete,'boundaryMove',coalesce(cal.boundary_move,false),'lessons',coalesce(cal.lessons,'[]'::jsonb)
   ) item
   from roster a join school x using(tenant_id)
   cross join lateral (
     select count(distinct r.id)=1 and bool_and(m.joined_on<=x.month and (m.left_on is null or m.left_on>=x.until_date)
       and r.timezone=x.zone and r.starts_on<=x.month
       and r.through_date>=x.until_date-1 and (r.cancel_from is null or r.cancel_from>=x.until_date)) complete,
+      bool_or(o.id is not null and (o.original_date is null or o.wall_start is null
+        or o.original_date<x.month or o.original_date>=x.until_date
+        or o.wall_start<x.month or o.wall_start>=x.until_date)) boundary_move,
       jsonb_agg(jsonb_build_array(o.wall_start::date,o.duration_minutes) order by o.wall_start,o.id)
-        filter(where o.id is not null) lessons
+        filter(where o.wall_start>=x.month and o.wall_start<x.until_date) lessons
     from membership m join public.operational_calendar_series r on r.tenant_id=m.tenant_id and r.id=m.series_id
     left join public.operational_calendar_occurrences o on o.tenant_id=r.tenant_id and o.series_id=r.id
-      and o.status='confirmed' and o.wall_start>=x.month and o.wall_start<x.until_date
-      and o.wall_start>=m.joined_on and (m.left_on is null or o.wall_start<m.left_on)
+      and o.status='confirmed' and (
+        (o.wall_start>=x.month and o.wall_start<x.until_date
+          and o.wall_start>=m.joined_on and (m.left_on is null or o.wall_start<m.left_on))
+        or (o.original_date>=x.month and o.original_date<x.until_date
+          and o.original_date>=m.joined_on and (m.left_on is null or o.original_date<m.left_on)))
     where m.tenant_id=a.tenant_id and m.student_id=a.student_id and m.enrollment_id=a.id
       and r.starts_on<x.until_date and r.through_date>=x.month and (r.cancel_from is null or r.cancel_from>x.month)
   ) cal

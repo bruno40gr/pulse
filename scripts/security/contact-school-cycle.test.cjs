@@ -11,6 +11,11 @@ const plan={id:'m',values:{kind:'Subscription',basis:'Per scheduled lesson',cade
 const row={account:'a',student:'s',enrollment:'e',format:'private',title:'Piano',service:null,plan:null,
   minutes:'30',level:'1',terms:false,linked:false,complete:true,lessons:[['2027-01-03',30],['2027-01-10',30]]}
 const data={month:'2027-01-01',revision:3,settings,services:[service],plans:[plan],expected:1,rows:[row]}
+test('a moved lesson holds lesson pricing without blocking agreement preparation',()=>{
+  const moved={...data,rows:[{...row,boundaryMove:true}]}
+  assert.deepEqual(schoolTerms(moved),schoolTerms(data))
+  assert.match(JSON.stringify(schoolCycle(moved)),/Review lesson moved across billing boundary/)
+})
 test('terms use school prices without inventing dates, relying on calendar coverage or reading historical prices',()=>{
   const prior=JSON.stringify(data)
   const result=schoolTerms(data)

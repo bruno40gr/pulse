@@ -136,7 +136,17 @@ begin
       then raise exception 'Calendar does not cover the cycle'; end if;
     perform 1 from public.operational_calendar_occurrences o where o.tenant_id=p_tenant
       and o.series_id=series_id_checked order by o.id for share;
-    select jsonb_agg(jsonb_build_object('id',o.id,'start',o.wall_start,'minutes',o.duration_minutes)
+    -- Inspect both windows: a moved lesson may now be outside the period being priced.
+    if exists(select from public.operational_calendar_occurrences o
+      where o.tenant_id=p_tenant and o.series_id=series_id_checked and o.status='confirmed'
+        and ((o.original_date>=cycle_start and o.original_date<p.service_end)
+          or (o.wall_start>=cycle_start and o.wall_start<p.service_end))
+        and (o.original_date is null or o.wall_start is null
+          or (o.original_date>=cycle_start)<>(o.wall_start>=cycle_start)
+          or (o.original_date>=p.service_start)<>(o.wall_start>=p.service_start)
+          or (o.original_date>=p.service_end)<>(o.wall_start>=p.service_end)))
+      then raise exception 'Review lesson moved across billing boundary' using errcode='PT409'; end if;
+    select jsonb_agg(jsonb_build_object('id',o.id,'originalDate',o.original_date,'start',o.wall_start,'minutes',o.duration_minutes)
         order by o.wall_start,o.id),count(*),count(*) filter(where o.wall_start>=p.service_start)
       into lesson_rows,full_count,remaining
       from public.operational_calendar_occurrences o where o.tenant_id=p_tenant

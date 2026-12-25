@@ -6,7 +6,7 @@ type Subscription = Scope & Parameters<typeof subscriptionRate>[1] & {
   format?: 'private' | 'group' | 'semi'
   startsOn: string; endsBefore?: string; anchor: string
   override?: { cents: number; evidence: string }
-  calendar?: BillingRange & { complete: boolean; confirmed: { id: string; date: string; minutes: number }[] }
+  calendar?: BillingRange & { complete: boolean; confirmed: { id: string; date: string; originalDate?: string; minutes: number }[] }
 }
 type Batch = {
   tenant: string; account: string; day: string
@@ -69,6 +69,9 @@ export function simulateTuition(batch: Batch) {
       if (calendar?.complete !== true || calendar.start !== cycleStart || calendar.end !== end)
         return review('Check full cycle calendar')
       const lessons = calendar.confirmed
+      if (Array.isArray(lessons) && lessons.some(l => l.originalDate !== undefined &&
+          (!date(l.originalDate) || l.originalDate < cycleStart || l.originalDate >= end ||
+            (l.originalDate >= start) !== (l.date >= start)))) return review('Review lesson moved across billing boundary')
       if (!Array.isArray(lessons) || new Set(lessons.map(l => l.id)).size !== lessons.length ||
           lessons.some(l => !l.id?.trim() || !date(l.date) || l.date < cycleStart || l.date >= end || l.minutes !== s.minutes))
         return review('Check confirmed lessons')

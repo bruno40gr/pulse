@@ -16,6 +16,12 @@ function run(changes={},plan={},batch={},format='private') {
   }
   return simulateTuition({tenant:'school',account:'a',day:start,revision:7,setup,subscriptions:[{...sub,...changes}],coverage:[],...batch})
 }
+test('lesson moves across cycle or service start require review; same-window moves count once',()=>{
+  const move=originalDate=>run({startsOn:'2027-01-04',calendar:{...sub.calendar,
+    confirmed:[{...sub.calendar.confirmed[0],originalDate}]}},{first:'Remaining scheduled lessons'})
+  for(const day of ['2026-12-31','2027-01-03','2027-02-01']) assert.equal(move(day).grossTuitionCents,null)
+  assert.equal(move('2027-01-04').grossTuitionCents,5025)
+})
 test('shared lessons preserve individual coverage, partial starts and agreed class prices',()=>{
   for(const format of ['group','semi']){
     const subscriptions=[{...sub,format},{...sub,format,student:'s2',enrollment:'e2',startsOn:'2027-01-14',

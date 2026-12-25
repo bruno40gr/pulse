@@ -10,7 +10,7 @@ type Row = {
   service: string | null; title: string | null; plan: string | null; level: string | null
   minutes: string | null; linked: boolean; terms: boolean
   teacher?: boolean | null
-  complete: boolean | null; lessons: [string, number][]
+  complete: boolean | null; boundaryMove?: boolean; lessons: [string, number][]
 }
 type Snapshot = {
   month: string; revision: number; settings: string; services: SetupRecord[]; plans: SetupRecord[]
@@ -66,6 +66,7 @@ function propose(input: Snapshot, row: Row) {
   const { student, enrollment } = identity
   const hold = (reason: string) => ({ ...identity, status: 'review' as const, reason })
   if (plan.values.cadence !== 'Monthly') return hold('Requires a verified cycle anchor')
+  if (row.boundaryMove && plan.values.basis === 'Per scheduled lesson') return hold('Review lesson moved across billing boundary')
   if (row.complete !== true || !row.lessons.length) return hold('Incomplete calendar')
   if (new Set(row.lessons.map(([day]) => day)).size !== row.lessons.length ||
       row.lessons.some(([day, length]) => !billingDate(day) || day.slice(0,7) !== month.slice(0,7) || length !== minutes))

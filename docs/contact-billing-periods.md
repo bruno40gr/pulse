@@ -280,6 +280,13 @@ calendar window, service start, duration and confirmed occurrences. Dates
 at the exclusive end belong to the next period. Calendar-day proration
 uses the actual number of days between anchored boundaries.
 
+For lesson counts, inspect confirmed occurrences with either their original
+or current local date inside the cycle. Moves across the cycle or service
+start require review in the draft rehearsal. The monthly school snapshot
+flags moves into and out of the month. Same-window moves count once; a
+changed date invalidates a reviewed preview. This does not identify a
+separately booked makeup or turn lesson credits into money.
+
 Saving requires the exact reviewed preview, a due date, a stable draft ID
 and evidence that the amount and prior coverage have been reconciled.
 Reviewers must hold periods requiring credits, fees or other unresolved
