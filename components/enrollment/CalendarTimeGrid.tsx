@@ -3,8 +3,14 @@ import { formatScheduleDate, formatScheduleTime } from '@/lib/enrollment/academy
 import styles from './enrollment.module.css'
 
 /** One time axis, day header and scroll surface for booking and lesson browsing. */
-export function CalendarTimeGrid({ dates, times, label, renderDay, renderDayHeading, minimumColumnWidth, slotHeight = 30, labelEvery = 4, maxHeight, initialScrollTime }: { dates: string[]; times: readonly string[]; label: string; renderDay: (date: string) => ReactNode; renderDayHeading?: (date: string) => ReactNode; minimumColumnWidth?: number; slotHeight?: number; labelEvery?: number; maxHeight?: string; initialScrollTime?: string }) {
+export function CalendarTimeGrid({ dates, times, label, renderDay, renderDayHeading, minimumColumnWidth, slotHeight = 30, labelEvery = 4, maxHeight, initialDate, initialScrollTime }: { dates: string[]; times: readonly string[]; label: string; renderDay: (date: string) => ReactNode; renderDayHeading?: (date: string) => ReactNode; minimumColumnWidth?: number; slotHeight?: number; labelEvery?: number; maxHeight?: string; initialDate?: string; initialScrollTime?: string }) {
   const scrollRef = useRef<HTMLDivElement>(null)
+  const initialIndex = initialDate ? dates.indexOf(initialDate) : -1
+  useEffect(() => {
+    const scroll = scrollRef.current
+    if (!scroll || initialIndex < 0) return
+    scroll.scrollLeft = initialIndex * (scroll.scrollWidth - 75) / dates.length
+  }, [initialDate, initialIndex, dates.length])
   const positioned = useRef(false)
   useEffect(() => {
     if (positioned.current || !scrollRef.current) return

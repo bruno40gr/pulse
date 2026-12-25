@@ -6,7 +6,7 @@ import { StatusBadge, SurfacePanel } from '@/components/academy/ui'
 import { scheduleTeachers, formatScheduleDate, formatScheduleTime } from '@/lib/academy/academy-enrollment-schedule'
 import type { PreviewMakeup } from '@/lib/academy/academy-makeup-preview'
 import { CalendarLegend } from './CalendarLegend'
-import styles from './CalendarBookingLayout.module.css'
+import styles from '@/components/enrollment/CalendarBookingLayout.module.css'
 import { LessonSummary } from '@/components/ui/LessonSummary'
 
 /** The calendar owns the first column; changing controls never changes its top edge. */

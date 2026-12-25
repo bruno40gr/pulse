@@ -192,7 +192,7 @@ export default function SchoolWeekCalendar() {
     onEnroll={() => router.push(enrollmentListPath)}
     onExit={exit}
   />
-    {canManageMakeups && makeupEnrollment && <Modal isOpen onClose={() => setMakeupEnrollment('')} ariaLabel="Makeups">
+    {canManageMakeups && makeupEnrollment && <Modal isOpen size="wide" layout="content" onClose={() => setMakeupEnrollment('')} ariaLabel="Makeups">
       <ModalHeader title="Makeups" onClose={() => setMakeupEnrollment('')} />
       <ModalBody><PrivateMakeups view="staff" tenant={tenant.current} enrollment={makeupEnrollment}
         onChanged={() => { void reloadOccurrences() }} /></ModalBody>

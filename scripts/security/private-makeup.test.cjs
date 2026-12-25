@@ -62,3 +62,15 @@ test('time search accepts only a credit and a real local minute, returns only ti
   assert.equal(calls()[0].payload.p_self,true)
   assert.equal((await setup('member',true,true).post(times)).status,503)
 })
+
+test('weekly references require one credit and a Monday, never a caller-selected account',async()=>{
+  const {post,calls}=setup('member')
+  const body={view:'self',action:'week',credit:HEAD,start:'2028-02-14T00:00'}
+  for (const extra of [{account:DEMO},{student:HEAD},{start:'2028-02-15T00:00'},{start:'2028-02-14T00:01'},{credit:null}])
+    assert.equal((await post({...body,...extra})).status,400)
+  assert.equal(calls().length,0)
+  assert.equal((await post(body)).status,200)
+  assert.equal(calls()[0].payload.p_self,true)
+  assert.equal(calls()[0].payload.p_account,null)
+  assert.equal(calls()[0].payload.p_action,'week')
+})

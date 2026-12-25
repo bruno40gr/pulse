@@ -4,7 +4,7 @@ import { useRescheduleAvailability } from '@/components/academy/odeon-demo/Calen
 
 import { AccountWorkspace, InlineWorkspaceContext } from './AccountWorkspace'
 import styles from './StudentWorkspace.module.css'
-import bookingStyles from './CalendarBookingLayout.module.css'
+import bookingStyles from '@/components/enrollment/CalendarBookingLayout.module.css'
 import { useContext, useState, type ReactNode } from 'react'
 import { Button, DenseSectionPanel, DetailField, FieldGrid, Select } from '@/components/academy/ui'
 import { formatScheduleDate, formatScheduleTime } from '@/lib/academy/academy-enrollment-schedule'

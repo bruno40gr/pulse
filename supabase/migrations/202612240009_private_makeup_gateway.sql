@@ -10,8 +10,8 @@ declare
   actor uuid; actor_kind text; target uuid; role_key text; result jsonb;
 begin
   if p_self is null or p_source is null or p_source not in ('legacy','supabase')
-    or p_action is null or p_action not in ('list','preview','confirm') then raise insufficient_privilege; end if;
-  if p_action<>'list' then
+    or p_action is null or p_action not in ('list','week','preview','confirm') then raise insufficient_privilege; end if;
+  if p_action in ('preview','confirm') then
     lock table public.operational_calendar_series,public.operational_calendar_segments,
       public.operational_calendar_occurrences,public.operational_calendar_changes in share row exclusive mode;
   end if;
@@ -34,10 +34,10 @@ begin
   if p_action='list' then
     if not p_self and (p_account is null)=(p_enrollment is null) then raise insufficient_privilege; end if;
     select coalesce(jsonb_agg(jsonb_build_object(
-      'credit',c.id,'student',concat_ws(' ',p.first_name,p.last_name),'subject',e.instrument,
-      'teacher',concat_ws(' ',teacher.first_name,teacher.last_name),'minutes',src.duration_minutes,
+      'credit',c.id,'studentId',st.id,'student',concat_ws(' ',p.first_name,p.last_name),'subject',e.instrument,
+      'minutes',src.duration_minutes,
       'timezone',s.timezone,'missed',src.wall_start,'expires',c.expires_at,
-      'booking',b.id,'scheduled',b.wall_start,'room',src.room,'location',src.location)
+      'booking',b.id,'scheduled',b.wall_start,'location',src.location)
       order by c.expires_at,c.id),'[]') into result
     from public.makeup_credits c
     join public.students st on st.tenant_id=c.tenant_id and st.id=c.student_id
@@ -59,13 +59,41 @@ begin
         where h.tenant_id=p_tenant and h.account_id=st.account_id and h.person_id=actor));
     return jsonb_build_object('credits',result);
   end if;
-  if (p_action='preview')<>(p_review is null) or p_account is not null or p_student is not null
+  if (p_action<>'week' and (p_action='preview')<>(p_review is null)) or p_account is not null or p_student is not null
     or p_enrollment is not null then raise insufficient_privilege; end if;
   select st.account_id into target from public.makeup_credits c join public.students st
     on st.tenant_id=c.tenant_id and st.id=c.student_id
     where c.tenant_id=p_tenant and c.id=p_credit and (not p_self or exists(
       select from public.account_holders h where h.tenant_id=p_tenant and h.account_id=st.account_id and h.person_id=actor));
   if not found then raise insufficient_privilege; end if;
+  if p_action='week' then
+    if p_start is null or not isfinite(p_start) or p_start<>date_trunc('week',p_start)
+      or p_cancel is not null or p_review is not null or p_request is not null then raise invalid_parameter_value; end if;
+    -- Resolve each participant for the original class date. Never return the
+    -- rest of a shared class or use an account supplied by the browser.
+    with lessons as (
+      select distinct o.id,st.id as student,p.first_name,e.instrument,o.wall_start,o.duration_minutes,
+        exists(select from public.makeup_credits mc where mc.tenant_id=p_tenant and mc.student_id=st.id
+          and mc.booked_occurrence_id=o.id and mc.status in ('booked','redeemed')) as makeup
+      from public.operational_calendar_occurrences o
+      join public.operational_calendar_series s on s.tenant_id=o.tenant_id and s.id=o.series_id
+      left join public.operational_calendar_series_students m on m.tenant_id=s.tenant_id and m.series_id=s.id
+      join public.students st on st.tenant_id=s.tenant_id and st.id=coalesce(m.student_id,s.student_id) and st.account_id=target
+      join public.people p on p.tenant_id=st.tenant_id and p.id=st.person_id
+      join public.enrollments e on e.tenant_id=s.tenant_id and e.id=coalesce(m.enrollment_id,s.enrollment_id) and e.student_id=st.id
+      where o.tenant_id=p_tenant and o.status='confirmed' and o.wall_start>=p_start and o.wall_start<p_start+interval '7 days'
+        and (m.series_id is null or (m.joined_on<=o.original_date and (m.left_on is null or o.original_date<m.left_on)))
+        and exists(select from public.makeup_credits c join public.students owner_student
+          on owner_student.tenant_id=c.tenant_id and owner_student.id=c.student_id and owner_student.account_id=st.account_id
+          where c.tenant_id=p_tenant and c.id=p_credit and c.status in ('available','booked')
+          and (not p_self or exists(select from public.account_holders h where h.tenant_id=p_tenant
+            and h.account_id=st.account_id and h.person_id=actor)))
+    )
+    select coalesce(jsonb_agg(jsonb_build_object('id',id,'studentId',student,'name',first_name,'subject',instrument,
+      'start',to_char(wall_start,'YYYY-MM-DD"T"HH24:MI'),'minutes',duration_minutes,'makeup',makeup) order by wall_start,id),'[]')
+    into result from lessons;
+    return jsonb_build_object('lessons',result);
+  end if;
   return public.review_private_makeup(p_tenant,actor,actor_kind,target,p_credit,p_request,p_start,p_cancel,p_review);
 end $$;
 revoke all on function public.private_makeup_gateway(uuid,uuid,text,uuid,boolean,text,uuid,uuid,uuid,uuid,uuid,timestamp,uuid,jsonb)

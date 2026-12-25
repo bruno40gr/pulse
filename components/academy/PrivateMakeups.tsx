@@ -1,16 +1,25 @@
 'use client'
 
 import { useEffect, useState } from 'react'
+import { CalendarWeekToolbar } from '@/components/enrollment/CalendarWeekToolbar'
+import { CalendarTimeGrid } from '@/components/enrollment/CalendarTimeGrid'
+import { CalendarBookingBlock } from '@/components/enrollment/CalendarBookingBlock'
+import { ConfirmActionButton } from '@/components/ui/ConfirmActionButton'
+import { calendarStudentStyle } from '@/lib/calendar-appearance'
+import { placeCalendarBlocks } from '@/lib/enrollment/academy-calendar-layout'
+import { formatScheduleDate, shiftDate, weekStart } from '@/lib/enrollment/academy-enrollment-schedule'
+import styles from '@/components/enrollment/enrollment.module.css'
+import layout from '@/components/enrollment/CalendarBookingLayout.module.css'
+import { ControlButton } from '@/components/ui/ControlButton'
 import { Button } from '@/components/ui/Button'
 import { DenseSectionPanel } from '@/components/ui/DenseSectionPanel'
-import { Input } from '@/components/ui/Input'
 import { Notice } from '@/components/ui/Notice'
 import { colors, spacing, typography } from '@/lib/tokens'
 
 type Credit = {
-  credit: string; student: string; subject: string; teacher: string; minutes: number
+  credit: string; studentId: string; student: string; subject: string; minutes: number
   missed: string; expires: string | null; booking: string | null; scheduled: string | null
-  timezone: string; location: string; room: string
+  timezone: string; location: string
 }
 type Scope = { tenant: string; onChanged?: () => void } & (
   { view: 'self' } | { view: 'staff'; enrollment: string } | { view: 'staff'; account: string; student?: string }
@@ -74,9 +83,7 @@ function List({ tenant, query, onChanged }: { tenant: string; query: string; onC
 function CreditRow({ item, tenant, view, onSaved, onRefresh }: {
   item: Credit; tenant: string; view: Scope['view']; onSaved: () => void; onRefresh: () => void
 }) {
-  const [day, setDay] = useState('')
-  const [from, setFrom] = useState(item.missed.slice(11, 16))
-  const [times, setTimes] = useState<string[] | null>(null)
+  const last = item.expires ? dayAt(item.expires, item.timezone) : undefined
   const [start, setStart] = useState('')
   const [editing, setEditing] = useState(false)
   const [review, setReview] = useState<Review | null>(null)
@@ -96,29 +103,17 @@ function CreditRow({ item, tenant, view, onSaved, onRefresh }: {
     forfeited: self ? 'You’ll lose this makeup credit.' : `${student} will lose this makeup credit.`,
   }
   const zone = zoneName(item.timezone)
-  const place = [item.location, item.room].filter(Boolean).join(' · ')
-  const searching = !review && !cancelling
-  function clearTimes() {
-    setTimes(null)
-    setError('')
-  }
   async function submit(chosen?: string) {
-    if (busy) return
+    if (busy || (!review && !cancelling && !chosen)) return
+    const confirming = !chosen && !!review
     setError(''); setBusy(true)
     try {
-      if (searching && !chosen) {
-        clearTimes()
-        const result = await send(tenant, { view, action: 'times', credit: item.credit, start: day + 'T' + from })
-        if (!Array.isArray(result.times)) throw new Error()
-        setTimes(result.times)
-        return
-      }
-      if (chosen) setStart(chosen)
+      if (chosen) { setStart(chosen); setReview(null) }
       const result = await send(tenant, {
-        view, action: review ? 'confirm' : 'preview', credit: item.credit, requestId,
-        ...(cancelling ? { cancel: item.booking } : { start: chosen ?? start }), ...(review ? { review } : {}),
+        view, action: confirming ? 'confirm' : 'preview', credit: item.credit, requestId,
+        ...(cancelling ? { cancel: item.booking } : { start: chosen ?? start }), ...(confirming ? { review } : {}),
       })
-      if (review) {
+      if (confirming && review) {
         if (!result.occurrence || result.outcome !== review.outcome) throw new Error()
         onSaved()
       } else {
@@ -126,48 +121,161 @@ function CreditRow({ item, tenant, view, onSaved, onRefresh }: {
         setReview(result)
       }
     } catch (cause) {
-      if (chosen) setTimes(null)
       setError(cause instanceof Error && cause.message && !(cause instanceof TypeError) ? cause.message : 'Could not verify the booking. Refresh Makeups before trying again.')
     } finally { setBusy(false) }
   }
+  const expiry = last && 'Expires ' + new Intl.DateTimeFormat('en-US', { timeZone: 'UTC', dateStyle: 'medium' }).format(new Date(last + 'T00:00Z'))
+  function resetSelection() { setReview(null); setStart(''); setError('') }
+  if (editing && !cancelling) return <MakeupWeek item={item} tenant={tenant} view={view} busy={busy}
+    selected={review ? start : ''} onReset={resetSelection} onChoose={time => void submit(time)}>
+    <DenseSectionPanel title={item.student}>
+      <div className={layout.moveSummary} aria-live="polite">
+        <strong>{item.subject} · {item.minutes} min</strong>
+        <div><div style={muted}>Missed lesson</div>{local(item.missed)}
+          {expiry && <div style={muted}>{expiry}</div>}</div>
+        {busy && !review ? 'Checking this time…' : review ? <div><div style={muted}>Makeup lesson</div>
+          <strong>{timeAt(review.start, review.timezone)}</strong>
+          <div style={muted}>{outcome[review.outcome]}</div></div> : <span style={muted}>Select a lesson time</span>}
+      </div>
+    </DenseSectionPanel>
+    {error && <Notice variant="error">{error} <Button type="button" variant="secondary" size="sm" onClick={onRefresh}>Refresh makeups</Button></Notice>}
+    <ConfirmActionButton disabled={!review || busy} loadingLabel="Booking makeup" onClick={() => submit()}>Hold to book makeup</ConfirmActionButton>
+    <Button type="button" variant="ghost" disabled={busy} onClick={() => setEditing(false)}>Cancel</Button>
+  </MakeupWeek>
   return <DenseSectionPanel title={[item.student, item.subject].filter(Boolean).join(' · ')}
     actions={!editing && <Button variant="secondary" size="sm" style={{ whiteSpace: 'normal', overflowWrap: 'anywhere' }} onClick={() => {
-      setRequestId(crypto.randomUUID()); setEditing(true); clearTimes(); setReview(null)
+      setRequestId(crypto.randomUUID()); setEditing(true)
+      resetSelection()
     }}>{action}</Button>}>
     <div style={stack}>
       <div>{item.scheduled ? local(item.scheduled) + ' · ' + zone : 'Missed ' + local(item.missed)}
-        <div style={muted}>{item.teacher} · {item.minutes} min{place && ' · ' + place}</div>
-        {!cancelling && item.expires && <div style={muted}>Use before {timeAt(item.expires, item.timezone)}</div>}
+        <div style={muted}>{item.minutes} min{item.location && ' · ' + item.location}
+          {!cancelling && expiry && ' · ' + expiry}</div>
       </div>
       {editing && <form style={stack} onSubmit={event => { event.preventDefault(); void submit() }}>
-        {searching && <>
-          <div style={{ display: 'grid', gap: spacing.md, gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))' }}>
-            <Input label="Lesson date" type="date" required disabled={busy} value={day}
-              min={dayAt(new Date().toISOString(), item.timezone)}
-              max={item.expires ? dayAt(item.expires, item.timezone) : undefined}
-              onChange={event => { setDay(event.target.value); clearTimes() }} />
-            <Input label={'From · ' + zone} type="time" required disabled={busy} value={from}
-              onChange={event => { setFrom(event.target.value); clearTimes() }} />
-          </div>
-          <div style={muted} role="status">{times === null ? 'Check the next two hours in 15-minute steps.'
-            : times.length ? 'Choose a time to review.' : 'No times available in this window. Try another date or time.'}</div>
-          {!!times?.length && <div style={{ display: 'flex', flexWrap: 'wrap', gap: spacing.sm }}>
-            {times.map(time => <Button key={time} type="button" variant="secondary" disabled={busy}
-              onClick={() => void submit(time)}>{clock(time)}</Button>)}
-          </div>}
-        </>}
-        {review && <div>{!cancelling && <strong>{timeAt(review.start, review.timezone)} · {zoneName(review.timezone)}</strong>}
-          <div>{outcome[review.outcome]}</div></div>}
+        {review && <div>{outcome[review.outcome]}</div>}
         {error && <Notice variant="error">{error} <Button type="button" variant="secondary" size="sm" onClick={onRefresh}>Refresh makeups</Button></Notice>}
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: spacing.md }}>
-          {(!searching || !times || busy) && <Button type="submit" disabled={busy || (searching && (!day || !from))} variant={review && cancelling ? 'destructive' : 'primary'}>
-            {busy ? 'Checking…' : review ? cancelling ? 'Confirm cancellation' : 'Confirm booking' : cancelling ? 'Check cancellation policy' : 'Check availability'}
-          </Button>}
-          <Button type="button" variant="ghost" disabled={busy} onClick={() => { if (review && !cancelling) setReview(null); else setEditing(false); setError('') }}>
-            {review && !cancelling ? 'Change time' : cancelling ? 'Keep booking' : 'Cancel'}
+          <Button type="submit" disabled={busy} variant={review ? 'destructive' : 'primary'}>
+            {busy ? 'Checking…' : review ? 'Confirm cancellation' : 'Check cancellation policy'}
           </Button>
+          <Button type="button" variant="ghost" disabled={busy} onClick={() => setEditing(false)}>Keep booking</Button>
         </div>
       </form>}
     </div>
   </DenseSectionPanel>
+}
+
+type Reference = { id: string; studentId: string; name: string; subject: string; start: string; minutes: number; makeup: boolean }
+const minutes = (time: string) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3))
+const timeString = (minute: number) =>
+  String(Math.floor(minute / 60)).padStart(2, '0') + ':' + String(minute % 60).padStart(2, '0')
+
+function MakeupWeek({ item, tenant, view, busy, selected, onChoose, onReset, children }: {
+  item: Credit; tenant: string; view: Scope['view']; busy: boolean; selected: string
+  onChoose: (time: string) => void; onReset: () => void; children: React.ReactNode
+}) {
+  const today = dayAt(new Date().toISOString(), item.timezone)
+  const last = item.expires ? dayAt(item.expires, item.timezone) : undefined
+  const [week, setWeek] = useState(() => weekStart(today))
+  const [from, setFrom] = useState(() => minutes(item.missed.slice(11, 16)))
+  const [attempt, setAttempt] = useState(0)
+  const [references, setReferences] = useState<Reference[]>([])
+  const [available, setAvailable] = useState<string[]>([])
+  const [status, setStatus] = useState<'loading' | 'failed' | 'ready'>('loading')
+  const days = Array.from({ length: 7 }, (_, index) => shiftDate(week, index))
+  const rows = Array.from({ length: 8 }, (_, index) => from + index * 15).filter(m => m < 1440).map(timeString)
+  const validDay = (date: string) => date >= today && (!last || date <= last)
+  function reset() {
+    onReset()
+    setStatus('loading')
+    setAvailable([])
+    setReferences([])
+    setAttempt(n => n + 1)
+  }
+  useEffect(() => {
+    const controller = new AbortController()
+    const { signal } = controller
+    async function load() {
+      const scope = { view, credit: item.credit }
+      const result = await send(tenant, { ...scope, action: 'week', start: week + 'T00:00' }, signal)
+      if (signal.aborted) return
+      if (!Array.isArray(result.lessons)) throw new Error()
+      setReferences(result.lessons)
+      const slots: string[] = []
+      // Each check touches calendar locks. Never launch a week of parallel previews.
+      for (let i = 0; i < 7; i++) {
+        const date = shiftDate(week, i)
+        if (date < today || (last && date > last)) continue
+        const data = await send(tenant, { ...scope, action: 'times', start: date + 'T' + timeString(from) }, signal)
+        if (signal.aborted) return
+        if (!Array.isArray(data.times)) throw new Error()
+        slots.push(...data.times)
+        setAvailable([...slots])
+      }
+      setStatus('ready')
+    }
+    const timer = setTimeout(() => { void load().catch(() => { if (!signal.aborted) setStatus('failed') }) }, 150)
+    return () => { clearTimeout(timer); controller.abort() }
+  }, [tenant, view, item.credit, today, last, week, from, attempt])
+  const roster = [item.studentId, ...references.map(ref => ref.studentId)]
+  return <div style={{ containerType: 'inline-size', minWidth: 0 }}>
+    <div className={layout.layout}>
+      <div className={layout.calendar}>
+        <div data-replacement-calendar="" className={styles.replacementCalendar}><div>
+          <CalendarWeekToolbar week={week} lastDate={days[6]} flush
+            previousDisabled={busy || week <= weekStart(today)} nextDisabled={busy || (!!last && days[6] >= last)}
+            onWeek={next => { reset(); setWeek(next) }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: spacing.sm }}>
+              <Button type="button" size="sm" variant="ghost" disabled={busy || !from}
+                onClick={() => { reset(); setFrom(Math.max(0, from - 120)) }}>Earlier</Button>
+              <span style={muted}>{zoneName(item.timezone)}</span>
+              <Button type="button" size="sm" variant="ghost" disabled={busy || from >= 1320}
+                onClick={() => { reset(); setFrom(Math.min(1320, from + 120)) }}>Later</Button>
+            </div>
+          </CalendarWeekToolbar>
+          <CalendarTimeGrid dates={days} times={rows} label="Available lesson times" minimumColumnWidth={82}
+            slotHeight={42} labelEvery={2} initialDate={days.find(validDay)} renderDay={date => {
+              const refs = references.filter(ref => ref.start.startsWith(date + 'T')).flatMap(ref => {
+                const start = minutes(ref.start.slice(11, 16))
+                const top = Math.max(0, Math.floor((start - from) / 15))
+                const bottom = Math.min(rows.length, Math.ceil((start + ref.minutes - from) / 15))
+                return bottom > top ? [{ ref, time: rows[top], duration: (bottom - top) * 15, booked: true }] : []
+              })
+              const starts = rows.filter(time => validDay(date) && available.includes(date + 'T' + time))
+              const blocks = placeCalendarBlocks([...refs, ...starts.map(time => ({
+                ref: null, time, duration: 15, booked: false,
+              }))], from)
+              return <div className={styles.daySlots} style={{ gridTemplateRows: `repeat(${rows.length}, var(--calendar-slot-height))`,
+                gridTemplateColumns: `repeat(${blocks.lanes}, minmax(0, 1fr))` }}>
+                {blocks.blocks.map(({ ref, time, duration, row, lane }) => {
+                  const position = { gridRow: `${row + 1} / span ${duration / 15}`, gridColumn: lane + 1,
+                    ...calendarStudentStyle(ref?.studentId || item.studentId, roster) }
+                  if (ref) {
+                    const subject = [ref.subject, ref.makeup && 'Makeup'].filter(Boolean).join(' · ')
+                    const when = clock(ref.start)
+                    return <CalendarBookingBlock key={ref.id + ref.studentId} detailed style={position} className={styles.familyReferenceSlot}
+                      title={[ref.name, subject, when].join(' · ')} data-family-reference="">
+                      <span>{ref.name}</span><span>{subject}</span><span>{when}</span>
+                    </CalendarBookingBlock>
+                  }
+                  const slot = date + 'T' + time
+                  return <ControlButton key={slot} type="button" kind="slot" slotState="open" disabled={busy}
+                    aria-pressed={selected === slot} selected={selected === slot}
+                    aria-label={formatScheduleDate(date, { weekday: 'long', month: 'long', day: 'numeric' }) + ' at ' + clock(slot)}
+                    style={{ ...position, height: 'auto', alignItems: 'center', padding: 0 }}
+                    onClick={() => onChoose(slot)}>{clock(slot)}</ControlButton>
+                })}
+              </div>
+            }} />
+        </div></div>
+      </div>
+      <aside className={layout.controls} aria-label="Booking controls">
+        {status === 'failed' ? <Notice variant="error">Could not load the week. <Button type="button" variant="secondary" size="sm" onClick={reset}>Retry</Button></Notice>
+          : status === 'loading' ? <span role="status" style={muted}>Checking availability…</span>
+          : !available.length ? <span role="status" style={muted}>No openings in these hours. Try another time or week.</span> : null}
+        {children}
+      </aside>
+    </div>
+  </div>
 }

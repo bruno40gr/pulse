@@ -57,6 +57,28 @@ begin
     perform private_makeup_gateway(t,holder,'supabase',t,true,'list',null,null,null,null,null,null,null,null);
     raise exception 'Wrong login accepted';
   exception when insufficient_privilege then null; end;
+  begin
+    perform private_makeup_gateway(t,t,'supabase',t,true,'week',null,null,null,credit,null,'2028-02-07',null,null);
+    raise exception 'Cross-account reference returned';
+  exception when insufficient_privilege then null; end;
+  review:=private_makeup_gateway(t,holder,'supabase',holder,true,'week',null,null,null,credit,null,'2028-02-07',null,null);
+  assert jsonb_array_length(review->'lessons')=1 and review#>>'{lessons,0,studentId}'=s::text;
+  assert not (review#>'{lessons,0}' ?| array['teacher','room']);
+  -- A sibling in a shared lesson is visible, unrelated classmates are not.
+  begin
+    insert into people values(other,t,'Sibling','Test'),(holder,t,'Other','Account');
+    insert into accounts values(other,t,'Other');
+    insert into students values(other,t,a,other),(holder,t,other,holder);
+    insert into enrollments values(other,t,other,'active','group','Monthly','{}','Voice'),
+      (holder,t,holder,'active','group','Monthly','{}','Voice');
+    insert into operational_calendar_series values(other,t,holder,holder,'America/Los_Angeles','2028-01-31','2028-03-30',null);
+    insert into operational_calendar_series_students values(other,t,other,other,'2028-02-01',null),(other,t,holder,holder,'2028-02-01',null);
+    insert into operational_calendar_occurrences(tenant_id,series_id,original_date,wall_start,duration_minutes,status)
+      values(t,other,'2028-02-17','2028-02-17 15:00',30,'confirmed');
+    review:=private_makeup_gateway(t,holder,'supabase',holder,true,'week',null,null,null,credit,null,'2028-02-14',null,null);
+    assert jsonb_array_length(review->'lessons')=1 and review#>>'{lessons,0,name}'='Sibling';
+    raise exception using errcode='P0M03';
+  exception when sqlstate 'P0M03' then null; end;
   initial:=preview_contact_cycle_draft(t,a,s,t,period);
   update academy_workspaces set state=jsonb_set(state,'{setup,policies}','[{"values":{"familyMakeup":"off"}}]') where tenant_id=t;
   begin
@@ -147,6 +169,7 @@ begin
   insert into account_holders values(t,a,holder);
   booked:=private_makeup_gateway(t,holder,'supabase',holder,true,'confirm',null,null,null,credit,req,'2028-02-17 15:00',null,review);
   lesson:=(booked->>'occurrence')::uuid;
+  assert private_makeup_gateway(t,t,'supabase',t,false,'week',null,null,null,credit,null,'2028-02-14',null,null)#>>'{lessons,0,makeup}'='true';
   assert booked=review_private_makeup(t,holder,'holder',a,credit,req,'2028-02-17 15:00',null,review);
   assert exists(select from makeup_credits where id=credit and status='booked' and booked_occurrence_id=lesson);
   begin

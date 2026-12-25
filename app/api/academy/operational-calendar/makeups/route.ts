@@ -44,9 +44,10 @@ export async function POST(request: Request) {
       if (enrollment !== undefined ? !id(enrollment) || account !== undefined || student !== undefined
         : !id(account) || (student !== undefined && !id(student))) return invalid()
     }
-  } else if (action === 'times') {
+  } else if (action === 'times' || action === 'week') {
     allowed.push('credit', 'start')
     if (!id(credit) || !validStart(start)) return invalid()
+    if (action === 'week' && (typeof start !== 'string' || !start.endsWith('T00:00') || new Date(start + ':00Z').getUTCDay() !== 1)) return invalid()
   } else if (action === 'preview' || action === 'confirm') {
     allowed.push('credit', 'requestId', 'start', 'cancel')
     if (!id(credit) || !id(requestId) || (start === undefined ? !id(cancel)

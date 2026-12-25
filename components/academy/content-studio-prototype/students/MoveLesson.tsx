@@ -6,7 +6,7 @@ import { ConfirmActionButton } from './ConfirmActionButton'
 
 import { AccountWorkspace, InlineWorkspaceContext } from './AccountWorkspace'
 import styles from './StudentWorkspace.module.css'
-import bookingStyles from './CalendarBookingLayout.module.css'
+import bookingStyles from '@/components/enrollment/CalendarBookingLayout.module.css'
 import { useContext, useMemo, useState, type ReactNode } from 'react'
 import { ControlButton } from '@/components/academy/ui/ControlButton'
 import { Button, DenseSectionPanel, DetailField, FieldGrid, Modal, ModalHeader, ModalBody, ModalFooter } from '@/components/academy/ui'
