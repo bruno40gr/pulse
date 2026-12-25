@@ -41,7 +41,7 @@ test('preserve every roster row, holding recorded terms, unsupported formats and
   assert.throws(()=>schoolTerms({...data,expected:2}))
   assert.throws(()=>schoolTerms({...data,expected:2,rows:[row,row]}))
 })
-test('recurring class proposals require explicit links, pricing and matching format; forecasts stay private',()=>{
+test('recurring class proposals and forecasts require explicit links, pricing and matching format',()=>{
   for(const [format,key] of [['group','group'],['semi-private','semi']]){
     const values={...service.values,formats:JSON.stringify([key]),planIds:'["class"]',ownPrice:"Uses the school's pricing"}
     const assigned={...row,format,service:'p',plan:'class'}
@@ -49,12 +49,31 @@ test('recurring class proposals require explicit links, pricing and matching for
     const result=schoolTerms(snapshot).rows[0]
     assert.equal(result.catalogueRate.amountCents,2400)
     assert.equal(result.assumedSchoolRate,false)
-    assert.equal(schoolCycle(snapshot).summary.candidates,0)
+    assert.equal(schoolCycle(snapshot).summary.candidateSubtotalCents,4800)
+    for(const patch of [{service:null},{plan:null},{plan:'m'},{terms:true},{minutes:null},{level:null},
+      {complete:false},{lessons:[]},{lessons:[['2027-02-01',30]]},{lessons:[row.lessons[0],row.lessons[0]]}])
+      assert.equal(schoolCycle({...snapshot,rows:[{...assigned,...patch}]}).summary.candidates,0)
     for(const patch of [{service:null},{plan:null},{plan:'m'},{terms:true},{minutes:null},{level:null},{format:'private'},{format:'semi'}])
       assert.equal(schoolTerms({...snapshot,rows:[{...assigned,...patch}]}).summary.provisional,0)
     for(const patch of [{planIds:'[]'},{ownPrice:undefined},{scheduling:'["Scheduled class series"]'},{formats:'["private"]'}])
       assert.equal(schoolTerms({...snapshot,services:[{...service,values:{...values,...patch}}]}).summary.provisional,0)
   }
+})
+test('January class scenarios use each school plan per participant and leave balances unknown',()=>{
+  const classes=[['Band','group','35'],['Little Rockers','group','25'],['Tiny Keys','group','35'],['Semi-private','semi','35']]
+  const services=classes.map(([name,key])=>({id:name,values:{...service.values,name,formats:JSON.stringify([key]),
+    planIds:JSON.stringify([name]),ownPrice:"Uses the school's pricing"}}))
+  const plans=classes.map(([id,,price])=>({id,values:{...plan.values,price}}))
+  const rows=classes.flatMap(([id,key])=>['a','b'].map(student=>({...row,student,enrollment:id+student,
+    title:id,service:id,plan:id,format:key==='semi'?'semi-private':key})))
+  const snapshot={...data,services,plans,rows,expected:8}
+  const result=schoolCycle(snapshot)
+  assert.deepEqual(result.rows.map(r=>r.scenarioCents),[7000,7000,5000,5000,7000,7000,7000,7000])
+  assert.equal(result.summary.amountDue,null)
+  assert.equal(result.summary.candidateSubtotalCents,52000)
+  const other=plans.map(p=>({...p,values:{...p.values,price:'12'}}))
+  assert.equal(schoolCycle({...snapshot,plans:other}).summary.candidateSubtotalCents,19200)
+  assert.deepEqual(schoolCycle(snapshot),result)
 })
 test('school cycle proposes links only in memory and never converts projected tuition into a balance',()=>{
   const original=JSON.stringify(data)

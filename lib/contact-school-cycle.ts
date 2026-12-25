@@ -16,14 +16,13 @@ type Snapshot = {
   expected: number; rows: Row[]
 }
 
-function matchCatalogue(input: Snapshot, row: Row, mode: 'forecast' | 'terms') {
+function matchCatalogue(input: Snapshot, row: Row) {
   const { account, student, enrollment } = row
   const identity = { account, student, enrollment, linked: row.linked }
   const hold = (reason: string) => ({ ...identity, status: 'review' as const, reason })
   if (!account) return hold('Missing account')
   if (row.terms !== false) return hold('Check existing terms and coverage')
   if (row.format !== 'private' && row.format !== 'group' && row.format !== 'semi-private') return hold('Check enrollment format')
-  if (mode === 'forecast' && row.format !== 'private') return hold('Separate class pricing')
   const format = row.format === 'semi-private' ? 'semi' : row.format
   const services = input.services.filter(s => row.service !== null ? s.id === row.service :
     row.title && s.values.name.trim().toLowerCase() === row.title.trim().toLowerCase())
@@ -59,7 +58,7 @@ function matchCatalogue(input: Snapshot, row: Row, mode: 'forecast' | 'terms') {
 }
 
 function propose(input: Snapshot, row: Row) {
-  const match = matchCatalogue(input, row, 'forecast')
+  const match = matchCatalogue(input, row)
   if (match.status === 'review') return match
   const { month, revision } = input
   const { identity, account, setup, service, plan, level, minutes, needsServiceLink, assumedSchoolRate } = match
@@ -74,14 +73,14 @@ function propose(input: Snapshot, row: Row) {
   const result = simulateTuition({ tenant, account, revision, day: month, setup,
     // Hypothetical new term only. Zero prior coverage is a scenario assumption.
     coverage: [], subscriptions: [{ tenant, account, student, enrollment, service: service.id, plan: plan.id,
-      level, minutes, startsOn: month, anchor: month, calendar: {
+      format: match.format, level, minutes, startsOn: month, anchor: month, calendar: {
         start: month, end: addBillingMonths(month, 1), complete: true,
         confirmed: row.lessons.map(([date, minutes]) => ({ id: date, date, minutes })),
       } }] })
   const line = result.rows[0]
   if (line.status !== 'proposed') return hold('Check catalogue rules')
   return { ...identity, status: 'candidate' as const, service: service.id, plan: plan.id, level, minutes,
-    needsServiceLink, assumedSchoolRate,
+    format: row.format, needsServiceLink, assumedSchoolRate,
     start: month, end: line.end, lessons: row.lessons.length, basis: line.terms.basis,
     rateCents: line.terms.amountCents, scenarioCents: line.tuitionCents }
 }
@@ -112,7 +111,7 @@ export function schoolTerms(input: Snapshot) {
     const scope = { account, student, enrollment, linked, format, revision: input.revision }
     const hold = (reason: string) => ({ ...scope, status: 'review' as const, reason })
     try {
-      const match = matchCatalogue(input, row, 'terms')
+      const match = matchCatalogue(input, row)
       if (match.status === 'review') return hold(match.reason)
       const selection = { service: match.service.id, plan: match.plan.id, level: match.level, minutes: match.minutes }
       const rate = match.format === 'private' ? subscriptionRate(match.setup, selection)

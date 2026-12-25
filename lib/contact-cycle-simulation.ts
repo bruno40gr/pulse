@@ -1,8 +1,9 @@
 import { addBillingDays, addBillingMonths, billingDate, type BillingRange } from './academy/academy-billing'
-import { estimateTuition, subscriptionRate } from './contact-subscription-rate'
+import { classCatalogueRate, estimateTuition, subscriptionRate } from './contact-subscription-rate'
 
 type Scope = { tenant: string; account: string; student: string; enrollment: string }
 type Subscription = Scope & Parameters<typeof subscriptionRate>[1] & {
+  format?: 'private' | 'group' | 'semi'
   startsOn: string; endsBefore?: string; anchor: string
   override?: { cents: number; evidence: string }
   calendar?: BillingRange & { complete: boolean; confirmed: { id: string; date: string; minutes: number }[] }
@@ -36,7 +37,11 @@ export function simulateTuition(batch: Batch) {
         (endsBefore !== undefined && (!date(endsBefore) || endsBefore <= startsOn))) return review('Check subscription dates')
     if (day < anchor || (endsBefore && day >= endsBefore)) return { ...scope, status: 'inactive' as const }
     let rate
-    try { rate = subscriptionRate(batch.setup, s) } catch { return review('Invalid school pricing') }
+    const { format = 'private' } = s
+    if (format !== 'private' && format !== 'group' && format !== 'semi') return review('Check enrollment format')
+    try {
+      rate = format === 'private' ? subscriptionRate(batch.setup, s) : classCatalogueRate(batch.setup, s, format)
+    } catch { return review('Invalid school pricing') }
     if (!rate || !money(rate.amountCents)) return review('Check service, plan, level and duration')
     if (override !== undefined) {
       if (!override?.evidence?.trim() || !money(override.cents)) return review('Check agreed rate')
@@ -72,7 +77,7 @@ export function simulateTuition(batch: Batch) {
     const result = estimateTuition(rate, { anchor, cycleStart, serviceStart: start, ...counts })
     if (!result || result.cycleEndExclusive !== end) return review('Check first period rule')
     return { ...scope, status: 'proposed' as const, cycle, start, end, tuitionCents: result.tuitionCents,
-      terms: { ...rate, revision, plan: s.plan, anchor, startsOn, endsBefore, evidence: override?.evidence }, ...counts }
+      terms: { ...rate, revision, format, service: s.service, plan: s.plan, anchor, startsOn, endsBefore, evidence: override?.evidence }, ...counts }
   })
   const total = rows.reduce((sum, row) => sum + (row.status === 'proposed' ? row.tuitionCents : 0), 0)
   return { rows, grossTuitionCents: rows.some(r => r.status === 'review') || !Number.isSafeInteger(total) ? null : total }

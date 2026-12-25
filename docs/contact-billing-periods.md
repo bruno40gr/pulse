@@ -135,7 +135,7 @@ Run `bash scripts/security/check-contact-periods.sh` in Docker and
 Run `node scripts/security/contact-cycle-simulation.test.cjs` for a complete
 synthetic tuition cycle with no network, history or payment provider.
 `simulateTuition` in `lib/contact-cycle-simulation.ts` takes one school's
-catalogue revision, one account's private subscriptions, and a local day.
+catalogue revision, one account's recurring subscriptions, and a local day.
 Each row describes the cycle containing that day. All ends are exclusive.
 Supply the original cycle anchor, full cycle calendar including any lessons
 before a partial start, and all existing tuition coverage including drafts
@@ -173,7 +173,9 @@ of lesson coverage. It keeps existing agreements for review. Recurring group and
 semi-private proposals require an explicit service and plan on the enrolment,
 the plan linked to that service, a saved pricing source, compatible format,
 duration and level. Never infer a class plan from the school's only subscription.
-The monthly forecast still excludes these classes; a rate alone cannot verify
+The monthly forecast also requires a complete calendar for each enrolment.
+Apply the rate per participant. Students sharing a class retain separate
+agreements and coverage in the account simulation. A rate alone cannot verify
 class dates, coverage or a billable period.
 Check proposed links, any assumed school rate and individual agreements before approval.
 Effective dates and anchors remain unset. A proposal cannot establish a payment date,
@@ -196,8 +198,8 @@ are specific to this run. Only in an authorized local review, setting
 matching. Never commit snapshots or detailed results.
 
 The simulation asks what a full calendar month would cost for a new
-private subscription starting on day one with no previous coverage.
-A unique service and subscription plan may be linked in memory. Missing
+private, group or semi-private subscription starting on day one with no previous coverage.
+For private lessons only, a unique service and subscription plan may be linked in memory. Missing
 pricing mode without a service price uses the school rate for this
 scenario only. The report counts both assumptions. Existing terms,
 unsupported class formats, uncertain dates, unconfigured levels and
