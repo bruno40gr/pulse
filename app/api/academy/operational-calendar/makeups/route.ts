@@ -62,8 +62,8 @@ export async function POST(request: Request) {
     if (error?.code === 'PT409') return reply({ error: 'The booking changed. Refresh Makeups and check again.' }, 409)
     if (['P0001', 'P0002', '22008', '22007', '23505'].includes(error?.code ?? ''))
       return reply({ error: action === 'list' ? 'Makeups are unavailable.' : cancel
-        ? 'Please contact the school to review this cancellation.'
-        : 'This time is unavailable. Choose another time or contact the school.' }, 422)
+        ? view === 'self' ? 'Contact the school to review your cancellation.' : 'This cancellation needs staff review.'
+        : view === 'self' ? 'This time is unavailable. Choose another time or contact the school.' : 'This time is unavailable. Choose another time.' }, 422)
     return unavailable()
   } catch { return unavailable() }
 }

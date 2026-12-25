@@ -16,12 +16,6 @@ type Scope = { tenant: string; onChanged?: () => void } & (
   { view: 'self' } | { view: 'staff'; enrollment: string } | { view: 'staff'; account: string; student?: string }
 )
 type Review = { outcome: 'booked' | 'available' | 'expired' | 'forfeited'; start: string; timezone: string }
-const outcome = {
-  booked: 'This lesson uses one makeup credit. No extra tuition.',
-  available: 'The credit will be available again.',
-  expired: 'The credit has expired. It cannot be reused.',
-  forfeited: 'You’ll lose this credit under the school’s cancellation policy.',
-}
 const muted = { ...typography.bodySmall, color: colors.textSecondary }
 const stack = { display: 'grid', gap: spacing.md, minWidth: 0 }
 const local = (wall: string) => new Intl.DateTimeFormat('en-US', {
@@ -52,7 +46,6 @@ function List({ tenant, query, onChanged }: { tenant: string; query: string; onC
   const [version, setVersion] = useState(0)
   const [credits, setCredits] = useState<Credit[] | null>(null)
   const [error, setError] = useState('')
-  const [message, setMessage] = useState('')
   const refresh = () => { setError(''); setCredits(null); setVersion(v => v + 1) }
   useEffect(() => {
     const controller = new AbortController()
@@ -64,17 +57,16 @@ function List({ tenant, query, onChanged }: { tenant: string; query: string; onC
     return () => controller.abort()
   }, [query, tenant, version])
   return <div style={stack}>
-    {message && <Notice variant="success" onDismiss={() => setMessage('')}>{message}</Notice>}
     {error ? <Notice variant="error">{error} <Button variant="secondary" size="sm" onClick={refresh}>Retry</Button></Notice>
       : !credits ? <span role="status">Loading makeups…</span>
       : !credits.length ? <span style={muted}>No available or upcoming private makeups.</span>
       : credits.map(item => <CreditRow key={item.credit} item={item} tenant={tenant} view={JSON.parse(query).view}
-          onRefresh={refresh} onSaved={text => { setMessage(text); refresh(); onChanged?.() }} />)}
+          onRefresh={refresh} onSaved={() => { refresh(); onChanged?.() }} />)}
   </div>
 }
 
 function CreditRow({ item, tenant, view, onSaved, onRefresh }: {
-  item: Credit; tenant: string; view: string; onSaved: (message: string) => void; onRefresh: () => void
+  item: Credit; tenant: string; view: Scope['view']; onSaved: () => void; onRefresh: () => void
 }) {
   const [start, setStart] = useState('')
   const [editing, setEditing] = useState(false)
@@ -83,6 +75,17 @@ function CreditRow({ item, tenant, view, onSaved, onRefresh }: {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const cancelling = !!item.booking
+  const student = item.student.trim() || 'The student'
+  const self = view === 'self'
+  const action = self
+    ? cancelling ? 'Cancel your makeup' : 'Book a makeup'
+    : cancelling ? `Cancel ${student}’s makeup` : `Book makeup for ${student}`
+  const outcome = {
+    booked: self ? 'You’ll use one makeup credit. No extra tuition.' : `${student} will use one makeup credit. No extra tuition.`,
+    available: self ? 'You’ll get this makeup credit back.' : `${student} will get this makeup credit back.`,
+    expired: self ? 'Your makeup credit has expired. You can’t reuse it.' : `${student}’s makeup credit has expired and can’t be reused.`,
+    forfeited: self ? 'You’ll lose this makeup credit.' : `${student} will lose this makeup credit.`,
+  }
   const zone = zoneName(item.timezone)
   const place = [item.location, item.room].filter(Boolean).join(' · ')
   async function submit() {
@@ -95,13 +98,7 @@ function CreditRow({ item, tenant, view, onSaved, onRefresh }: {
       })
       if (review) {
         if (!result.occurrence || result.outcome !== review.outcome) throw new Error()
-        const saved = {
-          booked: 'Makeup booked for ' + timeAt(review.start, review.timezone) + ' · ' + zoneName(review.timezone),
-          available: 'Makeup cancelled. The credit is available again.',
-          expired: 'Makeup cancelled. The credit has expired.',
-          forfeited: 'Makeup cancelled. The credit was forfeited.',
-        }
-        onSaved(saved[review.outcome])
+        onSaved()
       } else {
         if (!Object.hasOwn(outcome, result.outcome) || result.request !== requestId || result.credit !== item.credit) throw new Error()
         setReview(result)
@@ -111,9 +108,9 @@ function CreditRow({ item, tenant, view, onSaved, onRefresh }: {
     } finally { setBusy(false) }
   }
   return <DenseSectionPanel title={[item.student, item.subject].filter(Boolean).join(' · ')}
-    actions={!editing && <Button variant="secondary" size="sm" onClick={() => {
+    actions={!editing && <Button variant="secondary" size="sm" style={{ whiteSpace: 'normal', overflowWrap: 'anywhere' }} onClick={() => {
       setRequestId(crypto.randomUUID()); setEditing(true); setError(''); setReview(null)
-    }}>{cancelling ? 'Cancel makeup' : 'Book makeup'}</Button>}>
+    }}>{action}</Button>}>
     <div style={stack}>
       <div>{item.scheduled ? local(item.scheduled) + ' · ' + zone : 'Missed ' + local(item.missed)}
         <div style={muted}>{item.teacher} · {item.minutes} min{place && ' · ' + place}</div>
