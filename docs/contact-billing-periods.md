@@ -318,3 +318,37 @@ same draft ID. The draft has no issued balance, coverage claim or payment.
 A saved draft is a snapshot. Changes after saving require separate review
 before issuing. None of these functions has an application execution grant.
 The rehearsal applies migrations only inside disposable PostgreSQL.
+
+### Booking a private makeup (isolated rehearsal)
+
+A family can use a credit for one replacement lesson. The replacement must
+stay off the tuition invoice. The original cancellation and the replacement
+are separate calendar records.
+
+Migration `202612240008_private_makeup_booking.sql` prepares a private
+preview and confirmation function. No runtime role has access. The future
+gateway must derive the actor and actor kind from an authenticated session.
+A supplied account or person ID alone cannot establish identity.
+
+* Call `review_private_makeup` with a new request ID, a local start time for
+  booking or the booked occurrence ID for cancellation, and a null review.
+  The preview rolls back the attempted change. Send the same request with
+  its returned review to confirm. Changes to the slot or outcome require
+  another review. An identical retry returns the original receipt.
+* The credit must identify a cancelled lesson in that student's private
+  subscription. The first version keeps the teacher, location, room and
+  duration. The calendar allows one original date per series, so dates
+  already occupied by that series are unavailable. Shared seats need
+  separate review.
+* Booking creates the occurrence and links the same credit atomically.
+  Cancellation returns, expires or forfeits that credit according to policy.
+  Cases requiring staff review leave the booking intact.
+
+Run `bash scripts/security/check-contact-periods.sh` in Docker. The fixture
+uses synthetic identities and substitutes the staff permission, working
+hours and admin-duty dependencies. It runs the calendar's time-zone,
+qualification, overlap and cancellation-policy logic and the tuition preview.
+Before release, verify the full calendar schema and permission chain, connect
+authenticated parent and staff sessions, and route ordinary cancellation
+and lifecycle edits of makeup occurrences through credit reconciliation.
+There is no live booking surface or deployment in this milestone.

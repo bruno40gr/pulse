@@ -123,6 +123,7 @@ begin
   assert preview->>'grossCents'='7200' and preview->>'remainingLessons'='2'
     and jsonb_array_length(preview->'lessons')=3;
   assert preview_contact_cycle_draft(t,a,s,t,next_id)->>'grossCents'='3600';
+  perform rehearse_makeup(t,a,s,e,series,first_id);
   -- A separately booked makeup adds no charge, even on a regular lesson day.
   insert into operational_calendar_occurrences(tenant_id,series_id,wall_start,duration_minutes,status,original_date)
     values(t,series,'2028-02-08 15:00',30,'confirmed','2028-02-07');

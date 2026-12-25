@@ -1,0 +1,139 @@
+-- Loaded into the synthetic tuition rehearsal before the assignment scenarios.
+alter table makeup_credits add column source_series_id uuid, add column expires_at timestamptz;
+alter table operational_calendar_series add column revision bigint default 0;
+alter table operational_calendar_occurrences add column teacher_person_id uuid,
+  add column location text,add column room text,add column is_exception boolean default false,
+  add column source_evidence jsonb default '{}',add unique(series_id,original_date);
+create table operational_enrollment_lifecycles(tenant_id uuid,enrollment_id uuid,timezone text,starts_on date,ends_on date,holds tsmultirange);
+create table operational_calendar_segments(id uuid);
+create table operational_calendar_changes(id uuid);
+create table account_holders(tenant_id uuid,account_id uuid,person_id uuid);
+create table tenant_memberships(tenant_id uuid,id uuid,role_id uuid);
+create table roles(id uuid,key text,tenant_id uuid);
+-- The calendar's lower-level hours, admin-duty and membership guards are fixture
+-- dependencies. Qualification, overlap, time zone and policy functions are real.
+create function operational_calendar_corrector(uuid,uuid,text) returns void language plpgsql as $$
+begin if $1 is distinct from $2 or $3<>'supabase' then raise insufficient_privilege; end if; end $$;
+create function validate_recurring_calendar_hours(uuid,uuid) returns void language plpgsql as $$
+begin if exists(select from operational_calendar_occurrences where tenant_id=$1 and series_id=$2
+  and status='confirmed' and wall_start::time='23:00') then raise exception 'Outside hours'; end if; end $$;
+create function validate_operational_admin(uuid) returns void language plpgsql as $$begin end$$;
+
+create function rehearse_makeup(t uuid,a uuid,s uuid,e uuid,series uuid,period uuid) returns void language plpgsql as $$
+declare
+  teacher uuid:=gen_random_uuid(); holder uuid:=gen_random_uuid(); credit uuid:=gen_random_uuid();
+  req uuid:=gen_random_uuid(); other uuid:=gen_random_uuid(); booked jsonb; lesson uuid;
+  review jsonb; initial jsonb; current_preview jsonb; original_state jsonb; role_name text;
+begin
+  foreach role_name in array array['anon','authenticated','service_role'] loop
+    assert not has_function_privilege(role_name,'change_private_makeup(uuid,uuid,text,uuid,uuid,uuid,timestamp,uuid)','execute');
+    assert not has_function_privilege(role_name,'review_private_makeup(uuid,uuid,text,uuid,uuid,uuid,timestamp,uuid,jsonb)','execute');
+    assert not has_table_privilege(role_name,'private_makeup_actions','SELECT,INSERT,UPDATE,DELETE');
+  end loop;
+  insert into people values(teacher,t,'Test','Teacher');
+  insert into instructors values(t,teacher);
+  insert into account_holders values(t,a,holder);
+  insert into roles values(other,'admin',t);
+  insert into tenant_memberships values(t,t,other);
+  select state into original_state from academy_workspaces where tenant_id=t;
+  update academy_workspaces set state=jsonb_set(state,'{setup}',state->'setup'||jsonb_build_object(
+    'teachers',jsonb_build_array(jsonb_build_object('id',teacher,'values',jsonb_build_object('serviceIds','["piano"]'))),
+    'calendarPolicy',jsonb_build_array(jsonb_build_object('values',jsonb_build_object('policy',
+      jsonb_build_object('series',jsonb_build_array(jsonb_build_object('series_id',series,'service_id','piano')))::text))))) where tenant_id=t;
+  update operational_calendar_occurrences set teacher_person_id=teacher,location='Main',room='A' where series_id=series;
+  insert into makeup_credits(id,tenant_id,student_id,enrollment_id,status,source_series_id,source_occurrence_id)
+    select credit,t,s,e,'available',series,id from operational_calendar_occurrences where series_id=series and status='cancelled';
+  initial:=preview_contact_cycle_draft(t,a,s,t,period);
+  update academy_workspaces set state=jsonb_set(state,'{setup,policies}','[{"values":{"familyMakeup":"off"}}]') where tenant_id=t;
+  begin
+    perform change_private_makeup(t,holder,'holder',a,credit,req,'2028-02-17 15:00',null);
+    raise exception 'Disabled family booking accepted';
+  exception when insufficient_privilege then null; end;
+  update academy_workspaces set state=state#-'{setup,policies}' where tenant_id=t;
+  update makeup_credits set expires_at='2028-02-16' where id=credit;
+  begin
+    perform change_private_makeup(t,holder,'holder',a,credit,req,'2028-02-17 15:00',null);
+    raise exception 'Slot after credit expiry accepted';
+  exception when sqlstate 'PT409' then null; end;
+  update makeup_credits set expires_at=null where id=credit;
+  insert into operational_enrollment_lifecycles values(t,e,'America/Los_Angeles','2028-01-31',null,
+    tsmultirange(tsrange('2028-02-17 15:20','2028-02-17 16:00')));
+  begin
+    perform change_private_makeup(t,holder,'holder',a,credit,req,'2028-02-17 15:00',null);
+    raise exception 'Subscription hold ignored';
+  exception when raise_exception then assert sqlerrm='Subscription is on hold or outside service dates'; end;
+  delete from operational_enrollment_lifecycles where tenant_id=t;
+  begin
+    perform change_private_makeup(t,holder,'holder',a,credit,req,'2028-02-17 23:00',null);
+    raise exception 'Family booking hours ignored';
+  exception when raise_exception then assert sqlerrm='Outside family booking hours'; end;
+  begin
+    perform change_private_makeup(t,other,'holder',a,credit,req,'2028-02-17 15:00',null);
+    raise exception 'Wrong holder allowed';
+  exception when insufficient_privilege then null; end;
+  begin
+    perform change_private_makeup(t,t,'supabase',a,credit,req,'2028-02-17 23:00',null);
+    raise exception 'Outside hours allowed';
+  exception when raise_exception then assert sqlerrm='Outside hours'; end;
+  insert into operational_calendar_series values(other,t,other,other,'America/Los_Angeles','2028-01-31','2028-03-30',null);
+  insert into operational_calendar_occurrences(tenant_id,series_id,original_date,wall_start,duration_minutes,teacher_person_id,location,room,status)
+    values(t,other,'2028-02-17','2028-02-17 15:15',30,teacher,'Main','B','confirmed');
+  begin
+    perform change_private_makeup(t,holder,'holder',a,credit,req,'2028-02-17 15:00',null);
+    raise exception 'Teacher overlap allowed';
+  exception when raise_exception then assert sqlerrm='Calendar resource overlap'; end;
+  update operational_calendar_occurrences set teacher_person_id=other,room='A' where series_id=other;
+  begin
+    perform change_private_makeup(t,holder,'holder',a,credit,req,'2028-02-17 15:00',null);
+    raise exception 'Room overlap allowed';
+  exception when raise_exception then assert sqlerrm='Calendar resource overlap'; end;
+  update operational_calendar_occurrences set room='B' where series_id=other;
+  insert into operational_calendar_series_students values(other,t,other,s,'2028-01-01',null);
+  begin
+    perform change_private_makeup(t,holder,'holder',a,credit,req,'2028-02-17 15:00',null);
+    raise exception 'Student overlap allowed';
+  exception when raise_exception then assert sqlerrm='Student already booked'; end;
+  delete from operational_calendar_series_students where series_id=other;
+  delete from operational_calendar_occurrences where series_id=other;
+  delete from operational_calendar_series where id=other;
+  assert exists(select from makeup_credits where id=credit and status='available' and booked_occurrence_id is null);
+  assert not exists(select from operational_calendar_occurrences where series_id=series and original_date='2028-02-17');
+  review:=review_private_makeup(t,holder,'holder',a,credit,req,'2028-02-17 15:00',null,null);
+  assert review->>'outcome'='booked' and not exists(select from private_makeup_actions where request_id=req);
+  assert exists(select from makeup_credits where id=credit and status='available');
+  begin
+    perform review_private_makeup(t,holder,'holder',a,credit,req,'2028-02-17 16:00',null,review);
+    raise exception 'Changed slot accepted';
+  exception when sqlstate 'PT409' then assert sqlerrm='Review changed makeup'; end;
+  booked:=review_private_makeup(t,holder,'holder',a,credit,req,'2028-02-17 15:00',null,review);
+  lesson:=(booked->>'occurrence')::uuid;
+  assert booked=review_private_makeup(t,holder,'holder',a,credit,req,'2028-02-17 15:00',null,review);
+  assert exists(select from makeup_credits where id=credit and status='booked' and booked_occurrence_id=lesson);
+  begin
+    perform change_private_makeup(t,t,'supabase',a,credit,gen_random_uuid(),'2028-02-18 15:00',null);
+    raise exception 'Credit spent twice';
+  exception when sqlstate 'PT409' then null; end;
+  current_preview:=preview_contact_cycle_draft(t,a,s,t,period);
+  assert initial->'lessons'=current_preview->'lessons' and current_preview->>'grossCents'='7200'
+    and current_preview#>>'{excludedMakeups,0,id}'=lesson::text;
+  update academy_workspaces set state=jsonb_set(state,'{setup,policies}','[{"values":{"familyCancel":"off"}}]') where tenant_id=t;
+  begin
+    perform change_private_makeup(t,holder,'holder',a,credit,other,null,lesson);
+    raise exception 'Disabled family cancellation accepted';
+  exception when insufficient_privilege then null; end;
+  assert change_private_makeup(t,t,'supabase',a,credit,other,null,lesson)->>'outcome'='available';
+  assert exists(select from operational_calendar_occurrences where id=lesson and status='cancelled');
+  update academy_workspaces set state=jsonb_set(state,'{setup,policies}','[{"values":{"notice":"999999","lateAction":"Staff review"}}]') where tenant_id=t;
+  booked:=change_private_makeup(t,t,'supabase',a,credit,gen_random_uuid(),'2028-02-18 15:00',null);
+  begin
+    perform change_private_makeup(t,holder,'holder',a,credit,gen_random_uuid(),null,(booked->>'occurrence')::uuid);
+    raise exception 'Staff review skipped';
+  exception when raise_exception then assert sqlerrm='Review cancellation policy'; end;
+  update academy_workspaces set state=jsonb_set(state,'{setup,policies,0,values,lateAction}','"Forfeit lesson"') where tenant_id=t;
+  assert change_private_makeup(t,holder,'holder',a,credit,gen_random_uuid(),null,(booked->>'occurrence')::uuid)->>'outcome'='forfeited';
+  assert (select count(*) from private_makeup_actions where tenant_id=t)=4;
+  update academy_workspaces set state=original_state where tenant_id=t;
+  delete from makeup_credits where id=credit;
+  delete from operational_calendar_occurrences where series_id=series and is_exception;
+  delete from instructors where person_id=teacher;
+end $$;

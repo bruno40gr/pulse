@@ -30,7 +30,15 @@ sql < supabase/migrations/202612240005_contact_tuition_outlook.sql
 sql < scripts/security/contact-periods.sql
 sql < supabase/migrations/202612240006_contact_billing_assignments.sql
 sql < supabase/migrations/202612240007_contact_cycle_drafts.sql
-sql < scripts/security/contact-billing-assignments.sql
+sql < supabase/migrations/202612240008_private_makeup_booking.sql
+{
+  sed '/^do \$\$$/,$d' scripts/security/contact-billing-assignments.sql
+  sed -n '/^CREATE FUNCTION public.operational_calendar_unique_instant/,/^REVOKE ALL/{ /^REVOKE ALL/!p; }' supabase/migrations/202611240004_operational_calendar_gateway.sql
+  sed -n '/^CREATE OR REPLACE FUNCTION public.school_makeup_policy/,/^\$fn\$;/p' supabase/migrations/202612030700_makeup_credits.sql
+  sed -n '/^CREATE OR REPLACE FUNCTION public.validate_recurring_calendar_reservations/,/^\$\$;/p' supabase/migrations/202612070022_rolling_calendar_recurrence.sql
+  cat scripts/security/private-makeup.sql
+  sed -n '/^do \$\$$/,$p' scripts/security/contact-billing-assignments.sql
+} | sql
 sql < scripts/security/contact-tuition-outlook.sql
 sql < scripts/security/contact-tuition-invoices.sql
 
