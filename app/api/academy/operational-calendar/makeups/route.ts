@@ -5,6 +5,11 @@ import { supabaseAdmin } from '@/lib/supabase/admin'
 const headers = { 'Cache-Control': 'private, no-store', Vary: 'Cookie, Authorization' }
 const reply = (body: unknown, status = 200) => NextResponse.json(body, { status, headers })
 const id = (value: unknown) => typeof value === 'string' && /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(value)
+const validStart = (value: unknown) => {
+  if (typeof value !== 'string' || !/^\d{4}-\d\d-\d\dT([01]\d|2[0-3]):[0-5]\d$/.test(value)) return false
+  const date = new Date(value + ':00Z')
+  return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 16) === value
+}
 const invalid = () => reply({ error: 'Check the makeup request.' }, 400)
 
 export async function POST(request: Request) {
@@ -39,10 +44,13 @@ export async function POST(request: Request) {
       if (enrollment !== undefined ? !id(enrollment) || account !== undefined || student !== undefined
         : !id(account) || (student !== undefined && !id(student))) return invalid()
     }
+  } else if (action === 'times') {
+    allowed.push('credit', 'start')
+    if (!id(credit) || !validStart(start)) return invalid()
   } else if (action === 'preview' || action === 'confirm') {
     allowed.push('credit', 'requestId', 'start', 'cancel')
     if (!id(credit) || !id(requestId) || (start === undefined ? !id(cancel)
-      : cancel !== undefined || typeof start !== 'string' || !/^\d{4}-\d\d-\d\dT([01]\d|2[0-3]):[0-5]\d$/.test(start))) return invalid()
+      : cancel !== undefined || !validStart(start))) return invalid()
     if (action === 'confirm') {
       allowed.push('review')
       if (!review || typeof review !== 'object' || Array.isArray(review)) return invalid()
@@ -51,11 +59,21 @@ export async function POST(request: Request) {
   if (Object.keys(input).some(key => !allowed.includes(key))) return invalid()
   const unavailable = () => reply({ error: 'Could not verify this booking. Check Makeups before trying again.' }, 503)
   try {
-    const { data, error } = await supabaseAdmin.rpc('private_makeup_gateway', {
+    const identity = {
       p_tenant: access.tenantId, p_member: actor.membershipId, p_source: actor.authSource, p_login: actor.authUserId,
-      p_self: view === 'self', p_action: action, p_account: account ?? null, p_student: student ?? null,
-      p_enrollment: enrollment ?? null, p_credit: credit ?? null, p_request: requestId ?? null,
-      p_start: start ?? null, p_cancel: cancel ?? null, p_review: review ?? null,
+      p_self: view === 'self', p_credit: credit ?? null, p_start: start ?? null,
+    }
+    if (action === 'times') {
+      const { data, error } = await supabaseAdmin.rpc('private_makeup_times', identity)
+      if (error?.code === '42501') return reply({ error: 'You cannot manage this makeup.' }, 403)
+      if (error || !Array.isArray(data?.times) || data.times.length > 8 || !data.times.every(validStart))
+        return reply({ error: 'Could not check available times. Please try again.' }, 503)
+      return reply({ times: data.times })
+    }
+    const { data, error } = await supabaseAdmin.rpc('private_makeup_gateway', {
+      ...identity, p_action: action, p_account: account ?? null, p_student: student ?? null,
+      p_enrollment: enrollment ?? null, p_request: requestId ?? null,
+      p_cancel: cancel ?? null, p_review: review ?? null,
     })
     if (!error && data) return reply(data)
     if (error?.code === '42501') return reply({ error: 'You cannot manage this makeup.' }, 403)

@@ -70,6 +70,7 @@ begin
     instant:=public.operational_calendar_unique_instant(p_start,s.timezone);
     if p_kind='holder' and (rules->>'publicBooking'='no'
       or p_start::time<coalesce(nullif(rules->>'publicFrom',''),'09:00')::time
+      or (p_start+original.duration_minutes*interval '1 minute')::date<>p_start::date
       or (p_start+original.duration_minutes*interval '1 minute')::time>coalesce(nullif(rules->>'publicTo',''),'21:00')::time)
       then raise exception 'Outside family booking hours'; end if;
     if exists(select from public.operational_enrollment_lifecycles l

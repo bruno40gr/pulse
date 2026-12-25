@@ -364,9 +364,13 @@ and permissions, both `ENABLE_OPERATIONAL_CALENDAR_CORRECTIONS=true` and
   sign-in with an active school membership linked to the account holder.
   A matching email or a contact record alone grants no access. Parent
   login provisioning and portal navigation are separate work.
-* Enter a school-local time to check availability, then confirm the
-  preview. The page checks one time at a time. Review the credit outcome
-  before confirming cancellation.
+* Choose a date and starting time in the school’s time zone. Migration
+  `202612240010_private_makeup_times.sql` checks up to eight starts, 15
+  minutes apart, stopping before the next date. Each suggestion runs
+  the authorized booking preview and releases its calendar locks.
+  Search never holds a slot. Choosing a time rechecks it for review,
+  and confirmation checks again before writing. Review the credit
+  outcome before confirming cancellation.
 
 Before release, verify both paths with real sign-ins on the complete
 calendar schema. Component checks use simulated responses.

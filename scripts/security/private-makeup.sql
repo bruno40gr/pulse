@@ -27,6 +27,7 @@ declare
 begin
   foreach role_name in array array['anon','authenticated','service_role'] loop
     assert has_function_privilege(role_name,'private_makeup_gateway(uuid,uuid,text,uuid,boolean,text,uuid,uuid,uuid,uuid,uuid,timestamp,uuid,jsonb)','execute')=(role_name='service_role');
+    assert has_function_privilege(role_name,'private_makeup_times(uuid,uuid,text,uuid,boolean,uuid,timestamp)','execute')=(role_name='service_role');
     assert not has_function_privilege(role_name,'change_private_makeup(uuid,uuid,text,uuid,uuid,uuid,timestamp,uuid)','execute');
     assert not has_function_privilege(role_name,'review_private_makeup(uuid,uuid,text,uuid,uuid,uuid,timestamp,uuid,jsonb)','execute');
     assert not has_table_privilege(role_name,'private_makeup_actions','SELECT,INSERT,UPDATE,DELETE');
@@ -75,13 +76,17 @@ begin
     perform change_private_makeup(t,holder,'holder',a,credit,req,'2028-02-17 15:00',null);
     raise exception 'Slot after credit expiry accepted';
   exception when sqlstate 'PT409' then null; end;
+  assert private_makeup_times(t,holder,'supabase',holder,true,credit,'2028-02-17 15:00')->'times'='[]'::jsonb;
   update makeup_credits set expires_at=null where id=credit;
   update operational_enrollment_lifecycles set holds=tsmultirange(tsrange('2028-02-17 15:20','2028-02-17 16:00')) where tenant_id=t;
   begin
     perform change_private_makeup(t,holder,'holder',a,credit,req,'2028-02-17 15:00',null);
     raise exception 'Subscription hold ignored';
   exception when raise_exception then assert sqlerrm='Subscription is on hold or outside service dates'; end;
+  assert not ((private_makeup_times(t,holder,'supabase',holder,true,credit,'2028-02-17 15:00')->'times') ? '2028-02-17T15:00');
   update operational_enrollment_lifecycles set holds='{}' where tenant_id=t;
+  assert private_makeup_times(t,holder,'supabase',holder,true,credit,'2028-02-17 23:45')->'times'='[]'::jsonb;
+  assert private_makeup_times(t,holder,'supabase',holder,true,credit,'2028-02-17 20:30')->'times'='["2028-02-17T20:30"]'::jsonb;
   begin
     perform change_private_makeup(t,holder,'holder',a,credit,req,'2028-02-17 23:00',null);
     raise exception 'Family booking hours ignored';
@@ -101,6 +106,16 @@ begin
     perform change_private_makeup(t,holder,'holder',a,credit,req,'2028-02-17 15:00',null);
     raise exception 'Teacher overlap allowed';
   exception when raise_exception then assert sqlerrm='Calendar resource overlap'; end;
+  begin
+    perform private_makeup_times(t,t,'supabase',t,true,credit,'2028-02-17 15:00');
+    raise exception 'Times disclosed to another account';
+  exception when insufficient_privilege then null; end;
+  review:=private_makeup_times(t,holder,'supabase',holder,true,credit,'2028-02-17 15:00');
+  assert review->'times'='["2028-02-17T15:45","2028-02-17T16:00","2028-02-17T16:15","2028-02-17T16:30","2028-02-17T16:45"]'::jsonb;
+  assert private_makeup_times(t,t,'supabase',t,false,credit,'2028-02-17 15:00')=review;
+  assert not exists(select from private_makeup_actions where credit_id=credit);
+  assert not exists(select from operational_calendar_occurrences where series_id=series and original_date='2028-02-17');
+  assert exists(select from makeup_credits where id=credit and status='available');
   update operational_calendar_occurrences set teacher_person_id=other,room='A' where series_id=other;
   begin
     perform change_private_makeup(t,holder,'holder',a,credit,req,'2028-02-17 15:00',null);

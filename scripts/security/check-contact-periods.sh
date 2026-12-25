@@ -38,6 +38,7 @@ sql < supabase/migrations/202612240008_private_makeup_booking.sql
   sed -n '/^CREATE OR REPLACE FUNCTION public.validate_recurring_calendar_reservations/,/^\$\$;/p' supabase/migrations/202612070022_rolling_calendar_recurrence.sql
   cat scripts/security/private-makeup.sql
   sed -e '/^begin;$/d' -e '/^commit;$/d' supabase/migrations/202612240009_private_makeup_gateway.sql
+  sed -e '/^begin;$/d' -e '/^commit;$/d' supabase/migrations/202612240010_private_makeup_times.sql
   sed -n '/^do \$\$$/,$p' scripts/security/contact-billing-assignments.sql
 } | sql
 sql < scripts/security/contact-tuition-outlook.sql

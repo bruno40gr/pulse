@@ -9,7 +9,7 @@ function setup(role, enabled=true, failure=false) {
   h.setScenario({ authUser:role ? {id:'login'} : null, env:{ENABLE_PRIVATE_MAKEUPS:String(enabled),ENABLE_OPERATIONAL_CALENDAR_CORRECTIONS:'true'},
     fixtures:{tenant_memberships:[{id:'member',tenant_id:HEAD,person_id:'person',auth_user_id:'login',role_id:'r',status:'active'}],
       roles:[{id:'r',tenant_id:HEAD,key:role}]},
-    rpcResult:()=>failure ? {error:{code:'PT409',message:'private details'}} : {data:{review:{outcome:'booked'}}} })
+    rpcResult:({name})=>failure ? {error:{code:'PT409',message:'private details'}} : name==='private_makeup_times' ? {data:{times:[preview.start],internal:true}} : {data:{review:{outcome:'booked'}}} })
   const route=h.load('app/api/academy/operational-calendar/makeups/route.ts')
   return { post:(body,origin='https://synthetic.invalid')=>route.POST(new Request(url,{method:'POST',headers:{origin,'content-type':'application/json'},body:JSON.stringify(body)})),
     calls:()=>h.getQueries().filter(q=>q.operation==='rpc') }
@@ -47,4 +47,18 @@ test('disabled and unsigned requests fail closed and stale reviews disclose no d
   const res=await setup('member',true,true).post(preview)
   assert.equal(res.status,409)
   assert.doesNotMatch(await res.text(),/private details/)
+})
+
+test('time search accepts only a credit and a real local minute, returns only times',async()=>{
+  const {post,calls}=setup('member')
+  const times={view:'self',action:'times',credit:HEAD,start:preview.start}
+  for (const extra of [{actor:HEAD},{account:HEAD},{requestId:DEMO},{cancel:HEAD},{start:'2028-02-30T14:00'}])
+    assert.equal((await post({...times,...extra})).status,400)
+  assert.equal(calls().length,0)
+  const result=await post(times)
+  assert.equal(result.status,200)
+  assert.deepEqual(await result.json(),{times:[preview.start]})
+  assert.equal(calls()[0].payload.p_login,'login')
+  assert.equal(calls()[0].payload.p_self,true)
+  assert.equal((await setup('member',true,true).post(times)).status,503)
 })

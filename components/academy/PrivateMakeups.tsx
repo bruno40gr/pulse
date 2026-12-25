@@ -23,6 +23,12 @@ const local = (wall: string) => new Intl.DateTimeFormat('en-US', {
 }).format(new Date(wall.slice(0, 16) + ':00Z'))
 const zoneName = (timeZone: string) => new Intl.DateTimeFormat('en-US', { timeZone, timeZoneName: 'longGeneric' })
   .formatToParts().find(part => part.type === 'timeZoneName')?.value ?? timeZone.replaceAll('_', ' ')
+const clock = (wall: string) => new Intl.DateTimeFormat('en-US', {
+  timeZone: 'UTC', timeStyle: 'short',
+}).format(new Date(wall.slice(0, 16) + ':00Z'))
+const dayAt = (instant: string, timeZone: string) => new Intl.DateTimeFormat('sv-SE', {
+  timeZone, year: 'numeric', month: '2-digit', day: '2-digit',
+}).format(new Date(instant))
 const timeAt = (instant: string, timeZone: string) => new Intl.DateTimeFormat('en-US', {
   timeZone, dateStyle: 'medium', timeStyle: 'short',
 }).format(new Date(instant))
@@ -68,6 +74,9 @@ function List({ tenant, query, onChanged }: { tenant: string; query: string; onC
 function CreditRow({ item, tenant, view, onSaved, onRefresh }: {
   item: Credit; tenant: string; view: Scope['view']; onSaved: () => void; onRefresh: () => void
 }) {
+  const [day, setDay] = useState('')
+  const [from, setFrom] = useState(item.missed.slice(11, 16))
+  const [times, setTimes] = useState<string[] | null>(null)
   const [start, setStart] = useState('')
   const [editing, setEditing] = useState(false)
   const [review, setReview] = useState<Review | null>(null)
@@ -88,13 +97,26 @@ function CreditRow({ item, tenant, view, onSaved, onRefresh }: {
   }
   const zone = zoneName(item.timezone)
   const place = [item.location, item.room].filter(Boolean).join(' · ')
-  async function submit() {
+  const searching = !review && !cancelling
+  function clearTimes() {
+    setTimes(null)
+    setError('')
+  }
+  async function submit(chosen?: string) {
     if (busy) return
     setError(''); setBusy(true)
     try {
+      if (searching && !chosen) {
+        clearTimes()
+        const result = await send(tenant, { view, action: 'times', credit: item.credit, start: day + 'T' + from })
+        if (!Array.isArray(result.times)) throw new Error()
+        setTimes(result.times)
+        return
+      }
+      if (chosen) setStart(chosen)
       const result = await send(tenant, {
         view, action: review ? 'confirm' : 'preview', credit: item.credit, requestId,
-        ...(cancelling ? { cancel: item.booking } : { start }), ...(review ? { review } : {}),
+        ...(cancelling ? { cancel: item.booking } : { start: chosen ?? start }), ...(review ? { review } : {}),
       })
       if (review) {
         if (!result.occurrence || result.outcome !== review.outcome) throw new Error()
@@ -104,12 +126,13 @@ function CreditRow({ item, tenant, view, onSaved, onRefresh }: {
         setReview(result)
       }
     } catch (cause) {
+      if (chosen) setTimes(null)
       setError(cause instanceof Error && cause.message && !(cause instanceof TypeError) ? cause.message : 'Could not verify the booking. Refresh Makeups before trying again.')
     } finally { setBusy(false) }
   }
   return <DenseSectionPanel title={[item.student, item.subject].filter(Boolean).join(' · ')}
     actions={!editing && <Button variant="secondary" size="sm" style={{ whiteSpace: 'normal', overflowWrap: 'anywhere' }} onClick={() => {
-      setRequestId(crypto.randomUUID()); setEditing(true); setError(''); setReview(null)
+      setRequestId(crypto.randomUUID()); setEditing(true); clearTimes(); setReview(null)
     }}>{action}</Button>}>
     <div style={stack}>
       <div>{item.scheduled ? local(item.scheduled) + ' · ' + zone : 'Missed ' + local(item.missed)}
@@ -117,15 +140,29 @@ function CreditRow({ item, tenant, view, onSaved, onRefresh }: {
         {!cancelling && item.expires && <div style={muted}>Use before {timeAt(item.expires, item.timezone)}</div>}
       </div>
       {editing && <form style={stack} onSubmit={event => { event.preventDefault(); void submit() }}>
-        {!review && !cancelling && <Input label={'Lesson date and time · ' + zone} type="datetime-local"
-          required disabled={busy} value={start} onChange={event => { setStart(event.target.value); setError('') }} />}
+        {searching && <>
+          <div style={{ display: 'grid', gap: spacing.md, gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))' }}>
+            <Input label="Lesson date" type="date" required disabled={busy} value={day}
+              min={dayAt(new Date().toISOString(), item.timezone)}
+              max={item.expires ? dayAt(item.expires, item.timezone) : undefined}
+              onChange={event => { setDay(event.target.value); clearTimes() }} />
+            <Input label={'From · ' + zone} type="time" required disabled={busy} value={from}
+              onChange={event => { setFrom(event.target.value); clearTimes() }} />
+          </div>
+          <div style={muted} role="status">{times === null ? 'Check the next two hours in 15-minute steps.'
+            : times.length ? 'Choose a time to review.' : 'No times available in this window. Try another date or time.'}</div>
+          {!!times?.length && <div style={{ display: 'flex', flexWrap: 'wrap', gap: spacing.sm }}>
+            {times.map(time => <Button key={time} type="button" variant="secondary" disabled={busy}
+              onClick={() => void submit(time)}>{clock(time)}</Button>)}
+          </div>}
+        </>}
         {review && <div>{!cancelling && <strong>{timeAt(review.start, review.timezone)} · {zoneName(review.timezone)}</strong>}
           <div>{outcome[review.outcome]}</div></div>}
         {error && <Notice variant="error">{error} <Button type="button" variant="secondary" size="sm" onClick={onRefresh}>Refresh makeups</Button></Notice>}
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: spacing.md }}>
-          <Button type="submit" disabled={busy || (!cancelling && !start)} variant={review && cancelling ? 'destructive' : 'primary'}>
+          {(!searching || !times || busy) && <Button type="submit" disabled={busy || (searching && (!day || !from))} variant={review && cancelling ? 'destructive' : 'primary'}>
             {busy ? 'Checking…' : review ? cancelling ? 'Confirm cancellation' : 'Confirm booking' : cancelling ? 'Check cancellation policy' : 'Check availability'}
-          </Button>
+          </Button>}
           <Button type="button" variant="ghost" disabled={busy} onClick={() => { if (review && !cancelling) setReview(null); else setEditing(false); setError('') }}>
             {review && !cancelling ? 'Change time' : cancelling ? 'Keep booking' : 'Cancel'}
           </Button>
