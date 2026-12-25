@@ -8,7 +8,7 @@ create table operational_enrollment_lifecycles(tenant_id uuid,enrollment_id uuid
 create table operational_calendar_segments(id uuid);
 create table operational_calendar_changes(id uuid);
 create table account_holders(tenant_id uuid,account_id uuid,person_id uuid);
-create table tenant_memberships(tenant_id uuid,id uuid,role_id uuid);
+create table tenant_memberships(tenant_id uuid,id uuid,role_id uuid, person_id uuid,status text,auth_user_id uuid,legacy_access_enabled boolean);
 create table roles(id uuid,key text,tenant_id uuid);
 -- The calendar's lower-level hours, admin-duty and membership guards are fixture
 -- dependencies. Qualification, overlap, time zone and policy functions are real.
@@ -26,6 +26,7 @@ declare
   review jsonb; initial jsonb; current_preview jsonb; original_state jsonb; role_name text;
 begin
   foreach role_name in array array['anon','authenticated','service_role'] loop
+    assert has_function_privilege(role_name,'private_makeup_gateway(uuid,uuid,text,uuid,boolean,text,uuid,uuid,uuid,uuid,uuid,timestamp,uuid,jsonb)','execute')=(role_name='service_role');
     assert not has_function_privilege(role_name,'change_private_makeup(uuid,uuid,text,uuid,uuid,uuid,timestamp,uuid)','execute');
     assert not has_function_privilege(role_name,'review_private_makeup(uuid,uuid,text,uuid,uuid,uuid,timestamp,uuid,jsonb)','execute');
     assert not has_table_privilege(role_name,'private_makeup_actions','SELECT,INSERT,UPDATE,DELETE');
@@ -34,7 +35,8 @@ begin
   insert into instructors values(t,teacher);
   insert into account_holders values(t,a,holder);
   insert into roles values(other,'admin',t);
-  insert into tenant_memberships values(t,t,other);
+  insert into tenant_memberships values(t,t,other,t,'active',t,false),(t,holder,other,holder,'active',holder,false);
+  insert into account_holders values(t,other,t);
   select state into original_state from academy_workspaces where tenant_id=t;
   update academy_workspaces set state=jsonb_set(state,'{setup}',state->'setup'||jsonb_build_object(
     'teachers',jsonb_build_array(jsonb_build_object('id',teacher,'values',jsonb_build_object('serviceIds','["piano"]'))),
@@ -43,6 +45,17 @@ begin
   update operational_calendar_occurrences set teacher_person_id=teacher,location='Main',room='A' where series_id=series;
   insert into makeup_credits(id,tenant_id,student_id,enrollment_id,status,source_series_id,source_occurrence_id)
     select credit,t,s,e,'available',series,id from operational_calendar_occurrences where series_id=series and status='cancelled';
+  assert jsonb_array_length(private_makeup_gateway(t,holder,'supabase',holder,true,'list',null,null,null,null,null,null,null,null)->'credits')=1;
+  assert jsonb_array_length(private_makeup_gateway(t,t,'supabase',t,true,'list',null,null,null,null,null,null,null,null)->'credits')=0;
+  assert jsonb_array_length(private_makeup_gateway(t,t,'supabase',t,false,'list',null,null,e,null,null,null,null,null)->'credits')=1;
+  begin
+    perform private_makeup_gateway(t,t,'supabase',t,true,'preview',null,null,null,credit,req,'2028-02-17 15:00',null,null);
+    raise exception 'Another account previewed a credit';
+  exception when insufficient_privilege then null; end;
+  begin
+    perform private_makeup_gateway(t,holder,'supabase',t,true,'list',null,null,null,null,null,null,null,null);
+    raise exception 'Wrong login accepted';
+  exception when insufficient_privilege then null; end;
   initial:=preview_contact_cycle_draft(t,a,s,t,period);
   update academy_workspaces set state=jsonb_set(state,'{setup,policies}','[{"values":{"familyMakeup":"off"}}]') where tenant_id=t;
   begin
@@ -104,20 +117,30 @@ begin
   delete from operational_calendar_series where id=other;
   assert exists(select from makeup_credits where id=credit and status='available' and booked_occurrence_id is null);
   assert not exists(select from operational_calendar_occurrences where series_id=series and original_date='2028-02-17');
-  review:=review_private_makeup(t,holder,'holder',a,credit,req,'2028-02-17 15:00',null,null);
+  review:=private_makeup_gateway(t,holder,'supabase',holder,true,'preview',null,null,null,credit,req,'2028-02-17 15:00',null,null);
   assert review->>'outcome'='booked' and not exists(select from private_makeup_actions where request_id=req);
   assert exists(select from makeup_credits where id=credit and status='available');
   begin
     perform review_private_makeup(t,holder,'holder',a,credit,req,'2028-02-17 16:00',null,review);
     raise exception 'Changed slot accepted';
   exception when sqlstate 'PT409' then assert sqlerrm='Review changed makeup'; end;
-  booked:=review_private_makeup(t,holder,'holder',a,credit,req,'2028-02-17 15:00',null,review);
+  delete from account_holders where tenant_id=t and person_id=holder;
+  begin
+    perform private_makeup_gateway(t,holder,'supabase',holder,true,'confirm',null,null,null,credit,req,'2028-02-17 15:00',null,review);
+    raise exception 'Former account holder confirmed a booking';
+  exception when insufficient_privilege then null; end;
+  insert into account_holders values(t,a,holder);
+  booked:=private_makeup_gateway(t,holder,'supabase',holder,true,'confirm',null,null,null,credit,req,'2028-02-17 15:00',null,review);
   lesson:=(booked->>'occurrence')::uuid;
   assert booked=review_private_makeup(t,holder,'holder',a,credit,req,'2028-02-17 15:00',null,review);
   assert exists(select from makeup_credits where id=credit and status='booked' and booked_occurrence_id=lesson);
   begin
     perform change_private_makeup(t,t,'supabase',a,credit,gen_random_uuid(),'2028-02-18 15:00',null);
     raise exception 'Credit spent twice';
+  exception when sqlstate 'PT409' then null; end;
+  begin
+    update operational_calendar_occurrences set status='cancelled' where id=lesson;
+    raise exception 'Generic cancellation accepted';
   exception when sqlstate 'PT409' then null; end;
   current_preview:=preview_contact_cycle_draft(t,a,s,t,period);
   assert initial->'lessons'=current_preview->'lessons' and current_preview->>'grossCents'='7200'
@@ -127,7 +150,10 @@ begin
     perform change_private_makeup(t,holder,'holder',a,credit,other,null,lesson);
     raise exception 'Disabled family cancellation accepted';
   exception when insufficient_privilege then null; end;
-  assert change_private_makeup(t,t,'supabase',a,credit,other,null,lesson)->>'outcome'='available';
+  review:=private_makeup_gateway(t,t,'supabase',t,false,'preview',null,null,null,credit,other,null,lesson,null);
+  assert review->>'outcome'='available';
+  assert exists(select from makeup_credits where id=credit and status='booked' and booked_occurrence_id=lesson);
+  assert private_makeup_gateway(t,t,'supabase',t,false,'confirm',null,null,null,credit,other,null,lesson,review)->>'outcome'='available';
   assert exists(select from operational_calendar_occurrences where id=lesson and status='cancelled');
   update academy_workspaces set state=jsonb_set(state,'{setup,policies}','[{"values":{"notice":"999999","lateAction":"Staff review"}}]') where tenant_id=t;
   booked:=change_private_makeup(t,t,'supabase',a,credit,gen_random_uuid(),'2028-02-18 15:00',null);
@@ -140,7 +166,10 @@ begin
   assert (select count(*) from private_makeup_actions where tenant_id=t)=4;
   update academy_workspaces set state=original_state where tenant_id=t;
   delete from makeup_credits where id=credit;
+  -- Fixture cleanup only. Production keeps cancelled occurrences for audit.
+  alter table operational_calendar_occurrences disable trigger protect_private_makeup;
   delete from operational_calendar_occurrences where series_id=series and is_exception;
+  alter table operational_calendar_occurrences enable trigger protect_private_makeup;
   delete from operational_enrollment_lifecycles where tenant_id=t;
   update enrollments set custom_fields=custom_fields-'status' where id=e;
   delete from instructors where person_id=teacher;

@@ -70,7 +70,7 @@ const minutesOf = (time: string) => Number(time.slice(0, 2)) * 60 + Number(time.
 const clock = (value: number) => `${String(Math.floor(value / 60)).padStart(2, '0')}:${String(value % 60).padStart(2, '0')}`
 const dayName = (date: string) => new Date(`${date}T12:00:00Z`).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' })
 
-export default function AcademyCalendar({ data, groups, events, setup, today, onApply, makeups, onDemoChange, onSetup, onEnroll, initialReschedule, siblingRequest, rescheduleAccount, initialScope, canCreateBookings = true, canCreateLessons = true, onStartLesson, onChooseEvent, onOpenEvent, initialBooking, onBookingClose, externalOccurrences, onLessonCorrection, onExit }: {
+export default function AcademyCalendar({ data, groups, events, setup, today, onApply, makeups, onDemoChange, onSetup, onEnroll, initialReschedule, siblingRequest, rescheduleAccount, initialScope, canCreateBookings = true, canCreateLessons = true, onStartLesson, onChooseEvent, onOpenEvent, onPrivateMakeups, initialBooking, onBookingClose, externalOccurrences, onLessonCorrection, onExit }: {
   onEnroll: (booking: CalendarBooking, action: 'staff' | 'send') => void
   /** Off until enrolment can create real lessons; the week stays readable meanwhile. */
   canCreateBookings?: boolean
@@ -79,6 +79,7 @@ export default function AcademyCalendar({ data, groups, events, setup, today, on
   /** Start the native enrollment form from a lesson card. */
   onStartLesson?: (single: boolean) => void
   onChooseEvent?: (instructor?: string) => void
+  onPrivateMakeups?: (enrollment: string) => void
   onOpenEvent?: (id: string) => void
   initialBooking?: BookingPrefill
   onBookingClose?: () => void
@@ -565,7 +566,12 @@ export default function AcademyCalendar({ data, groups, events, setup, today, on
       { label: 'Send email', onSelect: () => setMessage({ contactId, channel: 'email' }) },
     )
   }
-  if (selected?.kind === 'lesson' && selected.status === 'Scheduled') {
+  if (onPrivateMakeups && selected?.kind === 'lesson' && selected.enrollmentId && externalIds.has(selected.id)
+    && selected.serviceType === 'private' && selected.studentIds.length <= 1) {
+    const enrollment = selected.enrollmentId
+    inspectorActions.push({ label: 'Makeups', onSelect: () => { setSelected(null); onPrivateMakeups(enrollment) } })
+  }
+  if (selected?.kind === 'lesson' && selected.status === 'Scheduled' && !selected.privateMakeup) {
     const group = selected.studentIds.length > 1
     inspectorActions.push(
       { label: group ? 'Reschedule whole session' : 'Reschedule lesson', onSelect: () => {

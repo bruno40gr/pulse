@@ -117,10 +117,12 @@ begin
     elsif decision='no makeup' then result:='forfeited';
     else raise exception 'Review cancellation policy'; end if;
     booking:=replacement.id;
-    update public.operational_calendar_occurrences set status='cancelled' where id=booking;
   end if;
   update public.makeup_credits set status=result,booked_occurrence_id=case when result='booked' then booking end
     where tenant_id=p_tenant and id=k.id;
+  if p_cancel is not null then
+    update public.operational_calendar_occurrences set status='cancelled' where id=booking;
+  end if;
   update public.operational_calendar_series set revision=revision+1 where id=s.id;
   review:=jsonb_build_object('tenant',p_tenant,'account',p_account,'actor',p_actor,'kind',p_kind,
     'student',k.student_id,'credit',k.id,'request',p_request,'cancel',p_cancel,'outcome',result,

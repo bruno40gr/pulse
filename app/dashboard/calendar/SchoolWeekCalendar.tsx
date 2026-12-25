@@ -13,6 +13,8 @@ import { createSchoolOnboardingWorkspace } from '@/lib/academy/academy-workspace
 import { readAcademyWorkspaceResponse, validAcademyWorkspace } from '@/lib/academy/academy-workspace-storage'
 import { CalendarWorkspaceSkeleton } from '@/components/ui/WorkspaceSkeletons'
 import { enrollmentEditorPath, enrollmentListPath } from '@/lib/enrollment/enrollment-routes'
+import { Modal, ModalHeader, ModalBody } from '@/components/ui/Modal'
+import { PrivateMakeups } from '@/components/academy/PrivateMakeups'
 import { Notice } from '@/components/ui/Notice'
 
 const emptyMakeups: MakeupPreviewState = { items: [], absences: [] }
@@ -26,6 +28,8 @@ export default function SchoolWeekCalendar() {
   const [setup, setSetup] = useState<Record<string, SetupRecord[]> | null>(null)
   const [externalOccurrences, setExternalOccurrences] = useState<CalendarOccurrence[]>([])
   const [error, setError] = useState('')
+  const [canManageMakeups, setCanManageMakeups] = useState(false)
+  const [makeupEnrollment, setMakeupEnrollment] = useState('')
   const [eventAccess, setEventAccess] = useState({ manage: false, unavailable: false })
   const writer = useRef<ReturnType<typeof createAcademyWorkspaceWriter> | null>(null)
   const loaded = useRef(false)
@@ -58,6 +62,7 @@ export default function SchoolWeekCalendar() {
           .catch(() => ({ occurrences: [] }))
         if (!cancelled) {
           tenant.current = typeof calendar.tenant === 'string' ? calendar.tenant : ''
+          setCanManageMakeups(calendar.canManageMakeups === true)
           setExternalOccurrences(Array.isArray(calendar.occurrences) ? calendar.occurrences : [])
           setEventAccess({ manage: calendar.canManageEvents === true, unavailable: calendar.eventsUnavailable === true })
         }
@@ -83,6 +88,7 @@ export default function SchoolWeekCalendar() {
       .then(response => response.ok ? response.json() : { occurrences: [] })
       .catch(() => ({ occurrences: [] }))
     tenant.current = typeof calendar.tenant === 'string' ? calendar.tenant : ''
+    setCanManageMakeups(calendar.canManageMakeups === true)
     setExternalOccurrences(Array.isArray(calendar.occurrences) ? calendar.occurrences : [])
     setEventAccess({ manage: calendar.canManageEvents === true, unavailable: calendar.eventsUnavailable === true })
   }, [])
@@ -179,10 +185,17 @@ export default function SchoolWeekCalendar() {
     onChooseEvent={eventAccess.manage ? instructor => openEvents(undefined, instructor) : undefined}
     onOpenEvent={eventAccess.manage ? id => openEvents(id) : undefined}
     externalOccurrences={externalOccurrences}
+    onPrivateMakeups={canManageMakeups ? setMakeupEnrollment : undefined}
     onLessonCorrection={correctLesson}
     onApply={apply}
     onSetup={updateSetup}
     onEnroll={() => router.push(enrollmentListPath)}
     onExit={exit}
-  /></>
+  />
+    {canManageMakeups && makeupEnrollment && <Modal isOpen onClose={() => setMakeupEnrollment('')} ariaLabel="Makeups">
+      <ModalHeader title="Makeups" onClose={() => setMakeupEnrollment('')} />
+      <ModalBody><PrivateMakeups view="staff" tenant={tenant.current} enrollment={makeupEnrollment}
+        onChanged={() => { void reloadOccurrences() }} /></ModalBody>
+    </Modal>}
+  </>
 }

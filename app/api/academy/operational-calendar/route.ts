@@ -38,6 +38,15 @@ export async function GET(request: Request) {
     if (error) return NextResponse.json({ error: 'The school calendar could not be read.' }, { status: 503, headers })
     const services: SetupRecord[] = workspace.data?.state?.setup?.services || []
     const rows = Array.isArray(data) ? data : []
+    const canManageMakeups = calendarEnabled && process.env.ENABLE_PRIVATE_MAKEUPS === 'true' &&
+      (context.roleKey === 'owner' || (context.roleKey === 'admin' && context.permissions.has('calendar.correct')))
+    const replacements = new Set<string>()
+    if (canManageMakeups) {
+      const { data: links, error: linkError } = await supabaseAdmin.from('makeup_credits')
+        .select('booked_occurrence_id').eq('tenant_id', access.tenantId).eq('status', 'booked')
+      if (linkError) return NextResponse.json({ error: 'Could not verify makeup bookings.' }, { status: 503, headers })
+      for (const link of links ?? []) if (link.booked_occurrence_id) replacements.add(link.booked_occurrence_id)
+    }
     const occurrences: CalendarOccurrence[] = rows.map((row: Record<string, unknown>) => {
       const wall = String(row.wall_start || '')
       const serviceId = services.find(service => alias(service.values.name) === alias(String(row.instrument || '')))?.id
@@ -57,7 +66,8 @@ export async function GET(request: Request) {
         date: wall.slice(0, 10) || String(row.date || ''),
         start,
         end: clock(Number(start.slice(0, 2)) * 60 + Number(start.slice(3)) + duration),
-        title: String(row.instrument || 'Lesson'),
+        privateMakeup: replacements.has(String(row.id)),
+        title: String(row.instrument || 'Lesson') + (replacements.has(String(row.id)) ? ' · Makeup' : ''),
         program: String(row.instrument || 'Lesson'),
         serviceType: String(row.service_type || 'private'),
         serviceId,
@@ -133,7 +143,7 @@ export async function GET(request: Request) {
       })
     }
     const canManageEvents = eventsEnabled && (context.roleKey === 'owner' || context.permissions.has(PERMISSIONS.schedulingManage))
-    return NextResponse.json({ revision: null, tenant: access.tenantId, occurrences, eventsUnavailable, canManageEvents }, { headers })
+    return NextResponse.json({ revision: null, tenant: access.tenantId, occurrences, eventsUnavailable, canManageEvents, canManageMakeups }, { headers })
   } catch {
     return NextResponse.json({ error: 'The school calendar could not be read.' }, { status: 503, headers })
   }

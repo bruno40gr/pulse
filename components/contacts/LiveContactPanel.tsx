@@ -1,5 +1,6 @@
 'use client'
 
+import { PrivateMakeups } from '@/components/academy/PrivateMakeups'
 import { Switch } from '@/components/ui/Switch'
 import { currentStudentEnrollments } from '@/lib/contact-subscriptions'
 import { holderBillingAccount } from '@/lib/contact-billing'
@@ -484,7 +485,9 @@ export default function LiveContactPanel({ subject, tenantId, capabilities, init
           funding.loading ? <LoadingSkeleton label="Loading funding details" /> : funding.error ? <DenseSectionPanel title="Funding Program" actions={<Button size="sm" onClick={() => void loadFunding()}>Retry</Button>}><p role="alert">{funding.error}</p></DenseSectionPanel>
             : visibleFunding ? <FundingContactDetails fundingCase={visibleFunding} embedded showBilling={false} onFundingDetailsUpdated={updateFunding} />
               : <EmptyState icon={<Landmark />} title="No funding program assigned" description="Funding authorization and coverage details appear here when this student is assigned to a funding program." />
-        ) : fundingBilling ?? <EmptyState icon={comingSoon.icon} title={comingSoon.title} description="Coming soon" />}
+        ) : section === 'makeups' && billingAccount && capabilities.edit && process.env.NEXT_PUBLIC_ENABLE_PRIVATE_MAKEUPS === 'true'
+          ? <PrivateMakeups view="staff" tenant={tenantId} account={billingAccount} student={person?.student_id || undefined} />
+          : fundingBilling ?? <EmptyState icon={comingSoon.icon} title={comingSoon.title} description="Coming soon" />}
       </div>
       </>} composer={<>
         {(['email', 'sms'] as const).map(channel => visitedChannels[channel] && <div key={channel} hidden={compose !== channel} className={layoutStyles.communicationContent} style={{ display: compose === channel ? 'flex' : 'none', flex: 1, minHeight: 0, minWidth: 0, background: colors.surface }}>

@@ -326,9 +326,12 @@ stay off the tuition invoice. The original cancellation and the replacement
 are separate calendar records.
 
 Migration `202612240008_private_makeup_booking.sql` prepares a private
-preview and confirmation function. No runtime role has access. The future
-gateway must derive the actor and actor kind from an authenticated session.
-A supplied account or person ID alone cannot establish identity.
+preview and confirmation function. Migration
+`202612240009_private_makeup_gateway.sql` adds a service-role-only gateway.
+The API derives the actor from the authenticated session. The gateway
+checks account access again on confirmation. Ordinary calendar changes
+that would alter a linked replacement are blocked. Use Makeups to cancel
+it before changing the schedule.
 
 * Call `review_private_makeup` with a new request ID, a local start time for
   booking or the booked occurrence ID for cancellation, and a null review.
@@ -349,7 +352,21 @@ Run `bash scripts/security/check-contact-periods.sh` in Docker. The fixture
 uses synthetic identities and substitutes the staff permission, working
 hours and admin-duty dependencies. It runs the calendar's time-zone,
 qualification, overlap and cancellation-policy logic and the tuition preview.
-Before release, verify the full calendar schema and permission chain, connect
-authenticated parent and staff sessions, and route ordinary cancellation
-and lifecycle edits of makeup occurrences through credit reconciliation.
-There is no live booking surface or deployment in this milestone.
+
+The feature is off by default. After verifying the full calendar schema
+and permissions, both `ENABLE_OPERATIONAL_CALENDAR_CORRECTIONS=true` and
+`ENABLE_PRIVATE_MAKEUPS=true` are required. Build Contacts with
+`NEXT_PUBLIC_ENABLE_PRIVATE_MAKEUPS=true` to show the controls there.
+
+* Owners and admins with calendar correction access can open Makeups
+  from a private lesson's booking actions or the contact's Makeups tab.
+* The direct page `/makeups?tenant=<school UUID>` requires a personal
+  sign-in with an active school membership linked to the account holder.
+  A matching email or a contact record alone grants no access. Parent
+  login provisioning and portal navigation are separate work.
+* Enter a school-local time to check availability, then confirm the
+  preview. The page checks one time at a time. Review the credit outcome
+  before confirming cancellation.
+
+Before release, verify both paths with real sign-ins on the complete
+calendar schema. Component checks use simulated responses.

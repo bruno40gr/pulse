@@ -1,0 +1,69 @@
+import { NextResponse } from 'next/server'
+import { authorizeTenantRequest } from '@/lib/tenant-request'
+import { supabaseAdmin } from '@/lib/supabase/admin'
+
+const headers = { 'Cache-Control': 'private, no-store', Vary: 'Cookie, Authorization' }
+const reply = (body: unknown, status = 200) => NextResponse.json(body, { status, headers })
+const id = (value: unknown) => typeof value === 'string' && /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(value)
+const invalid = () => reply({ error: 'Check the makeup request.' }, 400)
+
+export async function POST(request: Request) {
+  if (process.env.ENABLE_PRIVATE_MAKEUPS !== 'true' || process.env.ENABLE_OPERATIONAL_CALENDAR_CORRECTIONS !== 'true')
+    return reply({ error: 'Makeup booking is unavailable.' }, 404)
+  const url = new URL(request.url)
+  if (request.headers.get('sec-fetch-site') === 'cross-site' ||
+    (request.headers.has('origin') && request.headers.get('origin') !== url.origin))
+    return reply({ error: 'Use your school’s booking page.' }, 403)
+  if (request.headers.get('content-type')?.split(';')[0].trim() !== 'application/json') return invalid()
+  if (url.searchParams.size !== 1 || !id(url.searchParams.get('tenant'))) return invalid()
+  const access = await authorizeTenantRequest(request, { allowDemo: false })
+  if (!access.ok) return reply({ error: access.error }, access.status)
+  const actor = access.context
+  if (!actor || actor.tenantId !== url.searchParams.get('tenant')) return reply({ error: 'Access denied.' }, 403)
+  let input: Record<string, unknown>
+  try {
+    const raw = await request.text()
+    if (raw.length > 6000) return invalid()
+    input = JSON.parse(raw)
+    if (!input || typeof input !== 'object' || Array.isArray(input)) return invalid()
+  } catch { return invalid() }
+  const { view, action, enrollment, account, student, credit, requestId, start, cancel, review } = input
+  if (view !== 'staff' && view !== 'self') return invalid()
+  if (view === 'self' ? actor.authSource !== 'supabase' || !actor.authUserId || actor.membershipStatus !== 'active'
+    : !['admin', 'owner'].includes(actor.roleKey) || (actor.roleKey === 'admin' && !actor.permissions.has('calendar.correct')))
+    return reply({ error: 'Access denied.' }, 403)
+  const allowed = ['view', 'action']
+  if (action === 'list') {
+    if (view === 'staff') {
+      allowed.push('account', 'student', 'enrollment')
+      if (enrollment !== undefined ? !id(enrollment) || account !== undefined || student !== undefined
+        : !id(account) || (student !== undefined && !id(student))) return invalid()
+    }
+  } else if (action === 'preview' || action === 'confirm') {
+    allowed.push('credit', 'requestId', 'start', 'cancel')
+    if (!id(credit) || !id(requestId) || (start === undefined ? !id(cancel)
+      : cancel !== undefined || typeof start !== 'string' || !/^\d{4}-\d\d-\d\dT([01]\d|2[0-3]):[0-5]\d$/.test(start))) return invalid()
+    if (action === 'confirm') {
+      allowed.push('review')
+      if (!review || typeof review !== 'object' || Array.isArray(review)) return invalid()
+    }
+  } else return invalid()
+  if (Object.keys(input).some(key => !allowed.includes(key))) return invalid()
+  const unavailable = () => reply({ error: 'Could not verify this booking. Check Makeups before trying again.' }, 503)
+  try {
+    const { data, error } = await supabaseAdmin.rpc('private_makeup_gateway', {
+      p_tenant: access.tenantId, p_member: actor.membershipId, p_source: actor.authSource, p_login: actor.authUserId,
+      p_self: view === 'self', p_action: action, p_account: account ?? null, p_student: student ?? null,
+      p_enrollment: enrollment ?? null, p_credit: credit ?? null, p_request: requestId ?? null,
+      p_start: start ?? null, p_cancel: cancel ?? null, p_review: review ?? null,
+    })
+    if (!error && data) return reply(data)
+    if (error?.code === '42501') return reply({ error: 'You cannot manage this makeup.' }, 403)
+    if (error?.code === 'PT409') return reply({ error: 'The booking changed. Refresh Makeups and check again.' }, 409)
+    if (['P0001', 'P0002', '22008', '22007', '23505'].includes(error?.code ?? ''))
+      return reply({ error: action === 'list' ? 'Makeups are unavailable.' : cancel
+        ? 'Please contact the school to review this cancellation.'
+        : 'This time is unavailable. Choose another time or contact the school.' }, 422)
+    return unavailable()
+  } catch { return unavailable() }
+}

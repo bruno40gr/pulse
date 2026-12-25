@@ -1,0 +1,50 @@
+/* eslint-disable @typescript-eslint/no-require-imports -- Offline route fixtures. */
+const test = require('node:test')
+const assert = require('node:assert/strict')
+const { createHarness, HEAD, DEMO } = require('./synthetic-harness.cjs')
+const url = 'https://synthetic.invalid/api/academy/operational-calendar/makeups?tenant=' + HEAD
+const preview = { view:'self', action:'preview', credit:HEAD, requestId:DEMO, start:'2028-02-17T14:00' }
+function setup(role, enabled=true, failure=false) {
+  const h = createHarness()
+  h.setScenario({ authUser:role ? {id:'login'} : null, env:{ENABLE_PRIVATE_MAKEUPS:String(enabled),ENABLE_OPERATIONAL_CALENDAR_CORRECTIONS:'true'},
+    fixtures:{tenant_memberships:[{id:'member',tenant_id:HEAD,person_id:'person',auth_user_id:'login',role_id:'r',status:'active'}],
+      roles:[{id:'r',tenant_id:HEAD,key:role}]},
+    rpcResult:()=>failure ? {error:{code:'PT409',message:'private details'}} : {data:{review:{outcome:'booked'}}} })
+  const route=h.load('app/api/academy/operational-calendar/makeups/route.ts')
+  return { post:(body,origin='https://synthetic.invalid')=>route.POST(new Request(url,{method:'POST',headers:{origin,'content-type':'application/json'},body:JSON.stringify(body)})),
+    calls:()=>h.getQueries().filter(q=>q.operation==='rpc') }
+}
+test('makeups derive identity from a verified login and reject authority supplied by a client',async()=>{
+  const {post,calls}=setup('member')
+  for (const extra of [{account:HEAD},{actor:HEAD},{tenant:DEMO},{cancel:HEAD},{review:{}},{start:'noon'}])
+    assert.equal((await post({...preview,...extra})).status,400)
+  assert.equal((await post({...preview,view:'staff'})).status,403)
+  assert.equal((await post(preview,'https://foreign.invalid')).status,403)
+  assert.equal(calls().length,0)
+  assert.equal((await post(preview)).status,200)
+  const q=calls()[0]
+  assert.equal(q.table,'private_makeup_gateway')
+  assert.equal(q.payload.p_member,'member')
+  assert.equal(q.payload.p_login,'login')
+  assert.equal(q.payload.p_self,true)
+  assert.equal(q.payload.p_account,null)
+})
+test('staff list is bounded and confirmation needs a preview',async()=>{
+  const {post,calls}=setup('owner')
+  const list={view:'staff',action:'list'}
+  assert.equal((await post(list)).status,400)
+  assert.equal((await post({...list,enrollment:HEAD})).status,200)
+  assert.equal((await post({...list,account:HEAD,student:DEMO})).status,200)
+  const confirm={...preview,action:'confirm',view:'staff'}
+  assert.equal((await post(confirm)).status,400)
+  assert.equal((await post({...confirm,review:{outcome:'booked'}})).status,200)
+  assert.equal(calls().length,3)
+  assert.equal(calls()[2].payload.p_self,false)
+})
+test('disabled and unsigned requests fail closed and stale reviews disclose no database details',async()=>{
+  assert.equal((await setup('owner',false).post(preview)).status,404)
+  assert.equal((await setup(null).post(preview)).status,401)
+  const res=await setup('member',true,true).post(preview)
+  assert.equal(res.status,409)
+  assert.doesNotMatch(await res.text(),/private details/)
+})

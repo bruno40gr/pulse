@@ -24,6 +24,7 @@ export type CalendarOccurrence = {
   /** The series this lesson belongs to, and the revision a correction must quote. */
   seriesId?: string
   seriesRevision?: number
+  privateMakeup?: boolean
   /** True when this occurrence was moved away from the day its series scheduled. */
   rescheduled?: boolean
   /** The plan the family is on; "A la Carte" is how the school records a single booking. */
