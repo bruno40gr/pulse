@@ -46,8 +46,7 @@ const seed = () => ({ revision: 1, state: {
 const rule = (id, amount, tuitionScope) => ({ id, name: id, amount, unit: '%', match: 'all', tuitionScope,
   conditions: [newDiscountCondition(id, tuitionScope ? 'status' : 'familyStudents')] })
 
-test('two schools reopen independent prices, policies and eligibility with no load writes or agreement changes', async () => {
-  const db = { north: seed(), south: seed() }
+function workspace(db) {
   function open(tenant) {
     const projection = createAcademyWorkspaceProjection(db[tenant].state)
     const writer = createAcademyWorkspaceWriter({ tenant, ...db[tenant], prepareState: projection.persist,
@@ -61,6 +60,52 @@ test('two schools reopen independent prices, policies and eligibility with no lo
       } })
     return { setup: projection.state.setup, save: setup => writer.save({ ...projection.state, setup }) }
   }
+  return open
+}
+
+test('one instrument retains format and length through enrollment and legacy school pricing', async () => {
+  const { lessonFormats, serviceDurations, selection } = h.load('lib/school-setup-content.ts')
+  const { enrollmentProposal } = h.load('lib/enrollment/native-enrollment.ts')
+  const { schoolTerms } = h.load('lib/contact-school-cycle.ts')
+  const db = { north: seed() }
+  const open = workspace(db)
+  const { setup, save } = open('north')
+  setup.services[0].values = assign({ ...legacy, formats: '["private","semi"]' })
+  setup.plans = [{ id: 'monthly', values: { kind: 'Subscription', basis: 'Per scheduled lesson', cadence: 'Monthly',
+    first: 'Full amount', fee: '0', deposit: '0', price: '40', durationPrices: rates([[30,40],[60,80]]) } }]
+  assert.equal(await save(withCatalogueSettings(setup, { version: 1, enabledLevels: ['level1'], materials: [], discounts: [],
+    discountPolicy: { combination: 'best', order: 'percentage-first' } }, {})), true)
+  const saved = open('north').setup
+  const service = saved.services[0]
+  const id = n => `00000000-0000-4000-8000-${String(n).padStart(12,'0')}`
+  const person = { id: id(1), firstName: 'Test', lastName: 'Student', email: 'student@example.test', phone: '', birthday: '1990-01-01' }
+  const school = { revision: db.north.revision, services: saved.services, through_date: '2027-01-31', blocks: [], occurrences: [],
+    teachers: [{ id: id(2), name: 'Tutor' }], rooms: [{ location_id: 'site', room_id: 'room', capacity: 3, service_ids: [service.id] }] }
+  const quote = row => schoolTerms({ month: '2027-01-01', revision: school.revision, settings: saved.school[0].values.catalogueSettings,
+    services: saved.services, plans: saved.plans, expected: 1, rows: [row] }).rows[0]
+  const choices = []
+  for (const format of selection(service.values.formats)) for (const minutes of serviceDurations(service.values)) {
+    const lesson = { id: 'lesson', serviceId: service.id, service: lessonFormats.find(item => item.id === format).label,
+      levelId: 'level1', duration: String(minutes), teacher: 'Tutor', start: '2027-01-04', time: '10:00', frequency: 'Monthly subscription' }
+    const draft = { contact: person, student: person, additionalStudents: [], payment: 'later', consent: {}, lessons: [lesson] }
+    const [sent] = enrollmentProposal({ draft }, school, id(3), { lesson: { enrollment: id(4), series: id(5) } }).lessons
+    choices.push([sent.service_id, sent.format, sent.duration_minutes])
+    const row = { account: 'payer', student: sent.student_key, enrollment: sent.enrollment_id, service: sent.service_id,
+      format: sent.format, minutes: String(sent.duration_minutes), level: sent.level_id, plan: 'monthly', linked: true,
+      terms: false, complete: true, lessons: [] }
+    // This legacy plan has only standard rates. The plan is supplied separately from enrollment.
+    assert.equal(quote(row).catalogueRate?.amountCents, minutes === 30 ? 4000 : 8000)
+    for (const change of [{ format: 'group' }, { minutes: '45' }, { terms: true }]) {
+      assert.equal(quote({ ...row, ...change }).status, 'review')
+    }
+  }
+  assert.deepEqual(choices, [['solo','private',30], ['solo','private',60], ['solo','semi-private',30], ['solo','semi-private',60]])
+  assert.deepEqual(db.north.state.snapshot, seed().state.snapshot)
+})
+
+test('two schools reopen independent prices, policies and eligibility with no load writes or agreement changes', async () => {
+  const db = { north: seed(), south: seed() }
+  const open = workspace(db)
   const exceptions = [['Band','group',60,35], ['Little Rockers','group',45,25], ['Tiny Keys group','group',45,35], ['Tiny Keys private','private',30,40], ['Duo','semi',30,35]]
   for (const tenant of ['north','south']) {
     const { setup, save } = open(tenant)
