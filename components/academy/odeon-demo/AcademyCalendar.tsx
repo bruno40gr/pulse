@@ -79,7 +79,7 @@ export default function AcademyCalendar({ data, groups, events, setup, today, on
   /** Start the native enrollment form from a lesson card. */
   onStartLesson?: (single: boolean) => void
   onChooseEvent?: (instructor?: string) => void
-  onPrivateMakeups?: (enrollment: string, showDate: (date: string) => void) => void
+  onPrivateMakeups?: (enrollment: string, showBooking: (date: string, id: string) => void) => void
   onOpenEvent?: (id: string) => void
   initialBooking?: BookingPrefill
   onBookingClose?: () => void
@@ -124,6 +124,26 @@ export default function AcademyCalendar({ data, groups, events, setup, today, on
   const blockRef = useRef<HTMLElement | null>(null)
   const returnScroll = useRef({ x: 0, y: 0 })
   const [focusDate, setFocusDate] = useState(today)
+  const scheduleRef = useRef<HTMLDivElement>(null)
+  const [bookedMakeup, setBookedMakeup] = useState('')
+  useEffect(() => {
+    if (!bookedMakeup) return
+    const grid = scheduleRef.current?.querySelector<HTMLElement>('[data-calendar-grid]')
+    const block = grid?.querySelector<HTMLElement>(`[data-booking-id="${CSS.escape(bookedMakeup)}"]`)
+    if (!grid || !block) return
+    // A week can be wider than the screen. Leave the sticky time axis clear.
+    const axis = grid.firstElementChild?.firstElementChild
+    const bounds = grid.getBoundingClientRect()
+    const lesson = block.getBoundingClientRect()
+    const left = bounds.left + (axis?.getBoundingClientRect().width ?? 0) + grid.clientLeft
+    const top = bounds.top + (axis?.firstElementChild?.getBoundingClientRect().height ?? 0)
+    if (lesson.top < Math.max(0, top) || lesson.bottom > Math.min(innerHeight, bounds.bottom)) {
+      block.scrollIntoView({ block: 'center', inline: 'nearest' })
+    }
+    if (lesson.left < left || lesson.right > bounds.right) {
+      grid.scrollLeft += block.getBoundingClientRect().left - left
+    }
+  }, [bookedMakeup])
   const [filters, setFilters] = useState<Filters>(blankFilters)
   const [selected, setSelected] = useState<CalendarOccurrence | null>(null)
   const [booking, setBooking] = useState<BookingPrefill | null>(initialBooking ?? null)
@@ -571,7 +591,8 @@ export default function AcademyCalendar({ data, groups, events, setup, today, on
     const enrollment = selected.enrollmentId
     inspectorActions.push({ label: 'Makeups', onSelect: () => {
       setSelected(null)
-      onPrivateMakeups(enrollment, date => {
+      onPrivateMakeups(enrollment, (date, id) => {
+        setBookedMakeup(id)
         setFocusDate(date)
         setWeek(betaWeekStart(date))
       })
@@ -814,7 +835,7 @@ return (
           <span style={{ fontSize: typography.sizeSm }}>w/ {pick.teacher}</span>
         </div>}
       </aside>}
-        <div style={{ flex: 1, minWidth: 0, width: mobile && rescheduling ? '100%' : undefined }}><CalendarTimeGrid dates={gridColumns.map(column => column.id)} times={times} label="Academy schedule" minimumColumnWidth={familyPlanning && draftCount ? 220 : rescheduling ? 150 : allWeek ? 240 : 180} slotHeight={30} maxHeight="72vh" initialScrollTime={initialScroll}
+        <div ref={scheduleRef} style={{ flex: 1, minWidth: 0, width: mobile && rescheduling ? '100%' : undefined }}><CalendarTimeGrid dates={gridColumns.map(column => column.id)} times={times} label="Academy schedule" minimumColumnWidth={familyPlanning && draftCount ? 220 : rescheduling ? 150 : allWeek ? 240 : 180} slotHeight={30} maxHeight="72vh" initialScrollTime={initialScroll}
         renderDayHeading={id => { const column = gridColumns.find(item => item.id === id)!; const teacher = perspective === 'teacher' ? setup.teachers.find(item => item.id === column.resource.id) : undefined; const [firstName, ...lastName] = column.resource.name.split(' '); return <><span>{!dayMode && !rescheduling ? betaWeekdayName(column.date) : rescheduling ? '' : dayName(column.date)}</span><strong style={{ fontSize: typography.sizeSm, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6 }}>{teacher && <Avatar firstName={firstName} lastName={lastName.join(' ')} size={26} src={teacher.values.photo || teacher.values.avatar_url || teacher.values.image || undefined} />}{dayMode && !rescheduling ? column.resource.name : dayName(column.date)}</strong></> }}
         renderDay={id => {
           const column = gridColumns.find(item => item.id === id)!

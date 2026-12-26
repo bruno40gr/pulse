@@ -29,7 +29,7 @@ export default function SchoolWeekCalendar() {
   const [externalOccurrences, setExternalOccurrences] = useState<CalendarOccurrence[]>([])
   const [error, setError] = useState('')
   const [canManageMakeups, setCanManageMakeups] = useState(false)
-  const [makeup, setMakeup] = useState<{ enrollment: string; showDate: (date: string) => void } | null>(null)
+  const [makeup, setMakeup] = useState<{ enrollment: string; showBooking: (date: string, id: string) => void } | null>(null)
   const activeMakeup = useRef<typeof makeup>(null)
   const closeMakeups = () => { activeMakeup.current = null; setMakeup(null) }
   const reloadVersion = useRef(0)
@@ -116,7 +116,7 @@ export default function SchoolWeekCalendar() {
     if (!bookedId) return
     const booked = bookedMakeupDate(lessons, bookedId)
     closeMakeups()
-    if (booked) makeup.showDate(booked)
+    if (booked) makeup.showBooking(booked, bookedId)
     else setRefreshError('Makeup scheduled. Reload Calendar to see the lesson.')
   }
 
@@ -214,8 +214,8 @@ export default function SchoolWeekCalendar() {
     onChooseEvent={eventAccess.manage ? instructor => openEvents(undefined, instructor) : undefined}
     onOpenEvent={eventAccess.manage ? id => openEvents(id) : undefined}
     externalOccurrences={externalOccurrences}
-    onPrivateMakeups={canManageMakeups ? (enrollment, showDate) => {
-      activeMakeup.current = { enrollment, showDate }
+    onPrivateMakeups={canManageMakeups ? (enrollment, showBooking) => {
+      activeMakeup.current = { enrollment, showBooking }
       setMakeup(activeMakeup.current)
     } : undefined}
     onLessonCorrection={correctLesson}
