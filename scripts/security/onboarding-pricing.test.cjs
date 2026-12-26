@@ -19,6 +19,18 @@ test('assigning a model records the displayed school price and keeps service exc
   assert.deepEqual({ ...assign(own) }, { ...own, planIds: '["monthly"]' })
 })
 
+test('bulk plan edits replay only changed checkboxes on each selected service', () => {
+  const own = { ...legacy, planIds: '["single","archived"]', ownPrice: ownPriceChoices[1], durationPrices: rates([[30,64],[60,96]]) }
+  const add = { initialPlanIds: [], planIds: ['monthly'] }
+  assert.deepEqual({ ...mergeServiceValues(legacy, add) }, { ...legacy, planIds: '["monthly"]', ownPrice: ownPriceChoices[0] })
+  const updated = mergeServiceValues(own, add)
+  assert.deepEqual({ ...updated }, { ...own, planIds: '["single","archived","monthly"]' })
+  assert.deepEqual(mergeServiceValues(updated, add), updated)
+  const remove = { initialPlanIds: ['monthly','other'], planIds: ['other'] }
+  assert.deepEqual({ ...mergeServiceValues(updated, remove) }, own)
+  assert.deepEqual({ ...mergeServiceValues(legacy, { ...remove, formats: ['semi'] }) }, { ...legacy, formats: '["semi"]' })
+})
+
 const seed = () => ({ revision: 1, state: {
   snapshot: { data: { accounts: [{ id: 'payer', agreements: [{ rate: '17' }] }], students: [], lessons: [] }, makeups: {} },
   setup: { teachers: [], locations: [], policies: [], services: [{ id: 'solo', values: legacy }, { id: 'room', values: { name: 'Studio' } }] },

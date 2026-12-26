@@ -247,17 +247,28 @@ export function classPricesVary(services: SetupRecord[]): boolean {
   return services.some(service => serviceHasOwnPrice(service.values))
 }
 /** What one bulk edit changes. A field left out is not touched. */
-export type ServiceBulkChanges = { formats?: string[]; scheduling?: string[]; levelIds?: string[]; planIds?: string[] }
+export type ServiceBulkChanges = { formats?: string[]; scheduling?: string[]; levelIds?: string[]; planIds?: string[]; initialPlanIds?: string[] }
 /** Applies a bulk edit to one service. A field left out of the change is not touched. */
 export function mergeServiceValues(values: Record<string, string>, changes: ServiceBulkChanges): Record<string, string> {
   const next = { ...values }
   if (changes.formats) next.formats = JSON.stringify(changes.formats)
   if (changes.scheduling) next.scheduling = JSON.stringify(changes.scheduling)
   if (changes.levelIds) next.levelIds = JSON.stringify(changes.levelIds)
-  if (changes.planIds) {
-    next.planIds = JSON.stringify(changes.planIds)
+  const { planIds, initialPlanIds } = changes
+  if (planIds) {
+    // The bulk form starts with one service's choices. Replay only the changed
+    // checkboxes against each service, preserving its other links and order.
+    let assigned = planIds
+    if (initialPlanIds) {
+      const current = selection(values.planIds)
+      const kept = current.filter(id => !initialPlanIds.includes(id) || planIds.includes(id))
+      const added = planIds.filter(id => !initialPlanIds.includes(id) && !current.includes(id))
+      if (kept.length === current.length && !added.length) return next
+      assigned = [...kept, ...added]
+    }
+    next.planIds = JSON.stringify(assigned)
     // Older services show the school-price switch as on without storing its value.
-    if (changes.planIds.length && !next.ownPrice) next.ownPrice = ownPriceChoices[0]
+    if (assigned.length && !next.ownPrice) next.ownPrice = ownPriceChoices[0]
   }
   return next
 }

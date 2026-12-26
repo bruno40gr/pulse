@@ -35,7 +35,11 @@ export default function BulkServicePanel({ services, plans, levelNames, enabledL
   if (!same(formats, selection(seed.formats))) changes.formats = formats
   if (!same(scheduling, selection(seed.scheduling))) changes.scheduling = scheduling
   if (!same(levels, selection(seed.levelIds))) changes.levelIds = levels
-  if (!same(plansChosen, selection(seed.planIds))) changes.planIds = plansChosen
+  const initialPlanIds = selection(seed.planIds)
+  if (!same(plansChosen, initialPlanIds)) {
+    changes.initialPlanIds = initialPlanIds
+    changes.planIds = plansChosen
+  }
   const anyChange = Object.keys(changes).length > 0
 
   const group = (title: string, children: React.ReactNode) => <section className={styles.formStack}>
