@@ -83,6 +83,17 @@ begin
     raise exception 'Gap accepted';
   exception when raise_exception then assert sqlerrm='Missing preceding cycle'; end;
   assert not exists(select from contact_billing_links where enrollment_id=e);
+  -- Private tuition retains the standard price and the individual agreement.
+  update academy_workspaces set state=jsonb_set(jsonb_set(state,'{setup,services,0,values,formats}',
+    to_jsonb('["private","semi"]'::text)),'{setup,plans,0,values,formatDurationPrices}',
+    to_jsonb('[{"format":"semi","minutes":30,"price":"35"}]'::text)) where tenant_id=t;
+  begin
+    update academy_workspaces set state=jsonb_insert(state,'{setup,plans,1}',
+      '{"id":"other","values":{"kind":"Subscription","cadence":"Monthly","basis":"Per scheduled lesson","price":"35"}}')
+      where tenant_id=t;
+    perform record_contact_billing_cycle(t,a,s,e,t,agreement,0,'2028-01-22','Calendar');
+    raise exception 'Competing rates accepted';
+  exception when raise_exception then assert sqlerrm='Review competing lesson plans'; end;
   first_id:=record_contact_billing_cycle(t,a,s,e,t,agreement,0,'2028-01-22','Calendar');
   assert first_id=record_contact_billing_cycle(t,a,s,e,t,agreement,0,'2028-01-22','Calendar');
   assert exists(select from contact_billing_terms where enrollment_id=e and rate_cents=3600 and setup_revision=7);
@@ -259,7 +270,7 @@ begin
 end $$;
 do $$
 declare
-  kind text; t uuid; a uuid; s uuid; e uuid; anchor_student uuid; anchor_enrollment uuid;
+  rate_path text[]; bad_rates jsonb; kind text; t uuid; a uuid; s uuid; e uuid; anchor_student uuid; anchor_enrollment uuid;
   series uuid; agreement jsonb; period uuid; anchor_period uuid; preview jsonb; invoice uuid;
   settings jsonb:='{"version":1,"enabledLevels":["level1"],"discounts":[],"discountPolicy":{"combination":"best","order":"percentage-first"}}';
 begin
@@ -287,8 +298,51 @@ begin
       raise exception 'Inferred a class plan';
     exception when raise_exception then assert sqlerrm='Review enrollment format and class assignment'; end;
     update enrollments set custom_fields=custom_fields||'{"plan_id":"m"}' where id=e;
-    period:=record_contact_billing_cycle(t,a,s,e,t,agreement,0,'2026-12-24','Reviewed');
-    anchor_period:=record_contact_billing_cycle(t,a,anchor_student,anchor_enrollment,t,agreement,0,'2026-12-24','Reviewed');
+    -- Group uses a service table. Semi-private uses the school plan.
+    -- Neither may silently take the standard $40 price for 30 minutes.
+    if kind='semi-private' then
+      update academy_workspaces set state=jsonb_set(state #- '{setup,services,0,values,durationPrices}',
+        '{setup,services,0,values,ownPrice}',to_jsonb('Uses the school''s pricing'::text)) where tenant_id=t;
+      rate_path:=array['setup','plans','0','values'];
+    else
+      rate_path:=array['setup','services','0','values'];
+    end if;
+    update academy_workspaces set state=jsonb_set(state,rate_path||array['durationPrices'],
+      to_jsonb('[{"minutes":30,"price":"40"}]'::text)) where tenant_id=t;
+    foreach bad_rates in array array[
+      '[]'::jsonb,
+      '[{"format":"semi","minutes":30,"price":"35"},{"format":"semi","minutes":30,"price":"36"}]'::jsonb,
+      '[{"format":"group","minutes":30,"price":35}]'::jsonb,
+      '[{"format":"group","minutes":45,"price":"35"},{"format":"semi","minutes":60,"price":"73"}]'::jsonb
+    ] loop
+      update academy_workspaces set state=jsonb_set(state,rate_path||array['formatDurationPrices'],
+        to_jsonb(bad_rates::text)) where tenant_id=t;
+      begin
+        perform record_contact_billing_cycle(t,a,s,e,t,agreement,0,'2027-01-01','Reviewed');
+        raise exception 'Invalid format rate accepted';
+      exception when raise_exception then assert sqlerrm in ('Review format prices','Missing format price'); end;
+      assert not exists(select from contact_billing_links where enrollment_id=e);
+    end loop;
+    update academy_workspaces set state=jsonb_set(state,rate_path||array['formatDurationPrices'],
+      to_jsonb('[{"format":"group","minutes":30,"price":"35"},{"format":"semi","minutes":30,"price":"35"},{"format":"semi","minutes":60,"price":"73"}]'::text)) where tenant_id=t;
+    begin
+      perform record_contact_billing_cycle(t,a,s,e,t,agreement||'{"catalogueCents":4000,"rateCents":4000}'::jsonb,0,'2027-01-01','Reviewed');
+      raise exception 'Private rate accepted for class';
+    exception when raise_exception then assert sqlerrm='Verify catalogue rate and individual agreement'; end;
+    if kind='semi-private' then
+      -- Exercise the edited 60-minute rate, then roll back the fixture.
+      begin
+        update enrollments set custom_fields=custom_fields||'{"duration":"60"}' where id=e;
+        update academy_workspaces set state=jsonb_set(state,'{setup,services,0,values,durations}','"30, 60"')
+          where tenant_id=t;
+        perform record_contact_billing_cycle(t,a,s,e,t,
+          agreement||'{"minutes":60,"catalogueCents":7300,"rateCents":7300}'::jsonb,0,'2027-01-01','Reviewed');
+        assert (select rate_cents=7300 from contact_billing_terms where enrollment_id=e);
+        raise exception sqlstate 'PT001' using message='Rollback temporary 60 minute case';
+      exception when sqlstate 'PT001' then null; end;
+    end if;
+    period:=record_contact_billing_cycle(t,a,s,e,t,agreement,0,'2027-01-01','Reviewed');
+    anchor_period:=record_contact_billing_cycle(t,a,anchor_student,anchor_enrollment,t,agreement,0,'2027-01-01','Reviewed');
     insert into operational_calendar_series values(series,t,anchor_student,anchor_enrollment,'America/Los_Angeles','2026-12-01','2027-02-28',null);
     insert into operational_calendar_series_students values(series,t,e,s,'2027-01-01','2027-02-01'),
       (series,t,anchor_enrollment,anchor_student,'2026-12-01','2027-01-01');
