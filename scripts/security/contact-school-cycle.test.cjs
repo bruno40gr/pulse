@@ -175,3 +175,286 @@ test('respect inclusive effective dates, hold unknown eligibility and reject inv
   assert.equal(price([rule('ageYears')]).rows[0].status,'review')
   assert.throws(()=>price(both,'unknown'))
 })
+
+const {auditAgreements}=require('./synthetic-harness.cjs').createHarness().load('lib/contact-agreement-audit.ts')
+const evidence={...row,series:1,scheduled:4,fullMonth:true,boundaryMove:false,durationMismatch:false}
+const audit=rows=>auditAgreements({...data,purpose:'agreements',expected:rows.length,rows})
+
+test('agreement audit separates schedule and price gaps and keeps siblings together',()=>{
+  const sibling={...evidence,enrollment:'e2',student:'s2',series:0,scheduled:0,fullMonth:false}
+  const missing={...evidence,enrollment:'e3',minutes:null}
+  const result=audit([evidence,sibling,missing,{...evidence,enrollment:'e4',student:'s3',account:'b'}])
+  assert.deepEqual({...result.summary.accountReview},{scheduleAndPricing:1,scheduleOnly:0,pricingOnly:0,checkAgreement:1})
+  assert.deepEqual({...result.summary.subscriptionReview},{scheduleAndPricing:0,scheduleOnly:1,pricingOnly:1,checkAgreement:2})
+  assert.equal(result.summary.missingPlanAssignments,4)
+  assert.equal(result.summary.recordedAgreements,0)
+  assert.equal(result.summary.amountDue,null)
+  assert.equal(result.rows[0].proposal.anchor,null)
+  assert.equal(result.rows[0].proposal.effectiveFrom,null)
+  assert.throws(()=>schoolCycle({...data,purpose:'agreements'}),/cannot be used for billing/)
+})
+
+test('recorded agreements stay intact and incomplete evidence never produces new terms',()=>{
+  const result=audit([{...evidence,terms:true,plan:'m',linked:true}])
+  assert.equal(result.summary.recordedAgreements,1)
+  assert.equal(result.summary.provisionalRates,0)
+  assert.equal(result.summary.missingPlanAssignments,0)
+  for(const change of [{series:2},{scheduled:0},{fullMonth:false},{durationMismatch:true},{boundaryMove:true}])
+    assert.equal(audit([{...evidence,...change}]).rows[0].queue,'scheduleOnly')
+  assert.throws(()=>audit([{...evidence,series:null}]),/Incomplete agreement evidence/)
+  assert.throws(()=>audit([evidence,evidence]),/incomplete school snapshot/)
+})
+
+const {draftAgreements,reviewInitialPeriods}=require('./synthetic-harness.cjs').createHarness().load('lib/contact-agreement-drafts.ts')
+const record=n=>'00000000-0000-0000-0000-'+String(n).padStart(12,'0')
+const member={...evidence,account:record(2),student:record(3),enrollment:record(4)}
+const snapshot={...data,purpose:'agreements',tenant:record(1),rows:[member]}
+const first=draftAgreements(snapshot).rows[0].draft
+const decision={...first,continuing:true,rateCents:4000,anchor:'2026-10-31',startsOn:'2027-01-05',
+  issueDate:'2026-12-29',issueEvidence:'Issue record',evidence:'Subscription record'}
+
+test('drafts propose terms without assuming a charge, continuation or issue date',()=>{
+  assert.equal(first.catalogueCents,4000)
+  for(const field of ['rateCents','continuing','anchor','startsOn','issueDate','evidence','issueEvidence'])
+    assert.equal(first[field],null)
+  const sibling={...member,student:record(5),enrollment:record(6),series:0,scheduled:0,fullMonth:false}
+  const other={...member,account:record(7),student:record(8),enrollment:record(9)}
+  const result=draftAgreements({...snapshot,expected:3,rows:[member,sibling,other]})
+  assert.equal(result.summary.drafts,2)
+  assert.equal(result.summary.draftsOnIncompleteAccounts,1)
+  assert.equal(result.rows[0].accountNeedsReview,true)
+  assert.equal(result.rows[1].draft,null)
+  assert.equal(result.rows[2].accountNeedsReview,false)
+  assert.equal(draftAgreements({...snapshot,rows:[{...member,terms:true}]}).rows[0].status,'existing')
+})
+
+test('review preserves the original monthly anchor, separate issue evidence and verified individual price',()=>{
+  const [result]=reviewInitialPeriods(snapshot,[{...decision,rateCents:3500,overrideEvidence:'Individual terms'}])
+  assert.equal(result.cycle,2)
+  assert.equal(result.serviceStart,'2027-01-05')
+  assert.equal(result.endExclusive,'2027-01-31')
+  assert.equal(result.rateCents,3500)
+  assert.equal(result.issueDate,'2026-12-29')
+  assert.equal(result.amountDue,null)
+  assert.equal(reviewInitialPeriods(snapshot,[{...decision,startsOn:'2027-01-31'}])[0].endExclusive,'2027-02-28')
+})
+
+test('review rejects stale or cross-school decisions, anonymous rows and undocumented terms',()=>{
+  for(const change of [{revision:0},{account:record(7)},{tenant:record(7)},{student:record(7)},{enrollment:record(7)},
+    {plan:'other'},{minutes:60},{catalogueCents:3000},{continuing:false},{evidence:''},{issueEvidence:null},
+    {issueDate:'2027-02-30'},{startsOn:'2026-12-01'},{anchor:'2027-01-06'},{rateCents:3000},{rateCents:null}])
+    assert.throws(()=>reviewInitialPeriods(snapshot,[{...decision,...change}]))
+  assert.throws(()=>reviewInitialPeriods(snapshot,[decision,decision]))
+  assert.throws(()=>reviewInitialPeriods({...snapshot,tenant:null},[decision]))
+  assert.throws(()=>reviewInitialPeriods({...snapshot,rows:[{...member,terms:true}]},[decision]))
+})
+
+const {rehearseMonth}=require('./synthetic-harness.cjs').createHarness().load('lib/contact-month-rehearsal.ts')
+const checked={...row,makeupReview:false,excludedMakeups:0,boundaryMove:false,teacher:false}
+const month=rows=>({...data,rows,expected:rows.length})
+test('a partial household never appears in a monthly estimate even without discount rules',()=>{
+  const sibling={...checked,student:'s2',enrollment:'f',complete:false}
+  const separate={...checked,student:'s3',enrollment:'g',account:'b'}
+  const missing={...checked,student:'s4',enrollment:'h',account:null}
+  const result=rehearseMonth(month([checked,sibling,separate,missing]))
+  assert.equal(result.summary.estimatedSubscriptions,1)
+  assert.equal(result.summary.heldSubscriptions,3)
+  assert.equal(result.summary.unassigned,1)
+  assert.equal(result.groups[0].estimate,null)
+  assert.equal(result.groups[0].lines[0].netCents,undefined)
+  assert.equal(result.summary.estimate.netCents,8000)
+  assert.equal(result.summary.amountDue,null)
+  assert.equal(JSON.stringify(result),JSON.stringify(rehearseMonth(month([missing,separate,sibling,checked]))))
+})
+test('monthly rehearsal protects the linked makeup check and labels schedule scenarios',()=>{
+  const scenario={...month([{...row,boundaryMove:false}]),purpose:'schedule-scenario'}
+  assert.throws(()=>schoolCycle(scenario))
+  assert.throws(()=>rehearseMonth(scenario))
+  assert.throws(()=>rehearseMonth(month([row])))
+  assert.throws(()=>rehearseMonth({...scenario,purpose:'agreements'},'schedule-scenario'))
+  assert.throws(()=>rehearseMonth({...month([checked]),purpose:'schedule-scenario'},'schedule-scenario'))
+  const plan=rehearseMonth(scenario,'schedule-scenario')
+  assert.equal(plan.summary.makeupCheck,'unavailable')
+  assert.equal(plan.groups[0].lines[0].excludedMakeups,null)
+  const blocked=rehearseMonth(month([{...checked,makeupReview:true}]))
+  assert.equal(blocked.summary.estimate,null)
+  assert.equal(blocked.groups[0].lines[0].reason,'Review makeup booking link')
+})
+test('line explanations reconcile per-account tuition, teacher and additional discounts',()=>{
+  const scoped=(tuitionScope,amount)=>({...rule('status',amount),id:tuitionScope,tuitionScope,
+    conditions:[{id:'active',field:'status',comparison:'eq',value:'active'}]})
+  const discounts=[scoped('additional','10'),scoped('teacher','50')]
+  const second={...checked,enrollment:'f',excludedMakeups:1,lessons:row.lessons.slice(1)}
+  const teacher={...second,enrollment:'g',student:'s2',teacher:true}
+  const run=()=>rehearseMonth({...month([teacher,checked,second]),settings:JSON.stringify({...JSON.parse(settings),discounts})})
+  const result=run()
+  const [a,b,c]=result.groups[0].lines
+  assert.equal(a.netCents,8000)
+  assert.equal(b.excludedMakeups,1)
+  assert.equal(b.discounts[0].savedCents,400)
+  assert.equal(c.discounts.length,1)
+  assert.equal(c.discounts[0].id,'teacher')
+  assert.equal(result.groups[0].estimate.netCents,13600)
+  assert.equal(result.summary.estimate.discountCents,2400)
+  assert.equal(JSON.stringify(run()),JSON.stringify(result))
+})
+
+test('one instrument uses format and duration on a single plan, including tuition outlook',()=>{
+  const {tuitionOutlook}=require('./synthetic-harness.cjs').createHarness().load('lib/contact-tuition-outlook.ts')
+  const formats='["private","semi"]', ownPrice="Uses the school's pricing"
+  const durationPrices=JSON.stringify([{minutes:30,price:'40'},{minutes:60,price:'80'}])
+  const rates=[{format:'semi',minutes:30,price:'35'},{format:'semi',minutes:60,price:'73'}]
+  const read=(format,minutes,priceRows,own=false)=>{
+    const prices={durationPrices,formatDurationPrices:JSON.stringify(priceRows)}
+    const assigned={...row,format,minutes:String(minutes),service:'p',plan:'m',length:minutes,lessons:2}
+    const services=[{...service,values:{...service.values,formats,planIds:'["m"]',
+      ...(own?{ownPrice:'Has its own price',...prices}:{ownPrice})}}]
+    const plans=[{...plan,values:{...plan.values,...(own?{}:prices)}}]
+    const input={...data,services,plans,rows:[assigned]}
+    const out=tuitionOutlook({...input,subscriptions:[assigned],tenant:'t',account:'a'},'t','a')[0]
+    return [schoolTerms(input).rows[0].catalogueRate?.amountCents,out.rate]
+  }
+  for(const own of [false,true]){
+    for(const [format,length,rate] of [['private',30,4000],['private',60,8000],['semi-private',30,3500],['semi-private',60,7300]])
+      assert.deepEqual(read(format,length,rates,own),[rate,rate])
+    for(const bad of [[],null,[rates[0]],rates.concat(rates[1]),[{}],[{...rates[1],price:'2.222'}],
+      [{...rates[1],format:'semi-private'}]])
+      assert.deepEqual(read('semi-private',60,bad,own),[undefined,undefined])
+  }
+})
+test('two competing monthly lesson plans cannot assign a format by order or selection',()=>{
+  for(const links of [['m','s'],['s','m']]){
+    const services=[{...service,values:{...service.values,formats:'["private","semi"]',
+      planIds:JSON.stringify(links),ownPrice:"Uses the school's pricing"}}]
+    const plans=[plan,{id:'s',values:{...plan.values,price:'35'}}]
+    for(const format of ['private','semi-private']) for(const id of links)
+      assert.equal(schoolTerms({...data,services,plans,rows:[{...row,format,plan:id,service:'p'}]}).summary.provisional,0)
+  }
+})
+
+test('reviewed native billing schedules supply issue dates only for exact coverage and scope',()=>{
+  const {reviewScheduledPeriods}=require('./synthetic-harness.cjs').createHarness().load('lib/contact-agreement-drafts.ts')
+  const agreement={...decision,anchor:'2026-10-01',startsOn:'2027-01-01',issueDate:null,issueEvidence:null}
+  const schedule={start:'2026-10-01',coverageMonths:1,cadenceMonths:1,advanceDays:7,paymentDays:14,mode:'manual',custom:[]}
+  const entry={tenant:snapshot.tenant,account:member.account,enrollments:[member.enrollment],month:data.month,
+    revision:data.revision,evidence:'Approved account schedule',schedule}
+  const review=(entries,changes={})=>reviewScheduledPeriods(snapshot,[{...agreement,...changes}],entries)
+  const [period]=review([entry])
+  assert.equal(period.issueDate,'2026-12-25')
+  assert.equal(period.serviceStart,'2027-01-01')
+  assert.equal(period.endExclusive,'2027-02-01')
+  assert.equal(period.amountDue,null)
+  assert.equal(review([{...entry,schedule:{...schedule,advanceDays:0}}])[0].issueDate,'2027-01-01')
+  for(const changes of [{tenant:record(6)},{account:record(7)},{enrollments:[record(8)]},{revision:2},
+    {month:'2026-12-01'},{evidence:''},{schedule:{...schedule,occurrences:3}},
+    {schedule:{...schedule,coverageMonths:2,cadenceMonths:2,start:'2027-01-01'}}])
+    assert.throws(()=>review([{...entry,...changes}]))
+  for(const changes of [{issueDate:'2027-01-02'},{anchor:'2026-10-05'},{startsOn:'2027-01-03'}])
+    assert.throws(()=>review([entry],changes))
+  assert.throws(()=>review([]))
+  assert.throws(()=>review([entry,entry]))
+})
+
+test('a confirmed school period applies only to complete estimates and never proves continuation',()=>{
+  const continuingPeriod={revision:3,start:'2027-01-01',endExclusive:'2027-02-01',issueDate:'2027-01-01',evidence:'Owner decision'}
+  const input={...month([checked,{...checked,student:'b',account:'b',enrollment:'b',level:null}]),continuingPeriod}
+  const result=rehearseMonth(input)
+  assert.equal(result.summary.continuingPeriod.continuationVerified,false)
+  assert.equal(result.summary.amountDue,null)
+  assert.equal(result.groups.find(r=>r.account==='a').proposedIssueDate,'2027-01-01')
+  assert.equal(result.groups.find(r=>r.account==='b').proposedIssueDate,undefined)
+  for(const patch of [{revision:4},{start:'2027-01-02'},{endExclusive:'2027-01-31'},{issueDate:'2027-02-29'},{evidence:''}])
+    assert.throws(()=>rehearseMonth({...input,continuingPeriod:{...continuingPeriod,...patch}}))
+})
+
+const {prepareAssignments,prepareScheduledAssignments}=require('./synthetic-harness.cjs').createHarness().load('lib/contact-agreement-drafts.ts')
+const linkedService={...service,values:{...service.values,planIds:'["m"]',ownPrice:"Uses the school's pricing",
+  formats:'["private","semi"]'}}
+const duo={...member,enrollment:record(6),student:record(5),format:'semi-private',service:'p',plan:'m'}
+const assignedSchool={...snapshot,expected:2,rows:[duo,member],services:[linkedService],
+  plans:[{...plan,values:{...plan.values,formatDurationPrices:'[{"format":"semi","minutes":30,"price":"35"}]'}}]}
+const choices=draftAgreements(assignedSchool).rows.map(({draft})=>({...draft,continuing:true,evidence:'Signed',
+  startsOn:data.month,anchor:'2026-12-01',rateCents:draft.catalogueCents,issueDate:data.month,issueEvidence:'Confirmed'}))
+
+test('prepare exactly one account, preserve individual prices and omit actor or payment fields',()=>{
+  const selected=[choices[0],{...choices[1],rateCents:3600,overrideEvidence:'Signed price',actor:'fake',card:'fake'}]
+  const prepare=rows=>prepareAssignments(assignedSchool,member.account,rows)
+  const result=prepare(selected)
+  assert.deepEqual(prepare([...selected].reverse()),result)
+  assert.equal(result.summary.amountDue,null)
+  const [solo,shared]=result.assignments
+  assert.equal(solo.agreement.rateCents,3600)
+  assert.equal(solo.agreement.catalogueCents,4000)
+  assert.equal(solo.agreement.format,undefined)
+  assert.equal(shared.agreement.format,'semi-private')
+  assert.equal(shared.agreement.rateCents,3500)
+  assert.equal(shared.cycle,1)
+  assert.doesNotMatch(JSON.stringify(result),/fake/)
+  for(const bad of [[choices[0]],[choices[0],choices[0]],[choices[0],{...choices[1],account:record(9)}]])
+    assert.throws(()=>prepare(bad))
+  assert.throws(()=>prepareAssignments(snapshot,member.account,[decision]),/link the plan/)
+  const existing=prepareAssignments({...assignedSchool,rows:[{...duo,terms:true},member]},member.account,[choices[1]])
+  assert.equal(existing.summary.existing,1)
+  assert.equal(existing.assignments.length,1)
+})
+test('scheduled account assignments keep the correct period when input order differs',()=>{
+  const rows=choices.map(c=>({...c,issueDate:null,issueEvidence:null}))
+  const entries=rows.map((d,i)=>({tenant:d.tenant,account:d.account,month:data.month,revision:3,evidence:'Reviewed',
+    enrollments:[d.enrollment],schedule:{start:data.month,coverageMonths:1,cadenceMonths:1,advanceDays:i,
+      paymentDays:10,mode:'manual',custom:[]}}))
+  const prepare=()=>prepareScheduledAssignments(member.account,assignedSchool,rows,entries)
+  assert.deepEqual(Array.from(prepare().assignments,a=>a.issueDate),['2026-12-31','2027-01-01'])
+  entries[0].schedule.coverageMonths=2
+  assert.throws(prepare,/service end/)
+})
+
+test('missing schedules flag possible repeats only for the same student, format and service',()=>{
+  const {scheduleGaps}=require('./synthetic-harness.cjs').createHarness().load('lib/contact-agreement-audit.ts')
+  const gap={...member,series:0,scheduled:0,fullMonth:false,scheduleGap:{hasSlot:false,directLink:false,
+    rosterLink:false,identityConflict:false,sameNameOnAccount:true,studentStatus:'member'}}
+  const peers=[{}, {student:record(11)}, {title:'Guitar'}, {format:'group'},
+    {account:record(12),student:record(13)}].map((p,i)=>({...member,enrollment:record(20+i),...p}))
+  const input={...snapshot,rows:[gap,...peers],expected:6}
+  const result=scheduleGaps(input)
+  assert.equal(result.summary.otherSubscriptionsOnAffectedAccounts,4)
+  assert.equal(result.summary.missingSchedules,1)
+  assert.equal(result.summary.amountDue,null)
+  assert.equal(result.rows[0].related.length,1)
+  assert.equal(result.rows[0].related[0].enrollment,peers[0].enrollment)
+  assert.equal(draftAgreements(input).rows[0].draft,null)
+  assert.throws(()=>scheduleGaps({...snapshot,rows:[{...gap,scheduleGap:undefined}]}),/Refresh/)
+})
+
+test('a cancelled subscription with calendar slots cannot add tuition or qualify siblings for a discount',()=>{
+  const ended={...checked,student:'former',enrollment:'former',endsOn:'2026-12-31'}
+  const run=rows=>rehearseMonth({...month(rows),settings:JSON.stringify({...JSON.parse(settings),discounts:both})})
+  for(const student of [checked.student,'former']){
+    const result=run([{...ended,student},checked])
+    assert.equal(result.summary.estimate.netCents,8000)
+    assert.equal(result.summary.endedSubscriptions,1)
+    assert.equal(result.summary.heldSubscriptions,0)
+    assert.equal(result.ended[0].enrollment,'former')
+    assert.equal(result.groups[0].lines.length,1)
+  }
+  assert.equal(run([ended]).summary.estimate,null)
+  assert.equal(run([ended]).groups.length,0)
+})
+test('inclusive last day and uncertain final periods in both rehearsals',()=>{
+  for(const endsOn of ['2027-01-01','2027-01-15','2027-02-30','2026-12-31T23:00:00Z','']){
+    const result=rehearseMonth(month([checked,{...checked,enrollment:'f',endsOn}]))
+    assert.equal(result.summary.heldSubscriptions,2)
+    assert.equal(result.summary.estimate,null)
+  }
+  assert.equal(rehearseMonth(month([{...checked,endsOn:'2027-01-31'}])).summary.estimate.netCents,8000)
+  const scenario={...month([{...row,boundaryMove:false,endsOn:'2026-12-31'}]),purpose:'schedule-scenario'}
+  assert.equal(rehearseMonth(scenario,'schedule-scenario').summary.estimatedSubscriptions,0)
+})
+test('a stale continuation decision fails while the continuing sibling can still be assigned',()=>{
+  const input={...assignedSchool,rows:[{...duo,endsOn:'2026-12-31'},member]}
+  assert.throws(()=>reviewInitialPeriods(input,choices))
+  assert.equal(prepareAssignments(input,member.account,[choices[1]]).assignments.length,1)
+  assert.equal(draftAgreements(input).rows[1].accountNeedsReview,false)
+  const partial={...input,rows:[{...duo,endsOn:'2027-01-15'},member]}
+  assert.throws(()=>prepareAssignments(partial,member.account,choices))
+  assert.throws(()=>prepareAssignments(partial,member.account,[choices[1]]))
+})

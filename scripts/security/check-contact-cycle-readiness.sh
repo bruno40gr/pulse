@@ -37,8 +37,6 @@ end $$;
 alter table students add column person_id int;
 create table people(tenant_id uuid,id int,custom_fields jsonb);
 create table instructors(tenant_id uuid,person_id int);
-create table makeup_credits(tenant_id uuid,student_id int,enrollment_id int,status text,
-  source_occurrence_id int,booked_occurrence_id int);
 alter table academy_workspaces add column revision bigint default 1;
 update academy_workspaces set state=jsonb_set(state,'{setup,school}','[{"values":{"timezone":"UTC"}}]');
 create table operational_calendar_series(tenant_id uuid,id int,enrollment_id int,student_id int,
@@ -59,6 +57,51 @@ insert into operational_calendar_series_students select tenant_id,3,i,case when 
   where i not in (4,9) or (i=9 and tenant_id::text like '%2');
 -- An old direct anchor must not override a departed roster membership.
 insert into operational_calendar_series_students select tenant_id,2,2,1,'2026-12-01','2026-12-31' from academy_workspaces;
+alter table students add column client_status text;
+alter table enrollments add column lesson_day text,add column lesson_time text;
+alter table people add column first_name text,add column last_name text;
+update students set person_id=9 where id=9;
+insert into students select tenant_id,11,9,11,null from academy_workspaces;
+insert into people select tenant_id,i,null,'Test','Student' from academy_workspaces cross join generate_series(9,11) i;
+update enrollments set custom_fields=coalesce(custom_fields,'{}') ||
+  '{"ended_at":"2026-12-31","source_end_date":"2027-04-30"}'::jsonb where id=5;
+create temporary view agreements as
+SQL
+sed "s/null::uuid/'00000000-0000-0000-0000-000000000001'::uuid/;s/null::date as month/'2027-01-01'::date as month/;s/false as include_ids/true as include_ids/" scripts/security/contact-agreement-audit.sql
+cat <<'SQL'
+do $$
+declare a jsonb;
+begin
+  select jsonb_object_agg(r->>'enrollment',r) into a from agreements,jsonb_array_elements(snapshot->'rows') r;
+  assert (a#>>'{5,endsOn}') is not distinct from '2026-12-31';
+  assert (select count(*) from jsonb_object_keys(a))=9;
+  assert a#>>'{5,scheduled}'='1' and a#>>'{5,fullMonth}'='true';
+  assert a#>>'{6,fullMonth}'='false' and a#>>'{6,scheduled}'='1';
+  assert a#>>'{7,series}'='0' and a#>>'{2,series}'='0';
+  assert a#>>'{9,series}'='0' and a#>>'{8,series}'='0';
+  assert a#>>'{1,durationMismatch}'='false' and a#>>'{5,durationMismatch}'='true';
+  assert not (a->'5' ? 'lessons') and not (a->'5' ? 'scheduleGap');
+  assert a#>>'{9,scheduleGap,sameNameOnAccount}'='true' and a#>>'{9,scheduleGap,rosterLink}'='false';
+  assert a#>>'{8,scheduleGap,identityConflict}'='true' and a#>>'{7,scheduleGap,rosterLink}'='true';
+  assert a#>>'{2,scheduleGap,directLink}'='true' and a#>>'{2,scheduleGap,hasSlot}'='false';
+end $$;
+create temporary view scenario as
+SQL
+sed "s/null::uuid/'00000000-0000-0000-0000-000000000001'::uuid/;s/null::date as month/'2027-01-01'::date as month/;s/false as include_ids/true as include_ids/" scripts/security/contact-schedule-scenario.sql
+cat <<'SQL'
+do $$
+declare a jsonb;
+begin
+  assert (select snapshot->>'purpose'='schedule-scenario' from scenario);
+  select jsonb_object_agg(r->>'enrollment',r) into a from scenario,jsonb_array_elements(snapshot->'rows') r;
+  assert (a#>>'{5,endsOn}') is not distinct from '2026-12-31';
+  assert (select count(*) from jsonb_object_keys(a))=9;
+  assert a#>'{5,lessons}'='[["2027-01-10",60]]'::jsonb and a#>>'{5,complete}'='true';
+  assert a#>'{7,lessons}'='[]'::jsonb and a#>'{9,lessons}'='[]'::jsonb;
+  assert not (a->'5' ? 'makeupReview');
+end $$;
+create table makeup_credits(tenant_id uuid,student_id int,enrollment_id int,status text,
+  source_occurrence_id int,booked_occurrence_id int);
 create temporary view forecast as
 SQL
 sed "s/null::uuid/'00000000-0000-0000-0000-000000000001'::uuid/;s/null::date as month/'2027-01-01'::date as month/;s/false as include_ids/true as include_ids/" scripts/security/contact-school-cycle.sql
@@ -67,6 +110,7 @@ do $$
 declare rows_by_id jsonb;
 begin
   select jsonb_object_agg(r->>'enrollment',r) into rows_by_id from forecast,jsonb_array_elements(snapshot->'rows') r;
+  assert (rows_by_id#>>'{5,endsOn}') is not distinct from '2026-12-31';
   assert rows_by_id is not null;
   assert (select array_agg(k::int order by k::int)=array[1,3,5] from jsonb_each(rows_by_id) f(k,v) where v->>'complete'='true');
   assert rows_by_id#>'{3,lessons}'='[["2027-01-10",60]]'::jsonb;

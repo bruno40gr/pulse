@@ -18,6 +18,19 @@ type Batch = {
 const date = (s: string) => /^20\d\d-/.test(s) && billingDate(s)
 const money = (n: number) => Number.isSafeInteger(n) && n >= 0 && n <= 999999999
 
+// Always count from the original anchor so a short month cannot shift later cycles.
+export function tuitionCycle(anchor: string, day: string, cadence: string) {
+  if (!date(anchor) || !date(day) || day < anchor) return null
+  const step = cadence === 'Weekly' ? 7 : cadence === 'Every two weeks' ? 14 : 0
+  if (!step && cadence !== 'Monthly') return null
+  const boundary = (n: number) => step ? addBillingDays(anchor, n * step) : addBillingMonths(anchor, n)
+  let cycle = step ? Math.floor((Date.parse(day) - Date.parse(anchor)) / (86400000 * step)) :
+    (Number(day.slice(0, 4)) - Number(anchor.slice(0, 4))) * 12 + Number(day.slice(5, 7)) - Number(anchor.slice(5, 7))
+  if (boundary(cycle) > day) cycle--
+  const cycleStart = boundary(cycle), end = boundary(cycle + 1)
+  return { cycle, cycleStart, end }
+}
+
 /** One cycle containing the requested local day per subscription. No issuance or debit dates. */
 export function simulateTuition(batch: Batch) {
   const { tenant, account, revision, day, subscriptions, coverage } = batch
@@ -47,13 +60,9 @@ export function simulateTuition(batch: Batch) {
       if (!override?.evidence?.trim() || !money(override.cents)) return review('Check agreed rate')
       rate = { ...rate, amountCents: override.cents }
     }
-    const step = rate.cadence === 'Weekly' ? 7 : rate.cadence === 'Every two weeks' ? 14 : 0
-    if (!step && rate.cadence !== 'Monthly') return review('Check cadence')
-    const boundary = (n: number) => step ? addBillingDays(anchor, n * step) : addBillingMonths(anchor, n)
-    let cycle = step ? Math.floor((Date.parse(day) - Date.parse(anchor)) / (86400000 * step)) :
-      (Number(day.slice(0, 4)) - Number(anchor.slice(0, 4))) * 12 + Number(day.slice(5, 7)) - Number(anchor.slice(5, 7))
-    if (boundary(cycle) > day) cycle--
-    const cycleStart = boundary(cycle), end = boundary(cycle + 1)
+    const period = tuitionCycle(anchor, day, rate.cadence)
+    if (!period) return review('Check cadence')
+    const { cycle, cycleStart, end } = period
     const start = startsOn > cycleStart ? startsOn : cycleStart
     if (start >= end) return { ...scope, status: 'inactive' as const }
     if (endsBefore && endsBefore < end) return review('Review final partial cycle')

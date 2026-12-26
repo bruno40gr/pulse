@@ -43,6 +43,7 @@ with target as (
     'teacher',a.teacher,'student',case when x.include_ids then a.student_id::text else a.student_no::text end,
     'enrollment',case when x.include_ids then a.id::text else a.enrollment_no::text end,'format',a.service_type,
     'service',a.fields->>'service_id','title',a.instrument,'plan',a.fields->>'plan_id',
+    'endsOn',a.fields->>'ended_at',
     'minutes',a.fields->>'duration','level',a.fields->>'level','linked',a.linked,'terms',a.has_terms,
     'complete',cal.complete,'boundaryMove',coalesce(cal.boundary_move,false),'lessons',coalesce(cal.lessons,'[]'::jsonb),
     'makeupReview',coalesce(cal.makeup_review,false),'excludedMakeups',cal.excluded_makeups

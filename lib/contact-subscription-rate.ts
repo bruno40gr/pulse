@@ -1,8 +1,9 @@
 import { addBillingDays, addBillingMonths, billingDate } from '@/lib/academy/academy-billing'
 import { readCatalogueSettings } from '@/lib/catalogue-settings'
+import { lessonPrice } from './contact-lesson-price'
 import { cents } from '@/lib/contact-billing'
 import {
-  defaultLevelNames, durationRates, levelIds, ownPriceChoices, selection, serviceDurationRates, serviceDurations,
+  defaultLevelNames, levelIds, ownPriceChoices, selection, serviceDurations,
   serviceHasOwnPrice, setupAreas, validateSetup, type SetupRecord,
 } from '@/lib/school-setup-content'
 
@@ -65,23 +66,11 @@ function resolveRate(setup: Record<string, SetupRecord[]>, request: RateRequest,
     !serviceDurations(service).includes(request.minutes) || plan.kind !== 'Subscription' ||
     !['Fixed amount', 'Per scheduled lesson'].includes(plan.basis) || validateSetup(services, service) || validateSetup(plans, plan)) return null
 
-  // The school editor's display helpers skip malformed rows. A financial read
-  // must reject a damaged table rather than silently use a different rate.
-  const own = serviceHasOwnPrice(service)
   const fixed = plan.basis === 'Fixed amount'
-  if (fixed && (own || plan.durationPrices)) return null
-  const source = own ? service : plan
-  let price = plan.price
-  if (own || source.durationPrices) {
-    const raw: unknown = JSON.parse(source.durationPrices)
-    const rates = own ? serviceDurationRates(service) : durationRates(plan)
-    if (!Array.isArray(raw) || raw.length !== rates.length) return null
-    const rate = rates.find(row => row.minutes === request.minutes)
-    if (!rate) return null
-    price = rate.price
-  }
-  const amountCents = cents(price)
-  if (!Number.isSafeInteger(amountCents)) return null
+  if (fixed && (serviceHasOwnPrice(service) || plan.durationPrices || plan.formatDurationPrices !== undefined ||
+      service.formatDurationPrices !== undefined)) return null
+  const amountCents = fixed ? cents(plan.price) : lessonPrice(service, plan, setup.plans, format, request.minutes)
+  if (amountCents === null || !Number.isSafeInteger(amountCents)) return null
   const cadence = plan.cadence.trim()
   const unit = !fixed ? 'scheduledLesson' : cadence === 'Monthly' ? 'month' : cadence === 'Weekly' ? 'week' :
     cadence === 'Every two weeks' ? 'twoWeeks' : null

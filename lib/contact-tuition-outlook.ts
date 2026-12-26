@@ -1,6 +1,7 @@
 import { cents, type ReviewedPlan } from './contact-billing'
 import { estimateTuition } from './contact-subscription-rate'
-import { durationRates, selection, serviceDurationRates, serviceDurations, serviceHasOwnPrice, type SetupRecord } from './school-setup-content'
+import { lessonPrice } from './contact-lesson-price'
+import { selection, serviceDurations, serviceHasOwnPrice, type SetupRecord } from './school-setup-content'
 
 type Period = { start: string; end: string; issue: string; total: number | null; covered: boolean }
 type Enrollment = {
@@ -33,16 +34,18 @@ function project(input: Input, sub: Enrollment): TuitionOutlook {
   }
 
   // An unassigned school rate can illustrate lesson cost, never establish a contract.
-  if (sub.format !== 'private') return row
+  if (sub.format !== 'private' && sub.format !== 'semi-private' && sub.format !== 'group') return row
+  const format = sub.format === 'semi-private' ? 'semi' : sub.format
   const services = input.services.filter(s => sub.service ? s.id === sub.service :
     s.values.name.trim().toLowerCase() === sub.title.trim().toLowerCase())
   if (services.length !== 1) return row
   const service = services[0].values
   const minutes = Number(sub.minutes ?? sub.length)
-  if (!selection(service.formats).includes('private') || !serviceDurations(service).includes(minutes) ||
+  if (!selection(service.formats).includes(format) || !serviceDurations(service).includes(minutes) ||
       !selection(service.scheduling).includes('Recurring appointments')) return row
   const links = selection(service.planIds)
   if (!Array.isArray(links) || (sub.plan && links.length && !links.includes(sub.plan))) return row
+  if (format !== 'private' && (!sub.service || !sub.plan || !links.includes(sub.plan) || !service.ownPrice)) return row
   const candidates = input.plans.filter(p => p.values.kind === 'Subscription' && p.values.cadence === 'Monthly' &&
     (sub.plan ? sub.plan === p.id : !links.length || links.includes(p.id)))
   if (candidates.length !== 1) return row
@@ -50,19 +53,13 @@ function project(input: Input, sub: Enrollment): TuitionOutlook {
   const provisional = !sub.plan
   if (plan.basis === 'Fixed amount') {
     const rate = cents(plan.price)
-    return !provisional && !serviceHasOwnPrice(service) && !plan.durationPrices && valid(rate)
+    return format === 'private' && plan.formatDurationPrices === undefined && service.formatDurationPrices === undefined
+      && !provisional && !serviceHasOwnPrice(service) && !plan.durationPrices && valid(rate)
       ? { ...row, rate, unit: 'month' } : row
   }
   if (plan.basis !== 'Per scheduled lesson') return row
-  const own = serviceHasOwnPrice(service)
-  const rates = own ? serviceDurationRates(service) : durationRates(plan)
-  const priceTable = (own ? service : plan).durationPrices
-  if (!own && !priceTable && valid(cents(plan.price))) rates.push({ minutes, price: plan.price })
-  else if (!priceTable || !Array.isArray(JSON.parse(priceTable)) || JSON.parse(priceTable).length !== rates.length) return row
-  const matching = rates.filter(r => r.minutes === minutes)
-  if (matching.length !== 1) return row
-  const rate = cents(matching[0].price)
-  if (!valid(rate)) return row
+  const rate = lessonPrice(service, plan, input.plans, format, minutes)
+  if (rate === null || !valid(rate)) return row
   const price = { ...row, rate, unit: 'lesson', provisional }
   if (!sub.complete || !sub.lessons || sub.length !== minutes) return price
   const estimate = estimateTuition({ amountCents: rate, unit: 'scheduledLesson', basis: plan.basis,

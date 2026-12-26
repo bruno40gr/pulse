@@ -164,6 +164,54 @@ Test with `bash scripts/security/check-contact-cycle-readiness.sh`. The
 isolated fixture includes a second school with matching local IDs and an
 ended enrolment. Neither may contribute to the target school's counts.
 
+### Review agreements before a school month
+
+Bind the tenant and first of the month in `scripts/security/contact-agreement-audit.sql`.
+Run the single read-only query and pipe its snapshot into
+`node scripts/security/contact-school-cycle.cjs --agreements`. Add `--details`
+for each subscription's proposed catalogue terms and independent schedule check.
+Row numbers belong to one snapshot. Keep all results private.
+
+The report groups subscriptions and accounts by missing schedule evidence,
+catalogue questions, both, or agreement review. An account can have one child
+missing a schedule and another missing a price. Each account appears once.
+Unassigned accounts are counted separately at subscription level. A proposal
+still needs evidence of continuation, effective dates, billing anchor, individual
+pricing and prior coverage. Existing terms stay under review.
+
+This check works before makeup tracking is installed. Scheduled counts may
+include makeups. The invoice calculator refuses this snapshot. Use a fresh
+full cycle snapshot for tuition after verifying makeup and coverage data.
+
+### Draft subscription agreements offline
+
+Run `node scripts/security/contact-school-cycle.cjs --drafts --details` with the
+agreement snapshot on stdin. Each subscription returns a draft, an existing
+agreement flag or review reasons. Drafts show the proposed catalogue rate and
+leave the agreed rate, continuation, evidence and dates blank. If any sibling
+or other subscription on the account needs review, the account stays flagged
+for discount review. A draft never establishes that a lesson is billable.
+
+To check the first service period, use an authorized private snapshot with
+`include_ids` enabled. Anonymous row numbers cannot be used. Keep the snapshot
+and all decisions outside the repository. Copy the nested draft for each
+subscription under review. Record the verified fields below.
+
+- `continuing` must be true. Set `rateCents` and the agreement reference in
+  `evidence`. A different price needs its own `overrideEvidence`.
+- Use the original cycle `anchor` and the first service date covered by this
+  agreement in `startsOn`. The first service date must fall in the review month.
+- Record the independent invoice `issueDate` and its `issueEvidence`.
+
+Pass a JSON object containing a fresh `snapshot` and a `decisions` array to
+`node scripts/security/contact-school-cycle.cjs --review-periods` on stdin.
+The check rejects a changed scope, catalogue revision, service, plan, duration,
+level or price. It computes the cycle containing the start date and the
+exclusive end from the original anchor. Evidence references must be checked
+by an authorized reviewer. The command only validates their presence.
+Period review does not check charge coverage or authorize invoicing.
+Neither command writes records.
+
 ### Propose catalogue terms before simulating a month
 
 Use the same school snapshot described below with `node scripts/security/contact-school-cycle.cjs --terms`.
@@ -210,6 +258,26 @@ ambiguous matches require review. Amount due stays null. No assignments,
 agreements, invoices, discounts, credits, fees or balances are written.
 Check actual cutover dates, coverage and agreed individual rates before
 approving any of these proposals.
+
+### Rehearse monthly tuition by account
+
+Use `node scripts/security/contact-school-cycle.cjs --rehearse --details` with
+the full school cycle snapshot. This offline report uses the new-month
+assumptions above. A missing makeup check rejects the snapshot. Each account
+must have a candidate for every active subscription before any of its lines
+contribute to the estimate. A student with no account stays in the separate
+unassigned list. Each included line shows lesson dates, catalogue rate, gross
+tuition, applied discounts, net tuition and the number of excluded makeups.
+Totals cover included accounts only. No charge, invoice or coverage is created.
+
+For a school without makeup records, `contact-schedule-scenario.sql` accepts
+the same month and tenant parameters and produces a separate planning input.
+Run it only with `--schedule-scenario`. This estimates what tuition would be
+if every confirmed slot were a regular lesson. The output marks makeup
+checks unavailable and coverage unchecked. Do not use it to bill. The ordinary
+cycle and rehearsal commands reject this input. To compare a proposed policy,
+apply the rules to a private copy of the snapshot and check the included
+accounts are identical before comparing totals. Keep the original unchanged.
 
 ### Recording reviewed agreements (prepared migration only)
 
@@ -379,3 +447,98 @@ and permissions, both `ENABLE_OPERATIONAL_CALENDAR_CORRECTIONS=true` and
 
 Before release, verify both paths with real sign-ins on the complete
 calendar schema. Component checks use simulated responses.
+
+### Shared lesson pricing for Billing and Onboarding
+
+ODE-14 reads a proposed optional field on the selected school plan or
+on a service that has its own price. ODE-116 owns editing and saving it.
+Keep standard `durationPrices`. Store `formatDurationPrices` as a JSON
+string containing rows such as the following fictional example.
+
+```json
+[{"format":"semi","minutes":30,"price":"32.50"}]
+```
+
+Use `private`, `semi` and `group`. Omit the field entirely for a legacy
+price table. When present, only a private lesson with no private rows
+can use the standard prices. Each configured format needs one row per
+offered duration. Duplicates, malformed rows and missing combinations
+require review. The active service price source takes precedence. A
+mixed-format instrument with competing lesson plans at the same cadence
+cannot rely on link order or plan selection alone to distinguish rates.
+Individual agreements retain their recorded prices.
+
+### Review dates against a saved billing schedule
+
+Use `contact-school-cycle.cjs --scheduled-periods` offline with the same
+`snapshot` and verified `decisions` as `--review-periods`. Leave both
+issue fields empty (null). Add a `schedules` array. Each entry contains
+`tenant`, `account`, `month`, `revision`, `enrollments`, the approved
+`schedule` in Odeon's BillingSchedule format and its `evidence` reference.
+The schedule must cover each selected subscription once and agree with
+its independently verified start and anchored end. The issue date comes
+from the schedule. Due dates and collection dates are separate. This
+check cannot establish continuation, authorize charges or verify prior
+coverage.
+
+For a monthly planning run, the optional `continuingPeriod` on the
+snapshot contains `revision`, `start`, `endExclusive`, `issueDate` and an
+`evidence` reference. Use it only with the school snapshot it describes.
+The issue date applies to complete estimates only. Leave it absent when
+the school has yet to confirm the dates. Never use a planning period as
+an individual's original anchor or as authority to issue an invoice.
+
+### Prepare subscription assignments for one account
+
+Run `node scripts/security/contact-school-cycle.cjs --assignments --details`
+with a private JSON document on standard input. Include the full school
+`snapshot` from the agreement audit with real record IDs, the selected
+`account` ID and one reviewed entry in `decisions` per active subscription
+on that account without recorded terms. Use either explicit issue dates
+and evidence or the `schedules` array described above. Omit `--details`
+for counts only. Keep inputs and results out of version control.
+
+Each service needs a saved price source and a link to its plan. An
+incomplete selection, an unresolved sibling or a changed agreement
+stops the whole account. Existing terms stay untouched. The output
+separates the agreement fields expected by `record_contact_billing_cycle`
+from the student's identity, cycle and issue evidence. The command
+performs no writes and grants no authority to issue or collect.
+
+The isolated `check-contact-periods.sh` rehearsal feeds a fictional
+account through this preparation step and the database. It records
+both periods before calculating either student's discount, checks
+the resulting draft totals and rolls the transaction back.
+
+### Investigate subscriptions without a calendar series
+
+Run the agreement audit for one school and month, then pipe its JSON into
+`node scripts/security/contact-school-cycle.cjs --schedule-gaps --details`.
+Use a fresh snapshot. Anonymous account, student and subscription numbers
+are local to that snapshot.
+
+The report distinguishes a missing calendar reference from an existing
+link outside the month or a conflicting student ID. It flags another active
+subscription for the same student, instrument and format. Two separate
+lessons can legitimately share these details. A name match within an
+account is a prompt to check the profiles. Neither match establishes
+identity, attendance, continuation or an amount owed.
+
+Verify the subscription and the student's dated calendar membership before
+including the account in a new rehearsal. Leave unresolved accounts out.
+
+### Subscription endings in offline monthly planning
+
+Refresh the agreement, school cycle and schedule scenario extracts before reviewing
+a month. Each reads the last day of service from the enrollment's
+`custom_fields.ended_at` as an inclusive school date. Older snapshots without
+this field cannot detect an end date. A missing date does not confirm renewal.
+
+- If an active record ended before the month, list it under `ended` in the
+  detailed rehearsal. Leave it out of tuition, discount eligibility and new
+  assignments even if calendar lessons remain.
+- Review the account if a subscription ends during the month or has an
+  ambiguous date. The last calendar day covers the full month. A proposed
+  agreement also has to cover its entire billing cycle.
+- The extracts never use an imported report end date to decide continuation.
+  These checks leave bookings, credits and existing invoices unchanged.
