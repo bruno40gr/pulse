@@ -119,6 +119,10 @@ begin
       and b.enrollment_id=p.enrollment_id and e.status='active' and e.service_type in ('private','group','semi-private')
       and coalesce(lower(e.custom_fields->>'status'),'active')='active'
     for share of b,e;
+  if not public.contact_subscription_covers_period(
+      (select en.custom_fields->>'ended_at' from public.enrollments en
+       where en.tenant_id=p_tenant and en.student_id=p_student and en.id=t.enrollment_id),
+      t.ends_before,p.service_start,p.service_end) then raise exception 'Review final cycle'; end if;
   select approval into strict agreement from public.contact_billing_links
     where enrollment_id=t.enrollment_id and approval is not null;
   if not exists(select from public.enrollments e join public.students s on s.tenant_id=e.tenant_id and s.id=e.student_id
@@ -226,7 +230,7 @@ create function public.preview_contact_cycle_draft(
 declare
   t public.contact_billing_terms; p public.contact_billing_periods; agreement jsonb;
   catalogue jsonb; setup_revision bigint; facts jsonb; discount jsonb; gross jsonb; cents integer;
-  peer record; peer_gross integer; highest integer:=0; winner uuid; teacher boolean; ranking jsonb:='[]';
+  eligible uuid[]; peer record; peer_gross integer; highest integer:=0; winner uuid; teacher boolean; ranking jsonb:='[]';
 begin
   gross:=public.contact_period_gross(p_tenant,p_account,p_student,p_actor,p_period);
   cents:=(gross->>'grossCents')::integer;
@@ -239,12 +243,19 @@ begin
     then raise exception 'Period already reviewed or invoiced' using errcode='PT409'; end if;
   select (state#>>'{setup,school,0,values,catalogueSettings}')::jsonb, revision into strict catalogue,setup_revision
     from public.academy_workspaces where tenant_id=p_tenant for share;
-  select jsonb_build_object('familyStudents',count(distinct s.id),
-    'activeEnrollments',count(*) filter(where s.id=p_student),
-    'level',substr(agreement->>'level',6),'lessonMinutes',agreement->>'minutes','status','active')
-    into facts from public.students s join public.enrollments e on e.tenant_id=s.tenant_id and e.student_id=s.id
+  -- Lock the account roster once so counts and ranking use the same subscriptions.
+  with roster as materialized (
+    select e.id, s.id student, e.custom_fields->>'ended_at' last_day, bt.ends_before
+    from public.students s join public.enrollments e on e.tenant_id=s.tenant_id and e.student_id=s.id
+    left join public.contact_billing_terms bt on bt.tenant_id=p_tenant and bt.enrollment_id=e.id
     where s.tenant_id=p_tenant and s.account_id=p_account and e.status='active'
-      and coalesce(lower(e.custom_fields->>'status'),'active')='active';
+      and coalesce(lower(e.custom_fields->>'status'),'active')='active' order by e.id for share of s,e
+  )
+  select jsonb_build_object('familyStudents',count(distinct student),
+    'activeEnrollments',count(*) filter(where student=p_student),
+    'level',substr(agreement->>'level',6),'lessonMinutes',agreement->>'minutes','status','active'),
+    array_agg(id) into facts,eligible
+    from roster where public.contact_subscription_covers_period(last_day,ends_before,p.service_start,p.service_end);
   if exists(select from jsonb_array_elements(catalogue->'discounts') r where r ? 'tuitionScope'
       and (nullif(r->>'startsOn','')::date is null or (r->>'startsOn')::date<=p.service_start)
       and (nullif(r->>'endsOn','')::date is null or (r->>'endsOn')::date>=p.service_start)
@@ -255,7 +266,7 @@ begin
       left join public.contact_billing_periods bp on bp.enrollment_id=e.id
         and bp.service_start=p.service_start and bp.service_end=p.service_end
       where s.tenant_id=p_tenant and s.account_id=p_account and e.status='active'
-        and coalesce(lower(e.custom_fields->>'status'),'active')='active' order by e.id for share of s,e
+        and e.id=any(eligible) order by e.id
     loop
       if peer.period is null then raise exception 'Review family billing periods'; end if;
       peer_gross:=case when peer.id=t.enrollment_id then cents else

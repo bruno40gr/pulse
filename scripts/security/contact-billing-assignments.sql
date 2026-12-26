@@ -83,6 +83,13 @@ begin
     raise exception 'Gap accepted';
   exception when raise_exception then assert sqlerrm='Missing preceding cycle'; end;
   assert not exists(select from contact_billing_links where enrollment_id=e);
+  assert not contact_subscription_covers_period(null,'2028-02-01','2028-02-01','2028-03-01');
+  assert contact_subscription_covers_period('2028-02-29',null,'2028-02-01','2028-03-01');
+  begin
+    update enrollments set custom_fields=custom_fields||'{"ended_at":"2028-02-10"}' where id=e;
+    perform record_contact_billing_cycle(t,a,s,e,t,agreement,0,'2028-01-22','Calendar');
+    raise exception 'Partial period accepted';
+  exception when raise_exception then assert sqlerrm='Review final cycle'; end;
   -- Private tuition retains the standard price and the individual agreement.
   update academy_workspaces set state=jsonb_set(jsonb_set(state,'{setup,services,0,values,formats}',
     to_jsonb('["private","semi"]'::text)),'{setup,plans,0,values,formatDurationPrices}',
@@ -203,6 +210,11 @@ begin
     perform save_contact_cycle_draft(t,a,s,t,first_id,invoice,'2028-01-01',changed,'Reviewed');
     raise exception 'Due before issue accepted';
   exception when raise_exception then assert sqlerrm like 'Check verified%'; end;
+  begin
+    update enrollments set custom_fields=custom_fields||'{"ended_at":"2028-01-31"}' where id=e;
+    perform save_contact_cycle_draft(t,a,s,t,first_id,invoice,'2028-02-10',changed,'Reviewed');
+    raise exception 'Ended subscription accepted';
+  exception when raise_exception then assert sqlerrm='Review final cycle'; end;
   assert not exists(select from contact_tuition_totals where period_id=first_id);
   assert invoice=save_contact_cycle_draft(t,a,s,t,first_id,invoice,'2028-02-10',changed,'Reviewed');
   assert invoice=save_contact_cycle_draft(t,a,s,t,first_id,invoice,'2028-02-10',changed,'Reviewed');
@@ -220,6 +232,10 @@ begin
   insert into instructors values(sib,s),(t,sib);
   preview:=preview_contact_cycle_draft(t,a,s,t,fixed_id);
   assert preview->>'netCents'='13000' and preview#>>'{scope,additional}'='false';
+  update enrollments set custom_fields=custom_fields||'{"ended_at":"2028-02-02"}' where id=e;
+  changed:=preview_contact_cycle_draft(t,a,s,t,fixed_id);
+  assert jsonb_array_length(changed->'familyGross')=1 and changed#>>'{scope,additional}'='false';
+  update enrollments set custom_fields=custom_fields-'ended_at' where id=e;
   assert contact_cycle_discounts(settings,'{"status":"active","scope":{"additional":true,"teacher":false}}','2028-02-03',7200)->>'netCents'='6480';
   assert contact_cycle_discounts(settings,'{"status":"active","scope":{"additional":true,"teacher":true}}','2028-02-03',7200)->>'netCents'='3600';
   insert into instructors values(t,s);

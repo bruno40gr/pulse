@@ -49,6 +49,25 @@ revoke all on function public.link_native_billing_terms() from public,anon,authe
 create trigger ensure_billing_link before insert on public.contact_billing_terms
   for each row execute function public.link_native_billing_terms();
 
+-- End dates on enrollments are inclusive. Periods and terms use an exclusive end.
+create function public.contact_subscription_covers_period(
+  last_day text, ends_before date, first_day date, next_day date
+) returns boolean language plpgsql immutable security invoker set search_path='' as $$
+declare cutoff date := ends_before;
+begin
+  if last_day is not null then
+    if last_day !~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$' then raise exception 'Review subscription end date'; end if;
+    cutoff := least(cutoff,last_day::date+1);
+  end if;
+  if cutoff<=first_day then return false; end if;
+  if cutoff<next_day then raise exception 'Review final cycle'; end if;
+  return true;
+exception when datetime_field_overflow or invalid_datetime_format then
+  raise exception 'Review subscription end date';
+end $$;
+revoke all on function public.contact_subscription_covers_period(text,date,date,date)
+  from public,anon,authenticated,service_role;
+
 -- The caller supplies an explicitly reviewed agreement and independent evidence
 -- for each issue date. Repeat the identical agreement to extend its periods.
 create function public.record_contact_billing_cycle(
@@ -204,7 +223,8 @@ begin
     first_day := anchor_day+days*p_cycle;
     next_day := first_day+days;
   end if;
-  if terms.ends_before is not null and next_day>terms.ends_before then raise exception 'Review final cycle'; end if;
+  if not public.contact_subscription_covers_period(e.custom_fields->>'ended_at',terms.ends_before,
+      greatest(first_day,terms.starts_on),next_day) then raise exception 'Review final cycle'; end if;
   if first_day>terms.starts_on and not exists(select from public.contact_billing_periods
     where enrollment_id=p_enrollment and cycle_number=p_cycle-1 and service_end=first_day)
     then raise exception 'Missing preceding cycle'; end if;
