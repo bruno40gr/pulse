@@ -76,7 +76,8 @@ export function rehearseMonth(input: Snapshot, mode: 'cycle' | 'schedule-scenari
   return { summary: { mode, ...dates, month: input.month, revision: input.revision, makeupCheck: scenario ? 'unavailable' : 'linked records',
     coverageChecked: false, amountDue: null, accounts: groups.length, estimatedAccounts,
     heldAccounts: groups.length - estimatedAccounts, unassigned: unassigned.length,
-    subscriptions: rows.length, estimatedSubscriptions: included.length, heldSubscriptions: rows.length - included.length,
+    subscriptions: rows.length, estimatedSubscriptions: included.length, endedSubscriptions: result.ended.length,
+    heldSubscriptions: result.rows.length - included.length,
     lessons: included.reduce((sum, line) => sum + line.lessons, 0),
-    estimate: included.length ? totals(included) : null }, groups, unassigned }
+    estimate: included.length ? totals(included) : null }, groups, unassigned, ended: result.ended }
 }

@@ -1,5 +1,6 @@
+import { endedBeforeMonth } from './contact-school-cycle'
 import { selection } from './school-setup-content'
-import { billingDate, billingScheduleWarnings, previewBillingSchedule, type BillingSchedule } from './academy/academy-billing'
+import { addBillingDays, billingDate, billingScheduleWarnings, previewBillingSchedule, type BillingSchedule } from './academy/academy-billing'
 import { auditAgreements } from './contact-agreement-audit'
 import { tuitionCycle } from './contact-cycle-simulation'
 
@@ -18,7 +19,7 @@ export function draftAgreements(input: Snapshot) {
   const audit = auditAgreements(input)
   const services = new Map(input.services.map(s => [s.id, s.values.name]))
   const plans = new Map(input.plans.map(p => [p.id, p.values.name]))
-  const unresolved = new Set(audit.rows.filter(r => r.queue !== 'checkAgreement').map(r => r.proposal.account))
+  const unresolved = new Set(audit.rows.filter((r, i) => !endedBeforeMonth(input.rows[i], input.month) && r.queue !== 'checkAgreement').map(r => r.proposal.account))
   const rows = audit.rows.map((row, index) => {
     const p = row.proposal
     const scope = { tenant: input.tenant ?? null, month: input.month, revision: p.revision,
@@ -49,6 +50,7 @@ const evidence = (value: unknown) => typeof value === 'string' && !!value.trim()
 // Offline validation only. The caller rebuilds drafts from a fresh school snapshot.
 export function reviewInitialPeriods(input: Snapshot, decisions: Decision[]) {
   const { rows } = draftAgreements(input)
+  const ends = new Map(input.rows.map(r => [r.enrollment, r.endsOn]))
   const byId = new Map<string, Draft>(rows.map(r => [r.enrollment, r]))
   if (!uuid(input.tenant ?? '') || !Array.isArray(decisions) ||
     new Set(decisions.map(d => d.enrollment)).size !== decisions.length) throw Error('Use school record IDs and one decision per subscription')
@@ -64,6 +66,8 @@ export function reviewInitialPeriods(input: Snapshot, decisions: Decision[]) {
       || !evidence(d.issueEvidence)) throw Error('Verify service and issue dates')
     const cycle = tuitionCycle(d.anchor,d.startsOn,row.cadence)
     if (!cycle || d.startsOn.slice(0,7) !== input.month.slice(0,7)) throw Error('Check the first service period and original anchor')
+    const end = ends.get(d.enrollment)
+    if (end && end < addBillingDays(cycle.end, -1)) throw Error('Subscription ends before the service period finishes')
     return { enrollment: d.enrollment, cycle: cycle.cycle, serviceStart: d.startsOn, endExclusive: cycle.end,
       rateCents: d.rateCents, issueDate: d.issueDate, accountNeedsReview: row.accountNeedsReview, amountDue: null }
   })
@@ -115,7 +119,7 @@ export function reviewScheduledPeriods(...args: Parameters<typeof scheduledDecis
 // Prepare one account offline. Existing agreements remain untouched. A future
 // writer must independently authorize the actor and recheck the source records.
 export function prepareAssignments(input: Snapshot, account: string, decisions: Decision[]) {
-  const pending = input.rows.filter(row => row.account === account && !row.terms)
+  const pending = input.rows.filter(row => row.account === account && !row.terms && !endedBeforeMonth(row, input.month))
   if (!uuid(account) || !pending.length || !Array.isArray(decisions) || decisions.length !== pending.length ||
       decisions.some(d => d.account !== account)) throw Error('Review every unassigned subscription on one account')
   const periods = reviewInitialPeriods(input, decisions)

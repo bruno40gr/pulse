@@ -424,3 +424,37 @@ test('missing schedules flag possible repeats only for the same student, format 
   assert.equal(draftAgreements(input).rows[0].draft,null)
   assert.throws(()=>scheduleGaps({...snapshot,rows:[{...gap,scheduleGap:undefined}]}),/Refresh/)
 })
+
+test('a cancelled subscription with calendar slots cannot add tuition or qualify siblings for a discount',()=>{
+  const ended={...checked,student:'former',enrollment:'former',endsOn:'2026-12-31'}
+  const run=rows=>rehearseMonth({...month(rows),settings:JSON.stringify({...JSON.parse(settings),discounts:both})})
+  for(const student of [checked.student,'former']){
+    const result=run([{...ended,student},checked])
+    assert.equal(result.summary.estimate.netCents,8000)
+    assert.equal(result.summary.endedSubscriptions,1)
+    assert.equal(result.summary.heldSubscriptions,0)
+    assert.equal(result.ended[0].enrollment,'former')
+    assert.equal(result.groups[0].lines.length,1)
+  }
+  assert.equal(run([ended]).summary.estimate,null)
+  assert.equal(run([ended]).groups.length,0)
+})
+test('inclusive last day and uncertain final periods in both rehearsals',()=>{
+  for(const endsOn of ['2027-01-01','2027-01-15','2027-02-30','2026-12-31T23:00:00Z','']){
+    const result=rehearseMonth(month([checked,{...checked,enrollment:'f',endsOn}]))
+    assert.equal(result.summary.heldSubscriptions,2)
+    assert.equal(result.summary.estimate,null)
+  }
+  assert.equal(rehearseMonth(month([{...checked,endsOn:'2027-01-31'}])).summary.estimate.netCents,8000)
+  const scenario={...month([{...row,boundaryMove:false,endsOn:'2026-12-31'}]),purpose:'schedule-scenario'}
+  assert.equal(rehearseMonth(scenario,'schedule-scenario').summary.estimatedSubscriptions,0)
+})
+test('a stale continuation decision fails while the continuing sibling can still be assigned',()=>{
+  const input={...assignedSchool,rows:[{...duo,endsOn:'2026-12-31'},member]}
+  assert.throws(()=>reviewInitialPeriods(input,choices))
+  assert.equal(prepareAssignments(input,member.account,[choices[1]]).assignments.length,1)
+  assert.equal(draftAgreements(input).rows[1].accountNeedsReview,false)
+  const partial={...input,rows:[{...duo,endsOn:'2027-01-15'},member]}
+  assert.throws(()=>prepareAssignments(partial,member.account,choices))
+  assert.throws(()=>prepareAssignments(partial,member.account,[choices[1]]))
+})

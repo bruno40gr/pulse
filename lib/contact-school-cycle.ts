@@ -1,6 +1,6 @@
 import { readCatalogueSettings } from './catalogue-settings'
 import { tuitionDiscounts } from './contact-tuition-discounts'
-import { addBillingMonths, billingDate } from './academy/academy-billing'
+import { addBillingDays, addBillingMonths, billingDate } from './academy/academy-billing'
 import { simulateTuition } from './contact-cycle-simulation'
 import { classCatalogueRate, subscriptionRate } from './contact-subscription-rate'
 import { ownPriceChoices, selection, serviceDurations, type SetupRecord } from './school-setup-content'
@@ -9,6 +9,7 @@ type Row = {
   account: string | null; student: string; enrollment: string; format: string
   service: string | null; title: string | null; plan: string | null; level: string | null
   minutes: string | null; linked: boolean; terms: boolean
+  endsOn?: string | null
   teacher?: boolean | null
   complete: boolean | null; boundaryMove?: boolean; lessons: [string, number][]
   makeupReview?: boolean; excludedMakeups?: number
@@ -18,11 +19,20 @@ type Snapshot = {
   expected: number; rows: Row[]
 }
 
+// Last day of service is inclusive. Never infer it from a calendar slot.
+export function endedBeforeMonth(row: Pick<Row, 'endsOn'>, month: string) {
+  return typeof row.endsOn === 'string' && billingDate(row.endsOn) && row.endsOn < month
+}
+
 function matchCatalogue(input: Snapshot, row: Row) {
   const { account, student, enrollment } = row
   const identity = { account, student, enrollment, linked: row.linked }
   const hold = (reason: string) => ({ ...identity, status: 'review' as const, reason })
   if (!account) return hold('Missing account')
+  if (endedBeforeMonth(row, input.month)) return hold('Subscription ended before this month')
+  if (row.endsOn != null && (typeof row.endsOn !== 'string' || !billingDate(row.endsOn) ||
+      row.endsOn < addBillingDays(addBillingMonths(input.month, 1), -1)))
+    return hold('Check subscription end date and final period')
   if (row.terms !== false) return hold('Check existing terms and coverage')
   if (row.format !== 'private' && row.format !== 'group' && row.format !== 'semi-private') return hold('Check enrollment format')
   const format = row.format === 'semi-private' ? 'semi' : row.format
@@ -145,16 +155,19 @@ export function schoolCycle(input: Snapshot) {
   if ('purpose' in input && input.purpose === 'agreements') throw Error('Agreement evidence cannot be used for billing')
   if ('purpose' in input) throw Error('Use the matching rehearsal for this snapshot')
   const settings = validateSnapshot(input)
+  const ended = input.rows.filter(r => endedBeforeMonth(r, input.month))
+    .map(({account, student, enrollment, endsOn}) => ({account, student, enrollment, endsOn}))
+  const current = input.rows.filter(r => !endedBeforeMonth(r, input.month))
   // Count the full active roster, including classes whose own price is still under review.
   const family = new Map<string, Set<string>>()
   const active = new Map<string, number>()
-  for (const r of input.rows) {
+  for (const r of current) {
     if (!r.account) continue
     if (!family.has(r.account)) family.set(r.account, new Set())
     family.get(r.account)?.add(r.student)
     active.set(r.student, (active.get(r.student) ?? 0) + 1)
   }
-  const proposals = input.rows.map(row => propose(input, row))
+  const proposals = current.map(row => propose(input, row))
   const highest = new Map<string, { gross: number; enrollment: string } | null>()
   for (const line of proposals) {
     if (!line.account) continue
@@ -165,7 +178,7 @@ export function schoolCycle(input: Snapshot) {
       (line.scenarioCents === top.gross && line.enrollment < top.enrollment))
       highest.set(line.account, { gross: line.scenarioCents, enrollment: line.enrollment })
   }
-  const rows = input.rows.map((row, index) => {
+  const rows = current.map((row, index) => {
     const line = proposals[index]
     if (line.status !== 'candidate') return line
     const top = highest.get(line.account ?? '')
@@ -185,11 +198,11 @@ export function schoolCycle(input: Snapshot) {
   if (!Number.isSafeInteger(subtotal)) throw Error('Invalid tuition subtotal')
   const review: Record<string, number> = {}
   for (const r of rows) if (r.status === 'review') review[r.reason] = (review[r.reason] ?? 0) + 1
-  return { summary: { month: input.month, revision: input.revision, active: rows.length, candidates: candidates.length,
+  return { summary: { month: input.month, revision: input.revision, endedSubscriptions: ended.length, active: rows.length, candidates: candidates.length,
     missingNativeLinks: rows.filter(r => !r.linked).length, needsServiceLinks: candidates.filter(r => r.needsServiceLink).length,
     assumedSchoolRates: candidates.filter(r => r.assumedSchoolRate).length,
     lessons: candidates.reduce((total, r) => total + r.lessons, 0), candidateSubtotalCents: subtotal,
     discountCents: candidates.reduce((sum, r) => sum + r.discountCents, 0),
     candidateNetCents: candidates.reduce((sum, r) => sum + r.netCents, 0),
-    review, amountDue: null }, rows }
+    review, amountDue: null }, rows, ended }
 }

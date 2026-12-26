@@ -526,3 +526,19 @@ identity, attendance, continuation or an amount owed.
 
 Verify the subscription and the student's dated calendar membership before
 including the account in a new rehearsal. Leave unresolved accounts out.
+
+### Subscription endings in offline monthly planning
+
+Refresh the agreement, school cycle and schedule scenario extracts before reviewing
+a month. Each reads the last day of service from the enrollment's
+`custom_fields.ended_at` as an inclusive school date. Older snapshots without
+this field cannot detect an end date. A missing date does not confirm renewal.
+
+- If an active record ended before the month, list it under `ended` in the
+  detailed rehearsal. Leave it out of tuition, discount eligibility and new
+  assignments even if calendar lessons remain.
+- Review the account if a subscription ends during the month or has an
+  ambiguous date. The last calendar day covers the full month. A proposed
+  agreement also has to cover its entire billing cycle.
+- The extracts never use an imported report end date to decide continuation.
+  These checks leave bookings, credits and existing invoices unchanged.

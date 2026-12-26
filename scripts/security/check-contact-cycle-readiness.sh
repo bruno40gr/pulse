@@ -63,6 +63,8 @@ alter table people add column first_name text,add column last_name text;
 update students set person_id=9 where id=9;
 insert into students select tenant_id,11,9,11,null from academy_workspaces;
 insert into people select tenant_id,i,null,'Test','Student' from academy_workspaces cross join generate_series(9,11) i;
+update enrollments set custom_fields=coalesce(custom_fields,'{}') ||
+  '{"ended_at":"2026-12-31","source_end_date":"2027-04-30"}'::jsonb where id=5;
 create temporary view agreements as
 SQL
 sed "s/null::uuid/'00000000-0000-0000-0000-000000000001'::uuid/;s/null::date as month/'2027-01-01'::date as month/;s/false as include_ids/true as include_ids/" scripts/security/contact-agreement-audit.sql
@@ -71,6 +73,7 @@ do $$
 declare a jsonb;
 begin
   select jsonb_object_agg(r->>'enrollment',r) into a from agreements,jsonb_array_elements(snapshot->'rows') r;
+  assert (a#>>'{5,endsOn}') is not distinct from '2026-12-31';
   assert (select count(*) from jsonb_object_keys(a))=9;
   assert a#>>'{5,scheduled}'='1' and a#>>'{5,fullMonth}'='true';
   assert a#>>'{6,fullMonth}'='false' and a#>>'{6,scheduled}'='1';
@@ -91,6 +94,7 @@ declare a jsonb;
 begin
   assert (select snapshot->>'purpose'='schedule-scenario' from scenario);
   select jsonb_object_agg(r->>'enrollment',r) into a from scenario,jsonb_array_elements(snapshot->'rows') r;
+  assert (a#>>'{5,endsOn}') is not distinct from '2026-12-31';
   assert (select count(*) from jsonb_object_keys(a))=9;
   assert a#>'{5,lessons}'='[["2027-01-10",60]]'::jsonb and a#>>'{5,complete}'='true';
   assert a#>'{7,lessons}'='[]'::jsonb and a#>'{9,lessons}'='[]'::jsonb;
@@ -106,6 +110,7 @@ do $$
 declare rows_by_id jsonb;
 begin
   select jsonb_object_agg(r->>'enrollment',r) into rows_by_id from forecast,jsonb_array_elements(snapshot->'rows') r;
+  assert (rows_by_id#>>'{5,endsOn}') is not distinct from '2026-12-31';
   assert rows_by_id is not null;
   assert (select array_agg(k::int order by k::int)=array[1,3,5] from jsonb_each(rows_by_id) f(k,v) where v->>'complete'='true');
   assert rows_by_id#>'{3,lessons}'='[["2027-01-10",60]]'::jsonb;
