@@ -259,6 +259,26 @@ agreements, invoices, discounts, credits, fees or balances are written.
 Check actual cutover dates, coverage and agreed individual rates before
 approving any of these proposals.
 
+### Rehearse monthly tuition by account
+
+Use `node scripts/security/contact-school-cycle.cjs --rehearse --details` with
+the full school cycle snapshot. This offline report uses the new-month
+assumptions above. A missing makeup check rejects the snapshot. Each account
+must have a candidate for every active subscription before any of its lines
+contribute to the estimate. A student with no account stays in the separate
+unassigned list. Each included line shows lesson dates, catalogue rate, gross
+tuition, applied discounts, net tuition and the number of excluded makeups.
+Totals cover included accounts only. No charge, invoice or coverage is created.
+
+For a school without makeup records, `contact-schedule-scenario.sql` accepts
+the same month and tenant parameters and produces a separate planning input.
+Run it only with `--schedule-scenario`. This estimates what tuition would be
+if every confirmed slot were a regular lesson. The output marks makeup
+checks unavailable and coverage unchecked. Do not use it to bill. The ordinary
+cycle and rehearsal commands reject this input. To compare a proposed policy,
+apply the rules to a private copy of the snapshot and check the included
+accounts are identical before comparing totals. Keep the original unchanged.
+
 ### Recording reviewed agreements (prepared migration only)
 
 `202612240006_contact_billing_assignments.sql` introduces billing links for

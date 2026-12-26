@@ -248,3 +248,53 @@ test('review rejects stale or cross-school decisions, anonymous rows and undocum
   assert.throws(()=>reviewInitialPeriods({...snapshot,tenant:null},[decision]))
   assert.throws(()=>reviewInitialPeriods({...snapshot,rows:[{...member,terms:true}]},[decision]))
 })
+
+const {rehearseMonth}=require('./synthetic-harness.cjs').createHarness().load('lib/contact-month-rehearsal.ts')
+const checked={...row,makeupReview:false,excludedMakeups:0,boundaryMove:false,teacher:false}
+const month=rows=>({...data,rows,expected:rows.length})
+test('a partial household never appears in a monthly estimate even without discount rules',()=>{
+  const sibling={...checked,student:'s2',enrollment:'f',complete:false}
+  const separate={...checked,student:'s3',enrollment:'g',account:'b'}
+  const missing={...checked,student:'s4',enrollment:'h',account:null}
+  const result=rehearseMonth(month([checked,sibling,separate,missing]))
+  assert.equal(result.summary.estimatedSubscriptions,1)
+  assert.equal(result.summary.heldSubscriptions,3)
+  assert.equal(result.summary.unassigned,1)
+  assert.equal(result.groups[0].estimate,null)
+  assert.equal(result.groups[0].lines[0].netCents,undefined)
+  assert.equal(result.summary.estimate.netCents,8000)
+  assert.equal(result.summary.amountDue,null)
+  assert.equal(JSON.stringify(result),JSON.stringify(rehearseMonth(month([missing,separate,sibling,checked]))))
+})
+test('monthly rehearsal protects the linked makeup check and labels schedule scenarios',()=>{
+  const scenario={...month([{...row,boundaryMove:false}]),purpose:'schedule-scenario'}
+  assert.throws(()=>schoolCycle(scenario))
+  assert.throws(()=>rehearseMonth(scenario))
+  assert.throws(()=>rehearseMonth(month([row])))
+  assert.throws(()=>rehearseMonth({...scenario,purpose:'agreements'},'schedule-scenario'))
+  assert.throws(()=>rehearseMonth({...month([checked]),purpose:'schedule-scenario'},'schedule-scenario'))
+  const plan=rehearseMonth(scenario,'schedule-scenario')
+  assert.equal(plan.summary.makeupCheck,'unavailable')
+  assert.equal(plan.groups[0].lines[0].excludedMakeups,null)
+  const blocked=rehearseMonth(month([{...checked,makeupReview:true}]))
+  assert.equal(blocked.summary.estimate,null)
+  assert.equal(blocked.groups[0].lines[0].reason,'Review makeup booking link')
+})
+test('line explanations reconcile per-account tuition, teacher and additional discounts',()=>{
+  const scoped=(tuitionScope,amount)=>({...rule('status',amount),id:tuitionScope,tuitionScope,
+    conditions:[{id:'active',field:'status',comparison:'eq',value:'active'}]})
+  const discounts=[scoped('additional','10'),scoped('teacher','50')]
+  const second={...checked,enrollment:'f',excludedMakeups:1,lessons:row.lessons.slice(1)}
+  const teacher={...second,enrollment:'g',student:'s2',teacher:true}
+  const run=()=>rehearseMonth({...month([teacher,checked,second]),settings:JSON.stringify({...JSON.parse(settings),discounts})})
+  const result=run()
+  const [a,b,c]=result.groups[0].lines
+  assert.equal(a.netCents,8000)
+  assert.equal(b.excludedMakeups,1)
+  assert.equal(b.discounts[0].savedCents,400)
+  assert.equal(c.discounts.length,1)
+  assert.equal(c.discounts[0].id,'teacher')
+  assert.equal(result.groups[0].estimate.netCents,13600)
+  assert.equal(result.summary.estimate.discountCents,2400)
+  assert.equal(JSON.stringify(run()),JSON.stringify(result))
+})

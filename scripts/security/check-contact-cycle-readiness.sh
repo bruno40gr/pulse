@@ -73,6 +73,20 @@ begin
   assert a#>>'{1,durationMismatch}'='false' and a#>>'{5,durationMismatch}'='true';
   assert not (a->'5' ? 'lessons');
 end $$;
+create temporary view scenario as
+SQL
+sed "s/null::uuid/'00000000-0000-0000-0000-000000000001'::uuid/;s/null::date as month/'2027-01-01'::date as month/;s/false as include_ids/true as include_ids/" scripts/security/contact-schedule-scenario.sql
+cat <<'SQL'
+do $$
+declare a jsonb;
+begin
+  assert (select snapshot->>'purpose'='schedule-scenario' from scenario);
+  select jsonb_object_agg(r->>'enrollment',r) into a from scenario,jsonb_array_elements(snapshot->'rows') r;
+  assert (select count(*) from jsonb_object_keys(a))=9;
+  assert a#>'{5,lessons}'='[["2027-01-10",60]]'::jsonb and a#>>'{5,complete}'='true';
+  assert a#>'{7,lessons}'='[]'::jsonb and a#>'{9,lessons}'='[]'::jsonb;
+  assert not (a->'5' ? 'makeupReview');
+end $$;
 create table makeup_credits(tenant_id uuid,student_id int,enrollment_id int,status text,
   source_occurrence_id int,booked_occurrence_id int);
 create temporary view forecast as
