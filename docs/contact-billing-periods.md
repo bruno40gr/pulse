@@ -487,3 +487,25 @@ snapshot contains `revision`, `start`, `endExclusive`, `issueDate` and an
 The issue date applies to complete estimates only. Leave it absent when
 the school has yet to confirm the dates. Never use a planning period as
 an individual's original anchor or as authority to issue an invoice.
+
+### Prepare subscription assignments for one account
+
+Run `node scripts/security/contact-school-cycle.cjs --assignments --details`
+with a private JSON document on standard input. Include the full school
+`snapshot` from the agreement audit with real record IDs, the selected
+`account` ID and one reviewed entry in `decisions` per active subscription
+on that account without recorded terms. Use either explicit issue dates
+and evidence or the `schedules` array described above. Omit `--details`
+for counts only. Keep inputs and results out of version control.
+
+Each service needs a saved price source and a link to its plan. An
+incomplete selection, an unresolved sibling or a changed agreement
+stops the whole account. Existing terms stay untouched. The output
+separates the agreement fields expected by `record_contact_billing_cycle`
+from the student's identity, cycle and issue evidence. The command
+performs no writes and grants no authority to issue or collect.
+
+The isolated `check-contact-periods.sh` rehearsal feeds a fictional
+account through this preparation step and the database. It records
+both periods before calculating either student's discount, checks
+the resulting draft totals and rolls the transaction back.

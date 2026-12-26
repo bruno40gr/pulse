@@ -39,7 +39,10 @@ sql < supabase/migrations/202612240008_private_makeup_booking.sql
   cat scripts/security/private-makeup.sql
   sed -e '/^begin;$/d' -e '/^commit;$/d' supabase/migrations/202612240009_private_makeup_gateway.sql
   sed -e '/^begin;$/d' -e '/^commit;$/d' supabase/migrations/202612240010_private_makeup_times.sql
-  sed -n '/^do \$\$$/,$p' scripts/security/contact-billing-assignments.sql
+  sed -n '/^do \$\$$/,$p' scripts/security/contact-billing-assignments.sql | sed '/^rollback;$/d'
+  node scripts/security/contact-assignment-fixture.cjs
+  cat scripts/security/contact-assignment-roundtrip.sql
+  echo 'rollback;'
 } | sql
 sql < scripts/security/contact-tuition-outlook.sql
 sql < scripts/security/contact-tuition-invoices.sql

@@ -2,7 +2,7 @@
 const harness = require('./synthetic-harness.cjs').createHarness()
 const { auditAgreements } = harness.load('lib/contact-agreement-audit.ts')
 const { schoolCycle, schoolTerms } = harness.load('lib/contact-school-cycle.ts')
-const { draftAgreements, reviewInitialPeriods, reviewScheduledPeriods } = harness.load('lib/contact-agreement-drafts.ts')
+const { draftAgreements, prepareAssignments, prepareScheduledAssignments, reviewInitialPeriods, reviewScheduledPeriods } = harness.load('lib/contact-agreement-drafts.ts')
 const { rehearseMonth } = harness.load('lib/contact-month-rehearsal.ts')
 const input = JSON.parse(require('node:fs').readFileSync(0,'utf8'))
 const commands = {
@@ -11,6 +11,9 @@ const commands = {
   '--drafts': draftAgreements,
   '--agreements': auditAgreements,
   '--terms': schoolTerms,
+  '--assignments': data => data.schedules === undefined
+    ? prepareAssignments(data.snapshot, data.account, data.decisions)
+    : prepareScheduledAssignments(data.account, data.snapshot, data.decisions, data.schedules),
   '--scheduled-periods': data => reviewScheduledPeriods(data.snapshot, data.decisions, data.schedules),
   '--review-periods': data => reviewInitialPeriods(data.snapshot, data.decisions),
 }

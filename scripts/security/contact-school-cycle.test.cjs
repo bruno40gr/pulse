@@ -366,3 +366,44 @@ test('a confirmed school period applies only to complete estimates and never pro
   for(const patch of [{revision:4},{start:'2027-01-02'},{endExclusive:'2027-01-31'},{issueDate:'2027-02-29'},{evidence:''}])
     assert.throws(()=>rehearseMonth({...input,continuingPeriod:{...continuingPeriod,...patch}}))
 })
+
+const {prepareAssignments,prepareScheduledAssignments}=require('./synthetic-harness.cjs').createHarness().load('lib/contact-agreement-drafts.ts')
+const linkedService={...service,values:{...service.values,planIds:'["m"]',ownPrice:"Uses the school's pricing",
+  formats:'["private","semi"]'}}
+const duo={...member,enrollment:record(6),student:record(5),format:'semi-private',service:'p',plan:'m'}
+const assignedSchool={...snapshot,expected:2,rows:[duo,member],services:[linkedService],
+  plans:[{...plan,values:{...plan.values,formatDurationPrices:'[{"format":"semi","minutes":30,"price":"35"}]'}}]}
+const choices=draftAgreements(assignedSchool).rows.map(({draft})=>({...draft,continuing:true,evidence:'Signed',
+  startsOn:data.month,anchor:'2026-12-01',rateCents:draft.catalogueCents,issueDate:data.month,issueEvidence:'Confirmed'}))
+
+test('prepare exactly one account, preserve individual prices and omit actor or payment fields',()=>{
+  const selected=[choices[0],{...choices[1],rateCents:3600,overrideEvidence:'Signed price',actor:'fake',card:'fake'}]
+  const prepare=rows=>prepareAssignments(assignedSchool,member.account,rows)
+  const result=prepare(selected)
+  assert.deepEqual(prepare([...selected].reverse()),result)
+  assert.equal(result.summary.amountDue,null)
+  const [solo,shared]=result.assignments
+  assert.equal(solo.agreement.rateCents,3600)
+  assert.equal(solo.agreement.catalogueCents,4000)
+  assert.equal(solo.agreement.format,undefined)
+  assert.equal(shared.agreement.format,'semi-private')
+  assert.equal(shared.agreement.rateCents,3500)
+  assert.equal(shared.cycle,1)
+  assert.doesNotMatch(JSON.stringify(result),/fake/)
+  for(const bad of [[choices[0]],[choices[0],choices[0]],[choices[0],{...choices[1],account:record(9)}]])
+    assert.throws(()=>prepare(bad))
+  assert.throws(()=>prepareAssignments(snapshot,member.account,[decision]),/link the plan/)
+  const existing=prepareAssignments({...assignedSchool,rows:[{...duo,terms:true},member]},member.account,[choices[1]])
+  assert.equal(existing.summary.existing,1)
+  assert.equal(existing.assignments.length,1)
+})
+test('scheduled account assignments keep the correct period when input order differs',()=>{
+  const rows=choices.map(c=>({...c,issueDate:null,issueEvidence:null}))
+  const entries=rows.map((d,i)=>({tenant:d.tenant,account:d.account,month:data.month,revision:3,evidence:'Reviewed',
+    enrollments:[d.enrollment],schedule:{start:data.month,coverageMonths:1,cadenceMonths:1,advanceDays:i,
+      paymentDays:10,mode:'manual',custom:[]}}))
+  const prepare=()=>prepareScheduledAssignments(member.account,assignedSchool,rows,entries)
+  assert.deepEqual(Array.from(prepare().assignments,a=>a.issueDate),['2026-12-31','2027-01-01'])
+  entries[0].schedule.coverageMonths=2
+  assert.throws(prepare,/service end/)
+})

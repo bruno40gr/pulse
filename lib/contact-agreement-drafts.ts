@@ -1,3 +1,4 @@
+import { selection } from './school-setup-content'
 import { billingDate, billingScheduleWarnings, previewBillingSchedule, type BillingSchedule } from './academy/academy-billing'
 import { auditAgreements } from './contact-agreement-audit'
 import { tuitionCycle } from './contact-cycle-simulation'
@@ -70,7 +71,7 @@ export function reviewInitialPeriods(input: Snapshot, decisions: Decision[]) {
 
 // Use a reviewed account schedule only for the specific subscriptions it
 // covers. Keep the original anchor and service start from the agreement.
-export function reviewScheduledPeriods(input: Snapshot, decisions: (Omit<Decision, 'issueDate' | 'issueEvidence'> & { issueDate?: null; issueEvidence?: null })[],
+function scheduledDecisions(input: Snapshot, decisions: (Omit<Decision, 'issueDate' | 'issueEvidence'> & { issueDate?: null; issueEvidence?: null })[],
   schedules: { tenant: string; account: string; revision: number; month: string; evidence: string;
     schedule: BillingSchedule; enrollments: string[] }[]) {
   const assigned = new Map<string, { issueDate: string; issueEvidence: string; end: string }>()
@@ -96,13 +97,55 @@ export function reviewScheduledPeriods(input: Snapshot, decisions: (Omit<Decisio
       assigned.set(id, matches[0])
     }
   }
-  const dated = decisions.map(d => {
+  return decisions.map(d => {
     const match = assigned.get(d.enrollment)
     if (!match || d.issueDate != null || d.issueEvidence != null) throw Error('Missing schedule or conflicting issue instructions')
     return { ...d, ...match }
   })
-  return reviewInitialPeriods(input, dated).map((period, i) => {
+}
+
+export function reviewScheduledPeriods(...args: Parameters<typeof scheduledDecisions>) {
+  const dated = scheduledDecisions(...args)
+  return reviewInitialPeriods(args[0], dated).map((period, i) => {
     if (period.endExclusive !== dated[i].end) throw Error('Verify the scheduled service end')
     return period
   })
+}
+
+// Prepare one account offline. Existing agreements remain untouched. A future
+// writer must independently authorize the actor and recheck the source records.
+export function prepareAssignments(input: Snapshot, account: string, decisions: Decision[]) {
+  const pending = input.rows.filter(row => row.account === account && !row.terms)
+  if (!uuid(account) || !pending.length || !Array.isArray(decisions) || decisions.length !== pending.length ||
+      decisions.some(d => d.account !== account)) throw Error('Review every unassigned subscription on one account')
+  const periods = reviewInitialPeriods(input, decisions)
+  const selected = new Map(decisions.map((d, i) => [d.enrollment, { d, period: periods[i] }]))
+  const assignments = pending.map(row => {
+    const match = selected.get(row.enrollment)
+    if (!match) throw Error('Missing subscription decision')
+    const { d, period } = match
+    const { revision, service, plan, minutes, level, catalogueCents, rateCents, startsOn, anchor, evidence: reference } = d
+    const values = input.services.find(s => s.id === service)?.values
+    if (!values?.ownPrice || !selection(values.planIds).includes(plan))
+      throw Error('Confirm the service price source and link the plan in School Onboarding')
+    if (d.overrideEvidence != null && !evidence(d.overrideEvidence)) throw Error('Check individual price evidence')
+    const agreement = { revision, service, plan, minutes, level, catalogueCents, rateCents, startsOn, anchor,
+      evidence: reference, overrideEvidence: d.overrideEvidence ?? null,
+      ...(d.format === 'private' ? {} : { format: d.format }) }
+    return { enrollment: row.enrollment, student: row.student, agreement, cycle: period.cycle,
+      issueDate: d.issueDate, issueEvidence: d.issueEvidence, endExclusive: period.endExclusive }
+  })
+  assignments.sort((a,b) => a.enrollment.localeCompare(b.enrollment))
+  return { summary: { tenant: input.tenant, account, month: input.month, revision: input.revision,
+    assignments: assignments.length, existing: input.rows.filter(r => r.account === account && r.terms).length,
+    amountDue: null }, assignments }
+}
+
+export function prepareScheduledAssignments(account: string, ...args: Parameters<typeof scheduledDecisions>) {
+  const dated = scheduledDecisions(...args)
+  const prepared = prepareAssignments(args[0], account, dated)
+  const ends = new Map(dated.map(d => [d.enrollment, d.end]))
+  if (prepared.assignments.some(a => a.endExclusive !== ends.get(a.enrollment)))
+    throw Error('Verify the scheduled service end')
+  return prepared
 }
