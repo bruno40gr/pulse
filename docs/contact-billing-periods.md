@@ -509,3 +509,20 @@ The isolated `check-contact-periods.sh` rehearsal feeds a fictional
 account through this preparation step and the database. It records
 both periods before calculating either student's discount, checks
 the resulting draft totals and rolls the transaction back.
+
+### Investigate subscriptions without a calendar series
+
+Run the agreement audit for one school and month, then pipe its JSON into
+`node scripts/security/contact-school-cycle.cjs --schedule-gaps --details`.
+Use a fresh snapshot. Anonymous account, student and subscription numbers
+are local to that snapshot.
+
+The report distinguishes a missing calendar reference from an existing
+link outside the month or a conflicting student ID. It flags another active
+subscription for the same student, instrument and format. Two separate
+lessons can legitimately share these details. A name match within an
+account is a prompt to check the profiles. Neither match establishes
+identity, attendance, continuation or an amount owed.
+
+Verify the subscription and the student's dated calendar membership before
+including the account in a new rehearsal. Leave unresolved accounts out.

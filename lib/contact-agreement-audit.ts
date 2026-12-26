@@ -64,3 +64,31 @@ export function auditAgreements(input: Audit) {
     accountReview: countQueues([...accounts.values()]), amountDue: null,
   }, rows }
 }
+
+// Diagnostic only. A similar name or another lesson on the account never
+// transfers calendar membership, ends a subscription or establishes a rate.
+type GapEvidence = {
+  studentStatus: string | null; hasSlot: boolean; directLink: boolean; rosterLink: boolean
+  identityConflict: boolean; sameNameOnAccount: boolean
+}
+export function scheduleGaps(input: Omit<Audit, 'rows'> & { rows: (Evidence & { scheduleGap?: GapEvidence })[] }) {
+  const audit = auditAgreements(input)
+  const normalize = (value: string | null) => value?.trim().toLowerCase()
+  const rows = input.rows.flatMap(row => {
+    if (row.series !== 0) return []
+    const gap = row.scheduleGap
+    if (!gap || [gap.hasSlot, gap.directLink, gap.rosterLink, gap.identityConflict, gap.sameNameOnAccount]
+      .some(v => typeof v !== 'boolean')) throw Error('Refresh the agreement snapshot for schedule evidence')
+    const peers = input.rows.filter(p => p.enrollment !== row.enrollment && p.student === row.student &&
+      p.account === row.account && p.format === row.format && normalize(row.title) && normalize(row.title) === normalize(p.title))
+    return [{ account: row.account, student: row.student, enrollment: row.enrollment, title: row.title,
+      format: row.format, ...gap, related: peers.map(p => ({ enrollment: p.enrollment, series: p.series })) }]
+  })
+  const accounts = new Set(rows.map(r => r.account).filter(Boolean))
+  return { summary: { month: input.month, revision: input.revision, reviewed: audit.summary.subscriptions,
+    missingSchedules: rows.length, affectedAccounts: accounts.size,
+    otherSubscriptionsOnAffectedAccounts: input.rows.filter(r => r.series > 0 && accounts.has(r.account)).length,
+    withSimilarSubscription: rows.filter(r => r.related.length).length,
+    withCalendarReference: rows.filter(r => r.directLink || r.rosterLink || r.identityConflict).length,
+    amountDue: null }, rows }
+}

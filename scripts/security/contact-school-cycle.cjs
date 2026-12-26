@@ -1,6 +1,6 @@
 /* eslint-disable @typescript-eslint/no-require-imports -- Offline JSON snapshot. No credentials. */
 const harness = require('./synthetic-harness.cjs').createHarness()
-const { auditAgreements } = harness.load('lib/contact-agreement-audit.ts')
+const { auditAgreements, scheduleGaps } = harness.load('lib/contact-agreement-audit.ts')
 const { schoolCycle, schoolTerms } = harness.load('lib/contact-school-cycle.ts')
 const { draftAgreements, prepareAssignments, prepareScheduledAssignments, reviewInitialPeriods, reviewScheduledPeriods } = harness.load('lib/contact-agreement-drafts.ts')
 const { rehearseMonth } = harness.load('lib/contact-month-rehearsal.ts')
@@ -9,6 +9,7 @@ const commands = {
   '--schedule-scenario': snapshot => rehearseMonth(snapshot, 'schedule-scenario'),
   '--rehearse': rehearseMonth,
   '--drafts': draftAgreements,
+  '--schedule-gaps': scheduleGaps,
   '--agreements': auditAgreements,
   '--terms': schoolTerms,
   '--assignments': data => data.schedules === undefined

@@ -407,3 +407,20 @@ test('scheduled account assignments keep the correct period when input order dif
   entries[0].schedule.coverageMonths=2
   assert.throws(prepare,/service end/)
 })
+
+test('missing schedules flag possible repeats only for the same student, format and service',()=>{
+  const {scheduleGaps}=require('./synthetic-harness.cjs').createHarness().load('lib/contact-agreement-audit.ts')
+  const gap={...member,series:0,scheduled:0,fullMonth:false,scheduleGap:{hasSlot:false,directLink:false,
+    rosterLink:false,identityConflict:false,sameNameOnAccount:true,studentStatus:'member'}}
+  const peers=[{}, {student:record(11)}, {title:'Guitar'}, {format:'group'},
+    {account:record(12),student:record(13)}].map((p,i)=>({...member,enrollment:record(20+i),...p}))
+  const input={...snapshot,rows:[gap,...peers],expected:6}
+  const result=scheduleGaps(input)
+  assert.equal(result.summary.otherSubscriptionsOnAffectedAccounts,4)
+  assert.equal(result.summary.missingSchedules,1)
+  assert.equal(result.summary.amountDue,null)
+  assert.equal(result.rows[0].related.length,1)
+  assert.equal(result.rows[0].related[0].enrollment,peers[0].enrollment)
+  assert.equal(draftAgreements(input).rows[0].draft,null)
+  assert.throws(()=>scheduleGaps({...snapshot,rows:[{...gap,scheduleGap:undefined}]}),/Refresh/)
+})

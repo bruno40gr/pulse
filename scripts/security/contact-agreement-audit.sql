@@ -13,7 +13,8 @@ with target as (
     dense_rank() over(order by s.account_id) account_no,
     dense_rank() over(order by e.student_id) student_no,
     lpad(row_number() over(order by e.id)::text, 20, '0') enrollment_no,
-    e.service_type, e.instrument, e.custom_fields fields,
+    e.service_type, e.instrument, e.custom_fields fields, s.person_id, s.client_status,
+    (e.lesson_day is not null and e.lesson_time is not null) has_slot,
     n.enrollment_id is not null linked, t.enrollment_id is not null has_terms
   from school x join public.enrollments e using(tenant_id)
   left join public.students s on s.tenant_id=e.tenant_id and s.id=e.student_id
@@ -42,7 +43,23 @@ with target as (
     'series',cal.series,'fullMonth',cal.full_month,'scheduled',cal.scheduled,
     'boundaryMove',coalesce(cal.boundary_move,false),
     'durationMismatch',coalesce(cal.duration_mismatch,false)
-  ) item
+  ) || case when cal.series=0 then jsonb_build_object('scheduleGap',jsonb_build_object(
+    'studentStatus',a.client_status,'hasSlot',a.has_slot,
+    'directLink',exists(select from public.operational_calendar_series r
+      where r.tenant_id=a.tenant_id and r.enrollment_id=a.id and r.student_id=a.student_id),
+    'rosterLink',exists(select from public.operational_calendar_series_students m
+      where m.tenant_id=a.tenant_id and m.enrollment_id=a.id and m.student_id=a.student_id),
+    'identityConflict',exists(select from public.operational_calendar_series_students m
+      where m.tenant_id=a.tenant_id and m.enrollment_id=a.id and m.student_id<>a.student_id)
+      or exists(select from public.operational_calendar_series r
+      where r.tenant_id=a.tenant_id and r.enrollment_id=a.id and r.student_id<>a.student_id),
+    'sameNameOnAccount',exists(
+      select from public.students other join public.people o on o.tenant_id=other.tenant_id and o.id=other.person_id
+      join public.people p on p.tenant_id=other.tenant_id and p.id=a.person_id
+      where other.tenant_id=a.tenant_id and other.account_id=a.account_id and other.id<>a.student_id
+        and nullif(lower(trim(p.first_name)),'')=lower(trim(o.first_name))
+        and nullif(lower(trim(p.last_name)),'')=lower(trim(o.last_name)))
+  )) else '{}'::jsonb end item
   from roster a join school x using(tenant_id)
   cross join lateral (
     select count(distinct r.id) series,

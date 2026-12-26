@@ -57,6 +57,12 @@ insert into operational_calendar_series_students select tenant_id,3,i,case when 
   where i not in (4,9) or (i=9 and tenant_id::text like '%2');
 -- An old direct anchor must not override a departed roster membership.
 insert into operational_calendar_series_students select tenant_id,2,2,1,'2026-12-01','2026-12-31' from academy_workspaces;
+alter table students add column client_status text;
+alter table enrollments add column lesson_day text,add column lesson_time text;
+alter table people add column first_name text,add column last_name text;
+update students set person_id=9 where id=9;
+insert into students select tenant_id,11,9,11,null from academy_workspaces;
+insert into people select tenant_id,i,null,'Test','Student' from academy_workspaces cross join generate_series(9,11) i;
 create temporary view agreements as
 SQL
 sed "s/null::uuid/'00000000-0000-0000-0000-000000000001'::uuid/;s/null::date as month/'2027-01-01'::date as month/;s/false as include_ids/true as include_ids/" scripts/security/contact-agreement-audit.sql
@@ -71,7 +77,10 @@ begin
   assert a#>>'{7,series}'='0' and a#>>'{2,series}'='0';
   assert a#>>'{9,series}'='0' and a#>>'{8,series}'='0';
   assert a#>>'{1,durationMismatch}'='false' and a#>>'{5,durationMismatch}'='true';
-  assert not (a->'5' ? 'lessons');
+  assert not (a->'5' ? 'lessons') and not (a->'5' ? 'scheduleGap');
+  assert a#>>'{9,scheduleGap,sameNameOnAccount}'='true' and a#>>'{9,scheduleGap,rosterLink}'='false';
+  assert a#>>'{8,scheduleGap,identityConflict}'='true' and a#>>'{7,scheduleGap,rosterLink}'='true';
+  assert a#>>'{2,scheduleGap,directLink}'='true' and a#>>'{2,scheduleGap,hasSlot}'='false';
 end $$;
 create temporary view scenario as
 SQL
