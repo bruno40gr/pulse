@@ -2,7 +2,7 @@
 const test = require('node:test')
 const assert = require('node:assert/strict')
 const h = require('./synthetic-harness.cjs').createHarness()
-const { mergeServiceValues, ownPriceChoices, newDiscountCondition, evaluateDiscount } = h.load('lib/school-setup-content.ts')
+const { bulkPlanStates, mergeServiceValues, ownPriceChoices, newDiscountCondition, evaluateDiscount } = h.load('lib/school-setup-content.ts')
 const { readCatalogueSettings, withCatalogueSettings } = h.load('lib/catalogue-settings.ts')
 const { createAcademyWorkspaceProjection } = h.load('lib/academy/academy-workspace-projection.ts')
 const { createAcademyWorkspaceWriter } = h.load('lib/academy/academy-workspace-writer.ts')
@@ -17,6 +17,14 @@ test('assigning a model records the displayed school price and keeps service exc
   assert.equal(mergeServiceValues(legacy, { planIds: [] }).ownPrice, undefined)
   const own = { ...legacy, ownPrice: ownPriceChoices[1], durationPrices: rates([[30,35],[60,35]]) }
   assert.deepEqual({ ...assign(own) }, { ...own, planIds: '["monthly"]' })
+})
+
+test('bulk plan checkboxes show all, some and none independently of service order', () => {
+  const services = [['monthly'], ['monthly', 'single']].map(ids => ({ values: { planIds: JSON.stringify(ids) } }))
+  const plans = ['monthly', 'single', 'other'].map(id => ({ id }))
+  for (const rows of [services, [...services].reverse()]) {
+    assert.deepEqual({ ...bulkPlanStates(rows, plans) }, { monthly: true, single: 'mixed', other: false })
+  }
 })
 
 test('bulk plan edits replay only changed checkboxes on each selected service', () => {

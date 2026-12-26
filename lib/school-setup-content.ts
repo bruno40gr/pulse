@@ -246,6 +246,13 @@ export function planLabelFor(plan: { values: Record<string, string> }, serviceVa
 export function classPricesVary(services: SetupRecord[]): boolean {
   return services.some(service => serviceHasOwnPrice(service.values))
 }
+export function bulkPlanStates(services: SetupRecord[], plans: SetupRecord[]): Record<string, boolean | 'mixed'> {
+  const links = services.map(service => selection(service.values.planIds))
+  return Object.fromEntries(plans.map(({ id }) => {
+    const count = links.filter(ids => ids.includes(id)).length
+    return [id, count === 0 ? false : count === links.length ? true : 'mixed']
+  }))
+}
 /** What one bulk edit changes. A field left out is not touched. */
 export type ServiceBulkChanges = { formats?: string[]; scheduling?: string[]; levelIds?: string[]; planIds?: string[]; initialPlanIds?: string[] }
 /** Applies a bulk edit to one service. A field left out of the change is not touched. */
