@@ -346,13 +346,26 @@ export function bulkPlanStates(services: SetupRecord[], plans: SetupRecord[]): R
   }))
 }
 /** What one bulk edit changes. A field left out is not touched. */
-export type ServiceBulkChanges = { formats?: string[]; scheduling?: string[]; levelIds?: string[]; planIds?: string[]; initialPlanIds?: string[] }
+export type ServiceBulkChanges = { formats?: string[]; scheduling?: string[]; levelIds?: string[]; initialLevelIds?: string[]; planIds?: string[]; initialPlanIds?: string[] }
+export function hasSchoolLevel(values: Record<string, string>, enabled: string[]): boolean {
+  const offered = selection(values.levelIds)
+  return offered.some(id => enabled.includes(id)) && offered.every(id => levelIds.includes(id))
+}
 /** Applies a bulk edit to one service. A field left out of the change is not touched. */
 export function mergeServiceValues(values: Record<string, string>, changes: ServiceBulkChanges): Record<string, string> {
   const next = { ...values }
   if (changes.formats) next.formats = JSON.stringify(changes.formats)
   if (changes.scheduling) next.scheduling = JSON.stringify(changes.scheduling)
-  if (changes.levelIds) next.levelIds = JSON.stringify(changes.levelIds)
+  if (changes.levelIds) {
+    const { levelIds: selected, initialLevelIds: initial } = changes
+    if (!initial) next.levelIds = JSON.stringify(selected)
+    else {
+      const current = selection(values.levelIds)
+      const kept = current.filter(id => !initial.includes(id) || selected.includes(id))
+      const added = selected.filter(id => !initial.includes(id) && !current.includes(id))
+      if (kept.length !== current.length || added.length) next.levelIds = JSON.stringify([...kept, ...added])
+    }
+  }
   const { planIds, initialPlanIds } = changes
   if (planIds) {
     // The bulk form starts with one service's choices. Replay only the changed
@@ -557,7 +570,7 @@ export function validateSetup(area: SetupArea, values: Record<string, string>): 
     const formats = selection(values.formats)
     if (!formats.length || formats.some(id => !lessonFormats.some(format => format.id === id))) return 'Choose at least one lesson format.'
     if (!selection(values.scheduling).length || selection(values.scheduling).some(value => !schedulingOptions.includes(value))) return 'Choose an available scheduling option.'
-    if (!selection(values.levelIds).length || selection(values.levelIds).some(id => !levelIds.includes(id))) return 'Choose at least one school level.'
+    if (!hasSchoolLevel(values, levelIds)) return 'Choose at least one school level.'
     const minText = String(values.minAge ?? '').trim(), maxText = String(values.maxAge ?? '').trim()
     if (minText || maxText) {
       if (!/^\d+$/.test(minText) || !/^\d+$/.test(maxText)) return 'Enter both ages, or leave them blank for all ages.'

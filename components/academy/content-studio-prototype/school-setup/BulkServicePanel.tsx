@@ -37,7 +37,11 @@ export default function BulkServicePanel({ services, plans, levelNames, enabledL
   const changes: ServiceBulkChanges = {}
   if (!same(formats, selection(seed.formats))) changes.formats = formats
   if (!same(scheduling, selection(seed.scheduling))) changes.scheduling = scheduling
-  if (!same(levels, selection(seed.levelIds))) changes.levelIds = levels
+  const initialLevels = selection(seed.levelIds)
+  if (!same(levels, initialLevels)) {
+    changes.initialLevelIds = initialLevels
+    changes.levelIds = levels
+  }
   const edited = plans.filter(({ id }) => plansChosen[id] !== initialPlans[id])
   if (edited.length) {
     changes.initialPlanIds = edited.filter(({ id }) => !plansChosen[id]).map(plan => plan.id)

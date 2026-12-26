@@ -202,3 +202,31 @@ test('format tables fail closed, including absent non-private rows and conflicti
     assert.equal(servicePricePrefill(service,[plan,second],'semi')[0].price,'35')
   }
 })
+
+test('school levels apply to every lesson without replacing unrelated levels or prices', async () => {
+  const { levelIds, hasSchoolLevel, setupAreas, validateSetup } = h.load('lib/school-setup-content.ts')
+  const area = setupAreas.find(item => item.id === 'services')
+  const db = { north: seed() }, open = workspace(db)
+  const { setup, save } = open('north')
+  const lessons = ['Band','Little Rockers','Cello'].map((name,index) => ({ id:name, values:assign({ ...legacy, name,
+    formats:index === 2 ? '["private","semi"]' : '["group"]', levelIds:JSON.stringify([levelIds[index % 2]]),
+    ownPrice:ownPriceChoices[1], durationPrices:rates([[30,40],[60,80]]) }) }))
+  for (const {values} of lessons) {
+    for (const level of levelIds) assert.equal(validateSetup(area,{...values,levelIds:JSON.stringify([level])}),null)
+    const empty = mergeServiceValues(values,{initialLevelIds:JSON.parse(values.levelIds),levelIds:[]})
+    assert.equal(hasSchoolLevel(empty,levelIds),false)
+    assert.match(validateSetup(area,empty),/school level/)
+    assert.equal(hasSchoolLevel(values,['level5']),false)
+  }
+  const change = {initialLevelIds:['level1'],levelIds:['level1','level3']}
+  setup.services = lessons.map(item => ({...item,values:mergeServiceValues(item.values,change)}))
+  assert.equal(await save(setup),true)
+  const saved = open('north').setup.services
+  for (const [index,item] of lessons.entries()) {
+    const expected = JSON.stringify([...JSON.parse(item.values.levelIds),'level3'])
+    assert.deepEqual({...saved[index].values},{...item.values,levelIds:expected})
+    const restored = mergeServiceValues(saved[index].values,{initialLevelIds:change.levelIds,levelIds:change.initialLevelIds})
+    assert.deepEqual({...restored},{...item.values})
+  }
+  assert.deepEqual(db.north.state.snapshot,seed().state.snapshot)
+})

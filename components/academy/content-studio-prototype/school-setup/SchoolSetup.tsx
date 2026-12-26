@@ -15,7 +15,7 @@ import { Input } from '@/components/ui/Input'
 import { EmptyState } from '@/components/academy/ui/EmptyState'
 import { Select } from '@/components/ui/Select'
 import { colors, typography } from '@/lib/tokens'
-import { academyHoursDefaults, createDiscounts, formatAcademyHours, normalizePricing, pricingName, classPricesVary, formatRows, savedServicePricing, serviceHasOwnPrice, missingLessonPrice, cloneCurriculum, createMaterials, createSetupData, defaultLevelNames, levelIds, lessonFormats, schedulingChoices, selection, serviceDefaults, setupAreas, mergeServiceValues, schoolLessonLengths, validateRooms, validateSetup, visibleFields, type ServiceBulkChanges, type SetupDiscount, type DiscountPolicy, type SetupCurriculum, type SetupMaterial, type SetupArea, type SetupExperience, type SetupRecord, type SetupRoom } from './setup-content'
+import { academyHoursDefaults, createDiscounts, formatAcademyHours, normalizePricing, pricingName, classPricesVary, hasSchoolLevel, formatRows, savedServicePricing, serviceHasOwnPrice, missingLessonPrice, cloneCurriculum, createMaterials, createSetupData, defaultLevelNames, levelIds, lessonFormats, schedulingChoices, selection, serviceDefaults, setupAreas, mergeServiceValues, schoolLessonLengths, validateRooms, validateSetup, visibleFields, type ServiceBulkChanges, type SetupDiscount, type DiscountPolicy, type SetupCurriculum, type SetupMaterial, type SetupArea, type SetupExperience, type SetupRecord, type SetupRoom } from './setup-content'
 import ServiceEditor from './ServiceEditor'
 import EventTypeEditor from './EventTypeEditor'
 import ServiceTable from './ServiceTable'
@@ -146,6 +146,9 @@ export default function SchoolSetup({ configuredData, onConfiguredChange, onSave
   async function applyBulkServices(ids: string[], changes: ServiceBulkChanges) {
     const next = { ...data, services: data.services.map(record => ids.includes(record.id) ? { ...record, values: mergeServiceValues(record.values, changes) } : record) }
     for (const service of next.services.filter(record => ids.includes(record.id))) {
+      if (changes.levelIds && !hasSchoolLevel(service.values, enabledLevels[experience])) {
+        setError('Choose at least one school level.'); return false
+      }
       const message = pricingError(service, data.plans)
       if (message) { setError(message); return false }
     }
@@ -201,6 +204,9 @@ export default function SchoolSetup({ configuredData, onConfiguredChange, onSave
   }
   async function save() {
     if (!area || !editor) return
+    if (area.id === 'services' && !hasSchoolLevel(editor.values, enabledLevels[experience])) {
+      setError('Choose at least one school level.'); return
+    }
     const savedValues = area.id === 'services' ? savedServicePricing(editor.values) : editor.values
     const message = (area.id === 'policies' && view !== 'calendar' ? validatePolicyDraft(editor.values) : null) || validateSetup(area, savedValues) || (area.id === 'locations' ? validateRooms(editor.rooms, data.services.map(record => record.id)) : null)
     if (message) { setError(message); return }

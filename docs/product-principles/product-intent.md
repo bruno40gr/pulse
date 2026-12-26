@@ -4,6 +4,8 @@
 
 - **School Onboarding owns recurring billing rules.** Contacts and Billing use the selected school plan’s saved billing frequency, pricing basis and first-period treatment. Keep one source of truth when a subscription changes.
 
+- **Every lesson requires progression levels.** Anyone who can edit School Onboarding can assign any enabled school level to any lesson, including Band and Little Rockers. Changing which levels a lesson offers leaves individual student placements and agreements intact.
+
 - **Lesson format is as important as instrument and duration.** Within a school plan, one service can offer independently editable per-student lesson prices for each format and length. Carry all three choices from Enrollment into Billing. Never require duplicate instruments or use plan order to select a format. Changing catalogue prices leaves individual agreements intact.
 
 - **A change of level, lesson length or instrument is a subscription migration.** Move the student to the new subscription at its applicable price in one continuous transition. Link the two subscriptions and preserve the original terms, invoices and payment history. In Contacts and Billing, keep these class details read-only during ordinary edits. Never require staff to cancel and re-enroll the student or count the move as a cancellation. This supersedes the earlier cancellation and replacement rule.
