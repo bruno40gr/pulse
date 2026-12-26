@@ -47,7 +47,7 @@ function matchCatalogue(input: Snapshot, row: Row) {
     (row.plan === null || row.plan === p.id) && (!links.length || links.includes(p.id)))
   if (candidates.length !== 1 || !candidates[0].id) return hold('Check plan assignment')
   const plan = candidates[0]
-  if (values.ownPrice == null && values.durationPrices) return hold('Check service pricing')
+  if (values.ownPrice == null && (values.durationPrices || values.formatDurationPrices !== undefined)) return hold('Check service pricing')
   // Apply proposed links only to this copy. Never mutate the catalogue or enrolment.
   const setup = {
     school: [{ id: 'snapshot', values: { catalogueSettings: input.settings } }],

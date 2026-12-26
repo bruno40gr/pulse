@@ -447,3 +447,36 @@ and permissions, both `ENABLE_OPERATIONAL_CALENDAR_CORRECTIONS=true` and
 
 Before release, verify both paths with real sign-ins on the complete
 calendar schema. Component checks use simulated responses.
+
+### Shared lesson pricing for Billing and Onboarding
+
+ODE-14 reads a proposed optional field on the selected school plan or
+on a service that has its own price. ODE-116 owns editing and saving it.
+Keep standard `durationPrices`. Store `formatDurationPrices` as a JSON
+string containing rows such as the following fictional example.
+
+```json
+[{"format":"semi","minutes":30,"price":"32.50"}]
+```
+
+Use `private`, `semi` and `group`. Omit the field entirely for a legacy
+price table. When present, only a private lesson with no private rows
+can use the standard prices. Each configured format needs one row per
+offered duration. Duplicates, malformed rows and missing combinations
+require review. The active service price source takes precedence. A
+mixed-format instrument with competing lesson plans at the same cadence
+cannot rely on link order or plan selection alone to distinguish rates.
+Individual agreements retain their recorded prices.
+
+### Review dates against a saved billing schedule
+
+Use `contact-school-cycle.cjs --scheduled-periods` offline with the same
+`snapshot` and verified `decisions` as `--review-periods`. Leave both
+issue fields empty (null). Add a `schedules` array. Each entry contains
+`tenant`, `account`, `month`, `revision`, `enrollments`, the approved
+`schedule` in Odeon's BillingSchedule format and its `evidence` reference.
+The schedule must cover each selected subscription once and agree with
+its independently verified start and anchored end. The issue date comes
+from the schedule. Due dates and collection dates are separate. This
+check cannot establish continuation, authorize charges or verify prior
+coverage.

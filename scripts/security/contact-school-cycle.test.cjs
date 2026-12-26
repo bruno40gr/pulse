@@ -298,3 +298,59 @@ test('line explanations reconcile per-account tuition, teacher and additional di
   assert.equal(result.summary.estimate.discountCents,2400)
   assert.equal(JSON.stringify(run()),JSON.stringify(result))
 })
+
+test('one instrument uses format and duration on a single plan, including tuition outlook',()=>{
+  const {tuitionOutlook}=require('./synthetic-harness.cjs').createHarness().load('lib/contact-tuition-outlook.ts')
+  const formats='["private","semi"]', ownPrice="Uses the school's pricing"
+  const durationPrices=JSON.stringify([{minutes:30,price:'40'},{minutes:60,price:'80'}])
+  const rates=[{format:'semi',minutes:30,price:'35'},{format:'semi',minutes:60,price:'73'}]
+  const read=(format,minutes,priceRows,own=false)=>{
+    const prices={durationPrices,formatDurationPrices:JSON.stringify(priceRows)}
+    const assigned={...row,format,minutes:String(minutes),service:'p',plan:'m',length:minutes,lessons:2}
+    const services=[{...service,values:{...service.values,formats,planIds:'["m"]',
+      ...(own?{ownPrice:'Has its own price',...prices}:{ownPrice})}}]
+    const plans=[{...plan,values:{...plan.values,...(own?{}:prices)}}]
+    const input={...data,services,plans,rows:[assigned]}
+    const out=tuitionOutlook({...input,subscriptions:[assigned],tenant:'t',account:'a'},'t','a')[0]
+    return [schoolTerms(input).rows[0].catalogueRate?.amountCents,out.rate]
+  }
+  for(const own of [false,true]){
+    for(const [format,length,rate] of [['private',30,4000],['private',60,8000],['semi-private',30,3500],['semi-private',60,7300]])
+      assert.deepEqual(read(format,length,rates,own),[rate,rate])
+    for(const bad of [[],null,[rates[0]],rates.concat(rates[1]),[{}],[{...rates[1],price:'2.222'}],
+      [{...rates[1],format:'semi-private'}]])
+      assert.deepEqual(read('semi-private',60,bad,own),[undefined,undefined])
+  }
+})
+test('two competing monthly lesson plans cannot assign a format by order or selection',()=>{
+  for(const links of [['m','s'],['s','m']]){
+    const services=[{...service,values:{...service.values,formats:'["private","semi"]',
+      planIds:JSON.stringify(links),ownPrice:"Uses the school's pricing"}}]
+    const plans=[plan,{id:'s',values:{...plan.values,price:'35'}}]
+    for(const format of ['private','semi-private']) for(const id of links)
+      assert.equal(schoolTerms({...data,services,plans,rows:[{...row,format,plan:id,service:'p'}]}).summary.provisional,0)
+  }
+})
+
+test('reviewed native billing schedules supply issue dates only for exact coverage and scope',()=>{
+  const {reviewScheduledPeriods}=require('./synthetic-harness.cjs').createHarness().load('lib/contact-agreement-drafts.ts')
+  const agreement={...decision,anchor:'2026-10-01',startsOn:'2027-01-01',issueDate:null,issueEvidence:null}
+  const schedule={start:'2026-10-01',coverageMonths:1,cadenceMonths:1,advanceDays:7,paymentDays:14,mode:'manual',custom:[]}
+  const entry={tenant:snapshot.tenant,account:member.account,enrollments:[member.enrollment],month:data.month,
+    revision:data.revision,evidence:'Approved account schedule',schedule}
+  const review=(entries,changes={})=>reviewScheduledPeriods(snapshot,[{...agreement,...changes}],entries)
+  const [period]=review([entry])
+  assert.equal(period.issueDate,'2026-12-25')
+  assert.equal(period.serviceStart,'2027-01-01')
+  assert.equal(period.endExclusive,'2027-02-01')
+  assert.equal(period.amountDue,null)
+  assert.equal(review([{...entry,schedule:{...schedule,advanceDays:0}}])[0].issueDate,'2027-01-01')
+  for(const changes of [{tenant:record(6)},{account:record(7)},{enrollments:[record(8)]},{revision:2},
+    {month:'2026-12-01'},{evidence:''},{schedule:{...schedule,occurrences:3}},
+    {schedule:{...schedule,coverageMonths:2,cadenceMonths:2,start:'2027-01-01'}}])
+    assert.throws(()=>review([{...entry,...changes}]))
+  for(const changes of [{issueDate:'2027-01-02'},{anchor:'2026-10-05'},{startsOn:'2027-01-03'}])
+    assert.throws(()=>review([entry],changes))
+  assert.throws(()=>review([]))
+  assert.throws(()=>review([entry,entry]))
+})

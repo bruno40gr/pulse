@@ -1,4 +1,4 @@
-import { billingDate } from './academy/academy-billing'
+import { billingDate, billingScheduleWarnings, previewBillingSchedule, type BillingSchedule } from './academy/academy-billing'
 import { auditAgreements } from './contact-agreement-audit'
 import { tuitionCycle } from './contact-cycle-simulation'
 
@@ -65,5 +65,44 @@ export function reviewInitialPeriods(input: Snapshot, decisions: Decision[]) {
     if (!cycle || d.startsOn.slice(0,7) !== input.month.slice(0,7)) throw Error('Check the first service period and original anchor')
     return { enrollment: d.enrollment, cycle: cycle.cycle, serviceStart: d.startsOn, endExclusive: cycle.end,
       rateCents: d.rateCents, issueDate: d.issueDate, accountNeedsReview: row.accountNeedsReview, amountDue: null }
+  })
+}
+
+// Use a reviewed account schedule only for the specific subscriptions it
+// covers. Keep the original anchor and service start from the agreement.
+export function reviewScheduledPeriods(input: Snapshot, decisions: (Omit<Decision, 'issueDate' | 'issueEvidence'> & { issueDate?: null; issueEvidence?: null })[],
+  schedules: { tenant: string; account: string; revision: number; month: string; evidence: string;
+    schedule: BillingSchedule; enrollments: string[] }[]) {
+  const assigned = new Map<string, { issueDate: string; issueEvidence: string; end: string }>()
+  const selected = new Map(decisions.map(d => [d.enrollment, d]))
+  for (const entry of schedules) {
+    if (entry.tenant !== input.tenant || entry.month !== input.month || entry.revision !== input.revision ||
+        !evidence(entry.evidence) || !Array.isArray(entry.enrollments) || !entry.enrollments.length ||
+        !entry.schedule.start.startsWith('20') || entry.schedule.start > input.month)
+      throw Error('Check schedule scope and evidence')
+    const { schedule, enrollments } = entry
+    const months = (Number(input.month.slice(0,4)) - Number(schedule.start.slice(0,4))) * 12 +
+      Number(input.month.slice(5,7)) - Number(schedule.start.slice(5,7))
+    const invoices = previewBillingSchedule(schedule, enrollments, months + schedule.custom.length + 1)
+    if (billingScheduleWarnings(invoices).length) throw Error('Resolve gaps or overlapping scheduled coverage')
+    for (const id of enrollments) {
+      const decision = selected.get(id)
+      if (!decision || decision.account !== entry.account || assigned.has(id))
+        throw Error('Check subscription ownership and schedule assignments')
+      const matches = invoices.flatMap(invoice => invoice.selections.filter(s => s.subscriptionId === id)
+        .flatMap(s => s.ranges.filter(r => r.start === decision.startsOn)
+          .map(r => ({ issueDate: invoice.issueDate, issueEvidence: entry.evidence, end: r.end }))))
+      if (matches.length !== 1) throw Error('Verify the scheduled service start')
+      assigned.set(id, matches[0])
+    }
+  }
+  const dated = decisions.map(d => {
+    const match = assigned.get(d.enrollment)
+    if (!match || d.issueDate != null || d.issueEvidence != null) throw Error('Missing schedule or conflicting issue instructions')
+    return { ...d, ...match }
+  })
+  return reviewInitialPeriods(input, dated).map((period, i) => {
+    if (period.endExclusive !== dated[i].end) throw Error('Verify the scheduled service end')
+    return period
   })
 }
