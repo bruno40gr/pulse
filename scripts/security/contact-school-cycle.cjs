@@ -3,9 +3,11 @@ const harness = require('./synthetic-harness.cjs').createHarness()
 const { auditAgreements, scheduleGaps } = harness.load('lib/contact-agreement-audit.ts')
 const { schoolCycle, schoolTerms } = harness.load('lib/contact-school-cycle.ts')
 const { draftAgreements, prepareAssignments, prepareScheduledAssignments, reviewInitialPeriods, reviewScheduledPeriods } = harness.load('lib/contact-agreement-drafts.ts')
+const { reviewMonthlyBatch } = harness.load('lib/contact-agreement-batch.ts')
 const { rehearseMonth } = harness.load('lib/contact-month-rehearsal.ts')
 const input = JSON.parse(require('node:fs').readFileSync(0,'utf8'))
 const commands = {
+  '--monthly-batch': data => reviewMonthlyBatch(data.snapshot, data.review),
   '--schedule-scenario': snapshot => rehearseMonth(snapshot, 'schedule-scenario'),
   '--rehearse': rehearseMonth,
   '--drafts': draftAgreements,

@@ -556,3 +556,26 @@ unpriced subscription that prevents ranking tuition on the same account.
 Both can apply to one line. A missing status only matters when the teacher
 rule applies to the period. Neither case authorizes an assumed discount.
 Review the other subscription first when it prevents a comparison.
+
+### Review continuing monthly subscriptions across a school
+
+Run `node scripts/security/contact-school-cycle.cjs --monthly-batch` with a
+private JSON object on standard input. The default output contains counts.
+Use `--details` only in a private location. Keep both files outside the repo.
+
+- `snapshot` is the complete agreement audit with school IDs enabled.
+- `review` carries the same `tenant`, `month` and `revision`, plus the school's
+  verified `issueDate`, `issueEvidence` and an array of `decisions`.
+- Each decision uses the identity and price fields of a matching enrollment
+  draft. Provide verified `continuing`, `evidence`, original `anchor` and
+  `rateCents`. A different agreed price requires `overrideEvidence`.
+  Leave individual `startsOn`, `issueDate` and `issueEvidence` unset.
+  The batch only covers whole calendar months aligned to the original cycle.
+
+Start with an empty decisions array to measure missing evidence. The command
+does not infer continuity from schedules or set the original anchor from the
+issue date. Use individual review for partial months and other cadences.
+A stale or duplicate decision stops the batch. Missing terms or an incomplete
+schedule hold the affected account together. Existing agreements and past
+endings are reported separately. Preparing an assignment neither establishes
+prior invoice coverage nor authorizes a write, invoice or payment.

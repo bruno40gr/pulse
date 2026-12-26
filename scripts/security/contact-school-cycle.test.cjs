@@ -495,3 +495,51 @@ test('the rehearsal distinguishes account pricing gaps from the student’s own 
   assert.equal(run([unknown,missing],[additional,{...teacher,endsOn:'2026-12-31'}]).groups[0].lines[0].reason,
     'Review other subscriptions before ranking tuition')
 })
+
+const {reviewMonthlyBatch}=require('./synthetic-harness.cjs').createHarness().load('lib/contact-agreement-batch.ts')
+const extraMember={...member,enrollment:record(20),student:record(21),account:record(22)}
+const batchSchool={...assignedSchool,expected:3,rows:[duo,member,extraMember]}
+const batchDecisions=draftAgreements(batchSchool).rows.map(({draft})=>({...draft,
+  anchor:'2026-10-01',continuing:true,evidence:'Verified signed terms',rateCents:draft.catalogueCents}))
+const monthlyReview={tenant:snapshot.tenant,month:data.month,revision:3,issueDate:'2026-12-28',issueEvidence:'School schedule'}
+const batch=(decisions,school=batchSchool,patch={})=>reviewMonthlyBatch(school,{...monthlyReview,decisions,...patch})
+test('monthly batch preserves individual anchors and prices, with no implied continuation',()=>{
+  const empty=batch([])
+  assert.equal(empty.summary.heldAccounts,2)
+  assert.equal(empty.summary.preparedSubscriptions,0)
+  const [a,b,c]=batchDecisions
+  const result=batch([c,{...b,rateCents:3600,overrideEvidence:'Signed exception'},a])
+  assert.equal(result.summary.preparedSubscriptions,3)
+  const line=result.prepared[0].assignments[0]
+  assert.equal(line.cycle,3)
+  assert.equal(line.agreement.anchor,'2026-10-01')
+  assert.equal(line.agreement.startsOn,data.month)
+  assert.equal(line.issueDate,monthlyReview.issueDate)
+  assert.equal(line.endExclusive,'2027-02-01')
+  assert.equal(line.agreement.rateCents,3600)
+  assert.equal(result.summary.amountDue,null)
+})
+test('one missing or exceptional agreement holds the whole account and leaves unrelated accounts independent',()=>{
+  const [a,b,c]=batchDecisions
+  for(const patch of [null,{anchor:null},{anchor:'2026-12-15'},{continuing:false},{evidence:' '},{rateCents:2700}]){
+    const result=batch(patch?[{...a,...patch},b,c]:[b,c])
+    assert.equal(result.summary.heldAccounts,1)
+    assert.equal(result.summary.waitingForAccount,1)
+    assert.equal(result.prepared.length,1)
+    assert.equal(result.prepared[0].summary.account,c.account)
+  }
+})
+test('monthly review rejects stale scope, duplicate decisions and mixed issue instructions',()=>{
+  const [a]=batchDecisions
+  for(const patch of [{revision:7},{tenant:record(33)},{issueEvidence:''},{issueDate:'2027-02-30'}])
+    assert.throws(()=>batch([],batchSchool,patch))
+  for(const patch of [{account:record(22)},{catalogueCents:100},{issueDate:'2027-01-01'},{student:record(50)}])
+    assert.throws(()=>batch([{...a,...patch}]))
+  assert.throws(()=>batch([a,a]))
+  const changed={...batchSchool,rows:[{...duo,endsOn:'2026-12-31'},{...member,terms:true},extraMember]}
+  assert.throws(()=>batch(batchDecisions,changed))
+  const result=batch([batchDecisions[2]],changed)
+  assert.equal(result.summary.ended,1)
+  assert.equal(result.summary.existing,1)
+  assert.equal(result.summary.preparedSubscriptions,1)
+})
