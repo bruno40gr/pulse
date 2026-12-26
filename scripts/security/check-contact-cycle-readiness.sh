@@ -37,8 +37,6 @@ end $$;
 alter table students add column person_id int;
 create table people(tenant_id uuid,id int,custom_fields jsonb);
 create table instructors(tenant_id uuid,person_id int);
-create table makeup_credits(tenant_id uuid,student_id int,enrollment_id int,status text,
-  source_occurrence_id int,booked_occurrence_id int);
 alter table academy_workspaces add column revision bigint default 1;
 update academy_workspaces set state=jsonb_set(state,'{setup,school}','[{"values":{"timezone":"UTC"}}]');
 create table operational_calendar_series(tenant_id uuid,id int,enrollment_id int,student_id int,
@@ -59,6 +57,24 @@ insert into operational_calendar_series_students select tenant_id,3,i,case when 
   where i not in (4,9) or (i=9 and tenant_id::text like '%2');
 -- An old direct anchor must not override a departed roster membership.
 insert into operational_calendar_series_students select tenant_id,2,2,1,'2026-12-01','2026-12-31' from academy_workspaces;
+create temporary view agreements as
+SQL
+sed "s/null::uuid/'00000000-0000-0000-0000-000000000001'::uuid/;s/null::date as month/'2027-01-01'::date as month/;s/false as include_ids/true as include_ids/" scripts/security/contact-agreement-audit.sql
+cat <<'SQL'
+do $$
+declare a jsonb;
+begin
+  select jsonb_object_agg(r->>'enrollment',r) into a from agreements,jsonb_array_elements(snapshot->'rows') r;
+  assert (select count(*) from jsonb_object_keys(a))=9;
+  assert a#>>'{5,scheduled}'='1' and a#>>'{5,fullMonth}'='true';
+  assert a#>>'{6,fullMonth}'='false' and a#>>'{6,scheduled}'='1';
+  assert a#>>'{7,series}'='0' and a#>>'{2,series}'='0';
+  assert a#>>'{9,series}'='0' and a#>>'{8,series}'='0';
+  assert a#>>'{1,durationMismatch}'='false' and a#>>'{5,durationMismatch}'='true';
+  assert not (a->'5' ? 'lessons');
+end $$;
+create table makeup_credits(tenant_id uuid,student_id int,enrollment_id int,status text,
+  source_occurrence_id int,booked_occurrence_id int);
 create temporary view forecast as
 SQL
 sed "s/null::uuid/'00000000-0000-0000-0000-000000000001'::uuid/;s/null::date as month/'2027-01-01'::date as month/;s/false as include_ids/true as include_ids/" scripts/security/contact-school-cycle.sql

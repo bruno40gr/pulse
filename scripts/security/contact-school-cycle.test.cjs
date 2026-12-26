@@ -175,3 +175,32 @@ test('respect inclusive effective dates, hold unknown eligibility and reject inv
   assert.equal(price([rule('ageYears')]).rows[0].status,'review')
   assert.throws(()=>price(both,'unknown'))
 })
+
+const {auditAgreements}=require('./synthetic-harness.cjs').createHarness().load('lib/contact-agreement-audit.ts')
+const evidence={...row,series:1,scheduled:4,fullMonth:true,boundaryMove:false,durationMismatch:false}
+const audit=rows=>auditAgreements({...data,purpose:'agreements',expected:rows.length,rows})
+
+test('agreement audit separates schedule and price gaps and keeps siblings together',()=>{
+  const sibling={...evidence,enrollment:'e2',student:'s2',series:0,scheduled:0,fullMonth:false}
+  const missing={...evidence,enrollment:'e3',minutes:null}
+  const result=audit([evidence,sibling,missing,{...evidence,enrollment:'e4',student:'s3',account:'b'}])
+  assert.deepEqual({...result.summary.accountReview},{scheduleAndPricing:1,scheduleOnly:0,pricingOnly:0,checkAgreement:1})
+  assert.deepEqual({...result.summary.subscriptionReview},{scheduleAndPricing:0,scheduleOnly:1,pricingOnly:1,checkAgreement:2})
+  assert.equal(result.summary.missingPlanAssignments,4)
+  assert.equal(result.summary.recordedAgreements,0)
+  assert.equal(result.summary.amountDue,null)
+  assert.equal(result.rows[0].proposal.anchor,null)
+  assert.equal(result.rows[0].proposal.effectiveFrom,null)
+  assert.throws(()=>schoolCycle({...data,purpose:'agreements'}),/cannot be used for billing/)
+})
+
+test('recorded agreements stay intact and incomplete evidence never produces new terms',()=>{
+  const result=audit([{...evidence,terms:true,plan:'m',linked:true}])
+  assert.equal(result.summary.recordedAgreements,1)
+  assert.equal(result.summary.provisionalRates,0)
+  assert.equal(result.summary.missingPlanAssignments,0)
+  for(const change of [{series:2},{scheduled:0},{fullMonth:false},{durationMismatch:true},{boundaryMove:true}])
+    assert.equal(audit([{...evidence,...change}]).rows[0].queue,'scheduleOnly')
+  assert.throws(()=>audit([{...evidence,series:null}]),/Incomplete agreement evidence/)
+  assert.throws(()=>audit([evidence,evidence]),/incomplete school snapshot/)
+})

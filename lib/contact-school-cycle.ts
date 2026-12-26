@@ -142,6 +142,7 @@ export function schoolTerms(input: Snapshot) {
 }
 
 export function schoolCycle(input: Snapshot) {
+  if ('purpose' in input && input.purpose === 'agreements') throw Error('Agreement evidence cannot be used for billing')
   const settings = validateSnapshot(input)
   // Count the full active roster, including classes whose own price is still under review.
   const family = new Map<string, Set<string>>()

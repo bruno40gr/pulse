@@ -164,6 +164,25 @@ Test with `bash scripts/security/check-contact-cycle-readiness.sh`. The
 isolated fixture includes a second school with matching local IDs and an
 ended enrolment. Neither may contribute to the target school's counts.
 
+### Review agreements before a school month
+
+Bind the tenant and first of the month in `scripts/security/contact-agreement-audit.sql`.
+Run the single read-only query and pipe its snapshot into
+`node scripts/security/contact-school-cycle.cjs --agreements`. Add `--details`
+for each subscription's proposed catalogue terms and independent schedule check.
+Row numbers belong to one snapshot. Keep all results private.
+
+The report groups subscriptions and accounts by missing schedule evidence,
+catalogue questions, both, or agreement review. An account can have one child
+missing a schedule and another missing a price. Each account appears once.
+Unassigned accounts are counted separately at subscription level. A proposal
+still needs evidence of continuation, effective dates, billing anchor, individual
+pricing and prior coverage. Existing terms stay under review.
+
+This check works before makeup tracking is installed. Scheduled counts may
+include makeups. The invoice calculator refuses this snapshot. Use a fresh
+full cycle snapshot for tuition after verifying makeup and coverage data.
+
 ### Propose catalogue terms before simulating a month
 
 Use the same school snapshot described below with `node scripts/security/contact-school-cycle.cjs --terms`.
