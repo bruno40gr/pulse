@@ -153,3 +153,52 @@ test('two schools reopen independent prices, policies and eligibility with no lo
     assert.deepEqual(state.setup.services[1], seed().state.setup.services[1])
   }
 })
+
+test('format edits survive reopening without changing other lengths, tenants or agreements', async () => {
+  const { editFormatPrices, lessonRatesFor, normalizePricing } = h.load('lib/school-setup-content.ts')
+  const db = { north: seed(), south: seed() }, open = workspace(db)
+  const other = JSON.stringify(db.south)
+  for (const price of ['70', '73', '70']) {
+    const { setup, save } = open('north')
+    setup.services[0].values = assign({ ...legacy, formats: '["private","semi"]' })
+    const plan = setup.plans?.[0]?.values || { kind: 'Subscription', basis: 'Per scheduled lesson', cadence: 'Monthly', first: 'Full amount', fee: '0', deposit: '0', price: '40', durationPrices: rates([[30,40],[60,80]]) }
+    setup.plans = [{ id: 'monthly', values: normalizePricing(editFormatPrices(plan, 'semi', rates([[30,35],[60,price]]))) }]
+    assert.equal(await save(setup), true)
+    const saved = open('north').setup.plans[0].values
+    assert.equal(JSON.stringify(['private','semi'].flatMap(format => lessonRatesFor(saved,format).map(row => row.price))), JSON.stringify(['40','80','35',price]))
+    assert.deepEqual(db.north.state.snapshot, seed().state.snapshot)
+    assert.deepEqual(db.north.state.setup.services[1], seed().state.setup.services[1])
+    assert.equal(JSON.stringify(db.south), other)
+  }
+})
+
+test('format tables fail closed, including absent non-private rows and conflicting suggestions', () => {
+  const { lessonRatesFor, setupAreas, validateSetup, servicePricePrefill, missingLessonPrice, servicePriceDraft, savedServicePricing } = h.load('lib/school-setup-content.ts')
+  const area = setupAreas.find(area => area.id === 'services')
+  const row = { format:'semi', minutes:30, price:'35' }
+  const values = { ...assign(legacy), formats:'["private","semi"]', ownPrice:ownPriceChoices[1], durationPrices:rates([[30,40],[60,80]]) }
+  const partial = { ...values, formatDurationPrices:JSON.stringify([row]) }
+  assert.match(validateSetup(area,partial), /60 minutes/)
+  assert.equal(lessonRatesFor(partial,'semi').length,1)
+  assert.equal(lessonRatesFor(partial,'group').length,0)
+  assert.equal(lessonRatesFor(partial,'private')[1].price,'80')
+  for (const invalid of ['{','[]','null',JSON.stringify([row,row]), ...[{format:'semi-private'},{price:35},{price:'1.234'},{minutes:4},{minutes:481},{minutes:30.5}].map(change => JSON.stringify([{...row,...change}]))]) {
+    const bad = { ...values, formatDurationPrices:invalid }
+    assert.ok(validateSetup(area,bad))
+    assert.equal(lessonRatesFor(bad,'private').length,0)
+  }
+  const plan = {id:'monthly',values:{kind:'Subscription',basis:'Per scheduled lesson',durationPrices:values.durationPrices,formatDurationPrices:JSON.stringify([row,{...row,minutes:60,price:'70'}])}}
+  const school = savedServicePricing({...partial,ownPrice:ownPriceChoices[0]})
+  assert.equal('formatDurationPrices' in school,false)
+  assert.equal(missingLessonPrice(school,plan.values),null)
+  const draft = servicePriceDraft(school,[plan])
+  assert.equal(lessonRatesFor(draft,'semi')[1].price,'70')
+  assert.equal(mergeServiceValues(draft,{planIds:[]}).formatDurationPrices,draft.formatDurationPrices)
+  assert.equal(servicePriceDraft(draft,[]).formatDurationPrices,draft.formatDurationPrices)
+  const second = {id:'other',values:{...plan.values,durationPrices:rates([[30,55],[60,80]])}}
+  for (const links of [['monthly','other'],['other','monthly']]) {
+    const service = {...school,planIds:JSON.stringify(links)}
+    assert.equal(servicePricePrefill(service,[plan,second])[0].price,'')
+    assert.equal(servicePricePrefill(service,[plan,second],'semi')[0].price,'35')
+  }
+})

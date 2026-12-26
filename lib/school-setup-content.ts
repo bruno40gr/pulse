@@ -166,6 +166,13 @@ function extrasLabel(values: Record<string, string>): string[] {
 }
 /** How a plan reads on a screen: the price first, then what it buys. No plumbing words. */
 export function pricingName(values: Record<string, string>): string {
+  if (values.formatDurationPrices !== undefined && values.basis === 'Per scheduled lesson') {
+    const prices = lessonFormats.map(({ id, label }) => {
+      const rows = lessonRatesFor(values, id)
+      return rows.length ? `${label}: ${rows.map(row => `${row.minutes} min ${plainAmount(row.price)}`).join(' / ')}` : ''
+    }).filter(Boolean)
+    return [...prices, BILLED[values.cadence] || 'monthly', ...extrasLabel(values)].join(' · ')
+  }
   const rates = durationRates(values)
   const label = values.kind === 'Single lesson'
     ? `${plainAmount(values.price)} per lesson`
@@ -202,15 +209,99 @@ export function serviceDurationRates(values: Record<string, string>): DurationRa
     return Array.isArray(parsed) ? parsed.filter((item): item is DurationRate => !!item && typeof item === 'object' && Number.isInteger(item.minutes) && typeof item.price === 'string') : []
   } catch { return [] }
 }
-/** Prices a service's own lengths from the plans it is sold under, so the owner edits numbers
- *  instead of typing them, and nothing is invented when a plan does not name that length. */
-export function servicePricePrefill(values: Record<string, string>, plans: SetupRecord[]): DurationRate[] {
-  const chosen = selection(values.planIds).map(id => plans.find(plan => plan.id === id)?.values).filter((plan): plan is Record<string, string> => !!plan)
+type PriceValues = Record<string, string>
+type FormatRate = DurationRate & { format: string }
+
+// Keep incomplete input editable, but never quote from an invalid or ambiguous table.
+function priceRows(raw: string, formatted: true, draft?: boolean): FormatRate[] | null
+function priceRows(raw: string, formatted: false, draft?: boolean): DurationRate[] | null
+function priceRows(raw: string, formatted: boolean, draft = false): DurationRate[] | null {
+  try {
+    const rows = JSON.parse(raw)
+    if (!Array.isArray(rows) || !rows.length) return null
+    const seen = new Set<string>()
+    for (const row of rows) {
+      if (!row || !Number.isInteger(row.minutes) || row.minutes < 5 || row.minutes > 480 ||
+        typeof row.price !== 'string' || (!draft && !/^\d{1,7}(\.\d{1,2})?$/.test(row.price)) ||
+        (formatted ? !lessonFormats.some(item => item.id === row.format) : row.format !== undefined)) return null
+      const key = `${row.format}:${row.minutes}`
+      if (seen.has(key)) return null
+      seen.add(key)
+    }
+    return rows
+  } catch { return null }
+}
+
+export function formatRows(values: PriceValues, draft = false) {
+  return priceRows(values.formatDurationPrices, true, draft) ?? []
+}
+
+export function lessonRatesFor(values: PriceValues, format: string): DurationRate[] {
+  if (!lessonFormats.some(item => item.id === format)) return []
+  if (values.formatDurationPrices !== undefined) {
+    const rows = formatRows(values)
+    const matching = rows.filter(row => row.format === format)
+    if (!rows.length || matching.length || format !== 'private') return matching
+  }
+  return priceRows(values.durationPrices, false) ?? []
+}
+
+export function editFormatPrices(values: PriceValues, format: string, rates: string) {
+  const rows = formatRows(values, true).filter(row => row.format !== format)
+  for (const { minutes, price } of JSON.parse(rates)) rows.push({ format, minutes, price })
+  const next = { ...values }
+  if (rows.length) next.formatDurationPrices = JSON.stringify(rows)
+  else delete next.formatDurationPrices
+  return next
+}
+
+export function servicePricePrefill(values: PriceValues, plans: SetupRecord[], format = 'private'): DurationRate[] {
+  const chosen = plans.filter(plan => selection(values.planIds).includes(plan.id))
+  const scheduled = chosen.filter(({ values: plan }) => plan.kind === 'Subscription' && plan.basis === 'Per scheduled lesson')
+  const sources = scheduled.length ? scheduled : chosen
   return serviceDurations(values).map(minutes => {
-    const rate = chosen.map(plan => durationRates(plan).find(item => item.minutes === minutes)).find((item): item is DurationRate => !!item)
-    return { minutes, price: rate?.price || chosen.find(plan => plan.price)?.price || '' }
+    const prices = new Set(sources.map(({ values: plan }) => plan.durationPrices || plan.formatDurationPrices !== undefined
+      ? lessonRatesFor(plan, format).find(item => item.minutes === minutes)?.price : plan.price))
+    const [price] = prices
+    return { minutes, price: prices.size === 1 && price ? price : '' }
   })
 }
+
+export function servicePriceDraft(values: PriceValues, plans: SetupRecord[]) {
+  if (values.durationPrices || values.formatDurationPrices !== undefined) return values
+  const formats = selection(values.formats)
+  const standard = servicePricePrefill(values, plans, formats.length === 1 ? formats[0] : 'private')
+  let next: PriceValues = { ...values, durationPrices: JSON.stringify(standard) }
+  if (formats.length > 1) for (const format of formats.filter(id => id !== 'private')) {
+    const rates = servicePricePrefill(values, plans, format)
+    next = editFormatPrices(next, format, JSON.stringify(rates))
+  }
+  return next
+}
+
+export function savedServicePricing(values: PriceValues) {
+  const next = { ...values }
+  if (!serviceHasOwnPrice(values)) {
+    delete next.formatDurationPrices
+    delete next.durationPrices
+  }
+  return next
+}
+
+export function missingLessonPrice(service: PriceValues, source: PriceValues) {
+  if (source.formatDurationPrices === undefined) return null
+  for (const format of lessonFormats.filter(item => selection(service.formats).includes(item.id))) {
+    const rows = lessonRatesFor(source, format.id)
+    for (const minutes of serviceDurations(service)) {
+      if (!rows.some(row => row.minutes === minutes) && !(format.id === 'private' && !source.durationPrices &&
+        !formatRows(source).some(row => row.format === 'private') && !serviceHasOwnPrice(source) && /^\d{1,7}(\.\d{1,2})?$/.test(source.price))) {
+        return `Set a ${format.label.toLowerCase()} price for ${minutes} minutes for ${service.name}.`
+      }
+    }
+  }
+  return null
+}
+
 /** A length the service no longer offers cannot keep a price of its own: dropping the length drops
  *  its price, so changing lesson lengths never blocks a save with a message about a length that is gone. */
 export function trimServiceRates(values: Record<string, string>, durations: string): string {
@@ -235,6 +326,7 @@ export function serviceAgeLabel(values: Record<string, string>): string {
 /** What a plan reads as for one class: a class with its own price quotes that price, never one
  *  it will not be charged. The plan record itself is untouched. */
 export function planLabelFor(plan: { values: Record<string, string> }, serviceValues: Record<string, string>): string {
+  if (serviceHasOwnPrice(serviceValues) && serviceValues.formatDurationPrices && plan.values.basis === 'Per scheduled lesson') return pricingName({ ...plan.values, ...serviceValues, durationPrices: serviceValues.durationPrices })
   const rates = serviceDurationRates(serviceValues)
   if (!serviceHasOwnPrice(serviceValues) || !rates.length) return pricingName(plan.values)
   // Whatever the plan's shape, the number shown is what this class charges.
@@ -432,9 +524,19 @@ export function visibleFields(area: SetupArea, values: Record<string, string>) {
 }
 export function validateSetup(area: SetupArea, values: Record<string, string>): string | null {
   if (area.id === 'eventTypes' && values.requiresStaff === 'Yes' && !eventStaffMinimum(values)) return 'Enter a minimum of 1 to 999 staff.'
-  if (area.id === 'plans' && values.durationPrices && values.kind === 'Subscription' && values.basis === 'Per scheduled lesson') {
-    const rates = durationRates(values)
-    if (!rates.length || new Set(rates.map(rate => rate.minutes)).size !== rates.length || rates.some(rate => rate.minutes < 5 || rate.minutes > 480 || !/^\d+(\.\d{1,2})?$/.test(rate.price))) return 'Set a valid price for each lesson duration, with no duplicate durations.'
+  const scheduled = values.kind === 'Subscription' && values.basis === 'Per scheduled lesson'
+  if (area.id === 'plans' || area.id === 'services') {
+    if (values.formatDurationPrices !== undefined) {
+      const rows = formatRows(values)
+      if (!rows.length) return 'Enter one valid price per format and length, with up to two decimal places.'
+      if (area.id === 'plans' && !scheduled) return 'Clear format prices before changing the pricing basis.'
+      if (area.id === 'services') {
+        if (!serviceHasOwnPrice(values) || rows.some(row => !serviceDurations(values).includes(row.minutes) || !selection(values.formats).includes(row.format))) return 'Clear prices for formats or lengths this service no longer offers.'
+        const missing = missingLessonPrice(values, values)
+        if (missing) return missing
+      }
+    }
+    if (area.id === 'plans' && scheduled && values.durationPrices && !priceRows(values.durationPrices, false)) return 'Set a valid price for each lesson duration, with no duplicate durations.'
   }
   if (area.id === 'locations') { const hoursError = academyHoursError(values.hours); if (hoursError) return hoursError }
   // TeacherEditor owns structured assignments, locations and the shared availability
@@ -468,7 +570,7 @@ export function validateSetup(area: SetupArea, values: Record<string, string>): 
       const lengths = serviceDurations(values)
       const rates = serviceDurationRates(values)
       const priced = new Map(rates.map(rate => [rate.minutes, rate.price]))
-      if (!lengths.length || new Set(rates.map(rate => rate.minutes)).size !== rates.length || rates.some(rate => !lengths.includes(rate.minutes)) || lengths.some(minutes => !/^\d+(\.\d{1,2})?$/.test(priced.get(minutes) || ''))) return 'Set a price for each lesson length this service offers.'
+      if (!priceRows(values.durationPrices, false) || !lengths.length || new Set(rates.map(rate => rate.minutes)).size !== rates.length || rates.some(rate => !lengths.includes(rate.minutes)) || lengths.some(minutes => !/^\d+(\.\d{1,2})?$/.test(priced.get(minutes) || ''))) return 'Set a price for each lesson length this service offers.'
     }
   }
   if (area.id === 'school' && String(values.lessonLengths ?? '').trim()) {

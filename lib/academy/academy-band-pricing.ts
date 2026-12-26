@@ -1,4 +1,4 @@
-import { durationRates, evaluateDiscount, pricingName, serviceDurations, serviceDurationRates, serviceHasOwnPrice, type SetupRecord, type SetupDiscount, type DiscountPolicy, type DiscountFacts } from '@/components/academy/content-studio-prototype/school-setup/setup-content'
+import { lessonRatesFor, ownPriceChoices, durationRates, evaluateDiscount, pricingName, serviceDurations, serviceDurationRates, serviceHasOwnPrice, type SetupRecord, type SetupDiscount, type DiscountPolicy, type DiscountFacts } from '@/components/academy/content-studio-prototype/school-setup/setup-content'
 import type { ExplorerPerson } from './event-explorer'
 
 export type BandPrice = {
@@ -13,7 +13,9 @@ export function bandPricingPlans(services: SetupRecord[], plans: SetupRecord[]) 
       const rates = bandPlanRates(plan, service)
       if (!rates.length) return []
       const length = rates.length === 1 && rates[0].minutes ? ` · ${rates[0].minutes} min` : ''
-      const label = pricingName({ ...plan.values, price: rates[0].price, durationPrices: JSON.stringify(rates) })
+      const display = { ...plan.values }
+      delete display.formatDurationPrices
+      const label = pricingName({ ...display, price: rates[0].price, durationPrices: JSON.stringify(rates) })
       return [{ key: JSON.stringify([service.id, plan.id]), service, plan, rates, label: `${service.values.name}${length} · ${label}` }]
     })
   })
@@ -53,6 +55,14 @@ export function bandPlanRates(plan: SetupRecord, service?: SetupRecord): { minut
     }
     if (values.durations !== undefined && !lengths.length) return []
     if (own && !scheduled && plan.values.kind !== 'Single lesson') return []
+    if (values.ownPrice != null && !ownPriceChoices.includes(values.ownPrice)) return []
+    if (!own && values.formatDurationPrices !== undefined) return []
+    const source = own ? values : plan.values
+    if (source.formatDurationPrices !== undefined && plan.values.kind === 'Subscription') {
+      if (!scheduled) return []
+      const rows = lessonRatesFor(source, 'group')
+      return rows.filter(row => valid(row.price) && lengths.includes(row.minutes))
+    }
     if (!own && !(scheduled && plan.values.durationPrices)) {
       const price = plan.values.price
       if (!valid(price)) return []

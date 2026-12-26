@@ -326,3 +326,17 @@ test('request pricing snapshot preserves unit and discounts through email and co
   assert.equal(result.receipt.pricing.unit, 'per session · billed monthly')
   assert.equal(result.receipt.monthlyPrice, '31.50')
 })
+
+test('Band takes the group row from the active price source only', () => {
+  const group = price => JSON.stringify([{ format:'group', minutes:60, price }])
+  const plan = { id:'month', values:{kind:'Subscription',basis:'Per scheduled lesson',cadence:'Monthly',durationPrices:'[{"minutes":60,"price":"80"}]',formatDurationPrices:group('35')} }
+  const service = { id:'band', values:{name:'Band',planIds:'["month"]',formats:'["group"]',durations:'60'} }
+  const read = () => pricingModel.bandPlanRates(plan,service).map(rate => rate.price).join(',')
+  assert.equal(read(),'35')
+  plan.values.formatDurationPrices = '[{"format":"semi","minutes":60,"price":"70"}]'
+  assert.equal(read(),'')
+  Object.assign(service.values,{ownPrice:'Has its own price',formatDurationPrices:group('47'),durationPrices:'[{"minutes":60,"price":"90"}]'})
+  assert.equal(read(),'47')
+  service.values.formatDurationPrices = '[]'
+  assert.equal(read(),'')
+})

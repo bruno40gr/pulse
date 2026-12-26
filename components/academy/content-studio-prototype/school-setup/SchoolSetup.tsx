@@ -15,13 +15,13 @@ import { Input } from '@/components/ui/Input'
 import { EmptyState } from '@/components/academy/ui/EmptyState'
 import { Select } from '@/components/ui/Select'
 import { colors, typography } from '@/lib/tokens'
-import { academyHoursDefaults, createDiscounts, formatAcademyHours, normalizePricing, pricingName, classPricesVary, durationRates, cloneCurriculum, createMaterials, createSetupData, defaultLevelNames, levelIds, lessonFormats, schedulingChoices, selection, serviceDefaults, setupAreas, mergeServiceValues, schoolLessonLengths, validateRooms, validateSetup, visibleFields, type ServiceBulkChanges, type SetupDiscount, type DiscountPolicy, type SetupCurriculum, type SetupMaterial, type SetupArea, type SetupExperience, type SetupRecord, type SetupRoom } from './setup-content'
+import { academyHoursDefaults, createDiscounts, formatAcademyHours, normalizePricing, pricingName, classPricesVary, formatRows, savedServicePricing, serviceHasOwnPrice, missingLessonPrice, cloneCurriculum, createMaterials, createSetupData, defaultLevelNames, levelIds, lessonFormats, schedulingChoices, selection, serviceDefaults, setupAreas, mergeServiceValues, schoolLessonLengths, validateRooms, validateSetup, visibleFields, type ServiceBulkChanges, type SetupDiscount, type DiscountPolicy, type SetupCurriculum, type SetupMaterial, type SetupArea, type SetupExperience, type SetupRecord, type SetupRoom } from './setup-content'
 import ServiceEditor from './ServiceEditor'
 import EventTypeEditor from './EventTypeEditor'
 import ServiceTable from './ServiceTable'
 import CurriculumSection from './CurriculumSection'
 import DiscountsPanel from './DiscountsPanel'
-import DurationPricing from './DurationPricing'
+import LessonPricing from './DurationPricing'
 import TeacherEditor from './TeacherEditor'
 import type { BookingContext } from '@/lib/academy/academy-calendar-booking'
 import RoomTable from './RoomTable'
@@ -126,8 +126,29 @@ export default function SchoolSetup({ configuredData, onConfiguredChange, onSave
     } finally { savingRef.current = false; setSaving(false) }
   }
   /** One edit across many classes, saved in a single commit so a half-applied change is impossible. */
+  function pricingError(service: SetupRecord, plans: SetupRecord[]) {
+    const services = setupAreas.find(item => item.id === 'services')
+    if (serviceHasOwnPrice(service.values)) return services && service.values.formatDurationPrices !== undefined
+      ? validateSetup(services, service.values) : null
+    const linked = plans.filter(plan => selection(service.values.planIds).includes(plan.id))
+    const formats = selection(service.values.formats)
+    for (const plan of linked) {
+      const competing = linked.filter(item => item.values.kind === 'Subscription' && item.values.basis === 'Per scheduled lesson' && item.values.cadence === plan.values.cadence)
+      if (formats.length > 1 && competing.includes(plan) && competing.length > 1 &&
+        (plan.values.formatDurationPrices === undefined || (formats.includes('private') && !formatRows(plan.values).some(row => row.format === 'private')))) {
+        return `Choose one ${plan.values.cadence.toLowerCase()} lesson plan for ${service.values.name} or set its own prices.`
+      }
+      const missing = missingLessonPrice(service.values, plan.values)
+      if (missing) return missing
+    }
+    return null
+  }
   async function applyBulkServices(ids: string[], changes: ServiceBulkChanges) {
     const next = { ...data, services: data.services.map(record => ids.includes(record.id) ? { ...record, values: mergeServiceValues(record.values, changes) } : record) }
+    for (const service of next.services.filter(record => ids.includes(record.id))) {
+      const message = pricingError(service, data.plans)
+      if (message) { setError(message); return false }
+    }
     return commit(next)
   }
   async function persistCatalogue(patch: Partial<CatalogueSettings>, names = schoolLevels[experience]) {
@@ -154,6 +175,10 @@ export default function SchoolSetup({ configuredData, onConfiguredChange, onSave
     if (area && area.id !== 'plans' && !data[area.id].length) { setEditor(null); setView('overview'); setError(''); const url = new URL(window.location.href); url.searchParams.delete('section'); window.history.pushState(null, '', url) }
     else { setEditor(null); setError(''); mainRef.current?.focus() }
   }
+  function replacePricing(values: Record<string, string>) {
+    if (!editor) return
+    setEditor({ ...editor, values: area?.id === 'plans' ? normalizePricing(values) : values }); setError('')
+  }
   function updateValues(patch: Record<string, string>) {
     if (!editor) return
     const next = { ...editor.values, ...patch }
@@ -176,7 +201,8 @@ export default function SchoolSetup({ configuredData, onConfiguredChange, onSave
   }
   async function save() {
     if (!area || !editor) return
-    const message = (area.id === 'policies' && view !== 'calendar' ? validatePolicyDraft(editor.values) : null) || validateSetup(area, editor.values) || (area.id === 'locations' ? validateRooms(editor.rooms, data.services.map(record => record.id)) : null)
+    const savedValues = area.id === 'services' ? savedServicePricing(editor.values) : editor.values
+    const message = (area.id === 'policies' && view !== 'calendar' ? validatePolicyDraft(editor.values) : null) || validateSetup(area, savedValues) || (area.id === 'locations' ? validateRooms(editor.rooms, data.services.map(record => record.id)) : null)
     if (message) { setError(message); return }
     if (area.id === 'teachers') {
       const serviceIds: string[] = editor.values.assignments ? JSON.parse(editor.values.assignments).map((assignment: { serviceId: string }) => assignment.serviceId) : [editor.values.service]
@@ -186,8 +212,14 @@ export default function SchoolSetup({ configuredData, onConfiguredChange, onSave
     }
     if (area.id === 'services' && selection(editor.values.planIds).some(id => !data.plans.some(plan => plan.id === id))) { setError('Choose available pricing models.'); return }
     const previous = editor.fresh ? undefined : data[area.id].find(item => item.id === editor.id)
-    const record: SetupRecord = { ...previous, id: editor.fresh ? (area.singleton ? data[area.id][0]?.id : undefined) || crypto.randomUUID() : editor.id, ...(area.id === 'locations' ? { rooms: editor.rooms.map(room => ({ ...room, name: room.name === previous?.rooms?.find(item => item.id === room.id)?.name ? room.name : room.name.trim() })) } : {}), values: Object.fromEntries(Object.entries(area.id === 'plans' ? normalizePricing(editor.values) : editor.values).map(([key, value]) => [key, value === previous?.values[key] ? value : value.trim()])) }
+    const record: SetupRecord = { ...previous, id: editor.fresh ? (area.singleton ? data[area.id][0]?.id : undefined) || crypto.randomUUID() : editor.id, ...(area.id === 'locations' ? { rooms: editor.rooms.map(room => ({ ...room, name: room.name === previous?.rooms?.find(item => item.id === room.id)?.name ? room.name : room.name.trim() })) } : {}), values: Object.fromEntries(Object.entries(area.id === 'plans' ? normalizePricing(editor.values) : savedValues).map(([key, value]) => [key, value === previous?.values[key] ? value : value.trim()])) }
     if (area.id === 'policies') record.values.agreements = data.policies[0]?.values.agreements || ''
+    if (area.id === 'plans' || area.id === 'services') {
+      for (const service of area.id === 'services' ? [record] : data.services.filter(item => !serviceHasOwnPrice(item.values) && selection(item.values.planIds).includes(record.id))) {
+        const problem = pricingError(service, area.id === 'plans' ? data.plans.map(plan => plan.id === record.id ? record : plan) : data.plans)
+        if (problem) { setError(problem); return }
+      }
+    }
     if (area.id === 'services') record.curriculum = cloneCurriculum(editor.curriculum)
     const next = { ...data, [area.id]: editor.fresh && !(area.singleton && data[area.id].length) ? [...data[area.id], record] : data[area.id].map(item => item.id === record.id ? record : item) }
     if (!await commit(next)) return
@@ -260,7 +292,7 @@ export default function SchoolSetup({ configuredData, onConfiguredChange, onSave
           {area.id === 'locations' && !roomsEditing && <h2 className={styles.sectionTitle}>Location Details</h2>}
           {area.id === 'plans' && <p className={styles.sectionDescription} role="status">{pricingName(editor.values)}</p>}
           {area.id === 'plans' && classPricesVary(data.services || []) && <p className={styles.sectionDescription}>Class prices vary by service</p>}
-          {area.id === 'plans' && editor.values.kind === 'Subscription' && editor.values.basis === 'Per scheduled lesson' && <DurationPricing rates={durationRates(editor.values)} lengths={schoolLessonLengths(data.school[0]?.values).length ? schoolLessonLengths(data.school[0]?.values) : undefined} onChange={value => updateValue('durationPrices', value)} />}
+          {area.id === 'plans' && editor.values.kind === 'Subscription' && editor.values.basis === 'Per scheduled lesson' && <LessonPricing values={editor.values} lengths={schoolLessonLengths(data.school[0]?.values).length ? schoolLessonLengths(data.school[0]?.values) : undefined} onChange={replacePricing} />}
           {area.id === 'teachers' && <TeacherEditor showAvailability={false} showAdminDuties={false} showBookingRules={false} showAssignments={false} bookingDefaults={data.policies[0]?.values} values={editor.values} services={data.services} locations={data.locations} levels={Object.fromEntries(enabledLevels[experience].map(id => [id, schoolLevels[experience][id]]))} onChange={values => { setEditor({ ...editor, values }); setError('') }} />}
           {area.id === 'policies' && (view === 'calendar' ? <ClosureTable values={editor.values} locations={data.locations} onChange={value => updateValue('closures', value)} /> : <PolicyEditor values={editor.values} onChange={values => { setEditor({ ...editor, values }); setError('') }} />)}
           {area.id === 'eventTypes' && <EventTypeEditor values={editor.values} onValue={updateValue} />}
@@ -272,7 +304,7 @@ export default function SchoolSetup({ configuredData, onConfiguredChange, onSave
           })}</FieldGrid></div>}
 
           {area.id === 'locations' && !roomsEditing && <LocationHours value={editor.values.hours || academyHoursDefaults} onChange={value => updateValue('hours', value)} />}
-          {area.id === 'services' && <ServiceEditor plans={data.plans} lessonLengths={schoolLessonLengths(data.school[0]?.values)} values={editor.values} levelNames={schoolLevels[experience]} enabledLevels={enabledLevels[experience]} curriculum={editor.curriculum} materials={editor.materials} onValue={updateValue} onValues={updateValues} onCurriculum={curriculum => setEditor(current => ({ ...(current || editor), curriculum }))} />}
+          {area.id === 'services' && <ServiceEditor onPricing={replacePricing} plans={data.plans} lessonLengths={schoolLessonLengths(data.school[0]?.values)} values={editor.values} levelNames={schoolLevels[experience]} enabledLevels={enabledLevels[experience]} curriculum={editor.curriculum} materials={editor.materials} onValue={updateValue} onValues={updateValues} onCurriculum={curriculum => setEditor(current => ({ ...(current || editor), curriculum }))} />}
           {area.id === 'school' && <section className={styles.formSection} aria-label="School logo"><Input label="School logo" type="file" accept="image/png,image/jpeg,image/webp" hint="PNG, JPEG or WebP, up to 5 MB" onChange={event => loadLogo(event.target.files?.[0])} />{editor.values.logo && <div className={styles.logoPreview}><Image src={editor.values.logo} alt="School logo preview" width={180} height={100} unoptimized /><Button variant="secondary" onClick={() => updateValue('logo', '')}>Remove logo</Button></div>}</section>}
           {area.id === 'locations' && roomsEditing && <RoomsEditor rooms={editor.rooms} services={data.services} onChange={updateRooms} />}
         </form> : <div className={styles.records}>{area.id === 'services' && <ServiceTable services={data.services} plans={data.plans} levelNames={schoolLevels[experience]} enabledLevels={enabledLevels[experience]} onEdit={record => edit(record)} onBulkApply={applyBulkServices} />}{area.id === 'plans' && !data.plans.length && <EmptyState variant="panel" density="compact" icon={<Wallet size={28} aria-hidden="true" />} title="No pricing models yet" description="Add a plan to set your prices and billing rules." />}{area.id !== 'services' && data[area.id].map(record => <DenseSectionPanel key={record.id} title={view === 'calendar' ? 'School calendar' : area.id === 'plans' ? pricingName(record.values) : record.values.name} headingLevel="h2" actions={!area.singleton ? <Button variant="ghost" aria-label={`Edit ${area.id === 'plans' ? pricingName(record.values) : record.values.name}`} onClick={() => edit(record)}><Pencil size={15} aria-hidden="true" />Edit</Button> : undefined}><dl className={area.id === 'locations' ? `${styles.facts} ${styles.locationFacts}` : styles.facts}>{(area.id === 'policies' ? [] : visibleFields(area, record.values)).filter(item => item.key !== 'name').map(item => <div key={item.key}><dt>{item.label}</dt><dd>{display(item.key, record.values[item.key])}</dd></div>)}</dl>{area.id === 'services' && <dl className={styles.facts}><div><dt>Lesson formats</dt><dd>{lessonFormats.filter(format => selection(record.values.formats).includes(format.id)).map(format => format.label).join(' · ')}</dd></div><div><dt>Scheduling</dt><dd>{schedulingChoices.filter(option => selection(record.values.scheduling).includes(option.value)).map(option => option.label).join(', ')}</dd></div><div><dt>Pricing models</dt><dd>{selection(record.values.planIds).map(id => { const plan = data.plans.find(item => item.id === id); return plan ? pricingName(plan.values) : '' }).filter(Boolean).join(' · ') || 'None selected'}</dd></div><div><dt>Levels offered</dt><dd>{display('levelIds', record.values.levelIds)}</dd></div></dl>}{area.id === 'teachers' && <p>{display('levelIds', record.values.levelIds)}</p>}{area.id === 'school' && record.values.logo && <div className={styles.logoPreview}><Image src={record.values.logo} alt="School logo" width={180} height={100} unoptimized /></div>}{area.id === 'locations' && <section className={styles.roomsSection} aria-label="Rooms"><div className={styles.roomsHeadingRow}><h3 className={styles.roomsHeading}>Rooms · {(record.rooms || []).length}</h3><Button variant="ghost" aria-label={`Edit rooms in ${record.values.name}`} onClick={() => { edit(record); setRoomsEditing(true) }}><Pencil size={15} aria-hidden="true" />Edit rooms</Button></div><RoomTable rooms={record.rooms || []} services={data.services} locationName={record.values.name} /></section>}</DenseSectionPanel>)}{area.id === 'plans' && <DiscountsPanel key={experience} policy={discountPolicies[experience]} onPolicySave={async policy => { if (!await persistCatalogue({ discountPolicy: policy })) return false; setDiscountPolicies(current => ({ ...current, [experience]: policy })); return true }} value={discounts[experience]} onSave={async value => { if (!await persistCatalogue({ discounts: value })) return false; setDiscounts(current => ({ ...current, [experience]: value })); return true }} onDirty={setCurriculumDirty} />}</div>}
