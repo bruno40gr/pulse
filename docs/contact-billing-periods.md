@@ -183,6 +183,35 @@ This check works before makeup tracking is installed. Scheduled counts may
 include makeups. The invoice calculator refuses this snapshot. Use a fresh
 full cycle snapshot for tuition after verifying makeup and coverage data.
 
+### Draft subscription agreements offline
+
+Run `node scripts/security/contact-school-cycle.cjs --drafts --details` with the
+agreement snapshot on stdin. Each subscription returns a draft, an existing
+agreement flag or review reasons. Drafts show the proposed catalogue rate and
+leave the agreed rate, continuation, evidence and dates blank. If any sibling
+or other subscription on the account needs review, the account stays flagged
+for discount review. A draft never establishes that a lesson is billable.
+
+To check the first service period, use an authorized private snapshot with
+`include_ids` enabled. Anonymous row numbers cannot be used. Keep the snapshot
+and all decisions outside the repository. Copy the nested draft for each
+subscription under review. Record the verified fields below.
+
+- `continuing` must be true. Set `rateCents` and the agreement reference in
+  `evidence`. A different price needs its own `overrideEvidence`.
+- Use the original cycle `anchor` and the first service date covered by this
+  agreement in `startsOn`. The first service date must fall in the review month.
+- Record the independent invoice `issueDate` and its `issueEvidence`.
+
+Pass a JSON object containing a fresh `snapshot` and a `decisions` array to
+`node scripts/security/contact-school-cycle.cjs --review-periods` on stdin.
+The check rejects a changed scope, catalogue revision, service, plan, duration,
+level or price. It computes the cycle containing the start date and the
+exclusive end from the original anchor. Evidence references must be checked
+by an authorized reviewer. The command only validates their presence.
+Period review does not check charge coverage or authorize invoicing.
+Neither command writes records.
+
 ### Propose catalogue terms before simulating a month
 
 Use the same school snapshot described below with `node scripts/security/contact-school-cycle.cjs --terms`.

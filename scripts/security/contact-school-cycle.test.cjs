@@ -204,3 +204,47 @@ test('recorded agreements stay intact and incomplete evidence never produces new
   assert.throws(()=>audit([{...evidence,series:null}]),/Incomplete agreement evidence/)
   assert.throws(()=>audit([evidence,evidence]),/incomplete school snapshot/)
 })
+
+const {draftAgreements,reviewInitialPeriods}=require('./synthetic-harness.cjs').createHarness().load('lib/contact-agreement-drafts.ts')
+const record=n=>'00000000-0000-0000-0000-'+String(n).padStart(12,'0')
+const member={...evidence,account:record(2),student:record(3),enrollment:record(4)}
+const snapshot={...data,purpose:'agreements',tenant:record(1),rows:[member]}
+const first=draftAgreements(snapshot).rows[0].draft
+const decision={...first,continuing:true,rateCents:4000,anchor:'2026-10-31',startsOn:'2027-01-05',
+  issueDate:'2026-12-29',issueEvidence:'Issue record',evidence:'Subscription record'}
+
+test('drafts propose terms without assuming a charge, continuation or issue date',()=>{
+  assert.equal(first.catalogueCents,4000)
+  for(const field of ['rateCents','continuing','anchor','startsOn','issueDate','evidence','issueEvidence'])
+    assert.equal(first[field],null)
+  const sibling={...member,student:record(5),enrollment:record(6),series:0,scheduled:0,fullMonth:false}
+  const other={...member,account:record(7),student:record(8),enrollment:record(9)}
+  const result=draftAgreements({...snapshot,expected:3,rows:[member,sibling,other]})
+  assert.equal(result.summary.drafts,2)
+  assert.equal(result.summary.draftsOnIncompleteAccounts,1)
+  assert.equal(result.rows[0].accountNeedsReview,true)
+  assert.equal(result.rows[1].draft,null)
+  assert.equal(result.rows[2].accountNeedsReview,false)
+  assert.equal(draftAgreements({...snapshot,rows:[{...member,terms:true}]}).rows[0].status,'existing')
+})
+
+test('review preserves the original monthly anchor, separate issue evidence and verified individual price',()=>{
+  const [result]=reviewInitialPeriods(snapshot,[{...decision,rateCents:3500,overrideEvidence:'Individual terms'}])
+  assert.equal(result.cycle,2)
+  assert.equal(result.serviceStart,'2027-01-05')
+  assert.equal(result.endExclusive,'2027-01-31')
+  assert.equal(result.rateCents,3500)
+  assert.equal(result.issueDate,'2026-12-29')
+  assert.equal(result.amountDue,null)
+  assert.equal(reviewInitialPeriods(snapshot,[{...decision,startsOn:'2027-01-31'}])[0].endExclusive,'2027-02-28')
+})
+
+test('review rejects stale or cross-school decisions, anonymous rows and undocumented terms',()=>{
+  for(const change of [{revision:0},{account:record(7)},{tenant:record(7)},{student:record(7)},{enrollment:record(7)},
+    {plan:'other'},{minutes:60},{catalogueCents:3000},{continuing:false},{evidence:''},{issueEvidence:null},
+    {issueDate:'2027-02-30'},{startsOn:'2026-12-01'},{anchor:'2027-01-06'},{rateCents:3000},{rateCents:null}])
+    assert.throws(()=>reviewInitialPeriods(snapshot,[{...decision,...change}]))
+  assert.throws(()=>reviewInitialPeriods(snapshot,[decision,decision]))
+  assert.throws(()=>reviewInitialPeriods({...snapshot,tenant:null},[decision]))
+  assert.throws(()=>reviewInitialPeriods({...snapshot,rows:[{...member,terms:true}]},[decision]))
+})

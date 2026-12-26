@@ -63,7 +63,8 @@ with target as (
       and r.starts_on<x.until_date and r.through_date>=x.month and (r.cancel_from is null or r.cancel_from>x.month)
   ) cal
 )
-select jsonb_build_object('purpose','agreements','month',month,'revision',revision,
+select jsonb_build_object('purpose','agreements','tenant',case when include_ids then tenant_id end,
+  'month',month,'revision',revision,
   'settings',setup#>>'{school,0,values,catalogueSettings}',
   'services',(select jsonb_agg(jsonb_build_object('id',s->>'id','values',(s->'values')-'image'))
     from jsonb_array_elements(setup->'services') s),
