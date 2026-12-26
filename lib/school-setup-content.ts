@@ -254,7 +254,11 @@ export function mergeServiceValues(values: Record<string, string>, changes: Serv
   if (changes.formats) next.formats = JSON.stringify(changes.formats)
   if (changes.scheduling) next.scheduling = JSON.stringify(changes.scheduling)
   if (changes.levelIds) next.levelIds = JSON.stringify(changes.levelIds)
-  if (changes.planIds) next.planIds = JSON.stringify(changes.planIds)
+  if (changes.planIds) {
+    next.planIds = JSON.stringify(changes.planIds)
+    // Older services show the school-price switch as on without storing its value.
+    if (changes.planIds.length && !next.ownPrice) next.ownPrice = ownPriceChoices[0]
+  }
   return next
 }
 export function pricingSummary(values: Record<string, string>): string {

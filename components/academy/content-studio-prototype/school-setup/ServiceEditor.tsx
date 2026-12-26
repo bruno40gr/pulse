@@ -12,7 +12,7 @@ import { SearchSelect } from '@/components/academy/ui/SearchSelect'
 import { EmptyState } from '@/components/academy/ui/EmptyState'
 import { FieldLabel } from '@/components/academy/ui/FieldLabel'
 import { SectionTitle } from '@/components/academy/ui/SectionTitle'
-import { levelIds, defaultLevelNames, lessonFormats, schedulingChoices, selection, ownPriceChoices, planLabelFor, serviceHasOwnPrice, servicePricePrefill, trimServiceRates, serviceDurationRates, serviceDurations, type SetupCurriculum, type SetupMaterial, type SetupRecord } from './setup-content'
+import { mergeServiceValues, levelIds, defaultLevelNames, lessonFormats, schedulingChoices, selection, ownPriceChoices, planLabelFor, serviceHasOwnPrice, servicePricePrefill, trimServiceRates, serviceDurationRates, serviceDurations, type SetupCurriculum, type SetupMaterial, type SetupRecord } from './setup-content'
 import styles from './school-setup.module.css'
 import ServiceImageSection from './ServiceImageSection'
 import DurationPricing from './DurationPricing'
@@ -46,7 +46,9 @@ export default function ServiceEditor({ values, levelNames, enabledLevels = leve
   const [picker, setPicker] = useState<string | null>(null)
   const toggle = (key: string, id: string, checked: boolean) => {
     const selected = selection(values[key])
-    onValue(key, JSON.stringify(checked ? [...selected, id] : selected.filter(value => value !== id)))
+    const ids = checked ? [...selected, id] : selected.filter(value => value !== id)
+    if (key === 'planIds') onValues(mergeServiceValues(values, { planIds: ids }))
+    else onValue(key, JSON.stringify(ids))
   }
   const selectedPlans = selection(values.planIds)
   const visiblePlans = [...plans, ...selectedPlans.filter(id => !plans.some(plan => plan.id === id)).map(id => ({ id, values: { name: `Unavailable pricing model: ${id}` } }))]
