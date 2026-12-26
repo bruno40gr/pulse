@@ -255,6 +255,35 @@ test('custom enrollment request message is snapshotted independently of policy c
 
 
 const pricingModel = load(path.join(root, 'lib/academy/academy-band-pricing.ts'))
+test('Band requests offer only saved lengths and keep service prices separate on a shared plan', () => {
+  const plan = { id: 'monthly', values: { kind: 'Subscription', basis: 'Per scheduled lesson', cadence: 'Monthly', price: '40',
+    durationPrices: '[{"minutes":30,"price":"40"},{"minutes":60,"price":"80"}]' } }
+  const service = { id: 'band', values: { name: 'Band', formats: '["group"]', durations: '60', planIds: '["monthly"]',
+    ownPrice: 'Has its own price', durationPrices: '[{"minutes":60,"price":"35"}]' } }
+  const other = { id: 'ensemble', values: { ...service.values, name: 'Jazz Ensemble', durationPrices: '[{"minutes":60,"price":"47"}]' } }
+  const choices = pricingModel.bandPricingPlans([other, service], [plan])
+  assert.equal(choices.length, 2)
+  assert.notEqual(choices[0].key, choices[1].key)
+  assert.deepEqual(plain(choices[0].rates), [{ minutes: 60, price: '47' }])
+  const choice = choices[1]
+  assert.deepEqual(plain(choice.rates), [{ minutes: 60, price: '35' }])
+  assert.match(choice.label, /Band.*60 min.*\$35/)
+  assert.doesNotMatch(choice.label, /\$40|\$80|30 min/)
+  const price = pricingModel.quoteBandPrice(choice.service, choice.plan, choice.rates[0].price, [], { combination: 'best', order: 'percentage-first' })
+  const group = { ...band(), pendingMemberIds: ['sophie'] }
+  const [request] = requestModel.sendBandEnrollmentRequests([], group, ['sophie'], explorerPeople, [], price.amount, [], undefined, price)
+  assert.equal(request.pricing.serviceId, 'band')
+  assert.equal(request.monthlyPrice, '35.00')
+  assert.match(requestModel.bandEnrollmentRequestEmail(request, 'Sophie').body, /\$35\.00 · per session/)
+  const options = changes => pricingModel.bandPricingPlans([{ ...service, values: { ...service.values, ...changes } }], [plan])
+  for (const durationPrices of ['', '[]', 'bad', '[{"minutes":30,"price":"35"}]', '[{"minutes":60,"price":"35"},{"minutes":60,"price":"80"}]']) {
+    assert.equal(options({ durationPrices }).length, 0)
+  }
+  assert.equal(options({ formats: '["private"]' }).length, 0)
+  assert.deepEqual(plain(options({ ownPrice: "Uses the school's pricing" })[0].rates), [{ minutes: 60, price: '80' }])
+  assert.equal(options({ ownPrice: "Uses the school's pricing", durations: '45' }).length, 0)
+})
+
 test('band pricing follows linked service plans, never inventing a missing plan', () => {
   const service = { id: 'band', values: { name: 'Band', planIds: '["group"]' } }
   const plan = { id: 'group', values: { kind: 'Subscription', basis: 'Per scheduled lesson', cadence: 'Monthly', durationPrices: '[{"minutes":60,"price":"35"}]' } }

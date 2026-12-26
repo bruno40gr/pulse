@@ -1,4 +1,4 @@
-import { durationRates, evaluateDiscount, type SetupRecord, type SetupDiscount, type DiscountPolicy, type DiscountFacts } from '@/components/academy/content-studio-prototype/school-setup/setup-content'
+import { durationRates, evaluateDiscount, pricingName, serviceDurations, serviceDurationRates, serviceHasOwnPrice, type SetupRecord, type SetupDiscount, type DiscountPolicy, type DiscountFacts } from '@/components/academy/content-studio-prototype/school-setup/setup-content'
 import type { ExplorerPerson } from './event-explorer'
 
 export type BandPrice = {
@@ -9,7 +9,13 @@ export function bandPricingPlans(services: SetupRecord[], plans: SetupRecord[]) 
   return services.filter(service => /\b(band|ensemble)\b/i.test(service.values.name)).flatMap(service => {
     let ids: string[] = []
     try { const parsed: unknown = JSON.parse(service.values.planIds || '[]'); ids = Array.isArray(parsed) ? parsed.filter((id): id is string => typeof id === 'string') : [] } catch { /* No configured link. */ }
-    return plans.filter(plan => ids.includes(plan.id)).map(plan => ({ service, plan }))
+    return plans.filter(plan => ids.includes(plan.id)).flatMap(plan => {
+      const rates = bandPlanRates(plan, service)
+      if (!rates.length) return []
+      const length = rates.length === 1 && rates[0].minutes ? ` · ${rates[0].minutes} min` : ''
+      const label = pricingName({ ...plan.values, price: rates[0].price, durationPrices: JSON.stringify(rates) })
+      return [{ key: JSON.stringify([service.id, plan.id]), service, plan, rates, label: `${service.values.name}${length} · ${label}` }]
+    })
   })
 }
 export function bandDiscountFacts(student: ExplorerPerson, people: ExplorerPerson[]): DiscountFacts {
@@ -33,8 +39,34 @@ export function quoteBandPrice(service: SetupRecord, plan: SetupRecord, rate: st
   if (total <= 0) throw new Error('The selected discounts leave no payable amount. Choose another discount.')
   return { planId: plan.id, serviceId: service.id, label: values.name || values.kind, unit, recurring, baseAmount: (base / 100).toFixed(2), amount: (total / 100).toFixed(2), discountIds: selected.map(discount => discount.id) }
 }
-export function bandPlanRates(plan: SetupRecord) {
-  return durationRates(plan.values)
+export function bandPlanRates(plan: SetupRecord, service?: SetupRecord): { minutes: number | null; price: string }[] {
+  if (!service) return durationRates(plan.values)
+  const values = service.values
+  const own = serviceHasOwnPrice(values)
+  const scheduled = plan.values.kind === 'Subscription' && plan.values.basis === 'Per scheduled lesson'
+  const lengths = serviceDurations(values)
+  const valid = (price: string) => /^\d+(\.\d{1,2})?$/.test(price) && Number(price) > 0
+  try {
+    if (values.formats) {
+      const formats: unknown = JSON.parse(values.formats)
+      if (!Array.isArray(formats) || !formats.includes('group')) return []
+    }
+    if (values.durations !== undefined && !lengths.length) return []
+    if (own && !scheduled && plan.values.kind !== 'Single lesson') return []
+    if (!own && !(scheduled && plan.values.durationPrices)) {
+      const price = plan.values.price
+      if (!valid(price)) return []
+      return (scheduled || plan.values.kind === 'Single lesson') && lengths.length
+        ? lengths.map(minutes => ({ minutes, price })) : [{ minutes: null, price }]
+    }
+    // A missing or damaged duration table must never fall back to the plan's headline price.
+    const raw: unknown = JSON.parse((own ? values : plan.values).durationPrices)
+    const rows = own ? serviceDurationRates(values) : durationRates(plan.values)
+    if (!Array.isArray(raw) || raw.length !== rows.length || new Set(rows.map(row => row.minutes)).size !== rows.length) return []
+    if (own && (!lengths.length || rows.length !== lengths.length || rows.some(row => !lengths.includes(row.minutes)))) return []
+    if (rows.some(row => !valid(row.price) || row.minutes < 5 || row.minutes > 480)) return []
+    return rows.filter(row => !lengths.length || lengths.includes(row.minutes))
+  } catch { return [] }
 }
 export function eligibleBandDiscounts(discounts: SetupDiscount[], students: ExplorerPerson[], people: ExplorerPerson[], date: string) {
   return discounts.filter(discount => (!discount.startsOn || discount.startsOn <= date) && (!discount.endsOn || discount.endsOn >= date) && students.length > 0 && students.every(student => evaluateDiscount(discount, bandDiscountFacts(student, people)) === 'eligible'))
