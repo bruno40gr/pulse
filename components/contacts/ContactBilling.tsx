@@ -30,7 +30,8 @@ import { colors, spacing, typography } from '@/lib/tokens'
 const dateLabel = (date: string) => new Date(date + 'T12:00:00Z').toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' })
 const today = () => new Intl.DateTimeFormat('sv-SE', { timeZone: COMMUNICATION_TIME_ZONE }).format(new Date())
 
-type MonthlyOffer = { service: string; plan: string; level: string; minutes: number; title: string; levelName: string; priceCents: number }
+type MonthlyOffer = { service: string; plan: string; level: string; minutes: number; title: string; levelName: string; priceCents: number;
+  cadence: string; basis: string; firstPeriod: string }
 
 function SubscriptionMigration({ plan, choices, schedule, catalogue, current, native }: {
   native?: { invoices: Charge[]; open: (id: string) => void }
@@ -49,7 +50,9 @@ function SubscriptionMigration({ plan, choices, schedule, catalogue, current, na
       if (!response.ok || body.canWrite !== false || body.unavailable || !Number.isSafeInteger(body.revision) || body.revision < 0 ||
         ['tenant', 'account', 'student', 'enrollment'].some(field => params.get(field) !== body[field]) ||
         !Array.isArray(body.options) || !body.options.every((item: MonthlyOffer) => item &&
-          [item.service, item.plan, item.level, item.title, item.levelName].every(v => typeof v === 'string' && v.trim()) &&
+          [item.service, item.plan, item.level, item.title, item.levelName, item.cadence, item.basis, item.firstPeriod]
+            .every(v => typeof v === 'string' && v.trim()) &&
+          ['Fixed amount', 'Per scheduled lesson'].includes(item.basis) &&
           Number.isInteger(item.minutes) && item.minutes > 0 && Number.isSafeInteger(item.priceCents) && item.priceCents >= 0)) {
         throw Error('Subscription options unavailable.')
       }
@@ -76,10 +79,11 @@ function SubscriptionMigration({ plan, choices, schedule, catalogue, current, na
         </Select>}
       {native ? (preview && catalogue && revision !== undefined ?
         <TuitionReview key={target} catalogue={catalogue} revision={revision} offer={preview} invoices={native.invoices} open={native.open} /> :
-        !options.length && <Notice>No alternative monthly plans are available.</Notice>) : <>
+        !options.length && <Notice>No alternative subscription plans are available.</Notice>) : <>
       <FieldGrid>
         <DetailField label={plan.frequency?.includes('(estimate)') ? 'Estimated rate' : 'Current price'} value={[money(plan.priceCents ?? null), plan.frequency].filter(Boolean).join(' · ')} />
-        <DetailField label="New monthly price" value={money(choice?.priceCents ?? preview?.priceCents ?? null)} />
+        <DetailField label={preview?.basis === 'Per scheduled lesson' ? 'New price per lesson' : 'New monthly price'}
+          value={money(choice?.priceCents ?? preview?.priceCents ?? null)} />
       </FieldGrid>
       <DetailField label="Effective date" value={choice ? new Date(`${choice.effectiveFrom}T12:00:00Z`).toLocaleDateString('en-US', {
         month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC',

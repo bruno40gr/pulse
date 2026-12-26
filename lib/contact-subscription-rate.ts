@@ -3,7 +3,7 @@ import { readCatalogueSettings } from '@/lib/catalogue-settings'
 import { lessonPrice } from './contact-lesson-price'
 import { cents } from '@/lib/contact-billing'
 import {
-  defaultLevelNames, levelIds, ownPriceChoices, selection, serviceDurations,
+  defaultLevelNames, levelIds, offeredLengths, ownPriceChoices, selection,
   serviceHasOwnPrice, setupAreas, validateSetup, type SetupRecord,
 } from '@/lib/school-setup-content'
 
@@ -63,7 +63,7 @@ function resolveRate(setup: Record<string, SetupRecord[]>, request: RateRequest,
     (service.bookingKind && service.bookingKind !== 'lesson') || !ownPriceChoices.includes(service.ownPrice) ||
     !offered(service.formats, format) || !offered(service.scheduling, 'Recurring appointments') ||
     !offered(service.levelIds, request.level) || !offered(service.planIds, request.plan) ||
-    !serviceDurations(service).includes(request.minutes) || plan.kind !== 'Subscription' ||
+    !offeredLengths(service, format).includes(request.minutes) || plan.kind !== 'Subscription' ||
     !['Fixed amount', 'Per scheduled lesson'].includes(plan.basis) || validateSetup(services, service) || validateSetup(plans, plan)) return null
 
   const fixed = plan.basis === 'Fixed amount'
@@ -133,16 +133,18 @@ export function monthlyOffers(setup: Record<string, SetupRecord[]>) {
     if (!title || !service || service !== service.trim() || service.length > 128) continue
     const ids = selection(values.planIds)
     if (!Array.isArray(ids)) continue
-    const fixed = ids.filter(id => typeof id === 'string' && id && id === id.trim() && id.length <= 128 &&
-      unique(setup.plans, id)?.basis === 'Fixed amount')
+    const monthly = ids.filter(id => typeof id === 'string' && id && id === id.trim() && id.length <= 128 &&
+      ['Fixed amount', 'Per scheduled lesson'].includes(unique(setup.plans, id)?.basis ?? '') &&
+      unique(setup.plans, id)?.cadence === 'Monthly')
     for (const level of enabled) {
       if (!offered(values.levelIds, level)) continue
       const levelName = setup.school[0].values[level]?.trim() || defaultLevelNames[level]
-      for (const minutes of serviceDurations(values)) {
-        for (const plan of fixed) {
+      for (const minutes of offeredLengths(values, 'private')) {
+        for (const plan of monthly) {
           const selection = { service, plan, level, minutes }
           const rate = resolveRate(setup, selection, enabled)
-          if (rate?.unit !== 'month') continue
+          if (!rate || rate.cadence !== 'Monthly' ||
+            (rate.basis === 'Fixed amount' ? rate.unit !== 'month' : rate.unit !== 'scheduledLesson')) continue
           const key = `${title} · ${levelName} · ${minutes} min`.toLowerCase()
           offers.set(key, offers.has(key) ? null : { ...selection, title, levelName, priceCents: rate.amountCents,
             cadence: rate.cadence, basis: rate.basis, firstPeriod: rate.firstPeriod })

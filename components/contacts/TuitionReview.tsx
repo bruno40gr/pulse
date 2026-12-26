@@ -5,7 +5,8 @@ import { Notice } from '@/components/ui/Notice'
 import { addBillingDays, billingDate } from '@/lib/academy/academy-billing'
 import { money } from './BillingViews'
 
-type Offer = { service: string; plan: string; level: string; minutes: number; priceCents: number }
+type Offer = { service: string; plan: string; level: string; minutes: number; priceCents: number;
+  cadence: string; basis: string; firstPeriod: string }
 type Review = {
   effectiveFrom: string; currentRateCents: number; currentBasis: string; currentCadence: string
   serviceStart: string | null; serviceEndExclusive: string | null; issueDate: string | null
@@ -35,6 +36,8 @@ export function TuitionReview({ catalogue, revision, offer, invoices, open }: {
   const [date, setDate] = useState('')
   const [result, setResult] = useState<{ date: string; review?: Review; message?: string }>()
   const valid = /^20\d{2}-/.test(date) && billingDate(date)
+  const perLesson = offer.basis === 'Per scheduled lesson'
+  const expectedUnit = perLesson ? 'scheduledLesson' : 'month'
   const params = new URLSearchParams(catalogue.split('?')[1])
   params.set('subscriptionRate', 'migration')
   const { service, plan, level, minutes } = offer
@@ -55,7 +58,9 @@ export function TuitionReview({ catalogue, revision, offer, invoices, open }: {
       const body = await response.json()
       if (!response.ok || body.canWrite !== false || body.revision !== revision ||
         ['tenant','account','student','enrollment'].some(key => expected.get(key) !== body[key]) ||
-        body.proposedRate?.amountCents !== offer.priceCents || body.proposedRate.unit !== 'month' ||
+        body.proposedRate?.amountCents !== offer.priceCents || body.proposedRate.unit !== expectedUnit ||
+        body.proposedRate.basis !== offer.basis || body.proposedRate.cadence !== offer.cadence ||
+        body.proposedRate.firstPeriod !== offer.firstPeriod ||
         body.migrationReview?.effectiveFrom !== date) throw Error()
       if (body.migrationReview.missingTerms === true) {
         if (!cancel.signal.aborted) setResult({ date, message: 'The original subscription terms are missing. Check the agreed price, start date and billing cycle.' })
@@ -79,7 +84,7 @@ export function TuitionReview({ catalogue, revision, offer, invoices, open }: {
       if (!cancel.signal.aborted) setResult({ date, message: 'Could not verify billing dates for this change. Check the original subscription and invoices.' })
     })
     return () => cancel.abort()
-  }, [url, date, offer.priceCents, revision, valid])
+  }, [url, date, offer.priceCents, offer.basis, offer.cadence, offer.firstPeriod, expectedUnit, revision, valid])
   const current = valid && result?.date === date ? result : undefined
   const review = current?.review
   const count = review?.blockingInvoices.length ?? 0
@@ -89,7 +94,7 @@ export function TuitionReview({ catalogue, revision, offer, invoices, open }: {
     <FieldGrid>
       <DetailField label="Current rate" value={review ? money(review.currentRateCents) + ' · ' +
         (review.currentBasis === 'Per scheduled lesson' ? 'Per lesson' : review.currentCadence) : '—'} />
-      <DetailField label="New monthly price" value={money(offer.priceCents)} />
+      <DetailField label={perLesson ? 'New price per lesson' : 'New monthly price'} value={money(offer.priceCents)} />
     </FieldGrid>
     <div role="status">
       {!valid ? 'Choose a change date to check existing invoices.' : current?.message ? <Notice variant="warning">{current.message}</Notice>

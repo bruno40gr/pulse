@@ -3,7 +3,7 @@ import { tuitionDiscounts } from './contact-tuition-discounts'
 import { addBillingDays, addBillingMonths, billingDate } from './academy/academy-billing'
 import { simulateTuition } from './contact-cycle-simulation'
 import { classCatalogueRate, subscriptionRate } from './contact-subscription-rate'
-import { ownPriceChoices, selection, serviceDurations, type SetupRecord } from './school-setup-content'
+import { offeredLengths, ownPriceChoices, selection, type SetupRecord } from './school-setup-content'
 
 type Row = {
   account: string | null; student: string; enrollment: string; format: string
@@ -47,7 +47,7 @@ function matchCatalogue(input: Snapshot, row: Row) {
     if (!values.ownPrice) return hold('Confirm class pricing source')
   }
   const minutes = Number(row.minutes)
-  if (!minutes || !serviceDurations(values).includes(minutes)) return hold('Check duration')
+  if (!minutes || !offeredLengths(values, format).includes(minutes)) return hold('Check duration')
   const level = /^\d$/.test(row.level ?? '') ? 'level' + row.level : row.level?.toLowerCase().replace(/^level /, 'level')
   if (!level || !selection(values.levelIds).includes(level)) return hold('Check level')
   const links = selection(values.planIds)

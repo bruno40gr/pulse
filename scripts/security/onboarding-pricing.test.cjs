@@ -257,6 +257,21 @@ test('saved format tables cannot silently revert to legacy prices or lose malfor
 })
 
 
+test('Billing resolves only offered format and length pairs from saved school pricing', () => {
+  const plan = { id: 'monthly', values: { kind: 'Subscription', basis: 'Per scheduled lesson', cadence: 'Monthly',
+    first: 'Full amount', fee: '0', deposit: '0', price: '40', durationPrices: rates([[30,40],[45,50]]) } }
+  const service = { id: 'mixed', values: { name: 'Mixed', formats: '["group","private"]', durations: '30, 45',
+    scheduling: '["Recurring appointments"]', levelIds: '["level1"]', planIds: '["monthly"]',
+    ownPrice: "Uses the school's pricing", offeredPairs: JSON.stringify([{ format: 'private', minutes: 30 }, { format: 'group', minutes: 45 }]) } }
+  const setup = { school: [{ id: 'school', values: { catalogueSettings: JSON.stringify({ version: 1, enabledLevels: ['level1'],
+    materials: [], discounts: [], discountPolicy: { combination: 'best', order: 'percentage-first' } }) } }], services: [service], plans: [plan] }
+  const request = minutes => ({ service: 'mixed', plan: 'monthly', level: 'level1', minutes })
+  assert.equal(subscriptionRate(setup, request(30))?.amountCents, 4000)
+  assert.equal(subscriptionRate(setup, request(45)), null)
+  assert.equal(classCatalogueRate(setup, request(45), 'group')?.amountCents, 5000)
+  assert.equal(classCatalogueRate(setup, request(30), 'group'), null)
+})
+
 test('explicit offerings constrain only their service and never infer availability from missing prices', () => {
   const { setupAreas, validateSetup, offeredLengths, missingLessonPrice, editFormatPrices } = h.load('lib/school-setup-content.ts')
   const area = setupAreas.find(a => a.id === 'services')

@@ -48,10 +48,11 @@ It cannot create tuition records through the private command.
 ## Existing subscriptions
 
 In Billing → Payers & plans, Review change opens the read-only monthly
-catalogue for eligible native enrollments. The owner must have billing,
-contacts and subscription read access. Both connected School Onboarding
-and subscription rate reads must be enabled. Imported Opus plans keep
-their existing separate flow.
+catalogue for eligible native enrollments. It shows fixed monthly prices and,
+for a monthly per-scheduled-lesson plan, the resolved private-format price for
+each offered duration. The owner must have billing, contacts and subscription
+read access. Both connected School Onboarding and subscription rate reads must
+be enabled. Imported Opus plans keep their existing separate flow.
 
 For each existing native subscription, match the school, account, student
 and enrollment IDs to the original signed terms or an authoritative billing

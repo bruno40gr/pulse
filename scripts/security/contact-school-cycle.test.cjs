@@ -458,3 +458,24 @@ test('a stale continuation decision fails while the continuing sibling can still
   assert.throws(()=>prepareAssignments(partial,member.account,choices))
   assert.throws(()=>prepareAssignments(partial,member.account,[choices[1]]))
 })
+test('school terms and tuition outlook reject unavailable format and length pairs',()=>{
+  const {tuitionOutlook}=require('./synthetic-harness.cjs').createHarness().load('lib/contact-tuition-outlook.ts')
+  const services=[{...service,values:{...service.values,formats:'["private","semi"]',durations:'30, 60',planIds:'["m"]',
+    ownPrice:'Has its own price',offeredPairs:JSON.stringify([{format:'private',minutes:30},{format:'semi',minutes:60}]),
+    formatDurationPrices:JSON.stringify([{format:'private',minutes:30,price:'40'},{format:'semi',minutes:60,price:'70'}])}}]
+  const rows=[
+    {...row,service:'p',plan:'m',format:'private',minutes:'30'},
+    {...row,service:'p',plan:'m',format:'private',minutes:'60',enrollment:'b'},
+    {...row,service:'p',plan:'m',format:'semi-private',minutes:'60',enrollment:'c'},
+    {...row,service:'p',plan:'m',format:'semi-private',minutes:'30',enrollment:'d'},
+  ]
+  const snapshot={...data,services,rows,expected:4}
+  const terms=schoolTerms(snapshot)
+  assert.deepEqual(terms.rows.map(r=>r.status),['provisional','review','provisional','review'])
+  assert.deepEqual(terms.rows.map(r=>r.catalogueRate?.amountCents),[4000,undefined,7000,undefined])
+  const outlook=tuitionOutlook({...snapshot,tenant:'t',account:'a',subscriptions:rows.map(r=>({
+    student:r.student,enrollment:r.enrollment,title:'Piano',format:r.format,planName:'Ongoing',
+    service:'p',plan:'m',minutes:r.minutes,lessons:2,length:Number(r.minutes),complete:true,terms:null,
+  }))},'t','a')
+  assert.deepEqual(outlook.map(r=>r.rate),[4000,undefined,7000,undefined])
+})

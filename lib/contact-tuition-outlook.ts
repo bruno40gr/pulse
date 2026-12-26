@@ -1,7 +1,7 @@
 import { cents, type ReviewedPlan } from './contact-billing'
 import { estimateTuition } from './contact-subscription-rate'
 import { lessonPrice } from './contact-lesson-price'
-import { selection, serviceDurations, serviceHasOwnPrice, type SetupRecord } from './school-setup-content'
+import { offeredLengths, selection, serviceHasOwnPrice, type SetupRecord } from './school-setup-content'
 
 type Period = { start: string; end: string; issue: string; total: number | null; covered: boolean }
 type Enrollment = {
@@ -41,7 +41,7 @@ function project(input: Input, sub: Enrollment): TuitionOutlook {
   if (services.length !== 1) return row
   const service = services[0].values
   const minutes = Number(sub.minutes ?? sub.length)
-  if (!selection(service.formats).includes(format) || !serviceDurations(service).includes(minutes) ||
+  if (!selection(service.formats).includes(format) || !offeredLengths(service, format).includes(minutes) ||
       !selection(service.scheduling).includes('Recurring appointments')) return row
   const links = selection(service.planIds)
   if (!Array.isArray(links) || (sub.plan && links.length && !links.includes(sub.plan))) return row
