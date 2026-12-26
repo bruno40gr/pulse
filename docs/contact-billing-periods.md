@@ -480,3 +480,10 @@ its independently verified start and anchored end. The issue date comes
 from the schedule. Due dates and collection dates are separate. This
 check cannot establish continuation, authorize charges or verify prior
 coverage.
+
+For a monthly planning run, the optional `continuingPeriod` on the
+snapshot contains `revision`, `start`, `endExclusive`, `issueDate` and an
+`evidence` reference. Use it only with the school snapshot it describes.
+The issue date applies to complete estimates only. Leave it absent when
+the school has yet to confirm the dates. Never use a planning period as
+an individual's original anchor or as authority to issue an invoice.

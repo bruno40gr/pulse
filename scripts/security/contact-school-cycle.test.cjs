@@ -354,3 +354,15 @@ test('reviewed native billing schedules supply issue dates only for exact covera
   assert.throws(()=>review([]))
   assert.throws(()=>review([entry,entry]))
 })
+
+test('a confirmed school period applies only to complete estimates and never proves continuation',()=>{
+  const continuingPeriod={revision:3,start:'2027-01-01',endExclusive:'2027-02-01',issueDate:'2027-01-01',evidence:'Owner decision'}
+  const input={...month([checked,{...checked,student:'b',account:'b',enrollment:'b',level:null}]),continuingPeriod}
+  const result=rehearseMonth(input)
+  assert.equal(result.summary.continuingPeriod.continuationVerified,false)
+  assert.equal(result.summary.amountDue,null)
+  assert.equal(result.groups.find(r=>r.account==='a').proposedIssueDate,'2027-01-01')
+  assert.equal(result.groups.find(r=>r.account==='b').proposedIssueDate,undefined)
+  for(const patch of [{revision:4},{start:'2027-01-02'},{endExclusive:'2027-01-31'},{issueDate:'2027-02-29'},{evidence:''}])
+    assert.throws(()=>rehearseMonth({...input,continuingPeriod:{...continuingPeriod,...patch}}))
+})
