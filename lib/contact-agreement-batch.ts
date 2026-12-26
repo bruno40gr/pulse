@@ -7,7 +7,9 @@ type Snapshot = Parameters<typeof prepareAssignments>[0]
 type Decision = Parameters<typeof prepareAssignments>[2][number]
 type Review = {
   tenant: string; month: string; revision: number; issueDate: string; issueEvidence: string
-  decisions: (Omit<Decision, 'startsOn' | 'issueDate' | 'issueEvidence'> & {
+  schoolStart?: { tenant: string; revision: number; date: string; evidence: string }
+  decisions: (Omit<Decision, 'startsOn' | 'issueDate' | 'issueEvidence' | 'anchor'> & {
+    anchor?: string | null; useSchoolStart?: boolean
     startsOn?: null; issueDate?: null; issueEvidence?: null
   })[]
 }
@@ -15,12 +17,16 @@ const id = (value: unknown) => typeof value === 'string' && /^[a-f0-9]{8}(-[a-f0
 const evidence = (value: unknown) => typeof value === 'string' && !!value.trim()
 
 // Offline only. The school supplies the issue date. Each reviewed agreement
-// must independently support the full calendar month on its original cycle.
+// must cover the full month on its own cycle or an explicitly approved school start.
 export function reviewMonthlyBatch(input: Snapshot, review: Review) {
   if (!id(input.tenant) || review.tenant !== input.tenant || review.month !== input.month ||
       review.revision !== input.revision || typeof review.issueDate !== 'string' ||
       !billingDate(review.issueDate) || !evidence(review.issueEvidence) || !Array.isArray(review.decisions))
     throw Error('Check the school, review month, revision and issue evidence')
+  const start = review.schoolStart
+  if (start !== undefined && (!start || start.tenant !== input.tenant || start.revision !== input.revision ||
+      start.date !== input.month || !evidence(start.evidence)))
+    throw Error('Check school cycle start and approval evidence')
   const { rows } = draftAgreements(input)
   const end = addBillingMonths(input.month, 1)
   const byId = new Map(rows.map(r => [r.enrollment, r]))
@@ -32,7 +38,16 @@ export function reviewMonthlyBatch(input: Snapshot, review: Review) {
         (['tenant','account','student','month','revision','format','service','plan','level','minutes','catalogueCents'] as const)
           .some(key => d[key] !== row.draft[key]))
       throw Error('Duplicate, conflicting or stale subscription review')
-    decisions.set(d.enrollment, { ...d, startsOn: input.month, issueDate: review.issueDate, issueEvidence: review.issueEvidence })
+    let anchor = d.anchor ?? ''
+    let reference = d.evidence
+    if (d.useSchoolStart === true) {
+      if (!start || d.anchor != null) throw Error('Missing or conflicting school cycle start')
+      anchor = start.date
+      // Never turn school approval into evidence that an individual continues.
+      if (evidence(reference)) reference = [reference, start.evidence].join('\n')
+    }
+    decisions.set(d.enrollment, { ...d, anchor, evidence: reference, startsOn: input.month,
+      issueDate: review.issueDate, issueEvidence: review.issueEvidence })
   }
 
   const accounts = new Map<string, Snapshot['rows']>()

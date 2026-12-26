@@ -543,3 +543,35 @@ test('monthly review rejects stale scope, duplicate decisions and mixed issue in
   assert.equal(result.summary.existing,1)
   assert.equal(result.summary.preparedSubscriptions,1)
 })
+
+const schoolStart={tenant:snapshot.tenant,revision:3,date:data.month,evidence:'Owner approved new cycle'}
+const starting=batchDecisions.map(d=>({...d,anchor:null,useSchoolStart:true}))
+test('a school start creates cycle zero only for selected continuing agreements and preserves overrides',()=>{
+  const result=batch([{...starting[0],rateCents:3200,overrideEvidence:'Signed exception'},starting[1],batchDecisions[2]],
+    batchSchool,{schoolStart})
+  assert.equal(result.summary.preparedSubscriptions,3)
+  const [standard,exception]=result.prepared[0].assignments
+  assert.equal(standard.cycle,0)
+  assert.equal(standard.agreement.anchor,'2027-01-01')
+  assert.equal(standard.issueDate,'2026-12-28')
+  assert.equal(standard.endExclusive,'2027-02-01')
+  assert.equal(exception.agreement.rateCents,3200)
+  assert.equal(exception.agreement.overrideEvidence,'Signed exception')
+  assert.match(exception.agreement.evidence,/Verified signed terms/)
+  assert.match(exception.agreement.evidence,/Owner approved new cycle/)
+  assert.equal(result.prepared[1].assignments[0].cycle,3)
+  assert.equal(result.prepared[1].assignments[0].agreement.anchor,'2026-10-01')
+})
+test('school cycle approval cannot confirm continuation, fill prices or replace a known anchor',()=>{
+  const [a,b,c]=starting
+  for(const patch of [{evidence:' '},{continuing:null},{rateCents:null},{useSchoolStart:false},{rateCents:3000}]){
+    const result=batch([{...a,...patch},b,c],batchSchool,{schoolStart})
+    assert.equal(result.summary.preparedSubscriptions,1)
+    assert.equal(result.summary.waitingForAccount,1)
+  }
+  assert.equal(batch([],batchSchool,{schoolStart}).summary.preparedSubscriptions,0)
+  assert.throws(()=>batch(starting),/school cycle start/)
+  assert.throws(()=>batch([{...a,anchor:'2026-10-01'}],batchSchool,{schoolStart}),/conflicting/)
+  for(const patch of [{tenant:record(99)},{date:'2026-12-01'},{revision:4},{evidence:''}])
+    assert.throws(()=>batch(starting,batchSchool,{schoolStart:{...schoolStart,...patch}}),/school cycle start/)
+})

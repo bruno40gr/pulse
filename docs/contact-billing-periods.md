@@ -567,10 +567,17 @@ Use `--details` only in a private location. Keep both files outside the repo.
 - `review` carries the same `tenant`, `month` and `revision`, plus the school's
   verified `issueDate`, `issueEvidence` and an array of `decisions`.
 - Each decision uses the identity and price fields of a matching enrollment
-  draft. Provide verified `continuing`, `evidence`, original `anchor` and
+  draft. Provide verified `continuing`, `evidence`, the original `anchor` and
   `rateCents`. A different agreed price requires `overrideEvidence`.
   Leave individual `startsOn`, `issueDate` and `issueEvidence` unset.
-  The batch only covers whole calendar months aligned to the original cycle.
+  The batch only covers whole calendar months.
+- When the school approves a new cycle for a specific month, supply
+  `review.schoolStart` with `tenant`, `revision`, `date` (the first day of the
+  reviewed month) and `evidence`. Only explicitly selected decisions with
+  `useSchoolStart: true` and no individual anchor use the new cycle. Their
+  agreement records both the individual confirmation and the school's
+  approval. The separate issue date can differ. Keep individual anchors for
+  exceptions and leave already recorded agreements untouched.
 
 Start with an empty decisions array to measure missing evidence. The command
 does not infer continuity from schedules or set the original anchor from the
@@ -579,3 +586,9 @@ A stale or duplicate decision stops the batch. Missing terms or an incomplete
 schedule hold the affected account together. Existing agreements and past
 endings are reported separately. Preparing an assignment neither establishes
 prior invoice coverage nor authorizes a write, invoice or payment.
+
+Headliner approved January 1, 2027 as the new cycle start for confirmed
+continuing monthly subscriptions at standard school rates. The first month
+covers January 1–31 and the separately approved issue date is January 1.
+Preserve individual exceptions. This decision does not establish that any
+particular subscription continues, authorize a payment or change other schools.
