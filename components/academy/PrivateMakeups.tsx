@@ -4,13 +4,13 @@ import { useEffect, useState } from 'react'
 import { CalendarWeekToolbar } from '@/components/enrollment/CalendarWeekToolbar'
 import { CalendarTimeGrid } from '@/components/enrollment/CalendarTimeGrid'
 import { CalendarBookingBlock } from '@/components/enrollment/CalendarBookingBlock'
-import { ConfirmActionButton } from '@/components/ui/ConfirmActionButton'
+import { LoadingButton } from '@/components/ui/LoadingButton'
 import { calendarStudentStyle } from '@/lib/calendar-appearance'
 import { placeCalendarBlocks } from '@/lib/enrollment/academy-calendar-layout'
 import { formatScheduleDate, shiftDate, weekStart } from '@/lib/enrollment/academy-enrollment-schedule'
 import styles from '@/components/enrollment/enrollment.module.css'
 import layout from '@/components/enrollment/CalendarBookingLayout.module.css'
-import { ControlButton } from '@/components/ui/ControlButton'
+import { ButtonBase } from '@/components/ui/ButtonBase'
 import { Button } from '@/components/ui/Button'
 import { DenseSectionPanel } from '@/components/ui/DenseSectionPanel'
 import { Notice } from '@/components/ui/Notice'
@@ -97,7 +97,7 @@ function CreditRow({ item, tenant, view, onSaved, onRefresh }: {
     ? cancelling ? 'Cancel your makeup' : 'Book a makeup'
     : cancelling ? `Cancel ${student}’s makeup` : `Book makeup for ${student}`
   const outcome = {
-    booked: self ? 'You’ll use one makeup credit. No extra tuition.' : `${student} will use one makeup credit. No extra tuition.`,
+    booked: '',
     available: self ? 'You’ll get this makeup credit back.' : `${student} will get this makeup credit back.`,
     expired: self ? 'Your makeup credit has expired. You can’t reuse it.' : `${student}’s makeup credit has expired and can’t be reused.`,
     forfeited: self ? 'You’ll lose this makeup credit.' : `${student} will lose this makeup credit.`,
@@ -117,7 +117,7 @@ function CreditRow({ item, tenant, view, onSaved, onRefresh }: {
         if (!result.occurrence || result.outcome !== review.outcome) throw new Error()
         onSaved()
       } else {
-        if (!Object.hasOwn(outcome, result.outcome) || result.request !== requestId || result.credit !== item.credit) throw new Error()
+        if (!Object.hasOwn(outcome, result.outcome) || (result.outcome === 'booked') === cancelling || result.request !== requestId || result.credit !== item.credit) throw new Error()
         setReview(result)
       }
     } catch (cause) {
@@ -131,15 +131,17 @@ function CreditRow({ item, tenant, view, onSaved, onRefresh }: {
     <DenseSectionPanel title={item.student}>
       <div className={layout.moveSummary} aria-live="polite">
         <strong>{item.subject} · {item.minutes} min</strong>
-        <div><div style={muted}>Missed lesson</div>{local(item.missed)}
+        <div><div style={muted}>Original lesson</div>{local(item.missed)}
           {expiry && <div style={muted}>{expiry}</div>}</div>
         {busy && !review ? 'Checking this time…' : review ? <div><div style={muted}>Makeup lesson</div>
           <strong>{timeAt(review.start, review.timezone)}</strong>
-          <div style={muted}>{outcome[review.outcome]}</div></div> : <span style={muted}>Select a lesson time</span>}
+        </div> : <span style={muted}>Select a lesson time</span>}
       </div>
     </DenseSectionPanel>
     {error && <Notice variant="error">{error} <Button type="button" variant="secondary" size="sm" onClick={onRefresh}>Refresh makeups</Button></Notice>}
-    <ConfirmActionButton disabled={!review || busy} loadingLabel="Booking makeup" onClick={() => submit()}>Hold to book makeup</ConfirmActionButton>
+    <LoadingButton type="button" loading={busy && !!review} disabled={!review} loadingLabel="Scheduling makeup" onClick={() => void submit()}>
+      Schedule makeup
+    </LoadingButton>
     <Button type="button" variant="ghost" disabled={busy} onClick={() => setEditing(false)}>Cancel</Button>
   </MakeupWeek>
   return <DenseSectionPanel title={[item.student, item.subject].filter(Boolean).join(' · ')}
@@ -236,7 +238,10 @@ function MakeupWeek({ item, tenant, view, busy, selected, onChoose, onReset, chi
           </CalendarWeekToolbar>
           <CalendarTimeGrid dates={days} times={rows} label="Available lesson times" minimumColumnWidth={82}
             slotHeight={42} labelEvery={2} initialDate={days.find(validDay)} renderDay={date => {
-              const refs = references.filter(ref => ref.start.startsWith(date + 'T')).flatMap(ref => {
+              // The missed lesson is a display-only reference. It never reserves a seat.
+              const original = { id: item.credit, studentId: item.studentId, name: item.student,
+                subject: item.subject, start: item.missed, minutes: item.minutes, makeup: false }
+              const refs = [...references, original].filter(ref => ref.start.startsWith(date + 'T')).flatMap(ref => {
                 const start = minutes(ref.start.slice(11, 16))
                 const top = Math.max(0, Math.floor((start - from) / 15))
                 const bottom = Math.min(rows.length, Math.ceil((start + ref.minutes - from) / 15))
@@ -252,19 +257,19 @@ function MakeupWeek({ item, tenant, view, busy, selected, onChoose, onReset, chi
                   const position = { gridRow: `${row + 1} / span ${duration / 15}`, gridColumn: lane + 1,
                     ...calendarStudentStyle(ref?.studentId || item.studentId, roster) }
                   if (ref) {
-                    const subject = [ref.subject, ref.makeup && 'Makeup'].filter(Boolean).join(' · ')
+                    const subject = [ref.subject, ref === original ? 'Original lesson' : ref.makeup && 'Makeup'].filter(Boolean).join(' · ')
                     const when = clock(ref.start)
                     return <CalendarBookingBlock key={ref.id + ref.studentId} detailed style={position} className={styles.familyReferenceSlot}
                       title={[ref.name, subject, when].join(' · ')} data-family-reference="">
-                      <span>{ref.name}</span><span>{ref.subject}</span><span>{ref.makeup ? 'Makeup' : when}</span>
+                      <span>{ref === original ? 'Original lesson' : ref.name}</span><span>{ref.subject}</span><span>{ref.makeup ? 'Makeup' : when}</span>
                     </CalendarBookingBlock>
                   }
                   const slot = date + 'T' + time
-                  return <ControlButton key={slot} type="button" kind="slot" slotState="open" disabled={busy}
-                    aria-pressed={selected === slot} selected={selected === slot}
+                  return <ButtonBase key={slot} type="button" className={styles.openSlot} disabled={busy}
+                    aria-pressed={selected === slot}
                     aria-label={formatScheduleDate(date, { weekday: 'long', month: 'long', day: 'numeric' }) + ' at ' + clock(slot)}
-                    style={{ ...position, height: 'auto', alignItems: 'center', padding: 0 }}
-                    onClick={() => onChoose(slot)}>{clock(slot)}</ControlButton>
+                    style={{ ...position, alignItems: 'center', padding: 0 }}
+                    onClick={() => onChoose(slot)}>{clock(slot)}</ButtonBase>
                 })}
               </div>
             }} />

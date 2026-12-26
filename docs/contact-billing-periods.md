@@ -368,7 +368,7 @@ and permissions, both `ENABLE_OPERATIONAL_CALENDAR_CORRECTIONS=true` and
   the credit’s account during the visible hours. Siblings are references only.
   Earlier and Later shift the two-hour window in the school’s time zone.
   Time buttons show possible starts. Selecting a start previews the booking
-  alongside the week. Hold to confirm. Only the date of expiry is displayed,
+  alongside the week. Click **Schedule makeup** once to confirm. Only the date of expiry is displayed,
   while the exact cutoff still applies to each slot.
   Migration `202612240010_private_makeup_times.sql` checks up to eight
   starts per day, 15 minutes apart, stopping before the next date. Each suggestion runs

@@ -41,6 +41,11 @@
   unverified without a cash log, signed receipt or staff confirmation. Never
   infer the reason or reopen a voided invoice.
 
+- **Schedule a makeup with one click after selecting a time.** Keep the original
+  lesson and the proposed time visible during review. Use **Schedule makeup**
+  without a press-and-hold step. Show the expiry date only. Keep the teacher
+  and room checks in the calendar without showing those fields in the picker.
+
 - **Headliner uses lesson makeup credits only.** Track them in lessons. Never
   convert them to dollars or deduct them from outstanding invoices. Confirm
   each other school's monetary credit policy independently.
