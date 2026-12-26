@@ -24,6 +24,27 @@ const proposal = {
 }
 const context = data => ({ data, setup, groups: [], occurrences: [] })
 
+const { schoolLessonStatus, currentMoveSource } = harness.load('lib/academy/beta-academy-calendar.ts')
+test('a free teacher and room allow siblings in parallel, but not the same student in another session', () => {
+  const reason = (studentIds, status) => booking.bookingReason({ ...context(withStudent), occurrences: [{
+    id: 'other', kind: 'lesson', date: proposal.date, start: '17:45', end: '18:15',
+    teacherName: 'Other teacher', room: 'Other room', studentIds, status: schoolLessonStatus(status),
+  }] }, proposal, false)
+  assert.equal(reason(['sibling'], 'confirmed'), null)
+  assert.equal(reason(['sibling', 'student-1'], 'confirmed'), 'A participant already has a booking at this time.')
+  assert.equal(reason(['student-1'], 'cancelled'), null)
+})
+
+test('refresh cannot silently move a removed, changed or cancelled lesson', () => {
+  const source = { ...proposal, start: proposal.time, end: '18:30', seriesId: 'series', seriesRevision: 2 }
+  assert.equal(currentMoveSource(source, [{ ...source }]), true)
+  assert.equal(currentMoveSource(source, []), false)
+  for (const patch of [{ seriesRevision: 3 }, { studentIds: ['sibling'] }, { status: 'Cancelled' },
+    { privateMakeup: true }, { start: '18:15' }, { teacherId: 'teacher-2' }]) {
+    assert.equal(currentMoveSource(source, [{ ...source, ...patch }]), false)
+  }
+})
+
 test('a lesson whose student lives in the database would have been refused, and is not', () => {
   // This is the bug that made every slot vanish on the real calendar: the rule reads
   // participants from the workspace document, which holds no students.

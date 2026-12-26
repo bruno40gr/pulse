@@ -3,7 +3,7 @@ import { authorizeTenantRequest } from '@/lib/tenant-request'
 import { PERMISSIONS } from '@/lib/permissions'
 import { supabaseAdmin } from '@/lib/supabase/admin'
 import type { SetupRecord } from '@/lib/school-setup-content'
-import type { CalendarOccurrence } from '@/lib/academy/beta-academy-calendar'
+import { schoolLessonStatus, type CalendarOccurrence } from '@/lib/academy/beta-academy-calendar'
 
 const headers = { 'Cache-Control': 'private, no-store', Vary: 'Cookie, Authorization' }
 const alias = (name: string) => {
@@ -85,7 +85,7 @@ export async function GET(request: Request) {
         recurring: Boolean(row.subscription_id),
         seriesRevision: Number.isSafeInteger(Number(row.revision)) ? Number(row.revision) : undefined,
         location: row.location ? String(row.location) : undefined,
-        status: String(row.status) === 'confirmed' ? 'Scheduled' : String(row.status || 'Scheduled'),
+        status: schoolLessonStatus(row.status),
         originalDate: String(row.date || wall.slice(0, 10)),
       }
     })

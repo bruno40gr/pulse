@@ -1,6 +1,7 @@
 'use client'
 
 import { ContactProfileLink } from '@/components/ui/ContactProfileLink'
+import { calendarRefusal } from '@/lib/calendar-refusals'
 
 import { PageHeader } from '@/components/ui/PageHeader'
 import { PageContainer } from '@/components/ui/PageContainer'
@@ -10,7 +11,7 @@ import type { FamilyPreviewData } from '@/lib/academy/academy-family-preview'
 import type { AcademyGroup } from '@/lib/academy/academy-explorer'
 import type { ExplorerEvent } from '@/lib/academy/event-explorer'
 import type { SetupRecord } from '@/components/academy/content-studio-prototype/school-setup/setup-content'
-import { betaCalendarOccurrences, betaShiftDate, betaWeekDates, betaWeekdayName, betaWeekStart, type CalendarOccurrence } from '@/lib/academy/beta-academy-calendar'
+import { betaCalendarOccurrences, betaShiftDate, betaWeekDates, betaWeekdayName, betaWeekStart, currentMoveSource, type CalendarOccurrence } from '@/lib/academy/beta-academy-calendar'
 import { betaAcademyTeachers, betaAvailableTeachers, type BetaAcademyTeacher, type BetaTeachingLoad } from '@/lib/academy/beta-academy-schedule'
 import { expandPreviewCalendar } from '@/lib/academy/academy-makeup-preview'
 import ContactBulkComposer from '@/components/inbox/ContactBulkComposer'
@@ -374,11 +375,11 @@ export default function AcademyCalendar({ data, groups, events, setup, today, on
         }
         byTime.set(slot.time, Array.from(new Set([...(byTime.get(slot.time) || []), slot.teacher])))
       }
-      byTime.forEach((teachers, time) => { if (!(date === reschedule.date && time === reschedule.start)) blocks.push({ date, time, teachers }) })
+      byTime.forEach((teachers, time) => blocks.push({ date, time, teachers }))
     }
     return blocks
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [reschedule, taskItem, rescheduleDates, filters.staff, data, groups, events, setup])
+  }, [reschedule, taskItem, rescheduleDates, filters.staff, data, groups, events, setup, externalOccurrences, today, reschedulePool, validationSetup])
   const resolveFamilySlots = useMemo(() => academyRescheduleAvailability({ setup, groups, events }, true), [setup, groups, events])
   // Preload every selected lesson for the visible week. Focus, drafts and Staff only change presentation.
   const familyOptions = useMemo(() => {
@@ -484,6 +485,7 @@ export default function AcademyCalendar({ data, groups, events, setup, today, on
 
   function replacementSlots(date: string): NonNullable<PreviewMakeup['booking']>[] {
     if (!reschedule || !rescheduleTarget || date < today) return []
+    if (reschedule.seriesId && !currentMoveSource(reschedule, externalOccurrences || [])) return []
     const snapshot = expandPreviewCalendar(data, date)
     // Lessons from the database are the real occupancy; the document holds none of them.
     const conflicts = [
@@ -507,7 +509,7 @@ export default function AcademyCalendar({ data, groups, events, setup, today, on
     const busyLoad: BetaTeachingLoad[] = conflicts.map(item => ({ teacherId: item.teacherId, teacher: item.teacherName, date: item.date, time: item.start, duration: minutesOf(item.end) - minutesOf(item.start), studentId: item.studentIds[0] || '', room: item.room }))
     return times.filter(time => minutesOf(time) % 30 === 0).flatMap(time => {
       const duration = rescheduleTarget.duration
-      if (minutesOf(time) + duration > endMinutes) return []
+      if ((date === reschedule.date && time === reschedule.start) || minutesOf(time) + duration > endMinutes) return []
       const overlap = (item: CalendarOccurrence) => minutesOf(time) < minutesOf(item.end) && minutesOf(item.start) < minutesOf(time) + duration
       if (conflicts.some(item => overlap(item) && (item.studentIds.some(id => reschedule.studentIds.includes(id)) || (reschedule.room && (item.rooms || [item.room]).includes(reschedule.room))))) return []
       return betaAvailableTeachers(reschedulePool, { instrument: rescheduleTarget.program, duration }, date, time, busyLoad, rescheduleTarget.studentId)
@@ -521,6 +523,7 @@ export default function AcademyCalendar({ data, groups, events, setup, today, on
    *  Removed once the reschedule works on real data. */
   function rescheduleRejection(date: string): string {
     if (!reschedule || !rescheduleTarget) return 'No lesson selected.'
+    if (reschedule.seriesId && !currentMoveSource(reschedule, externalOccurrences || [])) return calendarRefusal('Stale calendar revision')!.error
     const snapshot = expandPreviewCalendar(data, date)
     const conflicts = [
       ...betaCalendarOccurrences(snapshot, groups, events, [date]),
@@ -649,8 +652,12 @@ export default function AcademyCalendar({ data, groups, events, setup, today, on
     setCancelTarget(null); setSelected(null)
   }
 
+  function availableMove(booking: NonNullable<PreviewMakeup['booking']>) {
+    return replacementSlots(booking.date).some(slot => slot.time === booking.time && slot.teacher === booking.teacher)
+  }
+
   async function applyReschedule(booking: NonNullable<PreviewMakeup['booking']>) {
-    if (!reschedule || !replacementSlots(booking.date).some(slot => slot.time === booking.time && slot.teacher === booking.teacher)) return 'Choose an available lesson time.'
+    if (!reschedule || !availableMove(booking)) return 'Choose an available lesson time.'
     const original = reschedule
     if (externalIds.has(original.id) && onLessonCorrection) {
       const error = await onLessonCorrection({ occurrenceId: original.id, status: 'confirmed', date: booking.date, time: booking.time, teacher: booking.teacher })
@@ -732,13 +739,13 @@ return (
         onBack={rescheduling ? leaveReschedule : undefined}
         backLabel={backLabel}
         title={familyPlanning ? 'Reschedule together' : rescheduleLesson ? `Rescheduling ${rescheduleLesson.student.firstName}'s lesson` : 'Academy calendar'}
-        subtitle={rescheduling ? `${dates.reduce((total, date) => total + replacementSlots(date).length, 0)} available times this week` : `${dayMode ? dayName(focusDate) : `${dayName(dates[0])} – ${dayName(dates[dates.length - 1])}`} · ${visible.filter(item => dates.includes(item.date)).length} scheduled`}
+        subtitle={rescheduling ? `${familyPlanning ? familyBlocks.size : candidateBlocks.length} available times this week` : `${dayMode ? dayName(focusDate) : `${dayName(dates[0])} – ${dayName(dates[dates.length - 1])}`} · ${visible.filter(item => dates.includes(item.date)).length} scheduled`}
         right={familyPlanning ? <div style={{ display: 'flex', gap: spacing.sm, flexWrap: 'wrap' }}>
             <ConfirmActionButton disabled={!draftCount || Boolean(done)} loadingLabel="Rescheduling lessons" onClick={saveFamilyMoves}>Confirm {draftCount} of {familyLessons.length} changes</ConfirmActionButton>
             <Button variant="secondary" onClick={leaveReschedule}>Cancel</Button>
           </div> : reschedule && rescheduleLesson
           ? <div style={{ display: 'flex', gap: spacing.sm, alignItems: 'center' }}>
-            <Button disabled={!pick || Boolean(working)} onClick={async () => {
+            <Button disabled={!pick || Boolean(working) || !availableMove(pick)} onClick={async () => {
               if (!pick || working) return
               setWorking('Rescheduling lesson…')
               try {

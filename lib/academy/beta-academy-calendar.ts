@@ -45,6 +45,22 @@ export type CalendarOccurrence = {
   bookingId?: string
 }
 
+/** Operational rows and Beta must agree on which lessons occupy a slot. */
+export function schoolLessonStatus(status: unknown) {
+  if (status === 'cancelled') return 'Cancelled'
+  return status === 'confirmed' ? 'Scheduled' : String(status || 'Scheduled')
+}
+
+/** Never rebase an open move onto another revision or a changed roster. */
+export function currentMoveSource(source: CalendarOccurrence, rows: readonly CalendarOccurrence[]) {
+  const current = rows.find(item => item.id === source.id)
+  return Boolean(current && current.kind === 'lesson' && current.status === 'Scheduled' && !current.privateMakeup &&
+    current.seriesId === source.seriesId && current.seriesRevision === source.seriesRevision &&
+    current.date === source.date && current.start === source.start && current.end === source.end &&
+    current.teacherId === source.teacherId && current.room === source.room && current.enrollmentId === source.enrollmentId &&
+    current.studentIds.length === source.studentIds.length && current.studentIds.every(id => source.studentIds.includes(id)))
+}
+
 const minutes = (time: string) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3))
 const clock = (value: number) => `${String(Math.floor(value / 60)).padStart(2, '0')}:${String(value % 60).padStart(2, '0')}`
 
