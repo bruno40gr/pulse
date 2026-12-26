@@ -543,3 +543,16 @@ this field cannot detect an end date. A missing date does not confirm renewal.
   agreement also has to cover its entire billing cycle.
 - The extracts never use an imported report end date to decide continuation.
   These checks leave bookings, credits and existing invoices unchanged.
+
+### Checking availability and missing discount evidence
+
+For a new agreement a service with `offeredPairs` must explicitly offer the
+selected format and duration together. This applies even if the school plan
+has a price for that duration. Services without the field keep the original
+format and duration checks. Existing agreements retain their original terms.
+
+The monthly rehearsal distinguishes a missing teacher status from an
+unpriced subscription that prevents ranking tuition on the same account.
+Both can apply to one line. A missing status only matters when the teacher
+rule applies to the period. Neither case authorizes an assumed discount.
+Review the other subscription first when it prevents a comparison.

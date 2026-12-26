@@ -189,8 +189,17 @@ export function schoolCycle(input: Snapshot) {
     }, line.start, line.scenarioCents, {
       additional: top ? top.enrollment !== line.enrollment : undefined, teacher: row.teacher ?? undefined,
     })
-    if (!discount) return { account: row.account, student: row.student, enrollment: row.enrollment,
-      linked: row.linked, status: 'review' as const, reason: 'Check discount eligibility' }
+    if (!discount) {
+      const rules = settings.discounts.filter(rule => (!rule.startsOn || rule.startsOn <= line.start)
+        && (!rule.endsOn || rule.endsOn >= line.start))
+      const checkTeacher = typeof row.teacher !== 'boolean' && rules.some(rule => rule.tuitionScope === 'teacher')
+      const checkAccount = !top && rules.some(rule => rule.tuitionScope === 'additional')
+      const reason = checkAccount && checkTeacher ? 'Check teacher status and other subscriptions'
+        : checkAccount ? 'Review other subscriptions before ranking tuition'
+        : checkTeacher ? 'Verify active teacher status for this student' : 'Check discount eligibility'
+      return { account: row.account, student: row.student, enrollment: row.enrollment,
+        linked: row.linked, status: 'review' as const, reason }
+    }
     return { ...line, ...discount }
   })
   const candidates = rows.filter(r => r.status === 'candidate')

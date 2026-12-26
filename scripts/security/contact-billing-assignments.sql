@@ -101,6 +101,22 @@ begin
     perform record_contact_billing_cycle(t,a,s,e,t,agreement,0,'2028-01-22','Calendar');
     raise exception 'Competing rates accepted';
   exception when raise_exception then assert sqlerrm='Review competing lesson plans'; end;
+  -- A plan price for private 30 cannot override a service that only offers semi 30.
+  for bad in select value from jsonb_array_elements('[
+    [{"format":"private","minutes":60},{"format":"semi","minutes":30}],
+    [{"format":"private","minutes":30},{"format":"private","minutes":30},{"format":"semi","minutes":60}],
+    [{"format":"private","minutes":30},{"format":"semi","minutes":30}],
+    [{"format":"private","minutes":30},{"format":"semi","minutes":"60"}],
+    []]'::jsonb) loop
+    begin
+      update academy_workspaces set state=jsonb_set(state,'{setup,services,0,values,offeredPairs}',to_jsonb(bad::text)) where tenant_id=t;
+      perform record_contact_billing_cycle(t,a,s,e,t,agreement,0,'2028-01-22','Calendar');
+      raise exception 'Unavailable lesson accepted';
+    exception when raise_exception then assert sqlerrm='Review offered lesson lengths'; end;
+  end loop;
+  assert not exists(select from contact_billing_links where enrollment_id=e);
+  update academy_workspaces set state=jsonb_set(state,'{setup,services,0,values,offeredPairs}',
+    to_jsonb('[{"format":"private","minutes":30},{"format":"semi","minutes":60}]'::text)) where tenant_id=t;
   first_id:=record_contact_billing_cycle(t,a,s,e,t,agreement,0,'2028-01-22','Calendar');
   assert first_id=record_contact_billing_cycle(t,a,s,e,t,agreement,0,'2028-01-22','Calendar');
   assert exists(select from contact_billing_terms where enrollment_id=e and rate_cents=3600 and setup_revision=7);

@@ -79,7 +79,7 @@ declare
   saved public.contact_billing_links;
   terms public.contact_billing_terms;
   period public.contact_billing_periods;
-  setup jsonb; service jsonb; plan jsonb; source jsonb; price text; rates jsonb; lesson_format text;
+  setup jsonb; service jsonb; plan jsonb; source jsonb; price text; rates jsonb; lesson_format text; offered jsonb; formats jsonb; lengths text[];
   native uuid; anchor_day date; starts date; first_day date; next_day date;
   minutes integer; level_id text; agreed integer; catalogue integer; days integer;
 begin
@@ -149,6 +149,28 @@ begin
     source := case when service->>'ownPrice'='Has its own price' then service else plan end;
     -- Same price source and format keys as lib/contact-lesson-price.ts.
     lesson_format := case when e.service_type='semi-private' then 'semi' else e.service_type end;
+    -- Availability belongs to the service, even when a shared plan sets the price.
+    if service ? 'offeredPairs' then
+      formats := (service->>'formats')::jsonb;
+      lengths := regexp_split_to_array(service->>'durations','\s*,\s*');
+      offered := (service->>'offeredPairs')::jsonb;
+      if jsonb_typeof(service->'offeredPairs') is distinct from 'string'
+        or jsonb_typeof(offered) is distinct from 'array' or jsonb_typeof(formats) is distinct from 'array'
+        then raise exception 'Review offered lesson lengths'; end if;
+      if not offered @> jsonb_build_array(jsonb_build_object('format',lesson_format,'minutes',minutes))
+        or exists(select from jsonb_array_elements(offered) pair
+          where jsonb_typeof(pair->'minutes') is distinct from 'number'
+            or jsonb_typeof(pair->'format') is distinct from 'string'
+            or not (formats ? (pair->>'format')) or not (pair->>'minutes'=any(lengths)))
+        or exists(select from jsonb_array_elements(offered) pair
+          group by pair->>'format',pair->'minutes' having count(*)>1)
+        or exists(select from jsonb_array_elements_text(formats) f
+          where f not in ('private','semi','group') or not exists(
+            select from jsonb_array_elements(offered) pair where pair->>'format'=f))
+        or exists(select from unnest(lengths) d where not exists(
+            select from jsonb_array_elements(offered) pair where pair->>'minutes'=d))
+        then raise exception 'Review offered lesson lengths'; end if;
+    end if;
     if coalesce(service->>'ownPrice','')<>'Has its own price' and
         (coalesce(service->>'durationPrices','')<>'' or service ? 'formatDurationPrices')
       then raise exception 'Review service price'; end if;

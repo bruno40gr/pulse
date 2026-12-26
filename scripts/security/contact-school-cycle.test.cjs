@@ -479,3 +479,19 @@ test('school terms and tuition outlook reject unavailable format and length pair
   }))},'t','a')
   assert.deepEqual(outlook.map(r=>r.rate),[4000,undefined,7000,undefined])
 })
+
+test('the rehearsal distinguishes account pricing gaps from the student’s own teacher status',()=>{
+  const scoped=tuitionScope=>({id:tuitionScope,name:tuitionScope,match:'all',amount:'10',unit:'%',tuitionScope,
+    conditions:[{id:'active',field:'status',comparison:'eq',value:'active'}]})
+  const run=(rows,discounts)=>rehearseMonth({...month(rows),settings:JSON.stringify({...JSON.parse(settings),discounts})})
+  const additional=scoped('additional'),teacher=scoped('teacher')
+  const missing={...checked,enrollment:'other',complete:false}
+  const unknown={...checked,teacher:null}
+  const result=run([checked,missing,{...unknown,student:'b',account:'b',enrollment:'z'}],[additional,teacher])
+  assert.equal(result.groups[0].lines[0].reason,'Review other subscriptions before ranking tuition')
+  assert.equal(result.groups[1].lines[0].reason,'Verify active teacher status for this student')
+  assert.equal(result.summary.estimate,null)
+  assert.equal(run([unknown,missing],[additional,teacher]).groups[0].lines[0].reason,'Check teacher status and other subscriptions')
+  assert.equal(run([unknown,missing],[additional,{...teacher,endsOn:'2026-12-31'}]).groups[0].lines[0].reason,
+    'Review other subscriptions before ranking tuition')
+})
