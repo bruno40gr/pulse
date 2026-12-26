@@ -1,3 +1,4 @@
+import { offeredLengths } from '@/lib/school-setup-content'
 import { NextResponse } from 'next/server'
 import { authorizeTenantRequest } from '@/lib/tenant-request'
 import { supabaseAdmin } from '@/lib/supabase/admin'
@@ -193,6 +194,17 @@ export async function POST(request: Request) {
     const approval = nativeEnrollmentApproval(proposal)
     const verified = body.action === 'apply' ? verifyCalendarPreview(body.preview_token, access.identity, approval, secret) : null
     if (body.action === 'apply' && !verified) return reply({ error: 'Enrollment review expired or changed. Review again.' }, 409)
+    // Check the tenant's saved catalogue, not client-supplied options. The gateway
+    // also checks settings_revision atomically when committing the proposal.
+    const inputs = await supabaseAdmin.rpc('native_enrollment_gateway', { ...access.rpc, p_action: 'inputs' })
+    const school = inputs.data?.school
+    const services: NativeSchool['services'] = school?.setup?.services
+    if (inputs.error || !Array.isArray(services)) return reply({ error: 'School settings unavailable.' }, 503)
+    if (school.revision !== proposal.settings_revision || proposal.lessons.some(lesson => {
+      const matches = services.filter(service => service.id === lesson.service_id)
+      const format = lesson.format === 'semi-private' ? 'semi' : lesson.format
+      return matches.length !== 1 || !offeredLengths(matches[0].values, format).includes(lesson.duration_minutes)
+    })) return reply({ error: 'Review the lesson format and length.' }, 409)
     const { data, error } = await supabaseAdmin.rpc('native_enrollment_gateway', { ...access.rpc, p_action: body.action, p_proposal: proposal, ...(verified ? { p_fingerprint: verified } : {}) })
     if (error) return reply({ error: error.code === 'P0001' ? 'Enrollment was not saved. Reload and review identities, account ownership, qualifications, availability, room capacity and conflicts.' : 'Enrollment could not be confirmed. Check its operation status before retrying.' }, error.code === 'P0001' ? 409 : 503)
     if (!validNativeResult(data, proposal, body.action === 'preview')) return reply({ error: 'Enrollment result could not be verified. Check its operation status before retrying.' }, 503)

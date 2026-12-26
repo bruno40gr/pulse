@@ -128,6 +128,10 @@ export default function SchoolSetup({ configuredData, onConfiguredChange, onSave
   /** One edit across many classes, saved in a single commit so a half-applied change is impossible. */
   function pricingError(service: SetupRecord, plans: SetupRecord[]) {
     const services = setupAreas.find(item => item.id === 'services')
+    if (services && (service.values.offeredPairs !== undefined || service.values.defaultFormat !== undefined)) {
+      const error = validateSetup(services, service.values)
+      if (error) return error
+    }
     if (serviceHasOwnPrice(service.values)) return services && service.values.formatDurationPrices !== undefined
       ? validateSetup(services, service.values) : null
     const linked = plans.filter(plan => selection(service.values.planIds).includes(plan.id))

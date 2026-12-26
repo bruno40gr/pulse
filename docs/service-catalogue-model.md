@@ -1,9 +1,8 @@
-# Service catalogue model — proposal (not implemented)
+# Service catalogue model
 
-Status: **read-side implemented.** `lib/service-types.ts` decomposes each imported
-label into lesson, service format and level, and the Contacts filter drawer now
-offers those three dimensions instead of one enumerated service name. Enrollment,
-pricing and the write path are still on the old catalogue rows.
+School Onboarding defines the catalogue. Enrollment resolves the selected axes;
+Billing consumes the selection and plan without changing existing agreements.
+`lib/service-types.ts` decomposes historical labels for compatibility.
 
 ## The problem
 
@@ -27,17 +26,26 @@ catalogue row per combination.
 | Axis | Values | Notes |
 | --- | --- | --- |
 | **Format** | Private · Semiprivate · Group | Owns which programs are valid. |
-| **Program** | Depends on Service | Private/Semiprivate → instrument (Piano, Voice, Guitar, Drums…). Group → branded programs (Tiny Keys, Little Rockers, Band). |
-| **Duration** | 30 or 60 minutes for private and semiprivate | Independent axis, never part of the name, filterable on its own. |
+| **Program** | Instrument or branded program | One program can support multiple formats. |
+| **Duration** | School-defined lesson lengths | Independent axis, never part of the name, filterable on its own. |
 | **Level** | Level 1–3 | Three levels; a fourth imported label is the same rung. |
 | **Payment plan** | e.g. weekly / fortnightly | A pricing axis orthogonal to the service. |
 | **Instructor** | Assignment, not a field | Who teaches this service/student. A departure is an assignment change, never a catalogue migration. |
 | **Makeup** | Session attribute | A makeup *of* a missed session (reason + link to it). Never a service type. |
 
-Open questions before implementation:
+Every lesson requires enabled progression levels, including Band and Little Rockers.
+Formats and lengths remain separate choices. Without `offeredPairs`, every selected
+format offers every selected length. An explicit JSON list of `{format, minutes}`
+pairs must cover both axes. An unavailable pair differs from a missing required
+price. A service with its own restricted prices supplies explicit rates per pair.
+`defaultFormat`, when supplied, must be offered. Never use plan order as a default.
+
+Headliner example (not a global default): Tiny Keys offers Group 45 minutes ($35)
+and Private 30 minutes ($40), both Levels 1–3. Group is the initial selection.
+
+Remaining questions:
 
 - Which programs are valid for each Service, and who owns that list?
-- Does Level apply to every group program, or only some?
 - Which payment plans are eligible per Service/Duration, and how does that
   interact with funding?
 - How do existing enrolled students map onto the new axes, and what is the

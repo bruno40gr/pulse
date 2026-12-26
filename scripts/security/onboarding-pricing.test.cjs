@@ -255,3 +255,31 @@ test('saved format tables cannot silently revert to legacy prices or lose malfor
   const bad = {...before,formatDurationPrices:'[{}]'}
   assert.equal(editFormatPrices(bad,'group',rates([[30,45]])),bad)
 })
+
+
+test('explicit offerings constrain only their service and never infer availability from missing prices', () => {
+  const { setupAreas, validateSetup, offeredLengths, missingLessonPrice, editFormatPrices } = h.load('lib/school-setup-content.ts')
+  const area = setupAreas.find(a => a.id === 'services')
+  const pairs = [{ format:'group', minutes:45 }, { format:'private', minutes:30 }]
+  const rows = pairs.map((pair,i) => ({ ...pair, price:i ? '40' : '35' }))
+  const values = { ...assign(legacy), defaultFormat:'group', formats:'["group","private"]', durations:'30, 45', offeredPairs:JSON.stringify(pairs), ownPrice:ownPriceChoices[1], formatDurationPrices:JSON.stringify(rows) }
+  assert.equal(validateSetup(area,values),null)
+  const { savedServicePricing } = h.load('lib/school-setup-content.ts')
+  const saved = savedServicePricing(values)
+  assert.equal(saved.durationPrices, rates([[30,40],[45,35]]))
+  assert.equal(savedServicePricing(editFormatPrices(saved,'group',rates([[45,36]]))).durationPrices, rates([[30,40],[45,36]]))
+  const shared = { ...saved, offeredPairs:JSON.stringify([...pairs,{format:'group',minutes:30}]), formatDurationPrices:JSON.stringify([...rows,{format:'group',minutes:30,price:'32'}]) }
+  assert.equal(savedServicePricing(shared).durationPrices,undefined)
+  assert.equal(offeredLengths(values,'group').join(), '45')
+  assert.equal(offeredLengths(values,'private').join(), '30')
+  assert.equal(offeredLengths({...values,offeredPairs:undefined},'private').join(), '30,45')
+  assert.match(missingLessonPrice({...values,offeredPairs:undefined},values), /private price for 45/)
+  assert.ok(validateSetup(area,editFormatPrices(values,'private','[]')))
+  assert.ok(validateSetup(area,{...values,defaultFormat:'semi'}))
+  assert.ok(validateSetup(area,{...values,formatDurationPrices:JSON.stringify([...rows,{...rows[0],minutes:30}])}))
+  for (const offeredPairs of ['{','null','[]',JSON.stringify([pairs[0]]),JSON.stringify([...pairs,pairs[1]]),JSON.stringify([...pairs,{format:'semi',minutes:45}])]) {
+    assert.ok(validateSetup(area,{...values,offeredPairs}))
+    assert.equal(offeredLengths({...values,offeredPairs},'private').length,0)
+  }
+  assert.equal(validateSetup(area,mergeServiceValues(values,{levelIds:['level2']})),null)
+})

@@ -3,7 +3,7 @@
 import { FieldGrid } from '@/components/academy/ui/FieldGrid'
 import { Input } from '@/components/academy/ui/Input'
 import { SectionTitle } from '@/components/academy/ui/SectionTitle'
-import { editFormatPrices, formatRows, lessonFormats, serviceDurationRates, selection, type DurationRate } from './setup-content'
+import { editFormatPrices, offeredLengths, formatRows, lessonFormats, serviceDurationRates, selection, type DurationRate } from './setup-content'
 import styles from './school-setup.module.css'
 
 /** One price per lesson length. A plan and a service that has its own price store the same shape,
@@ -22,6 +22,7 @@ type Values = Record<string, string>
 export default function LessonPricing({ values, lengths = [30, 45, 60], service = false, onChange }: {
   values: Values; lengths?: number[]; service?: boolean; onChange: (values: Values) => void
 }) {
+  const restricted = service && values.offeredPairs !== undefined
   const standard = serviceDurationRates(values)
   const rows = formatRows(values, true)
   const offered = service ? selection(values.formats) : lessonFormats.map(item => item.id)
@@ -31,12 +32,12 @@ export default function LessonPricing({ values, lengths = [30, 45, 60], service 
   const options = (rates: DurationRate[]) => [...new Set([...lengths, ...rates.map(row => row.minutes)])].sort((a, b) => a - b)
   const columns = service ? 2 : 1
   return <div className={styles.formStack}>
-    {(!explicitPrivate || standard.length > 0) && <DurationPricing title={explicitPrivate ? 'Standard' : title || 'Standard'} rates={standard} lengths={options(standard)} columns={columns}
+    {!restricted && (!explicitPrivate || standard.length > 0) && <DurationPricing title={explicitPrivate ? 'Standard' : title || 'Standard'} rates={standard} lengths={options(standard)} columns={columns}
       onChange={value => onChange({ ...values, durationPrices: value === '[]' ? '' : value })} />}
-    {!single && lessonFormats.map(({ id, label }) => {
+    {(!single || restricted) && lessonFormats.map(({ id, label }) => {
       const rates = rows.filter(row => row.format === id).map(({ minutes, price }) => ({ minutes, price }))
-      if (!rates.length && (id === 'private' || !offered.includes(id))) return null
-      return <DurationPricing key={id} title={label} rates={rates} lengths={options(rates)} columns={columns}
+      if (!rates.length && ((!restricted && id === 'private') || !offered.includes(id))) return null
+      return <DurationPricing key={id} title={label} rates={rates} lengths={restricted ? offeredLengths(values, id) : options(rates)} columns={columns}
         onChange={value => onChange(editFormatPrices(values, id, value))} />
     })}
   </div>
