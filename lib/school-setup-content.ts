@@ -247,12 +247,30 @@ export function lessonRatesFor(values: PriceValues, format: string): DurationRat
 }
 
 export function editFormatPrices(values: PriceValues, format: string, rates: string) {
-  const rows = formatRows(values, true).filter(row => row.format !== format)
+  const existing = formatRows(values, true)
+  if (values.formatDurationPrices !== undefined && !existing.length) return values
+  const rows = existing.filter(row => row.format !== format)
   for (const { minutes, price } of JSON.parse(rates)) rows.push({ format, minutes, price })
   const next = { ...values }
   if (rows.length) next.formatDurationPrices = JSON.stringify(rows)
   else delete next.formatDurationPrices
   return next
+}
+
+/** Removing the final row switches Billing back to legacy pricing. Never do that
+ * implicitly for an offered format when editing an existing table. */
+export function removedPriceError(previous: PriceValues | undefined, next: PriceValues, isService: boolean) {
+  if (!previous || (isService && !serviceHasOwnPrice(next))) return null
+  const offered = isService ? selection(next.formats) : lessonFormats.map(item => item.id)
+  const before = formatRows(previous)
+  const after = formatRows(next, true)
+  for (const { id, label } of lessonFormats) {
+    if (offered.includes(id) && before.some(row => row.format === id) && !after.some(row => row.format === id)) {
+      return `Set a ${label.toLowerCase()} price.`
+    }
+  }
+  if (previous.durationPrices && !next.durationPrices && next.basis === 'Per scheduled lesson' && !after.some(row => row.format === 'private')) return 'Set a standard price.'
+  return null
 }
 
 export function servicePricePrefill(values: PriceValues, plans: SetupRecord[], format = 'private'): DurationRate[] {
@@ -270,7 +288,7 @@ export function servicePricePrefill(values: PriceValues, plans: SetupRecord[], f
 export function servicePriceDraft(values: PriceValues, plans: SetupRecord[]) {
   if (values.durationPrices || values.formatDurationPrices !== undefined) return values
   const formats = selection(values.formats)
-  const standard = servicePricePrefill(values, plans, formats.length === 1 ? formats[0] : 'private')
+  const standard = servicePricePrefill(values, plans, formats.includes('private') ? 'private' : formats[0])
   let next: PriceValues = { ...values, durationPrices: JSON.stringify(standard) }
   if (formats.length > 1) for (const format of formats.filter(id => id !== 'private')) {
     const rates = servicePricePrefill(values, plans, format)
@@ -338,12 +356,23 @@ export function planLabelFor(plan: { values: Record<string, string> }, serviceVa
 export function classPricesVary(services: SetupRecord[]): boolean {
   return services.some(service => serviceHasOwnPrice(service.values))
 }
-export function bulkPlanStates(services: SetupRecord[], plans: SetupRecord[]): Record<string, boolean | 'mixed'> {
-  const links = services.map(service => selection(service.values.planIds))
-  return Object.fromEntries(plans.map(({ id }) => {
-    const count = links.filter(ids => ids.includes(id)).length
+type BulkChecks = Record<string, boolean | 'mixed'>
+function bulkChecks(services: SetupRecord[], key: 'planIds' | 'levelIds', ids: string[]): BulkChecks {
+  const links = services.map(service => selection(service.values[key]))
+  return Object.fromEntries(ids.map(id => {
+    const count = links.filter(row => row.includes(id)).length
     return [id, count === 0 ? false : count === links.length ? true : 'mixed']
   }))
+}
+export function bulkPlanStates(services: SetupRecord[], plans: SetupRecord[]) {
+  return bulkChecks(services, 'planIds', plans.map(plan => plan.id))
+}
+export function bulkLevelStates(services: SetupRecord[], enabled: string[]) {
+  return bulkChecks(services, 'levelIds', enabled)
+}
+export function editedChecks(initial: BulkChecks, current: BulkChecks) {
+  const edited = Object.keys(initial).filter(id => current[id] !== initial[id])
+  return { removed: edited.filter(id => current[id] === false), added: edited.filter(id => current[id] === true) }
 }
 /** What one bulk edit changes. A field left out is not touched. */
 export type ServiceBulkChanges = { formats?: string[]; scheduling?: string[]; levelIds?: string[]; initialLevelIds?: string[]; planIds?: string[]; initialPlanIds?: string[] }

@@ -5,7 +5,7 @@ import { Button } from '@/components/academy/ui/Button'
 import { Checkbox } from '@/components/academy/ui/Checkbox'
 import { Modal, ModalBody, ModalFooter, ModalHeader } from '@/components/academy/ui/Modal'
 import { SectionTitle } from '@/components/academy/ui/SectionTitle'
-import { bulkPlanStates, defaultLevelNames, lessonFormats, planLabelFor, schedulingChoices, selection, type SetupRecord, type ServiceBulkChanges } from './setup-content'
+import { bulkLevelStates, bulkPlanStates, editedChecks, defaultLevelNames, lessonFormats, planLabelFor, schedulingChoices, selection, type SetupRecord, type ServiceBulkChanges } from './setup-content'
 import styles from './school-setup.module.css'
 
 /**
@@ -24,7 +24,8 @@ export default function BulkServicePanel({ services, plans, levelNames, enabledL
   const seed = services[0]?.values || {}
   const [formats, setFormats] = useState<string[]>(selection(seed.formats))
   const [scheduling, setScheduling] = useState<string[]>(selection(seed.scheduling))
-  const [levels, setLevels] = useState<string[]>(selection(seed.levelIds))
+  const [initialLevels] = useState(() => bulkLevelStates(services, enabledLevels))
+  const [levels, setLevels] = useState(initialLevels)
   const [initialPlans] = useState(() => bulkPlanStates(services, plans))
   const [plansChosen, setPlansChosen] = useState(initialPlans)
   const [saving, setSaving] = useState(false)
@@ -37,15 +38,15 @@ export default function BulkServicePanel({ services, plans, levelNames, enabledL
   const changes: ServiceBulkChanges = {}
   if (!same(formats, selection(seed.formats))) changes.formats = formats
   if (!same(scheduling, selection(seed.scheduling))) changes.scheduling = scheduling
-  const initialLevels = selection(seed.levelIds)
-  if (!same(levels, initialLevels)) {
-    changes.initialLevelIds = initialLevels
-    changes.levelIds = levels
+  const levelEdits = editedChecks(initialLevels, levels)
+  if (levelEdits.removed.length || levelEdits.added.length) {
+    changes.initialLevelIds = levelEdits.removed
+    changes.levelIds = levelEdits.added
   }
-  const edited = plans.filter(({ id }) => plansChosen[id] !== initialPlans[id])
-  if (edited.length) {
-    changes.initialPlanIds = edited.filter(({ id }) => !plansChosen[id]).map(plan => plan.id)
-    changes.planIds = edited.filter(({ id }) => plansChosen[id]).map(plan => plan.id)
+  const planEdits = editedChecks(initialPlans, plansChosen)
+  if (planEdits.removed.length || planEdits.added.length) {
+    changes.initialPlanIds = planEdits.removed
+    changes.planIds = planEdits.added
   }
   const anyChange = Object.keys(changes).length > 0
   const apply = async () => {
@@ -70,7 +71,9 @@ export default function BulkServicePanel({ services, plans, levelNames, enabledL
     <ModalBody style={{ display: 'grid', gap: 24, alignContent: 'start' }}>
       {group('Lesson formats', lessonFormats.map(format => <Checkbox key={format.id} label={format.label} checked={formats.includes(format.id)} onChange={event => pick(formats, setFormats, format.id, event.target.checked)} />))}
       {group('Scheduling', schedulingChoices.map(option => <Checkbox key={option.value} label={option.label} checked={scheduling.includes(option.value)} onChange={event => pick(scheduling, setScheduling, option.value, event.target.checked)} />))}
-      {group('Levels', [...new Set([...enabledLevels, ...levels])].map(id => <Checkbox key={id} label={levelNames[id] || defaultLevelNames[id]} checked={levels.includes(id)} onChange={event => pick(levels, setLevels, id, event.target.checked)} />))}
+      {group('Levels', enabledLevels.map(id => <Checkbox key={id} label={levelNames[id] || defaultLevelNames[id]}
+        checked={levels[id] === true} indeterminate={levels[id] === 'mixed'}
+        onChange={event => setLevels({ ...levels, [id]: event.target.checked })} />))}
       {group('Pricing models', plans.map(plan => <Checkbox key={plan.id} label={planLabelFor(plan, services.length === 1 ? seed : {})}
         checked={plansChosen[plan.id] === true} indeterminate={plansChosen[plan.id] === 'mixed'}
         onChange={event => setPlansChosen({ ...plansChosen, [plan.id]: event.target.checked })} />))}

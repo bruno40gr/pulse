@@ -230,3 +230,28 @@ test('school levels apply to every lesson without replacing unrelated levels or 
   }
   assert.deepEqual(db.north.state.snapshot,seed().state.snapshot)
 })
+
+test('mixed school levels edit only touched choices, independent of row order', () => {
+  const { bulkLevelStates, editedChecks } = h.load('lib/school-setup-content.ts')
+  const rows = ['level1','level2'].map(id => ({values:{...legacy,levelIds:JSON.stringify([id,'level3'])}}))
+  for (const services of [rows,[...rows].reverse()]) {
+    const initial = bulkLevelStates(services,['level1','level2','level3','level4'])
+    assert.deepEqual({...initial},{level1:'mixed',level2:'mixed',level3:true,level4:false})
+    const {added,removed} = editedChecks(initial,{...initial,level1:true,level3:false})
+    assert.deepEqual([...added],['level1'])
+    assert.deepEqual([...removed],['level3'])
+    assert.deepEqual(rows.map(row => mergeServiceValues(row.values,{levelIds:added,initialLevelIds:removed}).levelIds),['["level1"]','["level2","level1"]'])
+  }
+})
+
+test('saved format tables cannot silently revert to legacy prices or lose malformed rows', () => {
+  const { editFormatPrices, removedPriceError } = h.load('lib/school-setup-content.ts')
+  const before = editFormatPrices({basis:'Per scheduled lesson',durationPrices:rates([[30,40]])},'semi',rates([[30,35]]))
+  const after = editFormatPrices(before,'semi','[]')
+  assert.match(removedPriceError(before,after,false),/semi-private/)
+  assert.equal(removedPriceError(undefined,after,false),null)
+  assert.match(removedPriceError(before,{...before,durationPrices:''},false),/standard/)
+  assert.equal(removedPriceError(before,{...after,ownPrice:ownPriceChoices[0]},true),null)
+  const bad = {...before,formatDurationPrices:'[{}]'}
+  assert.equal(editFormatPrices(bad,'group',rates([[30,45]])),bad)
+})

@@ -15,7 +15,7 @@ import { Input } from '@/components/ui/Input'
 import { EmptyState } from '@/components/academy/ui/EmptyState'
 import { Select } from '@/components/ui/Select'
 import { colors, typography } from '@/lib/tokens'
-import { academyHoursDefaults, createDiscounts, formatAcademyHours, normalizePricing, pricingName, classPricesVary, hasSchoolLevel, formatRows, savedServicePricing, serviceHasOwnPrice, missingLessonPrice, cloneCurriculum, createMaterials, createSetupData, defaultLevelNames, levelIds, lessonFormats, schedulingChoices, selection, serviceDefaults, setupAreas, mergeServiceValues, schoolLessonLengths, validateRooms, validateSetup, visibleFields, type ServiceBulkChanges, type SetupDiscount, type DiscountPolicy, type SetupCurriculum, type SetupMaterial, type SetupArea, type SetupExperience, type SetupRecord, type SetupRoom } from './setup-content'
+import { academyHoursDefaults, createDiscounts, formatAcademyHours, normalizePricing, pricingName, classPricesVary, removedPriceError, hasSchoolLevel, formatRows, savedServicePricing, serviceHasOwnPrice, missingLessonPrice, cloneCurriculum, createMaterials, createSetupData, defaultLevelNames, levelIds, lessonFormats, schedulingChoices, selection, serviceDefaults, setupAreas, mergeServiceValues, schoolLessonLengths, validateRooms, validateSetup, visibleFields, type ServiceBulkChanges, type SetupDiscount, type DiscountPolicy, type SetupCurriculum, type SetupMaterial, type SetupArea, type SetupExperience, type SetupRecord, type SetupRoom } from './setup-content'
 import ServiceEditor from './ServiceEditor'
 import EventTypeEditor from './EventTypeEditor'
 import ServiceTable from './ServiceTable'
@@ -208,6 +208,11 @@ export default function SchoolSetup({ configuredData, onConfiguredChange, onSave
       setError('Choose at least one school level.'); return
     }
     const savedValues = area.id === 'services' ? savedServicePricing(editor.values) : editor.values
+    const previous = editor.fresh ? undefined : data[area.id].find(item => item.id === editor.id)
+    if (area.id === 'plans' || area.id === 'services') {
+      const removed = removedPriceError(previous?.values, savedValues, area.id === 'services')
+      if (removed) { setError(removed); return }
+    }
     const message = (area.id === 'policies' && view !== 'calendar' ? validatePolicyDraft(editor.values) : null) || validateSetup(area, savedValues) || (area.id === 'locations' ? validateRooms(editor.rooms, data.services.map(record => record.id)) : null)
     if (message) { setError(message); return }
     if (area.id === 'teachers') {
@@ -217,7 +222,6 @@ export default function SchoolSetup({ configuredData, onConfiguredChange, onSave
       if (locationIds.some(id => !data.locations.some(record => record.id === id))) { setError('Choose an available location.'); return }
     }
     if (area.id === 'services' && selection(editor.values.planIds).some(id => !data.plans.some(plan => plan.id === id))) { setError('Choose available pricing models.'); return }
-    const previous = editor.fresh ? undefined : data[area.id].find(item => item.id === editor.id)
     const record: SetupRecord = { ...previous, id: editor.fresh ? (area.singleton ? data[area.id][0]?.id : undefined) || crypto.randomUUID() : editor.id, ...(area.id === 'locations' ? { rooms: editor.rooms.map(room => ({ ...room, name: room.name === previous?.rooms?.find(item => item.id === room.id)?.name ? room.name : room.name.trim() })) } : {}), values: Object.fromEntries(Object.entries(area.id === 'plans' ? normalizePricing(editor.values) : savedValues).map(([key, value]) => [key, value === previous?.values[key] ? value : value.trim()])) }
     if (area.id === 'policies') record.values.agreements = data.policies[0]?.values.agreements || ''
     if (area.id === 'plans' || area.id === 'services') {
