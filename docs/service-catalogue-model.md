@@ -37,7 +37,10 @@ Every lesson requires enabled progression levels, including Band and Little Rock
 Formats and lengths remain separate choices. Without `offeredPairs`, every selected
 format offers every selected length. An explicit JSON list of `{format, minutes}`
 pairs must cover both axes. An unavailable pair differs from a missing required
-price. A service with its own restricted prices supplies explicit rates per pair.
+price. With multiple formats and lengths, Pricing → Offered starts with all pairs
+checked for unrestricted services. Unchecking excludes that pair from Enrollment
+and removes its service-specific rate on save, without changing school plan rates.
+A service with its own restricted prices supplies explicit rates per pair.
 `defaultFormat`, when supplied, must be offered. Never use plan order as a default.
 
 Headliner example (not a global default): Tiny Keys offers Group 45 minutes ($35)

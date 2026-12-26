@@ -3,7 +3,7 @@
 import { FieldGrid } from '@/components/academy/ui/FieldGrid'
 import { Input } from '@/components/academy/ui/Input'
 import { SectionTitle } from '@/components/academy/ui/SectionTitle'
-import { editFormatPrices, offeredLengths, formatRows, lessonFormats, serviceDurationRates, selection, type DurationRate } from './setup-content'
+import { editFormatPrices, draftPairs, formatRows, lessonFormats, serviceDurationRates, selection, type DurationRate } from './setup-content'
 import styles from './school-setup.module.css'
 
 /** One price per lesson length. A plan and a service that has its own price store the same shape,
@@ -23,6 +23,7 @@ export default function LessonPricing({ values, lengths = [30, 45, 60], service 
   values: Values; lengths?: number[]; service?: boolean; onChange: (values: Values) => void
 }) {
   const restricted = service && values.offeredPairs !== undefined
+  const pairs = restricted ? draftPairs(values) : null
   const standard = serviceDurationRates(values)
   const rows = formatRows(values, true)
   const offered = service ? selection(values.formats) : lessonFormats.map(item => item.id)
@@ -37,7 +38,9 @@ export default function LessonPricing({ values, lengths = [30, 45, 60], service 
     {(!single || restricted) && lessonFormats.map(({ id, label }) => {
       const rates = rows.filter(row => row.format === id).map(({ minutes, price }) => ({ minutes, price }))
       if (!rates.length && ((!restricted && id === 'private') || !offered.includes(id))) return null
-      return <DurationPricing key={id} title={label} rates={rates} lengths={restricted ? offeredLengths(values, id) : options(rates)} columns={columns}
+      const visible = restricted ? lengths.filter(n => pairs?.some(row => row.format === id && row.minutes === n)) : options(rates)
+      if (!visible.length) return null
+      return <DurationPricing key={id} title={label} rates={rates} lengths={visible} columns={columns}
         onChange={value => onChange(editFormatPrices(values, id, value))} />
     })}
   </div>

@@ -12,7 +12,7 @@ import { SearchSelect } from '@/components/academy/ui/SearchSelect'
 import { EmptyState } from '@/components/academy/ui/EmptyState'
 import { FieldLabel } from '@/components/academy/ui/FieldLabel'
 import { SectionTitle } from '@/components/academy/ui/SectionTitle'
-import { mergeServiceValues, levelIds, defaultLevelNames, lessonFormats, schedulingChoices, selection, ownPriceChoices, planLabelFor, serviceHasOwnPrice, servicePriceDraft, serviceDurations, type SetupCurriculum, type SetupMaterial, type SetupRecord } from './setup-content'
+import { changeOffering, changeServiceAxis, draftPairs, mergeServiceValues, levelIds, defaultLevelNames, lessonFormats, schedulingChoices, selection, ownPriceChoices, planLabelFor, serviceHasOwnPrice, servicePriceDraft, serviceDurations, type SetupCurriculum, type SetupMaterial, type SetupRecord } from './setup-content'
 import styles from './school-setup.module.css'
 import ServiceImageSection from './ServiceImageSection'
 import LessonPricing from './DurationPricing'
@@ -49,8 +49,12 @@ export default function ServiceEditor({ values, levelNames, enabledLevels = leve
     const selected = selection(values[key])
     const ids = checked ? [...selected, id] : selected.filter(value => value !== id)
     if (key === 'planIds') onValues(mergeServiceValues(values, { planIds: ids }))
+    else if (key === 'formats') onPricing(changeServiceAxis(values, key, JSON.stringify(ids)))
     else onValue(key, JSON.stringify(ids))
   }
+  const lengths = serviceDurations(values)
+  const formats = lessonFormats.filter(format => selection(values.formats).includes(format.id))
+  const pairs = draftPairs(values)
   const selectedPlans = selection(values.planIds)
   const visiblePlans = [...plans, ...selectedPlans.filter(id => !plans.some(plan => plan.id === id)).map(id => ({ id, values: { name: `Unavailable pricing model: ${id}` } }))]
   const visibleLevels = [...new Set([...enabledLevels, ...selection(values.levelIds), ...Object.keys(curriculum)])]
@@ -76,7 +80,7 @@ export default function ServiceEditor({ values, levelNames, enabledLevels = leve
           <div className={styles.stackedChoices}>{durations.map(duration => <Checkbox key={duration} label={`${duration} min`} checked={values.durations.split(',').map(value => value.trim()).includes(duration)} onChange={event => {
             const selected = values.durations.split(',').map(value => value.trim()).filter(Boolean)
             const next = (event.target.checked ? [...selected, duration] : selected.filter(value => value !== duration)).join(', ')
-            onValue('durations', next)
+            onPricing(changeServiceAxis(values, 'durations', next))
           }} />)}</div>
         </div>
         <div className={styles.formStack}>
@@ -108,7 +112,14 @@ export default function ServiceEditor({ values, levelNames, enabledLevels = leve
         const schoolPricing = event.target.checked
         onPricing({ ...(schoolPricing ? values : servicePriceDraft(values, plans)), ownPrice: schoolPricing ? ownPriceChoices[0] : ownPriceChoices[1] })
       }} /></div>
-      {serviceHasOwnPrice(values) && <LessonPricing service values={values} lengths={serviceDurations(values)} onChange={onPricing} />}
+      {formats.length > 1 && lengths.length > 1 && <div className={styles.formStack}>
+        <SectionTitle as="h3">Offered</SectionTitle>
+        <FieldGrid columns={2}>{formats.flatMap(({ id, label }) => lengths.map(minutes =>
+          <Checkbox key={`${id}:${minutes}`} label={`${label} · ${minutes} min`} disabled={!pairs}
+            checked={pairs?.some(row => row.format === id && row.minutes === minutes) ?? false}
+            onChange={event => onPricing(changeOffering(values, id, minutes, event.target.checked))} />))}</FieldGrid>
+      </div>}
+      {serviceHasOwnPrice(values) && <LessonPricing service values={values} lengths={lengths} onChange={onPricing} />}
       {visiblePlans.length ? <div className={styles.stackedChoices}>{visiblePlans.map(plan => {
         // A plan name is derived from its prices, so a school never reads a stale one.
         const label = plans.some(item => item.id === plan.id) ? planLabelFor(plan, values) : plan.values.name
