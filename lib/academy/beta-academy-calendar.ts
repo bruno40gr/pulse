@@ -203,3 +203,9 @@ export function betaWeekDates(week: string) {
   const monday = betaWeekStart(week)
   return Array.from({ length: 7 }, (_, index) => betaShiftDate(monday, index))
 }
+
+/** Follow the confirmed makeup's school date, even when the original lesson was in another week. */
+export function bookedMakeupDate(lessons: CalendarOccurrence[], occurrenceId: string) {
+  return lessons.find(lesson => lesson.id === occurrenceId && lesson.kind === 'lesson'
+    && lesson.privateMakeup && lesson.status === 'Scheduled')?.date
+}

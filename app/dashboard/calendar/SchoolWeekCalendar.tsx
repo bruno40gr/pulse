@@ -6,7 +6,7 @@ import AcademyCalendar from '@/components/academy/odeon-demo/AcademyCalendar'
 import type { FamilyPreviewData } from '@/lib/academy/academy-family-preview'
 import type { MakeupPreviewState } from '@/lib/academy/academy-makeup-preview'
 import type { SetupRecord } from '@/lib/school-setup-content'
-import type { CalendarOccurrence } from '@/lib/academy/beta-academy-calendar'
+import { bookedMakeupDate, type CalendarOccurrence } from '@/lib/academy/beta-academy-calendar'
 import { createAcademyWorkspaceProjection } from '@/lib/academy/academy-workspace-projection'
 import { createAcademyWorkspaceWriter } from '@/lib/academy/academy-workspace-writer'
 import { createSchoolOnboardingWorkspace } from '@/lib/academy/academy-workspace-initialization'
@@ -29,7 +29,11 @@ export default function SchoolWeekCalendar() {
   const [externalOccurrences, setExternalOccurrences] = useState<CalendarOccurrence[]>([])
   const [error, setError] = useState('')
   const [canManageMakeups, setCanManageMakeups] = useState(false)
-  const [makeupEnrollment, setMakeupEnrollment] = useState('')
+  const [makeup, setMakeup] = useState<{ enrollment: string; showDate: (date: string) => void } | null>(null)
+  const activeMakeup = useRef<typeof makeup>(null)
+  const closeMakeups = () => { activeMakeup.current = null; setMakeup(null) }
+  const reloadVersion = useRef(0)
+  const [refreshError, setRefreshError] = useState('')
   const [eventAccess, setEventAccess] = useState({ manage: false, unavailable: false })
   const writer = useRef<ReturnType<typeof createAcademyWorkspaceWriter> | null>(null)
   const loaded = useRef(false)
@@ -83,15 +87,38 @@ export default function SchoolWeekCalendar() {
   const apply = useCallback((change: (current: FamilyPreviewData) => FamilyPreviewData) => {
     setData(current => (current ? change(current) : current))
   }, [])
-  const reloadOccurrences = useCallback(async () => {
+  const reloadOccurrences = useCallback(async (saved = 'Change saved.') => {
+    const version = ++reloadVersion.current
     const calendar = await fetch('/api/academy/operational-calendar', { cache: 'no-store' })
-      .then(response => response.ok ? response.json() : { occurrences: [] })
-      .catch(() => ({ occurrences: [] }))
-    tenant.current = typeof calendar.tenant === 'string' ? calendar.tenant : ''
+      .then(response => response.ok ? response.json() : response.status === 401 || response.status === 403 ? { denied: true } : null)
+      .catch(() => null)
+    if (version !== reloadVersion.current) return
+    if (calendar && (calendar.denied || calendar.tenant !== tenant.current)) {
+      setError('Calendar access changed. Reload the page.')
+      return
+    }
+    if (!Array.isArray(calendar?.occurrences)) {
+      setRefreshError(saved + ' Calendar could not refresh. Reload the page to see the latest lessons.')
+      return
+    }
+    setRefreshError('')
     setCanManageMakeups(calendar.canManageMakeups === true)
-    setExternalOccurrences(Array.isArray(calendar.occurrences) ? calendar.occurrences : [])
+    setExternalOccurrences(calendar.occurrences)
     setEventAccess({ manage: calendar.canManageEvents === true, unavailable: calendar.eventsUnavailable === true })
+    return calendar.occurrences as CalendarOccurrence[]
   }, [])
+
+  async function makeupChanged(bookedId: string | null) {
+    const lessons = await reloadOccurrences(bookedId ? 'Makeup scheduled.' : 'Makeup cancelled.')
+    // Closing the picker or opening another student while loading cancels navigation.
+    if (!makeup || activeMakeup.current !== makeup) return
+    if (!lessons) return closeMakeups()
+    if (!bookedId) return
+    const booked = bookedMakeupDate(lessons, bookedId)
+    closeMakeups()
+    if (booked) makeup.showDate(booked)
+    else setRefreshError('Makeup scheduled. Reload Calendar to see the lesson.')
+  }
 
   /** A lesson that lives in the database is moved or cancelled there, never in the
    *  workspace document. The grid reports whatever this returns, so a refusal is
@@ -169,7 +196,9 @@ export default function SchoolWeekCalendar() {
 
   const path = requestedBooking === 'studio' || requestedBooking === 'rehearsal' || requestedBooking === 'event' || requestedBooking === 'duty' || requestedBooking === 'block' ? requestedBooking : undefined
 
-  return <>{eventAccess.unavailable && <Notice variant="error">Saved events could not be loaded. Reload Calendar to try again.</Notice>}<AcademyCalendar
+  return <>
+    {refreshError && <Notice variant="error">{refreshError}</Notice>}
+    {eventAccess.unavailable && <Notice variant="error">Saved events could not be loaded. Reload Calendar to try again.</Notice>}<AcademyCalendar
     initialBooking={path ? { path, date: today, time: '15:00', duration: 30 } : undefined}
     onBookingClose={() => { if (path) router.replace('/dashboard/calendar', { scroll: false }) }}
     data={data}
@@ -185,17 +214,20 @@ export default function SchoolWeekCalendar() {
     onChooseEvent={eventAccess.manage ? instructor => openEvents(undefined, instructor) : undefined}
     onOpenEvent={eventAccess.manage ? id => openEvents(id) : undefined}
     externalOccurrences={externalOccurrences}
-    onPrivateMakeups={canManageMakeups ? setMakeupEnrollment : undefined}
+    onPrivateMakeups={canManageMakeups ? (enrollment, showDate) => {
+      activeMakeup.current = { enrollment, showDate }
+      setMakeup(activeMakeup.current)
+    } : undefined}
     onLessonCorrection={correctLesson}
     onApply={apply}
     onSetup={updateSetup}
     onEnroll={() => router.push(enrollmentListPath)}
     onExit={exit}
   />
-    {canManageMakeups && makeupEnrollment && <Modal isOpen size="wide" layout="content" onClose={() => setMakeupEnrollment('')} ariaLabel="Makeups">
-      <ModalHeader title="Makeups" onClose={() => setMakeupEnrollment('')} />
-      <ModalBody><PrivateMakeups view="staff" tenant={tenant.current} enrollment={makeupEnrollment}
-        onChanged={() => { void reloadOccurrences() }} /></ModalBody>
+    {canManageMakeups && makeup && <Modal isOpen size="wide" layout="content" onClose={closeMakeups} ariaLabel="Makeups">
+      <ModalHeader title="Makeups" onClose={closeMakeups} />
+      <ModalBody><PrivateMakeups view="staff" tenant={tenant.current} enrollment={makeup.enrollment}
+        onChanged={makeupChanged} /></ModalBody>
     </Modal>}
   </>
 }

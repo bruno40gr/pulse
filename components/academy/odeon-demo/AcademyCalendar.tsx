@@ -79,7 +79,7 @@ export default function AcademyCalendar({ data, groups, events, setup, today, on
   /** Start the native enrollment form from a lesson card. */
   onStartLesson?: (single: boolean) => void
   onChooseEvent?: (instructor?: string) => void
-  onPrivateMakeups?: (enrollment: string) => void
+  onPrivateMakeups?: (enrollment: string, showDate: (date: string) => void) => void
   onOpenEvent?: (id: string) => void
   initialBooking?: BookingPrefill
   onBookingClose?: () => void
@@ -569,7 +569,13 @@ export default function AcademyCalendar({ data, groups, events, setup, today, on
   if (onPrivateMakeups && selected?.kind === 'lesson' && selected.enrollmentId && externalIds.has(selected.id)
     && selected.serviceType === 'private' && selected.studentIds.length <= 1) {
     const enrollment = selected.enrollmentId
-    inspectorActions.push({ label: 'Makeups', onSelect: () => { setSelected(null); onPrivateMakeups(enrollment) } })
+    inspectorActions.push({ label: 'Makeups', onSelect: () => {
+      setSelected(null)
+      onPrivateMakeups(enrollment, date => {
+        setFocusDate(date)
+        setWeek(betaWeekStart(date))
+      })
+    } })
   }
   if (selected?.kind === 'lesson' && selected.status === 'Scheduled' && !selected.privateMakeup) {
     const group = selected.studentIds.length > 1

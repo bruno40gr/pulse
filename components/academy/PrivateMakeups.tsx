@@ -21,7 +21,8 @@ type Credit = {
   missed: string; expires: string | null; booking: string | null; scheduled: string | null
   timezone: string; location: string
 }
-type Scope = { tenant: string; onChanged?: () => void } & (
+type OnChanged = (bookedOccurrence: string | null) => void
+type Scope = { tenant: string; onChanged?: OnChanged } & (
   { view: 'self' } | { view: 'staff'; enrollment: string } | { view: 'staff'; account: string; student?: string }
 )
 type Review = { outcome: 'booked' | 'available' | 'expired' | 'forfeited'; start: string; timezone: string }
@@ -57,7 +58,7 @@ export function PrivateMakeups(props: Scope) {
   return <List key={tenant + query} tenant={tenant} query={query} onChanged={onChanged} />
 }
 
-function List({ tenant, query, onChanged }: { tenant: string; query: string; onChanged?: () => void }) {
+function List({ tenant, query, onChanged }: { tenant: string; query: string; onChanged?: OnChanged }) {
   const [version, setVersion] = useState(0)
   const [credits, setCredits] = useState<Credit[] | null>(null)
   const [error, setError] = useState('')
@@ -76,12 +77,12 @@ function List({ tenant, query, onChanged }: { tenant: string; query: string; onC
       : !credits ? <span role="status">Loading makeups…</span>
       : !credits.length ? <span style={muted}>No available or upcoming private makeups.</span>
       : credits.map(item => <CreditRow key={item.credit} item={item} tenant={tenant} view={JSON.parse(query).view}
-          onRefresh={refresh} onSaved={() => { refresh(); onChanged?.() }} />)}
+          onRefresh={refresh} onSaved={id => { refresh(); onChanged?.(id) }} />)}
   </div>
 }
 
 function CreditRow({ item, tenant, view, onSaved, onRefresh }: {
-  item: Credit; tenant: string; view: Scope['view']; onSaved: () => void; onRefresh: () => void
+  item: Credit; tenant: string; view: Scope['view']; onSaved: OnChanged; onRefresh: () => void
 }) {
   const last = item.expires ? dayAt(item.expires, item.timezone) : undefined
   const [start, setStart] = useState('')
@@ -96,8 +97,7 @@ function CreditRow({ item, tenant, view, onSaved, onRefresh }: {
   const action = self
     ? cancelling ? 'Cancel your makeup' : 'Book a makeup'
     : cancelling ? `Cancel ${student}’s makeup` : `Book makeup for ${student}`
-  const outcome = {
-    booked: '',
+  const cancellationCopy = {
     available: self ? 'You’ll get this makeup credit back.' : `${student} will get this makeup credit back.`,
     expired: self ? 'Your makeup credit has expired. You can’t reuse it.' : `${student}’s makeup credit has expired and can’t be reused.`,
     forfeited: self ? 'You’ll lose this makeup credit.' : `${student} will lose this makeup credit.`,
@@ -114,10 +114,11 @@ function CreditRow({ item, tenant, view, onSaved, onRefresh }: {
         ...(cancelling ? { cancel: item.booking } : { start: chosen ?? start }), ...(confirming ? { review } : {}),
       })
       if (confirming && review) {
-        if (!result.occurrence || result.outcome !== review.outcome) throw new Error()
-        onSaved()
+        if (typeof result.occurrence !== 'string' || !result.occurrence || result.outcome !== review.outcome) throw new Error()
+        onSaved(cancelling ? null : result.occurrence)
       } else {
-        if (!Object.hasOwn(outcome, result.outcome) || (result.outcome === 'booked') === cancelling || result.request !== requestId || result.credit !== item.credit) throw new Error()
+        const validOutcome = cancelling ? Object.hasOwn(cancellationCopy, result.outcome) : result.outcome === 'booked'
+        if (!validOutcome || result.request !== requestId || result.credit !== item.credit) throw new Error()
         setReview(result)
       }
     } catch (cause) {
@@ -155,7 +156,7 @@ function CreditRow({ item, tenant, view, onSaved, onRefresh }: {
           {!cancelling && expiry && ' · ' + expiry}</div>
       </div>
       {editing && <form style={stack} onSubmit={event => { event.preventDefault(); void submit() }}>
-        {review && <div>{outcome[review.outcome]}</div>}
+        {review && review.outcome !== 'booked' && <div>{cancellationCopy[review.outcome]}</div>}
         {error && <Notice variant="error">{error} <Button type="button" variant="secondary" size="sm" onClick={onRefresh}>Refresh makeups</Button></Notice>}
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: spacing.md }}>
           <Button type="submit" disabled={busy} variant={review ? 'destructive' : 'primary'}>

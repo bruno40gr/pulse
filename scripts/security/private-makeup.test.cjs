@@ -74,3 +74,14 @@ test('weekly references require one credit and a Monday, never a caller-selected
   assert.equal(calls()[0].payload.p_account,null)
   assert.equal(calls()[0].payload.p_action,'week')
 })
+
+test('Calendar follows only the saved makeup, using the school date on the refreshed lesson', () => {
+  const { bookedMakeupDate } = createHarness().load('lib/academy/beta-academy-calendar.ts')
+  const lesson = { id: HEAD, kind: 'lesson', privateMakeup: true, status: 'Scheduled', date: '2028-02-24', originalDate: '2028-02-15' }
+  const sibling = { ...lesson, id: DEMO, date: '2028-02-16' }
+  assert.equal(bookedMakeupDate([sibling, lesson], HEAD), lesson.date)
+  assert.equal(bookedMakeupDate([sibling], HEAD), undefined)
+  for (const change of [{ status: 'cancelled' }, { kind: 'event' }, { privateMakeup: false }]) {
+    assert.equal(bookedMakeupDate([{ ...lesson, ...change }], HEAD), undefined)
+  }
+})
