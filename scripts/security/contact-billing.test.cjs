@@ -55,6 +55,7 @@ function setup(roleKey, error, review = false, writesEnabled = true, env = {}, d
       return {error,data}
     }}},
     '@/lib/contact-subscription-rate':rateModule,
+    '@/lib/contact-invoice-services':rateHarness.load('lib/contact-invoice-services.ts'),
     '@/lib/contact-tuition-outlook':outlookModule,
     '@/lib/contact-billing-source':load('lib/contact-billing-source'),
     '@/lib/permissions':load('lib/permissions'),
@@ -665,4 +666,46 @@ test('current tuition survives missing Opus history and never fills a balance or
     assert.equal(result.outlook,undefined)
     assert.equal(result.charges[0].balance.cents,0)
   }
+})
+
+test('owner can invoice a studio rental and rehearsal time without a student or subscription', async () => {
+  const school = {data:{revision:1,setup:{services:[
+    {id:'studio',values:{name:'Studio session',bookingKind:'room',durations:'30, 60',durationPrices:'[{"minutes":60,"price":"85.50"}]',internal:'private'}},
+    {id:'space',values:{name:'Rehearsal space',bookingKind:'rehearsal',planIds:'["once"]'}},
+    {id:'hidden',values:{name:'Closed',enabled:'No'}},
+  ],plans:[{id:'once',values:{kind:'Single lesson',price:'25'}}]}}}
+  const env = {ENABLE_CONNECTED_SCHOOL_ONBOARDING:'true'}
+  const api = setup('owner',null,false,true,env,{students:[],charges:[],detailed:true},school)
+  const {services} = await (await api.get('&invoiceServices=1')).json()
+  assert.deepEqual(services.map(s=>[s.description,s.cents]),[
+    ['Studio session · 30 min',null],['Studio session · 60 min',8550],['Rehearsal space',2500],
+  ])
+  assert.equal(JSON.stringify(services).includes('private'),false)
+  assert.equal(api.calls[0].p_tenant,'school')
+  assert.equal(api.calls[0].p_actor,'staff')
+  const lines = services.slice(1).map(({description,cents},i)=>({description,quantity:i+1,rate:cents}))
+  const invoice = {...charge,description:lines[0].description,cents:13550,credit:0,detail:{lines,fields:[],message:''}}
+  assert.equal((await api.post(invoice)).status,200)
+  assert.equal(api.calls.at(-1).p_action.student,null)
+  assert.deepEqual(JSON.parse(JSON.stringify(api.calls.at(-1).p_action.detail.lines)),lines)
+  assert.equal((await api.post({...invoice,cents:13551})).status,400)
+  const staff = setup('admin',null,false,true,env,undefined,school)
+  assert.equal((await staff.get('&invoiceServices=1')).status,403)
+  assert.equal(staff.calls.length,0)
+})
+
+test('invoice choices respect format and duration, never substitute tuition for a single purchase', async () => {
+  const {invoiceServices} = rateHarness.load('lib/contact-invoice-services.ts')
+  const values = {name:'Tiny Keys',formats:'["private","group"]',durations:'30,45',ownPrice:'Has its own price',
+    offeredPairs:'[{"format":"private","minutes":30},{"format":"group","minutes":45}]',
+    formatDurationPrices:'[{"format":"private","minutes":30,"price":"40"},{"format":"group","minutes":45,"price":"35"}]'}
+  const choices = invoiceServices({services:[{id:'tiny',values}]})
+  assert.deepEqual(Array.from(choices,s=>[s.description,s.cents]),[
+    ['Tiny Keys · Private · 30 min',4000],['Tiny Keys · Group · 45 min',3500],
+  ])
+  const review = await (await rateApi().get('&invoiceServices=1')).json()
+  assert.equal(review.canWrite,undefined)
+  assert.deepEqual(review.services.map(s=>s.cents),[null,null])
+  const single = await (await rateApi({plan:{kind:'Single lesson'}}).get('&invoiceServices=1')).json()
+  assert.deepEqual(single.services.map(s=>s.cents),[5025,5025])
 })

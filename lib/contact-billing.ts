@@ -59,6 +59,7 @@ export type BillingArrangement = {
 }
 
 export type BillingPayer = { id: string; name: string; email?: string; phone?: string; birthday?: string }
+export type InvoiceService = { id: string; description: string; cents: number | null }
 export type SaleProduct = { id: string; name: string; cents: number; stock: number; includedFor?: string }
 export type SaleOrder = { id: string; customer: string; student: string | null; guest: boolean; invoice?: string;
   lines: { product: string; quantity: number; included: boolean; cents: number }[]; collected: boolean; guestReceipt?: BillingTransaction }

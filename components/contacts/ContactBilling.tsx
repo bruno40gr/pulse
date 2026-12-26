@@ -1,7 +1,7 @@
 'use client'
 
 import { currentStudentEnrollments } from '@/lib/contact-subscriptions'
-import type { SubscriptionChange } from '@/lib/contact-billing'
+import type { InvoiceService, SubscriptionChange } from '@/lib/contact-billing'
 import { Plus, X } from 'lucide-react'
 import { NotificationCard } from '@/components/ui/NotificationCard'
 import { LoadingSkeleton } from '@/components/ui/LoadingSkeleton'
@@ -396,7 +396,7 @@ function AccountBilling({ tenant, account, student, compact, profilePlan, onPlan
     {!documentId && paymentForm}
     {!documentId && notice && <Notice variant="success">{notice}</Notice>}
     {!documentId && error && paymentTarget === null && mode !== 'add' && <div role="alert" style={{ color: colors.error }}>{error}</div>}
-    {mode === 'add' && <ChargeForm discounts={openOnly || !!localReview} error={error} drafts={formDrafts} data={formData} student={filter} busy={busy} cancel={() => change('summary')}
+    {mode === 'add' && <ChargeForm catalogue={localReview ? undefined : url + '&invoiceServices=1'} discounts={openOnly || !!localReview} error={error} drafts={formDrafts} data={formData} student={filter} busy={busy} cancel={() => change('summary')}
       submit={charge => save({ ...charge, kind: 'create' }, charge.draft ? 'Draft saved.' : 'Invoice issued for ' + money(remaining(charge)) + '.', charge)} />}
   </>
   if (profilePlan) return <>{header}<div style={theme} className={s.root}>
@@ -474,17 +474,34 @@ function AccountBilling({ tenant, account, student, compact, profilePlan, onPlan
   </div></>
 }
 
-function ChargeForm({ discounts, error, data, student, busy, cancel, submit, drafts }: {
-  discounts: boolean; error: string; data: BillingAccount; student?: string; busy: boolean; cancel: () => void; submit: (charge: Charge) => void; drafts?: BillingDrafts
+function ChargeForm({ catalogue, discounts, error, data, student, busy, cancel, submit, drafts }: {
+  catalogue?: string; discounts: boolean; error: string; data: BillingAccount; student?: string; busy: boolean; cancel: () => void; submit: (charge: Charge) => void; drafts?: BillingDrafts
 }) {
   const payers = billingPayers(data)
   const [id] = useState(() => drafts?.invoice?.id || crypto.randomUUID())
   const [learner, setLearner] = useState(drafts?.invoice?.learner ?? (data.students.find(s => s.id === student)?.id || ''))
+  const [services, setServices] = useState<InvoiceService[]>([])
+  const [serviceError, setServiceError] = useState(false)
+  useEffect(() => {
+    if (!catalogue) return
+    const cancel = new AbortController()
+    setServices([])
+    setServiceError(false)
+    fetch(catalogue, { cache: 'no-store', signal: cancel.signal }).then(async response => {
+      const result = await response.json()
+      if (!response.ok || !Array.isArray(result.services)) throw Error()
+      if (!cancel.signal.aborted) setServices(result.services)
+    }).catch(() => { if (!cancel.signal.aborted) setServiceError(true) })
+    return () => cancel.abort()
+  }, [catalogue])
   const prices = [
+    ...services.map(s => ({ ...s, id: `service:${s.id}`, note: '' })),
     ...(data.arrangements ?? []).flatMap(a => a.student === learner && a.priceCents != null && a.priceCents > 0
       ? [{ id: `plan:${a.id}`, description: a.title, cents: a.priceCents, note: a.frequency }] : []),
     ...(data.products ?? []).map(p => ({ id: `product:${p.id}`, description: p.name, cents: p.cents, note: '' })),
-  ]
+  ].map(p => ({
+    ...p, option: [p.description, p.cents === null ? 'Enter rate' : money(p.cents), p.note].filter(Boolean).join(' · '),
+  }))
   const blank = { description: '', quantity: '1', rate: '' }
   const [lines, setLines] = useState(drafts?.invoice?.lines ?? [blank])
   const [fields, setFields] = useState<InvoiceDetail['fields']>(drafts?.invoice?.fields ?? [])
@@ -537,6 +554,7 @@ function ChargeForm({ discounts, error, data, student, busy, cancel, submit, dra
         </Select>}
         </FieldGrid>
         <Input label="Due date" type="date" disabled={busy} value={due} onChange={e => setDue(e.target.value)} />
+        {serviceError && <span role="status">Couldn’t load services. Enter the description and rate manually.</span>}
         {lines.map((l, i) => {
           const edit = (patch: Partial<typeof blank>) => setLines(lines.map((v, j) => i === j ? { ...v, ...patch } : v))
           const amount = detail.lines[i].rate * detail.lines[i].quantity
@@ -552,10 +570,10 @@ function ChargeForm({ discounts, error, data, student, busy, cancel, submit, dra
             <Input data-invoice="line" list={prices.length ? descriptionId : undefined} label="Description" placeholder={prices.length ? 'Select or enter a description' : undefined}
               disabled={busy} maxLength={120} value={l.description} onChange={e => {
                 const description = e.target.value
-                const match = prices.find(p => `${p.description} · ${money(p.cents)}${p.note ? ' · ' + p.note : ''}` === description)
-                edit(match ? { description: match.description, rate: (match.cents / 100).toFixed(2) } : { description })
+                const match = prices.find(p => p.option === description)
+                edit(match ? { description: match.description, rate: match.cents === null ? '' : (match.cents / 100).toFixed(2) } : { description })
               }} />
-            <datalist id={descriptionId}>{prices.map(p => <option key={p.id} value={`${p.description} · ${money(p.cents)}${p.note ? ' · ' + p.note : ''}`} />)}</datalist>
+            <datalist id={descriptionId}>{prices.map(p => <option key={p.id} value={p.option} />)}</datalist>
             <FieldGrid>
               {data.detailed && <Input label="Quantity" inputMode="numeric" disabled={busy} value={l.quantity} onChange={e => edit({ quantity: e.target.value })} />}
               <Input label="Rate ($)" inputMode="decimal" disabled={busy} value={l.rate} onChange={e => edit({ rate: e.target.value })} />
