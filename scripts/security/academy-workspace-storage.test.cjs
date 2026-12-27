@@ -424,3 +424,24 @@ test('service payer verification requires explicit holder, revision, native owne
   assert.equal(await run({ ...command, revision: undefined }), 400)
   assert.equal(await run(command, 'owner', {}, { code: 'PT409' }), 409)
 })
+
+test('service payer changes send only the order, selected payer and expected revision', async () => {
+  const id = '00000000-0000-4000-8000-000000000009'
+  const payer = '00000000-0000-4000-8000-000000000008'
+  const harness = createHarness(), base = scenario()
+  base.fixtures.roles[0].key = 'owner'
+  harness.setScenario({ ...base, env: { CONTACT_BOOKING_INVOICES_ENABLED: '1', CONTACT_BILLING_WRITES_ENABLED: '1',
+    ENABLE_CONNECTED_SCHOOL_ONBOARDING: 'true' }, rpcResults: { service_order_action: { id } } })
+  const route = harness.load('app/api/academy/workspace/route.ts')
+  const send = edits => route.POST(new Request(request().url, { method: 'POST',
+    headers: { origin: 'http://synthetic.invalid', 'content-type': 'application/json' },
+    body: JSON.stringify({ tenant: HEAD, op: 'reassign', account: 'other', cents: 1, id, payer, ...edits }) }))
+  assert.equal((await send({})).status, 400)
+  assert.equal((await send({ revision: null, payer: '' })).status, 400)
+  assert.equal((await send({ revision: null })).status, 200)
+  assert.equal((await send({ op: 'issue', revision: id })).status, 200)
+  const calls = harness.getQueries().filter(q => q.table === 'service_order_action')
+  assert.deepEqual(JSON.parse(JSON.stringify(calls.map(q => q.payload.p_action))), [
+    { id, op: 'reassign', payer, revision: null }, { id, op: 'issue', revision: id },
+  ])
+})

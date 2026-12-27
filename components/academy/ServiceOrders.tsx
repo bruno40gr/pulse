@@ -65,40 +65,74 @@ export function ServiceOrderForm({ service, teachers, busy, setBusy, close }: {
 }
 
 type Order = { id: string; accounts: { name: string }; description: string; cents: number; staff_name: string | null
+  payer_id: string | null; payer_revision: string | null; payers: { id: string; name: string }[]
   timing: string; completed_at: string | null; invoice_id: string | null; created_at: string }
 
 export function ServiceOrders({ tenant }: { tenant: string }) {
+  return <OrderList key={tenant} tenant={tenant} />
+}
+
+function OrderList({ tenant }: { tenant: string }) {
   const [orders, setOrders] = useState<Order[]>([])
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [selection, setSelection] = useState<{ id: string; payer: string }>()
   const [revision, refresh] = useState(0)
   useEffect(() => {
     const controller = new AbortController()
     fetch(endpoint + '?orders=1', { cache: 'no-store', signal: controller.signal }).then(async response => {
       const data = await response.json()
-      if (!response.ok) throw Error()
-      if (!controller.signal.aborted && data.enabled && data.tenant === tenant) setOrders(data.orders)
-    }).catch(() => { if (!controller.signal.aborted) setError('Could not load service orders.') })
+      if (!response.ok || (data.enabled && data.tenant !== tenant)) throw Error()
+      if (!controller.signal.aborted) {
+        setOrders(data.enabled ? data.orders : [])
+        setSelection(undefined)
+      }
+    }).catch(() => {
+      if (!controller.signal.aborted) { setOrders([]); setError('Could not load service orders. Reload to try again.') }
+    }).finally(() => { if (!controller.signal.aborted) setBusy(false) })
     return () => controller.abort()
   }, [revision, tenant])
-  async function act(id: string, op: string) {
+  async function act(order: Order, op: 'complete' | 'issue' | 'reassign', payer?: string) {
     if (busy) return
     setBusy(true)
     setError('')
-    try { await submit({ tenant, op, id }); refresh(n => n + 1) }
-    catch { setError('Could not confirm the change. Reload before retrying.') }
-    finally { setBusy(false) }
+    try { await submit({ tenant, op, id: order.id, revision: order.payer_revision, payer }) }
+    catch (err) { setError(err instanceof Error ? err.message : 'Could not confirm the change.') }
+    finally { refresh(n => n + 1) }
   }
   if (!orders.length && !error) return null
   return <section aria-label="Service orders" style={{ marginBottom: spacing.xl }}>
     <h2>Service orders</h2>
     {error && <Notice variant="error">{error}</Notice>}
-    {orders.map(order => <div key={order.id} style={{ display: 'flex', alignItems: 'center', gap: spacing.md, flexWrap: 'wrap', borderBottom: '1px solid ' + colors.border, paddingBlock: spacing.md }}>
-      <div style={{ flex: '1 1 230px' }}><strong>{order.description} · {money(order.cents)}</strong>
-        <div>{[order.accounts.name, order.staff_name, new Date(order.created_at).toLocaleDateString(), order.invoice_id ? 'Invoiced' : order.completed_at ? 'Completed' : ''].filter(Boolean).join(' · ')}</div>
+    {orders.map(order => {
+      const payers = order.payers ?? []
+      const current = payers.find(p => p.id === order.payer_id)
+      const pending = selection?.id === order.id ? selection.payer : undefined
+      const needsPayer = !order.invoice_id && !current && (!!order.payer_id || payers.length > 0)
+      const disabled = busy || !!selection
+      return <div key={order.id} style={{ display: 'flex', alignItems: 'center', gap: spacing.md, flexWrap: 'wrap', borderBottom: '1px solid ' + colors.border, paddingBlock: spacing.md }}>
+        <div style={{ flex: '1 1 230px' }}><strong>{order.description} · {money(order.cents)}</strong>
+          <div>{[order.accounts.name, order.staff_name, new Date(order.created_at).toLocaleDateString(), order.invoice_id ? 'Invoiced' : order.completed_at ? 'Completed' : ''].filter(Boolean).join(' · ')}</div>
+        </div>
+        {!order.invoice_id && (payers.length > 1 || needsPayer) && payers.length > 0 &&
+          <Select label="Payer" value={pending ?? current?.id ?? ''} disabled={busy || (!!selection && !pending)}
+            onChange={event => {
+              const payer = event.target.value
+              setSelection(payer && payer !== current?.id ? { id: order.id, payer } : undefined)
+            }}>
+            {!current && <option value="">Choose a payer</option>}
+            {payers.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+          </Select>}
+        {!order.invoice_id && current && payers.length === 1 && <span>Payer · {current.name}</span>}
+        {needsPayer && !payers.length && <span>No verified payer available</span>}
+        {pending ? <>
+          <Button disabled={busy} variant="secondary" onClick={() => setSelection(undefined)}>Cancel</Button>
+          <Button disabled={busy} onClick={() => act(order, 'reassign', pending)}>Save payer</Button>
+        </> : <>
+          {!order.completed_at && <Button disabled={disabled || (needsPayer && order.timing === 'completion')} variant="secondary" onClick={() => act(order,'complete')}>{order.timing === 'completion' ? 'Complete and issue invoice' : 'Mark complete'}</Button>}
+          {!order.invoice_id && order.timing === 'manual' && <Button disabled={disabled || needsPayer} onClick={() => act(order,'issue')}>Issue invoice</Button>}
+        </>}
       </div>
-      {!order.completed_at && <Button disabled={busy} variant="secondary" onClick={() => act(order.id,'complete')}>{order.timing === 'completion' ? 'Complete and issue invoice' : 'Mark complete'}</Button>}
-      {!order.invoice_id && order.timing === 'manual' && <Button disabled={busy} onClick={() => act(order.id,'issue')}>Issue invoice</Button>}
-    </div>)}
+    })}
   </section>
 }

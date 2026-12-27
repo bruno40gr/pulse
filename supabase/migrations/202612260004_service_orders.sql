@@ -8,6 +8,7 @@ create table public.service_orders (
  quantity integer not null check (quantity>0), rate integer not null check(rate>0),
  cents integer not null check(cents between 1 and 999999999),
  created_by uuid not null, created_at timestamptz not null default now(),
+ payer_id uuid, payer_revision uuid,
  completed_by uuid, completed_at timestamptz, invoice_id uuid, request jsonb not null,
  primary key(tenant_id,id), unique(tenant_id,account_id,invoice_id),
  foreign key(tenant_id,account_id,invoice_id) references public.contact_charges(tenant_id,account_id,id)
@@ -15,6 +16,16 @@ create table public.service_orders (
 alter table public.service_orders enable row level security;
 revoke all on public.service_orders from public,anon,authenticated,service_role;
 grant select on public.service_orders to service_role;
+
+-- Keep the original request immutable for retries. Record each recipient change separately.
+create table public.service_order_payer_changes (
+ revision uuid primary key, tenant_id uuid not null, order_id uuid not null,
+ prior_payer uuid, payer_id uuid not null, changed_by uuid not null,
+ changed_at timestamptz not null default clock_timestamp(),
+ foreign key(tenant_id,order_id) references public.service_orders(tenant_id,id)
+);
+alter table public.service_order_payer_changes enable row level security;
+revoke all on public.service_order_payer_changes from public,anon,authenticated,service_role;
 
 create function public.service_order_action(p_tenant uuid,p_actor uuid,p_auth_source text,p_action jsonb)
 returns jsonb language plpgsql security definer set search_path='' as $$
@@ -36,7 +47,7 @@ begin
    select 1 from public.tenant_memberships m join public.roles r on (m.tenant_id,m.role_id)=(r.tenant_id,r.id)
    where m.id=p_actor and m.tenant_id=p_tenant and m.status='active' and r.key='owner'
  ) then raise insufficient_privilege; end if;
- if key_id is null or op is null or op not in ('create','complete','issue') then raise exception 'invalid action'; end if;
+ if key_id is null or op is null or op not in ('create','complete','issue','reassign') then raise exception 'invalid action'; end if;
  perform pg_advisory_xact_lock(hashtextextended('order:'||p_tenant::text||key_id::text,0));
  select * into item from public.service_orders where tenant_id=p_tenant and id=key_id for update;
  if found and op='create' then
@@ -63,11 +74,24 @@ begin
        where t->>'id'=p_action->>'staff' and t#>>'{values,enabled}' is distinct from 'No';
    end if;
    perform public.service_invoice_recipient(p_tenant,(p_action->>'account')::uuid,p_action->>'payer');
-   insert into public.service_orders(tenant_id,id,account_id,service_id,description,staff_id,staff_name,basis,timing,quantity,rate,cents,created_by,request)
+   insert into public.service_orders(tenant_id,id,account_id,service_id,description,staff_id,staff_name,basis,timing,quantity,rate,cents,created_by,request,payer_id)
    values(p_tenant,key_id,(p_action->>'account')::uuid,p_action->>'service',svc->>'name',nullif(p_action->>'staff',''),staff,
-      svc->>'orderBasis',svc->>'invoiceTiming',qty,rate_cents,total,p_actor,p_action) returning * into item;
+      svc->>'orderBasis',svc->>'invoiceTiming',qty,rate_cents,total,p_actor,p_action,(p_action->>'payer')::uuid) returning * into item;
    issue:=item.timing='booking';
  elsif item.id is null then raise no_data_found;
+ elsif item.payer_revision::text is distinct from p_action->>'revision' then
+   raise exception 'payer changed' using errcode='PT409';
+ elsif op='reassign' then
+   if item.invoice_id is not null then raise exception 'already invoiced' using errcode='PT409'; end if;
+   if p_action->>'payer' is null then raise exception 'choose a payer' using errcode='PT412'; end if;
+   perform public.service_invoice_recipient(p_tenant,item.account_id,p_action->>'payer');
+   if item.payer_id is distinct from (p_action->>'payer')::uuid then
+     item.payer_revision:=gen_random_uuid();
+     insert into public.service_order_payer_changes(revision,tenant_id,order_id,prior_payer,payer_id,changed_by)
+       values(item.payer_revision,p_tenant,key_id,item.payer_id,(p_action->>'payer')::uuid,p_actor);
+     update public.service_orders set payer_id=(p_action->>'payer')::uuid,payer_revision=item.payer_revision
+       where tenant_id=p_tenant and id=key_id;
+   end if;
  elsif op='complete' and item.completed_at is null then
    update public.service_orders set completed_at=now(),completed_by=p_actor where tenant_id=p_tenant and id=key_id;
    issue:=item.timing='completion';
@@ -83,7 +107,7 @@ begin
    perform public.contact_invoice_workspace(p_tenant,item.account_id,p_actor,jsonb_build_object(
      'kind','create','id',item.invoice_id,'student',null,'draft',false,'description',label,'cents',item.cents,
      'credit',0,'due',(now() at time zone zone)::date,'detail',jsonb_build_object('message','','serviceRecipient',
-      public.service_invoice_recipient(p_tenant,item.account_id,item.request->>'payer'),'fields','[]'::jsonb,
+      public.service_invoice_recipient(p_tenant,item.account_id,item.payer_id::text),'fields','[]'::jsonb,
      'lines',jsonb_build_array(jsonb_build_object('description',label,'quantity',1,'rate',item.cents)))));
    update public.service_orders set invoice_id=item.invoice_id where tenant_id=p_tenant and id=key_id;
  end if;

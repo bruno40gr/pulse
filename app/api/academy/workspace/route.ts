@@ -81,10 +81,19 @@ export async function GET(request: Request) {
     const headers = { 'Cache-Control': 'private, no-store' }
     if (!invoiceAccess(access)) return NextResponse.json({ enabled: false }, { headers })
     const result = await supabaseAdmin.from('service_orders')
-      .select('id,description,staff_name,cents,timing,completed_at,invoice_id,created_at,accounts(name)')
+      .select('id,account_id,payer_id,payer_revision,description,staff_name,cents,timing,completed_at,invoice_id,created_at,accounts(name)')
       .eq('tenant_id', access.tenantId).or('completed_at.is.null,invoice_id.is.null').order('created_at')
     if (result.error) return NextResponse.json({ error: 'Could not load service orders.' }, { status: 503, headers })
-    return NextResponse.json({ enabled: true, tenant: access.tenantId, orders: result.data }, { headers })
+    const rows = result.data ?? []
+    const ids = [...new Set(rows.filter(row => !row.invoice_id).map(row => row.account_id))]
+    const options = ids.length ? await supabaseAdmin.rpc('service_invoice_payer_options', {
+      p_tenant: access.tenantId, p_accounts: ids,
+    }) : { data: {}, error: null }
+    if (options.error || !options.data) return NextResponse.json({ error: 'Could not load payers.' }, { status: 503, headers })
+    const orders = rows.map(({ account_id, ...row }) => ({
+      ...row, payers: row.invoice_id ? [] : options.data[account_id] ?? [],
+    }))
+    return NextResponse.json({ enabled: true, tenant: access.tenantId, orders }, { headers })
   }
   if (query.has('bookingAccounts')) {
     if (!invoiceAccess(access)) return NextResponse.json({ enabled: false }, { headers: { 'Cache-Control': 'no-store' } })
@@ -174,13 +183,16 @@ export async function POST(request: Request) {
     return servicePayers(access, command.account, command.op === 'verifyServicePayer' ? 'verify' : 'revoke',
       command.person, command.revision)
   }
-  if (command?.tenant !== access.tenantId || !['create','complete','issue'].includes(command.op) ||
+  if (command?.tenant !== access.tenantId || !['create','complete','issue','reassign'].includes(command.op) ||
+      (command.op === 'reassign' && (typeof command.payer !== 'string' || !UUID_PATTERN.test(command.payer) || !('revision' in command))) ||
+      (command.revision != null && (typeof command.revision !== 'string' || !UUID_PATTERN.test(command.revision))) ||
       typeof command.id !== 'string' || !/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(command.id))
     return NextResponse.json({ error: 'Invalid order.' }, { status: 400 })
-  const { id, op, account, payer, staff, service, rate, quantity, cents, basis, timing, name } = command
+  const { id, op, account, payer, staff, service, rate, quantity, cents, basis, timing, name, revision } = command
   const { data, error } = await supabaseAdmin.rpc('service_order_action', {
     p_tenant: access.tenantId, p_actor: access.context?.membershipId, p_auth_source: access.context?.authSource,
-    p_action: op === 'create' ? { id, op, account, payer, staff, service, rate, quantity, cents, basis, timing, name } : { id, op },
+    p_action: op === 'create' ? { id, op, account, payer, staff, service, rate, quantity, cents, basis, timing, name }
+      : op === 'reassign' ? { id, op, payer, revision } : { id, op, revision },
   })
   if (error?.code === 'PT412') return NextResponse.json({ error: 'Check the payer for this account before invoicing.' }, { status: 409 })
   if (error || data?.id !== id) return NextResponse.json({
