@@ -1,3 +1,4 @@
+import { orderPrice } from './academy/service-order'
 /** Fictional records, not live configuration. */
 import { validateSchedulingPolicy } from '@/lib/scheduling-policy'
 export type TeacherAvailability = { id: string; day: number; from: number; to: number }
@@ -143,6 +144,7 @@ export const schedulingChoices = [
 export const schedulingOptions = schedulingChoices.map(option => option.value)
 export function selection(value?: string): string[] { return value ? JSON.parse(value) : [] }
 export function serviceDefaults(source?: SetupRecord): Record<string, string> {
+  if (source?.values.bookingKind === 'order') source = undefined
   return { durations: '30, 45, 60', formats: '["private"]', levelIds: JSON.stringify(levelIds.slice(0, 3)), scheduling: '["Recurring appointments"]', ownPrice: "Uses the school's pricing", minAge: '', maxAge: '', ...source?.values, name: '', image: '', planIds: '[]' }
 }
 export function createSetupData(experience: SetupExperience = 'configured'): Record<string, SetupRecord[]> {
@@ -367,7 +369,12 @@ export function changeServiceAxis(values: PriceValues, key: 'durations' | 'forma
   return next
 }
 
-export function savedServicePricing(values: PriceValues) {
+export function savedServicePricing(values: PriceValues): PriceValues {
+  if (values.bookingKind === 'order') return {
+    name: values.name, image: values.image || '', bookingKind: 'order', enabled: values.enabled || 'Yes',
+    orderRate: values.orderRate || '', orderBasis: values.orderBasis, invoiceTiming: values.invoiceTiming,
+    durations: '', planIds: '[]', formats: '[]', levelIds: '[]', scheduling: '[]',
+  }
   const next = { ...values }
   if (!serviceHasOwnPrice(values)) {
     delete next.formatDurationPrices
@@ -647,10 +654,18 @@ export function eventStaffMinimum(values: Record<string, string>): number {
 }
 
 export function visibleFields(area: SetupArea, values: Record<string, string>) {
+  if (area.id === 'services' && values.bookingKind === 'order') {
+    if (!values.name?.trim() || values.name.trim().length > 90) return 'Enter a service name of up to 90 characters.'
+    return orderPrice(values, values.orderBasis === 'hour' ? '60' : '1') ? null : 'Choose the pricing basis and invoice timing and enter a positive rate.'
+  }
   if (area.id === 'eventTypes' && values.requiresStaff !== 'Yes') return area.fields.filter(field => field.key !== 'minimumStaff')
   return area.id === 'plans' ? pricingFields(values) : area.id === 'policies' ? area.fields.filter(field => !['closure', 'start', 'end'].includes(field.key)) : area.fields
 }
 export function validateSetup(area: SetupArea, values: Record<string, string>): string | null {
+  if (area.id === 'services' && values.bookingKind === 'order') {
+    if (!values.name?.trim() || values.name.trim().length > 90) return 'Enter a service name of up to 90 characters.'
+    return orderPrice(values, values.orderBasis === 'hour' ? '60' : '1') ? null : 'Choose the pricing basis and invoice timing and enter a positive rate.'
+  }
   if (area.id === 'eventTypes' && values.requiresStaff === 'Yes' && !eventStaffMinimum(values)) return 'Enter a minimum of 1 to 999 staff.'
   const scheduled = values.kind === 'Subscription' && values.basis === 'Per scheduled lesson'
   if (area.id === 'services' && (values.offeredPairs !== undefined || values.defaultFormat !== undefined)) {

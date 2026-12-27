@@ -625,3 +625,13 @@ Billing compares the current booking time in `setup.school[0].values.timezone` w
 Calendar and Enrollments and bookings share Add booking → Service. Choose the academy service, date, start and duration. Staff and room are optional. An owner can select Issue invoice and a billing account when booking invoices are enabled. The booking and invoice share the selected service ID. The saved rate and duration are rechecked on the server.
 
 An enabled service without a booking category needs an own price or an explicitly linked single-purchase price. An explicit `bookingKind` of `service` also supports owner-entered quotes. Lessons, studio bookings, rehearsals and events with their own categories use their existing paths. A service booking reserves the selected staff or room only. It does not track equipment inventory or charge a payment method.
+
+### Services without a time slot
+
+Install `202612260004_service_orders.sql` after the booking migrations before enabling booking invoicing. The same native billing flags and signed-in owner checks apply. The service order table is private. The server supplies the tenant and actor.
+
+In School Onboarding, create a service and select **Service without a time slot**. Choose fixed price, hourly or daily, then choose when to issue the invoice. Existing lesson records and timed booking rates retain their original behavior. Order services have no lesson levels, recurring plans, calendar slots or room reservations.
+
+Use Add booking → Service to choose the service and account. Staff assignment is optional. Hourly orders use the minutes agreed at creation, rounded to the nearest cent for the whole order. Daily orders use whole days. Fixed orders have quantity one. No payment is collected.
+
+Enrollments and bookings shows orders needing completion or invoicing. Completion and invoice creation share a transaction when invoicing upon completion. Manual orders allow either sequence. Invoices are due on the issue date in the school timezone. A completed, invoiced order leaves the open list and the invoice stays in Billing. Retries for the same order ID never issue a second invoice.

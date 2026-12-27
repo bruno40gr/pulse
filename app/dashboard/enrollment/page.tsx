@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
+import { ServiceOrders } from '@/components/academy/ServiceOrders'
 import EnrollmentDrafts, { EnrollmentDraftTable } from '@/components/enrollment/EnrollmentDrafts'
 import { AddBookingChooser, type BookingPath } from '@/components/enrollment/BookingTypeChoices'
 import { Button } from '@/components/ui/Button'
@@ -30,6 +31,7 @@ export default function EnrollmentPage() {
   }
   return <PageContainer>
     <PageHeader title="Enrollments and bookings" right={<Button disabled={!tenant} onClick={() => setChoosing(true)}>+ Add booking</Button>} />
+    {tenant && <ServiceOrders key={tenant} tenant={tenant} />}
     {tenant ? <EnrollmentDrafts key={tenant} tenantId={tenant} onOpen={open} /> : <EnrollmentDraftTable rows={null} />}
     {choosing && <AddBookingChooser onClose={() => setChoosing(false)} onChoose={choose} />}
   </PageContainer>

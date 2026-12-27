@@ -52,6 +52,15 @@ export async function GET(request: Request) {
     }
     return reply({ linked: true, amount, paid, cancellation: preview ?? { action: 'review' } })
   }
+  if (query.has('orders')) {
+    const headers = { 'Cache-Control': 'private, no-store' }
+    if (!invoiceAccess(access)) return NextResponse.json({ enabled: false }, { headers })
+    const result = await supabaseAdmin.from('service_orders')
+      .select('id,description,staff_name,cents,timing,completed_at,invoice_id,created_at,accounts(name)')
+      .eq('tenant_id', access.tenantId).or('completed_at.is.null,invoice_id.is.null').order('created_at')
+    if (result.error) return NextResponse.json({ error: 'Could not load service orders.' }, { status: 503, headers })
+    return NextResponse.json({ enabled: true, tenant: access.tenantId, orders: result.data }, { headers })
+  }
   if (query.has('bookingAccounts')) {
     if (!invoiceAccess(access)) return NextResponse.json({ enabled: false }, { headers: { 'Cache-Control': 'no-store' } })
     const accounts = []
@@ -116,4 +125,27 @@ export async function PUT(request: Request) {
   if (data?.conflict) return NextResponse.json({ error: 'Another staff member changed this school. Reload before making further changes.' }, { status: 409 })
   if (!Number.isSafeInteger(data?.revision) || data.revision !== body.revision + 1) return NextResponse.json({ error: 'School changes could not be confirmed. Reload before making further changes.' }, { status: 503 })
   return NextResponse.json(data)
+}
+
+export async function POST(request: Request) {
+  if (request.headers.get('origin') !== new URL(request.url).origin || request.headers.get('sec-fetch-site') === 'cross-site')
+    return NextResponse.json({ error: 'Invalid origin.' }, { status: 403 })
+  const access = await authorizeTenantRequest(request, { permission: PERMISSIONS.staffManage, allowDemo: false })
+  if (!access.ok || !invoiceAccess(access)) return NextResponse.json({ error: 'Service orders are unavailable.' }, { status: 403 })
+  const body = await request.text()
+  if (body.length > 4096) return NextResponse.json({ error: 'Invalid order.' }, { status: 400 })
+  let command
+  try { command = JSON.parse(body) } catch { return NextResponse.json({ error: "Invalid order." }, { status: 400 }) }
+  if (command?.tenant !== access.tenantId || !['create','complete','issue'].includes(command.op) ||
+      typeof command.id !== 'string' || !/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(command.id))
+    return NextResponse.json({ error: 'Invalid order.' }, { status: 400 })
+  const { id, op, account, staff, service, rate, quantity, cents, basis, timing, name } = command
+  const { data, error } = await supabaseAdmin.rpc('service_order_action', {
+    p_tenant: access.tenantId, p_actor: access.context?.membershipId, p_auth_source: access.context?.authSource,
+    p_action: op === 'create' ? { id, op, account, staff, service, rate, quantity, cents, basis, timing, name } : { id, op },
+  })
+  if (error || data?.id !== id) return NextResponse.json({
+    error: error?.code === 'PT409' ? 'The order or school settings changed. Reload before continuing.' : 'Could not confirm the order. Check Enrollments and bookings before retrying.',
+  }, { status: error?.code === 'PT409' ? 409 : 503 })
+  return NextResponse.json({ id, invoice: data.invoice })
 }

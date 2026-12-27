@@ -8,6 +8,7 @@ import { ResponsiveDataTable } from '@/components/academy/ui/DataGridTable'
 import { TableContextActionBar, TableResultCount, TableResultsSlot } from '@/components/ui/TableWorkspaceControls'
 import BulkServicePanel from './BulkServicePanel'
 import { SectionTitle } from '@/components/academy/ui/SectionTitle'
+import { orderBases, orderTimings } from '@/lib/academy/service-order'
 import { defaultLevelNames, lessonFormats, planLabelFor, schedulingChoices, selection, serviceAgeLabel, serviceDurations, type ServiceBulkChanges, type SetupRecord } from './setup-content'
 import styles from './school-setup.module.css'
 
@@ -89,10 +90,13 @@ export default function ServiceTable({ services, plans, levelNames, enabledLevel
           { id: 'name', header: 'Service', width: 'minmax(140px, 1.2fr)', render: service => <strong>{service.values.name}</strong> },
           { id: 'lengths', header: 'Lengths', width: 'minmax(100px, .8fr)', render: service => stacked(serviceDurations(service.values).map(minutes => `${minutes} min`)) },
           { id: 'formats', header: 'Formats', width: 'minmax(120px, 1fr)', render: service => stacked(names(service.values.formats, id => lessonFormats.find(format => format.id === id)?.label)) },
-          { id: 'scheduling', header: 'Scheduling', width: 'minmax(160px, 1.4fr)', render: service => stacked(names(service.values.scheduling, value => schedulingChoices.find(option => option.value === value)?.label)) },
+          { id: 'scheduling', header: 'Scheduling', width: 'minmax(160px, 1.4fr)', render: service => service.values.bookingKind === 'order' ? 'No time slot' : stacked(names(service.values.scheduling, value => schedulingChoices.find(option => option.value === value)?.label)) },
           { id: 'ages', header: 'Ages', width: '80px', render: service => serviceAgeLabel(service.values) },
           { id: 'levels', header: 'Levels', width: 'minmax(130px, 1.2fr)', render: service => stacked(names(service.values.levelIds, id => levelNames[id] || defaultLevelNames[id])) },
-          { id: 'price', header: 'Prices', width: 'minmax(200px, 1.7fr)', render: service => stacked(selection(service.values.planIds).map(id => plans.find(item => item.id === id)).filter((plan): plan is SetupRecord => !!plan).map(plan => planLabelFor(plan, service.values))) },
+          { id: 'price', header: 'Prices', width: 'minmax(200px, 1.7fr)', render: service => service.values.bookingKind === 'order' ? stacked([
+            '$' + service.values.orderRate + ' · ' + orderBases[service.values.orderBasis as keyof typeof orderBases],
+            orderTimings[service.values.invoiceTiming as keyof typeof orderTimings],
+          ]) : stacked(selection(service.values.planIds).map(id => plans.find(item => item.id === id)).filter((plan): plan is SetupRecord => !!plan).map(plan => planLabelFor(plan, service.values))) },
           { id: 'edit', header: '', width: '90px', render: service => <Button variant="ghost" aria-label={`Edit ${service.values.name}`} onClick={() => onEdit(service)}><Pencil size={15} aria-hidden="true" />Edit</Button> },
         ]}
       />

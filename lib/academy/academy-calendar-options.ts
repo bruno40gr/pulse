@@ -8,7 +8,7 @@ export type CalendarBookingConstraints = { teacherId?: string; roomId?: string; 
 export function calendarBookingOptions(context: BookingContext, booking: CalendarBooking, constraints: CalendarBookingConstraints = {}) {
   const rooms = roomRecords(context.setup)
   const teachers = context.setup.teachers || []
-  const services = (context.setup.services || []).filter(service => !['room', 'rehearsal', 'event', 'service'].includes(service.values.bookingKind))
+  const services = (context.setup.services || []).filter(service => !['room', 'rehearsal', 'event', 'service', 'order'].includes(service.values.bookingKind))
   const validDate = /^\d{4}-\d{2}-\d{2}$/.test(booking.date) && Number.isFinite(Date.parse(booking.date))
   const data = validDate ? expandPreviewCalendar(context.data, booking.date) : context.data
   const occurrences = [...new Map([...(validDate ? betaCalendarOccurrences(data, context.groups, [], [booking.date]) : []), ...context.occurrences].map(item => [item.id, item])).values()]

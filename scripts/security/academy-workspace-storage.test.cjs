@@ -329,3 +329,42 @@ test('one-time bookings use the selected school service and never a recurring tu
  for(const edit of [{serviceId:'dj',duration:60},{roomId:'unknown'},{duration:30},{serviceId:'monthly'}])
    assert.equal(bookingCharge(setup,{...booking,...edit},invoice,[]),null)
 })
+
+test('a service order saves independently of lesson levels, plans and scheduling',()=>{
+ const {validateSetup,setupAreas,savedServicePricing}=h.load('lib/school-setup-content.ts')
+ const {orderPrice}=h.load('lib/academy/service-order.ts')
+ const area=setupAreas.find(a=>a.id==='services')
+ const saved=savedServicePricing({bookingKind:'order',name:'Guitar setup',orderRate:'45.50',orderBasis:'fixed',invoiceTiming:'completion',planIds:'["monthly"]'})
+ assert.equal(validateSetup(area,saved),null)
+ assert.equal(saved.durations,'')
+ assert.equal(saved.planIds,'[]')
+ assert.equal(orderPrice(saved,'1').cents,4550)
+ assert.equal(orderPrice(saved,'2'),null)
+ assert.equal(orderPrice({...saved,orderBasis:'hour'},'90').cents,6825)
+ assert.equal(orderPrice({...saved,orderBasis:'day'},'3').cents,13650)
+ for(const edit of [{orderRate:'-1'},{orderBasis:'month'},{invoiceTiming:''},{orderRate:'0.0001'}]) assert.ok(validateSetup(area,{...saved,...edit}))
+})
+
+test('service order actions require an enabled owner and a matching school and origin',async()=>{
+ const id='00000000-0000-4000-8000-000000000009'
+ async function send(role='owner',tenant=HEAD,origin='http://synthetic.invalid',enabled='1'){
+  const harness=createHarness(), base=scenario()
+  base.fixtures.roles[0].key=role
+  harness.setScenario({...base,env:{CONTACT_BOOKING_INVOICES_ENABLED:enabled,CONTACT_BILLING_WRITES_ENABLED:'1',ENABLE_CONNECTED_SCHOOL_ONBOARDING:'true'},rpcResults:{service_order_action:{id,invoice:id}}})
+  const route=harness.load('app/api/academy/workspace/route.ts')
+  const response=await route.POST(new Request(request().url,{method:'POST',headers:{origin,'content-type':'application/json'},body:JSON.stringify({id,op:'complete',tenant,cents:1})}))
+  const calls=harness.getQueries().filter(q=>q.table==='service_order_action')
+  if(response.ok){
+    assert.equal(calls.length,1)
+    assert.equal(calls[0].payload.p_actor,'member')
+    assert.equal(calls[0].payload.p_tenant,HEAD)
+    assert.equal(calls[0].payload.p_action.cents,undefined)
+  }else assert.equal(calls.length,0)
+  return response.status
+ }
+ assert.equal(await send(),200)
+ assert.equal(await send('admin'),403)
+ assert.equal(await send('owner',DEMO),400)
+ assert.equal(await send('owner',HEAD,'http://other.invalid'),403)
+ assert.equal(await send('owner',HEAD,undefined,'0'),403)
+})

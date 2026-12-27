@@ -127,7 +127,7 @@ export type StaffEnrollmentProps = {
 
 /** One connected editor. The host supplies transport, school data and authority. */
 export default function StaffEnrollment({ initialRecord, onSaveAndClose, onDraftChange, onComplete, availablePeople, singleSession = false, academyTeachers, availability, services, native }: StaffEnrollmentProps = {}) {
-  const configuredServices = services?.filter(service => !['room', 'rehearsal', 'event', 'service'].includes(service.values.bookingKind))
+  const configuredServices = services?.filter(service => !['room', 'rehearsal', 'event', 'service', 'order'].includes(service.values.bookingKind))
   const nativeFormats = (serviceId: string) => {
     try { return JSON.parse(configuredServices?.find(service => service.id === serviceId)?.values.formats || '[]') as string[] } catch { return [] as string[] }
   }

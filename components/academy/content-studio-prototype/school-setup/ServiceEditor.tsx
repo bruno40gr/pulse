@@ -1,5 +1,7 @@
 'use client'
 
+import { Select } from '@/components/academy/ui/Select'
+import { orderBases, orderTimings } from '@/lib/academy/service-order'
 import { useState } from 'react'
 import { BookOpen, FileText, Plus, Tag, Trash2 } from 'lucide-react'
 import { Button } from '@/components/academy/ui/Button'
@@ -20,6 +22,7 @@ import { Switch } from '@/components/academy/ui/Switch'
 import { spacing } from '@/lib/academy/tokens'
 
 type Props = {
+  fresh?: boolean
   values: Record<string, string>
   levelNames: Record<string, string>
   enabledLevels?: string[]
@@ -43,7 +46,8 @@ function MaterialLabel({ material }: { material: SetupMaterial }) {
     : <span className={styles.materialLabel}>{text}</span>
 }
 
-export default function ServiceEditor({ values, levelNames, enabledLevels = levelIds.slice(0, 3), curriculum, materials, plans = [], lessonLengths = [], onValue, onValues, onPricing, onCurriculum }: Props) {
+export default function ServiceEditor({ fresh, values, levelNames, enabledLevels = levelIds.slice(0, 3), curriculum, materials, plans = [], lessonLengths = [], onValue, onValues, onPricing, onCurriculum }: Props) {
+  const order = values.bookingKind === 'order'
   const [picker, setPicker] = useState<string | null>(null)
   const toggle = (key: string, id: string, checked: boolean) => {
     const selected = selection(values[key])
@@ -70,10 +74,30 @@ export default function ServiceEditor({ values, levelNames, enabledLevels = leve
     <DenseSectionPanel title="Name and image" headingLevel="h2" contentStyle={{ minWidth: 0 }}>
       <div className={styles.formStack}>
         <FieldGrid columns={1}><Input label="Service name" required value={values.name} onChange={event => onValue('name', event.target.value)} /></FieldGrid>
+        {fresh && <Select label="Service type" value={order ? 'order' : 'lesson'} onChange={e => onValues({
+          bookingKind: e.target.value === 'order' ? 'order' : '',
+          orderBasis: values.orderBasis || 'fixed', invoiceTiming: values.invoiceTiming || 'completion',
+        })}>
+          <option value="lesson">Lesson or program</option>
+          <option value="order">Service without a time slot</option>
+        </Select>}
         <ServiceImageSection name={values.name} value={values.image || ''} embedded onChange={value => onValue('image', value)} />
       </div>
     </DenseSectionPanel>
-    <DenseSectionPanel title="Length and format" headingLevel="h2" contentStyle={{ minWidth: 0 }}>
+    {order ? <DenseSectionPanel title="Billing" headingLevel="h2" contentStyle={{ minWidth: 0 }}>
+      <div className={styles.formStack}>
+        <FieldGrid>
+          <Select label="Pricing basis" value={values.orderBasis} onChange={e => onValue('orderBasis', e.target.value)}>
+            {Object.entries(orderBases).map(([id,label]) => <option key={id} value={id}>{label}</option>)}
+          </Select>
+          <Input label="Rate ($)" inputMode="decimal" required value={values.orderRate || ''} onChange={e => onValue('orderRate', e.target.value)} />
+        </FieldGrid>
+        <Select label="Issue invoice" value={values.invoiceTiming} onChange={e => onValue('invoiceTiming', e.target.value)}>
+          {Object.entries(orderTimings).map(([id,label]) => <option key={id} value={id}>{label}</option>)}
+        </Select>
+      </div>
+    </DenseSectionPanel> : <>
+    <DenseSectionPanel title="Length and format"  headingLevel="h2" contentStyle={{ minWidth: 0 }}>
       <div className={styles.serviceSettings}>
         <div className={styles.formStack}>
           <SectionTitle as="h3" style={{ marginBottom: 0 }}>Lesson length</SectionTitle>
@@ -151,5 +175,6 @@ export default function ServiceEditor({ values, levelNames, enabledLevels = leve
         </div>
       })}</div>
     </DenseSectionPanel>
+    </>}
   </div>
 }
