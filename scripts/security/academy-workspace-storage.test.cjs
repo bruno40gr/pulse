@@ -286,7 +286,14 @@ test('Calendar checks one booking in the signed-in school and only shows amounts
    return res.json()
  }
  const result={linked:true,amount:7500,paid:1500}
- assert.deepEqual(await check('owner',result),result)
+ const review={...result,cancellation:{action:'review'}}
+ assert.deepEqual(await check('owner',result),review)
+ const waiver={action:'waive',timely:true,waive:6000,credit:1500,refund:0}
+ const valid={...result,cancellation:waiver}
+ assert.deepEqual(await check('owner',valid),valid)
+ assert.deepEqual(await check('admin',valid),{linked:true})
+ for(const invalid of [{waive:7500},{refund:1500},{timely:null},{credit:0}])
+  assert.deepEqual(await check('owner',{...result,cancellation:{...waiver,...invalid}}),review)
  assert.deepEqual(await check('admin',result),{linked:true})
  assert.deepEqual(await check('owner',result,{CONTACT_BILLING_WRITES_ENABLED:'0'}),{linked:true})
  assert.deepEqual(await check('owner',result,{CONTACT_BOOKING_INVOICES_ENABLED:'0'}),{enabled:false})

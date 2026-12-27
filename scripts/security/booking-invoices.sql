@@ -34,7 +34,7 @@ begin
  exception when sqlstate 'PT409' then null; end;
  update public.academy_workspaces set state=jsonb_set(proposed,'{snapshot,data,calendarBookings,0,time}','"15:00"') where tenant_id=t;
  assert (select count(*)=1 from public.contact_charges where account_id=customer);
- assert public.booking_invoice_review(t,'b',a,'supabase')='{"linked":true,"amount":8550,"paid":0}'::jsonb;
+ assert public.booking_invoice_review(t,'b',a,'supabase')='{"linked":true,"cancellation":{"action":"review"},"amount":8550,"paid":0}'::jsonb;
  assert public.booking_invoice_review(t,'unknown',a,'supabase')='{"linked":false}'::jsonb;
  assert not has_function_privilege('authenticated','public.booking_invoice_review(uuid,text,uuid,text)','EXECUTE');
  begin
@@ -42,10 +42,45 @@ begin
    raise exception 'wrong school accepted';
  exception when insufficient_privilege then null; end;
  perform public.contact_billing(t,customer,a,jsonb_build_object('kind','cash','id',gen_random_uuid(),'expected',8550,'cents',2500));
- assert public.booking_invoice_review(t,'b',a,'supabase')='{"linked":true,"amount":8550,"paid":2500}'::jsonb;
+ assert public.booking_invoice_review(t,'b',a,'supabase')='{"linked":true,"cancellation":{"action":"review"},"amount":8550,"paid":2500}'::jsonb;
  perform public.contact_billing(t,customer,a,jsonb_build_object('kind','cash','id',gen_random_uuid(),'expected',6050,'cents',6050));
- assert public.booking_invoice_review(t,'b',a,'supabase')='{"linked":true,"amount":8550,"paid":8550}'::jsonb;
+ assert public.booking_invoice_review(t,'b',a,'supabase')='{"linked":true,"cancellation":{"action":"review"},"amount":8550,"paid":8550}'::jsonb;
+ -- Check the live read path against the server clock, separately from deterministic notice tests.
+ update public.academy_workspaces set state=jsonb_set(state,'{setup}',
+   '{"school":[{"values":{"timezone":"America/Los_Angeles"}}],"policies":[{"values":{
+    "studioNoticeHours":"24","studioTimelyAction":"waive","studioLateAction":"waive","studioPaidAction":"credit"}}]}'::jsonb)
+ where tenant_id=t;
+ assert public.booking_invoice_review(t,'b',a,'supabase')#>>'{cancellation,action}'=
+   (case when statement_timestamp()<'2027-01-05 23:00Z' then 'waive' else 'review' end);
  update public.roles set key='admin' where id=r;
  assert public.booking_invoice_review(t,'b',a,'supabase')='{"linked":true}'::jsonb;
+end $$;
+do $$
+declare
+  fixture jsonb:='{"setup":{"school":[{"values":{"timezone":"America/Los_Angeles"}}],"policies":[{"values":{
+    "studioNoticeHours":"24","studioTimelyAction":"waive","studioLateAction":"retain","studioPaidAction":"credit",
+    "rehearsalNoticeHours":"12","rehearsalTimelyAction":"waive","rehearsalLateAction":"review","rehearsalPaidAction":"refund"}}]},
+    "snapshot":{"data":{"calendarBookings":[
+       {"id":"s","date":"2027-03-14","time":"10:00","kind":"studio","repeat":"once","status":"Scheduled"},
+       {"id":"r","date":"2027-03-14","time":"10:00","kind":"rehearsal","repeat":"once","status":"Scheduled"}]}}}';
+  cutoff timestamptz:='2027-03-13 17:00Z';
+  later timestamptz:=cutoff+interval '1 second';
+  review jsonb:='{"action":"review"}';
+begin
+  assert public.booking_cancellation_preview(fixture,'s',8550,0,cutoff)=
+    '{"action":"waive","timely":true,"waive":8550,"refund":0,"credit":0}'::jsonb;
+  assert public.booking_cancellation_preview(fixture,'s',8550,2500,cutoff)=
+    '{"action":"waive","timely":true,"waive":6050,"refund":0,"credit":2500}'::jsonb;
+  assert public.booking_cancellation_preview(fixture,'s',8550,2500,later)=
+    '{"action":"retain","timely":false,"due":6050}'::jsonb;
+  assert public.booking_cancellation_preview(fixture,'r',8550,8550,later)=
+    '{"action":"waive","timely":true,"waive":0,"refund":8550,"credit":0}'::jsonb;
+  assert public.booking_cancellation_preview(fixture,'r',8550,0,later+interval '12 hours')=review;
+  assert public.booking_cancellation_preview(fixture,'s',8550,0,cutoff+interval '24 hours')=review;
+  assert public.booking_cancellation_preview(fixture,'s',8550,9000,cutoff)=review;
+  assert public.booking_cancellation_preview(fixture#-'{setup,policies,0,values,studioPaidAction}','s',8550,2500,cutoff)=review;
+  assert public.booking_cancellation_preview(fixture#-'{setup,school}','s',8550,0,cutoff)=review;
+  assert public.booking_cancellation_preview(jsonb_set(fixture,'{snapshot,data,calendarBookings,0,time}','"02:30"'),'s',8550,0,cutoff)=review;
+  assert not has_function_privilege('authenticated','public.booking_cancellation_preview(jsonb,text,bigint,bigint,timestamptz)','EXECUTE');
 end $$;
 rollback;

@@ -39,7 +39,18 @@ export async function GET(request: Request) {
     if (!bill.linked || !invoiceAccess(access)) return reply({ linked: bill.linked })
     if (!Number.isSafeInteger(bill.amount) || bill.amount <= 0 || !Number.isSafeInteger(bill.paid) ||
         bill.paid < 0 || bill.paid > bill.amount) return reply({ linked: true })
-    return reply({ linked: true, amount: bill.amount, paid: bill.paid })
+    const { amount, paid, cancellation } = bill
+    const balance = amount - paid
+    let preview
+    if (typeof cancellation?.timely === 'boolean') {
+      const { action, timely, due, waive, credit, refund } = cancellation
+      if (action === 'retain' && due === balance) preview = { action, timely, due }
+      if (action === 'waive' && waive === balance &&
+          ((credit === paid && refund === 0) || (refund === paid && credit === 0))) {
+        preview = { action, timely, waive, credit, refund }
+      }
+    }
+    return reply({ linked: true, amount, paid, cancellation: preview ?? { action: 'review' } })
   }
   if (query.has('bookingAccounts')) {
     if (!invoiceAccess(access)) return NextResponse.json({ enabled: false }, { headers: { 'Cache-Control': 'no-store' } })
