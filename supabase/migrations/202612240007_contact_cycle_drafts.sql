@@ -224,7 +224,7 @@ begin
 end $$;
 revoke all on function public.contact_period_gross(uuid,uuid,uuid,uuid,uuid) from public,anon,authenticated,service_role;
 
-create function public.preview_contact_cycle_draft(
+create function public.calculate_contact_cycle_draft(
   p_tenant uuid,p_account uuid,p_student uuid,p_actor uuid,p_period uuid
 ) returns jsonb language plpgsql security invoker set search_path='' as $$
 declare
@@ -237,10 +237,6 @@ begin
   select * into strict p from public.contact_billing_periods where id=p_period;
   select * into strict t from public.contact_billing_terms where enrollment_id=p.enrollment_id;
   select approval into strict agreement from public.contact_billing_links where enrollment_id=t.enrollment_id;
-  if exists(select from public.contact_tuition_lines where period_id=p.id)
-     or exists(select from public.contact_tuition_coverage where period_id=p.id)
-     or exists(select from public.contact_tuition_totals where period_id=p.id)
-    then raise exception 'Period already reviewed or invoiced' using errcode='PT409'; end if;
   select (state#>>'{setup,school,0,values,catalogueSettings}')::jsonb, revision into strict catalogue,setup_revision
     from public.academy_workspaces where tenant_id=p_tenant for share;
   -- Lock the account roster once so counts and ranking use the same subscriptions.
@@ -292,6 +288,60 @@ begin
   return gross || discount || jsonb_build_object('discountRevision',setup_revision,
     'scope',facts->'scope','familyGross',ranking,'discountRules',catalogue->'discounts');
 end $$;
+
+revoke all on function public.calculate_contact_cycle_draft(uuid,uuid,uuid,uuid,uuid)
+  from public,anon,authenticated,service_role;
+
+create function public.preview_contact_cycle_draft(
+  p_tenant uuid,p_account uuid,p_student uuid,p_actor uuid,p_period uuid
+) returns jsonb language plpgsql security invoker set search_path='' as $$
+declare preview jsonb;
+begin
+  preview:=public.calculate_contact_cycle_draft(p_tenant,p_account,p_student,p_actor,p_period);
+  if exists(select from public.contact_tuition_lines where period_id=p_period)
+     or exists(select from public.contact_tuition_coverage where period_id=p_period)
+     or exists(select from public.contact_tuition_totals where period_id=p_period)
+    then raise exception 'Period already reviewed or invoiced' using errcode='PT409'; end if;
+  return preview;
+end $$;
+
+-- Only saved cycle drafts carry this review. Existing manual invoices and historical
+-- tuition continue through their original coverage checks.
+create function public.recheck_contact_cycle_issue() returns trigger
+language plpgsql security invoker set search_path='' as $$
+declare
+  draft public.contact_cycle_drafts;
+  current_terms jsonb;
+  zone text;
+  planned date;
+begin
+  select * into draft from public.contact_cycle_drafts
+    where tenant_id=old.tenant_id and account_id=old.account_id and invoice_id=old.id;
+  if not found then return new; end if;
+  if (new.tenant_id,new.account_id,new.id,new.student_id,new.due,new.cents,new.credit)
+    is distinct from (old.tenant_id,old.account_id,old.id,old.student_id,old.due,old.cents,old.credit)
+    or new.issued_by is null or not isfinite(new.issued_at) then
+    raise exception 'Review invoice before issuing' using errcode='PT409';
+  end if;
+  current_terms:=public.calculate_contact_cycle_draft(new.tenant_id,new.account_id,new.student_id,new.issued_by,draft.period_id);
+  -- Unrelated edits also increment the workspace revision. Compare the actual rules and results.
+  if (current_terms-'discountRevision') is distinct from (draft.reviewed-'discountRevision')
+    or new.cents is distinct from (current_terms->>'netCents')::integer then
+    raise exception 'Review changed tuition' using errcode='PT409';
+  end if;
+  select state#>>'{setup,school,0,values,timezone}' into strict zone
+    from public.academy_workspaces where tenant_id=new.tenant_id;
+  planned:=(current_terms->>'issueDate')::date;
+  if planned is null or not exists(select from pg_timezone_names where name=zone)
+     or (new.issued_at at time zone zone)::date<planned then
+    raise exception 'Check the scheduled issue date' using errcode='PT409';
+  end if;
+  return new;
+end $$;
+revoke all on function public.recheck_contact_cycle_issue() from public,anon,authenticated,service_role;
+create trigger recheck_contact_cycle_issue before update of issued_at on public.contact_charges
+  for each row when (old.issued_at is null and new.issued_at is not null)
+  execute function public.recheck_contact_cycle_issue();
 
 create function public.save_contact_cycle_draft(
   p_tenant uuid,p_account uuid,p_student uuid,p_actor uuid,p_period uuid,

@@ -38,6 +38,8 @@ begin
     assert not has_function_privilege(role_name,'contact_cycle_discounts(jsonb,jsonb,date,integer)','execute');
     assert not has_table_privilege(role_name,'contact_cycle_drafts','SELECT,INSERT,UPDATE,DELETE');
     assert not has_function_privilege(role_name,'contact_period_gross(uuid,uuid,uuid,uuid,uuid)','execute');
+    assert not has_function_privilege(role_name,'calculate_contact_cycle_draft(uuid,uuid,uuid,uuid,uuid)','execute');
+    assert not has_function_privilege(role_name,'recheck_contact_cycle_issue()','execute');
     assert not has_function_privilege(role_name,'preview_contact_cycle_draft(uuid,uuid,uuid,uuid,uuid)','execute');
     assert not has_function_privilege(role_name,'save_contact_cycle_draft(uuid,uuid,uuid,uuid,uuid,uuid,date,jsonb,text)','execute');
     assert not has_function_privilege(role_name,'record_contact_billing_cycle(uuid,uuid,uuid,uuid,uuid,jsonb,integer,date,text)','execute');
@@ -407,6 +409,45 @@ begin
     assert (select count(*)=1 from contact_charges where tenant_id=t and cents=14000 and issued_at is null);
     assert (select count(*)=1 from contact_charges where tenant_id=t and cents=10500 and issued_at is null);
     assert not exists(select from contact_tuition_coverage where tenant_id=t);
+    begin
+      update academy_workspaces set state=jsonb_set(state,'{setup,school,0,values,catalogueSettings}',
+        to_jsonb(jsonb_set(settings,'{discounts}','[{"id":"new","name":"New","unit":"%","amount":"10","match":"all","conditions":[{"field":"status","comparison":"eq","value":"active"}]}]')::text))
+        where tenant_id=t;
+      update contact_charges set issued_at='2027-01-01 08:00+00',issued_by=t where id=invoice;
+      raise exception 'Changed discount accepted';
+    exception when sqlstate 'PT409' then assert sqlerrm='Review changed tuition'; end;
+    -- The school is still in December at 07:59 UTC.
+    begin
+      update contact_charges set issued_at='2027-01-01 07:59+00',issued_by=t where id=invoice;
+      raise exception 'Early invoice accepted';
+    exception when sqlstate 'PT409' then assert sqlerrm='Check the scheduled issue date'; end;
+    begin
+      delete from makeup_credits where tenant_id=t and student_id=s;
+      update contact_charges set issued_at='2027-01-01 08:00+00',issued_by=t where id=invoice;
+      raise exception 'Changed makeup accepted';
+    exception when sqlstate 'PT409' then assert sqlerrm='Review changed tuition'; end;
+    begin
+      update operational_calendar_occurrences set wall_start=wall_start+interval '1 day'
+        where series_id=series and original_date='2027-01-13';
+      update contact_charges set issued_at='2027-01-01 08:00+00',issued_by=t where id=invoice;
+      raise exception 'Same-price date change accepted';
+    exception when sqlstate 'PT409' then assert sqlerrm='Review changed tuition'; end;
+    assert not exists(select from contact_tuition_coverage where tenant_id=t);
+    update academy_workspaces set revision=revision+1 where tenant_id=t;
+    update contact_charges set issued_at='2027-01-01 08:00+00',issued_by=t where id=invoice;
+    perform contact_invoice_workspace(t,a,t,jsonb_build_object('kind','issue','id',invoice));
+    assert (select count(*)=1 from contact_tuition_coverage where tenant_id=t and period_id=period);
+    assert (select count(*)=1 from contact_charges where tenant_id=t and issued_at is null);
+    preview:=jsonb_build_object('kind','cash','id',gen_random_uuid(),'student',s,'cents',4000,'expected',10500);
+    perform contact_invoice_workspace(t,a,t,preview);
+    perform contact_invoice_workspace(t,a,t,preview);
+    assert (select count(*)=1 and sum(cents)=4000 from contact_cash_allocations where tenant_id=t and charge_id=invoice);
+    begin
+      perform contact_invoice_workspace(t,a,t,preview||jsonb_build_object('id',gen_random_uuid()));
+      raise exception 'Stale balance accepted';
+    exception when sqlstate 'P0001' then assert sqlerrm='balance changed'; end;
+    perform contact_invoice_workspace(t,a,t,preview||jsonb_build_object('id',gen_random_uuid(),'cents',6500,'expected',6500));
+    assert (select count(*)=2 and sum(cents)=10500 from contact_cash_allocations where tenant_id=t and charge_id=invoice);
   end loop;
 end $$;
 rollback;

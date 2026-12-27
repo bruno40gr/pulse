@@ -384,8 +384,12 @@ it before approval. Never pass a forecast as reconciliation evidence.
 The save recalculates the preview and writes the reviewed total, invoice
 draft, line and review record atomically. An identical retry returns the
 same draft ID. The draft has no issued balance, coverage claim or payment.
-A saved draft is a snapshot. Changes after saving require separate review
-before issuing. None of these functions has an application execution grant.
+A saved draft is a snapshot. Before issuance, the prepared migration recalculates the saved draft using the
+issuing owner and compares lesson dates, makeup exclusions, rates, family ranking
+and discount rules. A change blocks issuance even when the total is unchanged.
+An unrelated workspace revision alone does not invalidate the draft. Issuance
+before the approved date in the school's timezone is refused. The coverage check
+still runs in the same transaction. None of these functions has an application execution grant.
 The rehearsal applies migrations only inside disposable PostgreSQL.
 
 ### Booking a private makeup (isolated rehearsal)
