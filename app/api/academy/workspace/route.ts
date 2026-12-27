@@ -23,7 +23,25 @@ function invoiceAccess(access: Access) {
 export async function GET(request: Request) {
   const access = await authorizeTenantRequest(request, { permission: PERMISSIONS.staffRead, allowDemo: false })
   if (!access.ok) return NextResponse.json({ error: access.error }, { status: access.status })
-  if (new URL(request.url).searchParams.has('bookingAccounts')) {
+  const query = new URL(request.url).searchParams
+  if (query.has('bookingReview')) {
+    const reply = (body: object, status = 200) => NextResponse.json(body, { status, headers: { 'Cache-Control': 'private, no-store' } })
+    const id = query.get('bookingReview')
+    if (!id || id.length > 100 || query.getAll('bookingReview').length !== 1) return reply({ error: 'Choose a booking.' }, 400)
+    if (process.env.CONTACT_BOOKING_INVOICES_ENABLED !== '1') return reply({ enabled: false })
+    const actor = access.context
+    if (!actor?.membershipId || accountDataReviewEnabled() || demoEnvironmentActive()) return reply({ unavailable: true }, 403)
+    const review = await supabaseAdmin.rpc('booking_invoice_review', {
+      p_tenant: access.tenantId, p_booking: id, p_actor: actor.membershipId, p_auth_source: actor.authSource,
+    })
+    const bill = review.data
+    if (review.error || typeof bill?.linked !== 'boolean') return reply({ unavailable: true }, 503)
+    if (!bill.linked || !invoiceAccess(access)) return reply({ linked: bill.linked })
+    if (!Number.isSafeInteger(bill.amount) || bill.amount <= 0 || !Number.isSafeInteger(bill.paid) ||
+        bill.paid < 0 || bill.paid > bill.amount) return reply({ linked: true })
+    return reply({ linked: true, amount: bill.amount, paid: bill.paid })
+  }
+  if (query.has('bookingAccounts')) {
     if (!invoiceAccess(access)) return NextResponse.json({ enabled: false }, { headers: { 'Cache-Control': 'no-store' } })
     const accounts = []
     for (let offset = 0; ; offset += 500) {

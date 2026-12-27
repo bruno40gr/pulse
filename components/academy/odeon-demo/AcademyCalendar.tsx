@@ -1,6 +1,7 @@
 'use client'
 
 import { ContactProfileLink } from '@/components/ui/ContactProfileLink'
+import { bookingReviewLabel, readBookingReview, type BookingReview } from '@/lib/academy/booking-review'
 import { calendarRefusal } from '@/lib/calendar-refusals'
 
 import { PageHeader } from '@/components/ui/PageHeader'
@@ -71,9 +72,10 @@ const minutesOf = (time: string) => Number(time.slice(0, 2)) * 60 + Number(time.
 const clock = (value: number) => `${String(Math.floor(value / 60)).padStart(2, '0')}:${String(value % 60).padStart(2, '0')}`
 const dayName = (date: string) => new Date(`${date}T12:00:00Z`).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' })
 
-export default function AcademyCalendar({ onInvoiceBooking, data, groups, events, setup, today, onApply, makeups, onDemoChange, onSetup, onEnroll, initialReschedule, siblingRequest, rescheduleAccount, initialScope, canCreateBookings = true, canCreateLessons = true, onStartLesson, onChooseEvent, onOpenEvent, onPrivateMakeups, initialBooking, onBookingClose, externalOccurrences, onLessonCorrection, onExit }: {
+export default function AcademyCalendar({ onCancelBooking, onInvoiceBooking, data, groups, events, setup, today, onApply, makeups, onDemoChange, onSetup, onEnroll, initialReschedule, siblingRequest, rescheduleAccount, initialScope, canCreateBookings = true, canCreateLessons = true, onStartLesson, onChooseEvent, onOpenEvent, onPrivateMakeups, initialBooking, onBookingClose, externalOccurrences, onLessonCorrection, onExit }: {
   onEnroll: (booking: CalendarBooking, action: 'staff' | 'send') => void
   /** Off until enrolment can create real lessons; the week stays readable meanwhile. */
+  onCancelBooking?: (bookingId: string) => Promise<boolean>
   onInvoiceBooking?: (data: FamilyPreviewData, invoice: import('@/lib/academy/booking-invoice').BookingInvoice) => Promise<boolean>
   canCreateBookings?: boolean
   /** Lessons are created through enrolment; the card chooser opens that form. */
@@ -582,6 +584,23 @@ export default function AcademyCalendar({ onInvoiceBooking, data, groups, events
 
   const studentOf = (id: string) => data.students.find(student => student.id === id)
   const selectedStudent = selected?.studentIds[0] ? studentOf(selected.studentIds[0]) : undefined
+  const reviewedId = onCancelBooking && (selected?.kind === 'studio' || selected?.kind === 'rehearsal') ? selected.bookingId : undefined
+  const [reviewed, setReviewed] = useState<{ selection: CalendarOccurrence; result: BookingReview }>()
+  const cancelling = useRef(false)
+  const review = !reviewedId ? 'unbilled' : reviewed && reviewed.selection === selected ? reviewed.result : 'checking'
+  useEffect(() => {
+    if (!reviewedId || !selected) return
+    const controller = new AbortController()
+    const finish = (result: BookingReview) => {
+      if (!controller.signal.aborted) setReviewed({ selection: selected, result })
+    }
+    fetch('/api/academy/workspace?bookingReview=' + encodeURIComponent(reviewedId),
+      { cache: 'no-store', signal: controller.signal })
+      .then(async response => finish(response.ok ? readBookingReview(await response.json()) : 'unavailable'))
+      .catch(() => finish('unavailable'))
+    return () => controller.abort()
+  }, [reviewedId, selected])
+
   const inspectorActions: { label: string; onSelect: () => void }[] = []
   if (selectedStudent) {
     const contactId = selectedStudent.communicationContactId
@@ -622,7 +641,17 @@ export default function AcademyCalendar({ onInvoiceBooking, data, groups, events
       const existing = data.calendarBookings?.find(item => item.id === bookingId)
       if (existing) { setBooking({ date: existing.date, time: existing.time, duration: existing.duration, existing }); setSelected(null) }
     } })
-    inspectorActions.push({ label: isStaffDuty(selected.kind) ? 'Cancel duty series' : selected.kind === 'block' ? 'Remove block' : 'Cancel booking', onSelect: () => {
+    if (review === 'unbilled') inspectorActions.push({ label: isStaffDuty(selected.kind) ? 'Cancel duty series' : selected.kind === 'block' ? 'Remove block' : 'Cancel booking', onSelect: () => {
+      if (reviewedId && onCancelBooking) {
+        if (cancelling.current) return
+        cancelling.current = true
+        void onCancelBooking(bookingId).then(saved => {
+          if (saved) setSelected(current => current?.bookingId === bookingId ? null : current)
+          else setNotice('Couldn’t confirm the cancellation. Reload Calendar.')
+        }).catch(() => setNotice('Couldn’t confirm the cancellation. Reload Calendar.'))
+          .finally(() => { cancelling.current = false })
+        return
+      }
       if (configuredBlocks(setup).some(item => item.id === bookingId)) onSetup({ ...setup, resourceBlocks: setup.resourceBlocks.filter(item => item.id !== bookingId) })
       else onApply(current => ({ ...current, calendarBookings: current.calendarBookings?.map(item => item.id === bookingId ? { ...item, status: 'Cancelled' } : item) }))
       setSelected(null); setNotice('Booking removed; resources released.')
@@ -1004,6 +1033,7 @@ return (
             <div><dt style={inspectorLabel}>Teacher</dt><dd style={inspectorValue}>{selected.teacherName || 'Not assigned'}</dd></div>
             <div><dt style={inspectorLabel}>Room</dt><dd style={inspectorValue}>{selected.room || 'Not assigned'}</dd></div>
             <div><dt style={inspectorLabel}>Status</dt><dd style={{ ...inspectorValue, fontWeight: typography.weightNormal }}>{selected.status}{inspectedCancellation && ` · ${inspectedCancellation.reason}${inspectedCancellation.credited ? ' · make-up credited' : ''}${inspectedCancellation.charged ? ' · charged' : ' · not charged'}`}</dd></div>
+            {review !== 'unbilled' && <div style={{ gridColumn: '1 / -1' }}><dt style={inspectorLabel}>Invoice</dt><dd style={inspectorValue}>{bookingReviewLabel(review)}</dd></div>}
           </dl>
           {inspectedAttendance.length > 0 && <section style={{ marginTop: spacing.lg, paddingTop: spacing.lg, borderTop: `1px solid ${colors.border}` }}>
             <h3 style={{ margin: `0 0 ${spacing.md}`, fontSize: typography.sizeMd }}>Take attendance</h3>

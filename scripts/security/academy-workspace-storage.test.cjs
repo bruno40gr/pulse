@@ -247,3 +247,41 @@ test('a confirmed booking invoice never rides along with a later autosave',async
  assert.deepEqual(bodies.map(b=>b.bookingInvoice?.booking),['first',undefined])
  assert.deepEqual(bodies.map(b=>b.revision),[4,5])
 })
+
+test('Calendar checks one booking in the signed-in school and only shows amounts to the owner', async () => {
+ const env={CONTACT_BOOKING_INVOICES_ENABLED:'1',CONTACT_BILLING_WRITES_ENABLED:'1',ENABLE_CONNECTED_SCHOOL_ONBOARDING:'true'}
+ async function check(role,result,flags={},error){
+   const harness=createHarness(),base=scenario()
+   base.fixtures.roles[0].key=role
+   harness.setScenario({...base,env:{...env,...flags},rpcResults:{booking_invoice_review:result},rpcErrors:{booking_invoice_review:error}})
+   const route=harness.load('app/api/academy/workspace/route.ts')
+   const res=await route.GET(new Request(request().url+'&bookingReview=studio%3A1'))
+   const calls=harness.getQueries().filter(q=>q.table==='booking_invoice_review')
+   if(flags.CONTACT_BOOKING_INVOICES_ENABLED==='0')assert.equal(calls.length,0)
+   else {
+    assert.equal(calls.length,1)
+    assert.equal(calls[0].payload.p_tenant,HEAD)
+    assert.equal(calls[0].payload.p_booking,'studio:1')
+    assert.equal(calls[0].payload.p_actor,'member')
+   }
+   assert.match(res.headers.get('cache-control'),/no-store/)
+   return res.json()
+ }
+ const result={linked:true,amount:7500,paid:1500}
+ assert.deepEqual(await check('owner',result),result)
+ assert.deepEqual(await check('admin',result),{linked:true})
+ assert.deepEqual(await check('owner',result,{CONTACT_BILLING_WRITES_ENABLED:'0'}),{linked:true})
+ assert.deepEqual(await check('owner',result,{CONTACT_BOOKING_INVOICES_ENABLED:'0'}),{enabled:false})
+ assert.deepEqual(await check('owner',null,{}, {code:'PGRST202'}),{unavailable:true})
+ assert.deepEqual(await check('owner',{linked:false}),{linked:false})
+})
+test('only an explicit unbilled result or disabled feature permits ordinary cancellation',()=>{
+ const {bookingReviewLabel:label,readBookingReview:read}=h.load('lib/academy/booking-review.ts')
+ for(const invalid of [null,{}, {unavailable:true},{linked:'false'}])assert.equal(read(invalid),'unavailable')
+ assert.equal(read({linked:false}),'unbilled')
+ assert.equal(read({enabled:false}),'unbilled')
+ assert.equal(read({linked:true,amount:5000,paid:6000}),'linked')
+ assert.equal(label(read({linked:true,amount:5000,paid:0})),'$50.00 due')
+ assert.equal(label(read({linked:true,amount:5000,paid:1000})),'$10.00 paid · $40.00 due')
+ assert.equal(label(read({linked:true,amount:5000,paid:5000})),'$50.00 paid')
+})

@@ -34,5 +34,18 @@ begin
  exception when sqlstate 'PT409' then null; end;
  update public.academy_workspaces set state=jsonb_set(proposed,'{snapshot,data,calendarBookings,0,time}','"15:00"') where tenant_id=t;
  assert (select count(*)=1 from public.contact_charges where account_id=customer);
+ assert public.booking_invoice_review(t,'b',a,'supabase')='{"linked":true,"amount":8550,"paid":0}'::jsonb;
+ assert public.booking_invoice_review(t,'unknown',a,'supabase')='{"linked":false}'::jsonb;
+ assert not has_function_privilege('authenticated','public.booking_invoice_review(uuid,text,uuid,text)','EXECUTE');
+ begin
+   perform public.booking_invoice_review(gen_random_uuid(),'b',a,'supabase');
+   raise exception 'wrong school accepted';
+ exception when insufficient_privilege then null; end;
+ perform public.contact_billing(t,customer,a,jsonb_build_object('kind','cash','id',gen_random_uuid(),'expected',8550,'cents',2500));
+ assert public.booking_invoice_review(t,'b',a,'supabase')='{"linked":true,"amount":8550,"paid":2500}'::jsonb;
+ perform public.contact_billing(t,customer,a,jsonb_build_object('kind','cash','id',gen_random_uuid(),'expected',6050,'cents',6050));
+ assert public.booking_invoice_review(t,'b',a,'supabase')='{"linked":true,"amount":8550,"paid":8550}'::jsonb;
+ update public.roles set key='admin' where id=r;
+ assert public.booking_invoice_review(t,'b',a,'supabase')='{"linked":true}'::jsonb;
 end $$;
 rollback;

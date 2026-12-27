@@ -219,6 +219,15 @@ export default function SchoolWeekCalendar() {
       setMakeup(activeMakeup.current)
     } : undefined}
     onLessonCorrection={correctLesson}
+    onCancelBooking={async id => {
+      const current = data.calendarBookings?.find(item => item.id === id)
+      if (!current || current.status !== 'Scheduled') return false
+      const next: FamilyPreviewData = { ...data, calendarBookings: data.calendarBookings?.map(item =>
+        item.id === id ? { ...item, status: 'Cancelled' } : item) }
+      const saved = await writer.current?.save({ snapshot: { data: next, makeups: emptyMakeups }, setup })
+      if (saved) setData(next)
+      return saved === true
+    }}
     onInvoiceBooking={async (next, invoice) => {
       const saved = await writer.current?.save({ snapshot: { data: next, makeups: emptyMakeups }, setup }, invoice)
       if (saved) setData(next)
