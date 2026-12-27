@@ -335,6 +335,7 @@ test('a service order saves independently of lesson levels, plans and scheduling
  const {orderPrice}=h.load('lib/academy/service-order.ts')
  const area=setupAreas.find(a=>a.id==='services')
  const saved=savedServicePricing({bookingKind:'order',name:'Guitar setup',orderRate:'45.50',orderBasis:'fixed',invoiceTiming:'completion',planIds:'["monthly"]'})
+ assert.ok(Array.isArray(h.load('lib/school-setup-content.ts').visibleFields(area,saved)))
  assert.equal(validateSetup(area,saved),null)
  assert.equal(saved.durations,'')
  assert.equal(saved.planIds,'[]')

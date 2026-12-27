@@ -654,10 +654,6 @@ export function eventStaffMinimum(values: Record<string, string>): number {
 }
 
 export function visibleFields(area: SetupArea, values: Record<string, string>) {
-  if (area.id === 'services' && values.bookingKind === 'order') {
-    if (!values.name?.trim() || values.name.trim().length > 90) return 'Enter a service name of up to 90 characters.'
-    return orderPrice(values, values.orderBasis === 'hour' ? '60' : '1') ? null : 'Choose the pricing basis and invoice timing and enter a positive rate.'
-  }
   if (area.id === 'eventTypes' && values.requiresStaff !== 'Yes') return area.fields.filter(field => field.key !== 'minimumStaff')
   return area.id === 'plans' ? pricingFields(values) : area.id === 'policies' ? area.fields.filter(field => !['closure', 'start', 'end'].includes(field.key)) : area.fields
 }
