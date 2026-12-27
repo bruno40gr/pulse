@@ -6,7 +6,7 @@ import { lessonOccurrenceId } from './academy-session'
 /** One block on the academy calendar. */
 export type CalendarOccurrence = {
   id: string
-  kind: 'lesson' | 'band' | 'event' | 'studio' | 'rehearsal' | 'block' | 'front-desk' | 'admin'
+  kind: 'lesson' | 'band' | 'event' | 'studio' | 'service' | 'rehearsal' | 'block' | 'front-desk' | 'admin'
   date: string
   start: string
   end: string

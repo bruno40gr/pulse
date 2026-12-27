@@ -8,7 +8,7 @@ export type CalendarBookingConstraints = { teacherId?: string; roomId?: string; 
 export function calendarBookingOptions(context: BookingContext, booking: CalendarBooking, constraints: CalendarBookingConstraints = {}) {
   const rooms = roomRecords(context.setup)
   const teachers = context.setup.teachers || []
-  const services = (context.setup.services || []).filter(service => !['room', 'rehearsal', 'event'].includes(service.values.bookingKind))
+  const services = (context.setup.services || []).filter(service => !['room', 'rehearsal', 'event', 'service'].includes(service.values.bookingKind))
   const validDate = /^\d{4}-\d{2}-\d{2}$/.test(booking.date) && Number.isFinite(Date.parse(booking.date))
   const data = validDate ? expandPreviewCalendar(context.data, booking.date) : context.data
   const occurrences = [...new Map([...(validDate ? betaCalendarOccurrences(data, context.groups, [], [booking.date]) : []), ...context.occurrences].map(item => [item.id, item])).values()]
@@ -21,7 +21,7 @@ export function calendarBookingOptions(context: BookingContext, booking: Calenda
     : candidateRooms(probe).some(room => valid({ ...probe, roomId: room.id }))
   if (booking.kind === 'event' && (!Number.isInteger(booking.requiredCapacity) || Number(booking.requiredCapacity) < 1)) return { rooms: [], teachers: teachers.filter(teacher => valid({ ...booking, teacherId: teacher.id, roomId: '' })), services: [], context: current }
   if (isStaffDuty(booking.kind)) return { rooms: rooms.filter(room => room.locationId === booking.locationId && valid({ ...booking, roomId: room.id })), teachers: teachers.filter(teacher => dutyEligible(teacher.values, booking.kind)), services: [], context: current }
-  if (booking.kind === 'block') return { rooms: rooms.filter(room => valid({ ...booking, roomId: room.id })), teachers: teachers.filter(teacher => valid({ ...booking, teacherId: teacher.id })), services: [], context: current }
+  if (booking.kind === 'service' || booking.kind === 'block') return { rooms: rooms.filter(room => valid({ ...booking, roomId: room.id })), teachers: teachers.filter(teacher => valid({ ...booking, teacherId: teacher.id })), services: [], context: current }
   // A person column lists what that teacher actually teaches; a free room is checked later.
   const teaches = (teacherId: string) => {
     const teacher = teachers.find(item => item.id === teacherId)
@@ -41,13 +41,13 @@ export function calendarBookingOptions(context: BookingContext, booking: Calenda
 
 /** Keep explicit choices when valid; otherwise remove stale incompatible values. */
 export function reconcileCalendarBooking(context: BookingContext, booking: CalendarBooking, constraints: CalendarBookingConstraints = {}) {
-  const next = { ...booking, serviceId: booking.kind === 'lesson' ? booking.serviceId : '', publicOnly: false }
+  const next = { ...booking, serviceId: booking.kind === 'lesson' || booking.kind === 'service' ? booking.serviceId : '', publicOnly: false }
   // A calendar resource is an explicit constraint, never an automatic fallback.
   if (constraints.teacherId && next.kind !== 'studio') next.teacherId = constraints.teacherId
   if (constraints.roomId) next.roomId = constraints.roomId
   if (constraints.serviceId && next.kind === 'lesson') next.serviceId = constraints.serviceId
   let options = calendarBookingOptions(context, next, constraints)
-  if (next.serviceId && !constraints.serviceId && !options.services.some(item => item.id === next.serviceId)) {
+  if (next.kind !== 'service' && next.serviceId && !constraints.serviceId && !options.services.some(item => item.id === next.serviceId)) {
     // Service is the primary choice; changing it clears an incompatible teacher.
     const withoutTeacher = calendarBookingOptions(context, { ...next, teacherId: '' }, constraints)
     if (!constraints.teacherId && withoutTeacher.services.some(item => item.id === next.serviceId)) next.teacherId = ''
@@ -56,6 +56,6 @@ export function reconcileCalendarBooking(context: BookingContext, booking: Calen
   }
   if (next.teacherId && !constraints.teacherId && !options.teachers.some(item => item.id === next.teacherId)) next.teacherId = ''
   options = calendarBookingOptions(context, next, constraints)
-  if (!constraints.roomId && !options.rooms.some(item => item.id === next.roomId)) next.roomId = next.kind === 'block' || isStaffDuty(next.kind) ? '' : options.rooms[0]?.id || ''
+  if (!constraints.roomId && !options.rooms.some(item => item.id === next.roomId)) next.roomId = next.kind === 'service' || next.kind === 'block' || isStaffDuty(next.kind) ? '' : options.rooms[0]?.id || ''
   return next
 }

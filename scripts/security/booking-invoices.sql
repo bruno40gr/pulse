@@ -52,6 +52,19 @@ begin
  where tenant_id=t;
  assert public.booking_invoice_review(t,'b',a,'supabase')#>>'{cancellation,action}'=
    (case when statement_timestamp()<'2027-01-05 23:00Z' then 'waive' else 'review' end);
+ -- A custom service must match its invoice. An invalid pairing rolls the workspace back.
+ select jsonb_insert(state,'{snapshot,data,calendarBookings,1}',
+   '{"id":"custom","serviceId":"guitar","kind":"service","date":"2027-01-05","time":"09:00","repeat":"once","status":"Scheduled","duration":45}')
+ into proposed from public.academy_workspaces where tenant_id=t;
+ charge:=charge||'{"booking":"custom","service":"pa","description":"Guitar setup","cents":4500}'::jsonb;
+ begin
+   perform public.save_invoiced_booking(t,a,'supabase',2,proposed,charge);
+   raise exception 'mismatched service accepted' using errcode='XX000';
+ exception when raise_exception then assert sqlerrm='invalid booking'; end;
+ assert (select revision=2 from public.academy_workspaces where tenant_id=t);
+ perform public.save_invoiced_booking(t,a,'supabase',2,proposed,charge||'{"service":"guitar"}'::jsonb);
+ assert public.booking_invoice_review(t,'custom',a,'supabase')->>'amount'='4500';
+ assert (select count(*)=1 from public.booking_invoices where tenant_id=t and service_id='guitar');
  update public.roles set key='admin' where id=r;
  assert public.booking_invoice_review(t,'b',a,'supabase')='{"linked":true}'::jsonb;
 end $$;

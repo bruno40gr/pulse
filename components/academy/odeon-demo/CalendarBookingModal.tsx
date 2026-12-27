@@ -1,7 +1,7 @@
 'use client'
 
 import { BookingInvoiceFields } from '../BookingInvoiceFields'
-import type { BookingInvoice, InvoiceBooking } from '@/lib/academy/booking-invoice'
+import { serviceOptions as catalogueServices, type BookingInvoice, type InvoiceBooking } from '@/lib/academy/booking-invoice'
 import { useRef, useState } from 'react'
 import { Modal, ModalHeader, ModalBody, ModalFooter } from '@/components/ui/Modal'
 import { Button } from '@/components/ui/Button'
@@ -35,7 +35,7 @@ export default function CalendarBookingModal({ initial, context, onClose, onInvo
   const [confirmSend, setConfirmSend] = useState(false)
   const [submitted, setSubmitted] = useState(false)
   const [studentSearch, setStudentSearch] = useState(false)
-  const patch = (value: Partial<CalendarBooking>) => { setBooking(current => { const next = { ...current, ...value }; const reconciled = reconcileCalendarBooking(context, next, constraints); return { ...reconciled, serviceId: next.kind === 'lesson' ? next.serviceId : '', teacherId: value.teacherId ?? next.teacherId } }); setError(''); setSubmitted(false) }
+  const patch = (value: Partial<CalendarBooking>) => { setBooking(current => { const next = { ...current, ...value }; const reconciled = reconcileCalendarBooking(context, next, constraints); return { ...reconciled, serviceId: next.kind === 'lesson' || next.kind === 'service' ? next.serviceId : '', teacherId: value.teacherId ?? next.teacherId } }); setError(''); setSubmitted(false) }
   const options = calendarBookingOptions(context, booking, constraints)
   const preferenceReason = bookingReason(options.context, booking, false)
   const timeOptions = Array.from({ length: 32 }, (_, index) => {
@@ -45,12 +45,13 @@ export default function CalendarBookingModal({ initial, context, onClose, onInvo
     return { time, available: kind !== 'lesson' || !booking.serviceId || Boolean(candidates?.teachers.length) }
   })
   const rooms = options.rooms
+  const oneTime = kind === 'service'
   const lesson = kind === 'lesson', block = kind === 'block', duty = isStaffDuty(kind)
   const serviceOptions = context.setup.services || []
   const durationsFor = (id: string) => (serviceOptions.find(item => item.id === id)?.values.durations || '').split(',').map(Number).filter(value => Number.isFinite(value) && value >= 30 && value % 15 === 0)
   const serviceDurations = durationsFor(booking.serviceId)
   // The duration list comes from the configured service; 45-minute classes are only offered where configured.
-  const durationOptions = Array.from(new Set([...(lesson ? (serviceDurations.length ? serviceDurations : [30, 60]) : Array.from({ length: 32 }, (_, index) => (index + 1) * 30)), booking.duration])).sort((a, b) => a - b)
+  const durationOptions = Array.from(new Set([...(lesson || (oneTime && serviceDurations.length) ? (serviceDurations.length ? serviceDurations : [30, 60]) : Array.from({ length: 32 }, (_, index) => (index + 1) * 30)), ...(oneTime && serviceDurations.length ? [] : [booking.duration])])).sort((a, b) => a - b)
   const reason = kind ? bookingReason(options.context, booking) : null
   const account = context.data.accounts.find(item => item.studentIds.includes(booking.studentIds[0]))
   const engineeringLevel = (teacherId: string) => Number(context.setup.teachers?.find(item => item.id === teacherId)?.values.engineeringLevel || 0)
@@ -81,7 +82,7 @@ export default function CalendarBookingModal({ initial, context, onClose, onInvo
     if (lesson && booking.arrangement === 'Monthly subscription' && subscriptions.length && !accepted) { setPendingAction(action); return }
     if (lesson && action === 'send' && !sendConfirmed) { setPendingAction(action); setConfirmSend(true); return }
     const service = serviceOptions.find(item => item.id === booking.serviceId)
-    const draft = { ...booking, title: booking.title.trim() || (block ? 'Unavailable' : lesson ? service?.values.name || 'Lesson' : kind === 'studio' ? 'Studio booking' : kind === 'rehearsal' ? 'Band rehearsal' : 'Event') }
+    const draft = { ...booking, title: oneTime ? service?.values.name || 'Service' : booking.title.trim() || (block ? 'Unavailable' : lesson ? service?.values.name || 'Lesson' : kind === 'studio' ? 'Studio booking' : kind === 'rehearsal' ? 'Band rehearsal' : 'Event') }
     if (invoice && onInvoice) {
       if (saving) return
       if (!invoice.account || !invoice.due || !(invoice.cents > 0)) { setError('Choose a billing account, rate and due date.'); return }
@@ -96,7 +97,7 @@ export default function CalendarBookingModal({ initial, context, onClose, onInvo
   }
   const selectedTeacher = context.setup.teachers?.find(teacher => teacher.id === booking.teacherId)
   const selectedRoom = roomRecords(context.setup).find(room => room.id === constraints.roomId)
-  const title = lesson ? selectedTeacher ? `Lesson with ${selectedTeacher.values.name}` : constraints.serviceId ? `${serviceOptions.find(service => service.id === constraints.serviceId)?.values.name || 'Lesson'} booking` : 'Lesson details' : block ? 'Block / unavailable' : duty ? staffDutyLabel(kind) : kind === 'studio' ? 'Studio booking' : kind === 'rehearsal' ? 'Band rehearsal' : 'Event'
+  const title = oneTime ? 'Service' : lesson ? selectedTeacher ? `Lesson with ${selectedTeacher.values.name}` : constraints.serviceId ? `${serviceOptions.find(service => service.id === constraints.serviceId)?.values.name || 'Lesson'} booking` : 'Lesson details' : block ? 'Block / unavailable' : duty ? staffDutyLabel(kind) : kind === 'studio' ? 'Studio booking' : kind === 'rehearsal' ? 'Band rehearsal' : 'Event'
   const fieldError = (pattern: RegExp) => submitted && error && pattern.test(error) ? error : undefined
   const choose = (next: CalendarBookingKind | 'duty', single = false) => {
     const kindNext: CalendarBookingKind = next === 'duty' ? 'front-desk' : next
@@ -112,6 +113,7 @@ export default function CalendarBookingModal({ initial, context, onClose, onInvo
     if (blockOnly) return path.id === 'block'
     if (path.id === 'event' && onChooseEvent) return true
     const nextKind: CalendarBookingKind = path.id === 'single' ? 'lesson' : path.id === 'duty' ? 'front-desk' : path.id
+    if (nextKind === 'service') return Boolean(onInvoice)
     const probe = { ...booking, kind: nextKind, studentIds: [], groupId: '', requiredCapacity: undefined }
     if (initial.source === 'teacher') {
       if (nextKind === 'event') return false
@@ -148,7 +150,15 @@ export default function CalendarBookingModal({ initial, context, onClose, onInvo
           {!studentOptions.length && <p role="status">Everyone who already holds this lesson type is hidden. Choose a different service.</p>}
         </div>}
         {lesson && <Select error={submitted && !booking.serviceId ? 'Choose a service.' : fieldError(/service/i)} label="Lesson service" disabled={Boolean(constraints.serviceId)} value={booking.serviceId} onChange={event => { const serviceId = event.target.value; const offered = durationsFor(serviceId); patch({ serviceId, ...(offered.length && !offered.includes(booking.duration) ? { duration: offered[0] } : {}) }) }}><option value="">Choose a service</option>{[...options.services, ...serviceOptions.filter(service => service.id === booking.serviceId && !options.services.some(option => option.id === service.id))].map(service => <option key={service.id} value={service.id}>{service.values.name}</option>)}</Select>}
-        {!lesson && !duty && <Input label={block ? 'Block reason' : kind === 'rehearsal' ? 'Band name' : 'Booking name'} value={booking.title} onChange={event => patch({ title: event.target.value })} placeholder={block ? 'e.g. Maintenance or personal time' : kind === 'rehearsal' ? 'e.g. Andrew Hernandez or band name' : 'Optional name'} />}
+        {oneTime && <Select label="Service" value={booking.serviceId} error={fieldError(/service/i)} onChange={event => {
+          const serviceId = event.target.value
+          const lengths = durationsFor(serviceId)
+          patch({ serviceId, duration: lengths.includes(booking.duration) ? booking.duration : lengths[0] || booking.duration })
+        }}>
+          <option value="">Choose a service</option>
+          {catalogueServices(context.setup).map(item => <option key={item.id} value={item.id}>{item.values.name}</option>)}
+        </Select>}
+        {!oneTime && !lesson && !duty && <Input label={block ? 'Block reason' : kind === 'rehearsal' ? 'Band name' : 'Booking name'} value={booking.title} onChange={event => patch({ title: event.target.value })} placeholder={block ? 'e.g. Maintenance or personal time' : kind === 'rehearsal' ? 'e.g. Andrew Hernandez or band name' : 'Optional name'} />}
         {duty && <>
           <Select label="Duty" value={kind} onChange={event => patch({ kind: event.target.value as CalendarBookingKind })}><option value="front-desk">Front desk</option><option value="admin">Admin</option></Select>
           <Select label="Duty location" value={booking.locationId || ''} onChange={event => patch({ locationId: event.target.value, roomId: '' })}><option value="">Choose a location</option>{context.setup.locations.map(location => <option key={location.id} value={location.id}>{location.values.name}</option>)}</Select>
@@ -158,13 +168,13 @@ export default function CalendarBookingModal({ initial, context, onClose, onInvo
         <FieldGrid><Input error={submitted && (!booking.date || reason?.includes("date") || reason?.includes("closed")) ? reason || "Choose a date." : undefined} label="Booking date" type="date" value={booking.date} onChange={event => patch({ date: event.target.value, until: event.target.value })} /><Select error={submitted && reason && /time|gap|rest|booking|unavailable|blocked/.test(reason) ? reason : undefined} label="Start time" value={booking.time} onChange={event => patch({ time: event.target.value })}>{timeOptions.map(({ time, available }) => <option key={time} value={time} disabled={!available}>{time}{available ? '' : ' · unavailable'}</option>)}</Select></FieldGrid>
         {lesson && booking.serviceId && preferenceReason && <p role="status">{preferenceReason}</p>}
         <Select error={submitted && reason?.includes("increments") ? reason : undefined} label="Duration" value={booking.duration} onChange={event => patch({ duration: Number(event.target.value) })}>{durationOptions.map(value => <option key={value} value={value}>{value} minutes</option>)}</Select>
-        <FieldGrid>{<Select error={submitted && (lesson || kind === 'studio') && !booking.teacherId ? 'Choose an available teacher.' : fieldError(/teacher|engineer/i)} label={duty ? 'Assigned staff' : lesson ? 'Teacher' : kind === 'studio' ? 'Studio engineer' : 'Teacher (optional)'} disabled={Boolean(constraints.teacherId)} value={booking.teacherId} onChange={event => patch({ teacherId: event.target.value })}><option value="">{duty ? 'Choose eligible staff' : lesson ? 'Choose a teacher' : kind === 'studio' ? 'Choose an engineer' : 'No teacher'}</option>{eligibleTeachers.map(teacher => <option key={teacher.id} value={teacher.id}>{teacher.values.name}</option>)}</Select>}<Select error={submitted && !booking.roomId && !duty && (!block || !booking.teacherId) ? 'Choose an available room.' : fieldError(/room|capacity/i)} label={block || duty ? 'Room (optional)' : 'Room'} disabled={Boolean(constraints.roomId)} value={booking.roomId} onChange={event => patch({ roomId: event.target.value })}><option value="">{block || duty ? 'No room' : 'Choose a room'}</option>{[...rooms, ...roomRecords(context.setup).filter(room => room.id === booking.roomId && !rooms.some(option => option.id === room.id))].map(room => <option key={room.id} value={room.id}>{room.name} · capacity {room.capacity}</option>)}</Select></FieldGrid>
+        <FieldGrid>{<Select error={submitted && (lesson || kind === 'studio') && !booking.teacherId ? 'Choose an available teacher.' : fieldError(/teacher|engineer/i)} label={oneTime ? 'Staff (optional)' : duty ? 'Assigned staff' : lesson ? 'Teacher' : kind === 'studio' ? 'Studio engineer' : 'Teacher (optional)'} disabled={Boolean(constraints.teacherId)} value={booking.teacherId} onChange={event => patch({ teacherId: event.target.value })}><option value="">{duty ? 'Choose eligible staff' : lesson ? 'Choose a teacher' : kind === 'studio' ? 'Choose an engineer' : oneTime ? 'Unassigned' : 'No teacher'}</option>{eligibleTeachers.map(teacher => <option key={teacher.id} value={teacher.id}>{teacher.values.name}</option>)}</Select>}<Select error={submitted && !oneTime && !booking.roomId && !duty && (!block || !booking.teacherId) ? 'Choose an available room.' : fieldError(/room|capacity/i)} label={oneTime || block || duty ? 'Room (optional)' : 'Room'} disabled={Boolean(constraints.roomId)} value={booking.roomId} onChange={event => patch({ roomId: event.target.value })}><option value="">{oneTime || block || duty ? 'No room' : 'Choose a room'}</option>{[...rooms, ...roomRecords(context.setup).filter(room => room.id === booking.roomId && !rooms.some(option => option.id === room.id))].map(room => <option key={room.id} value={room.id}>{room.name} · capacity {room.capacity}</option>)}</Select></FieldGrid>
 
         {lesson && <Select label="Lesson arrangement" value={booking.arrangement || 'Monthly subscription'} onChange={event => patch({ arrangement: event.target.value as CalendarBooking['arrangement'] })}><option value="À-la-carte">À-la-carte · one lesson</option><option value="Monthly subscription">Ongoing · monthly subscription</option></Select>}
         {lesson && <p role="status">This time is only held once enrollment is complete.</p>}
         {kind === 'studio' && !eligibleTeachers.length && <Notice>No studio engineer is available at this time. Choose another time or set a studio engineering level in staff setup.</Notice>}
         {kind === 'event' && <Input label="Required event capacity" type="number" min={1} value={booking.requiredCapacity || ''} error={fieldError(/capacity/)} onChange={event => patch({ requiredCapacity: Number(event.target.value) || undefined })} />}
-        {!lesson && !block && !duty && kind !== 'rehearsal' && <>
+        {!oneTime && !lesson && !block && !duty && kind !== 'rehearsal' && <>
           <Select error={fieldError(/band|participant/i)} label="Band (optional)" value={booking.groupId} onChange={event => patch({ groupId: event.target.value })}><option value="">No band</option>{context.groups.map(group => <option key={group.id} value={group.id}>{group.name} · {group.memberIds.length} members</option>)}</Select>
           <details><summary>Participants{participants.length ? ` · ${participants.length} selected` : ''}</summary><div style={{ maxHeight: 180, overflowY: 'auto', marginTop: spacing.md }}>{peopleOptions.map(person => <Checkbox key={person.id} label={person.name} checked={participants.includes(person.id)} onChange={event => patch({ participantIds: event.target.checked ? [...participants, person.id] : participants.filter(id => id !== person.id) })} />)}</div></details>
         </>}
@@ -173,8 +183,8 @@ export default function CalendarBookingModal({ initial, context, onClose, onInvo
           {booking.repeat === 'weekly' && <Input error={submitted && reason?.includes("end date") ? reason : undefined} label="Repeat through" type="date" min={booking.date} value={booking.until} onChange={event => patch({ until: event.target.value })} />}
         </>}
         {!block && !duty && !rooms.length && <p role="status">No suitable rooms available for this activity and time.</p>}
-        {onInvoice && !initial.existing && (kind === 'studio' || kind === 'rehearsal') &&
-          <BookingInvoiceFields key={[kind, booking.roomId, booking.duration, booking.date].join(':')} setup={context.setup} booking={booking} change={setInvoice} />}
+        {onInvoice && !initial.existing && ((oneTime && booking.serviceId) || kind === 'studio' || kind === 'rehearsal') &&
+          <BookingInvoiceFields key={[kind, booking.serviceId, booking.roomId, booking.duration, booking.date].join(':')} setup={context.setup} booking={booking} change={setInvoice} />}
         {submitted && error && <Notice variant="error">{error}</Notice>}
       </>}
     </ModalBody>

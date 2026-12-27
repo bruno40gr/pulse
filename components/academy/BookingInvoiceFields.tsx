@@ -41,15 +41,16 @@ export function BookingInvoiceFields({ setup, booking, change }: {
 
   if (failed) return <Notice variant="error">Couldn’t load billing accounts.</Notice>
   if (!directory) return null
+  if (!rates.length && booking.kind === 'service') return <Notice>No one-time rate matches this booking.</Notice>
   if (!rates.length) return booking.roomId ? <Notice>No service matches this room and duration. This booking won’t be invoiced.</Notice> : null
   return <>
-    <Select label="Service" value={option} onChange={e => {
+    <Select label={booking.kind === 'service' ? 'Invoice' : 'Service'} value={option} onChange={e => {
       const next = rates.find(r => r.id === e.target.value)
       setOption(next?.id ?? '')
       setAmount(next?.cents ? (next.cents / 100).toFixed(2) : '')
     }}>
       <option value="">No invoice</option>
-      {rates.map(r => <option key={r.id} value={r.id}>{r.description}</option>)}
+      {rates.map(r => <option key={r.id} value={r.id}>{booking.kind === 'service' && rates.length === 1 ? 'Issue invoice' : r.description}</option>)}
     </Select>
     {rate && <>
       {search ? <SearchSelect fieldLabel="Bill to" label="Search accounts" options={directory.accounts.map(a => ({

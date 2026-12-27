@@ -59,7 +59,7 @@ begin
     select 1 from jsonb_array_elements(previous#>'{snapshot,data,calendarBookings}') b where b->>'id'=booking_key
   ) then raise exception 'existing booking or stale setup' using errcode='PT409'; end if;
   select b into strict booking from jsonb_array_elements(p_state#>'{snapshot,data,calendarBookings}') b where b->>'id'=booking_key;
-  if (booking->>'kind' in ('studio','rehearsal') and booking->>'repeat'='once' and booking->>'status'='Scheduled'
+  if (((booking->>'kind' in ('studio','rehearsal')) or (booking->>'kind'='service' and booking->>'serviceId'=p_charge->>'service' and length(p_charge->>'service')>0)) and booking->>'repeat'='once' and booking->>'status'='Scheduled'
       and amount>0 and length(label) between 1 and 120) is not true then raise exception 'invalid booking'; end if;
   perform public.contact_invoice_workspace(p_tenant,account,p_actor,jsonb_build_object(
     'kind','create','id',invoice,'student',null,'draft',false,'description',label,'cents',amount,

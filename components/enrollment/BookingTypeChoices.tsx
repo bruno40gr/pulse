@@ -1,6 +1,6 @@
 'use client'
 
-import { Ban, CalendarDays, DoorOpen, Music, Sparkles, Users } from 'lucide-react'
+import { Briefcase, Ban, CalendarDays, DoorOpen, Music, Sparkles, Users } from 'lucide-react'
 import { EntryPathCard } from '@/components/ui/EntryPathCard'
 import { Modal, ModalBody, ModalHeader } from '@/components/ui/Modal'
 import { spacing } from '@/lib/tokens'
@@ -9,6 +9,7 @@ import styles from './BookingTypeChoices.module.css'
 export const bookingPaths = [
   { id: 'lesson', label: 'Lesson', icon: Music },
   { id: 'single', label: 'Single lesson / Free trial', icon: Sparkles },
+  { id: 'service', label: 'Service', icon: Briefcase },
   { id: 'studio', label: 'Studio booking', icon: DoorOpen },
   { id: 'rehearsal', label: 'Band rehearsal', icon: Users },
   { id: 'event', label: 'Event', icon: CalendarDays },

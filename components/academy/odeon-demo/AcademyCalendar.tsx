@@ -584,7 +584,7 @@ export default function AcademyCalendar({ onCancelBooking, onInvoiceBooking, dat
 
   const studentOf = (id: string) => data.students.find(student => student.id === id)
   const selectedStudent = selected?.studentIds[0] ? studentOf(selected.studentIds[0]) : undefined
-  const reviewedId = onCancelBooking && (selected?.kind === 'studio' || selected?.kind === 'rehearsal') ? selected.bookingId : undefined
+  const reviewedId = onCancelBooking && (selected?.kind === 'service' || selected?.kind === 'studio' || selected?.kind === 'rehearsal') ? selected.bookingId : undefined
   const [reviewed, setReviewed] = useState<{ selection: CalendarOccurrence; result: BookingReview }>()
   const cancelling = useRef(false)
   const review = !reviewedId ? 'unbilled' : reviewed && reviewed.selection === selected ? reviewed.result : 'checking'

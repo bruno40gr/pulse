@@ -310,3 +310,22 @@ test('only an explicit unbilled result or disabled feature permits ordinary canc
  assert.equal(label(read({linked:true,amount:5000,paid:1000})),'$10.00 paid · $40.00 due')
  assert.equal(label(read({linked:true,amount:5000,paid:5000})),'$50.00 paid')
 })
+
+test('one-time bookings use the selected school service and never a recurring tuition rate',()=>{
+ const {bookingRates,bookingCharge,serviceOptions}=h.load('lib/academy/booking-invoice.ts')
+ const setup={locations:[],teachers:[],services:[
+   {id:'guitar',values:{name:'Guitar setup',ownPrice:'Has its own price',price:'45',durations:'45'}},
+   {id:'dj',values:{name:'DJ',bookingKind:'service',price:'150',durations:'60'}},
+   {id:'disabled',values:{name:'Inactive',bookingKind:'service',enabled:'No'}},
+   {id:'lesson',values:{name:'Lessons',bookingKind:'lesson',ownPrice:'Has its own price',price:'99'}},
+   {id:'monthly',values:{name:'Monthly',planIds:'["plan"]'}}],
+   plans:[{id:'plan',values:{kind:'Subscription',price:'100'}}]}
+ const booking={id:'one',kind:'service',serviceId:'guitar',roomId:'',teacherId:'',date:'2027-01-04',time:'13:00',duration:45,repeat:'once',status:'Scheduled'}
+ assert.deepEqual(Array.from(serviceOptions(setup),s=>s.id),['guitar','dj'])
+ const [rate]=bookingRates(setup,booking)
+ const invoice={booking:'one',option:rate.id,cents:4500,account:'00000000-0000-4000-8000-000000000009',due:booking.date}
+ assert.equal(bookingCharge(setup,booking,invoice,[{...booking,id:'other'}]).service,'guitar')
+ assert.equal(bookingCharge(setup,booking,{...invoice,cents:1},[]),null)
+ for(const edit of [{serviceId:'dj',duration:60},{roomId:'unknown'},{duration:30},{serviceId:'monthly'}])
+   assert.equal(bookingCharge(setup,{...booking,...edit},invoice,[]),null)
+})

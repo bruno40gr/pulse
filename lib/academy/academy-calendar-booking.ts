@@ -11,7 +11,7 @@ import { projectBetaEnrollment } from './beta-workflow-projection'
 import { lessonPrice, lessonStudent, type StaffEnrollment, type LessonChoice } from './academy-staff-enrollment'
 import { lessonOccursOn } from './academy-enrollment-schedule'
 
-export type CalendarBookingKind = 'lesson' | 'studio' | 'rehearsal' | 'event' | 'block' | 'front-desk' | 'admin'
+export type CalendarBookingKind = 'lesson' | 'studio' | 'service' | 'rehearsal' | 'event' | 'block' | 'front-desk' | 'admin'
 export type CalendarBooking = {
   id: string; kind: CalendarBookingKind; title: string; date: string; time: string; duration: number
   serviceId: string; teacherId: string; roomId: string; studentIds: string[]; participantIds?: string[]; groupId: string
@@ -94,7 +94,9 @@ export function bookingReason(context: BookingContext, booking: CalendarBooking,
   } else if (validateFields) {
     if (booking.kind === 'lesson' && !service) return 'Choose a service.'
     if (booking.kind === 'event' && (!Number.isInteger(booking.requiredCapacity) || Number(booking.requiredCapacity) < 1)) return 'Enter the required event capacity.'
-    if (!room) return 'Choose a room.'
+    if (booking.kind === 'service' && (!service || service.values.enabled === 'No')) return 'Choose a service.'
+    if (booking.kind === 'service' && configuredDurations.length && !offeredDuration) return 'Choose a duration offered by this service.'
+    if (!room && booking.kind !== 'service') return 'Choose a room.'
     if (booking.kind === 'lesson' && (!teacher || studentIds.length !== 1 || !(configuredDurations.length ? configuredDurations : [30, 60]).includes(booking.duration))) return 'Lessons need one student, a teacher, and a length this service offers.'
     if (booking.repeat !== 'once') return 'Use a single booking here. Weekly recurrence is available for blocks.'
   }
@@ -109,6 +111,7 @@ export function bookingReason(context: BookingContext, booking: CalendarBooking,
   }
   if (room && booking.kind !== 'block' && !duty) {
     if (!Number.isSafeInteger(Number(room.capacity)) || Number(room.capacity) < 1 || bookingCapacity(context, booking) > Number(room.capacity)) return 'The required participant capacity exceeds room capacity.'
+    if (booking.kind === 'service' && service && !room.allServices && !room.serviceIds.includes(service.id)) return 'Choose a room configured for this service.'
     if (booking.kind === 'lesson' && service && !room.allServices && !room.serviceIds.includes(service.id)) return 'This room is not configured for that lesson service.'
     if ((booking.kind === 'rehearsal' || booking.kind === 'event') && !roomSupportsBooking(context, booking, room)) return `This room is not configured for ${booking.kind === 'rehearsal' ? 'band rehearsal' : 'events'}.`
   }

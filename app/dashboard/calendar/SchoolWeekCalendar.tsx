@@ -194,7 +194,7 @@ export default function SchoolWeekCalendar() {
   const timezone = setup.school?.[0]?.values?.timezone || 'America/Los_Angeles'
   const today = new Intl.DateTimeFormat('en-CA', { timeZone: timezone }).format(new Date())
 
-  const path = requestedBooking === 'studio' || requestedBooking === 'rehearsal' || requestedBooking === 'event' || requestedBooking === 'duty' || requestedBooking === 'block' ? requestedBooking : undefined
+  const path = requestedBooking === 'service' || requestedBooking === 'studio' || requestedBooking === 'rehearsal' || requestedBooking === 'event' || requestedBooking === 'duty' || requestedBooking === 'block' ? requestedBooking : undefined
 
   return <>
     {refreshError && <Notice variant="error">{refreshError}</Notice>}

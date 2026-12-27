@@ -619,3 +619,9 @@ ODE-116 can save these string fields on each admin-created service in `setup.ser
 | cancellationPaidAction | refund, credit, review |
 
 Billing compares the current booking time in `setup.school[0].values.timezone` with the server clock. Exactly meeting the notice requirement counts as timely. A retained charge leaves the unpaid amount due. A waiver removes only the unpaid portion and assigns only the amount received to credit or refund. Missing applicable rules, uncertain times and sessions already underway require review. All amounts are in cents. Any future write must recheck the policy, booking time and payments under lock at confirmation.
+
+### One-time catalogue services
+
+Calendar and Enrollments and bookings share Add booking → Service. Choose the academy service, date, start and duration. Staff and room are optional. An owner can select Issue invoice and a billing account when booking invoices are enabled. The booking and invoice share the selected service ID. The saved rate and duration are rechecked on the server.
+
+An enabled service without a booking category needs an own price or an explicitly linked single-purchase price. An explicit `bookingKind` of `service` also supports owner-entered quotes. Lessons, studio bookings, rehearsals and events with their own categories use their existing paths. A service booking reserves the selected staff or room only. It does not track equipment inventory or charge a payment method.

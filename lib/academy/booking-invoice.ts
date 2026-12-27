@@ -16,10 +16,31 @@ export type BookingInvoice = {
 }
 export type InvoiceBooking = (booking: CalendarBooking, invoice: BookingInvoice) => Promise<string | null>
 
+// A catalogue entry without a booking category must have a real one-time rate.
+// Room hire and lessons keep their own scheduling requirements.
+export function serviceOptions(setup: Setup) {
+  return setup.services.filter(service => {
+    const kind = service.values.bookingKind
+    if (kind && kind !== 'service') return false
+    const rates = invoiceServices({ ...setup, services: [service] })
+    return rates.some(rate => rate.cents !== null || kind === 'service')
+  })
+}
+
 export function bookingRates(setup: Setup, booking: CalendarBooking) {
-  if (!['studio', 'rehearsal'].includes(booking.kind) || booking.repeat !== 'once' ||
+  if (!['studio', 'rehearsal', 'service'].includes(booking.kind) || booking.repeat !== 'once' ||
       booking.status !== 'Scheduled' || !Number.isSafeInteger(booking.duration) || booking.duration < 1) return []
   const rooms = setup.locations.flatMap(l => l.rooms ?? []).filter(r => r.id === booking.roomId)
+  if (booking.kind === 'service') {
+    const services = serviceOptions(setup).filter(s => s.id === booking.serviceId)
+    if (!booking.serviceId || services.length !== 1 || (booking.roomId && (rooms.length !== 1 ||
+        (!rooms[0].allServices && !rooms[0].serviceIds.includes(booking.serviceId))))) return []
+    const service = services[0]
+    return invoiceServices({ ...setup, services })
+      .filter(rate => (rate.minutes === booking.duration || (!rate.minutes && !service.values.durations?.trim())) &&
+        (rate.cents !== null || service.values.bookingKind === 'service'))
+      .map(rate => ({ ...rate, service: service.id }))
+  }
   if (rooms.length !== 1) return []
   const room = rooms[0]
   const kind = booking.kind === 'studio' ? 'room' : 'rehearsal'
@@ -39,7 +60,7 @@ function validDay(value: string) {
 function occupied(booking: CalendarBooking, other: CalendarBooking) {
   if (other.kind === 'block' && other.publicOnly) return false
   if (!bookingOnDate(other, booking.date)) return false
-  const shared = other.roomId === booking.roomId || (booking.teacherId && other.teacherId === booking.teacherId)
+  const shared = (booking.roomId && other.roomId === booking.roomId) || (booking.teacherId && other.teacherId === booking.teacherId)
   if (!shared) return false
   if (typeof other.time !== 'string' || !Number.isSafeInteger(other.duration) || other.duration <= 0) return true
   const start = timeMinutes(booking.time)
@@ -51,8 +72,9 @@ export function bookingCharge(setup: Setup, booking: CalendarBooking, invoice: B
   if (!invoice || !booking || typeof invoice.account !== 'string' || !UUID_PATTERN.test(invoice.account) ||
       invoice.booking !== booking.id || typeof invoice.booking !== 'string' || !invoice.booking || invoice.booking.length > 100 ||
       !validDay(invoice.due) || !validDay(booking.date) || !/^(?:[01]\d|2[0-3]):(?:00|30)$/.test(booking.time) ||
-      booking.duration < 30 || booking.duration % 30 !== 0 ||
+      booking.duration < 30 || (booking.duration % 30 !== 0 && (booking.kind !== 'service' || booking.duration % 15 !== 0 || !setup.services.some(s => s.id === booking.serviceId && s.values.durations?.split(',').some(n => Number(n) === booking.duration)))) ||
       (booking.kind === 'studio' && !setup.teachers?.some(t => t.id === booking.teacherId && Number(t.values.engineeringLevel) >= 1)) ||
+      (booking.kind === 'service' && booking.teacherId && !setup.teachers?.some(t => t.id === booking.teacherId)) ||
       timeMinutes(booking.time) < 360 || timeMinutes(booking.time) + booking.duration > 1320 ||
       configuredBlocks(setup).some(b => occupied(booking, b)) ||
       existing.some(b => !b || b.id === booking.id || occupied(booking, b)) ||
