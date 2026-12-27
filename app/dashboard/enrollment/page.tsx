@@ -27,7 +27,7 @@ export default function EnrollmentPage() {
   const choose = (path: BookingPath) => {
     setChoosing(false)
     if (path === 'lesson' || path === 'single') router.push(enrollmentEditorPath(crypto.randomUUID(), path === 'single'))
-    else router.push(`/dashboard/calendar?add_booking=${path}`)
+    else router.push(`/dashboard/calendar?add_booking=${path}&from=chooser`)
   }
   return <PageContainer>
     <PageHeader title="Enrollments and bookings" right={<Button disabled={!tenant} onClick={() => setChoosing(true)}>+ Add booking</Button>} />

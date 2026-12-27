@@ -40,6 +40,9 @@ function onKeyDown(event: KeyboardEvent) {
   const top = layers.at(-1)
   if (!top) return
   if (event.key === 'Escape') {
+    // An expanded picker closes its own list before the surrounding dialog.
+    if (event.target instanceof HTMLElement && top.dialog.contains(event.target) &&
+        event.target.closest('[data-handles-escape]')) return
     event.preventDefault()
     event.stopImmediatePropagation()
     if (top.canEscape()) top.dismiss()

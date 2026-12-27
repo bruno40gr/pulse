@@ -199,7 +199,7 @@ export default function SchoolWeekCalendar() {
   return <>
     {refreshError && <Notice variant="error">{refreshError}</Notice>}
     {eventAccess.unavailable && <Notice variant="error">Saved events could not be loaded. Reload Calendar to try again.</Notice>}<AcademyCalendar
-    initialBooking={path ? { path, date: today, time: '15:00', duration: 30 } : undefined}
+    initialBooking={path ? { path, fromChooser: params.get('from') === 'chooser', date: today, time: '15:00', duration: 30 } : undefined}
     onBookingClose={() => { if (path) router.replace('/dashboard/calendar', { scroll: false }) }}
     data={data}
     setup={setup}

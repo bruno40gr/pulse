@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react'
 import { Button, Input, Select } from '@/components/ui'
-import { SearchSelect } from '@/components/ui/SearchSelect'
+import { BookingAccountSelect, type BillingDirectory } from './BookingAccountSelect'
 import { Notice } from '@/components/ui/Notice'
 import { spacing, colors } from '@/lib/tokens'
 import { orderPrice } from '@/lib/academy/service-order'
@@ -10,7 +10,6 @@ import type { SetupRecord } from '@/lib/school-setup-content'
 
 const endpoint = '/api/academy/workspace'
 const money = (amount: number) => (amount / 100).toLocaleString('en-US', { style: 'currency', currency: 'USD' })
-type Directory = { tenant: string; accounts: { id: string; name: string; email?: string }[] }
 async function submit(command: Record<string, unknown>) {
   const response = await fetch(endpoint, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(command) })
   const result = await response.json()
@@ -20,11 +19,10 @@ async function submit(command: Record<string, unknown>) {
 export function ServiceOrderForm({ service, teachers, busy, setBusy, close }: {
   service: SetupRecord; teachers: SetupRecord[]; busy: boolean; setBusy: (value: boolean) => void; close: () => void
 }) {
-  const [directory, setDirectory] = useState<Directory>()
+  const [directory, setDirectory] = useState<BillingDirectory>()
   const [error, setError] = useState('')
   const [id] = useState(() => crypto.randomUUID())
   const [account, setAccount] = useState('')
-  const [search, setSearch] = useState(false)
   const [staff, setStaff] = useState('')
   const v = service.values
   const [units, setUnits] = useState(v.orderBasis === 'hour' ? '60' : '1')
@@ -52,10 +50,7 @@ export function ServiceOrderForm({ service, teachers, busy, setBusy, close }: {
       setError(err instanceof SyntaxError ? 'Check Enrollments and bookings before retrying.' : (err as Error).message)
     } finally { setBusy(false) }
   }}>
-    {directory && (search ? <SearchSelect fieldLabel="Bill to" label="Search accounts" options={directory.accounts.map(a => ({
-      value: a.id, label: [a.name, a.email].filter(Boolean).join(' · '),
-    }))} onSelect={value => { setAccount(value); setSearch(false) }} onClose={() => setSearch(false)} />
-      : <Button type="button" variant="secondary" disabled={busy} onClick={() => setSearch(true)}>{selected ? 'Bill to ' + selected.name : 'Choose billing account'}</Button>)}
+    {directory && <BookingAccountSelect accounts={directory.accounts} value={account} onChange={value => { setAccount(value); setError('') }} disabled={busy} />}
     <Select label="Assigned to (optional)" value={staff} disabled={busy} onChange={e => setStaff(e.target.value)}>
       <option value="">Unassigned</option>
       {teachers.filter(t => t.values.enabled !== 'No').map(t => <option key={t.id} value={t.id}>{t.values.name}</option>)}

@@ -18,13 +18,14 @@ import { bookingReason, type BookingContext, type CalendarBooking, roomRecords, 
 import { colors, spacing, typography } from '@/lib/tokens'
 import { matchingSubscriptions } from '@/lib/academy/academy-calendar-enrollment'
 
-export type BookingPrefill = { date: string; time: string; duration: number; teacherId?: string; roomId?: string; serviceId?: string; source?: 'teacher' | 'room' | 'service'; existing?: CalendarBooking; path?: CalendarOnlyBookingPath }
+export type BookingPrefill = { date: string; time: string; duration: number; teacherId?: string; roomId?: string; serviceId?: string; source?: 'teacher' | 'room' | 'service'; existing?: CalendarBooking; path?: CalendarOnlyBookingPath; fromChooser?: boolean }
 
 /** Both Add booking and drawing mount this same stable-size dialog. */
 export default function CalendarBookingModal({ initial, context, onClose, onInvoice, onSave, onStartLesson, onChooseEvent, blockOnly = false }: { onInvoice?: InvoiceBooking; initial: BookingPrefill; context: BookingContext; onClose: () => void; onSave: (booking: CalendarBooking, action?: 'staff' | 'send') => string | null; onStartLesson?: (single: boolean) => void; onChooseEvent?: (instructor?: string) => void; blockOnly?: boolean }) {
   const spaceKind = context.setup.services?.find(service => service.id === initial.serviceId)?.values.bookingKind
   const initialKind: CalendarBookingKind = blockOnly ? 'block' : initial.path === 'duty' ? 'front-desk' : initial.path ?? (spaceKind === 'room' ? 'studio' : spaceKind === 'rehearsal' || spaceKind === 'event' ? spaceKind : 'lesson')
   const constraints = { teacherId: initial.source === 'teacher' ? initial.teacherId : undefined, roomId: initial.source === 'room' ? initial.roomId : undefined, serviceId: initial.source === 'service' && initialKind === 'lesson' ? initial.serviceId : undefined }
+  const canGoBack = !initial.existing && !blockOnly && initial.source !== 'service' && (!initial.path || initial.fromChooser)
   const [screen, setScreen] = useState<'cards' | 'details'>(initial.existing || initial.path || blockOnly || initial.source === 'service' ? 'details' : 'cards')
   const [booking, setBooking] = useState<CalendarBooking>(() => initial.existing || reconcileCalendarBooking(context, { id: `beta:booking:${crypto.randomUUID()}`, kind: initialKind, title: '', date: initial.date, time: initial.time, duration: initialKind === 'lesson' ? (initial.duration >= 15 && initial.duration % 15 === 0 ? initial.duration : 30) : initial.duration, teacherId: initial.teacherId || '', roomId: initial.roomId || '', serviceId: initial.serviceId || '', studentIds: [], groupId: '', repeat: 'once', until: initial.date, publicOnly: false, status: 'Scheduled', arrangement: 'Monthly subscription' }, constraints))
   const [invoice, setInvoice] = useState<BookingInvoice>()
@@ -138,7 +139,7 @@ export default function CalendarBookingModal({ initial, context, onClose, onInvo
     <ModalFooter><Button variant="secondary" onClick={() => { setPendingAction(null); setConfirmSend(false) }}>Cancel</Button><Button disabled={confirmSend && !account?.email} onClick={() => submit(pendingAction, true, confirmSend)}>{confirmSend ? 'Send request' : 'Continue'}</Button></ModalFooter>
   </Modal>
   return <Modal key="booking" isOpen size={order ? "md" : "lg"} layout={order ? "content" : "fixed"} ariaLabel="Add booking" style={order ? undefined : bookingModalSize} onClose={saving ? () => {} : onClose}>
-    <ModalHeader title={screen === 'cards' ? initial.source === 'teacher' ? `Book time with ${selectedTeacher?.values.name || 'this teacher'}` : selectedRoom ? `Book room ${selectedRoom.name}` : 'Add booking' : title} onBack={!saving && screen === 'details' && initial.source !== 'service' && !blockOnly ? () => { setScreen('cards'); setSubmitted(false); setError('') } : undefined} onClose={saving ? () => {} : onClose} />
+    <ModalHeader title={screen === 'cards' ? initial.source === 'teacher' ? `Book time with ${selectedTeacher?.values.name || 'this teacher'}` : selectedRoom ? `Book room ${selectedRoom.name}` : 'Add booking' : title} backLabel="Back to Add booking" onBack={!saving && screen === 'details' && canGoBack ? () => { setScreen('cards'); setSubmitted(false); setError('') } : undefined} onClose={saving ? () => {} : onClose} />
     <ModalBody style={{ display: 'flex', flexDirection: 'column', gap: spacing.lg }}>
       {screen === 'cards' ? <BookingTypeChoices paths={availablePaths} onChoose={path => choose(path === 'single' ? 'lesson' : path, path === 'single')} /> : <>
         {selectedRoom && <strong>{selectedRoom.name} · capacity {selectedRoom.capacity}</strong>}

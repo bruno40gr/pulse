@@ -1,27 +1,24 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { Button, FieldGrid, Input, Select } from '@/components/ui'
-import { SearchSelect } from '@/components/ui/SearchSelect'
+import { FieldGrid, Input, Select } from '@/components/ui'
+import { BookingAccountSelect, type BillingDirectory } from './BookingAccountSelect'
 import { Notice } from '@/components/ui/Notice'
 import { cents } from '@/lib/contact-billing'
 import { bookingRates, type BookingInvoice } from '@/lib/academy/booking-invoice'
 import type { CalendarBooking, BookingContext } from '@/lib/academy/academy-calendar-booking'
 
-type Accounts = { tenant: string; accounts: { id: string; name: string; email?: string }[] }
 export function BookingInvoiceFields({ setup, booking, change }: {
   setup: BookingContext['setup']; booking: CalendarBooking; change: (value?: BookingInvoice) => void
 }) {
-  const [directory, setDirectory] = useState<Accounts>()
+  const [directory, setDirectory] = useState<BillingDirectory>()
   const [failed, setFailed] = useState(false)
   const [option, setOption] = useState('')
   const [account, setAccount] = useState('')
   const [amount, setAmount] = useState('')
   const [due, setDue] = useState(booking.date)
-  const [search, setSearch] = useState(false)
   const rates = bookingRates(setup, booking)
   const rate = rates.find(r => r.id === option)
-  const selected = directory?.accounts.find(a => a.id === account)
 
   useEffect(() => {
     const controller = new AbortController()
@@ -53,10 +50,7 @@ export function BookingInvoiceFields({ setup, booking, change }: {
       {rates.map(r => <option key={r.id} value={r.id}>{booking.kind === 'service' && rates.length === 1 ? 'Issue invoice' : r.description}</option>)}
     </Select>
     {rate && <>
-      {search ? <SearchSelect fieldLabel="Bill to" label="Search accounts" options={directory.accounts.map(a => ({
-        value: a.id, label: [a.name, a.email].filter(Boolean).join(' · '),
-      }))} onSelect={id => { setAccount(id); setSearch(false) }} onClose={() => setSearch(false)} />
-      : <Button variant="secondary" onClick={() => setSearch(true)}>{selected ? 'Bill to ' + [selected.name, selected.email].filter(Boolean).join(' · ') : 'Choose billing account'}</Button>}
+      <BookingAccountSelect accounts={directory.accounts} value={account} onChange={setAccount} />
       <FieldGrid>
         <Input label="Rate ($)" inputMode="decimal" value={amount} readOnly={rate.cents !== null} onChange={e => setAmount(e.target.value)} />
         <Input label="Due date" type="date" value={due} onChange={e => setDue(e.target.value)} />

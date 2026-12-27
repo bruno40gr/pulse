@@ -84,3 +84,15 @@ test('out-of-order cleanup retains scroll lock and restores original inert value
   child.cleanup(); assert.equal(existing.inert, true); assert.equal(added.inert, false)
   assert.equal(h.body.style.overflow, 'auto')
 })
+test('an open account picker handles Escape before the booking dialog', () => {
+  const h = harness()
+  const modal = h.layer()
+  const input = modal.first
+  input.closest = selector => selector === '[data-handles-escape]' ? input : null
+  h.handlers.get('keydown')({ key: 'Escape', target: input })
+  assert.equal(modal.closes, 0)
+  input.closest = () => null
+  h.key('Escape')
+  assert.equal(modal.closes, 1)
+  modal.cleanup()
+})
