@@ -389,3 +389,38 @@ test('service order creation sends the selected payer id without accepting a rec
   assert.equal(action.payer, payer)
   assert.equal(action.serviceRecipient, undefined)
 })
+
+test('service payer verification requires explicit holder, revision, native owner and matching tenant', async () => {
+  const account = '00000000-0000-4000-8000-000000000008'
+  const person = '00000000-0000-4000-8000-000000000009'
+  const command = { tenant: HEAD, account, person, op: 'verifyServicePayer', revision: null }
+  async function run(body, role = 'owner', flags = {}, error) {
+    const harness = createHarness(), base = scenario()
+    base.fixtures.roles[0].key = role
+    const rpc = 'manage_service_invoice_payers'
+    harness.setScenario({ ...base, env: { CONTACT_BOOKING_INVOICES_ENABLED: '1', CONTACT_BILLING_WRITES_ENABLED: '1',
+      ENABLE_CONNECTED_SCHOOL_ONBOARDING: 'true', ...flags }, rpcResults: { [rpc]: body ? { verified: body.op === 'verifyServicePayer' } : [] },
+      rpcErrors: { [rpc]: error } })
+    const route = harness.load('app/api/academy/workspace/route.ts')
+    const response = body ? await route.POST(new Request(request().url, { method: 'POST',
+      headers: { origin: 'http://synthetic.invalid', 'content-type': 'application/json' }, body: JSON.stringify(body) }))
+      : await route.GET(new Request(request().url + '&servicePayers=' + account))
+    const calls = harness.getQueries().filter(q => q.table === rpc)
+    if (response.ok || error) {
+      assert.equal(calls.length, 1)
+      assert.equal(calls[0].payload.p_actor, 'member')
+      assert.equal(calls[0].payload.p_tenant, HEAD)
+      assert.equal(calls[0].payload.p_account, account)
+      assert.equal(calls[0].payload.p_op, body ? (body.op === 'verifyServicePayer' ? 'verify' : 'revoke') : 'list')
+    } else assert.equal(calls.length, 0)
+    return response.status
+  }
+  assert.equal(await run(), 200)
+  assert.equal(await run({ ...command, actor: 'fake' }), 200)
+  assert.equal(await run({ ...command, op: 'revokeServicePayer', revision: person }), 200)
+  assert.equal(await run(command, 'admin'), 403)
+  assert.equal(await run(command, 'owner', { OPUS_BILLING_READ_TENANT: HEAD }), 403)
+  assert.equal(await run({ ...command, tenant: DEMO }), 400)
+  assert.equal(await run({ ...command, revision: undefined }), 400)
+  assert.equal(await run(command, 'owner', {}, { code: 'PT409' }), 409)
+})

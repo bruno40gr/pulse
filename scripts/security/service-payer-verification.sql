@@ -1,0 +1,42 @@
+begin;
+do $$
+declare
+ t uuid:=gen_random_uuid(); actor uuid:=gen_random_uuid(); role_id uuid:=gen_random_uuid();
+ account uuid:=gen_random_uuid(); holder uuid:=gen_random_uuid(); other uuid:=gen_random_uuid();
+ rev uuid; revoked uuid; roster jsonb;
+begin
+ assert not has_function_privilege('authenticated','public.manage_service_invoice_payers(uuid,uuid,text,uuid,text,uuid,uuid)','execute');
+ assert not has_table_privilege('service_role','public.service_invoice_payer_events','insert');
+ insert into public.roles(id,tenant_id,key) values(role_id,t,'owner');
+ insert into public.tenant_memberships(id,tenant_id,role_id,status) values(actor,t,role_id,'active');
+ insert into public.accounts(id,tenant_id,name) values(account,t,'Account');
+ insert into public.people(id,tenant_id,first_name,last_name) values(holder,t,'Lee','Kim'),(other,t,'Sam','Kim');
+ insert into public.account_holders(tenant_id,account_id,person_id,is_primary) values(t,account,holder,true);
+ roster:=public.manage_service_invoice_payers(t,actor,'supabase',account,'list',null,null);
+ assert jsonb_array_length(roster)=1 and roster->0->>'verified'='false';
+ assert public.service_invoice_payer_options(t,array[account])='{}';
+ begin perform public.manage_service_invoice_payers(t,actor,'demo',account,'verify',holder,null);
+   raise exception 'demo access';exception when insufficient_privilege then null;end;
+ begin perform public.manage_service_invoice_payers(gen_random_uuid(),actor,'supabase',account,'list',null,null);
+   raise exception 'wrong tenant';exception when insufficient_privilege then null;end;
+ begin perform public.manage_service_invoice_payers(t,actor,'supabase',account,'verify',other,null);
+   raise exception 'unlinked';exception when no_data_found then null;end;
+ rev:=(public.manage_service_invoice_payers(t,actor,'supabase',account,'verify',holder,null)->>'revision')::uuid;
+ assert public.service_invoice_recipient(t,account,holder::text)->>'name'='Lee Kim';
+ assert public.manage_service_invoice_payers(t,actor,'supabase',account,'verify',holder,rev)->>'revision'=rev::text;
+ revoked:=(public.manage_service_invoice_payers(t,actor,'supabase',account,'revoke',holder,rev)->>'revision')::uuid;
+ assert public.service_invoice_payer_options(t,array[account])='{}';
+ begin perform public.manage_service_invoice_payers(t,actor,'supabase',account,'verify',holder,rev);
+   raise exception 'stale change';exception when sqlstate 'PT409' then null;end;
+ perform public.manage_service_invoice_payers(t,actor,'supabase',account,'verify',holder,revoked);
+ delete from public.account_holders where tenant_id=t and account_id=account and person_id=holder;
+ insert into public.account_holders(tenant_id,account_id,person_id,is_primary) values(t,account,holder,true);
+ assert public.service_invoice_payer_options(t,array[account])='{}';
+ assert (select count(*)=4 from public.service_invoice_payer_events where tenant_id=t);
+ begin perform public.service_invoice_recipient(t,account,holder::text);
+   raise exception 'removing and readding a holder must not restore authorization';exception when sqlstate 'PT412' then null;end;
+ update public.roles set key='admin' where id=role_id;
+ begin perform public.manage_service_invoice_payers(t,actor,'supabase',account,'list',null,null);
+   raise exception 'admin access';exception when insufficient_privilege then null;end;
+end $$;
+rollback;

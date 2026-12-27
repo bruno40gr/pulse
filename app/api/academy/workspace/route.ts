@@ -1,3 +1,4 @@
+import { UUID_PATTERN } from '@/lib/band-creation-draft'
 import { NextResponse } from 'next/server'
 import { authorizeTenantRequest } from '@/lib/tenant-request'
 import { PERMISSIONS } from '@/lib/permissions'
@@ -20,10 +21,34 @@ function invoiceAccess(access: Access) {
   return invoiceEnabled() && actor?.roleKey === 'owner' && actor.authSource === 'supabase' && !!actor.membershipId
 }
 
+async function servicePayers(access: Access, account: unknown, op: 'list' | 'verify' | 'revoke', person?: unknown, revision?: unknown) {
+  const actor = access.context
+  const reply = (body: object, status = 200) => NextResponse.json(body, { status, headers: { 'Cache-Control': 'private, no-store' } })
+  if (!invoiceAccess(access) || !actor) return reply({ error: 'Billing access required.' }, 403)
+  const uuid = (v: unknown) => typeof v === 'string' && UUID_PATTERN.test(v)
+  if (!uuid(account) || (op !== 'list' && (!uuid(person) || (revision !== null && !uuid(revision)))))
+    return reply({ error: 'Check the account and payer.' }, 400)
+  const { data, error } = await supabaseAdmin.rpc('manage_service_invoice_payers', {
+    p_tenant: access.tenantId, p_actor: actor.membershipId, p_auth_source: actor.authSource,
+    p_account: account, p_op: op, p_person: person ?? null, p_expected: revision ?? null,
+  })
+  if (error?.code === 'PT409') return reply({ error: 'Payers changed. Refresh the account.' }, 409)
+  if (error?.code === 'P0002') return reply({ error: 'Account or holder unavailable.' }, 404)
+  if (error?.code === '42501') return reply({ error: 'Owner access required.' }, 403)
+  if (error || !data || (op === 'list' ? !Array.isArray(data) : data.verified !== (op === 'verify')))
+    return reply({ error: 'Could not verify the payer list.' }, 503)
+  return reply(op === 'list' ? { holders: data } : data)
+}
+
 export async function GET(request: Request) {
   const access = await authorizeTenantRequest(request, { permission: PERMISSIONS.staffRead, allowDemo: false })
   if (!access.ok) return NextResponse.json({ error: access.error }, { status: access.status })
   const query = new URL(request.url).searchParams
+  if (query.has('servicePayers')) {
+    if (query.getAll('servicePayers').length !== 1 || query.get('tenant') !== access.tenantId || query.getAll('tenant').length !== 1)
+      return NextResponse.json({ error: 'Choose a school and account.' }, { status: 400 })
+    return servicePayers(access, query.get('servicePayers'), 'list')
+  }
   if (query.has('bookingReview')) {
     const reply = (body: object, status = 200) => NextResponse.json(body, { status, headers: { 'Cache-Control': 'private, no-store' } })
     const id = query.get('bookingReview')
@@ -143,6 +168,12 @@ export async function POST(request: Request) {
   if (body.length > 4096) return NextResponse.json({ error: 'Invalid order.' }, { status: 400 })
   let command
   try { command = JSON.parse(body) } catch { return NextResponse.json({ error: "Invalid order." }, { status: 400 }) }
+  if (command?.op === 'verifyServicePayer' || command?.op === 'revokeServicePayer') {
+    if (command.tenant !== access.tenantId || request.headers.get('content-type')?.split(';')[0] !== 'application/json')
+      return NextResponse.json({ error: 'Check the school and request.' }, { status: 400 })
+    return servicePayers(access, command.account, command.op === 'verifyServicePayer' ? 'verify' : 'revoke',
+      command.person, command.revision)
+  }
   if (command?.tenant !== access.tenantId || !['create','complete','issue'].includes(command.op) ||
       typeof command.id !== 'string' || !/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(command.id))
     return NextResponse.json({ error: 'Invalid order.' }, { status: 400 })
