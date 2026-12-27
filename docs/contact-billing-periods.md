@@ -635,3 +635,11 @@ In School Onboarding, create a service and select **Service without a time slot*
 Use Add booking → Service to choose the service and account. Staff assignment is optional. Hourly orders use the minutes agreed at creation, rounded to the nearest cent for the whole order. Daily orders use whole days. Fixed orders have quantity one. No payment is collected.
 
 Enrollments and bookings shows orders needing completion or invoicing. Completion and invoice creation share a transaction when invoicing upon completion. Manual orders allow either sequence. Invoices are due on the issue date in the school timezone. A completed, invoiced order leaves the open list and the invoice stays in Billing. Retries for the same order ID never issue a second invoice.
+
+### Service invoice recipients
+
+**Bill to** selects the account. If it has one verified payer, the form shows that person. If it has several, the owner selects one. Without a verified payer, the invoice uses the account name. Changing accounts clears the previous choice. Selecting a recipient never authorizes payment.
+
+The prepared booking migration creates an empty `service_invoice_payers` table. No editor or automatic import populates it. Each authorization needs the school, account, person, verifier and verification time. Account holders and previous payments alone do not establish authorization. The application can read options through the owner-only booking directory and cannot write authorizations.
+
+Check authorization again at issuance. If the selected payer has lost access or an account-only order now needs a payer, issuance stops. For orders billed on completion, completion also rolls back. There is currently no reassignment control for an existing order. Resolve the recipient before retrying. Issued invoices keep the name and person ID recorded at issuance.
