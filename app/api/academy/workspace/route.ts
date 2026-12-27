@@ -85,9 +85,14 @@ export async function PUT(request: Request) {
     const bookings = body.state.snapshot.data.calendarBookings
     if (Array.isArray(bookings)) {
       const matches = bookings.filter((item: {id:string}) => item?.id === body.bookingInvoice.booking)
-      if (matches.length === 1) charge = bookingCharge(saved.data.state.setup, matches[0], body.bookingInvoice, saved.data.state.snapshot.data.calendarBookings ?? [])
+      if (matches.length === 1) {
+        // Check both snapshots so removing or adding a conflicting booking in this save cannot bypass the check.
+        const existing = saved.data.state.snapshot.data.calendarBookings ?? []
+        const others = bookings.filter((item: unknown) => item !== matches[0])
+        charge = bookingCharge(saved.data.state.setup, matches[0], body.bookingInvoice, [...existing, ...others])
+      }
     }
-    if (!charge) return NextResponse.json({ error: 'Check the service, amount and account.' }, { status: 422 })
+    if (!charge) return NextResponse.json({ error: 'Check availability, service, amount and account.' }, { status: 422 })
   }
   const { data, error } = charge
     ? await supabaseAdmin.rpc('save_invoiced_booking', { ...args, p_charge: charge })

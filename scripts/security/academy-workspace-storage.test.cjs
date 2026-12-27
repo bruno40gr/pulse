@@ -204,6 +204,13 @@ test('only an explicit owner booking can issue an account invoice at the saved r
  assert.equal(ok.status,200)
  assert.equal(ok.calls[0].payload.p_charge.description,'Studio session · 60 min')
  assert.equal(ok.calls[0].payload.p_charge.cents,8550)
+ const other={...booking,id:'other',time:'14:30',teacherId:'different'}
+ current.snapshot.data.calendarBookings=[other]
+ assert.equal((await send()).status,422)
+ current.snapshot.data.calendarBookings=[]
+ next.snapshot.data.calendarBookings.push({...other,roomId:'other',teacherId:'engineer',time:'15:30'})
+ assert.equal((await send()).status,422)
+ next.snapshot.data.calendarBookings.pop()
  assert.equal((await send({cents:1})).status,422)
  assert.equal((await send({tenant:DEMO})).status,403)
  assert.equal((await send({},{},'admin')).status,403)
@@ -223,7 +230,18 @@ test('rehearsals only offer the matching room and length, excluding monthly tuit
  const invoice={booking:booking.id,account:'00000000-0000-4000-8000-000000000009',option:rate.id,due:'2027-01-03',cents:3500}
  assert.equal(bookingCharge(setup,booking,invoice,[]).cents,3500)
  assert.equal(bookingCharge(setup,booking,invoice,[{...booking,id:'prior'}]),null)
- for(const edits of [{duration:30},{roomId:'b'},{kind:'lesson'},{repeat:'weekly'},{status:'Cancelled'}]){
+ const blocked={...setup,resourceBlocks:[{values:{booking:JSON.stringify({...booking,id:'block',kind:'block',time:'14:30'})}}]}
+ assert.equal(bookingCharge(blocked,booking,invoice,[]),null)
+ const check=edits=>bookingCharge(setup,booking,invoice,[{...booking,id:'prior',...edits}])
+ const weekly={repeat:'weekly',date:'2026-12-27',until:booking.date,time:'13:30'}
+ for(const edits of [{time:'13:30'},{time:'14:30'},{time:'13:00',duration:180},weekly]){
+  assert.equal(check(edits),null)
+ }
+ for(const edits of [{time:'13:00'},{time:'15:00'},{roomId:'b'},{status:'Cancelled'},
+  {...weekly,until:'2027-01-02'},{...weekly,date:'2026-12-28'},{kind:'block',publicOnly:true}]){
+  assert.equal(check(edits).cents,3500)
+ }
+ for(const edits of [{time:'05:30'},{time:'21:30'},{duration:30},{roomId:'b'},{kind:'lesson'},{repeat:'weekly'},{status:'Cancelled'}]){
   assert.equal(bookingCharge(setup,{...booking,...edits},invoice,[]),null)
  }
 })

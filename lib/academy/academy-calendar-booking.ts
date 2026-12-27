@@ -1,3 +1,4 @@
+import { bookingOnDate, configuredBlocks, overlap, parseSchedule } from './booking-time'
 import type { FamilyPreviewData } from './academy-family-preview'
 import type { AcademyGroup } from './academy-explorer'
 import type { SetupRecord } from '@/components/academy/content-studio-prototype/school-setup/setup-content'
@@ -25,15 +26,7 @@ export const isStaffDuty = (kind: string) => kind === 'front-desk' || kind === '
 export const staffDutyLabel = (kind: string) => kind === 'front-desk' ? 'Front desk' : 'Admin'
 export function dutyEligible(values: Record<string, string>, kind: string) { return values[kind === 'front-desk' ? 'canCoverFrontDesk' : 'canPerformAdmin'] === 'yes' }
 export type BookingContext = { data: FamilyPreviewData; setup: Record<string, SetupRecord[]>; groups: readonly AcademyGroup[]; occurrences: readonly CalendarOccurrence[]; audience?: 'staff' | 'public' }
-export function parseSchedule<T>(value: string | undefined, fallback: T): T { try { return value ? JSON.parse(value) as T : fallback } catch { return fallback } }
-export function bookingOnDate(booking: CalendarBooking, date: string) {
-  if (booking.status === 'Cancelled') return false
-  if (booking.repeat !== 'weekly') return booking.date === date
-  return date >= booking.date && date <= booking.until && new Date(`${date}T12:00:00Z`).getUTCDay() === new Date(`${booking.date}T12:00:00Z`).getUTCDay()
-}
-export function configuredBlocks(setup: Record<string, SetupRecord[]>): CalendarBooking[] {
-  return (setup.resourceBlocks || []).map(record => parseSchedule<CalendarBooking | null>(record.values.booking, null)).filter((item): item is CalendarBooking => Boolean(item))
-}
+export { bookingOnDate, configuredBlocks, parseSchedule } from './booking-time'
 export function roomRecords(setup: Record<string, SetupRecord[]>) {
   return (setup.locations || []).flatMap(location => (location.rooms || []).map(room => ({ ...room, locationId: location.id })))
 }
@@ -44,7 +37,6 @@ export function teacherHours(setup: Record<string, SetupRecord[]>, teacherId: st
   const base = parseSchedule<TeacherAvailability[]>(record.values.availability, days.flatMap((day, index) => record.values.days?.includes(day) ? [{ id: `legacy:${index}`, day: index, from: timeMinutes(record.values.from || '09:00'), to: timeMinutes(record.values.to || '21:00') }] : []))
   return teacherAvailabilityForDate(teacherWeekAvailability(base, parseSchedule<TeacherWeekSchedule[]>(record.values.availabilityWeeks, []), date), parseSchedule<TeacherDateOverride[]>(record.values.availabilityOverrides, []), parseSchedule<TeacherTimeOff[]>(record.values.timeOff, []), date)
 }
-const overlap = (from: number, to: number, start: number, end: number) => from < end && start < to
 export function bookingParticipants(booking: CalendarBooking, groups: readonly AcademyGroup[]) {
   return [...new Set([...booking.studentIds, ...(booking.participantIds || []), ...(groups.find(group => group.id === booking.groupId)?.memberIds || [])])]
 }

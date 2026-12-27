@@ -1,3 +1,5 @@
+import { timeMinutes } from '../scheduling-policy'
+import { bookingOnDate, configuredBlocks, overlap } from './booking-time'
 import type { CalendarBooking } from './academy-calendar-booking'
 import type { SetupRecord } from '../school-setup-content'
 import { invoiceServices } from '../contact-invoice-services'
@@ -34,14 +36,26 @@ function validDay(value: string) {
     Number.isFinite(Date.parse(value)) && new Date(value).toISOString().slice(0,10) === value
 }
 
+function occupied(booking: CalendarBooking, other: CalendarBooking) {
+  if (other.kind === 'block' && other.publicOnly) return false
+  if (!bookingOnDate(other, booking.date)) return false
+  const shared = other.roomId === booking.roomId || (booking.teacherId && other.teacherId === booking.teacherId)
+  if (!shared) return false
+  if (typeof other.time !== 'string' || !Number.isSafeInteger(other.duration) || other.duration <= 0) return true
+  const start = timeMinutes(booking.time)
+  const otherStart = timeMinutes(other.time)
+  return !Number.isFinite(otherStart) || overlap(start, start + booking.duration, otherStart, otherStart + other.duration)
+}
+
 export function bookingCharge(setup: Setup, booking: CalendarBooking, invoice: BookingInvoice, existing: CalendarBooking[]) {
   if (!invoice || !booking || typeof invoice.account !== 'string' || !UUID_PATTERN.test(invoice.account) ||
       invoice.booking !== booking.id || typeof invoice.booking !== 'string' || !invoice.booking || invoice.booking.length > 100 ||
       !validDay(invoice.due) || !validDay(booking.date) || !/^(?:[01]\d|2[0-3]):(?:00|30)$/.test(booking.time) ||
       booking.duration < 30 || booking.duration % 30 !== 0 ||
       (booking.kind === 'studio' && !setup.teachers?.some(t => t.id === booking.teacherId && Number(t.values.engineeringLevel) >= 1)) ||
-      existing.some(b => b.id === booking.id || (b.status !== 'Cancelled' && b.roomId === booking.roomId &&
-        b.date === booking.date && b.time === booking.time)) ||
+      timeMinutes(booking.time) < 360 || timeMinutes(booking.time) + booking.duration > 1320 ||
+      configuredBlocks(setup).some(b => occupied(booking, b)) ||
+      existing.some(b => !b || b.id === booking.id || occupied(booking, b)) ||
       !Number.isSafeInteger(invoice.cents) || invoice.cents < 1 || invoice.cents > 999999999) return null
   const rates = bookingRates(setup, booking).filter(r => r.id === invoice.option)
   if (rates.length !== 1 || (rates[0].cents !== null && rates[0].cents !== invoice.cents)) return null
