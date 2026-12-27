@@ -34,7 +34,7 @@ export default function ServiceTable({ services, plans, levelNames, enabledLevel
   levelNames: Record<string, string>
   enabledLevels: string[]
   onEdit: (record: SetupRecord) => void
-  onBulkApply: (ids: string[], changes: ServiceBulkChanges) => void
+  onBulkApply: (ids: string[], changes: ServiceBulkChanges) => Promise<boolean>
 }) {
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const [bulkOpen, setBulkOpen] = useState(false)
@@ -61,10 +61,11 @@ export default function ServiceTable({ services, plans, levelNames, enabledLevel
         onClear={() => setSelected(new Set())}
       /> : undefined}
     />
-    {bulkOpen && <BulkServicePanel services={chosen} plans={plans} levelNames={levelNames} enabledLevels={enabledLevels} onClose={() => setBulkOpen(false)} onApply={changes => {
-      onBulkApply([...selected], changes)
+    {bulkOpen && <BulkServicePanel services={chosen} plans={plans} levelNames={levelNames} enabledLevels={enabledLevels} onClose={() => setBulkOpen(false)} onApply={async changes => {
+      if (!await onBulkApply([...selected], changes)) return false
       setBulkOpen(false)
       setSelected(new Set())
+      return true
     }} />}
     {groups.map(group => <section key={group.id} aria-label={group.label}>
       <SectionTitle as="h3">{group.label}</SectionTitle>

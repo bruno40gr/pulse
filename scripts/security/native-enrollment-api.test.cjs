@@ -11,6 +11,9 @@ const person = { id: `local-${id(40)}`, firstName: 'Fictional', lastName: 'Learn
 const lesson = (overrides = {}) => ({ enrollment_id: id(51), series_id: id(52), student_key: person.id, teacher_person_id: id(4), service_id: 'lesson', level_id: 'level1', format: 'private', location_id: 'location', room_id: 'room', starts_on: '2026-12-01', through_date: '2026-12-31', lesson_time: '10:00:00', duration_minutes: 30, frequency: 'Monthly subscription', ...overrides })
 const proposal = (overrides = {}) => ({ operation_id: id(50), settings_revision: 0, contact: person, students: [person], lessons: [lesson()], ...overrides })
 const dates = ['01', '08', '15', '22', '29']
+const catalogue = (values = { formats: '["private"]', durations: '30' }) => ({
+  data: { school: { revision: 0, setup: { services: [{ id: 'lesson', values }] } } }, error: null,
+})
 function result(preview = true) {
   const p = proposal(), resource = { duration_minutes: 30, teacher_person_id: id(4), location: 'Fictional School', room: 'One' }
   return {
@@ -28,7 +31,7 @@ const post = (body, headers = {}, target = url()) => new Request(target, { metho
 function scenario() {
   return { env: { ENABLE_NATIVE_ENROLLMENT: 'true', ENABLE_OPERATIONAL_CALENDAR_CORRECTIONS: 'true', OPERATIONAL_CALENDAR_PREVIEW_SECRET: 'synthetic-native-enrollment-secret-32b' }, authUser: { id: 'auth' }, fixtures: {
     tenants: [{ id: HEAD }], tenant_memberships: [{ id: id(2), tenant_id: HEAD, person_id: id(5), auth_user_id: 'auth', role_id: id(3), status: 'active' }], roles: [{ id: id(3), tenant_id: HEAD, key: 'owner' }], role_permissions: [], permissions: [],
-  }, rpcResult: ({ name, payload }) => name === 'native_enrollment_gateway' && payload.p_action !== 'draft_save' ? { data: result(payload.p_action === 'preview'), error: null } : null }
+  }, rpcResult: ({ name, payload }) => payload.p_action === 'inputs' ? catalogue() : name === 'native_enrollment_gateway' && payload.p_action !== 'draft_save' ? { data: result(payload.p_action === 'preview'), error: null } : null }
 }
 const harness = (s = scenario()) => { const h = createHarness(); h.setScenario(s); return h }
 const draftRecord = () => ({ id: id(80), updatedAt: '2026-11-26T00:00:00.000Z', started: true, step: 0, reviewedSteps: [], draft: { contact: null, contactIsStudent: true, studentRelationships: {}, student: null, additionalStudents: [], manager: null, payer: 'student', lessons: [], payment: 'later', consent: { termsAccepted: false, serviceSms: false } } })
@@ -126,7 +129,9 @@ test('preview and apply bind the verified proposal; apply requires the exact rev
   assert.equal(typeof body.preview_token, 'string')
   const applied = await route.POST(post({ action: 'apply', proposal: p, preview_token: body.preview_token }), params)
   assert.equal(applied.status, 200)
-  const rpcs = h.getQueries().filter(q => q.operation === 'rpc')
+  const calls = h.getQueries().filter(q => q.operation === 'rpc')
+  assert.deepEqual(calls.map(q => q.payload.p_action), ['inputs','preview','inputs','apply'])
+  const rpcs = calls.filter(q => q.payload.p_action !== 'inputs')
   assert.deepEqual(rpcs.map(q => q.table), ['native_enrollment_gateway', 'native_enrollment_gateway'])
   for (const q of rpcs) {
     assert.equal(q.payload.p_tenant, HEAD)
@@ -136,7 +141,7 @@ test('preview and apply bind the verified proposal; apply requires the exact rev
   }
   assert.equal(rpcs[1].payload.p_fingerprint, 'a'.repeat(64))
   assert.ok(h.getWrites().every(q => q.operation === 'rpc'))
-  const before = rpcs.length
+  const before = calls.length
   for (const [changed, token] of [[{ ...p, lessons: [lesson({ room_id: 'two' })] }, body.preview_token], [p, 'bad-token'], [p, `${body.preview_token}x`], [{ ...p, operation_id: id(51) }, body.preview_token]])
     assert.equal((await route.POST(post({ action: 'apply', proposal: changed, preview_token: token }), params)).status, 409)
   assert.equal(h.getQueries().filter(q => q.operation === 'rpc').length, before)
@@ -155,7 +160,7 @@ test('preview tokens are bound to reviewer, tenant, source and exact proposal', 
 test('SQL denials are scrubbed and never presented as confirmation', async () => {
   for (const [code, message, status] of [['P0001', 'Stale school settings revision', 409], ['P0001', 'Calendar resource overlap', 409], ['P0001', 'Enrollment operation already saved; reconcile result', 409], ['XX000', 'private database detail', 503]]) {
     const s = scenario()
-    s.rpcResult = ({ payload }) => payload.p_action === 'preview' || payload.p_action === 'apply' ? { data: null, error: { code, message } } : null
+    s.rpcResult = ({ payload }) => payload.p_action === 'inputs' ? catalogue() : payload.p_action === 'preview' || payload.p_action === 'apply' ? { data: null, error: { code, message } } : null
     const h = harness(s), response = await h.load(file).POST(post({ action: 'preview', proposal: proposal() }), params)
     assert.equal(response.status, status)
     const text = await response.text()
@@ -178,7 +183,7 @@ test('malformed or incomplete results never produce a usable review', async () =
   for (const change of mutate) {
     const s = scenario(), value = result(true)
     change(value)
-    s.rpcResult = ({ payload }) => payload.p_action === 'preview' ? { data: value, error: null } : null
+    s.rpcResult = ({ payload }) => payload.p_action === 'inputs' ? catalogue() : payload.p_action === 'preview' ? { data: value, error: null } : null
     const h = harness(s), response = await h.load(file).POST(post({ action: 'preview', proposal: proposal() }), params)
     assert.equal(response.status, 503)
     assert.equal((await response.json()).preview_token, undefined)
@@ -288,4 +293,21 @@ test('a minor cannot be the payer of their own enrollment (no child-named househ
   assert.equal(studentIsOwnPayer({ id: 'aidan', birthday: '' }, [{ id: 'aidan' }]), false)
   const route = require('node:fs').readFileSync(require('node:path').join(__dirname, '../../app/api/academy/enrollments/route.ts'), 'utf8')
   assert.match(route, /studentIsOwnPayer\(proposal\.contact, proposal\.students\)/)
+})
+
+
+test('preview and apply reject unsupported pairs even with a formerly valid token', async () => {
+  const s = scenario(), original = s.rpcResult
+  const values = { formats: '["group","private"]', durations: '30, 45', offeredPairs: '[{"format":"private","minutes":30},{"format":"group","minutes":45}]' }
+  s.rpcResult = q => q.payload.p_action === 'inputs' ? catalogue(values) : original(q)
+  const h = harness(s), route = h.load(file)
+  for (const [format, duration_minutes] of [['private',45],['group',30]]) {
+    const p = proposal({ lessons: [lesson({ format, duration_minutes })] })
+    assert.equal((await route.POST(post({ action: 'preview', proposal: p }), params)).status, 409)
+  }
+  const preview = await route.POST(post({ action: 'preview', proposal: proposal() }), params)
+  assert.equal(preview.status, 200)
+  values.offeredPairs = '[{"format":"private","minutes":45},{"format":"group","minutes":30}]'
+  assert.equal((await route.POST(post({ action: 'apply', proposal: proposal(), preview_token: (await preview.json()).preview_token }), params)).status, 409)
+  assert.equal(h.getQueries().some(q => q.payload?.p_action === 'apply'), false)
 })

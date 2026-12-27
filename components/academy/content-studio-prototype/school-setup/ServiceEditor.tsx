@@ -12,10 +12,10 @@ import { SearchSelect } from '@/components/academy/ui/SearchSelect'
 import { EmptyState } from '@/components/academy/ui/EmptyState'
 import { FieldLabel } from '@/components/academy/ui/FieldLabel'
 import { SectionTitle } from '@/components/academy/ui/SectionTitle'
-import { levelIds, defaultLevelNames, lessonFormats, schedulingChoices, selection, ownPriceChoices, planLabelFor, serviceHasOwnPrice, servicePricePrefill, trimServiceRates, serviceDurationRates, serviceDurations, type SetupCurriculum, type SetupMaterial, type SetupRecord } from './setup-content'
+import { changeOffering, changeServiceAxis, draftPairs, mergeServiceValues, levelIds, defaultLevelNames, lessonFormats, schedulingChoices, selection, ownPriceChoices, planLabelFor, serviceHasOwnPrice, servicePriceDraft, serviceDurations, type SetupCurriculum, type SetupMaterial, type SetupRecord } from './setup-content'
 import styles from './school-setup.module.css'
 import ServiceImageSection from './ServiceImageSection'
-import DurationPricing from './DurationPricing'
+import LessonPricing from './DurationPricing'
 import { Switch } from '@/components/academy/ui/Switch'
 import { spacing } from '@/lib/academy/tokens'
 
@@ -28,6 +28,7 @@ type Props = {
   plans?: SetupRecord[]
   lessonLengths?: number[]
   onValue: (key: string, value: string) => void
+  onPricing: (values: Record<string, string>) => void
   onValues: (patch: Record<string, string>) => void
   onCurriculum: (curriculum: SetupCurriculum) => void
 }
@@ -42,12 +43,18 @@ function MaterialLabel({ material }: { material: SetupMaterial }) {
     : <span className={styles.materialLabel}>{text}</span>
 }
 
-export default function ServiceEditor({ values, levelNames, enabledLevels = levelIds.slice(0, 3), curriculum, materials, plans = [], lessonLengths = [], onValue, onValues, onCurriculum }: Props) {
+export default function ServiceEditor({ values, levelNames, enabledLevels = levelIds.slice(0, 3), curriculum, materials, plans = [], lessonLengths = [], onValue, onValues, onPricing, onCurriculum }: Props) {
   const [picker, setPicker] = useState<string | null>(null)
   const toggle = (key: string, id: string, checked: boolean) => {
     const selected = selection(values[key])
-    onValue(key, JSON.stringify(checked ? [...selected, id] : selected.filter(value => value !== id)))
+    const ids = checked ? [...selected, id] : selected.filter(value => value !== id)
+    if (key === 'planIds') onValues(mergeServiceValues(values, { planIds: ids }))
+    else if (key === 'formats') onPricing(changeServiceAxis(values, key, JSON.stringify(ids)))
+    else onValue(key, JSON.stringify(ids))
   }
+  const lengths = serviceDurations(values)
+  const formats = lessonFormats.filter(format => selection(values.formats).includes(format.id))
+  const pairs = draftPairs(values)
   const selectedPlans = selection(values.planIds)
   const visiblePlans = [...plans, ...selectedPlans.filter(id => !plans.some(plan => plan.id === id)).map(id => ({ id, values: { name: `Unavailable pricing model: ${id}` } }))]
   const visibleLevels = [...new Set([...enabledLevels, ...selection(values.levelIds), ...Object.keys(curriculum)])]
@@ -73,8 +80,7 @@ export default function ServiceEditor({ values, levelNames, enabledLevels = leve
           <div className={styles.stackedChoices}>{durations.map(duration => <Checkbox key={duration} label={`${duration} min`} checked={values.durations.split(',').map(value => value.trim()).includes(duration)} onChange={event => {
             const selected = values.durations.split(',').map(value => value.trim()).filter(Boolean)
             const next = (event.target.checked ? [...selected, duration] : selected.filter(value => value !== duration)).join(', ')
-            // A length the service no longer offers cannot keep a price of its own.
-            onValues({ durations: next, ...(serviceHasOwnPrice(values) ? { durationPrices: trimServiceRates(values, next) } : {}) })
+            onPricing(changeServiceAxis(values, 'durations', next))
           }} />)}</div>
         </div>
         <div className={styles.formStack}>
@@ -104,9 +110,16 @@ export default function ServiceEditor({ values, levelNames, enabledLevels = leve
       <div className={styles.formStack}>
       <div className={styles.settingSwitch}><Switch label="Uses the school's pricing" checked={!serviceHasOwnPrice(values)} onChange={event => {
         const schoolPricing = event.target.checked
-        onValues({ ownPrice: schoolPricing ? ownPriceChoices[0] : ownPriceChoices[1], durationPrices: schoolPricing ? '' : JSON.stringify(servicePricePrefill(values, plans)) })
+        onPricing({ ...(schoolPricing ? values : servicePriceDraft(values, plans)), ownPrice: schoolPricing ? ownPriceChoices[0] : ownPriceChoices[1] })
       }} /></div>
-      {serviceHasOwnPrice(values) && <div className={styles.formStack}><DurationPricing rates={serviceDurationRates(values)} lengths={serviceDurations(values)} columns={2} onChange={value => onValue('durationPrices', value)} /></div>}
+      {formats.length > 1 && lengths.length > 1 && <div className={styles.formStack}>
+        <SectionTitle as="h3">Offered</SectionTitle>
+        <FieldGrid columns={2}>{formats.flatMap(({ id, label }) => lengths.map(minutes =>
+          <Checkbox key={`${id}:${minutes}`} label={`${label} · ${minutes} min`} disabled={!pairs}
+            checked={pairs?.some(row => row.format === id && row.minutes === minutes) ?? false}
+            onChange={event => onPricing(changeOffering(values, id, minutes, event.target.checked))} />))}</FieldGrid>
+      </div>}
+      {serviceHasOwnPrice(values) && <LessonPricing service values={values} lengths={lengths} onChange={onPricing} />}
       {visiblePlans.length ? <div className={styles.stackedChoices}>{visiblePlans.map(plan => {
         // A plan name is derived from its prices, so a school never reads a stale one.
         const label = plans.some(item => item.id === plan.id) ? planLabelFor(plan, values) : plan.values.name

@@ -1,5 +1,6 @@
 'use client'
 
+import { offeredLengths } from '@/lib/school-setup-content'
 import { EnrollmentTimeError } from '@/lib/enrollment/enrollment-errors'
 import { createEnrollmentSaveGate } from '@/lib/enrollment/enrollment-save'
 import { useSchoolNavigationGuard } from '@/lib/use-school-navigation-guard'
@@ -133,9 +134,16 @@ export default function StaffEnrollment({ initialRecord, onSaveAndClose, onDraft
   const nativeFormatLabel = (format: string) => format === 'group' ? 'Group' : format === 'semi' ? 'Semi-private' : 'Private'
   const defaultNativeFormat = (serviceId: string) => {
     const formats = nativeFormats(serviceId)
+    const preferred = configuredServices?.find(service => service.id === serviceId)?.values.defaultFormat
+    if (preferred && formats.includes(preferred)) return nativeFormatLabel(preferred)
     return formats.includes('group') ? 'Group' : formats.includes('private') ? 'Private' : formats.includes('semi') ? 'Semi-private' : 'Private'
   }
-  const configuredDurations = (serviceId: string) => (configuredServices?.find(service => service.id === serviceId)?.values.durations || '').split(',').map(Number).filter(value => value > 0)
+  const configuredDurations = (serviceId: string, label = defaultNativeFormat(serviceId)) => {
+    const values = configuredServices?.find(service => service.id === serviceId)?.values
+    if (!values) return []
+    if (!native || values.offeredPairs === undefined) return (values.durations || '').split(',').map(Number).filter(value => value > 0)
+    return offeredLengths(values, label === 'Semi-private' ? 'semi' : label.toLowerCase())
+  }
   const offeredNativeLevels = (serviceId: string) => {
     if (!native) return []
     try {
@@ -219,6 +227,11 @@ export default function StaffEnrollment({ initialRecord, onSaveAndClose, onDraft
     })
   }
   const updateLesson = (id: string, value: Partial<LessonChoice>) => { if (saveGate.current.pending) return; setError(''); setDraft(current => ({ ...current, lessons: current.lessons.map(lesson => lesson.id === id ? { ...lesson, ...value } : lesson) })) }
+  const switchFormat = (lesson: LessonChoice, service: LessonChoice['service']) => {
+    const lengths = configuredDurations(lesson.serviceId || '', service)
+    const duration = lengths.includes(Number(lesson.duration)) ? lesson.duration : String(lengths[0] || '')
+    updateLesson(lesson.id, { service, duration, teacher: '', time: '', start: '', roomId: undefined })
+  }
 
   function move(next: number) {
     if (saveGate.current.pending) return
@@ -335,8 +348,8 @@ export default function StaffEnrollment({ initialRecord, onSaveAndClose, onDraft
                     const formats = (() => { try { return JSON.parse(service.values.formats || '[]') as string[] } catch { return [] as string[] } })()
                     updateLesson(lesson.id, { serviceId: service.id, levelId: native ? defaultNativeLevelId(service.id) : undefined, service: native ? defaultNativeFormat(service.id) : formats.includes('group') && !formats.includes('private') ? 'Group' : 'Private', instrument: native ? service.values.name : service.values.name === 'Voice & Vocals' ? 'Voice' : service.values.name === 'Band' ? 'Band Program' : service.values.name, duration: String(configuredDurations(service.id)[0] || ''), teacher: '', time: '', start: '', roomId: undefined })
                   }}><option value="">Choose a service</option>{configuredServices.map(service => <option key={service.id} value={service.id}>{service.values.name}</option>)}</Select>
-                  <Select label="Length" disabled={!lesson.serviceId} value={lesson.duration} onChange={event => updateLesson(lesson.id, { duration: event.target.value, teacher: '', time: '', start: '' })}>{(configuredDurations(lesson.serviceId || '').length ? configuredDurations(lesson.serviceId || '') : native ? [] : [30, 60]).map(duration => <option key={duration} value={duration}>{duration} minutes</option>)}</Select>
-                  {native && <>{nativeFormats(lesson.serviceId || '').length > 1 ? <Select label="Lesson format" value={lesson.service} onChange={event => updateLesson(lesson.id, { service: event.target.value as LessonChoice['service'], teacher: '', time: '', start: '', roomId: undefined })}>{nativeFormats(lesson.serviceId || '').map(format => <option key={format} value={nativeFormatLabel(format)}>{nativeFormatLabel(format)}</option>)}</Select> : <Input label="Lesson format" value={nativeFormatLabel(nativeFormats(lesson.serviceId || '')[0] || 'private')} readOnly />}<Select label="Level" value={lesson.levelId || ''} onChange={event => updateLesson(lesson.id, { levelId: event.target.value, teacher: '', time: '', start: '' })}><option value="">Choose an offered level</option>{offeredNativeLevels(lesson.serviceId || '').map(level => <option key={level.id} value={level.id}>{level.name}</option>)}</Select></>}
+                  <Select label="Length" disabled={!lesson.serviceId} value={lesson.duration} onChange={event => updateLesson(lesson.id, { duration: event.target.value, teacher: '', time: '', start: '' })}>{(configuredDurations(lesson.serviceId || '', lesson.service).length ? configuredDurations(lesson.serviceId || '', lesson.service) : native ? [] : [30, 60]).map(duration => <option key={duration} value={duration}>{duration} minutes</option>)}</Select>
+                  {native && <>{nativeFormats(lesson.serviceId || '').length > 1 ? <Select label="Lesson format" value={lesson.service} onChange={event => switchFormat(lesson, event.target.value as LessonChoice['service'])}>{nativeFormats(lesson.serviceId || '').map(format => <option key={format} value={nativeFormatLabel(format)}>{nativeFormatLabel(format)}</option>)}</Select> : <Input label="Lesson format" value={nativeFormatLabel(nativeFormats(lesson.serviceId || '')[0] || 'private')} readOnly />}<Select label="Level" value={lesson.levelId || ''} onChange={event => updateLesson(lesson.id, { levelId: event.target.value, teacher: '', time: '', start: '' })}><option value="">Choose an offered level</option>{offeredNativeLevels(lesson.serviceId || '').map(level => <option key={level.id} value={level.id}>{level.name}</option>)}</Select></>}
                 </> : <><Select label="Service" value={lesson.service} onChange={event => { const service = event.target.value as LessonChoice['service']; updateLesson(lesson.id, { service, instrument: service === 'Group' ? 'Tiny Keys' : 'Piano', duration: initialRecord?.fromCalendar ? '30' : service === 'Group' || service === 'Semi-private' ? '45' : '30', serviceId: undefined, roomId: undefined, teacher: '', time: '', start: '' }) }}>{enrollmentServices.map(value => <option key={value}>{value}</option>)}</Select>
                 <Select label={lesson.service === 'Group' ? 'Program' : 'Instrument'} value={lesson.instrument} onChange={event => updateLesson(lesson.id, { instrument: event.target.value, serviceId: undefined, roomId: undefined, ...(lesson.service === 'Group' ? { duration: event.target.value === 'Band Program' ? '60' : '45' } : {}), teacher: '', time: '', start: '' })}><option value="">Choose a program</option>{(lesson.service === 'Group' ? enrollmentGroupPrograms : enrollmentInstruments).map(value => <option key={value}>{value}</option>)}</Select></>
                 }

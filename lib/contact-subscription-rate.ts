@@ -1,8 +1,9 @@
 import { addBillingDays, addBillingMonths, billingDate } from '@/lib/academy/academy-billing'
 import { readCatalogueSettings } from '@/lib/catalogue-settings'
+import { lessonPrice } from './contact-lesson-price'
 import { cents } from '@/lib/contact-billing'
 import {
-  defaultLevelNames, durationRates, levelIds, ownPriceChoices, selection, serviceDurationRates, serviceDurations,
+  defaultLevelNames, levelIds, offeredLengths, ownPriceChoices, selection,
   serviceHasOwnPrice, setupAreas, validateSetup, type SetupRecord,
 } from '@/lib/school-setup-content'
 
@@ -46,7 +47,13 @@ export function subscriptionRate(setup: Record<string, SetupRecord[]>, request: 
   return resolveRate(setup, request, readCatalogueSettings(setup)?.enabledLevels ?? [])
 }
 
-function resolveRate(setup: Record<string, SetupRecord[]>, request: RateRequest, enabled: string[]) {
+/** Offline recurring class proposals only. Never infer a plan from private pricing. */
+export function classCatalogueRate(setup: Record<string, SetupRecord[]>, request: RateRequest, format: 'group' | 'semi') {
+  return resolveRate(setup, request, readCatalogueSettings(setup)?.enabledLevels ?? [], format)
+}
+
+function resolveRate(setup: Record<string, SetupRecord[]>, request: RateRequest, enabled: string[],
+  format: 'private' | 'group' | 'semi' = 'private') {
   if (setup.school?.length !== 1 || !Array.isArray(setup.services) || !Array.isArray(setup.plans)) return null
   const service = unique(setup.services, request.service)
   const plan = unique(setup.plans, request.plan)
@@ -54,28 +61,16 @@ function resolveRate(setup: Record<string, SetupRecord[]>, request: RateRequest,
   const plans = setupAreas.find(area => area.id === 'plans')
   if (!service || !plan || !services || !plans || !enabled.includes(request.level) ||
     (service.bookingKind && service.bookingKind !== 'lesson') || !ownPriceChoices.includes(service.ownPrice) ||
-    !offered(service.formats, 'private') || !offered(service.scheduling, 'Recurring appointments') ||
+    !offered(service.formats, format) || !offered(service.scheduling, 'Recurring appointments') ||
     !offered(service.levelIds, request.level) || !offered(service.planIds, request.plan) ||
-    !serviceDurations(service).includes(request.minutes) || plan.kind !== 'Subscription' ||
+    !offeredLengths(service, format).includes(request.minutes) || plan.kind !== 'Subscription' ||
     !['Fixed amount', 'Per scheduled lesson'].includes(plan.basis) || validateSetup(services, service) || validateSetup(plans, plan)) return null
 
-  // The school editor's display helpers skip malformed rows. A financial read
-  // must reject a damaged table rather than silently use a different rate.
-  const own = serviceHasOwnPrice(service)
   const fixed = plan.basis === 'Fixed amount'
-  if (fixed && (own || plan.durationPrices)) return null
-  const source = own ? service : plan
-  let price = plan.price
-  if (own || source.durationPrices) {
-    const raw: unknown = JSON.parse(source.durationPrices)
-    const rates = own ? serviceDurationRates(service) : durationRates(plan)
-    if (!Array.isArray(raw) || raw.length !== rates.length) return null
-    const rate = rates.find(row => row.minutes === request.minutes)
-    if (!rate) return null
-    price = rate.price
-  }
-  const amountCents = cents(price)
-  if (!Number.isSafeInteger(amountCents)) return null
+  if (fixed && (serviceHasOwnPrice(service) || plan.durationPrices || plan.formatDurationPrices !== undefined ||
+      service.formatDurationPrices !== undefined)) return null
+  const amountCents = fixed ? cents(plan.price) : lessonPrice(service, plan, setup.plans, format, request.minutes)
+  if (amountCents === null || !Number.isSafeInteger(amountCents)) return null
   const cadence = plan.cadence.trim()
   const unit = !fixed ? 'scheduledLesson' : cadence === 'Monthly' ? 'month' : cadence === 'Weekly' ? 'week' :
     cadence === 'Every two weeks' ? 'twoWeeks' : null
@@ -85,11 +80,17 @@ function resolveRate(setup: Record<string, SetupRecord[]>, request: RateRequest,
 
 /** Hypothetical tuition only. Dates and lesson counts are scenario inputs, never invoice evidence. */
 export function estimateTuition(rate: NonNullable<ReturnType<typeof subscriptionRate>>, scenario: {
-  cycleStart: string; serviceStart: string; totalLessons?: number; remainingLessons?: number
+  cycleStart: string; serviceStart: string; anchor?: string; totalLessons?: number; remainingLessons?: number
 }) {
   const { cycleStart, serviceStart, totalLessons, remainingLessons } = scenario
   if (![cycleStart, serviceStart].every(day => /^20\d{2}-/.test(day) && billingDate(day))) return null
-  const end = rate.cadence === 'Monthly' ? addBillingMonths(cycleStart, 1) :
+  // A short month can clip the anchor day. Advance from the original date.
+  const anchor = scenario.anchor ?? cycleStart
+  if (!billingDate(anchor) || anchor > cycleStart) return null
+  const months = (Number(cycleStart.slice(0, 4)) - Number(anchor.slice(0, 4))) * 12 +
+    Number(cycleStart.slice(5, 7)) - Number(anchor.slice(5, 7))
+  if (rate.cadence === 'Monthly' && addBillingMonths(anchor, months) !== cycleStart) return null
+  const end = rate.cadence === 'Monthly' ? addBillingMonths(anchor, months + 1) :
     rate.cadence === 'Weekly' ? addBillingDays(cycleStart, 7) :
     rate.cadence === 'Every two weeks' ? addBillingDays(cycleStart, 14) : null
   if (!end || serviceStart < cycleStart || serviceStart >= end) return null
@@ -137,7 +138,7 @@ export function monthlyOffers(setup: Record<string, SetupRecord[]>) {
     for (const level of enabled) {
       if (!offered(values.levelIds, level)) continue
       const levelName = setup.school[0].values[level]?.trim() || defaultLevelNames[level]
-      for (const minutes of serviceDurations(values)) {
+      for (const minutes of offeredLengths(values, 'private')) {
         for (const plan of fixed) {
           const selection = { service, plan, level, minutes }
           const rate = resolveRate(setup, selection, enabled)

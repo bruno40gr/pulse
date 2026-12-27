@@ -1,4 +1,5 @@
 /** Local enrollment design data. No identity verification, scheduling or billing. */
+import { offeredLengths } from '@/lib/school-setup-content'
 import { validBirthday } from '@/lib/lead-birthday'
 export const enrollmentSteps = ['Student', 'Lessons', 'Times', 'Pricing & payment'] as const
 // Retained separately for a future self-enrollment surface; staff never records acceptance.
@@ -127,7 +128,7 @@ export function enrollmentStepError(draft: StaffEnrollment, step: number, native
     if (!draft.lessons.length) return 'Add a lesson.'
     if (draft.lessons.some(lesson => !lessonStudent(draft, lesson))) return 'Choose a student for each lesson.'
     if (enrollmentStudents(draft).some(person => !draft.lessons.some(lesson => lessonStudent(draft, lesson)?.id === person.id))) return 'Add a lesson for each student.'
-    if (draft.lessons.some(lesson => !lesson.instrument.trim() || !(nativeServices ? nativeServices.some(s => s.id === lesson.serviceId && s.values.name === lesson.instrument && s.values.durations.split(',').map(v => v.trim()).includes(lesson.duration)) : validLessonDuration(lesson.instrument, Number(lesson.duration))) || !['Monthly subscription', 'À-la-carte'].includes(lesson.frequency))) return 'Choose an instrument, cadence and length for each lesson.'
+    if (draft.lessons.some(lesson => !lesson.instrument.trim() || !(nativeServices ? nativeServices.some(s => s.id === lesson.serviceId && s.values.name === lesson.instrument && offeredLengths(s.values, lesson.service === 'Semi-private' ? 'semi' : lesson.service.toLowerCase()).map(String).includes(lesson.duration)) : validLessonDuration(lesson.instrument, Number(lesson.duration))) || !['Monthly subscription', 'À-la-carte'].includes(lesson.frequency))) return 'Choose an instrument, cadence and length for each lesson.'
     if (draft.lessons.some(lesson => lesson.service === 'Group' && ['Tiny Keys', 'Little Rockers'].includes(lesson.instrument) && lesson.duration !== '45')) return 'Tiny Keys and Little Rockers last 45 minutes.'
     if (draft.lessons.some(lesson => !enrollmentServices.includes(lesson.service) || (nativeServices ? !['Private', 'Group', 'Semi-private'].includes(lesson.service) : !(lesson.service === 'Group' ? enrollmentGroupPrograms : enrollmentInstruments).some(program => program === lesson.instrument)))) return 'Choose a service and program for each lesson.'
     if (nativeServices && draft.lessons.some(lesson => lesson.service === 'Semi-private') && enrollmentStudents(draft).length > 2) return 'Semi-private lessons allow up to two students.'

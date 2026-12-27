@@ -13,18 +13,40 @@ import { conditionComparisons, discountValueLabels, discountFields, evaluateDisc
 import DiscountPolicyPanel from './DiscountPolicyPanel'
 import styles from './school-setup.module.css'
 
+type TuitionScope = NonNullable<SetupDiscount['tuitionScope']>
+const tuitionLabels = {
+  additional: 'Additional subscriptions',
+  teacher: 'Teacher’s own tuition',
+} satisfies Record<TuitionScope, string>
+
 export default function DiscountsPanel({ value, policy, onPolicySave, onSave, onDirty }: { policy: DiscountPolicy; onPolicySave: (policy: DiscountPolicy) => boolean | void | Promise<boolean | void>; value: SetupDiscount[]; onSave: (value: SetupDiscount[]) => boolean | void | Promise<boolean | void>; onDirty: (dirty: boolean) => void }) {
   const [policyEditing, setPolicyEditing] = useState(false)
   const [draft, setDraft] = useState<SetupDiscount | null>(null)
   const [initial, setInitial] = useState('')
   const [facts, setFacts] = useState<DiscountFacts>({})
+  const [scopeAnswer, setScopeAnswer] = useState('')
+  const [conditionDrafts, setConditionDrafts] = useState<Partial<Record<TuitionScope | 'custom', DiscountCondition[]>>>({})
   const [error, setError] = useState('')
   const cancel = () => { setDraft(null); setError(''); onDirty(false) }
   const edit = (discount?: SetupDiscount) => {
     const next: SetupDiscount = discount ? { ...discount, conditions: discount.conditions.map(condition => ({ ...condition })) } : { id: '', name: '', amount: '', unit: '%', match: 'all', conditions: [newDiscountCondition(crypto.randomUUID())] }
+    setScopeAnswer(''); setConditionDrafts({})
     setFacts({}); setDraft(next); setInitial(JSON.stringify(next)); setError('')
   }
   const update = (next: SetupDiscount) => { setDraft(next); setError(''); onDirty(JSON.stringify(next) !== initial) }
+  const changeScope = (scope: string) => {
+    if (!draft) return
+    const tuitionScope = scope === 'additional' || scope === 'teacher' ? scope : undefined
+    setConditionDrafts({ ...conditionDrafts, [draft.tuitionScope ?? 'custom']: draft.conditions })
+    setScopeAnswer('')
+    setFacts({})
+    const conditions = conditionDrafts[tuitionScope ?? 'custom'] ?? [tuitionScope
+      ? { id: crypto.randomUUID(), field: 'status' as const, comparison: 'eq' as const, value: 'active' }
+      : newDiscountCondition(crypto.randomUUID())]
+    update({ ...draft, tuitionScope, conditions })
+  }
+  const eligibility = draft && evaluateDiscount(draft, facts, draft.tuitionScope && scopeAnswer
+    ? { [draft.tuitionScope]: scopeAnswer === 'yes' } : undefined)
   const updateCondition = (id: string, changes: Partial<DiscountCondition>) => {
     if (draft) update({ ...draft, conditions: draft.conditions.map(condition => condition.id === id ? { ...condition, ...changes } : condition) })
   }
@@ -45,6 +67,11 @@ export default function DiscountsPanel({ value, policy, onPolicySave, onSave, on
       <div className={styles.formSection}><FieldGrid><Input label="Discount amount" type="number" min="0.01" max={draft.unit === '%' ? 100 : undefined} step="0.01" required value={draft.amount} onChange={event => update({ ...draft, amount: event.target.value })} /><Select label="Discount type" value={draft.unit} onChange={event => update({ ...draft, unit: event.target.value as SetupDiscount['unit'] })}><option value="%">Percentage (%)</option><option value="$">Fixed amount (USD)</option></Select></FieldGrid></div>
       <div className={styles.formSection}><FieldGrid><Input label="Starts on (optional)" type="date" value={draft.startsOn || ''} onChange={event => update({ ...draft, startsOn: event.target.value })} /><Input label="Ends on (optional)" type="date" min={draft.startsOn || undefined} value={draft.endsOn || ''} onChange={event => update({ ...draft, endsOn: event.target.value })} /></FieldGrid><p className={styles.sectionDescription}>Leave dates blank for no time limit. The discount applies through the end date in your school’s timezone.</p></div>
       <div className={styles.conditionStack}>
+        <Select label="Applies to" value={draft.tuitionScope ?? 'custom'} onChange={event => changeScope(event.target.value)}>
+          <option value="custom">Custom conditions</option>
+          {Object.entries(tuitionLabels).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+        </Select>
+        {draft.tuitionScope === 'additional' ? <p>{discountConditionLabel(draft.conditions[0])}</p> : <>
         <Select label="Qualify when" value={draft.match} onChange={event => update({ ...draft, match: event.target.value as SetupDiscount['match'] })}><option value="all">All conditions match</option><option value="any">Any condition matches</option></Select>
         <div className={styles.records}>{draft.conditions.map((condition, index) => <DenseSectionPanel key={condition.id} title={`Condition ${index + 1}`} headingLevel="h3" contentStyle={{ display: 'grid', gap: 22 }} actions={<ControlButton type="button" kind="icon" aria-label={`Remove condition ${index + 1}`} onClick={() => update({ ...draft, conditions: draft.conditions.filter(item => item.id !== condition.id) })}><Trash2 size={16} aria-hidden="true" /></ControlButton>}>
           <FieldGrid columns={1}>
@@ -60,20 +87,27 @@ export default function DiscountsPanel({ value, policy, onPolicySave, onSave, on
           <p className={styles.sectionDescription}>{discountFields.find(field => field.key === condition.field)?.description}</p>
         </DenseSectionPanel>)}</div>
         <Button type="button" size="sm" variant="secondary" onClick={() => update({ ...draft, conditions: [...draft.conditions, newDiscountCondition(crypto.randomUUID())] })}><Plus size={14} aria-hidden="true" />Add condition</Button>
+        </>}
       </div>
       <DenseSectionPanel title="Check eligibility" headingLevel="h3" contentStyle={{ display: 'grid', gap: 22 }}>
         <p className={styles.sectionDescription}>Enter values for a case to see how this rule evaluates. These values are not saved with the discount.</p>
+        {draft.tuitionScope && <FieldGrid columns={1}>
+          <Select label={draft.tuitionScope === 'additional' ? 'Is this an additional subscription?' : 'Is the teacher the student?'} value={scopeAnswer} onChange={event => setScopeAnswer(event.target.value)}>
+            <option value="">Not provided</option><option value="yes">Yes</option><option value="no">No</option>
+          </Select>
+        </FieldGrid>}
         <FieldGrid>{[...new Set(draft.conditions.map(condition => condition.field))].map(key => {
           const field = discountFields.find(item => item.key === key)!
           return key === 'familyStudents' ? <Select key={key} label="Another actively enrolled student in the same family?" value={facts[key] || ''} onChange={event => setFacts(current => ({ ...current, [key]: event.target.value }))}><option value="">Not provided</option><option value="2">Yes</option><option value="1">No</option></Select> : field.type === 'choice' ? <Select key={key} label={`Check ${field.label}`} value={facts[key] || ''} onChange={event => setFacts(current => ({ ...current, [key]: event.target.value }))}><option value="">Not provided</option>{field.options.map(option => <option key={option} value={option}>{option}</option>)}</Select>
             : <Input key={key} label={`Check ${field.label} (${field.unit})`} type="number" min={field.min} step={1} value={facts[key] || ''} onChange={event => setFacts(current => ({ ...current, [key]: event.target.value }))} />
         })}</FieldGrid>
-        <p role="status">{evaluateDiscount(draft, facts) === 'eligible' ? 'Eligible' : evaluateDiscount(draft, facts) === 'not-eligible' ? 'Not eligible' : 'Cannot determine eligibility — complete the rule and provide the required values.'}</p>
+        <p role="status">{eligibility === 'eligible' ? 'Eligible' : eligibility === 'not-eligible' ? 'Not eligible' : 'Cannot determine eligibility — complete the rule and provide the required values.'}</p>
       </DenseSectionPanel>
     </form> : value.length ? <ul className={styles.libraryList} aria-label="School discounts">{value.map(discount => <li key={discount.id} className={styles.libraryRow}>
       <div className={styles.materialEditorHeader}><strong>{discount.name}</strong><div className={styles.headerActions}><ControlButton type="button" kind="icon" aria-label={`Edit discount ${discount.name}`} disabled={policyEditing} onClick={() => edit(discount)}><Pencil size={16} aria-hidden="true" /></ControlButton><ControlButton type="button" kind="icon" aria-label={`Delete discount ${discount.name}`} disabled={policyEditing} onClick={() => { if (window.confirm(`Delete ${discount.name}?`)) onSave(value.filter(item => item.id !== discount.id)) }}><Trash2 size={16} aria-hidden="true" /></ControlButton></div></div>
       <p>{discount.unit === '%' ? `${discount.amount}%` : new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(Number(discount.amount))} off</p>
       {(discount.startsOn || discount.endsOn) && <p>{discount.startsOn ? `From ${discount.startsOn}` : 'Available now'}{discount.endsOn ? ` · Through ${discount.endsOn}` : ' · No end date'}</p>}
+      {discount.tuitionScope && <p>{tuitionLabels[discount.tuitionScope]}</p>}
       <p>{discount.match === 'all' ? 'All conditions must match' : 'Any condition may match'}</p>
       <ul>{discount.conditions.map(condition => <li key={condition.id}>{discountConditionLabel(condition)}</li>)}</ul>
     </li>)}</ul> : <EmptyState variant="embedded" density="compact" icon={<BadgePercent size={28} aria-hidden="true" />} title="No discounts yet" description="Add a discount and set the conditions for who qualifies." />}
