@@ -3,7 +3,7 @@
 import { ServiceOrderForm } from '../ServiceOrders'
 import { BookingInvoiceFields } from '../BookingInvoiceFields'
 import { serviceOptions as catalogueServices, type BookingInvoice, type InvoiceBooking } from '@/lib/academy/booking-invoice'
-import { useRef, useState } from 'react'
+import { useCallback, useRef, useState } from 'react'
 import { Modal, ModalHeader, ModalBody, ModalFooter } from '@/components/ui/Modal'
 import { Button } from '@/components/ui/Button'
 import { Input } from '@/components/ui/Input'
@@ -33,6 +33,7 @@ export default function CalendarBookingModal({ initial, context, onClose, onInvo
   const kind = booking.kind
   const pathDrafts = useRef<Partial<Record<CalendarBookingKind, CalendarBooking>>>({})
   const [error, setError] = useState('')
+  const changeInvoice = useCallback((next?: BookingInvoice) => { setInvoice(next); setError('') }, [])
   const [pendingAction, setPendingAction] = useState<'staff' | 'send' | null>(null)
   const [confirmSend, setConfirmSend] = useState(false)
   const [submitted, setSubmitted] = useState(false)
@@ -89,6 +90,7 @@ export default function CalendarBookingModal({ initial, context, onClose, onInvo
     const draft = { ...booking, title: oneTime ? service?.values.name || 'Service' : booking.title.trim() || (block ? 'Unavailable' : lesson ? service?.values.name || 'Lesson' : kind === 'studio' ? 'Studio booking' : kind === 'rehearsal' ? 'Band rehearsal' : 'Event') }
     if (invoice && onInvoice) {
       if (saving) return
+      if (invoice.payer === '') { setError('Choose a payer.'); return }
       if (!invoice.account || !invoice.due || !(invoice.cents > 0)) { setError('Choose a billing account, rate and due date.'); return }
       setSaving(true)
       void onInvoice(draft, invoice).then(message => { if (message) setError(message) })
@@ -189,7 +191,7 @@ export default function CalendarBookingModal({ initial, context, onClose, onInvo
         </>}
         {!block && !duty && !rooms.length && <p role="status">No suitable rooms available for this activity and time.</p>}
         {onInvoice && !initial.existing && ((oneTime && booking.serviceId) || kind === 'studio' || kind === 'rehearsal') &&
-          <BookingInvoiceFields key={[kind, booking.serviceId, booking.roomId, booking.duration, booking.date].join(':')} setup={context.setup} booking={booking} change={setInvoice} />}
+          <BookingInvoiceFields key={[kind, booking.serviceId, booking.roomId, booking.duration, booking.date].join(':')} setup={context.setup} booking={booking} change={changeInvoice} />}
         {submitted && error && <Notice variant="error">{error}</Notice>}
         </>}
       </>}

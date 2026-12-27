@@ -229,6 +229,9 @@ test('rehearsals only offer the matching room and length, excluding monthly tuit
  assert.equal(rate.cents,null)
  const invoice={booking:booking.id,account:'00000000-0000-4000-8000-000000000009',option:rate.id,due:'2027-01-03',cents:3500}
  assert.equal(bookingCharge(setup,booking,invoice,[]).cents,3500)
+ const payer='00000000-0000-4000-8000-000000000008'
+ assert.equal(bookingCharge(setup,booking,{...invoice,payer},[]).payer,payer)
+ assert.equal(bookingCharge(setup,booking,{...invoice,payer:'invalid'},[]),null)
  assert.equal(bookingCharge(setup,booking,invoice,[{...booking,id:'prior'}]),null)
  const blocked={...setup,resourceBlocks:[{values:{booking:JSON.stringify({...booking,id:'block',kind:'block',time:'14:30'})}}]}
  assert.equal(bookingCharge(blocked,booking,invoice,[]),null)
@@ -368,4 +371,21 @@ test('service order actions require an enabled owner and a matching school and o
  assert.equal(await send('owner',DEMO),400)
  assert.equal(await send('owner',HEAD,'http://other.invalid'),403)
  assert.equal(await send('owner',HEAD,undefined,'0'),403)
+})
+
+test('service order creation sends the selected payer id without accepting a recipient name', async () => {
+  const harness = createHarness(), base = scenario()
+  const id = '00000000-0000-4000-8000-000000000009'
+  const payer = '00000000-0000-4000-8000-000000000008'
+  base.fixtures.roles[0].key = 'owner'
+  harness.setScenario({ ...base, env: { CONTACT_BOOKING_INVOICES_ENABLED: '1', CONTACT_BILLING_WRITES_ENABLED: '1', ENABLE_CONNECTED_SCHOOL_ONBOARDING: 'true' }, rpcResults: { service_order_action: { id } } })
+  const route = harness.load('app/api/academy/workspace/route.ts')
+  const response = await route.POST(new Request(request().url, {
+    method: 'POST', headers: { origin: 'http://synthetic.invalid', 'content-type': 'application/json' },
+    body: JSON.stringify({ id, op: 'create', tenant: HEAD, payer, serviceRecipient: { name: 'Fake' } }),
+  }))
+  assert.equal(response.status, 200)
+  const action = harness.getQueries().find(q => q.table === 'service_order_action').payload.p_action
+  assert.equal(action.payer, payer)
+  assert.equal(action.serviceRecipient, undefined)
 })

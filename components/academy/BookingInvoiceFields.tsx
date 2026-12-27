@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react'
 import { FieldGrid, Input, Select } from '@/components/ui'
-import { BookingAccountSelect, type BillingDirectory } from './BookingAccountSelect'
+import { BookingAccountSelect, type BillingDirectory, type BillingSelection } from './BookingAccountSelect'
 import { Notice } from '@/components/ui/Notice'
 import { cents } from '@/lib/contact-billing'
 import { bookingRates, type BookingInvoice } from '@/lib/academy/booking-invoice'
@@ -14,7 +14,8 @@ export function BookingInvoiceFields({ setup, booking, change }: {
   const [directory, setDirectory] = useState<BillingDirectory>()
   const [failed, setFailed] = useState(false)
   const [option, setOption] = useState('')
-  const [account, setAccount] = useState('')
+  const [selection, setAccount] = useState<BillingSelection>({ account: '' })
+  const { account, payer } = selection
   const [amount, setAmount] = useState('')
   const [due, setDue] = useState(booking.date)
   const rates = bookingRates(setup, booking)
@@ -32,9 +33,9 @@ export function BookingInvoiceFields({ setup, booking, change }: {
   }, [])
 
   useEffect(() => {
-    change(option ? { tenant: directory?.tenant ?? '', booking: booking.id, account, option, cents: cents(amount), due } : undefined)
+    change(option ? { tenant: directory?.tenant ?? '', booking: booking.id, account, payer, option, cents: cents(amount), due } : undefined)
     return () => change(undefined)
-  }, [option, directory, booking.id, account, amount, due, change])
+  }, [option, directory, booking.id, account, payer, amount, due, change])
 
   if (failed) return <Notice variant="error">Couldn’t load billing accounts.</Notice>
   if (!directory) return null
@@ -50,7 +51,7 @@ export function BookingInvoiceFields({ setup, booking, change }: {
       {rates.map(r => <option key={r.id} value={r.id}>{booking.kind === 'service' && rates.length === 1 ? 'Issue invoice' : r.description}</option>)}
     </Select>
     {rate && <>
-      <BookingAccountSelect accounts={directory.accounts} value={account} onChange={setAccount} />
+      <BookingAccountSelect accounts={directory.accounts} value={selection} onChange={setAccount} />
       <FieldGrid>
         <Input label="Rate ($)" inputMode="decimal" value={amount} readOnly={rate.cents !== null} onChange={e => setAmount(e.target.value)} />
         <Input label="Due date" type="date" value={due} onChange={e => setDue(e.target.value)} />

@@ -62,6 +62,7 @@ begin
      select t#>>'{values,name}' into strict staff from jsonb_array_elements(setup->'teachers') t
        where t->>'id'=p_action->>'staff' and t#>>'{values,enabled}' is distinct from 'No';
    end if;
+   perform public.service_invoice_recipient(p_tenant,(p_action->>'account')::uuid,p_action->>'payer');
    insert into public.service_orders(tenant_id,id,account_id,service_id,description,staff_id,staff_name,basis,timing,quantity,rate,cents,created_by,request)
    values(p_tenant,key_id,(p_action->>'account')::uuid,p_action->>'service',svc->>'name',nullif(p_action->>'staff',''),staff,
       svc->>'orderBasis',svc->>'invoiceTiming',qty,rate_cents,total,p_actor,p_action) returning * into item;
@@ -81,7 +82,8 @@ begin
    label:=item.description||case item.basis when 'hour' then ' · '||item.quantity||' min' when 'day' then ' · '||item.quantity||case when item.quantity=1 then ' day' else ' days' end else '' end;
    perform public.contact_invoice_workspace(p_tenant,item.account_id,p_actor,jsonb_build_object(
      'kind','create','id',item.invoice_id,'student',null,'draft',false,'description',label,'cents',item.cents,
-     'credit',0,'due',(now() at time zone zone)::date,'detail',jsonb_build_object('message','','fields','[]'::jsonb,
+     'credit',0,'due',(now() at time zone zone)::date,'detail',jsonb_build_object('message','','serviceRecipient',
+      public.service_invoice_recipient(p_tenant,item.account_id,item.request->>'payer'),'fields','[]'::jsonb,
      'lines',jsonb_build_array(jsonb_build_object('description',label,'quantity',1,'rate',item.cents)))));
    update public.service_orders set invoice_id=item.invoice_id where tenant_id=p_tenant and id=key_id;
  end if;

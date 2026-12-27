@@ -9,6 +9,7 @@ type Setup = Record<string, SetupRecord[]>
 export type BookingInvoice = {
   tenant: string
   booking: string
+  payer?: string
   account: string
   option: string
   cents: number
@@ -70,6 +71,7 @@ function occupied(booking: CalendarBooking, other: CalendarBooking) {
 
 export function bookingCharge(setup: Setup, booking: CalendarBooking, invoice: BookingInvoice, existing: CalendarBooking[]) {
   if (!invoice || !booking || typeof invoice.account !== 'string' || !UUID_PATTERN.test(invoice.account) ||
+      (invoice.payer !== undefined && (typeof invoice.payer !== 'string' || !UUID_PATTERN.test(invoice.payer))) ||
       invoice.booking !== booking.id || typeof invoice.booking !== 'string' || !invoice.booking || invoice.booking.length > 100 ||
       !validDay(invoice.due) || !validDay(booking.date) || !/^(?:[01]\d|2[0-3]):(?:00|30)$/.test(booking.time) ||
       booking.duration < 30 || (booking.duration % 30 !== 0 && (booking.kind !== 'service' || booking.duration % 15 !== 0 || !setup.services.some(s => s.id === booking.serviceId && s.values.durations?.split(',').some(n => Number(n) === booking.duration)))) ||
@@ -82,5 +84,5 @@ export function bookingCharge(setup: Setup, booking: CalendarBooking, invoice: B
   const rates = bookingRates(setup, booking).filter(r => r.id === invoice.option)
   if (rates.length !== 1 || (rates[0].cents !== null && rates[0].cents !== invoice.cents)) return null
   const { description, service } = rates[0]
-  return { account: invoice.account, booking: booking.id, service, description, cents: invoice.cents, due: invoice.due }
+  return { account: invoice.account, ...(invoice.payer && { payer: invoice.payer }), booking: booking.id, service, description, cents: invoice.cents, due: invoice.due }
 }

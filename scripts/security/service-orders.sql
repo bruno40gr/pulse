@@ -44,6 +44,35 @@ begin
  perform public.service_order_action(t,a,'supabase',act);
  perform public.service_order_action(t,a,'supabase',act);
  assert (select count(*)=3 from contact_charges where tenant_id=t);
+ declare
+   first_id uuid:=gen_random_uuid(); second_id uuid:=gen_random_uuid(); other uuid:=gen_random_uuid();
+ begin
+   assert not has_table_privilege('authenticated','public.service_invoice_payers','select');
+   assert not has_function_privilege('authenticated','public.service_invoice_payer_options(uuid,uuid[])','execute');
+   insert into public.people(id,tenant_id,first_name,last_name) values(first_id,t,'Amy','Lee'),(second_id,t,'Rob','Kim');
+   insert into public.accounts(id,tenant_id,name) values(other,t,'Other');
+   insert into public.service_invoice_payers values(t,customer,first_id,now(),a,null);
+   assert public.service_invoice_payer_options(t,array[customer])->(customer::text)->0->>'name'='Amy Lee';
+   assert public.service_invoice_payer_options(gen_random_uuid(),array[customer])='{}';
+   assert public.service_invoice_payer_options(t,array[other])='{}';
+   insert into public.service_invoice_payers values(t,customer,second_id,now(),a,null);
+   job:=gen_random_uuid();
+   update public.academy_workspaces set state=cfg where tenant_id=t;
+   req:=req||jsonb_build_object('id',job);
+   begin perform public.service_order_action(t,a,'supabase',req);raise exception 'missing payer';exception when sqlstate 'PT412' then null;end;
+   req:=req||jsonb_build_object('payer',second_id);
+   begin perform public.service_order_action(t,a,'supabase',req||jsonb_build_object('account',other));raise exception 'wrong account';exception when sqlstate 'PT412' then null;end;
+   perform public.service_order_action(t,a,'supabase',req);
+   update public.service_invoice_payers set revoked_at=now() where person_id=second_id;
+   act:=jsonb_build_object('op','complete','id',job);
+   begin perform public.service_order_action(t,a,'supabase',act);raise exception 'revoked';exception when sqlstate 'PT412' then null;end;
+   assert (select completed_at is null and invoice_id is null from public.service_orders where id=job);
+   update public.service_invoice_payers set revoked_at=null where person_id=second_id;
+   perform public.service_order_action(t,a,'supabase',act);
+   update public.people set first_name='Robert' where id=second_id;
+   perform public.service_order_action(t,a,'supabase',act);
+   assert (select count(*)=1 from public.contact_charges where tenant_id=t and invoice_detail->'serviceRecipient'=jsonb_build_object('id',second_id,'name','Rob Kim'));
+ end;
  update public.roles set key='admin' where id=r;
  begin perform public.service_order_action(t,a,'supabase',act);raise exception 'admin';exception when insufficient_privilege then null;end;
  assert not has_function_privilege('authenticated','public.service_order_action(uuid,uuid,text,jsonb)','EXECUTE');

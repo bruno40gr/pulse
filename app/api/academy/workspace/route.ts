@@ -68,7 +68,13 @@ export async function GET(request: Request) {
       const result = await supabaseAdmin.from('accounts').select('id,name,email')
         .eq('tenant_id', access.tenantId).order('name').order('id').range(offset, offset + 499)
       if (result.error) return NextResponse.json({ error: 'Could not load accounts.' }, { status: 503 })
-      accounts.push(...(result.data ?? []))
+      const page = result.data ?? []
+      if (!page.length) break
+      const options = await supabaseAdmin.rpc('service_invoice_payer_options', {
+        p_tenant: access.tenantId, p_accounts: page.map(a => a.id),
+      })
+      if (options.error || !options.data) return NextResponse.json({ error: 'Could not load payers.' }, { status: 503 })
+      accounts.push(...page.map(a => ({ ...a, payers: options.data[a.id] ?? [] })))
       if ((result.data?.length ?? 0) < 500) break
     }
     return NextResponse.json({ enabled: true, accounts, tenant: access.tenantId }, { headers: { 'Cache-Control': 'no-store' } })
@@ -117,6 +123,7 @@ export async function PUT(request: Request) {
   const { data, error } = charge
     ? await supabaseAdmin.rpc('save_invoiced_booking', { ...args, p_charge: charge })
     : await supabaseAdmin.rpc('save_authorized_academy_workspace', args)
+  if (error?.code === 'PT412') return NextResponse.json({ error: 'Check the payer for this account before invoicing.' }, { status: 409 })
   if (error?.code === 'PT409') return NextResponse.json({ error: 'Booking already invoiced. Review the invoice before changing or cancelling the booking.' }, { status: 409 })
   if (charge && error?.code === 'P0002') return NextResponse.json({ error: 'Choose a billing account at this school.' }, { status: 422 })
   if (error?.code === '42501') return NextResponse.json({ error: 'You do not have permission to save these school changes.' }, { status: 403 })
@@ -139,11 +146,12 @@ export async function POST(request: Request) {
   if (command?.tenant !== access.tenantId || !['create','complete','issue'].includes(command.op) ||
       typeof command.id !== 'string' || !/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(command.id))
     return NextResponse.json({ error: 'Invalid order.' }, { status: 400 })
-  const { id, op, account, staff, service, rate, quantity, cents, basis, timing, name } = command
+  const { id, op, account, payer, staff, service, rate, quantity, cents, basis, timing, name } = command
   const { data, error } = await supabaseAdmin.rpc('service_order_action', {
     p_tenant: access.tenantId, p_actor: access.context?.membershipId, p_auth_source: access.context?.authSource,
-    p_action: op === 'create' ? { id, op, account, staff, service, rate, quantity, cents, basis, timing, name } : { id, op },
+    p_action: op === 'create' ? { id, op, account, payer, staff, service, rate, quantity, cents, basis, timing, name } : { id, op },
   })
+  if (error?.code === 'PT412') return NextResponse.json({ error: 'Check the payer for this account before invoicing.' }, { status: 409 })
   if (error || data?.id !== id) return NextResponse.json({
     error: error?.code === 'PT409' ? 'The order or school settings changed. Reload before continuing.' : 'Could not confirm the order. Check Enrollments and bookings before retrying.',
   }, { status: error?.code === 'PT409' ? 409 : 503 })

@@ -256,7 +256,7 @@ async function billing(request: Request, write: boolean) {
       action = { kind, id, student, cents, expected: body.expected }
     } else if (kind === 'issue') action = { kind, id }
     else if (kind === 'create' && validCharge(body) && validStudent) {
-      if (body.detail !== undefined && (!validDetail(body.detail, cents) || body.detail.lines[0].description.trim() !== description.trim())) {
+      if (body.detail !== undefined && (!validDetail(body.detail, cents) || body.detail.serviceRecipient !== undefined || body.detail.lines[0].description.trim() !== description.trim())) {
         return reply({ error: 'Check invoice lines and totals.' }, 400)
       }
       action = { kind, id, student, ...(body.detail ? { detail: body.detail } : {}), description: description.trim(), cents, credit, draft, due }

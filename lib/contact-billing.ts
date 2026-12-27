@@ -199,6 +199,7 @@ export function cashAllocations(charges: Charge[], amount: number) {
 }
 
 export type InvoiceDetail = {
+  serviceRecipient?: { id: string; name: string } | null
   lines: { description: string; quantity: number; rate: number }[]
   fields: { label: string; value: string }[]
   message: string
@@ -303,7 +304,7 @@ export function paymentMethodLabel(method: string) {
 
 // Invoice attribution never populates payment contacts or changes account scope.
 export function invoiceRecipient(data: BillingAccount, invoice: Charge) {
-  return invoice.recipient || billingPayers(data).find(p => p.id === invoice.payerId)?.name
+  return invoice.recipient || invoice.detail?.serviceRecipient?.name || billingPayers(data).find(p => p.id === invoice.payerId)?.name
     || (invoice.source ? 'Unavailable' : data.name)
 }
 

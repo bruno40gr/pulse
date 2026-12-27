@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react'
 import { Button, Input, Select } from '@/components/ui'
-import { BookingAccountSelect, type BillingDirectory } from './BookingAccountSelect'
+import { BookingAccountSelect, type BillingDirectory, type BillingSelection } from './BookingAccountSelect'
 import { Notice } from '@/components/ui/Notice'
 import { spacing, colors } from '@/lib/tokens'
 import { orderPrice } from '@/lib/academy/service-order'
@@ -22,7 +22,8 @@ export function ServiceOrderForm({ service, teachers, busy, setBusy, close }: {
   const [directory, setDirectory] = useState<BillingDirectory>()
   const [error, setError] = useState('')
   const [id] = useState(() => crypto.randomUUID())
-  const [account, setAccount] = useState('')
+  const [selection, setAccount] = useState<BillingSelection>({ account: '' })
+  const { account, payer } = selection
   const [staff, setStaff] = useState('')
   const v = service.values
   const [units, setUnits] = useState(v.orderBasis === 'hour' ? '60' : '1')
@@ -41,16 +42,17 @@ export function ServiceOrderForm({ service, teachers, busy, setBusy, close }: {
   return <form id="service-order" style={{ display: 'grid', gap: spacing.lg }} onSubmit={async event => {
     event.preventDefault()
     if (busy || !directory) return
+    if (payer === '') { setError('Choose a payer.'); return }
     if (!selected || !quote) { setError('Choose a billing account and check the amount.'); return }
     setBusy(true)
     try {
-      await submit({ op: 'create', id, tenant: directory.tenant, service: service.id, account, staff, ...quote })
+      await submit({ op: 'create', id, tenant: directory.tenant, service: service.id, account, payer, staff, ...quote })
       close()
     } catch (err) {
       setError(err instanceof SyntaxError ? 'Check Enrollments and bookings before retrying.' : (err as Error).message)
     } finally { setBusy(false) }
   }}>
-    {directory && <BookingAccountSelect accounts={directory.accounts} value={account} onChange={value => { setAccount(value); setError('') }} disabled={busy} />}
+    {directory && <BookingAccountSelect accounts={directory.accounts} value={selection} onChange={value => { setAccount(value); setError('') }} disabled={busy} />}
     <Select label="Assigned to (optional)" value={staff} disabled={busy} onChange={e => setStaff(e.target.value)}>
       <option value="">Unassigned</option>
       {teachers.filter(t => t.values.enabled !== 'No').map(t => <option key={t.id} value={t.id}>{t.values.name}</option>)}
