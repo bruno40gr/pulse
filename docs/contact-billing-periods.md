@@ -592,3 +592,13 @@ continuing monthly subscriptions at standard school rates. The first month
 covers January 1–31 and the separately approved issue date is January 1.
 Preserve individual exceptions. This decision does not establish that any
 particular subscription continues, authorize a payment or change other schools.
+
+## One-time studio and rehearsal bookings
+
+Calendar and Enroll & Book open the same booking form. For a new, single studio or rehearsal booking, an owner can choose a service, account and due date. “Book and issue invoice” saves both records together. “No invoice” keeps internal bookings free. The editable due date starts on the booking date. There is no card collection or automatic email.
+
+The service must be assigned to the room or the room must accept all services. School Setup uses the booking kind `room` for studio hire and `rehearsal` for rehearsal space. Matching service prices and explicitly linked single-lesson plans supply the rate. An owner enters an amount when a matching service has no usable one-time rate. Monthly tuition is never substituted. Create invoice remains available for custom entries.
+
+Keep `CONTACT_BOOKING_INVOICES_ENABLED` unset until the authorized workspace writer, native contact invoice workspace and `202612260001_booking_invoices.sql` are installed and verified together. Enabling requires the value `1`, connected School Onboarding, native billing writes and a signed-in owner. Demo, account review and Opus read mode cannot issue booking invoices.
+
+The database links one invoice to each billed booking ID. After an uncertain response reload Calendar and check Billing before trying again. A time or engineer change keeps the same invoice. Changes to financial details, cancellation and removal are refused until a reversal workflow is available. Existing bookings are never invoiced by autosave.

@@ -1,4 +1,3 @@
-import { invoiceServices } from '@/lib/contact-invoice-services'
 import { tuitionOutlook } from '@/lib/contact-tuition-outlook'
 import type { ReviewedPlan } from '@/lib/contact-billing'
 import { authorizeTenantRequest } from '@/lib/tenant-request'
@@ -113,24 +112,6 @@ async function billing(request: Request, write: boolean) {
     ? reply({ error: 'This review is read-only.' }, 403)
     : reply({ unavailable: true, canWrite: false })
   const forecastTenant = access.tenantId
-  if (query.has('invoiceServices')) {
-    if (write || rate || query.get('invoiceServices') !== '1' ||
-        [...query.keys()].some(key => !['tenant', 'account', 'invoiceServices'].includes(key) || query.getAll(key).length !== 1)) {
-      return reply({ error: 'Invalid catalogue request.' }, 400)
-    }
-    if (!owner || actor.authSource !== 'supabase' || !actor.membershipId ||
-        (sourceMode ? sourceTenant !== access.tenantId : !canWrite)) return reply({ error: 'Billing access required.' }, 403)
-    if (process.env.ENABLE_CONNECTED_SCHOOL_ONBOARDING !== 'true') return reply({ services: [] })
-    try {
-      const school = await supabaseAdmin.rpc('operational_onboarding_gateway', {
-        p_tenant: access.tenantId, p_actor: actor.membershipId, p_auth_source: actor.authSource, p_action: 'read',
-      })
-      if (!school.error && Array.isArray(school.data?.setup?.services)) {
-        return reply({ services: invoiceServices(school.data.setup) })
-      }
-    } catch { /* Manual invoicing remains available if School Setup cannot be read. */ }
-    return reply({ error: 'Could not load services.' }, 503)
-  }
   async function outlook(history?: ReviewedPlan[]) {
     if (write || rate || !owner || actor?.authSource !== 'supabase' || !actor.membershipId ||
         !actor.permissions.has(PERMISSIONS.contactsRead) || !actor.permissions.has(PERMISSIONS.subscriptionsRead)) return {}

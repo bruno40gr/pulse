@@ -1,5 +1,7 @@
 'use client'
 
+import { BookingInvoiceFields } from '../BookingInvoiceFields'
+import type { BookingInvoice, InvoiceBooking } from '@/lib/academy/booking-invoice'
 import { useRef, useState } from 'react'
 import { Modal, ModalHeader, ModalBody, ModalFooter } from '@/components/ui/Modal'
 import { Button } from '@/components/ui/Button'
@@ -18,12 +20,14 @@ import { matchingSubscriptions } from '@/lib/academy/academy-calendar-enrollment
 export type BookingPrefill = { date: string; time: string; duration: number; teacherId?: string; roomId?: string; serviceId?: string; source?: 'teacher' | 'room' | 'service'; existing?: CalendarBooking; path?: CalendarOnlyBookingPath }
 
 /** Both Add booking and drawing mount this same stable-size dialog. */
-export default function CalendarBookingModal({ initial, context, onClose, onSave, onStartLesson, onChooseEvent, blockOnly = false }: { initial: BookingPrefill; context: BookingContext; onClose: () => void; onSave: (booking: CalendarBooking, action?: 'staff' | 'send') => string | null; onStartLesson?: (single: boolean) => void; onChooseEvent?: (instructor?: string) => void; blockOnly?: boolean }) {
+export default function CalendarBookingModal({ initial, context, onClose, onInvoice, onSave, onStartLesson, onChooseEvent, blockOnly = false }: { onInvoice?: InvoiceBooking; initial: BookingPrefill; context: BookingContext; onClose: () => void; onSave: (booking: CalendarBooking, action?: 'staff' | 'send') => string | null; onStartLesson?: (single: boolean) => void; onChooseEvent?: (instructor?: string) => void; blockOnly?: boolean }) {
   const spaceKind = context.setup.services?.find(service => service.id === initial.serviceId)?.values.bookingKind
   const initialKind: CalendarBookingKind = blockOnly ? 'block' : initial.path === 'duty' ? 'front-desk' : initial.path ?? (spaceKind === 'room' ? 'studio' : spaceKind === 'rehearsal' || spaceKind === 'event' ? spaceKind : 'lesson')
   const constraints = { teacherId: initial.source === 'teacher' ? initial.teacherId : undefined, roomId: initial.source === 'room' ? initial.roomId : undefined, serviceId: initial.source === 'service' && initialKind === 'lesson' ? initial.serviceId : undefined }
   const [screen, setScreen] = useState<'cards' | 'details'>(initial.existing || initial.path || blockOnly || initial.source === 'service' ? 'details' : 'cards')
   const [booking, setBooking] = useState<CalendarBooking>(() => initial.existing || reconcileCalendarBooking(context, { id: `beta:booking:${crypto.randomUUID()}`, kind: initialKind, title: '', date: initial.date, time: initial.time, duration: initialKind === 'lesson' ? (initial.duration >= 15 && initial.duration % 15 === 0 ? initial.duration : 30) : initial.duration, teacherId: initial.teacherId || '', roomId: initial.roomId || '', serviceId: initial.serviceId || '', studentIds: [], groupId: '', repeat: 'once', until: initial.date, publicOnly: false, status: 'Scheduled', arrangement: 'Monthly subscription' }, constraints))
+  const [invoice, setInvoice] = useState<BookingInvoice>()
+  const [saving, setSaving] = useState(false)
   const kind = booking.kind
   const pathDrafts = useRef<Partial<Record<CalendarBookingKind, CalendarBooking>>>({})
   const [error, setError] = useState('')
@@ -77,7 +81,16 @@ export default function CalendarBookingModal({ initial, context, onClose, onSave
     if (lesson && booking.arrangement === 'Monthly subscription' && subscriptions.length && !accepted) { setPendingAction(action); return }
     if (lesson && action === 'send' && !sendConfirmed) { setPendingAction(action); setConfirmSend(true); return }
     const service = serviceOptions.find(item => item.id === booking.serviceId)
-    const result = onSave({ ...booking, title: booking.title.trim() || (block ? 'Unavailable' : lesson ? service?.values.name || 'Lesson' : kind === 'studio' ? 'Studio booking' : kind === 'rehearsal' ? 'Band rehearsal' : 'Event') }, action)
+    const draft = { ...booking, title: booking.title.trim() || (block ? 'Unavailable' : lesson ? service?.values.name || 'Lesson' : kind === 'studio' ? 'Studio booking' : kind === 'rehearsal' ? 'Band rehearsal' : 'Event') }
+    if (invoice && onInvoice) {
+      if (saving) return
+      if (!invoice.account || !invoice.due || !(invoice.cents > 0)) { setError('Choose a billing account, rate and due date.'); return }
+      setSaving(true)
+      void onInvoice(draft, invoice).then(message => { if (message) setError(message) })
+        .catch(() => setError('Check Calendar and Billing before retrying.')).finally(() => setSaving(false))
+      return
+    }
+    const result = onSave(draft, action)
     if (result) setError(result)
     setPendingAction(null); setConfirmSend(false)
   }
@@ -119,8 +132,8 @@ export default function CalendarBookingModal({ initial, context, onClose, onSave
     <ModalBody>{confirmSend ? <p>Send a portal enrollment request to {account?.holderName} · {account?.email || 'No email available'}.</p> : <p>This student already has an active subscription for this lesson type. Do you want to start a new subscription?</p>}</ModalBody>
     <ModalFooter><Button variant="secondary" onClick={() => { setPendingAction(null); setConfirmSend(false) }}>Cancel</Button><Button disabled={confirmSend && !account?.email} onClick={() => submit(pendingAction, true, confirmSend)}>{confirmSend ? 'Send request' : 'Continue'}</Button></ModalFooter>
   </Modal>
-  return <Modal key="booking" isOpen size="lg" layout="fixed" ariaLabel="Add booking" style={bookingModalSize} onClose={onClose}>
-    <ModalHeader title={screen === 'cards' ? initial.source === 'teacher' ? `Book time with ${selectedTeacher?.values.name || 'this teacher'}` : selectedRoom ? `Book room ${selectedRoom.name}` : 'Add booking' : title} onBack={screen === 'details' && initial.source !== 'service' && !blockOnly ? () => { setScreen('cards'); setSubmitted(false); setError('') } : undefined} onClose={onClose} />
+  return <Modal key="booking" isOpen size="lg" layout="fixed" ariaLabel="Add booking" style={bookingModalSize} onClose={saving ? () => {} : onClose}>
+    <ModalHeader title={screen === 'cards' ? initial.source === 'teacher' ? `Book time with ${selectedTeacher?.values.name || 'this teacher'}` : selectedRoom ? `Book room ${selectedRoom.name}` : 'Add booking' : title} onBack={!saving && screen === 'details' && initial.source !== 'service' && !blockOnly ? () => { setScreen('cards'); setSubmitted(false); setError('') } : undefined} onClose={saving ? () => {} : onClose} />
     <ModalBody style={{ display: 'flex', flexDirection: 'column', gap: spacing.lg }}>
       {screen === 'cards' ? <BookingTypeChoices paths={availablePaths} onChoose={path => choose(path === 'single' ? 'lesson' : path, path === 'single')} /> : <>
         {selectedRoom && <strong>{selectedRoom.name} · capacity {selectedRoom.capacity}</strong>}
@@ -160,9 +173,11 @@ export default function CalendarBookingModal({ initial, context, onClose, onSave
           {booking.repeat === 'weekly' && <Input error={submitted && reason?.includes("end date") ? reason : undefined} label="Repeat through" type="date" min={booking.date} value={booking.until} onChange={event => patch({ until: event.target.value })} />}
         </>}
         {!block && !duty && !rooms.length && <p role="status">No suitable rooms available for this activity and time.</p>}
+        {onInvoice && !initial.existing && (kind === 'studio' || kind === 'rehearsal') &&
+          <BookingInvoiceFields key={[kind, booking.roomId, booking.duration, booking.date].join(':')} setup={context.setup} booking={booking} change={setInvoice} />}
         {submitted && error && <Notice variant="error">{error}</Notice>}
       </>}
     </ModalBody>
-    {screen === 'details' && <ModalFooter>{lesson && <Button variant="secondary" onClick={() => submit('send')}>Send enrollment request</Button>}<Button onClick={() => submit('staff')}>{duty ? 'Save duty' : block ? 'Save block' : lesson ? 'Continue enrollment' : 'Add booking'}</Button></ModalFooter>}
+    {screen === 'details' && <ModalFooter>{lesson && <Button variant="secondary" onClick={() => submit('send')}>Send enrollment request</Button>}<Button disabled={saving} onClick={() => submit('staff')}>{invoice ? 'Book and issue invoice' : duty ? 'Save duty' : block ? 'Save block' : lesson ? 'Continue enrollment' : 'Add booking'}</Button></ModalFooter>}
   </Modal>
 }

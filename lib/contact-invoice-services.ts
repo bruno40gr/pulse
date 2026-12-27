@@ -48,7 +48,7 @@ export function invoiceServices(setup: Record<string, SetupRecord[]>): InvoiceSe
         const label = lessonFormats.find(f => f.id === format)?.label
         const description = [name, label, minutes && `${minutes} min`].filter(Boolean).join(' · ')
         if (description.length > 120) continue
-        result.push({ id: `${service.id}:${format}:${minutes ?? ''}`, description, cents: quote(source, format, minutes) })
+        result.push({ id: `${service.id}:${format}:${minutes ?? ''}`, minutes, description, cents: quote(source, format, minutes) })
       }
     } catch { /* A malformed service must not prevent invoicing the others. */ }
   }

@@ -4,11 +4,37 @@ import { PERMISSIONS } from '@/lib/permissions'
 import { supabaseAdmin } from '@/lib/supabase/admin'
 import { validAcademyWorkspace } from '@/lib/academy/academy-workspace-storage'
 import { demoEnvironmentActive } from '@/lib/demo-environment'
+import { bookingCharge } from '@/lib/academy/booking-invoice'
+import { accountDataReviewEnabled } from '@/lib/account-data-review'
 import { linkConfiguredTeachers } from './link'
+
+function invoiceEnabled() {
+  return process.env.CONTACT_BOOKING_INVOICES_ENABLED === '1' && process.env.CONTACT_BILLING_WRITES_ENABLED === '1' &&
+    process.env.ENABLE_CONNECTED_SCHOOL_ONBOARDING === 'true' && !process.env.OPUS_BILLING_READ_TENANT &&
+    !process.env.OPUS_BILLING_READ_AS_OF && !accountDataReviewEnabled() && !demoEnvironmentActive()
+}
+
+type Access = Extract<Awaited<ReturnType<typeof authorizeTenantRequest>>, { ok: true }>
+function invoiceAccess(access: Access) {
+  const actor = access.context
+  return invoiceEnabled() && actor?.roleKey === 'owner' && actor.authSource === 'supabase' && !!actor.membershipId
+}
 
 export async function GET(request: Request) {
   const access = await authorizeTenantRequest(request, { permission: PERMISSIONS.staffRead, allowDemo: false })
   if (!access.ok) return NextResponse.json({ error: access.error }, { status: access.status })
+  if (new URL(request.url).searchParams.has('bookingAccounts')) {
+    if (!invoiceAccess(access)) return NextResponse.json({ enabled: false }, { headers: { 'Cache-Control': 'no-store' } })
+    const accounts = []
+    for (let offset = 0; ; offset += 500) {
+      const result = await supabaseAdmin.from('accounts').select('id,name,email')
+        .eq('tenant_id', access.tenantId).order('name').order('id').range(offset, offset + 499)
+      if (result.error) return NextResponse.json({ error: 'Could not load accounts.' }, { status: 503 })
+      accounts.push(...(result.data ?? []))
+      if ((result.data?.length ?? 0) < 500) break
+    }
+    return NextResponse.json({ enabled: true, accounts, tenant: access.tenantId }, { headers: { 'Cache-Control': 'no-store' } })
+  }
   const { data, error } = await supabaseAdmin.from('academy_workspaces').select('revision,state').eq('tenant_id', access.tenantId).maybeSingle()
   if (error) return NextResponse.json({ error: 'School storage is unavailable. Check the academy workspace migration.' }, { status: 503 })
   return NextResponse.json(data || { revision: 0, state: null }, { headers: { 'Cache-Control': 'no-store' } })
@@ -27,10 +53,29 @@ export async function PUT(request: Request) {
   // The fictional sandbox must never be imported into a real account by autosave.
   if (body.state.snapshot.data.demoSchool && !demoEnvironmentActive()) return NextResponse.json({ error: 'Sample school records cannot be saved into a live school account.' }, { status: 400 })
   // A configured teacher adopts its staff identity before the save, so hours can attach.
-  body.state = await linkConfiguredTeachers(access, body.state)
+  if (!('bookingInvoice' in body)) body.state = await linkConfiguredTeachers(access, body.state)
   // Settings authority and the revision comparison must happen under the same DB lock.
   // Never fall back to the unguarded writer if the additive migration is unavailable.
-  const { data, error } = await supabaseAdmin.rpc('save_authorized_academy_workspace', { p_tenant: access.tenantId, p_actor: access.context!.membershipId, p_auth_source: access.context!.authSource, p_revision: body.revision, p_state: body.state })
+  const args = { p_tenant: access.tenantId, p_actor: access.context?.membershipId, p_auth_source: access.context?.authSource, p_revision: body.revision, p_state: body.state }
+  let charge
+  if ('bookingInvoice' in body) {
+    if (!invoiceAccess(access) || origin !== new URL(request.url).origin || body.bookingInvoice?.tenant !== access.tenantId)
+      return NextResponse.json({ error: 'Booking invoices are unavailable.' }, { status: 403 })
+    const saved = await supabaseAdmin.from('academy_workspaces').select('revision,state').eq('tenant_id', access.tenantId).maybeSingle()
+    if (saved.error || !saved.data || saved.data.revision !== body.revision || !validAcademyWorkspace(saved.data.state))
+      return NextResponse.json({ error: 'Reload Calendar before invoicing.' }, { status: 409 })
+    const bookings = body.state.snapshot.data.calendarBookings
+    if (Array.isArray(bookings)) {
+      const matches = bookings.filter((item: {id:string}) => item?.id === body.bookingInvoice.booking)
+      if (matches.length === 1) charge = bookingCharge(saved.data.state.setup, matches[0], body.bookingInvoice, saved.data.state.snapshot.data.calendarBookings ?? [])
+    }
+    if (!charge) return NextResponse.json({ error: 'Check the service, amount and account.' }, { status: 422 })
+  }
+  const { data, error } = charge
+    ? await supabaseAdmin.rpc('save_invoiced_booking', { ...args, p_charge: charge })
+    : await supabaseAdmin.rpc('save_authorized_academy_workspace', args)
+  if (error?.code === 'PT409') return NextResponse.json({ error: 'Booking already invoiced. Review the invoice before changing or cancelling the booking.' }, { status: 409 })
+  if (charge && error?.code === 'P0002') return NextResponse.json({ error: 'Choose a billing account at this school.' }, { status: 422 })
   if (error?.code === '42501') return NextResponse.json({ error: 'You do not have permission to save these school changes.' }, { status: 403 })
   if (error?.code === 'P0001') return NextResponse.json({ error: 'School changes were not saved. Review existing lessons, staff availability and room settings before retrying.' }, { status: 422 })
   if (error) return NextResponse.json({ error: 'School changes could not be saved. Check the academy workspace migration.' }, { status: 503 })

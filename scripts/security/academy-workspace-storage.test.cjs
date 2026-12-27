@@ -176,3 +176,74 @@ test('HTML 404 and sign-in responses produce actionable errors instead of JSON s
  await assert.rejects(()=>readAcademyWorkspaceResponse(Response.json({revision:'bad'})),/invalid revision/)
  assert.equal((await readAcademyWorkspaceResponse(Response.json({revision:3,state:null}))).revision,3)
 })
+
+test('only an explicit owner booking can issue an account invoice at the saved room rate',async()=>{
+ const base=scenario(), current=state()
+ base.fixtures.roles[0].key='owner'
+ current.snapshot.data.demoSchool=false
+ current.setup.teachers=[{id:'engineer',values:{engineeringLevel:'1'}}]
+ current.setup.services=[{id:'studio',values:{name:'Studio session',bookingKind:'room',durations:'30,60',durationPrices:'[{"minutes":60,"price":"85.50"}]'}}]
+ current.setup.locations=[{id:'academy',values:{},rooms:[{id:'room',serviceIds:['studio']}]}]
+ const booking={id:'b',kind:'studio',duration:60,date:'2027-01-07',time:'15:00',teacherId:'engineer',roomId:'room',repeat:'once',status:'Scheduled'}
+ const next=structuredClone(current)
+ next.snapshot.data.calendarBookings=[booking]
+ const invoice={tenant:HEAD,booking:'b',account:'00000000-0000-4000-8000-000000000009',option:'studio::60',due:'2027-01-07',cents:8550}
+ const env={CONTACT_BOOKING_INVOICES_ENABLED:'1',CONTACT_BILLING_WRITES_ENABLED:'1',ENABLE_CONNECTED_SCHOOL_ONBOARDING:'true'}
+ async function send(overrides={},flags={},role='owner'){
+   const harness=createHarness()
+   harness.setScenario({...base,env:{...env,...flags},fixtures:{...base.fixtures,roles:[{...base.fixtures.roles[0],key:role}],academy_workspaces:[{tenant_id:HEAD,revision:4,state:current}]},rpcResults:{save_invoiced_booking:{revision:5}}})
+   const route=harness.load('app/api/academy/workspace/route.ts')
+   const req=request({revision:4,state:next,bookingInvoice:{...invoice,...overrides}})
+   req.headers.set('origin','http://synthetic.invalid')
+   const response=await route.PUT(req)
+   const calls=harness.getQueries().filter(q=>q.table==='save_invoiced_booking')
+   if(response.status!==200)assert.equal(calls.length,0)
+   return {status:response.status,calls}
+ }
+ const ok=await send()
+ assert.equal(ok.status,200)
+ assert.equal(ok.calls[0].payload.p_charge.description,'Studio session · 60 min')
+ assert.equal(ok.calls[0].payload.p_charge.cents,8550)
+ assert.equal((await send({cents:1})).status,422)
+ assert.equal((await send({tenant:DEMO})).status,403)
+ assert.equal((await send({},{},'admin')).status,403)
+ for(const flags of [{CONTACT_BOOKING_INVOICES_ENABLED:'0'},{CONTACT_BILLING_WRITES_ENABLED:'0'},{OPUS_BILLING_READ_TENANT:HEAD},{ACCOUNT_DATA_REVIEW_READ_ONLY:'1'}]){
+   assert.equal((await send({},flags)).status,403)
+ }
+})
+
+test('rehearsals only offer the matching room and length, excluding monthly tuition',()=>{
+ const {bookingRates,bookingCharge}=h.load('lib/academy/booking-invoice.ts')
+ const setup={locations:[{rooms:[{id:'a',serviceIds:['band']},{id:'b',serviceIds:[]}]}],services:[
+  {id:'band',values:{name:'Band rehearsal',bookingKind:'rehearsal',durations:'60',planIds:'["monthly"]'}}],
+  plans:[{id:'monthly',values:{kind:'Subscription',price:'120'}}]}
+ const booking={id:'abc',roomId:'a',kind:'rehearsal',repeat:'once',status:'Scheduled',duration:60,date:'2027-01-03',time:'14:00'}
+ const [rate]=bookingRates(setup,booking)
+ assert.equal(rate.cents,null)
+ const invoice={booking:booking.id,account:'00000000-0000-4000-8000-000000000009',option:rate.id,due:'2027-01-03',cents:3500}
+ assert.equal(bookingCharge(setup,booking,invoice,[]).cents,3500)
+ assert.equal(bookingCharge(setup,booking,invoice,[{...booking,id:'prior'}]),null)
+ for(const edits of [{duration:30},{roomId:'b'},{kind:'lesson'},{repeat:'weekly'},{status:'Cancelled'}]){
+  assert.equal(bookingCharge(setup,{...booking,...edits},invoice,[]),null)
+ }
+})
+
+test('a confirmed booking invoice never rides along with a later autosave',async()=>{
+ const {createAcademyWorkspaceWriter}=h.load('lib/academy/academy-workspace-writer.ts')
+ const bodies=[]
+ const writer=createAcademyWorkspaceWriter({tenant:HEAD,state:state(),revision:4,onError:assert.fail,onStatus(){},
+   request:async(_,init)=>{
+    const body=JSON.parse(init.body)
+    bodies.push(body)
+    return Response.json({revision:body.revision+1})
+   }})
+ const next=state()
+ next.snapshot.data.calendarBookings=[{id:'first'}]
+ const saving=writer.save(next,{booking:'first'})
+ assert.equal(await writer.save(next,{booking:'second'}),false)
+ assert.equal(await saving,true)
+ next.snapshot.data.calendarBookings.push({id:'another'})
+ await writer.enqueue(next)
+ assert.deepEqual(bodies.map(b=>b.bookingInvoice?.booking),['first',undefined])
+ assert.deepEqual(bodies.map(b=>b.revision),[4,5])
+})

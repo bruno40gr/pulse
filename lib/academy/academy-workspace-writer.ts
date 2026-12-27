@@ -1,3 +1,4 @@
+import type { BookingInvoice } from './booking-invoice'
 import { readAcademyWorkspaceResponse, type AcademyWorkspaceState } from './academy-workspace-storage'
 
 // PostgreSQL JSONB and editor projections can reorder object keys. Array order
@@ -28,22 +29,24 @@ export function createAcademyWorkspaceWriter(options: {
   const confirm = (success: boolean) => { for (const resolve of confirmations) resolve(success); confirmations.clear() }
   // Native browser fetch requires Window/undefined as its receiver, not options.
   const request = options.request
-  async function flush() {
+  async function flush(invoice?: BookingInvoice) {
     if (saving || stopped) return
     saving = true
     let retryable = false
     let success = true
     try {
       while (pending !== null && !stopped) {
+        const bookingInvoice = invoice
+        invoice = undefined
         const queued = pending
         pending = null
         const serialized = options.prepareState ? JSON.stringify(options.prepareState(JSON.parse(queued))) : queued
         const fingerprint = serialize(JSON.parse(serialized))
-        if (fingerprint === saved) continue
+        if (fingerprint === saved && !bookingInvoice) continue
         options.onStatus('Saving school changes…')
         const response = await request(`/api/academy/workspace${options.tenant ? `?tenant=${encodeURIComponent(options.tenant)}` : ''}`, {
           method: 'PUT', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ revision, state: JSON.parse(serialized) }),
+          body: JSON.stringify({ revision, state: JSON.parse(serialized), bookingInvoice }),
         })
         // A validation rejection has not committed. Network failures, conflicts,
         // permissions and malformed acknowledgements remain fail-closed.
@@ -74,11 +77,12 @@ export function createAcademyWorkspaceWriter(options: {
     },
     // Explicit editor saves must wait for the entire serialized queue, unlike
     // background enqueue calls that may only replace a pending snapshot.
-    save(state: AcademyWorkspaceState): Promise<boolean> {
-      if (stopped) return Promise.resolve(false)
+    save(state: AcademyWorkspaceState, invoice?: BookingInvoice): Promise<boolean> {
+      // A billing instruction must travel with exactly one explicit save, never a queued autosave.
+      if (stopped || (invoice && saving)) return Promise.resolve(false)
       const confirmed = new Promise<boolean>(resolve => confirmations.add(resolve))
       pending = JSON.stringify(state)
-      void flush()
+      void flush(invoice)
       return confirmed
     },
     dispose() { stopped = true; pending = null; confirm(false) },

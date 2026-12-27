@@ -219,6 +219,11 @@ export default function SchoolWeekCalendar() {
       setMakeup(activeMakeup.current)
     } : undefined}
     onLessonCorrection={correctLesson}
+    onInvoiceBooking={async (next, invoice) => {
+      const saved = await writer.current?.save({ snapshot: { data: next, makeups: emptyMakeups }, setup }, invoice)
+      if (saved) setData(next)
+      return saved === true
+    }}
     onApply={apply}
     onSetup={updateSetup}
     onEnroll={() => router.push(enrollmentListPath)}
