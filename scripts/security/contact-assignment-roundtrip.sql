@@ -38,7 +38,17 @@ begin
     assert (preview->>'netCents')::integer=(case when item#>>'{agreement,format}' is null then 16000 else 12600 end);
     invoice:=gen_random_uuid();
     perform save_contact_cycle_draft(t,a,s,t,period,invoice,'2027-01-01',preview,'Checked');
+    assert invoice=save_contact_cycle_draft(t,a,s,t,period,invoice,'2027-01-01',preview,'Checked');
   end loop;
   assert (select count(*)=2 and sum(cents)=28600 and bool_and(issued_at is null) from contact_charges where tenant_id=t);
   assert not exists(select from contact_tuition_coverage where tenant_id=t);
+  -- Simulate midnight at the school without relying on today's clock. Retry through the normal invoice command.
+  update contact_charges set issued_at='2027-01-01 08:00+00',issued_by=t
+    where tenant_id=t and account_id=a and issued_at is null;
+  for invoice in select id from contact_charges where tenant_id=t and account_id=a loop
+    perform contact_invoice_workspace(t,a,t,jsonb_build_object('kind','issue','id',invoice));
+  end loop;
+  assert (select count(*)=2 and sum(cents)=28600 and bool_and(issued_at is not null) from contact_charges where tenant_id=t);
+  assert (select count(*)=2 and count(distinct period_id)=2 from contact_tuition_coverage where tenant_id=t);
+  assert not exists(select from contact_cash_receipts where tenant_id=t);
 end $$;
