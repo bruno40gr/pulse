@@ -609,13 +609,13 @@ Install `202612260002_booking_invoice_review.sql` after the booking invoice migr
 
 Apply `202612260003_booking_cancellation_preview.sql` after the invoice review migration. The owner’s booking review API returns a read-only `cancellation` preview. Calendar still protects linked bookings from removal. This preview does not void charges, issue credits, send refunds or release rooms.
 
-ODE-116 can save these string fields in `setup.policies[0].values`. Use the prefix `studio` for studio bookings and `rehearsal` for rehearsals. Keep these independent of lesson cancellations.
+ODE-116 can save these string fields on each admin-created service in `setup.services[].values`. Billing matches the invoice's saved service ID within the school. Names and calendar categories do not determine the policy. A missing or duplicate service ID requires review. This calculation is independent of which services Calendar can currently book and invoice.
 
 | Example field | Values |
 |---|---|
-| studioNoticeHours | Whole hours, including zero |
-| studioTimelyAction | waive, retain, review |
-| studioLateAction | waive, retain, review |
-| studioPaidAction | refund, credit, review |
+| cancellationNoticeHours | Whole hours, including zero |
+| cancellationTimelyAction | waive, retain, review |
+| cancellationLateAction | waive, retain, review |
+| cancellationPaidAction | refund, credit, review |
 
 Billing compares the current booking time in `setup.school[0].values.timezone` with the server clock. Exactly meeting the notice requirement counts as timely. A retained charge leaves the unpaid amount due. A waiver removes only the unpaid portion and assigns only the amount received to credit or refund. Missing applicable rules, uncertain times and sessions already underway require review. All amounts are in cents. Any future write must recheck the policy, booking time and payments under lock at confirmation.

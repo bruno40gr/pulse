@@ -47,8 +47,8 @@ begin
  assert public.booking_invoice_review(t,'b',a,'supabase')='{"linked":true,"cancellation":{"action":"review"},"amount":8550,"paid":8550}'::jsonb;
  -- Check the live read path against the server clock, separately from deterministic notice tests.
  update public.academy_workspaces set state=jsonb_set(state,'{setup}',
-   '{"school":[{"values":{"timezone":"America/Los_Angeles"}}],"policies":[{"values":{
-    "studioNoticeHours":"24","studioTimelyAction":"waive","studioLateAction":"waive","studioPaidAction":"credit"}}]}'::jsonb)
+   '{"school":[{"values":{"timezone":"America/Los_Angeles"}}],"services":[{"id":"studio","values":{
+    "cancellationNoticeHours":"24","cancellationTimelyAction":"waive","cancellationLateAction":"waive","cancellationPaidAction":"credit"}}]}'::jsonb)
  where tenant_id=t;
  assert public.booking_invoice_review(t,'b',a,'supabase')#>>'{cancellation,action}'=
    (case when statement_timestamp()<'2027-01-05 23:00Z' then 'waive' else 'review' end);
@@ -57,30 +57,31 @@ begin
 end $$;
 do $$
 declare
-  fixture jsonb:='{"setup":{"school":[{"values":{"timezone":"America/Los_Angeles"}}],"policies":[{"values":{
-    "studioNoticeHours":"24","studioTimelyAction":"waive","studioLateAction":"retain","studioPaidAction":"credit",
-    "rehearsalNoticeHours":"12","rehearsalTimelyAction":"waive","rehearsalLateAction":"review","rehearsalPaidAction":"refund"}}]},
+  fixture jsonb:='{"setup":{"school":[{"values":{"timezone":"America/Los_Angeles"}}],"services":[{"id":"guitar","values":{"name":"Guitar setup",
+    "cancellationNoticeHours":"24","cancellationTimelyAction":"waive","cancellationLateAction":"retain","cancellationPaidAction":"credit"}},{"id":"pa","values":{"name":"PA rental",
+    "cancellationNoticeHours":"12","cancellationTimelyAction":"waive","cancellationLateAction":"review","cancellationPaidAction":"refund"}}]},
     "snapshot":{"data":{"calendarBookings":[
-       {"id":"s","date":"2027-03-14","time":"10:00","kind":"studio","repeat":"once","status":"Scheduled"},
-       {"id":"r","date":"2027-03-14","time":"10:00","kind":"rehearsal","repeat":"once","status":"Scheduled"}]}}}';
+       {"id":"s","date":"2027-03-14","time":"10:00","kind":"custom","repeat":"once","status":"Scheduled"},
+       {"id":"r","date":"2027-03-14","time":"10:00","kind":"custom","repeat":"once","status":"Scheduled"}]}}}';
   cutoff timestamptz:='2027-03-13 17:00Z';
   later timestamptz:=cutoff+interval '1 second';
   review jsonb:='{"action":"review"}';
 begin
-  assert public.booking_cancellation_preview(fixture,'s',8550,0,cutoff)=
+  assert public.booking_cancellation_preview(fixture,'s','missing',8550,0,cutoff)=review;
+  assert public.booking_cancellation_preview(fixture,'s','guitar',8550,0,cutoff)=
     '{"action":"waive","timely":true,"waive":8550,"refund":0,"credit":0}'::jsonb;
-  assert public.booking_cancellation_preview(fixture,'s',8550,2500,cutoff)=
+  assert public.booking_cancellation_preview(fixture,'s','guitar',8550,2500,cutoff)=
     '{"action":"waive","timely":true,"waive":6050,"refund":0,"credit":2500}'::jsonb;
-  assert public.booking_cancellation_preview(fixture,'s',8550,2500,later)=
+  assert public.booking_cancellation_preview(fixture,'s','guitar',8550,2500,later)=
     '{"action":"retain","timely":false,"due":6050}'::jsonb;
-  assert public.booking_cancellation_preview(fixture,'r',8550,8550,later)=
+  assert public.booking_cancellation_preview(fixture,'r','pa',8550,8550,later)=
     '{"action":"waive","timely":true,"waive":0,"refund":8550,"credit":0}'::jsonb;
-  assert public.booking_cancellation_preview(fixture,'r',8550,0,later+interval '12 hours')=review;
-  assert public.booking_cancellation_preview(fixture,'s',8550,0,cutoff+interval '24 hours')=review;
-  assert public.booking_cancellation_preview(fixture,'s',8550,9000,cutoff)=review;
-  assert public.booking_cancellation_preview(fixture#-'{setup,policies,0,values,studioPaidAction}','s',8550,2500,cutoff)=review;
-  assert public.booking_cancellation_preview(fixture#-'{setup,school}','s',8550,0,cutoff)=review;
-  assert public.booking_cancellation_preview(jsonb_set(fixture,'{snapshot,data,calendarBookings,0,time}','"02:30"'),'s',8550,0,cutoff)=review;
-  assert not has_function_privilege('authenticated','public.booking_cancellation_preview(jsonb,text,bigint,bigint,timestamptz)','EXECUTE');
+  assert public.booking_cancellation_preview(fixture,'r','pa',8550,0,later+interval '12 hours')=review;
+  assert public.booking_cancellation_preview(fixture,'s','guitar',8550,0,cutoff+interval '24 hours')=review;
+  assert public.booking_cancellation_preview(fixture,'s','guitar',8550,9000,cutoff)=review;
+  assert public.booking_cancellation_preview(fixture#-'{setup,services,0,values,cancellationPaidAction}','s','guitar',8550,2500,cutoff)=review;
+  assert public.booking_cancellation_preview(fixture#-'{setup,school}','s','guitar',8550,0,cutoff)=review;
+  assert public.booking_cancellation_preview(jsonb_set(fixture,'{snapshot,data,calendarBookings,0,time}','"02:30"'),'s','guitar',8550,0,cutoff)=review;
+  assert not has_function_privilege('authenticated','public.booking_cancellation_preview(jsonb,text,text,bigint,bigint,timestamptz)','EXECUTE');
 end $$;
 rollback;
