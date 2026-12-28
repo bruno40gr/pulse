@@ -658,3 +658,32 @@ Check authorization again at issuance. If the selected payer has lost access or 
 4. Before an approved installation, confirm a recovery point and schedule a quiet window. The bundle takes an exclusive lock on billing terms and changes their foreign key. A failed check aborts the transaction. After a successful installation, inspect links against pre-existing terms and verify no draft invoices or makeup credits were created. Never rerun this bundle to import subscriptions.
 
 Subscription approval is separate. A schoolwide cycle date alone does not authorize an individual agreement. Require the current school catalogue, continuing terms, price exceptions, confirmed lessons, makeup evidence and previous coverage before saving payable drafts. This install does not enable scheduled issuance, import credits or collect money.
+
+### ODE-14 receipt and issuance checks
+
+The pending manual payment SQL depends on account invitations, terms versions,
+account holders and verified service invoice payers. Apply only through a separately
+approved release. The current Contacts write route requires the new
+`write_verified_invoice` function. Missing storage leaves writes unavailable.
+Keep billing writes and scheduled issuance disabled during the transition.
+
+A draft may exist before acceptance. To issue, the database checks that a current
+account holder accepted the published text for that account and stores the
+invitation ID. This proves acceptance of that version only. It grants no permission
+to debit a card. A manual receipt identifies a verified payer on the account.
+Every contribution has a separate receipt ID. After an uncertain response,
+retry exactly the same request with the same ID. Refresh before entering another
+payment. A changed request under the same ID is refused.
+
+A confirmed manual return uses kind `return`, a unique id, original receipt and
+invoice IDs, cents, date and reason. It inherits the original payer and method,
+and appears as a negative transaction. The original invoice stays settled to
+the extent paid. No payout is dispatched. The operation is available through
+the owner API only. Run `bash scripts/security/check-manual-payments.sh` for
+the isolated receipt, split, race, consent, payer and refund checks.
+
+`scripts/security/headliner-january-cutover.sql` checks January agreements,
+coverage, acceptances and the last pre-January historical snapshot in a read-only
+transaction. Counts cover the activated agreements only. A historical due date
+does not establish the dates of service. Never copy a snapshot balance forward
+or treat a missing acceptance as consent.

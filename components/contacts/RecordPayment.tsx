@@ -48,7 +48,7 @@ export function RecordPayment({ selected, charges, student, payers, data, manage
   const [value, setValue] = useState(() => resume?.value ?? (paymentPreview(charges, selected, 0).expected / 100).toFixed(2))
   const [discount, setDiscount] = useState(chargeCard ? resume?.discount ?? '' : '')
   const [method, choose] = useState<ManualPayment['method']>(resume?.method ?? 'Cash')
-  const [payer, setPayer] = useState(resume?.payer ?? payers[0] ?? '')
+  const [payer, setPayer] = useState(resume?.payer ?? (data.receiptPayers ? '' : payers[0] ?? ''))
   const [other, setOther] = useState(resume?.other ?? '')
   const [date, setDate] = useState(() => resume?.date ?? today())
   const [reference, setReference] = useState(resume?.reference ?? '')
@@ -79,10 +79,11 @@ export function RecordPayment({ selected, charges, student, payers, data, manage
   const channelOptions = guest ? ['In person', 'Payment link', 'Other'] : ['Card on file', 'In person', 'Payment link', 'Other']
   const cancel = () => { if (!busy) close() }
   const valid = amount > 0 && amount <= expected && (!guest || amount === expected)
-  const receivedFrom = (payer || other).trim()
+  const verified = data.receiptPayers?.find(item => item.id === payer)
+  const receivedFrom = data.receiptPayers ? verified?.name.trim() ?? '' : (payer || other).trim()
   const confirm = () => data.canWrite && submit({
     kind: 'record', id, student, invoice: deduction ? invoice?.id ?? null : target || null, ...(deduction ? { discount: deduction } : {}), cents: amount, expected, method, date,
-    payer: receivedFrom, reference, allocations: allocations.filter(a => a.cents > 0),
+    payer: receivedFrom, ...(verified ? { payerId: verified.id } : {}), reference, allocations: allocations.filter(a => a.cents > 0),
   }, money(amount) + ' recorded · ' + paymentMethodLabel(method) + ' · ' + receivedFrom)
 
   const content = <>
@@ -145,10 +146,13 @@ export function RecordPayment({ selected, charges, student, payers, data, manage
         <Input label="Account number" readOnly value={openOnly ? '' : '•••••• 0000'} />
       </FieldGrid>}
       <Input label="Date received" disabled={busy} type="date" min="2000-01-01" max={today()} value={date} onChange={e => setDate(e.target.value)} />
-      {!!payers.length && <Select label="Received from" disabled={busy} value={payer} onChange={e => setPayer(e.target.value)}>
+      {data.receiptPayers ? <Select label="Received from" disabled={busy} value={verified?.id ?? ''} onChange={e => setPayer(e.target.value)}>
+        <option value="">{data.receiptPayers.length ? 'Choose payer' : 'No verified payers'}</option>
+        {data.receiptPayers.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
+      </Select> : !!payers.length && <Select label="Received from" disabled={busy} value={payer} onChange={e => setPayer(e.target.value)}>
         {payers.map(name => <option key={name}>{name}</option>)}<option value="">Someone else</option>
       </Select>}
-      {!payer && <Input label="Payer name" disabled={busy} value={other} onChange={e => setOther(e.target.value)} maxLength={120} />}
+      {!data.receiptPayers && !payer && <Input label="Payer name" disabled={busy} value={other} onChange={e => setOther(e.target.value)} maxLength={120} />}
       {method !== 'Cash' && <Input label={method === 'Cheque' ? 'Check number (optional)' : 'Transfer reference (optional)'}
         disabled={busy} value={reference} onChange={e => setReference(e.target.value)} maxLength={100} />}
       </>}

@@ -236,24 +236,32 @@ async function billing(request: Request, write: boolean) {
       }
     }
     const validStudent = student === null || (typeof student === 'string' && UUID_PATTERN.test(student))
-    if (kind === 'record') {
-      const { invoice, expected, method, date, payer, reference, allocations } = body
+    if (kind === 'return') {
+      // Records a completed manual return. Never choose a new recipient or initiate a payout.
+      const { receipt, invoice, date, reason } = body
+      const today = new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Los_Angeles' }).format(new Date())
+      if (typeof receipt !== 'string' || !UUID_PATTERN.test(receipt) || typeof invoice !== 'string' || !UUID_PATTERN.test(invoice)
+        || !Number.isSafeInteger(cents) || cents < 1 || cents > 999999999 || typeof reason !== 'string'
+        || !reason.trim() || reason.length > 300 || typeof date !== 'string' || !/^20\d\d-\d\d-\d\d$/.test(date)
+        || !Number.isFinite(Date.parse(date)) || !new Date(date).toISOString().startsWith(date) || date > today
+        || 'payerId' in body || 'payer' in body || 'method' in body) return reply({ error: 'Check the returned payment.' }, 400)
+      action = { kind, id, receipt, invoice, date, reason: reason.trim(), cents }
+    } else if (kind === 'record') {
+      const { invoice, expected, method, date, payer, payerId, reference, allocations } = body
       const today = new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Los_Angeles' }).format(new Date())
       if (!validStudent || !(invoice === null || (typeof invoice === 'string' && UUID_PATTERN.test(invoice)))
         || !Number.isSafeInteger(expected) || !Number.isSafeInteger(cents) || cents < 1 || cents > 999999999 || cents > expected
         || !paymentMethods.includes(method) || typeof date !== 'string' || !/^20\d\d-\d\d-\d\d$/.test(date)
         || !Number.isFinite(Date.parse(date)) || !new Date(date).toISOString().startsWith(date) || date > today
+        || typeof payerId !== 'string' || !UUID_PATTERN.test(payerId)
         || typeof payer !== 'string' || !payer.trim() || payer.length > 120
         || typeof reference !== 'string' || reference.length > 100 || (method === 'Cash' && reference)
         || !Array.isArray(allocations) || !allocations.length
         || allocations.some(a => typeof a?.charge !== 'string' || !UUID_PATTERN.test(a.charge) ||
           !Number.isSafeInteger(a.cents) || a.cents <= 0 || (invoice && invoice !== a.charge))
         || allocations.reduce((n,a) => n + a.cents, 0) !== cents) return reply({ error: 'Check the payment details.' }, 400)
-      action = { kind, id, student, invoice, expected, cents, method, date, payer: payer.trim(), reference: reference.trim(),
+      action = { kind, id, student, invoice, expected, cents, method, date, payer: payer.trim(), payerId, reference: reference.trim(),
         allocations: allocations.map(({ charge, cents }) => ({ charge, cents })) }
-    } else if (kind === 'cash' && validStudent && Number.isSafeInteger(body.expected) && Number.isSafeInteger(cents)
-      && cents > 0 && cents <= body.expected && cents <= 999999999) {
-      action = { kind, id, student, cents, expected: body.expected }
     } else if (kind === 'issue') action = { kind, id }
     else if (kind === 'create' && validCharge(body) && validStudent) {
       if (body.detail !== undefined && (!validDetail(body.detail, cents) || body.detail.serviceRecipient !== undefined || body.detail.lines[0].description.trim() !== description.trim())) {
@@ -265,8 +273,8 @@ async function billing(request: Request, write: boolean) {
   const args = {
     p_tenant: access.tenantId, p_account: account, p_actor: actor.membershipId, p_action: action,
   }
-  let result = await supabaseAdmin.rpc('contact_invoice_workspace', args)
-  if (result.error?.code === 'PGRST202' && !(action && ('detail' in action || action.kind === 'record'))) {
+  let result = await supabaseAdmin.rpc(write ? 'write_verified_invoice' : 'contact_invoice_workspace', args)
+  if (result.error?.code === 'PGRST202' && !write) {
     result = await supabaseAdmin.rpc('contact_billing', args)
   }
   const { data, error } = result
@@ -274,6 +282,8 @@ async function billing(request: Request, write: boolean) {
   // Never turn permission failures or connectivity errors into an empty account.
   if (!write && error?.code === 'PGRST202') return reply({ unavailable: true, canWrite: false })
   if (error?.code === 'P0002') return reply({ error: 'Check the account and student.' }, 404)
+  if (error?.code === 'PT412') return reply({ error: 'A current account holder must accept the school terms before invoicing.' }, 409)
+  if (error?.code === 'PT403') return reply({ error: 'Choose a verified payer for this account.' }, 403)
   if (error?.code === 'PT409') return reply({ error: 'These tuition dates are already on another invoice.' }, 409)
   if (error?.code === 'P0001') return reply({ error: 'Billing changed. Reopen the account before continuing.' }, 409)
   if (error || !data) return reply({ error: 'Billing is unavailable. Try again.' }, 503)

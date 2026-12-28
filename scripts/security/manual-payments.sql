@@ -5,13 +5,34 @@ insert into accounts values(fixture(20),fixture(10),'Family');
 insert into roles values(fixture(30),fixture(10),'owner');
 insert into tenant_memberships values(fixture(40),fixture(10),fixture(30),'active',false);
 create function workspace(action jsonb) returns jsonb language sql as
-  $$ select contact_invoice_workspace(fixture(10),fixture(20),fixture(40),action) $$;
+  $$ select case when action is null then contact_invoice_workspace(fixture(10),fixture(20),fixture(40),null) else write_verified_invoice(fixture(10),fixture(20),fixture(40),action) end $$;
 create function payment(n integer, amount integer, expected integer, payer text)
 returns jsonb language sql as $$
   select jsonb_build_object('kind','record','id',fixture(n),'invoice',fixture(50),'student',null,
-    'expected',expected,'cents',amount,'method','Cash','payer',payer,'date','2020-01-01','reference','',
+    'expected',expected,'cents',amount,'method','Cash','payer',payer,'payerId',fixture(case when n=1 then 61 else 62 end),'date','2020-01-01','reference','',
     'allocations',jsonb_build_array(jsonb_build_object('charge',fixture(50),'cents',amount)))
 $$;
+select seed_payer(fixture(10),fixture(21),fixture(63),'First');
+do $$
+declare draft jsonb:=jsonb_build_object('kind','create','id',fixture(50),'description','Workbook',
+    'cents',2500,'credit',0,'due','2020-01-01','draft',true);
+begin
+  begin
+    perform workspace(draft || '{"draft":false}'::jsonb);
+    assert false,'accepted unrelated terms';
+  exception when sqlstate 'PT412' then null; end;
+  perform workspace(draft);
+  perform seed_payer(fixture(10),fixture(20),fixture(61),'First');
+  update terms_versions set body_md='Changed';
+  begin
+    perform workspace(jsonb_build_object('kind','issue','id',fixture(50)));
+    assert false,'terms digest mismatch';
+  exception when sqlstate 'PT412' then null; end;
+  update terms_versions set body_md='Test';
+  perform seed_payer(fixture(10),fixture(20),fixture(62),'Second');
+  perform seed_payer(fixture(10),fixture(20),fixture(64),'First');
+  update service_invoice_payers set revoked_at=now() where person_id=fixture(64);
+end $$;
 set role service_role;
 do $$
 declare
@@ -32,7 +53,16 @@ begin
     perform contact_invoice_workspace(fixture(10),fixture(20),fixture(41),first_payment);
     assert false,'accepted unauthorized actor';
   exception when sqlstate 'P0001' then assert sqlerrm='School owner authorization required'; end;
+  assert jsonb_array_length(workspace(null)->'receiptPayers')=2;
+  foreach invalid in array array[first_payment-'payerId', first_payment || jsonb_build_object('payerId',fixture(63)),
+    first_payment || jsonb_build_object('payerId',fixture(64)),first_payment || '{"payer":"Second"}'::jsonb] loop
+    begin
+      perform workspace(invalid);
+      assert false,'accepted unverified payer';
+    exception when sqlstate 'PT403' then null; end;
+  end loop;
   result:=workspace(first_payment);
+  assert result#>>'{transactions,0,payerId}'=fixture(61)::text;
   assert result#>>'{charges,0,paid}'='1000' and result#>>'{charges,0,cents}'='2500';
   assert result#>>'{transactions,0,payer}'='First';
   assert result=workspace(first_payment);

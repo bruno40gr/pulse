@@ -23,6 +23,7 @@ SQL
 sed -n '/^CREATE OR REPLACE FUNCTION public.operational_onboarding_owner(/,/^\$function\$;/p' supabase/migrations/202612070002_native_enrollment_schema.sql | sql
 sql < supabase/migrations/202612150001_contact_billing.sql
 sql < supabase/migrations/202612160001_contact_invoice_workspace.sql
+sql < scripts/security/manual-authority-fixture.sql
 sql < supabase/pending/contact-manual-payments.sql
 sql < scripts/security/manual-payments.sql
 
@@ -51,9 +52,40 @@ begin
   assert jsonb_array_length(result->'transactions')=2;
   assert (select count(*)=2 from contact_cash_receipts);
   assert (select sum(cents)=2500 from contact_cash_allocations);
-  assert (select count(distinct payer)=2 from contact_cash_receipts);
+  assert (select count(distinct payer_person_id)=2 from contact_cash_receipts);
   perform workspace(payment(1,1000,2500,'First'));
   assert (select count(*)=2 from contact_cash_receipts);
 end $$;
 SQL
 echo 'Manual receipt, retry and concurrent settlement rehearsal passed'
+sql <<'SQL'
+set role service_role;
+do $$
+declare
+  entry jsonb:=jsonb_build_object('kind','return','id',fixture(81),'receipt',fixture(1),'invoice',fixture(50),
+    'cents',400,'reason','Returned book','date','2020-01-02');
+  result jsonb;
+  invalid jsonb;
+begin
+  result:=workspace(entry);
+  assert result=workspace(entry);
+  assert result#>>'{transactions,0,recordedReturn}'='partial';
+  assert result#>>'{transactions,0,payerId}'=fixture(61)::text;
+  assert result#>>'{transactions,0,originalId}'=fixture(1)::text;
+  assert result#>>'{transactions,0,cents}'='-400';
+  foreach invalid in array array[entry || '{"cents":500}'::jsonb,
+    entry || jsonb_build_object('id',fixture(82),'cents',601),
+    entry || jsonb_build_object('id',fixture(82),'date','2019-12-31'),
+    entry || jsonb_build_object('id',fixture(82),'invoice',fixture(99))] loop
+    begin
+      perform workspace(invalid);
+      assert false,'invalid return accepted';
+    exception when sqlstate 'P0001' then assert sqlerrm like '%return%'; end;
+  end loop;
+  result:=workspace(entry || jsonb_build_object('id',fixture(82),'cents',600,'date','2020-01-03'));
+  assert result#>>'{transactions,0,recordedReturn}'='full';
+  assert (select sum((e->>'cents')::int)=1500 from jsonb_array_elements(result->'transactions') e);
+  assert result#>>'{charges,0,paid}'='2500','a refund must not rebill tuition';
+end $$;
+SQL
+echo 'Manual return attribution, balance and retry rehearsal passed'

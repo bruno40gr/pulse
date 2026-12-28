@@ -46,6 +46,7 @@ function setup(roleKey, error, review = false, writesEnabled = true, env = {}, d
       return {ok:true,tenantId:staff.tenant ?? 'school',context:{roleKey,membershipId:'staff',authSource:'supabase',permissions:new Set(staff.permissions ?? ['contacts.read'])}}
     }},
     '@/lib/supabase/admin': {supabaseAdmin:{from:staff.from,rpc:async (name,args)=>{
+      if (args.p_action?.kind) assert.equal(name,'write_verified_invoice')
       calls.push(args)
       if (name === 'read_contact_tuition_outlook') return staff.outlook ?? {data:null}
       if (name === 'preview_contact_reconciliation') return staff.reconciliation ?? { data: null }
@@ -497,17 +498,20 @@ test('partial receipts follow due date unless staff selected a specific invoice'
 test('manual payments require owner access, a valid receipt and matching amounts', async () => {
   const api = setup('owner')
   const receipt = { kind:'record',id,method:'Cheque',date:'2020-02-29',student:null,invoice:id,
-    cents:400,expected:500,payer:'A. Lee',reference:'123',allocations:[{charge:id,cents:400}] }
+    cents:400,expected:500,payerId:student,payer:'A. Lee',reference:'123',allocations:[{charge:id,cents:400}] }
   assert.equal((await setup('admin').post(receipt)).status,403)
   for (const bad of [{method:'Card'},{method:'Cash'},{date:'2026-02-30'},{date:'2099-01-01'},
-    {reference:4},{payer:' '},{expected:300},{invoice:'other'},{allocations:[null]},{allocations:[]},{cents:401}]) {
+    {reference:4},{payer:' '},{payerId:undefined},{payerId:'name'},{kind:'cash'},{expected:300},{invoice:'other'},{allocations:[null]},{allocations:[]},{cents:401}]) {
     assert.equal((await api.post({...receipt,...bad})).status,400)
   }
   assert.equal(api.calls.length,0)
   for(const method of billing.paymentMethods) {
     assert.equal((await api.post({...receipt,method,reference:'',actor:'fake'})).status,200)
     assert.equal(api.calls.at(-1).p_action.actor,undefined)
+    assert.equal(api.calls.at(-1).p_action.payerId,student)
   }
+  assert.equal((await setup('owner',{code:'PT403'}).post(receipt)).status,403)
+  assert.equal((await setup('owner',{code:'PT412'}).post({kind:'issue',id})).status,409)
   const missing = setup('owner',{code:'PGRST202'})
   assert.equal((await missing.post(receipt)).status,503)
   assert.equal(missing.calls.length,1)
@@ -665,4 +669,16 @@ test('current tuition survives missing Opus history and never fills a balance or
     assert.equal(result.outlook,undefined)
     assert.equal(result.charges[0].balance.cents,0)
   }
+})
+
+test('manual returns use the original allocation and cannot redirect money',async()=>{
+  const api = setup('owner')
+  const body = {kind:'return',id,receipt:student,invoice:enrollment,date:'2020-03-01',reason:'Returned book',cents:400}
+  assert.equal((await setup('admin').post(body)).status,403)
+  for(const bad of [{payerId:student},{payer:'Other'},{method:'Card'},{receipt:null},{invoice:'x'},{cents:0},{reason:' '},{date:'2020-02-30'}]){
+    assert.equal((await api.post({...body,...bad})).status,400)
+  }
+  assert.equal(api.calls.length,0)
+  assert.equal((await api.post(body)).status,200)
+  assert.deepEqual(JSON.parse(JSON.stringify(api.calls[0].p_action)),body)
 })

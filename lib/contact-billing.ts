@@ -70,6 +70,7 @@ export type BillingAccount = {
   additionalPayers?: BillingPayer[]
   products?: SaleProduct[]
   orders?: SaleOrder[]
+  receiptPayers?: BillingPayer[]
   manualPayments?: boolean
 
   name: string
@@ -241,6 +242,7 @@ export type ManualPayment = {
   method: typeof paymentMethods[number]
   date: string
   payer: string
+  payerId?: string
   reference: string
   allocations: {charge: string; cents: number}[]
 }

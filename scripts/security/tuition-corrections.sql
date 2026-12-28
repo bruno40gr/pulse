@@ -50,7 +50,10 @@ begin
   update contact_charges set issued_at='2027-01-01 08:00+00',issued_by=t where id=new_id;
   assert (select count(*)=1 from contact_tuition_coverage where period_id=period and invoice_id=new_id);
   for paid in 1..2 loop
-    perform contact_billing(t,a,t,jsonb_build_object('kind','cash','id',gen_random_uuid(),'student',s,
+    perform contact_invoice_workspace(t,a,t,jsonb_build_object('kind','record','invoice',new_id,
+      'payerId',t,'payer','Fixture','date','2020-01-01','method','Cash','reference','',
+      'allocations',jsonb_build_array(jsonb_build_object('charge',new_id,'cents',case when paid=1 then 1 else amount-1 end)),
+      'id',gen_random_uuid(),'student',s,
       'expected',amount-paid+1,'cents',case when paid=1 then 1 else amount-1 end));
     begin
       perform void_contact_tuition(t,a,t,new_id,'Should fail');
