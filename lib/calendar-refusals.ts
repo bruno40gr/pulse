@@ -20,6 +20,9 @@ const needsSetup = (error: string): CalendarRefusal => ({ error, status: 422, co
 const refusals: Record<string, CalendarRefusal> = {
   'Calendar resource overlap': { error: 'That time is already taken for this teacher, room or student.', status: 409 },
   'Stale calendar revision': { error: 'This schedule changed since it was reviewed. Reload before moving the lesson.', status: 409 },
+  'Private cancellation only': { error: 'This cancellation requires a single private lesson. Review the roster.', status: 422 },
+  'Review existing makeup': { error: 'A makeup is linked to this lesson. Review the credit before changing it.', status: 409 },
+  'Review makeup policy': { error: 'Check the cancellation notice, makeup rules and expiry in School Onboarding.', status: 422 },
   'Calendar preview changed; review again': { error: 'The schedule changed while you were reviewing. Review the new options.', status: 409 },
   'Calendar owner authorization required': { error: 'Only the school owner can change the calendar.', status: 403 },
   'Lesson not found or no longer movable': { error: 'That lesson is no longer movable.', status: 404 },

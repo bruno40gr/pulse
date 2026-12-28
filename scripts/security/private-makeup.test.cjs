@@ -85,3 +85,18 @@ test('Calendar follows only the saved makeup, using the school date on the refre
     assert.equal(bookedMakeupDate([{ ...lesson, ...change }], HEAD), undefined)
   }
 })
+
+test('an occurrence cancellation cannot bypass policy through apply or change scope',async()=>{
+  const h=createHarness()
+  h.setScenario({authUser:{id:'login'},env:{ENABLE_OPERATIONAL_CALENDAR_CORRECTIONS:'true'},
+    fixtures:{tenant_memberships:[{id:'member',tenant_id:HEAD,person_id:'person',auth_user_id:'login',role_id:'r',status:'active'}],
+      roles:[{id:'r',tenant_id:HEAD,key:'owner'}]},rpcResult:()=>({data:{makeup:{owed:false}}})})
+  const route=h.load('app/api/academy/operational-calendar/corrections/route.ts')
+  const post=(action,scope='occurrence')=>route.POST(new Request(url.replace('makeups','corrections'),{method:'POST',
+    headers:{'content-type':'application/json'},body:JSON.stringify({action,scope,series_id:HEAD,revision:1,
+      reason:'Test',preview_fingerprint:'a'.repeat(64),patch:{occurrence_id:DEMO,status:'cancelled'}})}))
+  assert.equal((await post('apply')).status,400)
+  assert.equal((await post('cancel','series')).status,400)
+  assert.equal((await post('cancel')).status,200)
+  assert.deepEqual(h.getQueries().filter(q=>q.operation==='rpc').map(q=>q.table),['cancel_lesson_with_credit'])
+})

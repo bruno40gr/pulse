@@ -48,6 +48,11 @@ export async function POST(request: Request) {
     // A cancellation is the only path that can owe the family a makeup.
     if (action === 'cancel' && (body.patch as Record<string, unknown>).status !== 'cancelled') return reply({ error: 'A cancellation must cancel the lesson.' }, 400)
 
+    if (action === 'apply' && (body.patch as Record<string, unknown>).status === 'cancelled')
+      return reply({ error: 'Use the cancellation action to check the makeup policy.' }, 400)
+    if (action === 'cancel' && body.scope !== 'occurrence')
+      return reply({ error: 'Select a single lesson to cancel.' }, 400)
+
     const params = {
       ...access.rpc,
       p_series: body.series_id,
