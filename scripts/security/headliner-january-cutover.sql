@@ -5,6 +5,17 @@ with terms as (
   select * from public.contact_billing_terms
   where tenant_id='00000000-0000-0000-0000-000000000001'
     and starts_on<'2027-02-01' and (ends_before is null or ends_before>'2027-01-01')
+), planning as (
+  -- Only the two owner-approved cutover batches. No signature or debit authority
+  -- is inferred from the planning assumption. Recheck any end date at runtime.
+  select t.account_id,t.enrollment_id
+  from terms t join public.contact_billing_links l using(tenant_id,account_id,student_id,enrollment_id)
+  join public.enrollments e on e.tenant_id=t.tenant_id and e.id=t.enrollment_id and e.student_id=t.student_id
+  where l.approved_by is not null and l.approval is not null and l.recorded_at in
+    (timestamptz '2026-12-28 00:07:14.057359+00',timestamptz '2026-12-28 00:40:28.032398+00')
+    and e.status='active' and coalesce(lower(e.custom_fields->>'status'),'active')='active'
+    and public.contact_subscription_covers_period(e.custom_fields->>'ended_at',t.ends_before,
+      date '2027-01-01',date '2027-02-01')
 ), scoped as (
   select distinct tenant_id,account_id from terms
 ), history as (
@@ -18,6 +29,13 @@ with terms as (
     count(*) filter(where due>='2027-01-01') future_due
   from history join public.opus_billing_invoices using(tenant_id,account_id,as_of)
   group by tenant_id,account_id,as_of
+), separate_history as (
+  -- Only known, unlinked à la carte items. Missing detail stays unresolved.
+  select i.remaining_cents,i.due
+  from history h join public.opus_billing_invoices i using(tenant_id,account_id,as_of)
+  join public.opus_invoice_fields f using(tenant_id,account_id,as_of,invoice_id)
+  where h.reviewed and i.remaining_cents>0 and i.due<date '2027-01-01'
+    and cardinality(f.subscription_refs)=0 and f.description ilike '%a la carte%'
 ), accepted as (
   select distinct i.tenant_id,i.account_id from public.account_invitations i
   join public.account_holders h using(tenant_id,account_id,person_id)
@@ -37,6 +55,10 @@ select (select count(*) from terms) agreements,
   (select count(*) from period_check where periods=1 and full_month=1) january_periods,
   (select sum(covered) from period_check) existing_coverage,
   count(*) accounts,count(accepted.account_id) accepted_accounts,
+  (select count(*) from planning) grandfathered_for_planning,
+  (select count(distinct account_id) from planning) planning_accounts,
+  (select count(*) from separate_history) separate_historical_items,
+  (select coalesce(sum(remaining_cents),0) from separate_history) separate_historical_cents,
   min(h.as_of) oldest_snapshot,max(h.as_of) newest_snapshot,
   count(*) filter(where h.reviewed is true and h.balance_cents=0) reviewed_zero,
   count(*) filter(where h.reviewed is true and h.balance_cents>0) reviewed_open,

@@ -9,6 +9,16 @@
   assert (select saved=0 and held=0 from run_contact_drafts(t));
   assert (select count(*)=2 from contact_draft_queue where state='pending');
   perform set_config('test.clock','2027-01-01 08:00+00',true);
+  -- A cancellation recorded after queueing must still stop the next bill.
+  begin
+    update enrollments set custom_fields=custom_fields||'{"ended_at":"2026-12-31"}'::jsonb
+      where tenant_id=t and id=e;
+    assert found;
+    perform run_contact_drafts(t);
+    assert (select state='review' from contact_draft_queue where period_id=period);
+    assert not exists(select from contact_charges where tenant_id=t and student_id=s);
+    raise exception using errcode='P9001';
+  exception when sqlstate 'P9001' then null; end;
   begin
     update contact_draft_queue set reviewed=reviewed||'{"netCents":1}'::jsonb where period_id=period;
     assert (select saved=1 and held=1 from run_contact_drafts(t));

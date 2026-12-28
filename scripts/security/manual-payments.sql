@@ -12,6 +12,7 @@ returns jsonb language sql as $$
     'expected',expected,'cents',amount,'method','Cash','payer',payer,'payerId',fixture(case when n=1 then 61 else 62 end),'date','2020-01-01','reference','',
     'allocations',jsonb_build_array(jsonb_build_object('charge',fixture(50),'cents',amount)))
 $$;
+insert into accounts values(fixture(21),fixture(10),'Other');
 select seed_payer(fixture(10),fixture(21),fixture(63),'First');
 do $$
 declare draft jsonb:=jsonb_build_object('kind','create','id',fixture(50),'description','Workbook',
@@ -31,7 +32,10 @@ begin
   update terms_versions set body_md='Test';
   perform seed_payer(fixture(10),fixture(20),fixture(62),'Second');
   perform seed_payer(fixture(10),fixture(20),fixture(64),'First');
-  update service_invoice_payers set revoked_at=now() where person_id=fixture(64);
+  delete from account_holders where person_id=fixture(64);
+  assert exists(select from service_invoice_payer_events where person_id=fixture(64) and action='unlink');
+  assert (select revoked_at is not null from service_invoice_payers where person_id=fixture(64));
+  insert into account_holders values(fixture(10),fixture(20),fixture(64));
 end $$;
 set role service_role;
 do $$

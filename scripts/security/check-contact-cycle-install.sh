@@ -51,6 +51,9 @@ bundle | sql
 if failure=$(bundle | sql 2>&1); then exit 1; fi
 [[ $failure == *"Cycle prerequisites failed"* ]] || { echo "$failure"; exit 1; }
 sql < scripts/security/manual-authority-fixture.sql
+# Install the actual payer schema, verification commands and unlink trigger.
+sql < supabase/migrations/202612260001_booking_invoices.sql
+sql < supabase/migrations/202612260005_service_payer_verification.sql
 sql < supabase/pending/contact-manual-payments.sql
 sql < supabase/pending/tuition-corrections.sql
 {
@@ -58,11 +61,10 @@ sql < supabase/pending/tuition-corrections.sql
   node scripts/security/contact-assignment-fixture.cjs
   cat <<'SQL'
 insert into tenants select (doc#>>'{summary,tenant}')::uuid from reviewed_batch;
-select seed_payer((doc#>>'{summary,tenant}')::uuid,(doc#>>'{summary,account}')::uuid,(doc#>>'{summary,tenant}')::uuid,'Fixture') from reviewed_batch;
 insert into roles select id,id,'owner' from tenants;
 insert into tenant_memberships select id,id,id,'active',false from tenants;
 SQL
-  cat scripts/security/contact-assignment-roundtrip.sql
+  sed "/insert into accounts values/a\    perform seed_payer(t,a,t,'Fixture');" scripts/security/contact-assignment-roundtrip.sql
   cat scripts/security/tuition-corrections.sql
   cat scripts/security/tuition-issue-race.sql
   echo 'commit;'

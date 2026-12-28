@@ -14,6 +14,7 @@ sql <<'SQL'
 create role anon;
 create role authenticated;
 create role service_role;
+create table academy_workspaces(tenant_id uuid primary key, revision bigint, state jsonb);
 create table accounts(id uuid primary key, tenant_id uuid, name text);
 create table people(id uuid primary key,tenant_id uuid,first_name text,last_name text);
 create table students(id uuid primary key, tenant_id uuid, account_id uuid, person_id uuid references people, unique(tenant_id,account_id,id));
@@ -24,6 +25,9 @@ sed -n '/^CREATE OR REPLACE FUNCTION public.operational_onboarding_owner(/,/^\$f
 sql < supabase/migrations/202612150001_contact_billing.sql
 sql < supabase/migrations/202612160001_contact_invoice_workspace.sql
 sql < scripts/security/manual-authority-fixture.sql
+# Install the actual payer schema, verification commands and unlink trigger.
+sql < supabase/migrations/202612260001_booking_invoices.sql
+sql < supabase/migrations/202612260005_service_payer_verification.sql
 sql < supabase/pending/contact-manual-payments.sql
 sql < scripts/security/manual-payments.sql
 

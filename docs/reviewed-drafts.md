@@ -29,3 +29,23 @@ Creating another tuition draft for the same period fails before it changes the a
 A trusted database operator can rehearse `void_contact_tuition(tenant, account, owner, invoice, reason)` for an issued tuition invoice with no allocation or credit. The function stores the original invoice and coverage in immutable history, removes the invoice from active balances and releases those dates in one transaction. The same owner and reason can retry. The original ID stays retired.
 
 For reissue, use `create_contact_tuition` with a fresh invoice ID, the original verified periods and a reviewed due date. Start as a draft. The original cycle terms and scheduled issue date are checked again at issuance. No customer communication or payment is triggered by the rehearsal.
+
+## January 2027 cutover findings
+
+The two December 28 approval batches cover 113 January periods across 98 accounts.
+Headliner treats these returning families as grandfathered for planning. The
+read-only cutover report counts that cohort separately from verified acceptances.
+No acceptance, signature timestamp or payment permission is created. Issuance
+still checks the account holder's acceptance.
+
+The December 21 snapshot balances reconcile to invoice detail for all 98 accounts.
+The one open $36 item was an à la carte voice lesson due December 23 with no
+subscription link. Keep it in historical reporting only. Its later settlement
+is unknown. No balance was posted or written off.
+
+Headliner terms version 2026-08-11 requires notice before the next billing date
+for subscription cancellation. With at least 24 hours' notice, a missed lesson
+can be rescheduled within 30 days. The scheduler checks the recorded enrollment
+end date again when processing a queued period. The one-time booking preview
+has separate waiver and refund settings. Do not apply those settings to monthly
+tuition or infer cash credits from makeup eligibility.
