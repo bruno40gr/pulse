@@ -1,0 +1,21 @@
+# Headliner reviewed draft scheduler
+
+Apply these files only in an approved environment with the Odeon cycle bundle installed. The first migration creates an empty queue and two private functions. The second registers a paused pg_cron job. No migration starts processing.
+
+1. Apply supabase/pending/scheduled-drafts.sql.
+2. Apply supabase/pending/headliner-draft-job.sql as the intended job owner with pg_cron available.
+3. Check that headliner-reviewed-drafts is inactive in cron.job. Enable it only after confirming the intended processing window and the first reviewed batch.
+
+Use public.preview_contact_cycle_draft for a verified period. After review, pass the exact JSON, an owner actor, a unique invoice UUID, the separately agreed due date and a prior-coverage reconciliation reference to public.queue_contact_draft. The caller is a trusted database operator. The queue never infers renewal, due date or authorization from enrollment data. The reviewed period carries the issue date, including any exception to January 1. No schoolwide fallback overrides that date.
+
+When enabled the job checks up to 100 pending periods every 15 minutes. Review rows with state='review' and cron.job_run_details for failures. A missed date or time zone change requires manual review. A rejected draft stores a SQLSTATE in reason. A trusted operator can cancel a pending row by setting state='cancelled' and handled_at=now() together. Corrections require operator review. No automatic requeue. Repeated runs skip completed rows. The worker never issues or sends invoices, takes payment or creates subsequent periods.
+
+Run bash scripts/security/check-scheduled-drafts.sh from the billing/native-cycle-simulation branch with Docker, Node and TypeScript available. The test uses disposable PostgreSQL with the repository fixture, a simulated clock and stubbed pg_cron registration. No live job execution is tested.
+
+## ODE-14 verification
+
+The scheduler and its paused job are already installed on Headliner. Do not replay either script there. The separate pending manual payment SQL is for isolated rehearsal only. It restores the existing record command for an active owner. Receipt IDs must survive retries, including after an unknown response. A payer name records what staff typed. It cannot establish permission to pay or agreement to terms.
+
+Run `bash scripts/security/check-manual-payments.sh` with Docker. It creates an isolated $25 workbook invoice and verifies draft rejection, a $10 receipt, changed and identical retries, and two concurrent attempts to settle the last $15. No payment provider participates.
+
+Keep live writes off until payer authority and family terms are verified, previously billed items and balances are reconciled, and duplicate draft links and unpaid void and reissue are verified. A live transaction requires separate approval.
