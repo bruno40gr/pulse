@@ -159,3 +159,24 @@ test('acceptance records the version and maps refusals without leaking detail', 
   const unconfirmed = scenario(); unconfirmed.rpcResult = () => ({ data: { accepted_at: null }, error: null })
   assert.equal((await accept(unconfirmed)).response.status, 503)
 })
+
+test('Onboarding shows historical subscription evidence only to the signed-in school owner', async () => {
+  const route = 'app/api/academy/opus-terms/route.ts'
+  const url = endpoint.replace('invitations','opus-terms')
+  const admin = scenario()
+  admin.fixtures.roles[0].key = 'admin'
+  for (const [s, target] of [[{},url],[admin,url],[scenario(),url.replace(HEAD,DEMO)],[scenario(),url+'&tenant='+HEAD]]) {
+    const h = harness(s)
+    assert.ok([400,401,403].includes((await h.load(route).GET(new Request(target))).status))
+    assert.equal(h.getQueries().some(q => q.operation === 'rpc'), false)
+  }
+  const rows = [{ accepted: true, source_version: 'June' }, { accepted: false, source_version: null }]
+  const h = harness({ ...scenario(), rpcResult: ({ name, payload }) => {
+    assert.equal(name, 'school_opus_terms')
+    assert.deepEqual({ ...payload }, { p_tenant: HEAD, p_actor: id(2), p_auth_source: 'supabase' })
+    return { data: rows, error: null }
+  } })
+  const result = await h.load(route).GET(new Request(url))
+  assert.equal(result.status,200)
+  assert.deepEqual(await result.json(), { records: rows })
+})

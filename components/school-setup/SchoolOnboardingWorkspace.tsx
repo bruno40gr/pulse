@@ -96,6 +96,7 @@ export default function SchoolOnboardingWorkspace() {
 
   return <>{storageError && <Notice variant="error">{storageError}</Notice>}
     <SchoolSetup
+      termsTenant={tenant || getActiveTenantId()}
       key={tenant || 'account'}
       persistenceStatus={saveStatus}
       emailTemplates={<EmailTemplateSettings tenantId={tenant || getActiveTenantId()} />}
