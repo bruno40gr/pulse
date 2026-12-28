@@ -76,17 +76,27 @@ end $$;
 revoke all on function public.cancel_lesson_with_credit(uuid,uuid,text,uuid,bigint,text,jsonb,text) from public,anon,authenticated;
 grant execute on function public.cancel_lesson_with_credit(uuid,uuid,text,uuid,bigint,text,jsonb,text) to service_role;
 
--- Until there is an explicit reversal workflow, never restore a credited source
--- while leaving a second bookable lesson in the ledger.
+-- Reversals rebuild all occurrences in the series. Check the restored rows
+-- immediately, but allow unchanged cancelled sources to be reinserted.
 create function public.guard_credited_lesson() returns trigger
 language plpgsql security definer set search_path='' as $$
 begin
-  if exists(select from public.makeup_credits where tenant_id=old.tenant_id and source_occurrence_id=old.id)
+  if tg_op='DELETE' then
+    if exists(select from public.makeup_credits where tenant_id=old.tenant_id and source_occurrence_id=old.id)
+      and not exists(select from public.operational_calendar_occurrences
+        where tenant_id=old.tenant_id and id=old.id and series_id=old.series_id and status='cancelled')
+      then raise exception 'Review existing makeup'; end if;
+    return old;
+  end if;
+  if exists(select from public.makeup_credits where tenant_id=new.tenant_id and source_occurrence_id=new.id)
     then raise exception 'Review existing makeup'; end if;
   return new;
 end $$;
 revoke all on function public.guard_credited_lesson() from public,anon,authenticated,service_role;
-create trigger guard_credited_lesson before update of status on public.operational_calendar_occurrences
-  for each row when (old.status='cancelled' and new.status is distinct from old.status)
+create trigger guard_credited_lesson before insert or update of status on public.operational_calendar_occurrences
+  for each row when (new.status is distinct from 'cancelled')
+  execute function public.guard_credited_lesson();
+create constraint trigger retain_credited_lesson after delete on public.operational_calendar_occurrences
+  deferrable initially deferred for each row when (old.status='cancelled')
   execute function public.guard_credited_lesson();
 commit;
