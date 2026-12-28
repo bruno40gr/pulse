@@ -10,12 +10,19 @@ begin
  select id into strict actor from tenant_memberships;
  select person_id into strict teacher from instructors;
  insert into operational_enrollment_lifecycles
- select t,e.id,1,encode(sha256(convert_to(to_jsonb(e)::text,'UTF8')),'hex'),repeat('a',64),
+ select t,e.id,0,encode(sha256(convert_to(to_jsonb(e)::text,'UTF8')),'hex'),repeat('a',64),
    s.timezone,s.starts_on,null,'{}',actor,now() from enrollments e;
  update academy_workspaces set state=jsonb_set(state,'{setup}',state->'setup'||jsonb_build_object(
-    'teachers',jsonb_build_array(jsonb_build_object('id',teacher,'values',jsonb_build_object('serviceIds','["piano"]'))),
+    'school','[{"values":{"timezone":"Etc/UTC"}}]'::jsonb,
+    'services','[{"id":"piano","values":{"name":"Piano"}}]'::jsonb,
+    'locations','[{"id":"main","values":{"name":"Main"},"rooms":[{"id":"room","name":"Room","capacity":"2","serviceIds":["piano"]}]}]'::jsonb,
+    'teachers',jsonb_build_array(jsonb_build_object('id',teacher,'values',jsonb_build_object(
+      'serviceIds','["piano"]','availability',(select jsonb_agg(jsonb_build_object(
+       'day',d,'from',540,'to',1080))::text from generate_series(0,6) d)))),
     'calendarPolicy',jsonb_build_array(jsonb_build_object('values',jsonb_build_object('policy',
-      jsonb_build_object('series',jsonb_build_array(jsonb_build_object('series_id',s.id,'service_id','piano')))::text)))));
+      jsonb_build_object('version',1,'capacity_unit','everyone','blocks','[]'::jsonb,
+        'commitments_reviewed_from',s.starts_on,'commitments_reviewed_through',s.through_date,
+        'series',jsonb_build_array(jsonb_build_object('series_id',s.id,'service_id','piano','required_people',2)))::text)))));
  insert into operational_calendar_occurrences(id,tenant_id,series_id,original_date,wall_start,duration_minutes,
    teacher_person_id,location,room) values(absence,t,s.id,s.through_date-2,s.through_date-2+time '12:00',30,teacher,'Main','Room');
  -- A matching anchor outside the roster dates cannot earn a credit.
@@ -44,6 +51,12 @@ begin
    slot:=s.through_date-2+n+time '15:00';
    req:=gen_random_uuid();
    set local role service_role;
+   if to_regclass('public.operational_resource_bindings') is not null then
+     begin
+       perform private_makeup_gateway(t,actor,'supabase',actor,false,'preview',null,null,null,c,req,slot+interval '5 hours',null,null);
+       assert false,'Booked outside teacher hours';
+     exception when raise_exception then assert sqlerrm='Outside teacher availability',sqlerrm; end;
+   end if;
    review:=private_makeup_gateway(t,actor,'supabase',actor,false,'preview',null,null,null,c,req,slot,null,null);
    reset role;
    begin

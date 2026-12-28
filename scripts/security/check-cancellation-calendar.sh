@@ -46,7 +46,7 @@ begin
  insert into students values(st,t,st);
  insert into enrollments values(e,t,st,'private','active','{"subscription_id":"sub","source_client_id":"s","source_staff_id":"instructor","status":"active"}');
  insert into academy_workspaces values(t,'{"setup":{"policies":[{"values":{"notice":"48","expiry":"6"}}]}}',1);
- insert into operational_calendar_series values(series,t,e,st,'sub','s','instructor','{}',repeat('a',64),'UTC',dt::date-2,dt::date+4);
+ insert into operational_calendar_series values(series,t,e,st,'sub','s','instructor','{}',repeat('a',64),'Etc/UTC',dt::date-2,dt::date+4);
  insert into operational_calendar_occurrences values(o,t,series,dt::date,dt,30,teacher,'Main','Room');
  p:=jsonb_build_object('occurrence_id',o,'status','cancelled','wall_start',to_char(dt,'YYYY-MM-DD"T"HH24:MI:SS'),'duration_minutes',30,'teacher_person_id',teacher,'location','Main','room','Room');
  set local role service_role;
@@ -153,7 +153,9 @@ end$$;
 SQL
 echo "$mode: real preview, settings invalidation, membership revocation, cancellation, audit, credit, replay, reversal and concurrent retry passed"
 # Exercise both upgrade paths with the actual calendar keys, credit constraints
-# and attendance foreign keys. Only lower-level hours and admin duties are stubbed.
+# and attendance foreign keys. For full pupil and recurrence migration coverage,
+# supply the trusted schema-only function file described in the release notes.
+# The default test substitutes lower-level hours and admin duties.
 run_sql < supabase/migrations/202612020010_teacher_day_persistence.sql
 run_sql <<'SQL'
 alter table people add column first_name text, add column last_name text;
@@ -165,13 +167,38 @@ update tenant_memberships set person_id=id,auth_user_id=id;
 create table account_holders(tenant_id uuid,account_id uuid,person_id uuid);
 create table permissions(id uuid primary key default gen_random_uuid(),key text unique,description text);
 create table role_permissions(role_id uuid,permission_id uuid);
+SQL
+if [[ -n ${CALENDAR_SCHEMA_FUNCTIONS:-} ]]; then
+  {
+    echo 'create table operational_resource_bindings(tenant_id uuid,location_id text,room_id text,calendar_location text,calendar_room text);'
+    sed -n '5,51p' supabase/migrations/202612070009_operational_admin_assignments.sql
+    cat "$CALENDAR_SCHEMA_FUNCTIONS"
+    echo
+    for migration in supabase/migrations/2026120700{10..22}_*.sql; do
+      echo "\\echo Applying $migration"
+      cat "$migration"
+      echo
+    done
+  } | run_sql
+  run_sql < scripts/security/private-calendar-settings.sql
+else
+  run_sql <<'SQL'
 create function validate_recurring_calendar_hours(uuid,uuid) returns void language plpgsql as $$begin end$$;
 create function validate_operational_admin(uuid) returns void language plpgsql as $$begin end$$;
 SQL
 sed '/^-- Preserve the complete/,$d' supabase/migrations/202612070014_calendar_correction_access.sql | sed '/^BEGIN;$/d' | run_sql
 sed -n '/^CREATE TABLE IF NOT EXISTS public.operational_enrollment_lifecycles/,/^REVOKE ALL/p' supabase/migrations/202612070018_ongoing_calendar_initial_save.sql | run_sql
 sed -n '/^CREATE OR REPLACE FUNCTION public.validate_recurring_calendar_reservations/,/^\$\$;/p' supabase/migrations/202612070022_rolling_calendar_recurrence.sql | run_sql
+fi
 for migration in supabase/migrations/2026122400{08,09,10}_private_makeup*.sql; do run_sql < "$migration"; done
 run_sql < supabase/pending/private-attendance-credits.sql
 run_sql < scripts/security/combined-private-credits.sql
+if [[ -n ${CALENDAR_SCHEMA_FUNCTIONS:-} ]]; then
+  {
+    echo 'begin; create temp view service_review as'
+    cat supabase/pending/headliner-private-service-review.sql
+    cat scripts/security/check-private-service-review.sql
+    echo 'rollback;'
+  } | run_sql
+fi
 done

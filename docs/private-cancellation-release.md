@@ -16,9 +16,32 @@ For an application rollback restore the previous verified deployment. Before rol
 
 ## Private attendance and redemption (review only)
 
-Review the enrollment lifecycle, calendar authorization, recurring reservation checks, cancellation safeguards and private booking migrations first. Production lacked operational_enrollment_lifecycles, operational_calendar_corrector, validate_recurring_calendar_reservations and the cancellation, booking, gateway and times functions at review. Capture the writer and gateway definitions and grants before considering `supabase/pending/private-attendance-credits.sql`. Check their full bodies against the reviewed versions, since the upgrade checks only the fragments it replaces. The contact-period rehearsal substitutes authorization, availability and cron dependencies. The combined check in `check-cancellation-calendar.sh` uses the calendar and attendance tables, the ledger, the permission check, the lifecycle table, the reservation validator and the private booking functions. Both cancellation upgrade paths exercise revoked permissions after preview and booking from cancellation and absence. Identity data is fictional. The check substitutes teacher hours and admin duties and extracts selected dependencies from migrations. It does not replay the entire predecessor chain.
+Review the enrollment lifecycle, calendar authorization, recurring reservation checks, cancellation safeguards and private booking migrations first. Production lacked operational_enrollment_lifecycles, operational_calendar_corrector, validate_recurring_calendar_reservations and the cancellation, booking, gateway and times functions at review. Capture the writer and gateway definitions and grants before considering `supabase/pending/private-attendance-credits.sql`. Check their full bodies against the reviewed versions, since the upgrade checks only the fragments it replaces. The contact-period rehearsal substitutes authorization, availability and cron dependencies. The combined check in `check-cancellation-calendar.sh` uses the calendar and attendance tables, the ledger, the permission check, the lifecycle table, the reservation validator and the private booking functions. Both cancellation upgrade paths exercise revoked permissions after preview and booking from cancellation and absence. Identity data is fictional. The default mode substitutes teacher hours and admin duties and extracts selected dependencies from migrations.
 
-The read-only production check found the earlier teacher availability predicate. The pupil availability and review prerequisites (202612070012 and 202612070013) were missing. Applying the calendar authorization and rolling recurrence migrations directly would fail their predecessor checks. Also review 202612070014 before use. It grants calendar.correct to all existing and future roles. The combined fixture only has a fictional owner. Do not infer approval for a school-wide grant from the rehearsal. Rehearse the full sequence with the target schema before release.
+The read-only production check found the earlier teacher availability predicate. The pupil availability and review prerequisites (202612070012 and 202612070013) were missing. Applying the calendar authorization and rolling recurrence migrations directly would fail their predecessor checks. Commit `ff134d62` deliberately grants calendar.correct to existing and future roles by default. The makeup gateway separately requires an owner or admin for staff bookings. Revoking the permission after preview must block confirmation.
+
+### Test against the target function definitions
+
+Use a private schema-only extract of these nine public functions from the pre-upgrade database. Export as plain SQL with one semicolon after each definition, for example with `psql -XAt`. Check that the file contains exactly these definitions and no data or client commands. Keep it outside the repository.
+
+```sql
+select pg_get_functiondef(oid) || ';'
+from pg_proc where pronamespace='public'::regnamespace and proname in (
+  'correct_operational_calendar_before_settings_gate','operational_calendar_gateway',
+  'preview_operational_calendar_provision','provision_operational_calendar',
+  'read_operational_calendar_series','validate_operational_admin',
+  'validate_operational_reservations_before_admin','validate_operational_setup',
+  'operational_onboarding_owner'
+) order by proname;
+```
+
+Run `CALENDAR_SCHEMA_FUNCTIONS=/path/to/verified-functions.sql bash scripts/security/check-cancellation-calendar.sh`. This mode applies all migrations from 202612070010 through 202612070022 after the initial cancellation checks. It tests lifecycle creation, existing and new role grants, teacher hours, revocation and makeup booking on fictional records. The admin validator runs with no duties. The test does not cover event conflicts, real school data writes or the entire live correction workflow.
+
+### Review the proposed services
+
+Run `supabase/pending/headliner-private-service-review.sql` read-only. It returns suggestions by workspace revision, leaves mapped series alone and omits suggestions for ambiguous services, missing rooms, insufficient capacity or unsupported teaching assignments. The proposed two occupants are the student and instructor. No room or schedule changes are inferred. Recheck the revision and separately verify lifecycle evidence, availability and commitment dates before any adoption.
+
+### Activation and recovery
 
 Installing the attendance trigger would affect new attendance writes immediately, even with booking disabled. There is no backfill. Booking requires both ENABLE_PRIVATE_MAKEUPS and ENABLE_OPERATIONAL_CALENDAR_CORRECTIONS. The optional headliner-makeup-expiry.sql registers an hourly job paused. The booking checks enforce expiry independently.
 
