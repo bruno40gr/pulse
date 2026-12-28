@@ -1,6 +1,7 @@
 'use client'
 
 import { useState } from 'react'
+import FamilyTerms from '@/components/school-setup/FamilyTerms'
 import { EnrollmentVersion, OpusTerms } from '@/components/school-setup/OpusTerms'
 import { FileText, ClipboardCheck } from 'lucide-react'
 import { EmptyState } from '@/components/academy/ui/EmptyState'
@@ -65,6 +66,7 @@ export default function AgreementsPanel({ tenant, timezone, value, services, onS
       {tenant && revision.scope === 'School-wide' && revision.version === agreement.revisions.length &&
         <EnrollmentVersion key={tenant} tenant={tenant} timezone={timezone} text={revision.content} effective={revision.effective} version={revision.version} />}
     </div>) : <p>No saved versions.</p>}</details>{!tenant && <EmptyState variant="embedded" density="compact" icon={<ClipboardCheck size={24} aria-hidden="true" />} title="No acceptances recorded" description="Acceptance history will appear here when families accept a published version." />}</DenseSectionPanel>) : <EmptyState variant="embedded" icon={<FileText size={32} aria-hidden="true" />} title="Create your enrollment agreement" description="Start with school-wide terms. Add separate agreements or waivers for camps, parties and one-off events when needed." action={<Button type="button" onClick={add}>Create school-wide agreement</Button>} />}
+    {!draft && tenant && <FamilyTerms key={'terms-' + tenant} tenant={tenant} />}
     {!draft && tenant && <OpusTerms key={tenant} tenant={tenant} />}
   </DenseSectionPanel>
 }

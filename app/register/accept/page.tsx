@@ -21,11 +21,11 @@ export default function AcceptInvitationPage() {
   const [busy, setBusy] = useState(false)
 
   useEffect(() => {
-    const value = new URLSearchParams(window.location.search).get('token') || ''
+    const value = new URLSearchParams(window.location.hash.slice(1) || window.location.search).get('token') || ''
     setToken(value)
     if (!value) { setError('This link is missing its invitation code.'); return }
     let active = true
-    void fetch(`/api/register/accept?token=${encodeURIComponent(value)}`, { cache: 'no-store' })
+    void fetch('/api/register/accept', { cache: 'no-store', headers: { 'X-Invitation': value } })
       .then(async response => { const body = await response.json(); if (!response.ok) throw new Error(body.error || 'This invitation could not be loaded.'); return body as Invitation })
       .then(body => { if (active) setInvitation(body) })
       .catch(cause => { if (active) setError(cause instanceof Error ? cause.message : 'This invitation could not be loaded.') })
@@ -58,7 +58,7 @@ export default function AcceptInvitationPage() {
         <p style={{ ...typography.bodySmall, color: colors.textSecondary }}>This link expires {new Date(invitation.expires_at).toLocaleString()} and can be used once.</p>
         <section aria-label={`Terms version ${invitation.terms_version}`} style={{ display: 'grid', gap: spacing.sm }}>
           <SectionTitle as="h2" variant="card">Terms and conditions · {invitation.terms_version}</SectionTitle>
-          <div style={{ maxHeight: '45dvh', overflow: 'auto', whiteSpace: 'pre-wrap', padding: spacing.md, border: `1px solid ${colors.border}`, borderRadius: radius.md, background: colors.surface }}>{invitation.terms_body}</div>
+          <div style={{ maxHeight: '45dvh', overflow: 'auto', whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', padding: spacing.md, border: `1px solid ${colors.border}`, borderRadius: radius.md, background: colors.surface }}>{invitation.terms_body}</div>
         </section>
         <Checkbox label={`I am ${invitation.person_name || 'the account holder'} and I have read and accept these terms (${invitation.terms_version}).`} checked={checked} onChange={event => setChecked(event.target.checked)} disabled={busy} />
         {error && <Notice variant="warning">{error}</Notice>}

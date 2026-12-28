@@ -25,8 +25,9 @@ export function InviteAccountHolder({ tenantId, accountId, personId, email }: { 
   const [version, setVersion] = useState('v1')
   const [text, setText] = useState('')
   const [selected, setSelected] = useState('')
-  const [to, setTo] = useState(email)
-  const [link, setLink] = useState('')
+  const to = email
+  const [canSend,setCanSend] = useState(false)
+  const [submitted, setSubmitted] = useState(false)
   const [expires, setExpires] = useState('')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
@@ -36,6 +37,7 @@ export function InviteAccountHolder({ tenantId, accountId, personId, email }: { 
     void call(endpoint).then(body => {
       if (!active) return
       const rows: Terms[] = Array.isArray(body.terms) ? body.terms : []
+      setCanSend(body.canSend === true)
       setTerms(rows)
       if (rows[0]) setSelected(rows[0].version)
     }).catch(e => { if (active) setError(e.message) })
@@ -48,23 +50,25 @@ export function InviteAccountHolder({ tenantId, accountId, personId, email }: { 
       await call(endpoint, { action: 'publish_terms', version, body: text })
       const body = await call(endpoint)
       const rows: Terms[] = Array.isArray(body.terms) ? body.terms : []
+      setCanSend(body.canSend === true)
       setTerms(rows); setSelected(version); setText('')
     } catch (cause) { setError(cause instanceof Error ? cause.message : 'Terms could not be published.') }
     finally { setBusy(false) }
   }
 
   async function invite() {
-    setBusy(true); setError(''); setLink('')
+    setBusy(true); setError(''); setSubmitted(false)
     try {
       const body = await call(endpoint, { action: 'invite', account_id: accountId, person_id: personId, email: to.trim(), terms_version: selected })
-      setLink(`${window.location.origin}${body.accept_path}`)
+      if (body.submitted !== true) throw Error('Delivery unconfirmed.')
+      setSubmitted(true)
       setExpires(String(body.expires_at || ''))
     } catch (cause) { setError(cause instanceof Error ? cause.message : 'The invitation could not be created.') }
     finally { setBusy(false) }
   }
 
   return <DenseSectionPanel title="Account-holder registration">
-    <Notice>The family completes registration and accepts the terms themselves. This creates a single-use link and does not email anyone yet, and it records no acceptance on their behalf.</Notice>
+    <Notice>The family completes registration and accepts the terms themselves. Send a private, single-use link to the account holder’s saved address.</Notice>
     {error && <Notice variant="warning">{error}</Notice>}
     {terms === null ? <p>Loading published terms…</p> : terms.length === 0 ? <>
       <p>No terms have been published for this school. Publish a version first; published versions can never be edited, so a change becomes a new version.</p>
@@ -76,14 +80,11 @@ export function InviteAccountHolder({ tenantId, accountId, personId, email }: { 
     </> : <>
       <FieldGrid>
         <Select label="Published terms" value={selected} onChange={event => setSelected(event.target.value)}>{terms.map(term => <option key={term.version} value={term.version}>{term.version} · {new Date(term.published_at).toLocaleDateString()}</option>)}</Select>
-        <Input label="Send invitation to" type="email" value={to} onChange={event => setTo(event.target.value)} />
+        <Input label="Send invitation to" type="email" value={to} readOnly />
       </FieldGrid>
-      <Button disabled={busy || !selected || !to.trim()} onClick={() => void invite()}>{busy ? 'Creating…' : 'Create invitation link'}</Button>
-      {link && <>
-        <p>Single-use link, expires {expires ? new Date(expires).toLocaleString() : 'in 7 days'}. Copy it now — it is not shown again.</p>
-        <Input label="Invitation link" readOnly value={link} onFocus={event => event.currentTarget.select()} />
-        <Button variant="secondary" onClick={() => void navigator.clipboard?.writeText(link)}>Copy link</Button>
-      </>}
+      {!canSend && <Notice>Private invitation email is not configured for this school.</Notice>}
+      <Button disabled={!canSend || busy || submitted || !selected || !to.trim()} onClick={() => void invite()}>{busy ? 'Sending…' : 'Email invitation'}</Button>
+      {submitted && <Notice>Submitted for delivery. The link expires {new Date(expires).toLocaleString()}. Check Agreements &amp; acceptance for a response.</Notice>}
     </>}
   </DenseSectionPanel>
 }

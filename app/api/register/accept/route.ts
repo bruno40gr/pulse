@@ -12,9 +12,10 @@ const refusal = (message: string) => message.includes('expired') ? [410, 'This i
 export async function GET(request: Request) {
   if (process.env.ENABLE_NATIVE_ENROLLMENT !== 'true') return reply({ error: 'Not found.' }, 404)
   const params = new URL(request.url).searchParams
-  if ([...params.keys()].some(key => key !== 'token') || params.getAll('token').length !== 1 || !token(params.get('token'))) return reply({ error: 'Invitation link is not valid.' }, 400)
+  const values = [...params.getAll('token'), ...(request.headers.has('x-invitation') ? [request.headers.get('x-invitation')] : [])]
+  if ([...params.keys()].some(key => key !== 'token') || values.length !== 1 || !token(values[0])) return reply({ error: 'Invitation link is not valid.' }, 400)
   try {
-    const { data, error } = await supabaseAdmin.rpc('read_account_invitation', { p_token_hash: hash(params.get('token')!) })
+    const { data, error } = await supabaseAdmin.rpc('read_account_invitation', { p_token_hash: hash(values[0]) })
     if (error) { const [status, message] = refusal(String(error.message)); return reply({ error: message }, status as number) }
     if (!data || typeof data.terms_body !== 'string' || !data.terms_version || !data.terms_sha256) return reply({ error: 'Invitation requires review.' }, 503)
     return reply({ person_name: data.person_name, account_name: data.account_name, email: data.email, expires_at: data.expires_at, terms_version: data.terms_version, terms_body: data.terms_body, terms_sha256: data.terms_sha256 })
@@ -33,7 +34,7 @@ export async function POST(request: Request) {
     if (!body || Object.keys(body).sort().join(',') !== 'token' || !token(body.token)) return reply({ error: 'Invitation link is not valid.' }, 400)
     const userAgent = (request.headers.get('user-agent') || '').trim().slice(0, 400)
     if (!userAgent) return reply({ error: 'Accept terms in a normal browser.' }, 400)
-    const { data, error } = await supabaseAdmin.rpc('accept_account_invitation', { p_token_hash: hash(body.token), p_user_agent: userAgent })
+    const { data, error } = await supabaseAdmin.rpc('accept_family_terms', { p_token_hash: hash(body.token), p_user_agent: userAgent })
     if (error) { const [status, message] = refusal(String(error.message)); return reply({ error: message }, status as number) }
     if (!data || !data.accepted_at || data.terms_version === undefined) return reply({ error: 'Acceptance was not confirmed. Try the link again.' }, 503)
     return reply({ accepted_at: data.accepted_at, terms_version: data.terms_version, enrollments_updated: data.enrollments_updated ?? 0 })

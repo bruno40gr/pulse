@@ -12,12 +12,13 @@ const acceptUrl = 'http://synthetic.invalid/api/register/accept'
 const sha = value => createHash('sha256').update(value).digest('hex')
 const post = (url, body, headers = {}) => new Request(url, { method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: JSON.stringify(body) })
 function scenario() {
-  return { env: { ENABLE_NATIVE_ENROLLMENT: 'true' }, authUser: { id: 'auth' }, fixtures: {
+  return { env: { ENABLE_NATIVE_ENROLLMENT: 'true', FAMILY_TERMS_TENANT: HEAD, FAMILY_TERMS_RESEND_KEY: 'test',
+    FAMILY_TERMS_FROM: 'school@example.test', FAMILY_TERMS_ORIGIN: 'https://school.invalid' }, authUser: { id: 'auth' }, fixtures: {
     tenants: [{ id: HEAD }], tenant_memberships: [{ id: id(2), tenant_id: HEAD, person_id: id(5), auth_user_id: 'auth', role_id: id(3), status: 'active' }], roles: [{ id: id(3), tenant_id: HEAD, key: 'owner' }], role_permissions: [], permissions: [],
     terms_versions: [{ tenant_id: HEAD, version: 'v1', published_at: '2026-11-26T00:00:00.000Z' }],
   }, rpcResult: ({ name, payload }) => {
     if (name === 'publish_terms_version') return { data: { version: payload.p_version, sha256: 'a'.repeat(64) }, error: null }
-    if (name === 'create_account_invitation') return { data: { id: payload.p_id, expires_at: '2026-12-03T00:00:00.000Z', terms_version: payload.p_terms_version }, error: null }
+    if (name === 'create_family_terms_invitation') return { data: { id: payload.p_id, expires_at: '2026-12-03T00:00:00.000Z', terms_version: payload.p_terms_version }, error: null }
     return null
   } }
 }
@@ -81,16 +82,27 @@ test('invitation bodies are strictly parsed and reject cross-site writes', async
 })
 
 test('terms publish once, and only a hash of the invitation token reaches storage', async () => {
-  const h = harness(), route = h.load(academy)
+  const config = scenario()
+  let message
+  config.syntheticFetch = async (url, opts) => {
+    assert.equal(url, 'https://api.resend.com/emails')
+    message = JSON.parse(opts.body)
+    return Response.json({ id: id(41) })
+  }
+  config.queryResult = q => q.operation === 'update' ? { data: { id: q.filters.find(f => f[1] === 'id')[2] } } : null
+  const h = harness(config), route = h.load(academy)
   const published = await route.POST(post(endpoint, { action: 'publish_terms', version: 'v2', body: 'Synthetic terms body long enough to publish.' }), params)
   assert.equal(published.status, 200)
   const created = await route.POST(post(endpoint, inviteBody()), params)
   assert.equal(created.status, 200)
   const body = await created.json()
-  assert.match(body.accept_path, /^\/register\/accept\?token=[a-f0-9]{64}$/)
-  const token = body.accept_path.split('token=')[1]
+  assert.equal(body.submitted,true)
+  assert.deepEqual(message.to,['holder@example.test'])
+  const token = message.text.match(/https:\/\/school.invalid\/register\/accept#token=([a-f0-9]{64})$/)[1]
+  assert.ok(!JSON.stringify(body).includes(token))
+  assert.equal(body.accept_path,undefined)
   const rpcs = h.getQueries().filter(q => q.operation === 'rpc')
-  assert.deepEqual(rpcs.map(q => q.table), ['publish_terms_version', 'create_account_invitation'])
+  assert.deepEqual(rpcs.map(q => q.table), ['publish_terms_version', 'create_family_terms_invitation'])
   assert.equal(rpcs[0].payload.p_body, 'Synthetic terms body long enough to publish.')
   const invite = rpcs[1].payload
   assert.equal(invite.p_account, id(20))
@@ -99,7 +111,7 @@ test('terms publish once, and only a hash of the invitation token reaches storag
   assert.equal(invite.p_hours, 168)
   assert.equal(invite.p_token_hash, sha(token), 'Storage receives the hash of the emitted token')
   assert.ok(!JSON.stringify(h.getQueries()).includes(token), 'The raw token never reaches storage')
-  assert.ok(h.getWrites().every(q => q.operation === 'rpc'), 'No direct table writes')
+  assert.equal(h.getQueries().find(q => q.operation === 'update').payload.delivery_id,id(41))
 })
 
 test('invitation failures never fabricate a link', async () => {
@@ -179,4 +191,38 @@ test('Onboarding shows historical subscription evidence only to the signed-in sc
   const result = await h.load(route).GET(new Request(url))
   assert.equal(result.status,200)
   assert.deepEqual(await result.json(), { records: rows })
+})
+
+
+test('family email is opt-in and delivery is distinct from acceptance', async () => {
+  const s = scenario()
+  delete s.env.FAMILY_TERMS_RESEND_KEY
+  const h = harness(s)
+  assert.equal((await h.load(academy).POST(post(endpoint,inviteBody()))).status,503)
+  assert.equal(h.getWrites().length,0)
+  const failed = scenario()
+  failed.syntheticFetch = async () => Response.json({ error: 'private' },{ status: 500 })
+  const f = harness(failed)
+  assert.equal((await f.load(academy).POST(post(endpoint,inviteBody()))).status,503)
+  assert.equal(f.getQueries().find(q => q.operation === 'update').payload.delivery_failed,true)
+  const delivered = scenario()
+  delivered.fixtures.account_invitations = [{tenant_id: HEAD,id:id(4),delivery_id:id(41)}]
+  delivered.syntheticFetch = async () => Response.json({id:id(41),last_event:'delivered',text:'private'})
+  const result = await harness(delivered).load(academy).POST(post(endpoint,{action:'delivery',id:id(4)}))
+  assert.deepEqual(await result.json(),{status:'Delivered'})
+})
+
+test('published history requires owner access and a bounded page', async () => {
+  const s = scenario()
+  const body = {action:'review',version:'v1',page:0}
+  s.rpcResult = ({name,payload}) => {
+    assert.equal(name,'family_terms_review')
+    assert.equal(payload.p_tenant,HEAD)
+    return {data:{version:'v1',body:'Original wording',rows:[]}}
+  }
+  const route = harness(s).load(academy)
+  assert.equal((await (await route.POST(post(endpoint,body))).json()).body,'Original wording')
+  assert.equal((await route.POST(post(endpoint,{...body,page:-1}))).status,400)
+  s.fixtures.roles[0].key = 'admin'
+  assert.equal((await harness(s).load(academy).POST(post(endpoint,body))).status,403)
 })
