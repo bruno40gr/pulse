@@ -46,7 +46,7 @@ begin
     where s.tenant_id=p_tenant and s.id=p_series and e.service_type='private' for share of e;
   if not found or original.source_evidence ? 'makeup_credit' or exists(
     select from public.operational_calendar_series_students m where m.tenant_id=p_tenant and m.series_id=p_series
-      and (m.student_id,m.enrollment_id) is distinct from (series_row.student_id,series_row.enrollment_id))
+      and ((m.student_id,m.enrollment_id) is distinct from (series_row.student_id,series_row.enrollment_id) or m.joined_on>original.original_date or m.left_on<=original.original_date))
     then raise exception 'Private cancellation only'; end if;
   if exists(select from public.makeup_credits where tenant_id=p_tenant and
       (source_occurrence_id=original.id or booked_occurrence_id=original.id))

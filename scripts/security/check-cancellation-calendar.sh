@@ -13,7 +13,7 @@ for mode in missing invoker; do
   docker exec "$db" createdb -U postgres "$mode"
   run_sql() { docker exec -i "$db" psql -XqAt -v ON_ERROR_STOP=1 -U postgres -d "$mode"; }
   if [ "$mode" = missing ]; then
-    echo 'create role service_role; create role anon; create role authenticated;' | run_sql
+    echo 'create role service_role bypassrls; create role anon; create role authenticated;' | run_sql
   fi
 run_sql <<'SQL'
 create table tenants(id uuid primary key);
@@ -152,4 +152,26 @@ do $$begin
 end$$;
 SQL
 echo "$mode: real preview, settings invalidation, membership revocation, cancellation, audit, credit, replay, reversal and concurrent retry passed"
+# Exercise both upgrade paths with the actual calendar keys, credit constraints
+# and attendance foreign keys. Only lower-level hours and admin duties are stubbed.
+run_sql < supabase/migrations/202612020010_teacher_day_persistence.sql
+run_sql <<'SQL'
+alter table people add column first_name text, add column last_name text;
+alter table students add column account_id uuid;
+update students set account_id=tenant_id;
+alter table enrollments add column instrument text;
+alter table tenant_memberships add column person_id uuid, add column auth_user_id uuid;
+update tenant_memberships set person_id=id,auth_user_id=id;
+create table account_holders(tenant_id uuid,account_id uuid,person_id uuid);
+create table permissions(id uuid primary key default gen_random_uuid(),key text unique,description text);
+create table role_permissions(role_id uuid,permission_id uuid);
+create function validate_recurring_calendar_hours(uuid,uuid) returns void language plpgsql as $$begin end$$;
+create function validate_operational_admin(uuid) returns void language plpgsql as $$begin end$$;
+SQL
+sed '/^-- Preserve the complete/,$d' supabase/migrations/202612070014_calendar_correction_access.sql | sed '/^BEGIN;$/d' | run_sql
+sed -n '/^CREATE TABLE IF NOT EXISTS public.operational_enrollment_lifecycles/,/^REVOKE ALL/p' supabase/migrations/202612070018_ongoing_calendar_initial_save.sql | run_sql
+sed -n '/^CREATE OR REPLACE FUNCTION public.validate_recurring_calendar_reservations/,/^\$\$;/p' supabase/migrations/202612070022_rolling_calendar_recurrence.sql | run_sql
+for migration in supabase/migrations/2026122400{08,09,10}_private_makeup*.sql; do run_sql < "$migration"; done
+run_sql < supabase/pending/private-attendance-credits.sql
+run_sql < scripts/security/combined-private-credits.sql
 done

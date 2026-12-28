@@ -21,8 +21,8 @@ create table students(id uuid primary key);
 create table enrollments(id uuid primary key,tenant_id uuid,student_id uuid,service_type text);
 create table academy_workspaces(tenant_id uuid,state jsonb);
 create table operational_calendar_series(id uuid,tenant_id uuid,student_id uuid,enrollment_id uuid,timezone text);
-create table operational_calendar_occurrences(id uuid,tenant_id uuid,series_id uuid,status text,wall_start timestamp,teacher_person_id uuid,duration_minutes int,location text,room text,source_evidence jsonb);
-create table operational_calendar_series_students(tenant_id uuid,series_id uuid,student_id uuid,enrollment_id uuid);
+create table operational_calendar_occurrences(id uuid,tenant_id uuid,series_id uuid,status text,wall_start timestamp,teacher_person_id uuid,duration_minutes int,location text,room text,source_evidence jsonb,original_date date);
+create table operational_calendar_series_students(tenant_id uuid,series_id uuid,student_id uuid,enrollment_id uuid,joined_on date,left_on date);
 create table roles(id uuid,tenant_id uuid,key text);
 create table tenant_memberships(id uuid,tenant_id uuid,role_id uuid,status text,legacy_access_enabled boolean);
 -- Use the real gateway authorization. Only the underlying correction writer is a fixture.

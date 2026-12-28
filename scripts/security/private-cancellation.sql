@@ -15,7 +15,7 @@ begin
  insert into enrollments values(e,t,s,'private');
  insert into academy_workspaces values(t,'{}');
  insert into operational_calendar_series values(series,t,s,e,'UTC');
- insert into operational_calendar_occurrences values(o,t,series,'confirmed',start_time,null,30,'Main','Room','{}');
+ insert into operational_calendar_occurrences values(o,t,series,'confirmed',start_time,null,30,'Main','Room','{}',start_time::date);
  set local role service_role;
  begin
    perform cancel_lesson_with_credit(t,s,'supabase',series,1,'Test',patch,'approved');
@@ -30,10 +30,15 @@ begin
    assert false,'changed time';
  exception when raise_exception then assert sqlerrm='Calendar preview changed; review again'; end;
  reset role;
- insert into operational_calendar_series_students values(t,series,gen_random_uuid(),gen_random_uuid());
+ insert into operational_calendar_series_students values(t,series,gen_random_uuid(),gen_random_uuid(),current_date,null);
  begin
    perform cancel_lesson_with_credit(t,actor,'supabase',series,1,'Test',patch,'approved');
    assert false,'shared roster';
+ exception when raise_exception then assert sqlerrm='Private cancellation only'; end;
+ update operational_calendar_series_students set student_id=s,enrollment_id=e,left_on=start_time::date;
+ begin
+   perform cancel_lesson_with_credit(t,actor,'supabase',series,1,'Test',patch,'approved');
+   assert false,'outside roster dates';
  exception when raise_exception then assert sqlerrm='Private cancellation only'; end;
  delete from operational_calendar_series_students;
  assert (select status='confirmed' from operational_calendar_occurrences);

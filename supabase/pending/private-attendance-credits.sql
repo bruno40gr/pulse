@@ -68,7 +68,8 @@ begin
      and e.service_type='private';
  if not found or exists(select from public.operational_calendar_series_students r
    where r.tenant_id=lesson.tenant_id and r.series_id=lesson.series_id
-   and (r.student_id,r.enrollment_id) is distinct from (series_row.student_id,series_row.enrollment_id))
+   and ((r.student_id,r.enrollment_id) is distinct from (series_row.student_id,series_row.enrollment_id)
+     or r.joined_on>lesson.original_date or r.left_on<=lesson.original_date))
    then return new; end if;
  starts:=public.operational_calendar_unique_instant(lesson.wall_start,series_row.timezone);
  if lesson.source_evidence ? 'makeup_credit' then
@@ -124,6 +125,23 @@ end $$;
 revoke all on function public.record_private_attendance_credit() from public,anon,authenticated,service_role;
 create trigger record_private_attendance_credit after insert or update on public.operational_lesson_attendance
  for each row execute function public.record_private_attendance_credit();
+
+-- A series termination can bypass the single-lesson cancellation writer.
+-- It must not strand a live attendance credit on a cancelled source.
+create function public.retain_private_absence() returns trigger
+language plpgsql security definer set search_path='' as $$
+begin
+ if exists(select from public.makeup_credits c where c.tenant_id=old.tenant_id
+    and c.source_occurrence_id=old.id and c.attendance_id is not null
+    and c.status in ('available','booked','used')) then
+   raise exception 'Review attendance credit' using errcode='PT409';
+ end if;
+ return new;
+end $$;
+revoke all on function public.retain_private_absence() from public,anon,authenticated,service_role;
+create trigger retain_private_absence before update of status on public.operational_calendar_occurrences
+ for each row when (old.status='confirmed' and new.status='cancelled')
+ execute function public.retain_private_absence();
 
 -- Expired credits are immediately unavailable in the existing list and writer.
 -- Reconcile persisted states for a single school without touching booked credits.
