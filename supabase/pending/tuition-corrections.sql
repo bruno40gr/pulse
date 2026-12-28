@@ -183,5 +183,13 @@ begin
   ),'[]'::jsonb));
 end $$;
 revoke all on function public.contact_billing(uuid,uuid,uuid,jsonb) from public,anon,authenticated;
-grant execute on function public.contact_billing(uuid,uuid,uuid,jsonb) to service_role;
+-- Preserve the manual-payment boundary when replacing the legacy function.
+do $$
+begin
+  if to_regprocedure('public.write_verified_invoice(uuid,uuid,uuid,jsonb)') is null then
+    grant execute on function public.contact_billing(uuid,uuid,uuid,jsonb) to service_role;
+  else
+    revoke all on function public.contact_billing(uuid,uuid,uuid,jsonb) from service_role;
+  end if;
+end $$;
 commit;

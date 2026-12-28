@@ -40,6 +40,11 @@ declare
   result jsonb;
   invalid jsonb;
 begin
+  assert not has_function_privilege('service_role','contact_billing(uuid,uuid,uuid,jsonb)','execute');
+  begin
+    perform contact_invoice_workspace(fixture(10),fixture(20),fixture(41),jsonb_build_object('kind','issue','id',fixture(50)));
+    assert false,'non-owner issued through legacy workspace';
+  exception when sqlstate 'P0001' then assert sqlerrm='School owner authorization required'; end;
   assert not has_function_privilege('authenticated','contact_invoice_workspace(uuid,uuid,uuid,jsonb)','execute');
   assert not has_function_privilege('service_role','record_contact_payment(uuid,uuid,uuid,jsonb)','execute');
   perform workspace(jsonb_build_object('kind','create','id',fixture(50),'description','Workbook',

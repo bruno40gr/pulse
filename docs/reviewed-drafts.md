@@ -14,7 +14,7 @@ Run bash scripts/security/check-scheduled-drafts.sh from the billing/native-cycl
 
 ## ODE-14 verification
 
-The scheduler and its paused job are already installed on Headliner. Do not replay either script there. The separate pending manual payment SQL is for isolated rehearsal only. It restores the existing record command for an active owner. Receipt IDs must survive retries, including after an unknown response. A payer name records what staff typed. It cannot establish permission to pay or agreement to terms.
+The scheduler and its paused job are already installed on Headliner. Do not replay either script there. The separate pending manual payment SQL is for isolated rehearsal only. It restores the existing record command for an active owner. Receipt IDs must survive retries, including after an unknown response. Manual receipts now require a verified payer on the account. Issuance checks recorded acceptance against the published terms. Neither authorizes a debit.
 
 Run `bash scripts/security/check-manual-payments.sh` with Docker. It creates an isolated $25 workbook invoice and verifies draft rejection, a $10 receipt, changed and identical retries, and two concurrent attempts to settle the last $15. No payment provider participates.
 

@@ -10,6 +10,7 @@ declare
   data jsonb;
   amount integer;
 begin
+  assert not has_function_privilege('service_role','contact_billing(uuid,uuid,uuid,jsonb)','execute');
   select c.id,c.student_id,l.period_id,c.cents into strict old_id,s,period,amount
   from contact_charges c join contact_tuition_lines l on l.invoice_id=c.id
   where c.tenant_id=t and c.account_id=a order by c.id limit 1;

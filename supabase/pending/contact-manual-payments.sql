@@ -186,6 +186,9 @@ declare
   existing jsonb;
   target uuid := (p_action->>'id')::uuid;
 begin
+  if p_action is not null then
+    perform public.operational_onboarding_owner(p_tenant,p_actor,'supabase');
+  end if;
   if p_action->>'kind' = 'create' then
     perform pg_advisory_xact_lock(hashtextextended(p_tenant::text || p_account::text, 0));
     select invoice_detail into existing from public.contact_charges
@@ -239,6 +242,8 @@ begin
       ) a join public.contact_cash_receipts r on r.tenant_id=p_tenant and r.account_id=p_account and r.id=a.receipt_id),'[]'::jsonb));
 end $$;
 revoke all on function public.contact_invoice_workspace(uuid,uuid,uuid,jsonb) from public,anon,authenticated;
+-- Only the owner-checked workspace may dispatch to the legacy mutator.
+revoke all on function public.contact_billing(uuid,uuid,uuid,jsonb) from service_role;
 grant execute on function public.contact_invoice_workspace(uuid,uuid,uuid,jsonb) to service_role;
 -- Older installations cannot accept a write through the new route.
 create function public.write_verified_invoice(p_tenant uuid,p_account uuid,p_actor uuid,p_action jsonb)
