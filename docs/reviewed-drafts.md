@@ -19,3 +19,13 @@ The scheduler and its paused job are already installed on Headliner. Do not repl
 Run `bash scripts/security/check-manual-payments.sh` with Docker. It creates an isolated $25 workbook invoice and verifies draft rejection, a $10 receipt, changed and identical retries, and two concurrent attempts to settle the last $15. No payment provider participates.
 
 Keep live writes off until payer authority and family terms are verified, previously billed items and balances are reconciled, and duplicate draft links and unpaid void and reissue are verified. A live transaction requires separate approval.
+
+## Tuition corrections in isolation
+
+Run `bash scripts/security/check-contact-cycle-install.sh`. The disposable database applies the pending manual receipts and tuition corrections after the cycle bundle. The scheduled worker remains separate.
+
+Creating another tuition draft for the same period fails before it changes the account. Exact retries return the existing draft. For conflicts predating this guard, the account response includes `tuitionConflicts` on affected drafts. Each entry identifies a zero-based line, another invoice ID and whether that invoice is a draft. Drafts warn. An issued claim blocks issuance even after payment. Manual products with equal names and prices have independent identities.
+
+A trusted database operator can rehearse `void_contact_tuition(tenant, account, owner, invoice, reason)` for an issued tuition invoice with no allocation or credit. The function stores the original invoice and coverage in immutable history, removes the invoice from active balances and releases those dates in one transaction. The same owner and reason can retry. The original ID stays retired.
+
+For reissue, use `create_contact_tuition` with a fresh invoice ID, the original verified periods and a reviewed due date. Start as a draft. The original cycle terms and scheduled issue date are checked again at issuance. No customer communication or payment is triggered by the rehearsal.

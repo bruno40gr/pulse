@@ -50,6 +50,8 @@ if failure=$(bundle | sed '/^commit;$/i select 1/0;' | sql 2>&1); then exit 1; f
 bundle | sql
 if failure=$(bundle | sql 2>&1); then exit 1; fi
 [[ $failure == *"Cycle prerequisites failed"* ]] || { echo "$failure"; exit 1; }
+sql < supabase/pending/contact-manual-payments.sql
+sql < supabase/pending/tuition-corrections.sql
 {
   echo 'begin; set local plpgsql.check_asserts=on;'
   node scripts/security/contact-assignment-fixture.cjs
@@ -59,6 +61,43 @@ insert into roles select id,id,'owner' from tenants;
 insert into tenant_memberships select id,id,id,'active',false from tenants;
 SQL
   cat scripts/security/contact-assignment-roundtrip.sql
-  echo 'rollback;'
+  cat scripts/security/tuition-corrections.sql
+  cat scripts/security/tuition-issue-race.sql
+  echo 'commit;'
 } | sql
-echo 'Cycle installation, rollback, repeat refusal and agreement rehearsal passed.'
+# Set the issue time only in this disposable fixture, as in the roundtrip.
+sql <<'SQL' &
+begin;
+update contact_charges set issued_at='2027-01-01 08:00+00',issued_by=t
+  from competing_drafts where id=first_id;
+select pg_advisory_xact_lock(81425);
+select pg_sleep(2);
+commit;
+SQL
+first=$!
+for i in {1..50}; do
+  if [[ $(sql <<<"select count(*) from pg_locks where locktype='advisory' and objid=81425") == 1 ]]; then break; fi
+  sleep .05
+done
+[[ $i -lt 50 ]]
+sql <<'SQL'
+do $$
+begin
+  update contact_charges set issued_at='2027-01-01 08:00+00',issued_by=t
+    from competing_drafts where id=second_id;
+  assert false,'Duplicate issue succeeded';
+exception when sqlstate 'PT409' then assert sqlerrm='Tuition already invoiced';
+end $$;
+SQL
+wait "$first"
+sql <<'SQL'
+do $$
+begin
+  assert (select count(*)=1 from competing_drafts join contact_tuition_coverage on period_id=period and invoice_id=first_id);
+  assert (select issued_at is null from contact_charges join competing_drafts on id=second_id);
+  assert (select contact_invoice_workspace(t,a,t,null)->'charges' @> jsonb_build_array(
+    jsonb_build_object('id',second_id,'tuitionConflicts',jsonb_build_array(
+      jsonb_build_object('invoice',first_id,'line',0,'draft',false)))) from competing_drafts);
+end $$;
+SQL
+echo 'Cycle installation, rollback, agreement, correction and concurrent issue checks passed.'

@@ -11,6 +11,7 @@ export type Charge = {
   due: string
   detail?: InvoiceDetail
   draft: boolean
+  tuitionConflicts?: { line: number; invoice: string; draft: boolean }[]
   reference?: string
   payerId?: string
   subscriptionId?: string
