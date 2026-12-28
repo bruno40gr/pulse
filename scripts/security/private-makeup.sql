@@ -1,5 +1,9 @@
 -- Loaded into the synthetic tuition rehearsal before the assignment scenarios.
 alter table makeup_credits add column source_series_id uuid, add column expires_at timestamptz;
+alter table makeup_credits add column reason text, add column policy_source text,
+  add column notice_hours int, add column earned_at timestamptz default now();
+create table operational_lesson_attendance(id uuid primary key default gen_random_uuid(),
+ tenant_id uuid, occurrence_id uuid, student_person_id uuid,status text,unique(tenant_id,occurrence_id,student_person_id));
 alter table operational_calendar_series add column revision bigint default 0;
 alter table operational_calendar_occurrences add column teacher_person_id uuid,
   add column location text,add column room text,add column is_exception boolean default false,
@@ -93,6 +97,7 @@ begin
   exception when raise_exception then assert sqlerrm='Reviewed private enrollment required'; end;
   insert into operational_enrollment_lifecycles select t,e,'America/Los_Angeles','2028-01-31',null,
     '{}'::tsmultirange,encode(sha256(convert_to(to_jsonb(en)::text,'UTF8')),'hex') from enrollments en where en.id=e;
+  perform rehearse_attendance(t,a,s,e,series,period,holder,teacher);
   update makeup_credits set expires_at='2028-02-16' where id=credit;
   begin
     perform change_private_makeup(t,holder,'holder',a,credit,req,'2028-02-17 15:00',null);
