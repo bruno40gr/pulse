@@ -21,10 +21,31 @@ begin
        'day',d,'from',540,'to',1080))::text from generate_series(0,6) d)))),
     'calendarPolicy',jsonb_build_array(jsonb_build_object('values',jsonb_build_object('policy',
       jsonb_build_object('version',1,'capacity_unit','everyone','blocks','[]'::jsonb,
-        'commitments_reviewed_from',s.starts_on,'commitments_reviewed_through',s.through_date,
+        'commitments_reviewed_from',s.starts_on+1,'commitments_reviewed_through',s.through_date,
         'series',jsonb_build_array(jsonb_build_object('series_id',s.id,'service_id','piano','required_people',2)))::text)))));
  insert into operational_calendar_occurrences(id,tenant_id,series_id,original_date,wall_start,duration_minutes,
    teacher_person_id,location,room) values(absence,t,s.id,s.through_date-2,s.through_date-2+time '12:00',30,teacher,'Main','Room');
+ if to_regclass('public.operational_resource_bindings') is not null then
+   -- A completed lesson predates the reviewed window and has no current binding.
+   insert into operational_calendar_occurrences(id,tenant_id,series_id,original_date,wall_start,duration_minutes,
+     teacher_person_id,location,room)
+   values(gen_random_uuid(),t,s.id,s.starts_on,s.starts_on+time '12:00',30,teacher,'Main','Retired');
+   begin
+     perform validate_recurring_calendar_reservations(t,s.id);
+     assert false,'Expected ordinary recurrence to check historical dates';
+   exception when raise_exception then
+     assert sqlerrm='Existing commitments must be reviewed through the booking horizon',sqlerrm;
+   end;
+   begin
+     update academy_workspaces set state=jsonb_set(state,'{setup,locations,0,rooms,0,capacity}','"1"');
+     perform validate_private_makeup_reservations(t,s.id);
+     assert false,'Future room capacity ignored';
+   exception when raise_exception then
+     assert sqlerrm='Room capacity exceeded (all occupants including staff)',sqlerrm;
+   end;
+   assert not has_function_privilege('service_role','validate_private_makeup_hours(uuid,uuid)','execute');
+   assert not has_function_privilege('authenticated','validate_private_makeup_reservations(uuid,uuid)','execute');
+ end if;
  -- A matching anchor outside the roster dates cannot earn a credit.
  begin
    insert into operational_calendar_series_students(series_id,tenant_id,enrollment_id,student_id,

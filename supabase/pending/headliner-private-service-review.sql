@@ -6,7 +6,7 @@ with school as (
  from public.tenants t join public.academy_workspaces w on w.tenant_id=t.id
  where t.name='Headliner Music Academy' and t.is_demo=false
 ), private_series as (
- select s.id,s.tenant_id,w.revision,w.setup,w.policy,
+ select s.id,s.tenant_id,s.timezone,w.revision,w.setup,w.policy,
    array(select nullif(x->>'id','') from jsonb_array_elements(w.setup->'services') x
      where x#>>'{values,name}'=e.instrument) services,
    exists(select from public.operational_calendar_series_students m
@@ -23,7 +23,7 @@ with school as (
  when exists(select from jsonb_array_elements(s.policy->'series') x where x->>'series_id'=s.id::text)
    then 'already mapped'
  when cardinality(s.services)<>1 or s.services[1] is null then 'review service'
- when checks.lessons=0 then 'no confirmed lessons'
+ when checks.lessons=0 then 'no remaining confirmed lessons'
  when not checks.qualified then 'review teacher'
  when checks.unassigned then 'no room assigned'
  when not checks.rooms then 'review room or capacity'
@@ -42,6 +42,7 @@ with school as (
          and (r->'allServices'='true'::jsonb or r->'serviceIds' ? s.services[1]))=1) rooms
    from public.operational_calendar_occurrences o
    where o.tenant_id=s.tenant_id and o.series_id=s.id and o.status='confirmed'
+     and o.wall_start+o.duration_minutes*interval '1 minute' > (statement_timestamp() at time zone s.timezone)
  ) checks
 )
 select revision,id as series_id,outcome,

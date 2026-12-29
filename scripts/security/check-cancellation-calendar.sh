@@ -192,6 +192,7 @@ sed -n '/^CREATE OR REPLACE FUNCTION public.validate_recurring_calendar_reservat
 fi
 for migration in supabase/migrations/2026122400{08,09,10}_private_makeup*.sql; do run_sql < "$migration"; done
 run_sql < supabase/pending/private-attendance-credits.sql
+if [[ -n ${CALENDAR_SCHEMA_FUNCTIONS:-} ]]; then run_sql < supabase/pending/private-makeup-hours.sql; fi
 run_sql < scripts/security/combined-private-credits.sql
 if [[ -n ${CALENDAR_SCHEMA_FUNCTIONS:-} ]]; then
   {
