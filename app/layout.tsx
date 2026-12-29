@@ -1,26 +1,29 @@
 import type { Metadata, Viewport } from "next";
 import { interactionVariables } from '@/lib/interaction-theme'
-import { Archivo, Asap, DM_Sans, Pridi } from "next/font/google";
 import localFont from "next/font/local";
 import "./globals.css";
 
-// Archivo is a variable font; requesting a fixed weight list made the production
-// font loader fail to resolve it. Load the variable axis instead.
-const archivo = Archivo({
+const archivo = localFont({
+  src: "./fonts/archivo-wght.woff2",
   variable: "--font-archivo",
-  subsets: ["latin"],
+  weight: "100 900",
   display: "swap",
 });
 
-const asap = Asap({ variable: "--font-asap", subsets: ["latin"], display: "swap" });
-
-const dmSans = DM_Sans({
-  variable: "--font-dm-sans",
-  subsets: ["latin"],
-  weight: ["400", "500", "600", "700"],
+const asap = localFont({
+  src: "./fonts/asap-wght.woff2",
+  variable: "--font-asap",
+  weight: "100 900",
+  display: "swap",
 });
 
-// Bundle the font to avoid Google CSS URL parsing failures during production builds.
+const dmSans = localFont({
+  src: "./fonts/dm-sans-wght.woff2",
+  variable: "--font-dm-sans",
+  weight: "400 700",
+  display: "swap",
+});
+
 const baloo2 = localFont({
   src: "./fonts/Baloo2-variable.ttf",
   variable: "--font-baloo-2",
@@ -28,10 +31,15 @@ const baloo2 = localFont({
   display: "swap",
 });
 
-const pridi = Pridi({
+const pridi = localFont({
+  src: [
+    { path: "./fonts/pridi-400.woff2", weight: "400" },
+    { path: "./fonts/pridi-500.woff2", weight: "500" },
+    { path: "./fonts/pridi-600.woff2", weight: "600" },
+    { path: "./fonts/pridi-700.woff2", weight: "700" },
+  ],
   variable: "--font-pridi",
-  subsets: ["latin"],
-  weight: ["400", "500", "600", "700"],
+  display: "swap",
 });
 
 export const metadata: Metadata = {
