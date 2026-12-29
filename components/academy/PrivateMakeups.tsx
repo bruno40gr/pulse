@@ -62,7 +62,8 @@ function List({ tenant, query, onChanged }: { tenant: string; query: string; onC
   const [version, setVersion] = useState(0)
   const [credits, setCredits] = useState<Credit[] | null>(null)
   const [error, setError] = useState('')
-  const refresh = () => { setError(''); setCredits(null); setVersion(v => v + 1) }
+  const [scheduling, setScheduling] = useState<Credit | null>(null)
+  const refresh = () => { setScheduling(null); setError(''); setCredits(null); setVersion(v => v + 1) }
   useEffect(() => {
     const controller = new AbortController()
     send(tenant, { ...JSON.parse(query), action: 'list' }, controller.signal)
@@ -76,17 +77,19 @@ function List({ tenant, query, onChanged }: { tenant: string; query: string; onC
     {error ? <Notice variant="error">{error} <Button variant="secondary" size="sm" onClick={refresh}>Retry</Button></Notice>
       : !credits ? <span role="status">Loading makeups…</span>
       : !credits.length ? <span style={muted}>No available or upcoming private makeups.</span>
-      : credits.map(item => <CreditRow key={item.credit} item={item} tenant={tenant} view={JSON.parse(query).view}
+      : (scheduling ? [scheduling] : credits).map(item => <CreditRow key={item.credit} item={item} tenant={tenant} view={JSON.parse(query).view}
+          scheduling={scheduling !== null} onSchedule={setScheduling}
           onRefresh={refresh} onSaved={id => { refresh(); onChanged?.(id) }} />)}
   </div>
 }
 
-function CreditRow({ item, tenant, view, onSaved, onRefresh }: {
+function CreditRow({ item, tenant, view, scheduling, onSchedule, onSaved, onRefresh }: {
+  scheduling: boolean; onSchedule: (credit: Credit | null) => void
   item: Credit; tenant: string; view: Scope['view']; onSaved: OnChanged; onRefresh: () => void
 }) {
   const last = item.expires ? dayAt(item.expires, item.timezone) : undefined
   const [start, setStart] = useState('')
-  const [editing, setEditing] = useState(false)
+  const [reviewingCancellation, setReviewingCancellation] = useState(false)
   const [review, setReview] = useState<Review | null>(null)
   const [requestId, setRequestId] = useState('')
   const [busy, setBusy] = useState(false)
@@ -127,7 +130,7 @@ function CreditRow({ item, tenant, view, onSaved, onRefresh }: {
   }
   const expiry = last && 'Expires ' + new Intl.DateTimeFormat('en-US', { timeZone: 'UTC', dateStyle: 'medium' }).format(new Date(last + 'T00:00Z'))
   function resetSelection() { setReview(null); setStart(''); setError('') }
-  if (editing && !cancelling) return <MakeupWeek item={item} tenant={tenant} view={view} busy={busy}
+  if (scheduling) return <MakeupWeek item={item} tenant={tenant} view={view} busy={busy}
     selected={review ? start : ''} onReset={resetSelection} onChoose={time => void submit(time)}>
     <DenseSectionPanel title={item.student}>
       <div className={layout.moveSummary} aria-live="polite">
@@ -143,11 +146,13 @@ function CreditRow({ item, tenant, view, onSaved, onRefresh }: {
     <LoadingButton type="button" loading={busy && !!review} disabled={!review} loadingLabel="Scheduling makeup" onClick={() => void submit()}>
       Schedule makeup
     </LoadingButton>
-    <Button type="button" variant="ghost" disabled={busy} onClick={() => setEditing(false)}>Cancel</Button>
+    <Button type="button" variant="ghost" disabled={busy} onClick={() => onSchedule(null)}>Cancel</Button>
   </MakeupWeek>
   return <DenseSectionPanel title={[item.student, item.subject].filter(Boolean).join(' · ')}
-    actions={!editing && <Button variant="secondary" size="sm" style={{ whiteSpace: 'normal', overflowWrap: 'anywhere' }} onClick={() => {
-      setRequestId(crypto.randomUUID()); setEditing(true)
+    actions={!reviewingCancellation && <Button variant="secondary" size="sm" style={{ whiteSpace: 'normal', overflowWrap: 'anywhere' }} onClick={() => {
+      setRequestId(crypto.randomUUID())
+      if (cancelling) setReviewingCancellation(true)
+      else onSchedule(item)
       resetSelection()
     }}>{action}</Button>}>
     <div style={stack}>
@@ -155,14 +160,14 @@ function CreditRow({ item, tenant, view, onSaved, onRefresh }: {
         <div style={muted}>{item.minutes} min{item.location && ' · ' + item.location}
           {!cancelling && expiry && ' · ' + expiry}</div>
       </div>
-      {editing && <form style={stack} onSubmit={event => { event.preventDefault(); void submit() }}>
+      {reviewingCancellation && <form style={stack} onSubmit={event => { event.preventDefault(); void submit() }}>
         {review && review.outcome !== 'booked' && <div>{cancellationCopy[review.outcome]}</div>}
         {error && <Notice variant="error">{error} <Button type="button" variant="secondary" size="sm" onClick={onRefresh}>Refresh makeups</Button></Notice>}
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: spacing.md }}>
           <Button type="submit" disabled={busy} variant={review ? 'destructive' : 'primary'}>
             {busy ? 'Checking…' : review ? 'Confirm cancellation' : 'Check cancellation policy'}
           </Button>
-          <Button type="button" variant="ghost" disabled={busy} onClick={() => setEditing(false)}>Keep booking</Button>
+          <Button type="button" variant="ghost" disabled={busy} onClick={() => setReviewingCancellation(false)}>Keep booking</Button>
         </div>
       </form>}
     </div>
