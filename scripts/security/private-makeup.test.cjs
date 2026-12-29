@@ -100,3 +100,21 @@ test('an occurrence cancellation cannot bypass policy through apply or change sc
   assert.equal((await post('cancel')).status,200)
   assert.deepEqual(h.getQueries().filter(q=>q.operation==='rpc').map(q=>q.table),['cancel_lesson_with_credit'])
 })
+
+test('attendance conflicts give staff a safe explanation without exposing private errors',async()=>{
+  for (const [message,expected] of [['Review booked makeup',/booked or completed/],['Lesson has not started',/Wait until/],['private detail',/school policy/]]) {
+    const h=createHarness()
+    h.setScenario({authUser:{id:'login'},fixtures:{
+      tenant_memberships:[{id:'member',tenant_id:HEAD,person_id:'person',auth_user_id:'login',role_id:'r',status:'active'}],
+      roles:[{id:'r',tenant_id:HEAD,key:'owner'}],operational_calendar_occurrences:[{id:DEMO,tenant_id:HEAD}]},
+      rpcResult:()=>({data:[{id:DEMO,student_person_ids:['student']}]}),
+      queryResult:({table})=>table==='operational_lesson_attendance'?{error:{code:'PT409',message}}:null})
+    const route=h.load('app/api/academy/teacher-day/route.ts')
+    const response=await route.POST(new Request('https://synthetic.invalid/api/academy/teacher-day?tenant='+HEAD,{
+      method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({action:'attendance',occurrence_id:DEMO,student_person_id:'student',status:'Present'})}))
+    assert.equal(response.status,409)
+    const result=await response.json()
+    assert.match(result.error,expected)
+    assert.doesNotMatch(result.error,/private detail/)
+  }
+})

@@ -43,7 +43,7 @@ export async function GET(request: Request) {
     const replacements = new Set<string>()
     if (canManageMakeups) {
       const { data: links, error: linkError } = await supabaseAdmin.from('makeup_credits')
-        .select('booked_occurrence_id').eq('tenant_id', access.tenantId).eq('status', 'booked')
+        .select('booked_occurrence_id').eq('tenant_id', access.tenantId).in('status', ['booked', 'used'])
       if (linkError) return NextResponse.json({ error: 'Could not verify makeup bookings.' }, { status: 503, headers })
       for (const link of links ?? []) if (link.booked_occurrence_id) replacements.add(link.booked_occurrence_id)
     }

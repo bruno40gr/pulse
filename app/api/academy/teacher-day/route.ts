@@ -191,6 +191,14 @@ export async function POST(request: Request) {
         marked_by_person_id: context.personId,
         updated_at: new Date().toISOString(),
       }, { onConflict: 'tenant_id,occurrence_id,student_person_id' }).select('occurrence_id, student_person_id, status, updated_at').single()
+      if (error?.code === 'PT409') {
+        const message = error.message === 'Review booked makeup'
+          ? 'This credit has a booked or completed makeup. Review that lesson before correcting attendance.'
+          : error.message === 'Lesson has not started' || error.message === 'Replacement has not started'
+            ? 'Wait until the lesson starts to record this attendance.'
+            : 'Check the makeup credit and school policy before saving attendance.'
+        return NextResponse.json({ error: message }, { status: 409, headers })
+      }
       if (error) throw error
       return NextResponse.json({ attendance: data }, { headers })
     }
