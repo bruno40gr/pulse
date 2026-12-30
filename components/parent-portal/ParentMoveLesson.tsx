@@ -34,8 +34,8 @@ function when(start: string) {
   return formatScheduleDate(start.slice(0,10)) + ' · ' + formatScheduleTime(start.slice(11,16))
 }
 
-export function ParentMoveLesson({ tenant, refresh, lesson, lessons, onBack }: Changes & {
-  lesson: Lesson; lessons: Lesson[]; onBack: () => void
+export function ParentMoveLesson({ backLabel, tenant, refresh, lesson, lessons, onBack }: Changes & {
+  backLabel: string; lesson: Lesson; lessons: Lesson[]; onBack: () => void
 }) {
   const [selected, select] = useState('')
   const [busy, setBusy] = useState(false)
@@ -50,7 +50,7 @@ export function ParentMoveLesson({ tenant, refresh, lesson, lessons, onBack }: C
   const original = lesson.date + 'T' + lesson.time
   const name = previewStudentName(lesson.student)
   return <>
-    <SectionHeader onBack={onBack} backLabel="Back to lessons"><SectionHeading>Reschedule lesson</SectionHeading></SectionHeader>
+    <SectionHeader onBack={onBack} backLabel={backLabel}><SectionHeading>Reschedule lesson</SectionHeading></SectionHeader>
     <MakeupWeek reschedule={source} tenant={tenant} view="parent" busy={busy} selected={selected}
       item={{ credit: lesson.occurrenceId, studentId: lesson.studentId, subject: lesson.program, student: name,
         minutes: lesson.duration, timezone: lesson.timezone, missed: original, location: '', expires: null, booking: null, scheduled: null }}
@@ -60,7 +60,7 @@ export function ParentMoveLesson({ tenant, refresh, lesson, lessons, onBack }: C
         <p>{when(original)}{selected && ' → ' + when(selected)}</p>
         {selected && <ConfirmActionButton disabled={busy} onClick={async () => {
           setBusy(true)
-          setError(await changeLesson({ tenant, refresh }, lesson, 'move', selected) || '')
+          setError(await changeLesson({ tenant, refresh: () => { onBack(); refresh() } }, lesson, 'move', selected) || '')
           setBusy(false)
         }}>Reschedule lesson</ConfirmActionButton>}
         {error && <p role="alert">{error}</p>}

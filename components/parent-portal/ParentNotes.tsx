@@ -15,7 +15,6 @@ export function ParentNotes({ operational, readOnly, data, account, notes, draft
   if (!student) return null
   return <>
     <SectionHeader actions={<Select label="Student" value={student.id} onChange={event => { setSelected(event.target.value); setError('') }}>{data.students.map(person => <option key={person.id} value={person.id}>{previewStudentName(person)}</option>)}</Select>}><SectionTitle as="h2" variant="card">Notes</SectionTitle></SectionHeader>
-    <p>Notes shared with your family and the academy. Only you can edit notes you wrote.</p>
     <NotesSection key={student.id} title={`${previewStudentName(student)} · Shared notes`} panel attachmentsEnabled avatarInitial={account.holderName[0]} avatarBg={colors.tealDark} cardBg={colors.surface} notes={(operational ? student.notes : [...(notes[student.id + ':notes'] || []).filter(note => note.audience === 'family'), ...student.notes]).map(note => ({ ...note, editable: !readOnly && note.actor_id === account.holderId }))} draft={drafts[student.id] || ''} onDraftChange={text => onDraft(student.id, text)} onSave={readOnly ? undefined : async (text, _mentions, links) => { const saved = await onSave(student.id, text, undefined, links); setError(saved ? '' : 'Unable to save this note. Your draft is retained.'); return saved }} onEdit={(entry, text) => onSave(student.id, text, entry.id)} addLabel="Add note" renderToolbar={readOnly ? () => null : undefined} />
     {error && <p role="alert">{error}</p>}
   </>

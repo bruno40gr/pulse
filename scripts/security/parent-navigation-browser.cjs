@@ -1,0 +1,84 @@
+/* eslint-disable @typescript-eslint/no-require-imports -- Local Chromium check against a portal build with fictional API responses. */
+const assert = require('node:assert/strict')
+const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright')
+const base = 'http://127.0.0.1:3217'
+const student = { id: 'child', firstName: 'Alex', lastName: 'Example', canEdit: true, notes: [] }
+const family = {
+  today: '2028-02-01', accountId: 'family', holderName: 'Sam Example', emailSession: true, familyOnly: true,
+  holder: { id: 'holder', firstName: 'Sam', lastName: 'Example', email: 'sam@example.invalid' },
+  credits: [], billingComplete: true, invoices: [], subscriptions: [], students: [student],
+  lessons: [{ id: 'one', date: '2028-02-03', time: '15:30', duration: 30, studentId: student.id,
+    program: 'Piano', teacher: 'Teacher', room: 'Studio', makeup: false, timezone: 'America/Los_Angeles',
+    options: { move: true, timely: true, credit: true, cancel: true, notice: 24, version: 'd'.repeat(64) } }],
+}
+
+async function check(browser, width) {
+  const page = await browser.newPage({ viewport: { width, height: 950 } })
+  page.setDefaultTimeout(20000)
+  let reads = 0
+  let revoked = false
+  const errors = []
+  page.on('pageerror', err => errors.push(err.message))
+  await page.route('**/*', route => {
+    const req = route.request()
+    const url = new URL(req.url())
+    if (url.origin !== base || req.method() !== 'GET') return route.abort()
+    if (url.pathname === '/api/academy/parent-portal') {
+      reads++
+      return route.fulfill(revoked ? { status: 403, json: {} } : { json: family })
+    }
+    return url.pathname.startsWith('/api/') ? route.abort() : route.continue()
+  })
+  await page.goto(base + '/parent-portal?tenant=11111111-1111-4111-8111-111111111111')
+  const button = name => page.getByRole('button', { name, exact: true })
+  const portal = page.locator('[data-parent-portal]')
+  await portal.waitFor()
+  const initial = reads
+  await button('Lessons').click()
+  await button('Cancel Alex Piano lesson 2028-02-03').click()
+  await page.getByText('Cancelling returns a makeup credit.').waitFor()
+  await button('Back to lessons').click()
+  await button('Reschedule Alex Piano lesson 2028-02-03').waitFor()
+  assert.equal(await page.getByText('View lesson').count(), 0)
+  await button('Notes').click()
+  assert.equal(await page.getByText(/Notes shared with your family/).count(), 0)
+  await button('Account').click()
+  const child = page.getByRole('region', { name: 'Alex Example contact details' })
+  await child.getByRole('button', { name: 'Edit contact' }).click()
+  const phone = child.getByLabel('Phone', { exact: true })
+  await phone.fill('202-555-0101')
+  await button('Billing').click()
+  await button('Account').click()
+  assert.equal(await phone.inputValue(), '202-555-0101')
+  assert.equal(reads, initial)
+  assert.ok(await portal.evaluate(el => el.scrollWidth <= el.clientWidth + 1))
+  async function resume() {
+    await page.evaluate(() => {
+      Object.defineProperty(document, 'hidden', { configurable: true, value: true })
+      document.dispatchEvent(new Event('visibilitychange'))
+    })
+    await portal.waitFor({ state: 'hidden' })
+    await page.evaluate(() => {
+      delete document.hidden
+      document.dispatchEvent(new Event('visibilitychange'))
+    })
+  }
+  await resume()
+  await phone.waitFor()
+  assert.equal(reads, initial + 1)
+  assert.equal(await phone.inputValue(), '202-555-0101')
+  revoked = true
+  await resume()
+  await page.getByLabel('Email address').waitFor()
+  assert.equal(await portal.count(), 0)
+  assert.deepEqual(errors, [])
+  await page.close()
+  console.log(width, 'lesson actions, navigation, drafts and revocation passed')
+}
+
+;(async () => {
+  const browser = await chromium.launch({ headless: true, executablePath: process.env.CHROMIUM_PATH })
+  try {
+    for (const width of [390, 1280]) await check(browser, width)
+  } finally { await browser.close() }
+})().catch(error => { console.error(error); process.exitCode = 1 })
