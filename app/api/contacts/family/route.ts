@@ -74,7 +74,20 @@ export async function GET(request: Request) {
             family_links: linksByPerson.get(String(person.id)) || [], linked_account_ids: [] }
         })
     }
-    return Response.json({ accounts, managers: namedManagers, ...(members ? { members } : {}), family_account_links: family.links, account_linking_supported: family.supported }, { headers })
+    const actor = access.context
+    let portalAccess: unknown
+    if (accountFilter && process.env.ENABLE_PARENT_PORTAL === 'true' && process.env.ENABLE_PARENT_ACCESS === 'true'
+        && actor.authSource === 'supabase' && actor.authUserId && actor.membershipStatus === 'active'
+        && ['owner', 'admin'].includes(actor.roleKey)) {
+      // A pending portal installation must never prevent ordinary family management.
+      try {
+        const result = await supabaseAdmin.rpc('parent_portal_access_status', {
+          p_tenant: access.tenantId, p_member: actor.membershipId, p_login: actor.authUserId, p_account: accountFilter,
+        })
+        portalAccess = result.error || !Array.isArray(result.data) ? null : result.data
+      } catch { portalAccess = null }
+    }
+    return Response.json({ portalAccess, accounts, managers: namedManagers, ...(members ? { members } : {}), family_account_links: family.links, account_linking_supported: family.supported }, { headers })
   } catch {
     return Response.json({ error: 'Family account links could not be loaded.' }, { status: 503, headers })
   }

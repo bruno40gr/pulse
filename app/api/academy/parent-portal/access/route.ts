@@ -18,15 +18,17 @@ export async function POST(request: Request) {
   if (!actor || actor.tenantId !== tenant || actor.authSource !== 'supabase' || !actor.authUserId ||
       actor.membershipStatus !== 'active' || !['owner', 'admin'].includes(actor.roleKey)) return fail(403)
   const body = await request.json().catch(() => null)
-  if (!body || Object.keys(body).sort().join(',') !== 'account,action,holder' ||
-      !id(body.account) || !id(body.holder) || !['approve', 'revoke'].includes(body.action)) return fail(400)
+  if (!body || Object.keys(body).sort().join(',') !== 'account,action,expected,holder' ||
+      !id(body.account) || !id(body.holder) || !['approve', 'revoke'].includes(body.action) ||
+      (body.action === 'approve' ? typeof body.expected !== 'string' || !body.expected : !id(body.expected))) return fail(400)
   try {
     const { data, error } = await supabaseAdmin.rpc('manage_parent_portal_access', {
       p_tenant: tenant, p_member: actor.membershipId, p_login: actor.authUserId,
-      p_action: body.action, p_account: body.account, p_holder: body.holder,
+      p_action: body.action, p_expected: body.expected, p_account: body.account, p_holder: body.holder,
     })
     if (error?.code === '42501') return fail(403)
-    if (error || (body.action === 'approve' && !data)) return fail(503)
+    if (error?.code === 'PT409' || error?.code === '23505') return fail(409)
+    if (error || !data) return fail(503)
     return NextResponse.json({ approved: body.action === 'approve' }, { headers })
   } catch { return fail(503) }
 }

@@ -22,8 +22,28 @@ create unique index parent_portal_active_holder on public.parent_portal_grants(t
   where revoked_at is null;
 create unique index parent_portal_active_email on public.parent_portal_grants(tenant_id,email) where revoked_at is null;
 
+create function public.parent_portal_access_status(p_tenant uuid,p_member uuid,p_login uuid,p_account uuid)
+returns jsonb language plpgsql security definer set search_path=pg_catalog as $$
+begin
+  perform 1 from public.tenant_memberships m join public.roles r on r.id=m.role_id and r.tenant_id=m.tenant_id
+    where m.tenant_id=p_tenant and m.id=p_member and m.auth_user_id=p_login and m.status='active'
+      and r.key in ('owner','admin') for share of m,r;
+  if not found then raise insufficient_privilege; end if;
+  return coalesce((select jsonb_agg(jsonb_build_object(
+    'holder',h.person_id,'email',lower(btrim(p.email)),'grant',g.id,'claimed',g.claimed_at is not null,
+    'eligible',coalesce(btrim(p.email) ~ '^[^[:space:]@]+@[^[:space:]@]+[.][^[:space:]@]+$',false)
+      and not exists(select from public.parent_portal_grants existing where existing.tenant_id=p_tenant
+        and existing.email=lower(btrim(p.email)) and existing.revoked_at is null)))
+    from public.account_holders h join public.people p on p.id=h.person_id and p.tenant_id=h.tenant_id
+    left join public.parent_portal_grants g on g.tenant_id=h.tenant_id and g.account_id=h.account_id
+      and g.person_id=h.person_id and g.revoked_at is null
+    where h.tenant_id=p_tenant and h.account_id=p_account),'[]'::jsonb);
+end $$;
+revoke all on function public.parent_portal_access_status(uuid,uuid,uuid,uuid) from public,anon,authenticated;
+grant execute on function public.parent_portal_access_status(uuid,uuid,uuid,uuid) to service_role;
+
 create function public.manage_parent_portal_access(
-  p_tenant uuid,p_member uuid,p_login uuid,p_account uuid,p_holder uuid,p_action text
+  p_tenant uuid,p_member uuid,p_login uuid,p_account uuid,p_holder uuid,p_action text,p_expected text
 ) returns uuid language plpgsql security definer set search_path=pg_catalog as $$
 declare address text; grant_id uuid;
 begin
@@ -33,8 +53,9 @@ begin
   if not found then raise insufficient_privilege; end if;
   if p_action='revoke' then
     update public.parent_portal_grants set revoked_at=now(),revoked_by=p_member
-      where tenant_id=p_tenant and account_id=p_account and person_id=p_holder and revoked_at is null
+      where tenant_id=p_tenant and account_id=p_account and person_id=p_holder and revoked_at is null and id::text=p_expected
       returning id into grant_id;
+    if not found then raise exception 'Access changed' using errcode='PT409'; end if;
     return grant_id;
   end if;
   if p_action is distinct from 'approve' then raise invalid_parameter_value; end if;
@@ -44,6 +65,10 @@ begin
     where p.tenant_id=p_tenant and p.id=p_holder and h.account_id=p_account for share of p,h,a;
   if address is null or address !~ '^[^[:space:]@]+@[^[:space:]@]+[.][^[:space:]@]+$'
     then raise insufficient_privilege; end if;
+  if address is distinct from p_expected or exists(select from auth.users u where lower(btrim(u.email))=address
+    and (exists(select from public.tenant_memberships m where m.auth_user_id=u.id)
+      or exists(select from public.membership_login_links l where l.auth_user_id=u.id)))
+    then raise exception 'Review holder email' using errcode='PT409'; end if;
   insert into public.parent_portal_grants(tenant_id,account_id,person_id,email,approved_by)
     values(p_tenant,p_account,p_holder,address,p_member)
     on conflict (tenant_id,account_id,person_id) where revoked_at is null do nothing
@@ -54,8 +79,8 @@ begin
   end if;
   return grant_id;
 end $$;
-revoke all on function public.manage_parent_portal_access(uuid,uuid,uuid,uuid,uuid,text) from public,anon,authenticated;
-grant execute on function public.manage_parent_portal_access(uuid,uuid,uuid,uuid,uuid,text) to service_role;
+revoke all on function public.manage_parent_portal_access(uuid,uuid,uuid,uuid,uuid,text,text) from public,anon,authenticated;
+grant execute on function public.manage_parent_portal_access(uuid,uuid,uuid,uuid,uuid,text,text) to service_role;
 
 -- Re-adding an old link or reverting an email must never revive previous access.
 create function public.end_parent_portal_access() returns trigger language plpgsql security definer set search_path=pg_catalog as $$

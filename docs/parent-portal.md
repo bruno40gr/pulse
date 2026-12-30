@@ -14,12 +14,14 @@ Makeup controls depend on the existing `ENABLE_PRIVATE_MAKEUPS` and `ENABLE_OPER
 
 The optional family-only path requires both `ENABLE_PARENT_PORTAL=true` and `ENABLE_PARENT_ACCESS=true`. Keep both off until sign-in, delivery and revocation are verified. The local rehearsal installs the current `parent-portal.sql` followed by `parent-access.sql` in a disposable database. These are pending definitions for a fresh installation.
 
-1. A personally signed-in school owner or administrator posts `{ action: 'approve', account, holder }` to `/api/academy/parent-portal/access?tenant=<school UUID>`. Both IDs come from the school’s existing account holder record. The server reads the email from that record. Approval creates no Auth account or staff membership and sends nothing.
+1. In Contacts, open a family and choose **Approve portal access** from a direct account holder’s menu. A personally signed-in owner or administrator with contact management access reviews the email and holds **Approve**. Approval creates no Auth account or staff membership and sends nothing. The row shows **Approved** until the first verified claim, then **Verified**.
 2. On email verification the server calls `claim_parent_portal` with the verified Supabase identity before releasing any cookies. The separate claim endpoint remains for an existing personal session. The database requires a confirmed email, a sign-in since approval and the current account holder link. It binds the grant to the exact Auth user. Staff logins and additional staff login links cannot claim this grant.
 3. The schedule endpoint returns only the approved account’s children and lessons. A family-only grant is read-only. Staff endpoints and the separate makeup booking gateway remain unavailable to that login. Existing personal membership access is unchanged.
-4. To revoke, use the same administrator endpoint with `action: 'revoke'`. Removing the holder or changing their email revokes the grant immediately for subsequent reads. Restoring the original contact information requires a new approval.
+4. Choose **Revoke portal access** on the same row and hold **Revoke**. Removing the holder or changing their email revokes the grant immediately for subsequent reads. Restoring the original contact information requires a new approval.
 
-One email can have one active family-only grant per school in this version. Review ambiguous account assignments before approving. Staff approval is currently API-only.
+One email can have one active family-only grant per school in this version. Review ambiguous account assignments before approving. **Check email** means the address is missing, invalid or already in use. Linked accounts are managed on their own family records.
+
+The Contacts family response includes portal status only for the selected account and eligible administrators. A failed status lookup leaves ordinary family controls available. The administrator endpoint `/api/academy/parent-portal/access?tenant=<school UUID>` accepts `{ action, account, holder, expected }`. For approval, `expected` must match the current normalized holder email. For revocation it must match the current grant ID. Reopen the family after a conflict to review the latest record.
 
 ## Email verification
 

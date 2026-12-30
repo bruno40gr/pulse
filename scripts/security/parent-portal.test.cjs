@@ -52,17 +52,19 @@ test('parent access requires a personal administrator and cannot redirect an inv
     const origin = 'https://school.invalid'
     const send = (extra, source = origin) => route.POST(new Request(origin+'/api/academy/parent-portal/access?tenant='+HEAD, {
       method:'POST', headers: { origin: source, 'content-type':'application/json' },
-      body: JSON.stringify({ account: HEAD, holder: DEMO, action: 'approve', ...extra }),
+      body: JSON.stringify({ account: HEAD, holder: DEMO, expected: 'parent@example.invalid', action: 'approve', ...extra }),
     }))
     assert.equal((await send({}, 'https://other.invalid')).status, 403)
     assert.equal((await send({ email: 'substitute@example.invalid' })).ok, false)
     assert.equal((await send({ action: 'invite' })).ok, false)
+    assert.equal((await send({ expected: undefined })).ok, false)
+    assert.equal((await send({ action: 'revoke' })).ok, false)
     assert.equal((await send({})).status, role === 'member' ? 403 : 200)
-    assert.equal((await send({ action: 'revoke' })).status, role === 'member' ? 403 : 200)
+    assert.equal((await send({ action: 'revoke', expected: HEAD })).status, role === 'member' ? 403 : 200)
     const rpc = h.getQueries().filter(q => q.operation === 'rpc')
     assert.equal(rpc.length, role === 'member' ? 0 : 2)
     if (rpc.length) assert.deepEqual({ ...rpc[0].payload }, {
-      p_tenant: HEAD, p_member: 'member', p_login: 'login', p_account: HEAD, p_holder: DEMO, p_action: 'approve',
+      p_tenant: HEAD, p_member: 'member', p_login: 'login', p_account: HEAD, p_holder: DEMO, p_action: 'approve', p_expected: 'parent@example.invalid',
     })
   }
 })
@@ -105,5 +107,24 @@ test('family middleware grants no access to staff or booking endpoints', async (
   assert.equal(await check('/api/academy/parent-portal/claim','POST'),200)
   for (const path of ['/api/academy/parent-portal/access','/api/account/access','/api/academy/operational-calendar/makeups','/api/contacts']) {
     assert.equal(await check(path,'POST'),401)
+  }
+})
+
+test('Contacts scopes portal status to one family and personal administrators, with an independent failure state', async () => {
+  for (const mode of ['enabled', 'disabled', 'assistant', 'unavailable', 'unscoped']) {
+    const h = createHarness()
+    h.setScenario({ authUser: { id: 'login' }, env: { ENABLE_PARENT_PORTAL: 'true', ENABLE_PARENT_ACCESS: String(mode !== 'disabled') },
+      fixtures: { tenant_memberships: [{ id: 'member', tenant_id: HEAD, person_id: 'staff', auth_user_id: 'login', role_id: 'r', status: 'active' }],
+        roles: [{ id: 'r', tenant_id: HEAD, key: mode === 'assistant' ? 'assistant' : 'admin' }],
+        permissions: [{ id: 'p', key: 'contacts.manage' }], role_permissions: [{ role_id: 'r', permission_id: 'p' }] },
+      rpcResult: () => mode === 'unavailable' ? { error: { code: '42883' } } : { data: [{ holder: 'parent' }] } })
+    const route = h.load('app/api/contacts/family/route.ts')
+    const res = await route.GET(new Request('https://school.invalid/api/contacts/family?tenant='+HEAD+(mode === 'unscoped' ? '' : '&account='+DEMO)))
+    assert.equal(res.status, 200, mode)
+    const body = await res.json()
+    assert.deepEqual(body.portalAccess, mode === 'enabled' ? [{ holder: 'parent' }] : mode === 'unavailable' ? null : undefined, mode)
+    const calls = h.getQueries().filter(q => q.table === 'parent_portal_access_status')
+    assert.equal(calls.length, ['enabled', 'unavailable'].includes(mode) ? 1 : 0)
+    if (calls.length) assert.deepEqual({ ...calls[0].payload }, { p_member: 'member', p_login: 'login', p_tenant: HEAD, p_account: DEMO })
   }
 })
