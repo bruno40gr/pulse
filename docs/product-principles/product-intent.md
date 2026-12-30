@@ -311,5 +311,7 @@ implementation gaps live in `docs/odeon-delivery-control.md`.
   (primary account holder semibold, co-holders labelled Account holder, students
   unindented in normal weight below; omit `[Lastname] Household` and `Family`
   suffixes). Show Oldest due as a date alone, and place Failure reason once in
-  its own column.
+  its own column. Income leads with Net collected, Invoiced and Funded to bank,
+  opening on Payments & deposits with a Group by selector for Service,
+  Instructor and Payment method.
 

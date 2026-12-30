@@ -412,7 +412,10 @@ test('Navigation places Reporting under Management separate from Insights and UI
   assert.ok(insights, 'Insights stays separate')
   assert.equal(reporting.group, 'Management')
   assert.equal(reporting.href, '/dashboard/reporting/payments')
-  assert.deepEqual(Array.from(reporting.children, c => [c.href, c.label]), [['/dashboard/reporting/payments', 'Payments']])
+  assert.deepEqual(Array.from(reporting.children, c => [c.href, c.label]), [
+    ['/dashboard/reporting/payments', 'Payments'],
+    ['/dashboard/reporting/income', 'Income'],
+  ])
 
   const teacherOps = workAreasForAccess({ roleKey: 'teacher' }).find(a => a.id === 'operations')
   assert.equal(teacherOps.links.some(l => l.label === 'Reporting'), false, 'Teacher without billing permission does not see Reporting')

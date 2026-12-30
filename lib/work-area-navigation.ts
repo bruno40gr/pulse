@@ -55,6 +55,7 @@ export function workAreasForAccess(access: NavigationAccess): WorkArea[] {
         label: 'Reporting',
         children: [
           { href: '/dashboard/reporting/payments', label: 'Payments' },
+          { href: '/dashboard/reporting/income', label: 'Income' },
         ],
       }] : []),
       { group: 'Management', href: '/dashboard', label: 'Insights' },

@@ -168,6 +168,84 @@ export function resolveReportPeriod(
   }
 }
 
+export type ReportComparisonMode = 'previous-period' | 'prior-year' | 'custom' | 'none'
+
+export type ReportComparisonSpec =
+  | { mode: 'previous-period' | 'prior-year' | 'none' }
+  | { mode: 'custom'; from: string; to: string }
+
+export type ResolvedComparisonPeriod = {
+  mode: ReportComparisonMode
+  label: string
+  from: string
+  to: string
+}
+
+export const REPORT_COMPARISON_OPTIONS: readonly { value: ReportComparisonMode; label: string }[] = [
+  { value: 'previous-period', label: 'Previous period' },
+  { value: 'prior-year', label: 'Prior year' },
+  { value: 'custom', label: 'Custom comparison' },
+  { value: 'none', label: 'No comparison' },
+]
+
+export function resolveComparisonPeriod(
+  primary: ResolvedReportPeriod,
+  spec: ReportComparisonSpec = { mode: 'previous-period' },
+): ResolvedComparisonPeriod | null {
+  if (spec.mode === 'none') return null
+  if (spec.mode === 'custom') {
+    if (!isIsoDay(spec.from) || !isIsoDay(spec.to) || spec.from > spec.to) return null
+    return {
+      mode: 'custom',
+      label: `${spec.from} to ${spec.to}`,
+      from: spec.from,
+      to: spec.to,
+    }
+  }
+  if (spec.mode === 'prior-year') {
+    return {
+      mode: 'prior-year',
+      label: 'Prior year',
+      from: subtractMonths(primary.from, 12),
+      to: subtractMonths(primary.to, 12),
+    }
+  }
+  // Previous period: preserve full calendar month/quarter boundaries for calendar presets,
+  // or match exact day count immediately preceding primary.from.
+  if (primary.preset === 'this-month' || primary.preset === 'last-month') {
+    const [y, m] = primary.from.split('-').map(Number)
+    const prevYear = m === 1 ? y - 1 : y
+    const prevMonthIdx = m === 1 ? 11 : m - 2
+    return {
+      mode: 'previous-period',
+      label: 'Previous month',
+      from: firstDayOfMonth(prevYear, prevMonthIdx),
+      to: lastDayOfMonth(prevYear, prevMonthIdx),
+    }
+  }
+  if (primary.preset === 'this-quarter') {
+    const [y, m] = primary.from.split('-').map(Number)
+    const qStartIdx = m - 1
+    const prevQStart = qStartIdx === 0 ? 9 : qStartIdx - 3
+    const prevYear = qStartIdx === 0 ? y - 1 : y
+    return {
+      mode: 'previous-period',
+      label: 'Previous quarter',
+      from: firstDayOfMonth(prevYear, prevQStart),
+      to: lastDayOfMonth(prevYear, prevQStart + 2),
+    }
+  }
+  const spanDays = (daysBetweenIsoDays(primary.from, primary.to) ?? 0) + 1
+  const prevTo = addDays(primary.from, -1)
+  const prevFrom = addDays(prevTo, -(spanDays - 1))
+  return {
+    mode: 'previous-period',
+    label: 'Previous period',
+    from: prevFrom,
+    to: prevTo,
+  }
+}
+
 export function parseReportPeriodParams(searchParams: URLSearchParams): ReportPeriodSpec | { error: string } {
   const raw = (searchParams.get('period') || 'last-30-days').trim() as ReportPeriodPreset
   const validPreset = REPORT_PERIOD_OPTIONS.some(option => option.value === raw)
@@ -179,6 +257,19 @@ export function parseReportPeriodParams(searchParams: URLSearchParams): ReportPe
     return { error: 'Choose a valid custom date range.' }
   }
   return { preset: 'custom', from, to }
+}
+
+export function parseReportComparisonParams(searchParams: URLSearchParams): ReportComparisonSpec | { error: string } {
+  const raw = (searchParams.get('compare') || 'previous-period').trim() as ReportComparisonMode
+  const validMode = REPORT_COMPARISON_OPTIONS.some(option => option.value === raw)
+  if (!validMode) return { error: 'Choose a valid comparison period.' }
+  if (raw !== 'custom') return { mode: raw }
+  const from = (searchParams.get('compareFrom') || '').trim()
+  const to = (searchParams.get('compareTo') || '').trim()
+  if (!isIsoDay(from) || !isIsoDay(to) || from > to) {
+    return { error: 'Choose a valid custom comparison range.' }
+  }
+  return { mode: 'custom', from, to }
 }
 
 /**
