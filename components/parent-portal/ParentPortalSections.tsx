@@ -1,3 +1,4 @@
+import { PageHeader } from '@/components/ui/PageHeader'
 import { LessonCard } from '@/components/ui/LessonCard'
 import type { FamilyRecords } from '@/lib/academy/parent-portal-records'
 import { previewMoney } from '@/lib/academy/academy-student-preview'
@@ -35,15 +36,24 @@ export function NoLessons() {
   return <EmptyState icon={<CalendarDays />} title="No upcoming lessons" />
 }
 
-export function LessonsIntro({ students, selected, onSelect }: {
-  students: PortalChild[]; selected: string; onSelect: (id: string) => void
+export function PortalHeading({ title, subtitle, right, children }: {
+  title: string; subtitle?: string; right?: ReactNode; children?: ReactNode
 }) {
-  return <div className={styles.intro}><h1>Lessons</h1>
-    <Select label="Student" value={selected} onChange={event => onSelect(event.target.value)}>
-      <option value="">All children</option>
-      {students.map(student => <option value={student.id} key={student.id}>{student.name}</option>)}
-    </Select>
+  return <div className={styles.heading}>
+    <PageHeader title={title} subtitle={subtitle} right={right} density="compact" reserveBreadcrumbSpace={false} />
+    {children}
   </div>
+}
+
+export function StudentSelector({ students, selected, onSelect, all = true }: {
+  students: { id: string; name: string }[]; selected: string; onSelect: (id: string) => void; all?: boolean
+}) {
+  return <Select aria-label="Student" fullWidth={false}
+    wrapperStyle={{ width: 'fit-content', maxWidth: '100%' }}
+    value={selected} onChange={event => onSelect(event.target.value)}>
+    {all && <option value="">All children</option>}
+    {students.map(student => <option value={student.id} key={student.id}>{student.name}</option>)}
+  </Select>
 }
 
 function planDate(date: string) {
@@ -56,7 +66,7 @@ export function PortalHome({ holderName, students, upcoming, onLessons, children
 }) {
   const panel = <section className={styles.stack}><div className={styles.lessonToolbar}><h2 style={{ ...typography.h2, margin: 0 }}>Upcoming lessons</h2><Button variant="secondary" size="sm" onClick={() => onLessons()}>View all lessons</Button></div>{upcoming}</section>
   return <>
-    <div className={styles.intro}><div><h1>Hi, {holderName.split(' ')[0]}.</h1></div></div>
+    <PortalHeading title={`Hi, ${holderName.split(' ')[0]}.`} />
     {children ? <div className={styles.grid}>{panel}<div className={styles.stack}>{children}</div></div> : panel}
     <h2 style={{ ...typography.h2, margin: 0 }}>Your children</h2>
     <div className={styles.children}>{students.map(student =>

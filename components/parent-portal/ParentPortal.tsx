@@ -27,7 +27,7 @@ import { WeeklySchedule } from './WeeklySchedule'
 import { ParentFamilyGroup } from './ParentFamilyGroup'
 import { ParentNotes } from './ParentNotes'
 import { ControlButton } from '@/components/academy/ui/ControlButton'
-import { LessonsIntro, NoLessons, PortalHeader, PortalHome, PortalLesson } from './ParentPortalSections'
+import { StudentSelector, PortalHeading, NoLessons, PortalHeader, PortalHome, PortalLesson } from './ParentPortalSections'
 import type { NoteAttachment } from '@/lib/academy/note-links'
 import styles from './ParentPortal.module.css'
 
@@ -216,6 +216,8 @@ export function ParentPortal(props: Props) {
   const billingActions = live ? undefined : <Button variant="secondary" onClick={() => navigate('payment-methods')}>Payment methods</Button>
   const paymentModal = <Modal isOpen={Boolean(payment)} onClose={() => setPayment(null)} ariaLabel="Pay"><ModalHeader title="Pay" onClose={() => setPayment(null)} /><ModalBody>{preview && payment && <preview.PayInvoiceForm key={`${payment.kind}:${payment.invoiceId || ''}`} data={visible} account={account} intent={payment} payerOptions={payers} onApply={apply} onClose={() => setPayment(null)} onOpenBillingAccount={() => navigate('payment-methods')} />}</ModalBody></Modal>
 
+  const studentSelector = <StudentSelector students={visible.students.map(student => ({ id: student.id, name: previewStudentName(student) }))}
+    selected={studentId} onSelect={id => { setCalendarId(''); setStudentId(id) }} />
   const calendar = <WeeklySchedule records={filteredLessons} readOnly={!!live} today={live ? live.today : preview.makeupPreviewNow.slice(0, 10)} location={{ ...location, studentId }} taskLayout week={week} onWeek={date => { setCalendarId(''); setWeek(date) }}
     onEnsure={through => { if (!live) props.onData(preview.expandPreviewCalendar(data, through)) }} onLesson={openLesson}
     onMove={startMove} onSelect={live ? setCalendarId : undefined} compact />
@@ -225,8 +227,8 @@ export function ParentPortal(props: Props) {
     </PortalHeader>
     <nav className={styles.nav} aria-label="Parent portal navigation">
       <SlidePanelTabBar style={{ padding: 0, borderBottom: 'none' }}>
-        <Tabs<Section> items={[{ key: 'home', label: 'Home' }, { key: 'lessons', label: 'Lessons' }, { key: 'notes', label: 'Notes' }, { key: 'billing', label: 'Billing' }, { key: 'account', label: 'Account' }]}
-          activeKey={section === 'payment-methods' ? 'billing' : section === 'makeups' ? 'lessons' : section}
+        <Tabs<Section> items={[{ key: 'home', label: 'Home' }, { key: 'lessons', label: 'Lessons' }, { key: 'makeups', label: 'Makeups' }, { key: 'notes', label: 'Notes' }, { key: 'billing', label: 'Billing' }, { key: 'account', label: 'Account' }]}
+          activeKey={section === 'payment-methods' ? 'billing' : section}
           onChange={navigate} scrollable style={{ flex: 1, borderBottom: 'none', alignSelf: 'stretch' }} />
       </SlidePanelTabBar>
     </nav>
@@ -236,7 +238,7 @@ export function ParentPortal(props: Props) {
         try { const next = preview.applyParentScheduleAction(data, makeups, account.id, { kind: 'move', id: moving.id, booking }, preview.resolveSlots); props.onData(next.data); props.onMakeups(next.state); setMoveId(null); confirm('I’ve rescheduled the lesson.'); return null } catch (error) { return error instanceof Error ? error.message : 'Unable to reschedule lesson.' }
       }} /> : preview && selectedMakeup ? <preview.MakeupWorkspace sidebar={makeupBlocks} availableSlots={date => preview.resolveSlots(data, makeups, selectedMakeup, date, selectedMakeup.program, false)} key={selectedMakeup.id} data={visible} state={makeups} makeup={selectedMakeup} accountName={selectedChild ? previewStudentName(selectedChild) : account.holderName} onBack={() => { setMakeupId(null); if (section === 'makeups') navigate('lessons') }} onBook={booking => {
         try { props.onMakeups(preview.applyParentScheduleAction(data, makeups, account.id, { kind: 'book', id: selectedMakeup.id, booking }, preview.resolveSlots).state); setMakeupId(null); if (section === 'makeups') navigate('lessons'); confirm('I’ve booked the makeup lesson.'); return null } catch (error) { return error instanceof Error ? error.message : 'Unable to book makeup.' }
-      }} /> : section === 'makeups' && !selectedLesson ? <><BackControl label="Back to lessons" showLabel onClick={() => navigate('lessons')} /><div className={styles.intro}><h1>{live && !live.booking ? 'Makeup credits' : 'Schedule a makeup'}</h1></div>{live?.booking?.(studentId) || <div className={styles.makeupLayout}>{makeupBlocks}{calendar}</div>}</> : selectedLesson ? <LessonPreview policy={!!live} eligible={cancelling?.options?.credit ?? preview?.absenceEligible(selectedLesson.date, selectedLesson.time) ?? false} readOnly={!!live && !cancelling} key={selectedLesson.id} lesson={selectedLesson} parent absence={makeups.absences.find(item => item.lessonId === selectedLesson.id)} backLabel={section === 'home' ? 'Back to home' : 'Back to lessons'} onBack={() => setLessonId(null)} onSchedule={id => { setLessonId(null); setMakeupId(id) }} onCancel={() => {
+      }} /> : section === 'makeups' && !selectedLesson ? <><PortalHeading title="Makeups">{studentSelector}</PortalHeading>{live?.booking?.(studentId) || <div className={styles.makeupLayout}>{makeupBlocks}{calendar}</div>}</> : selectedLesson ? <LessonPreview policy={!!live} eligible={cancelling?.options?.credit ?? preview?.absenceEligible(selectedLesson.date, selectedLesson.time) ?? false} readOnly={!!live && !cancelling} key={selectedLesson.id} lesson={selectedLesson} parent absence={makeups.absences.find(item => item.lessonId === selectedLesson.id)} backLabel={section === 'home' ? 'Back to home' : 'Back to lessons'} onBack={() => setLessonId(null)} onSchedule={id => { setLessonId(null); setMakeupId(id) }} onCancel={() => {
         if (live?.changes && cancelling) return changeLesson({ ...live.changes, refresh: () => { setLessonId(null); live.changes?.refresh() } }, cancelling, 'cancel')
         if (!preview) return null
         try { const next = preview.recordPreviewAbsence(data, makeups, account.id, selectedLesson.id, false, true); props.onData(next.data); props.onMakeups(next.state); confirm('I’ve cancelled the lesson.'); return null } catch (error) { return error instanceof Error ? error.message : 'Unable to cancel lesson.' }
@@ -248,24 +250,27 @@ export function ParentPortal(props: Props) {
           <DenseSectionPanel title="Your balance" headingLevel="h2" actions={<Button variant={hasOverdueInvoices ? 'destructive' : 'secondary'} size="sm" onClick={() => navigate('billing')}>View billing</Button>}><p className={styles.amount}>{totalKnown ? previewMoney(balance, 'USD') : '—'}</p>{nextPayment && <p className={styles.muted}>Next payment · {formatScheduleDate(nextPayment)}</p>}<span className={styles.muted}>{!totalKnown ? 'Balance unavailable' : open.length ? `${open.length} unpaid invoice${open.length === 1 ? '' : 's'} billed to you` : 'You’re all paid up.'}</span></DenseSectionPanel>
           <DenseSectionPanel title="Makeup credits" headingLevel="h2" actions={<Button variant="secondary" size="sm" onClick={openMakeups}>View credits</Button>}><strong>{available} available</strong><p className={styles.muted}>Choose a time that works for you. Credits stay with the student they were issued to.</p></DenseSectionPanel>
         </PortalHome>
-      </> : section === 'notes' ? <ParentNotes readOnly={!!live && !live.canWriteNotes} operational={!!live} drafts={noteDrafts} onDraft={(id, text) => setNoteDrafts(current => ({ ...current, [id]: text }))} data={visible} account={account} notes={notes} onSave={onSaveNote} /> : section === 'lessons' ? <>
-        <LessonsIntro students={visible.students.map(student => ({ ...student, name: previewStudentName(student) }))} selected={studentId} onSelect={id => { setCalendarId(''); setStudentId(id) }} />
-        <div className={styles.lessonToolbar}><div role="group" aria-label="Lesson view">{(['list', 'calendar'] as const).map(value => <ControlButton key={value} kind="toggle" aria-pressed={view === value} selected={view === value} onClick={() => setView(value)}>{value === 'list' ? <List size={16} aria-hidden="true" /> : <Grid2X2 size={16} aria-hidden="true" />}{value === 'list' ? 'List' : 'Calendar'}</ControlButton>)}</div><Button onClick={openMakeups}>{live && !live.booking ? 'Makeup credits' : 'Schedule a makeup'} ({scopedCredits?.length ?? scopedUnused.length})</Button></div>
+      </> : section === 'notes' ? <ParentNotes selected={studentId} onSelect={setStudentId} readOnly={!!live && !live.canWriteNotes} operational={!!live} drafts={noteDrafts} onDraft={(id, text) => setNoteDrafts(current => ({ ...current, [id]: text }))} data={visible} account={account} notes={notes} onSave={onSaveNote} /> : section === 'lessons' ? <>
+        <PortalHeading title="Lessons">
+          <div className={styles.lessonToolbar}>{studentSelector}
+            <div role="group" aria-label="Lesson view">{(['list', 'calendar'] as const).map(value => <ControlButton key={value} kind="toggle" aria-pressed={view === value} selected={view === value} onClick={() => setView(value)}>{value === 'list' ? <List size={16} aria-hidden="true" /> : <Grid2X2 size={16} aria-hidden="true" />}{value === 'list' ? 'List' : 'Calendar'}</ControlButton>)}</div>
+          </div>
+        </PortalHeading>
         {scheduleError && <p role="alert">{scheduleError}</p>}
         {view === 'calendar' ? <>{calendarLesson && lessonCard(calendarLesson)}{calendar}</> : <>
           {renderLessons()}
           {filteredLessons.length > lessonLimit && <Button variant="secondary" size="sm" onClick={() => setLessonLimit(value => value + 16)}>Show more lessons</Button>}
         </>}
       </> : section === 'account' ? null : section === 'billing' || live ? <>
-        <div className={styles.intro}><div><h1>Billing</h1><p>Invoices billed to {account.holderName}.</p></div>{billingActions}</div>
+        <PortalHeading title="Billing" subtitle={`Invoices billed to ${account.holderName}.`} right={billingActions} />
         <DenseSectionPanel title={totalKnown ? `${previewMoney(balance, 'USD')} due` : 'Balance unavailable'} headingLevel="h2" actions={!live && open.length > 1 ? <Button variant="secondary" onClick={() => setPayment({ kind: 'pay-all', invoiceIds: open.map(invoice => invoice.id) })}>Pay total</Button> : undefined}>{!live && <span className={styles.muted}>Payments use the saved payment method you choose. You’ll review before confirming.</span>}</DenseSectionPanel>
         <section aria-label="Your invoices" className={styles.stack}><InvoiceHistoryFilter value={invoiceView} onChange={setInvoiceView} />{filterInvoiceHistory(visible.invoices, invoiceView).map(invoice => <InvoiceCard key={invoice.id} invoice={invoice} onView={() => setInvoiceId(invoice.id)} onPay={live ? undefined : () => setPayment({ kind: 'pay', invoiceId: invoice.id })} />)}{!filterInvoiceHistory(visible.invoices, invoiceView).length && <EmptyState icon={<Receipt />} title={invoiceView === 'past' ? 'No past invoices' : invoiceView === 'unpaid' ? 'No unpaid invoices' : 'No invoices'} />}</section>
       </> : <>
-        <BackControl label="Back to billing" showLabel onClick={() => navigate('billing')} /><div className={styles.intro}><div><h1>Payment methods</h1><p>Saved for {account.holderName}. A different name on a card does not change your account.</p></div></div>
+        <BackControl label="Back to billing" showLabel onClick={() => navigate('billing')} /><PortalHeading title="Payment methods" subtitle={`Saved for ${account.holderName}. A different name on a card does not change your account.`} />
         <DenseSectionPanel title="Your saved cards" headingLevel="h2"><preview.Cards data={visible} account={account} intent={{ kind: 'cards' }} payerOptions={payers} onApply={apply} onClose={() => navigate('billing')} /></DenseSectionPanel>
       </>}
       {(section === 'account' || (live && openedAccount)) && <div hidden={section !== 'account'} className={styles.accountSection}>
-        <div className={styles.intro}><h1>Account</h1></div>
+        <PortalHeading title="Account" />
         <div className={styles.accountGrid}>
           <div className={styles.stack}>
             {previewContacts(data).filter(person => person.id === account.holderId).map(contact => <ContactEditor readOnly={!!live && !live.saveContact} lockEmail={!!live} title="Your contact details" key={contact.id} contact={contact} accountId={account.id} onApply={live?.saveContact ?? apply} />)}

@@ -6,7 +6,7 @@ const student = { id: 'child', firstName: 'Alex', lastName: 'Example', canEdit: 
 const family = {
   today: '2028-02-01', accountId: 'family', holderName: 'Sam Example', emailSession: true, familyOnly: true,
   holder: { id: 'holder', firstName: 'Sam', lastName: 'Example', email: 'sam@example.invalid' },
-  credits: [], billingComplete: true, invoices: [], subscriptions: [], students: [student],
+  credits: [], billingComplete: true, invoices: [], subscriptions: [], students: [student, { ...student, id: 'sibling', firstName: 'Casey', canEdit: false }],
   lessons: [{ id: 'one', date: '2028-02-03', time: '15:30', duration: 30, studentId: student.id,
     program: 'Piano', teacher: 'Teacher', room: 'Studio', makeup: false, timezone: 'America/Los_Angeles',
     options: { move: true, timely: true, credit: true, cancel: true, notice: 24, version: 'd'.repeat(64) } }],
@@ -22,7 +22,11 @@ async function check(browser, width) {
   await page.route('**/*', route => {
     const req = route.request()
     const url = new URL(req.url())
-    if (url.origin !== base || req.method() !== 'GET') return route.abort()
+    if (url.origin !== base) return route.abort()
+    if (url.pathname === '/api/academy/parent-portal/makeups' && req.method() === 'POST' && req.postDataJSON().action === 'list') {
+      return route.fulfill({ json: { credits: [] } })
+    }
+    if (req.method() !== 'GET') return route.abort()
     if (url.pathname === '/api/academy/parent-portal') {
       reads++
       return route.fulfill(revoked ? { status: 403, json: {} } : { json: family })
@@ -40,7 +44,16 @@ async function check(browser, width) {
   await button('Back to lessons').click()
   await button('Reschedule Alex Piano lesson 2028-02-03').waitFor()
   assert.equal(await page.getByText('View lesson').count(), 0)
-  await button('Notes').click()
+  const selector = page.getByRole('combobox', { name: 'Student' })
+  await selector.selectOption('sibling')
+  for (const tab of ['Lessons', 'Makeups', 'Notes']) {
+    await button(tab).click()
+    assert.equal(await button(tab).getAttribute('aria-pressed'), 'true')
+    const heading = page.getByRole('heading', { name: tab, level: 1, exact: true })
+    assert.ok(Math.abs((await selector.boundingBox()).x - (await heading.boundingBox()).x) < 2)
+    assert.equal(await selector.inputValue(), 'sibling')
+    if (tab === 'Makeups') await page.getByText('No available or upcoming private makeups.').waitFor()
+  }
   assert.equal(await page.getByText(/Notes shared with your family/).count(), 0)
   await button('Account').click()
   const child = page.getByRole('region', { name: 'Alex Example contact details' })

@@ -113,7 +113,7 @@ test('signed-in records keep family notes, current lessons and only the server s
   assert.throws(() => portalRecords({ ...family, invoices: undefined }))
 })
 
-test('the product owns all five portal tabs and Beta provides the simulation adapter', () => {
+test('the product owns all six portal tabs and Beta provides the simulation adapter', () => {
   const fs = require('node:fs')
   const path = require('node:path')
   const read = name => fs.readFileSync(path.join(__dirname, '../..', name), 'utf8')
@@ -130,6 +130,6 @@ test('the product owns all five portal tabs and Beta provides the simulation ada
   }
   const portal = read(product+'/ParentPortal.tsx')
   assert.deepEqual(Array.from(portal.matchAll(/key: '[^']+', label: '([^']+)'/g), match => match[1]),
-    ['Home','Lessons','Notes','Billing','Account'])
+    ['Home','Lessons','Makeups','Notes','Billing','Account'])
   assert.doesNotMatch(read('components/contacts/LiveFamilyManagement.tsx'), /Approve portal access|Revoke portal access/)
 })
