@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useState } from 'react'
+import { ParentLogin, signOutParent } from './ParentLogin'
 import { PrivateMakeups } from '@/components/academy/PrivateMakeups'
 import { Button, DenseSectionPanel } from '@/components/academy/ui'
 import { LoadingSkeleton } from '@/components/ui/LoadingSkeleton'
@@ -13,9 +14,11 @@ type Lesson = {
   id: string; studentId: string; program: string | null; date: string; time: string
   duration: number; teacher: string; room: string | null; makeup: boolean
 }
-type Family = { familyOnly: boolean; holderName: string; students: PortalChild[]; lessons: Lesson[] }
+type Family = { emailSession?: boolean; familyOnly: boolean; holderName: string; students: PortalChild[]; lessons: Lesson[] }
 
-export function FamilySchedule({ tenant, makeups: bookingEnabled }: { tenant: string; makeups: boolean }) {
+export function FamilySchedule({ tenant, makeups: bookingEnabled, emailCodes = false }: { tenant: string; makeups: boolean; emailCodes?: boolean }) {
+  const [login, setLogin] = useState(false)
+  const [signOutFailed, setSignOutFailed] = useState(false)
   const [family, setFamily] = useState<Family | null>()
   const [revision, setRevision] = useState(0)
   const [section, setSection] = useState<'home' | 'lessons' | 'makeups'>('home')
@@ -26,6 +29,7 @@ export function FamilySchedule({ tenant, makeups: bookingEnabled }: { tenant: st
     setRevision(n => n + 1)
   }
   useEffect(() => {
+    if (login) return
     const controller = new AbortController()
     const { signal } = controller
     function hide() { controller.abort(); setFamily(undefined) }
@@ -36,6 +40,11 @@ export function FamilySchedule({ tenant, makeups: bookingEnabled }: { tenant: st
     document.addEventListener('visibilitychange', visibility)
     fetch('/api/academy/parent-portal?tenant=' + encodeURIComponent(tenant), { signal, cache: 'no-store' })
       .then(async response => {
+        if (emailCodes && !signal.aborted && (response.status === 401 || response.status === 403)) {
+          setFamily(undefined)
+          setLogin(true)
+          return
+        }
         if (!response.ok) throw Error()
         const data: Family = await response.json()
         if (!Array.isArray(data?.students) || !Array.isArray(data.lessons)) throw Error()
@@ -47,7 +56,7 @@ export function FamilySchedule({ tenant, makeups: bookingEnabled }: { tenant: st
       window.removeEventListener('pageshow', restore)
       document.removeEventListener('visibilitychange', visibility)
     }
-  }, [tenant, revision])
+  }, [tenant, revision, login, emailCodes])
 
   function navigate(next: typeof section, id = '') {
     setSection(next)
@@ -56,6 +65,12 @@ export function FamilySchedule({ tenant, makeups: bookingEnabled }: { tenant: st
     document.querySelector('[data-parent-portal]')?.scrollTo({ top: 0 })
   }
 
+  if (login) return <ParentLogin tenant={tenant} onSuccess={() => {
+    setSection('home')
+    setStudent('')
+    setLimit(16)
+    setLogin(false)
+  }} />
   if (family === undefined) return <LoadingSkeleton label="Loading family schedule" variant="cards" />
   if (!family) return <main className={styles.content}><p role="alert">We couldn’t verify your family schedule.</p>
     <Button onClick={refresh}>Retry</Button></main>
@@ -84,8 +99,15 @@ export function FamilySchedule({ tenant, makeups: bookingEnabled }: { tenant: st
             onClick={() => navigate(key)}>{key === 'home' ? 'Home' : 'Lessons'}</Button>
         })}
       </nav>
+      {family.emailSession && <Button size="sm" variant="secondary" onClick={async () => {
+        if (!await signOutParent(tenant)) { setSignOutFailed(true); return }
+        setSignOutFailed(false)
+        setFamily(undefined)
+        setLogin(true)
+      }}>Sign out</Button>}
     </PortalHeader>
     <main className={styles.content} aria-label="Parent portal">
+      {signOutFailed && <p role="alert">Couldn’t sign out. Please try again.</p>}
       {section === 'home' ? <PortalHome holderName={family.holderName} students={students} upcoming={rows(4)}
         onLessons={id => navigate('lessons', id)}>
         {makeups && <DenseSectionPanel title="Makeup credits" headingLevel="h2"

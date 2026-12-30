@@ -11,6 +11,16 @@ const HEAD = '00000000-0000-0000-0000-000000000001'
 const DEMO = '00000000-0000-0000-0000-000000000002'
 
 class SyntheticResponse extends Response {
+  cookies = {
+    getAll: () => [...this.cookieValues.values()],
+    set: (name, value, options = {}) => {
+      const item = typeof name === 'string' ? { name, value, ...options } : name
+      this.cookieValues.set(item.name, item)
+      this.headers.append('set-cookie', item.name+'='+item.value+(item.path ? '; Path='+item.path : '')+
+        (item.httpOnly ? '; HttpOnly' : '')+(item.maxAge === 0 ? '; Max-Age=0' : ''))
+    },
+  }
+  cookieValues = new Map()
   static next() { return new SyntheticResponse(null, { status: 200, headers: { 'x-synthetic-next': 'true' } }) }
   static redirect(url) { return new SyntheticResponse(null, { status: 307, headers: { location: String(url) } }) }
   static json(body, options) {
@@ -135,7 +145,7 @@ function createHarness() {
       if (id === 'next/server') return { NextResponse: SyntheticResponse }
       if (id === '@/lib/supabase/admin') return { supabaseAdmin: primary }
       if (id === '@/lib/supabase/crm-admin') return { crmSupabaseAdmin: crm }
-      if (id === '@supabase/ssr') return { createServerClient: () => primary }
+      if (id === '@supabase/ssr') return { createServerClient: (...args) => scenario.serverClient?.(...args) ?? primary }
       if (id === '@/lib/demo-environment') return load(path.join(root, 'lib/demo-environment.ts'))
       if (id === '@/lib/access') return {
         ...load(path.join(root, 'lib/access.ts')),

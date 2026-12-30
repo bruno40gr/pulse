@@ -9,6 +9,8 @@ create table public.parent_portal_grants (
   email text not null,
   login_id uuid,
   claimed_at timestamptz,
+  code_requested_at timestamptz,
+  code_attempts integer not null default 0,
   approved_by uuid not null,
   approved_at timestamptz not null default now(),
   revoked_at timestamptz,
@@ -78,6 +80,30 @@ create trigger parent_email_changed after update of email on public.people
   execute function public.end_parent_portal_access();
 create trigger parent_person_removed after delete on public.people
   for each row execute function public.end_parent_portal_access();
+
+-- Atomically throttle requests before calling the email provider. No code
+-- is stored here. Supabase Auth verifies the code and enforces single use.
+create function public.parent_email_attempt(p_tenant uuid,p_email text,p_send boolean)
+returns boolean language plpgsql security definer set search_path=pg_catalog as $$
+begin
+  if p_send is null then return false; end if;
+  update public.parent_portal_grants g
+    set code_requested_at=case when p_send then statement_timestamp() else g.code_requested_at end,
+        code_attempts=case when p_send then 0 else g.code_attempts+1 end
+    where g.tenant_id=p_tenant and g.email=p_email and g.revoked_at is null
+      and case when p_send then g.code_requested_at is null or g.code_requested_at<=statement_timestamp()-interval '60 seconds'
+        else g.code_requested_at>statement_timestamp()-interval '10 minutes' and g.code_attempts<5 end
+      and exists(select from public.account_holders h join public.people p on p.tenant_id=h.tenant_id and p.id=h.person_id
+        where h.tenant_id=g.tenant_id and h.person_id=g.person_id and h.account_id=g.account_id
+          and lower(btrim(p.email))=g.email)
+      and not exists(select from auth.users u where lower(btrim(u.email))=g.email and
+        ((g.login_id is not null and u.id<>g.login_id)
+         or exists(select from public.tenant_memberships m where m.auth_user_id=u.id)
+         or exists(select from public.membership_login_links l where l.auth_user_id=u.id)));
+  return found;
+end $$;
+revoke all on function public.parent_email_attempt(uuid,text,boolean) from public,anon,authenticated;
+grant execute on function public.parent_email_attempt(uuid,text,boolean) to service_role;
 
 -- Only a fresh, verified personal sign-in may bind an approved address.
 -- A later user with the same address cannot inherit the original user's grant.

@@ -1,0 +1,155 @@
+/* eslint-disable @typescript-eslint/no-require-imports -- Synthetic route verification. */
+const { test } = require('node:test')
+const assert = require('node:assert/strict')
+const { createHarness, HEAD } = require('./synthetic-harness.cjs')
+const origin = 'https://school.invalid'
+const base = origin + '/api/academy/parent-portal'
+const email = 'parent@example.invalid'
+const send = { action: 'send', email }
+const verify = { action: 'verify', email, code: '012345' }
+const env = { ENABLE_PARENT_PORTAL: 'true', ENABLE_PARENT_ACCESS: 'true', ENABLE_PARENT_EMAIL_CODES: 'true' }
+function setup({ allowed = true, enabled = true, revoked = false } = {}) {
+  const h = createHarness()
+  const calls = []
+  h.setScenario({
+    env: { ...env, ENABLE_PARENT_EMAIL_CODES: String(enabled) },
+    serverClient: (_url, key, { cookies, cookieOptions }) => {
+      assert.equal(key, 'synthetic-only')
+      assert.equal(cookieOptions.name, 'odeon-parent')
+      assert.ok(cookies.getAll().every(c => c.name.startsWith('odeon-parent')))
+      const user = { id: 'verified', email }
+      return { auth: {
+        async signInWithOtp(opts) { calls.push(opts); return { error: null } },
+        async verifyOtp(opts) {
+          calls.push(opts)
+          if (opts.token !== verify.code) return { data: {}, error: {} }
+          cookies.setAll([{ name: 'odeon-parent', value: 'fictional', options: {} }])
+          return { data: { user, session: {} }, error: null }
+        },
+        async getUser() { return { data: { user } } },
+        async signOut(opts) { calls.push(opts); return { error: null } },
+      } }
+    },
+    rpcResult: ({ name }) => {
+      if (name === 'parent_email_attempt') return { data: allowed }
+      if (revoked) return { error: { code: '42501' } }
+      return { data: name === 'claim_parent_portal' ? 'grant' : { students: [], lessons: [] } }
+    },
+  })
+  const endpoint = h.load('app/api/academy/parent-portal/email/route.ts')
+  const post = (body, source = origin) => endpoint.POST(new Request(base+'/email?tenant='+HEAD, {
+    method: 'POST', headers: { origin: source, 'content-type': 'application/json', cookie:'staff=untouched; odeon-parent=old' },
+    body: JSON.stringify(body),
+  }))
+  const get = () => h.load('app/api/academy/parent-portal/route.ts').GET(new Request(base+'?tenant='+HEAD,
+    { headers: { cookie:'staff=untouched; odeon-parent=fictional' } }))
+  return { h, calls, post, get, rpc: () => h.getQueries().filter(q => q.operation === 'rpc') }
+}
+
+test('email sign-in sends only for an approved holder and never reveals approval in the response', async () => {
+  const blocked = setup({ allowed:false })
+  const active = setup()
+  const first = await blocked.post(send)
+  const second = await active.post({ ...send, email: ' Parent@Example.invalid ' })
+  assert.equal(first.status,202)
+  assert.equal(second.status,202)
+  assert.equal(await first.text(),await second.text())
+  assert.equal((await blocked.post(verify)).status,403)
+  assert.equal(blocked.calls.length,0)
+  assert.equal(active.calls[0].email,email)
+  assert.equal(active.calls[0].options.shouldCreateUser,true)
+  assert.equal(active.rpc()[0].payload.p_tenant,HEAD)
+  assert.equal(active.rpc()[0].payload.p_send,true)
+})
+
+test('invalid, cross-origin and disabled requests never call the provider', async () => {
+  const { calls, post, rpc } = setup()
+  assert.equal((await setup({enabled:false}).post(send)).status,404)
+  assert.equal((await post(send,'https://another.invalid')).status,403)
+  for (const body of [{...verify,code:'bad'}, {...send,holder:HEAD}, {...verify,login:'other'}, {...send,email:'invalid'}])
+    assert.equal((await post(body)).status,400)
+  assert.equal(calls.length+rpc().length,0)
+})
+
+test('only a successful OTP and current grant publish a family cookie', async () => {
+  for (const revoked of [true,false]) {
+    const { calls, post, rpc, get } = setup({revoked})
+    const wrong = await post({...verify,code:'222222'})
+    assert.equal(wrong.status,403)
+    assert.equal(wrong.headers.has('set-cookie'),false)
+    const result = await post(verify)
+    assert.equal(calls[1].type,'email')
+    assert.equal(result.status, revoked ? 403 : 200)
+    assert.equal(result.headers.has('set-cookie'),!revoked)
+    assert.equal(rpc().at(-1).payload.p_login,'verified')
+    assert.equal(JSON.stringify(rpc()).includes(verify.code),false)
+    if (!revoked) assert.match(result.headers.get('set-cookie'), /odeon-parent=fictional; Path=\/api\/academy\/parent-portal; HttpOnly/)
+    const schedule = await get()
+    assert.equal(schedule.status,revoked ? 403 : 200)
+    if (!revoked) assert.equal((await schedule.json()).emailSession,true)
+    assert.equal(rpc().at(-1).table,'parent_login_schedule')
+    const logout = await post({action:'logout'})
+    assert.match(logout.headers.get('set-cookie'), /odeon-parent=; .*Max-Age=0/)
+    assert.doesNotMatch(logout.headers.get('set-cookie'), /staff/)
+  }
+})
+
+test('email mode only opens the login shell and exact code handler to signed-out visitors', async () => {
+  const h = createHarness()
+  h.setScenario({ env })
+  const middleware = h.load('middleware.ts').middleware
+  async function check(path,method='GET',cookies=[]) {
+    const url = new URL(origin+path+'?tenant='+HEAD)
+    const req = new Request(url,{method})
+    req.nextUrl=url
+    req.cookies={get:()=>undefined,getAll:()=>cookies,set(){}}
+    return (await middleware(req)).status
+  }
+  assert.equal(await check('/parent-portal'),200)
+  assert.equal(await check('/api/academy/parent-portal/email','POST'),200)
+  assert.equal(await check('/api/academy/parent-portal/email'),401)
+  assert.equal(await check('/api/academy/parent-portal'),401)
+  assert.equal(await check('/api/academy/parent-portal','GET',[{name:'odeon-parent.0',value:'chunk'}]),200)
+  assert.equal(await check('/api/academy/parent-portal/access','POST'),401)
+  assert.equal(await check('/api/academy/parent-portal/claim','POST'),401)
+})
+
+test('installed Supabase SSR round trips a family session without sending or accepting staff cookies', async () => {
+  const { createServerClient } = require('@supabase/ssr')
+  const h = createHarness()
+  const user = { id: 'family-user', email, aud: 'authenticated', app_metadata: {}, user_metadata: {} }
+  const paths = []
+  const token = 'fictional-session'
+  const localFetch = async (input, init) => {
+    const path = new URL(input).pathname
+    paths.push(path)
+    if (path === '/auth/v1/otp') return Response.json({})
+    if (path === '/auth/v1/verify') {
+      assert.equal(JSON.parse(init.body).token, verify.code)
+      return Response.json({ user, access_token:token, refresh_token:'fixture', expires_in:3600, token_type:'bearer' })
+    }
+    if (path === '/auth/v1/user') {
+      assert.equal(new Headers(init.headers).get('authorization'), 'Bearer '+token)
+      return Response.json(user)
+    }
+    throw Error('Unexpected Auth operation')
+  }
+  h.setScenario({ env, serverClient: (url,key,opts) =>
+    createServerClient(url,key,{ ...opts, global:{ fetch:localFetch } }),
+    rpcResult: ({name}) => ({ data: name === 'parent_email_attempt' ? true :
+      name === 'claim_parent_portal' ? 'grant' : { students:[], lessons:[] } }) })
+  const endpoint = h.load('app/api/academy/parent-portal/email/route.ts')
+  const post = body => endpoint.POST(new Request(base+'/email?tenant='+HEAD, {
+    method:'POST', headers:{origin,'content-type':'application/json',cookie:'staff=isolated'},body:JSON.stringify(body),
+  }))
+  assert.equal((await post(send)).status,202)
+  const verified = await post(verify)
+  assert.equal(verified.status,200)
+  const cookie = verified.headers.get('set-cookie')
+  assert.match(cookie, /^odeon-parent=.+; Path=\/api\/academy\/parent-portal; HttpOnly/)
+  const get = h.load('app/api/academy/parent-portal/route.ts').GET
+  const schedule = await get(new Request(base+'?tenant='+HEAD, { headers:{cookie:'staff=isolated; '+cookie.split(';')[0]} }))
+  assert.equal(schedule.status,200)
+  assert.deepEqual(paths,['/auth/v1/otp','/auth/v1/verify','/auth/v1/user'])
+  assert.equal(h.getQueries().at(-1).payload.p_login,user.id)
+})

@@ -1,3 +1,4 @@
+import { parentCodesEnabled, parentCookies, parentSession } from '@/lib/parent-session'
 import { NextResponse } from 'next/server'
 import { getSupabaseAuthUserId } from '@/lib/request-context'
 import { authorizeTenantRequest } from '@/lib/tenant-request'
@@ -14,6 +15,17 @@ export async function GET(request: Request) {
   if (request.headers.get('sec-fetch-site') === 'cross-site' ||
       (request.headers.has('origin') && request.headers.get('origin') !== url.origin)) return fail(403)
   try {
+    if (parentCodesEnabled() && parentCookies(request).length) {
+      const session = parentSession(request)
+      const { data: identity, error: invalid } = await session.auth.getUser()
+      if (invalid || !identity.user) return session.apply(fail(401), true)
+      const { data, error } = await supabaseAdmin.rpc('parent_login_schedule', {
+        p_tenant: tenant, p_login: identity.user.id,
+      })
+      if (error?.code === '42501') return session.apply(fail(403), true)
+      if (error || !Array.isArray(data?.students) || !Array.isArray(data?.lessons)) return fail(503)
+      return session.apply(NextResponse.json({ ...data, familyOnly: true, emailSession: true }, { headers }))
+    }
     const access = await authorizeTenantRequest(request, { allowDemo: false })
     const actor = access.ok ? access.context : null
     if (!access.ok && (access.status !== 403 || process.env.ENABLE_PARENT_ACCESS !== 'true')) return fail(access.status)

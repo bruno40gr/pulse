@@ -38,6 +38,19 @@ export async function middleware(request: NextRequest) {
     ?.split(':')[0]
     ?.toLowerCase()
   const pathname = request.nextUrl.pathname
+  // The family shell contains no data. The schedule route verifies the
+  // separate family cookie and its grant before returning any personal data.
+  if (process.env.ENABLE_PARENT_PORTAL === 'true' && process.env.ENABLE_PARENT_ACCESS === 'true' &&
+      process.env.ENABLE_PARENT_EMAIL_CODES === 'true' && (
+        (pathname === '/parent-portal' && request.method === 'GET') ||
+        (pathname === '/api/academy/parent-portal/email' && request.method === 'POST') ||
+        (pathname === '/api/academy/parent-portal' && request.method === 'GET' &&
+          request.cookies.getAll().some(c => /^odeon-parent(?:\.\d+)?$/.test(c.name)))
+      )) {
+    const response = NextResponse.next({ request })
+    response.headers.set('Cache-Control', 'private, no-store')
+    return response
+  }
   // Import routes authenticate themselves: runner Bearer tokens for upload/status,
   // and an Owner/Admin membership for review/approval.
   if (pathname === '/api/imports/opus' || pathname.startsWith('/api/imports/opus/')) return NextResponse.next({ request })
