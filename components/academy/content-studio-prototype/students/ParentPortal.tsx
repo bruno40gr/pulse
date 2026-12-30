@@ -8,13 +8,13 @@ import { familyActionConfirmation, useActionConfirmation } from './useActionConf
 
 import { ConfirmActionButton } from './ConfirmActionButton'
 
-import { ArrowLeft, CalendarDays, Grid2X2, List, Receipt } from 'lucide-react'
+import { ArrowLeft, Grid2X2, List, Receipt } from 'lucide-react'
 
 import { useEffect, useRef, useState } from 'react'
-import { Button, DenseSectionPanel, DetailField, EmptyState, Modal, ModalBody, ModalHeader, Select } from '@/components/academy/ui'
+import { Button, DenseSectionPanel, DetailField, EmptyState, Modal, ModalBody, ModalHeader } from '@/components/academy/ui'
 import { BackControl } from '@/components/academy/ui/BackControl'
 import { invoiceStatus } from '@/lib/academy/academy-invoice-document'
-import { spacing, typography } from '@/lib/academy/tokens'
+import { typography } from '@/lib/academy/tokens'
 import { formatScheduleDate, formatScheduleTime } from '@/lib/academy/academy-enrollment-schedule'
 import { applyParentPortalAction, applyParentScheduleAction, parentPortalProjection } from '@/lib/academy/academy-parent-portal'
 import { invoiceOutstanding, nextPreviewPaymentDate, type FamilyAction, type FamilyPreviewData, type PreviewAccount } from '@/lib/academy/academy-family-preview'
@@ -33,7 +33,7 @@ import { MoveLesson } from './MoveLesson'
 import { ParentFamilyGroup } from './ParentFamilyGroup'
 import { ParentNotes } from './ParentNotes'
 import { ControlButton } from '@/components/academy/ui/ControlButton'
-import HeadlinerLogo from '@/components/academy/layout/HeadlinerLogo'
+import { LessonsIntro, NoLessons, PortalHeader, PortalHome, PortalLesson } from './ParentPortalSections'
 import type { NoteAttachment } from '@/lib/academy/note-links'
 import styles from './ParentPortal.module.css'
 
@@ -135,10 +135,9 @@ export function ParentPortal({ data, account, makeups, notes, onSaveNote, onData
   }
   function renderLessons(limit?: number) {
     const rows = filteredLessons.slice(0, limit || lessonLimit)
-    return rows.length ? rows.map(lesson => <div className={styles.row} key={lesson.id}>
-      <div className={styles.rowText}><strong>{previewStudentName(lesson.student)} · {lesson.program}{lesson.makeup ? ' · Makeup' : ''}</strong><span>{formatScheduleDate(lesson.date, { weekday: 'short', month: 'short', day: 'numeric' })} · {formatScheduleTime(lesson.time)} · {lesson.duration} min</span><span className={styles.muted}>{lesson.teacher} · {lesson.room} · {lesson.status}</span></div>
-      <div className={styles.lessonActions}><Button variant="secondary" size="sm" onClick={() => { navigate('lessons'); openLesson(lesson.id) }} aria-label={`View ${lesson.student.firstName} ${lesson.program} ${lesson.date}`}>View lesson</Button>{section === 'lessons' && lesson.status === 'Scheduled' && <Button variant="secondary" size="sm" aria-label={`Reschedule ${lesson.student.firstName} ${lesson.program} lesson ${lesson.date}`} onClick={() => startMove(lesson.id)}>Reschedule lesson</Button>}</div>
-    </div>) : <EmptyState icon={<CalendarDays />} title="No upcoming lessons" />
+    return rows.length ? rows.map(lesson => <PortalLesson key={lesson.id} name={previewStudentName(lesson.student)} lesson={lesson}>
+      <Button variant="secondary" size="sm" onClick={() => { navigate('lessons'); openLesson(lesson.id) }} aria-label={`View ${lesson.student.firstName} ${lesson.program} ${lesson.date}`}>View lesson</Button>{section === 'lessons' && lesson.status === 'Scheduled' && <Button variant="secondary" size="sm" aria-label={`Reschedule ${lesson.student.firstName} ${lesson.program} lesson ${lesson.date}`} onClick={() => startMove(lesson.id)}>Reschedule lesson</Button>}
+    </PortalLesson>) : <NoLessons />
   }
   function openMakeups() {
     navigate('makeups')
@@ -154,11 +153,10 @@ export function ParentPortal({ data, account, makeups, notes, onSaveNote, onData
   const paymentModal = <Modal isOpen={Boolean(payment)} onClose={() => setPayment(null)} ariaLabel="Pay"><ModalHeader title="Pay" onClose={() => setPayment(null)} /><ModalBody>{payment && <PayInvoiceForm key={`${payment.kind}:${payment.invoiceId || ''}`} data={visible} account={account} intent={payment} payerOptions={payers} onApply={apply} onClose={() => setPayment(null)} onOpenBillingAccount={() => navigate('payment-methods')} />}</ModalBody></Modal>
 
   return <InlineWorkspaceContext.Provider value={true}><div className={styles.portal} data-parent-portal="" style={{ fontFamily: typography.fontSans, ...(embedded ? { position: 'relative', inset: 'auto', zIndex: 'auto', minHeight: '100dvh' } : {}) }}>
-    <header className={styles.topbar}><div className={styles.topbarInner}>
-      <div className={styles.brand}><HeadlinerLogo height={28} /><div className={styles.identity}>Parent portal · {account.holderName}</div></div>
+    <PortalHeader holderName={account.holderName}>
       <nav className={styles.nav} aria-label="Parent portal navigation">{([{ key: 'home', label: 'Home' }, { key: 'lessons', label: 'Lessons' }, { key: 'notes', label: 'Notes' }, { key: 'billing', label: 'Billing' }, { key: 'account', label: 'Account' }] as const).map(item => <Button key={item.key} variant={(section === 'payment-methods' ? 'billing' : section === 'makeups' ? 'lessons' : section) === item.key ? 'primary' : 'ghost'} aria-current={(section === 'payment-methods' ? 'billing' : section === 'makeups' ? 'lessons' : section) === item.key ? 'page' : undefined} onClick={() => navigate(item.key)}>{item.label}</Button>)}</nav>
       <Button variant="destructive" size="sm" onClick={onExit}><ArrowLeft size={15} aria-hidden="true" />Back to Headliner</Button>
-    </div></header>
+    </PortalHeader>
     <main ref={contentRef} className={styles.content} aria-label="Parent portal">
       {confirmation}
       {moving ? <MoveLesson availableSlots={date => resolveSlots({ ...data, lessons: data.lessons.filter(item => item.id !== moving.id) }, { ...makeups, items: makeups.items.filter(item => item.id !== moving.id) }, { id: moving.id, lessonId: moving.id, studentId: moving.student.id, enrollmentId: moving.enrollmentId, date: moving.date, program: moving.program, duration: moving.duration, teacher: moving.teacher, service: moving.enrollment.service }, date, moving.program, false)} key={moving.id} item={moving} data={visible} state={makeups} initialDate={moving.date} accountName={previewStudentName(moving.student)} onBack={() => setMoveId(null)} onMove={booking => {
@@ -169,14 +167,14 @@ export function ParentPortal({ data, account, makeups, notes, onSaveNote, onData
         try { const next = recordPreviewAbsence(data, makeups, account.id, selectedLesson.id, false, true); onData(next.data); onMakeups(next.state); confirm('I’ve cancelled the lesson.'); return null } catch (error) { return error instanceof Error ? error.message : 'Unable to cancel lesson.' }
       }} /> : selectedInvoice ? <InvoicePreview invoice={selectedInvoice} onBack={() => setInvoiceId(null)} onPay={selectedInvoice.status === 'Open' ? () => setPayment({ kind: 'pay', invoiceId: selectedInvoice.id }) : undefined} /> : section === 'home' ? <>
         <ParentEnrollmentQueue accountId={account.id} />
-        <div className={styles.intro}><div><h1>Hi, {account.holderName.split(' ')[0]}.</h1><p>Your children’s lessons and your account, in one place.</p></div></div>
-        <div className={styles.grid}><DenseSectionPanel title="Upcoming lessons" headingLevel="h2" actions={<Button variant="secondary" size="sm" onClick={() => navigate('lessons')}>View all lessons</Button>}>{renderLessons(4)}</DenseSectionPanel><div className={styles.stack}>
+        <PortalHome holderName={account.holderName} upcoming={renderLessons(4)}
+          students={visible.students.map(student => ({ ...student, name: previewStudentName(student), programs: student.enrollments }))}
+          onLessons={id => { if (id) setStudentId(id); navigate('lessons') }}>
           <DenseSectionPanel title="Your balance" headingLevel="h2" actions={<Button variant={hasOverdueInvoices ? 'destructive' : 'secondary'} size="sm" onClick={() => navigate('billing')}>View billing</Button>}><p className={styles.amount}>{previewMoney(balance, 'USD')}</p>{nextPayment && <p className={styles.muted}>Next payment · {formatScheduleDate(nextPayment)}</p>}<span className={styles.muted}>{open.length ? `${open.length} unpaid invoice${open.length === 1 ? '' : 's'} billed to you` : 'You’re all paid up.'}</span></DenseSectionPanel>
           <DenseSectionPanel title="Makeup credits" headingLevel="h2" actions={<Button variant="secondary" size="sm" onClick={openMakeups}>View credits</Button>}><strong>{unused.length} available</strong><p className={styles.muted}>Choose a time that works for you. Credits stay with the student they were issued to.</p></DenseSectionPanel>
-        </div></div>
-        <h2 style={{ ...typography.h2, margin: 0 }}>Your children</h2><div className={styles.children}>{visible.students.map(student => <DenseSectionPanel key={student.id} title={previewStudentName(student)} actions={<Button variant="secondary" size="sm" onClick={() => { setStudentId(student.id); navigate('lessons') }}>View {student.firstName}’s lessons</Button>}>{student.enrollments.map(enrollment => <div className={styles.rowText} key={enrollment.id} style={{ marginBottom: spacing.md }}><strong>{enrollment.program} · {enrollment.duration} min</strong><span className={styles.muted}>{enrollment.day} · {formatScheduleTime(enrollment.time)} · {enrollment.teacher}</span></div>)}</DenseSectionPanel>)}</div>
+        </PortalHome>
       </> : section === 'notes' ? <ParentNotes drafts={noteDrafts} onDraft={(id, text) => setNoteDrafts(current => ({ ...current, [id]: text }))} data={visible} account={account} notes={notes} onSave={onSaveNote} /> : section === 'lessons' ? <>
-        <div className={styles.intro}><div><h1>Lessons</h1><p>Upcoming lessons and makeup credits for your children.</p></div><Select label="Student" value={studentId} onChange={event => setStudentId(event.target.value)}><option value="">All children</option>{visible.students.map(student => <option value={student.id} key={student.id}>{previewStudentName(student)}</option>)}</Select></div>
+        <LessonsIntro students={visible.students.map(student => ({ ...student, name: previewStudentName(student) }))} selected={studentId} onSelect={setStudentId} makeups />
         <div className={styles.lessonToolbar}><div role="group" aria-label="Lesson view">{(['list', 'calendar'] as const).map(value => <ControlButton key={value} kind="toggle" aria-pressed={view === value} selected={view === value} onClick={() => setView(value)}>{value === 'list' ? <List size={16} aria-hidden="true" /> : <Grid2X2 size={16} aria-hidden="true" />}{value === 'list' ? 'List' : 'Calendar'}</ControlButton>)}</div><Button onClick={openMakeups}>Schedule a makeup ({scopedUnused.length})</Button></div>
         {scheduleError && <p role="alert">{scheduleError}</p>}
         {view === 'calendar' ? <WeeklySchedule data={visible} makeups={credits} location={{ ...location, studentId }} taskLayout week={week} onWeek={setWeek} onEnsure={through => onData(expandPreviewCalendar(data, through))} onLesson={openLesson} onMove={startMove} compact /> : <DenseSectionPanel title="Upcoming lessons" headingLevel="h2" actions={filteredLessons.length > lessonLimit ? <Button variant="secondary" size="sm" onClick={() => setLessonLimit(value => value + 16)}>Show more lessons</Button> : undefined}>{renderLessons()}</DenseSectionPanel>}

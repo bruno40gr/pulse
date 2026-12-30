@@ -34,6 +34,7 @@ begin
     assert has_function_privilege(role_name,'private_makeup_times(uuid,uuid,text,uuid,boolean,uuid,timestamp)','execute')=(role_name='service_role');
     assert not has_function_privilege(role_name,'change_private_makeup(uuid,uuid,text,uuid,uuid,uuid,timestamp,uuid)','execute');
     assert not has_function_privilege(role_name,'review_private_makeup(uuid,uuid,text,uuid,uuid,uuid,timestamp,uuid,jsonb)','execute');
+    assert has_function_privilege(role_name,'parent_portal_schedule(uuid,uuid,uuid)','execute')=(role_name='service_role');
     assert not has_table_privilege(role_name,'private_makeup_actions','SELECT,INSERT,UPDATE,DELETE');
   end loop;
   insert into people values(teacher,t,'Test','Teacher');
@@ -81,6 +82,28 @@ begin
       values(t,other,'2028-02-17','2028-02-17 15:00',30,'confirmed');
     review:=private_makeup_gateway(t,holder,'supabase',holder,true,'week',null,null,null,credit,null,'2028-02-14',null,null);
     assert jsonb_array_length(review->'lessons')=1 and review#>>'{lessons,0,name}'='Sibling';
+    set local role service_role;
+    review:=parent_portal_schedule(t,holder,holder);
+    assert jsonb_array_length(review->'students')=2;
+    assert jsonb_array_length(review->'lessons')=6;
+    assert not exists(select from jsonb_array_elements(review->'lessons') x where x->>'date'='2028-02-15');
+    assert review#>>'{lessons,0,time}'='00:00' and review#>>'{lessons,0,timezone}'='America/Los_Angeles';
+    assert review#>>'{lessons,0,room}'='A' and review#>>'{lessons,0,teacher}'='Test Teacher';
+    assert review#>>'{lessons,0,program}'='Piano' and review#>>'{lessons,0,duration}'='30';
+    assert not exists(select from jsonb_array_elements(review->'students') x where x->>'id'=holder::text);
+    assert (select count(*)=1 from jsonb_array_elements(review->'lessons') x where x->>'studentId'=other::text);
+    assert not exists(select from jsonb_array_elements(review->'lessons') x where x->>'studentId'=holder::text
+      or x ?| array['account','source_evidence','enrollment_id','payer','notes']);
+    begin perform parent_portal_schedule(t,holder,t); assert false; exception when insufficient_privilege then null; end;
+    begin perform parent_portal_schedule(other,holder,holder); assert false; exception when insufficient_privilege then null; end;
+    reset role;
+    update operational_calendar_series_students set left_on='2028-02-17' where series_id=other;
+    assert not exists(select from jsonb_array_elements(parent_portal_schedule(t,holder,holder)->'lessons') x where x->>'studentId'=other::text);
+    update tenant_memberships set status='suspended' where id=holder;
+    begin perform parent_portal_schedule(t,holder,holder); assert false; exception when insufficient_privilege then null; end;
+    update tenant_memberships set status='active' where id=holder;
+    delete from account_holders where person_id=holder;
+    begin perform parent_portal_schedule(t,holder,holder); assert false; exception when insufficient_privilege then null; end;
     raise exception using errcode='P0M03';
   exception when sqlstate 'P0M03' then null; end;
   initial:=preview_contact_cycle_draft(t,a,s,t,period);
@@ -175,6 +198,12 @@ begin
   booked:=private_makeup_gateway(t,holder,'supabase',holder,true,'confirm',null,null,null,credit,req,'2028-02-17 15:00',null,review);
   lesson:=(booked->>'occurrence')::uuid;
   assert private_makeup_gateway(t,t,'supabase',t,false,'week',null,null,null,credit,null,'2028-02-14',null,null)#>>'{lessons,0,makeup}'='true';
+  begin
+    insert into people values(holder,t,'Parent','Example');
+    assert exists(select from jsonb_array_elements(parent_portal_schedule(t,holder,holder)->'lessons') x
+      where x->>'id'=lesson::text and x->>'makeup'='true');
+    raise exception using errcode='P0M03';
+  exception when sqlstate 'P0M03' then null; end;
   assert booked=review_private_makeup(t,holder,'holder',a,credit,req,'2028-02-17 15:00',null,review);
   assert exists(select from makeup_credits where id=credit and status='booked' and booked_occurrence_id=lesson);
   begin
