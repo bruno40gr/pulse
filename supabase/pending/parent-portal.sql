@@ -34,7 +34,7 @@ begin
       public.parent_lesson_options(p_tenant,p_account,o.id) as options,
       concat_ws(' ',teacher.first_name,teacher.last_name) teacher,
       exists(select from public.makeup_credits mc where mc.tenant_id=p_tenant and mc.student_id=c.id
-        and mc.booked_occurrence_id=o.id and mc.status in ('booked','redeemed')) makeup
+        and mc.booked_occurrence_id=o.id and mc.status in ('booked','used')) makeup
     from public.operational_calendar_occurrences o
     join public.operational_calendar_series s on s.tenant_id=o.tenant_id and s.id=o.series_id
     left join public.operational_calendar_series_students m on m.tenant_id=s.tenant_id and m.series_id=s.id
@@ -76,7 +76,9 @@ begin
       join public.operational_calendar_series s on s.tenant_id=o.tenant_id and o.series_id=s.id and s.id=mc.source_series_id
         and s.enrollment_id=e.id and s.student_id=c.id
       join public.people teacher on teacher.tenant_id=o.tenant_id and teacher.id=o.teacher_person_id
-      where o.status='cancelled' and e.service_type='private' and mc.tenant_id=p_tenant and mc.status='available' and mc.booked_occurrence_id is null
+      where ((o.status='cancelled' and mc.attendance_id is null)
+        or (o.status='confirmed' and public.is_private_absence(p_tenant,mc.student_id,o.id,mc.attendance_id)))
+        and e.service_type='private' and mc.tenant_id=p_tenant and mc.status='available' and mc.booked_occurrence_id is null
         and (mc.expires_at is null or mc.expires_at>statement_timestamp())),'[]'),
     'students',coalesce((select jsonb_agg(jsonb_build_object('id',id,'name',name,'firstName',first_name,'lastName',last_name,
       'self',person_id=p_holder,'canEdit',public.parent_can_edit_child(p_tenant,p_account,id),'email',email,'phone',phone,'birthday',date_of_birth,

@@ -55,6 +55,7 @@ sql < scripts/security/manual-authority-fixture.sql
 sql < supabase/migrations/202612260001_booking_invoices.sql
 sql < supabase/migrations/202612260005_service_payer_verification.sql
 sql < supabase/pending/contact-manual-payments.sql
+sql < supabase/pending/parent-invoice-recipients.sql
 sql < supabase/pending/tuition-corrections.sql
 {
   echo 'begin; set local plpgsql.check_asserts=on;'

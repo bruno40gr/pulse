@@ -35,6 +35,8 @@ begin
  assert exists(select from makeup_credits where id=c and attendance_withdrawn and status='forfeited');
  update operational_lesson_attendance set status='Excused absence' where id=absence;
  assert exists(select from makeup_credits where id=c and status='available' and not attendance_withdrawn);
+ insert into people(id,tenant_id,first_name,last_name) values(holder,t,'Test','Holder');
+ assert jsonb_array_length(parent_schedule_for_holder(t,holder,a)->'credits')=2;
  assert jsonb_array_length(private_makeup_gateway(t,holder,'supabase',holder,true,'list',null,null,null,null,null,null,null,null)->'credits')=2;
  review:=private_makeup_gateway(t,holder,'supabase',holder,true,'preview',null,null,null,c,req,'2028-02-17 15:00',null,null);
  booked:=(private_makeup_gateway(t,holder,'supabase',holder,true,'confirm',null,null,null,c,req,'2028-02-17 15:00',null,review)->>'occurrence')::uuid;

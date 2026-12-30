@@ -29,6 +29,7 @@ sql < scripts/security/manual-authority-fixture.sql
 sql < supabase/migrations/202612260001_booking_invoices.sql
 sql < supabase/migrations/202612260005_service_payer_verification.sql
 sql < supabase/pending/contact-manual-payments.sql
+sql < supabase/pending/parent-invoice-recipients.sql
 sql < scripts/security/manual-payments.sql
 
 # Two separate connections submit the remaining balance with different receipt IDs.

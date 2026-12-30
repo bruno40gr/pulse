@@ -14,7 +14,15 @@ The main app owns `components/parent-portal/ParentPortal.tsx`. The signed-in rou
 
 ## Release boundary
 
-The changes are local. Rehearse with `bash scripts/security/check-contact-periods.sh` against fictional PostgreSQL records. The pending SQL files require the native contact billing, calendar, roster and makeup tables. The invoice recipient column requires the pending manual payments SQL. For a fresh installation, review `supabase/pending/parent-portal.sql` then `parent-access.sql` and `parent-lessons.sql` before using the projection. The optional `parent-makeups.sql` upgrades the existing gateway after the private makeup migrations. Do not replay fresh-install scripts over existing tables. No production installation is implied.
+The changes are local. Rehearse with `scripts/security/check-manual-payments.sh`, `check-contact-cycle-install.sh` and `check-contact-periods.sh` against fictional PostgreSQL records. No production installation is implied.
+
+For an existing installation with verified manual payments, tuition, attendance credits and private makeups, review the pending files together. Do not replay the original billing or attendance installations. Capture the current invoice workspace and private makeup gateway definitions and grants before promotion.
+
+1. Apply `parent-invoice-recipients.sql` once. This preserves the existing invoice workspace and adds a nullable recipient snapshot without backfilling issued invoices.
+2. Install `parent-portal.sql`, `parent-access.sql` and `parent-lessons.sql` before allowing reads. They depend on one another and on the family relationships and calendar tables.
+3. Apply `parent-makeups.sql` over the attendance-aware gateway before enabling family booking. Recheck both absence and cancellation credits. Verify that staff and family paths keep their separate access rules.
+
+For rollback, turn off portal access, roll back the app and retain invoices, grants, lesson changes and credit history. Restore the prior private makeup gateway and grants if needed. Keep recipient-aware billing reads available wherever new invoices already exist. Do not drop the recipient column, undo completed lessons or replay billing installation scripts. Review any corrections against the recorded change and credit history.
 
 `ENABLE_PARENT_PORTAL` controls the portal. Email login requires `ENABLE_PARENT_ACCESS` and `ENABLE_PARENT_EMAIL_CODES` as well. Booking also requires `ENABLE_PRIVATE_MAKEUPS` and `ENABLE_OPERATIONAL_CALENDAR_CORRECTIONS`. All features remain behind their existing flags.
 

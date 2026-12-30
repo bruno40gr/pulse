@@ -1,6 +1,14 @@
 -- Contacts › ODE-120. Upgrade the existing gateway in place after parent-access.sql.
 -- The parent source accepts only a verified login and no caller-supplied scope.
 begin;
+set local lock_timeout='5s';
+do $$
+declare installed text:=pg_get_functiondef('public.private_makeup_gateway(uuid,uuid,text,uuid,boolean,text,uuid,uuid,uuid,uuid,uuid,timestamp,uuid,jsonb)'::regprocedure);
+begin
+  if position('public.is_private_absence' in installed)=0 or position('parent_email_holder' in installed)>0 then
+    raise exception 'Check attendance-aware makeup gateway before installing family access';
+  end if;
+end $$;
 create or replace function public.private_makeup_gateway(
   p_tenant uuid,p_member uuid,p_source text,p_login uuid,p_self boolean,p_action text,
   p_account uuid,p_student uuid,p_enrollment uuid,p_credit uuid,p_request uuid,
@@ -59,7 +67,8 @@ begin
     join public.operational_calendar_series s on s.id=c.source_series_id and s.tenant_id=c.tenant_id
       and s.enrollment_id=e.id and s.student_id=st.id
     join public.operational_calendar_occurrences src on src.tenant_id=c.tenant_id
-      and src.series_id=s.id and src.id=c.source_occurrence_id and src.status='cancelled'
+      and src.series_id=s.id and src.id=c.source_occurrence_id and ((src.status='cancelled' and c.attendance_id is null)
+        or (src.status='confirmed' and public.is_private_absence(p_tenant,c.student_id,src.id,c.attendance_id)))
     join public.people teacher on teacher.tenant_id=c.tenant_id and teacher.id=src.teacher_person_id
     left join public.operational_calendar_occurrences b on b.id=c.booked_occurrence_id and b.tenant_id=c.tenant_id
       and b.series_id=s.id and b.status='confirmed' and b.source_evidence->>'makeup_credit'=c.id::text
@@ -88,7 +97,7 @@ begin
     with lessons as (
       select distinct o.id,st.id as student,p.first_name,e.instrument,o.wall_start,o.duration_minutes,
         exists(select from public.makeup_credits mc where mc.tenant_id=p_tenant and mc.student_id=st.id
-          and mc.booked_occurrence_id=o.id and mc.status in ('booked','redeemed')) as makeup
+          and mc.booked_occurrence_id=o.id and mc.status in ('booked','used')) as makeup
       from public.operational_calendar_occurrences o
       join public.operational_calendar_series s on s.tenant_id=o.tenant_id and s.id=o.series_id
       left join public.operational_calendar_series_students m on m.tenant_id=s.tenant_id and m.series_id=s.id

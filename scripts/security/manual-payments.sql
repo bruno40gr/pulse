@@ -44,6 +44,7 @@ declare
   result jsonb;
   invalid jsonb;
 begin
+  assert not has_function_privilege('service_role','contact_invoice_before_recipients(uuid,uuid,uuid,jsonb)','execute');
   assert not has_function_privilege('service_role','contact_billing(uuid,uuid,uuid,jsonb)','execute');
   begin
     perform contact_invoice_workspace(fixture(10),fixture(20),fixture(41),jsonb_build_object('kind','issue','id',fixture(50)));
@@ -67,6 +68,7 @@ begin
   result:=write_addressed_invoice(fixture(10),fixture(20),fixture(40),
     jsonb_build_object('kind','issue','id',fixture(50),'payerId',fixture(62)));
   assert result#>>'{charges,0,recipient}'='Second';
+  assert result=workspace(jsonb_build_object('kind','issue','id',fixture(50)));
   assert result#>>'{charges,0,payerId}'=fixture(62)::text;
   assert result=workspace(jsonb_build_object('kind','issue','id',fixture(50),'payerId',fixture(62)));
   begin
