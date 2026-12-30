@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Bookmark, ChevronDown, Trash2 } from 'lucide-react'
+import { Bookmark, ChevronDown, CreditCard, Trash2 } from 'lucide-react'
 import {
   Badge,
   Button,
@@ -687,6 +687,7 @@ export default function PaymentsReportView() {
       ) : unavailable ? (
         <DenseSectionPanel>
           <EmptyState
+            icon={<CreditCard />}
             title="Payments report unavailable"
             description="Connect school billing records to view unpaid balances and payment activity."
           />

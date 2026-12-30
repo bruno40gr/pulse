@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Download } from 'lucide-react'
+import { BarChart3, Download } from 'lucide-react'
 import {
   Badge,
   Button,
@@ -376,6 +376,7 @@ export function ProgramContributionSection({
           {toolbarControls}
           <DenseSectionPanel>
             <EmptyState
+              icon={<BarChart3 />}
               title="Program contribution unavailable"
               description="Connect recurring tuition and teaching pay rates to estimate program contribution."
             />

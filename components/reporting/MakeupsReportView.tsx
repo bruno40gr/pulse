@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Bookmark, ChevronDown, Trash2 } from 'lucide-react'
+import { Bookmark, CalendarCheck, ChevronDown, Trash2 } from 'lucide-react'
 import {
   Badge,
   Button,
@@ -621,6 +621,7 @@ export default function MakeupsReportView() {
       ) : unavailable ? (
         <DenseSectionPanel>
           <EmptyState
+            icon={<CalendarCheck />}
             title="Makeups reporting is unavailable"
             description="Attendance and makeup records for this school are currently under review."
           />

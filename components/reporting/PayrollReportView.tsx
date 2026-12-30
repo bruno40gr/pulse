@@ -1,6 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { Clock } from 'lucide-react'
 import {
   Badge,
   DenseSectionPanel,
@@ -338,6 +339,7 @@ export default function PayrollReportView() {
       ) : unavailable ? (
         <DenseSectionPanel>
           <EmptyState
+            icon={<Clock />}
             title="Payroll reporting is unavailable"
             description="Teaching schedules and pay terms for this school are currently under review."
           />

@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Bookmark, ChevronDown, Trash2 } from 'lucide-react'
+import { Bookmark, ChevronDown, Repeat, Trash2 } from 'lucide-react'
 import {
   Badge,
   Button,
@@ -666,6 +666,7 @@ export default function TuitionReportView() {
       ) : unavailable ? (
         <DenseSectionPanel>
           <EmptyState
+            icon={<Repeat />}
             title="Tuition reporting is unavailable"
             description="Enrollment billing terms for this school are currently under review."
           />

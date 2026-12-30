@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Bookmark, ChevronDown, Trash2 } from 'lucide-react'
+import { BarChart3, Bookmark, ChevronDown, Trash2 } from 'lucide-react'
 import {
   Badge,
   Button,
@@ -1040,6 +1040,7 @@ export default function IncomeReportView() {
       ) : unavailable ? (
         <DenseSectionPanel>
           <EmptyState
+            icon={<BarChart3 />}
             title="Income reporting is unavailable"
             description="Billing records for this school are currently under review."
           />
