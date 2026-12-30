@@ -15,7 +15,8 @@ export type FamilyRecords = {
   lessons: Lesson[]
   credits: { id: string; studentId: string; date: string; program: string; duration: number; expires: string | null }[]
   billingComplete: boolean
-  invoices: { id: string; accountId: string; date: string; due: string; description: string; total: number; paid: number }[]
+  invoices: { id: string; accountId: string; date: string; due: string; description: string; total: number; paid: number
+    recipient?: string; credit?: number; lines?: { description: string; rate: number; quantity: number }[] | null }[]
 }
 function contact(row: Contact): PreviewContact {
   return { id: row.id, firstName: row.firstName || '', lastName: row.lastName || '',
@@ -24,6 +25,21 @@ function contact(row: Contact): PreviewContact {
 
 // Only the server resolves the holder, children and invoice recipients. Never
 // generate a recurring agreement from an occurrence or load demo defaults.
+function invoiceLines(item: FamilyRecords['invoices'][number]): PreviewInvoice['lines'] {
+  const line = (program: string, quantity: number, unitMinor: number) =>
+    ({ enrollmentId: '', studentId: '', studentName: '', program, quantity, unitMinor })
+  const credit = item.credit ?? 0
+  const rows = item.lines
+  if (rows?.length && rows.every(row => typeof row.description === 'string' && row.description.trim() &&
+    Number.isSafeInteger(row.quantity) && row.quantity > 0 && Number.isSafeInteger(row.rate) && row.rate >= 0) &&
+    rows.reduce((sum, row) => sum + row.quantity * row.rate, 0) === item.total + credit) {
+    const lines = rows.map(row => line(row.description, row.quantity, row.rate))
+    if (credit) lines.push(line('Credit', 1, -credit))
+    return lines
+  }
+  return [line(item.description, 1, item.total)]
+}
+
 export function portalRecords(record: FamilyRecords) {
   if (!record.holder?.id || !record.today || !Array.isArray(record.credits) ||
       !Array.isArray(record.invoices) || typeof record.billingComplete !== 'boolean') throw Error('Incomplete portal response')
@@ -51,9 +67,9 @@ export function portalRecords(record: FamilyRecords) {
     return { ...student, subscriptions, name: [student.firstName, student.lastName].filter(Boolean).join(' '), programs }
   })
   const invoices: PreviewInvoice[] = record.invoices.map(item => ({
-    id: item.id, date: item.date, due: item.due, accountId: item.accountId, payerId: holder.id, payerName: account.holderName,
+    id: item.id, date: item.date, due: item.due, accountId: item.accountId, payerId: holder.id, payerName: item.recipient || account.holderName,
     status: item.paid >= item.total ? 'Paid' : 'Open', paidMinor: item.paid, asOf: record.today,
-    lines: [{ enrollmentId: '', studentId: '', studentName: '', program: item.description, quantity: 1, unitMinor: item.total }],
+    lines: invoiceLines(item),
   }))
   const data: FamilyPreviewData = { accounts: [account], students, contacts: [holder], invoices, cards: [], lessons: [] }
   const credits = record.credits.filter(item => account.studentIds.includes(item.studentId))

@@ -45,7 +45,7 @@ function Status({ label, unpaid }: { label: string; unpaid: boolean }) {
 }
 
 export function InvoiceDocument({ tools, school, detail, due, credit, total, student, billTo, invoice, payments, today, actions }: {
-  tools?: ReactNode; school?: Pick<BillingAccount, 'schoolName' | 'schoolLogo'>; detail: InvoiceDetail; due: string; credit: number; total: number; student?: string; billTo: string
+  tools?: ReactNode; school?: Pick<BillingAccount, 'schoolName' | 'schoolLogo'>; detail: InvoiceDetail; due: string; credit: number; total: number; student?: string; billTo: ReactNode
   invoice?: Charge; payments?: Receipt[]; today: string; actions?: ReactNode
 }) {
   const voided = invoice?.sourceStatus === 'Voided'
@@ -104,7 +104,7 @@ type Props = {
   documentId: string; closeDocument: () => void; theme: CSSProperties; narrow: boolean
   payment: ReactNode; notice: string; error: string
   currentDay?: string; tab: string; filter: string; studentName: (id: string | null) => string; today: string; busy: boolean
-  create: () => void; issue: (id: string) => void; pay: ReactNode; record: (invoice?: string) => void
+  create: () => void; issue: (id: string, payerId?: string) => void; pay: ReactNode; record: (invoice?: string) => void
 }
 
 export function UpcomingTuition({ data, filter, studentName, day, compact = false }: {
@@ -147,6 +147,7 @@ export function BillingViews({ manage, refunds, history, remember, documentId, c
   openInvoice, data, charges, tab, filter, studentName, today, currentDay = today, busy, create, issue, pay, record }: Props) {
   const compactTransactions = useMediaQuery('(max-width: 560px)')
   const [fields, setFields] = useState<number>()
+  const [selection, setSelection] = useState<{ invoice: string; payer: string }>()
   const [refund, setRefund] = useState<{ key: string; id: string; value: string; error?: string }>()
   const { status = '', transactionInvoice = '', transactionStatus: outcome = '', from = '', to = '' } = history
   const { outstanding, overdue, first, second } = billingFigures(data, charges, today)
@@ -181,14 +182,22 @@ export function BillingViews({ manage, refunds, history, remember, documentId, c
     </ButtonBase>
   }
   function renderDocument(current: Charge, inModal = false) {
+    const choose = current.draft && data.canWrite && data.canBillTo && !current.payerId &&
+      !current.detail?.serviceRecipient && !!data.receiptPayers?.length
+    const selected = choose && selection?.invoice === current.id ? selection.payer : ''
+    const recipient = choose ? <Select aria-label="Bill to" disabled={busy} value={selected}
+      onChange={event => setSelection({ invoice: current.id, payer: event.target.value })}>
+      <option value="">Choose payer</option>
+      {data.receiptPayers?.map(person => <option key={person.id} value={person.id}>{person.name}</option>)}
+    </Select> : invoiceRecipient(data, current)
     return <div className={s.document} key={current.id}>
           <InvoiceDocument tools={!current.draft && <InvoiceTools addField={inModal ? () => setFields(current.detail?.fields.length) : undefined} invoice={current} data={data} busy={busy} manage={manage} status={state(current,today)} />} school={data} invoice={current} today={today} student={invoiceStudents(data, current)}
             detail={current.detail ?? {lines:[{description:current.description,quantity:1,rate:current.cents}],fields:[],message:''}}
-            total={current.cents} credit={current.credit} due={current.due} billTo={invoiceRecipient(data, current)}
+            total={current.cents} credit={current.credit} due={current.due} billTo={recipient}
             payments={transactions?.filter(t => t.charge === current.id).map(t => ({ ...t, payer: t.payer || billingPayers(data).find(holder => holder.id === t.payerId)?.name }))}
             actions={canOpenPayment && (remaining(current) ?? 0) > 0
               ? <div className={s.between}><Button disabled={busy} onClick={() => record(current.id)}>{paymentLabel}</Button></div>
-              : current.draft && data.canWrite && <Button disabled={busy} onClick={() => issue(current.id)}>Issue invoice</Button>} />
+              : current.draft && data.canWrite && <Button disabled={busy || (!!choose && !data.receiptPayers?.some(person => person.id === selected))} onClick={() => issue(current.id, selected || undefined)}>Issue invoice</Button>} />
     </div>
   }
   const linked = byId.get(documentId)

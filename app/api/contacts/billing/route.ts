@@ -228,6 +228,8 @@ async function billing(request: Request, write: boolean) {
     const { kind, id, student, description, cents, credit, draft, due } = body
     // The manual command must never silently discard a tuition claim.
     if (kind === 'create' || kind === 'issue') {
+      if (body.payerId !== undefined && (typeof body.payerId !== 'string' || !UUID_PATTERN.test(body.payerId)))
+        return reply({ error: 'Choose a verified payer for this account.' }, 400)
       const scoped = (value: unknown) => !!value && typeof value === 'object' &&
         ['subscriptionId','enrollmentId','periodId','periods','serviceStart','serviceEnd','coverage','claimId']
           .some(key => key in value)
@@ -262,18 +264,19 @@ async function billing(request: Request, write: boolean) {
         || allocations.reduce((n,a) => n + a.cents, 0) !== cents) return reply({ error: 'Check the payment details.' }, 400)
       action = { kind, id, student, invoice, expected, cents, method, date, payer: payer.trim(), payerId, reference: reference.trim(),
         allocations: allocations.map(({ charge, cents }) => ({ charge, cents })) }
-    } else if (kind === 'issue') action = { kind, id }
+    } else if (kind === 'issue') action = { kind, id, ...(body.payerId ? { payerId: body.payerId } : {}) }
     else if (kind === 'create' && validCharge(body) && validStudent) {
       if (body.detail !== undefined && (!validDetail(body.detail, cents) || body.detail.serviceRecipient !== undefined || body.detail.lines[0].description.trim() !== description.trim())) {
         return reply({ error: 'Check invoice lines and totals.' }, 400)
       }
-      action = { kind, id, student, ...(body.detail ? { detail: body.detail } : {}), description: description.trim(), cents, credit, draft, due }
+      action = { kind, id, student, ...(body.payerId ? { payerId: body.payerId } : {}), ...(body.detail ? { detail: body.detail } : {}), description: description.trim(), cents, credit, draft, due }
     } else return reply({ error: 'Check the charge details.' }, 400)
   }
   const args = {
     p_tenant: access.tenantId, p_account: account, p_actor: actor.membershipId, p_action: action,
   }
-  let result = await supabaseAdmin.rpc(write ? 'write_verified_invoice' : 'contact_invoice_workspace', args)
+  const addressed = action && 'kind' in action && (action.kind === 'create' || action.kind === 'issue') && 'payerId' in action
+  let result = await supabaseAdmin.rpc(addressed ? 'write_addressed_invoice' : write ? 'write_verified_invoice' : 'contact_invoice_workspace', args)
   if (result.error?.code === 'PGRST202' && !write) {
     result = await supabaseAdmin.rpc('contact_billing', args)
   }

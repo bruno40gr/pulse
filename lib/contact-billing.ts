@@ -70,6 +70,7 @@ export type BillingAccount = {
   additionalPayers?: BillingPayer[]
   products?: SaleProduct[]
   orders?: SaleOrder[]
+  canBillTo?: boolean
   receiptPayers?: BillingPayer[]
   manualPayments?: boolean
 

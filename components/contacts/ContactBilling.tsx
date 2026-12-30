@@ -469,7 +469,7 @@ function AccountBilling({ tenant, account, student, compact, profilePlan, onPlan
         documentId={documentId} closeDocument={paymentTarget !== null ? closePayment : () => { setDocumentId(''); setError('') }} theme={theme} narrow={narrow}
         payment={documentId && paymentTarget !== null ? paymentForm : null} notice={notice} error={error} data={data} charges={charges}
         filter={filter} tab={tab} currentDay={today()} today={data.partialAsOf ?? today()} studentName={studentName} busy={busy} pay={pay} record={record}
-        create={() => change('add')} issue={id => save({kind:'issue', id}, 'Invoice issued.')} />}
+        create={() => change('add')} issue={(id, payerId) => save({kind:'issue', id, ...(payerId ? { payerId } : {})}, 'Invoice issued.')} />}
     </div></div>
   </div></>
 }
@@ -477,7 +477,7 @@ function AccountBilling({ tenant, account, student, compact, profilePlan, onPlan
 function ChargeForm({ discounts, error, data, student, busy, cancel, submit, drafts }: {
   discounts: boolean; error: string; data: BillingAccount; student?: string; busy: boolean; cancel: () => void; submit: (charge: Charge) => void; drafts?: BillingDrafts
 }) {
-  const payers = billingPayers(data)
+  const payers = data.canBillTo ? data.receiptPayers ?? [] : billingPayers(data)
   const [id] = useState(() => drafts?.invoice?.id || crypto.randomUUID())
   const [learner, setLearner] = useState(drafts?.invoice?.learner ?? (data.students.find(s => s.id === student)?.id || ''))
   const prices = [
@@ -489,7 +489,7 @@ function ChargeForm({ discounts, error, data, student, busy, cancel, submit, dra
   const [lines, setLines] = useState(drafts?.invoice?.lines ?? [blank])
   const [fields, setFields] = useState<InvoiceDetail['fields']>(drafts?.invoice?.fields ?? [])
   const [message, setMessage] = useState(drafts?.invoice?.message ?? '')
-  const [payer, setPayer] = useState(drafts?.invoice?.payer ?? (data.canSelectPayer ? payers[0]?.id || '' : ''))
+  const [payer, setPayer] = useState(drafts?.invoice?.payer ?? (!data.canBillTo && data.canSelectPayer ? payers[0]?.id || '' : ''))
   const [discount, setDiscount] = useState(discounts ? drafts?.invoice?.discount ?? '' : '')
   const [credit, setCredit] = useState(drafts?.invoice?.credit ?? '')
   const [due, setDue] = useState(drafts?.invoice?.due ?? today)
@@ -502,7 +502,7 @@ function ChargeForm({ discounts, error, data, student, busy, cancel, submit, dra
     ...(discounts && discount ? { discount: cents(discount) } : {}),
     ...(payer ? { payerId: payer } : {}),
     ...(data.detailed ? { detail } : {}) }
-  const valid = validCharge(charge) && validDetail(detail, total)
+  const valid = validCharge(charge) && validDetail(detail, total) && (!data.canBillTo || !payer || payers.some(item => item.id === payer))
   const duplicate = valid && data.charges.some(c => c.student === charge.student && c.description.toLowerCase() === charge.description.toLowerCase() && c.cents === total)
   const [showCredit, setShowCredit] = useState(!!credit)
   const [showMessage, setShowMessage] = useState(!!message)
@@ -531,7 +531,7 @@ function ChargeForm({ discounts, error, data, student, busy, cancel, submit, dra
     <ModalBody style={{ paddingTop: spacing.sm }}>
       <div ref={form} style={stack}>
         <FieldGrid>
-        {(data.canOpenBillingForms || (data.canSelectPayer && !!payers.length)) && <Select label="Bill to" disabled={busy || !payers.length} value={payer} onChange={event => setPayer(event.target.value)}>{data.canOpenBillingForms && <option value="">Choose payer</option>}{payers.map(holder => <option key={holder.id} value={holder.id}>{holder.name}</option>)}</Select>}
+        {(data.canOpenBillingForms || ((data.canBillTo || data.canSelectPayer) && !!payers.length)) && <Select label="Bill to" disabled={busy || !payers.length} value={payer} onChange={event => setPayer(event.target.value)}>{(data.canBillTo || data.canOpenBillingForms) && <option value="">Choose payer</option>}{payers.map(holder => <option key={holder.id} value={holder.id}>{holder.name}</option>)}</Select>}
         {data.students.length > 0 && <Select label="Student" disabled={busy} value={learner} onChange={e => setLearner(e.target.value)}>
           <option value="">Entire account</option>{data.students.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
         </Select>}
@@ -581,7 +581,7 @@ function ChargeForm({ discounts, error, data, student, busy, cancel, submit, dra
       <strong aria-live="polite" style={{ width: '100%', display: 'flex', justifyContent: 'space-between' }}>Invoice total<span>{money(total - charge.credit - (charge.discount ?? 0))}</span></strong>
       <Button variant="ghost" disabled={busy} onClick={cancel}>Cancel</Button>
       <Button variant="secondary" disabled={!data.canWrite || busy || !valid} onClick={() => submit({ ...charge, draft: true })}>Save draft</Button>
-      <Button disabled={!data.canWrite || busy || !valid} onClick={() => submit(charge)}>Issue invoice</Button>
+      <Button disabled={!data.canWrite || busy || !valid || (!!data.canBillTo && !!payers.length && !payer)} onClick={() => submit(charge)}>Issue invoice</Button>
     </ModalFooter>
   </Modal>
 }

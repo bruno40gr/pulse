@@ -66,6 +66,15 @@ begin
   set local role service_role;
   item:=parent_login_schedule(t,login);
   assert jsonb_array_length(item->'invoices')=1 and item#>>'{invoices,0,total}'='4800';
+  reset role;
+  insert into contact_charges(tenant_id,account_id,id,description,cents,credit,due,created_by,issued_at,invoice_recipient,invoice_detail)
+    select t,a,gen_random_uuid(),'Tuition',6000,0,current_date,member,now(),jsonb_build_object('id',recipient,'name','Sam'),
+      '{"lines":[{"description":"Piano","rate":3000,"quantity":2,"internal":"hidden"}]}'::jsonb
+    from unnest(array[holder,other]) recipient;
+  set local role service_role;
+  item:=parent_login_schedule(t,login);
+  assert jsonb_array_length(item->'invoices')=2 and (item->'invoices') @> '[{"recipient":"Sam","lines":[{"quantity":2,"rate":3000}]}]'::jsonb
+    and item::text not like '%hidden%';
   assert jsonb_array_length(item#>'{students,0,notes}')=1 and item#>>'{students,0,notes,0,text}'='shared';
   assert jsonb_array_length(item->'students')=1 and item#>>'{students,0,id}'=child::text;
   assert save_parent_contact(t,login,prior,changed);

@@ -57,7 +57,22 @@ begin
     perform workspace(first_payment);
     assert false,'accepted draft';
   exception when sqlstate 'P0001' then assert sqlerrm='payment allocation changed'; end;
-  perform workspace(jsonb_build_object('kind','issue','id',fixture(50)));
+  assert not has_function_privilege('authenticated','write_addressed_invoice(uuid,uuid,uuid,jsonb)','execute');
+  foreach invalid in array array[to_jsonb(fixture(63)),to_jsonb(fixture(64))] loop
+    begin
+      perform workspace(jsonb_build_object('kind','issue','id',fixture(50),'payerId',invalid));
+      assert false,'unverified recipient';
+    exception when sqlstate 'PT403' then null; end;
+  end loop;
+  result:=write_addressed_invoice(fixture(10),fixture(20),fixture(40),
+    jsonb_build_object('kind','issue','id',fixture(50),'payerId',fixture(62)));
+  assert result#>>'{charges,0,recipient}'='Second';
+  assert result#>>'{charges,0,payerId}'=fixture(62)::text;
+  assert result=workspace(jsonb_build_object('kind','issue','id',fixture(50),'payerId',fixture(62)));
+  begin
+    perform workspace(jsonb_build_object('kind','issue','id',fixture(50),'payerId',fixture(61)));
+    assert false,'reassigned issued invoice';
+  exception when sqlstate 'P0001' then assert sqlerrm='Conflicting invoice recipient'; end;
   begin
     perform contact_invoice_workspace(fixture(10),fixture(20),fixture(41),first_payment);
     assert false,'accepted unauthorized actor';

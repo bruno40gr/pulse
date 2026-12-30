@@ -105,6 +105,11 @@ test('signed-in records keep family notes, current lessons and only the server s
   assert.equal(result.billingComplete, false)
   assert.equal(result.data.invoices[0].paidMinor, 2000)
   assert.equal(result.data.invoices[0].status, 'Open')
+  const detail = portalRecords({ ...family, invoices: [{ ...family.invoices[0], recipient: 'Sam Lee', credit: 1000,
+    lines: [{description:'Tuition', quantity:2, rate:2500}, {description:'Books', quantity:1, rate:1000}] }] }).data.invoices[0]
+  assert.equal(detail.payerName, 'Sam Lee')
+  assert.equal(detail.lines.length, 3)
+  assert.equal(detail.lines.reduce((sum,row) => sum + row.quantity * row.unitMinor,0),5000)
   assert.throws(() => portalRecords({ ...family, invoices: undefined }))
 })
 

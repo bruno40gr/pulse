@@ -45,7 +45,8 @@ begin
       and o.wall_start >= (statement_timestamp() at time zone s.timezone)
       and (m.series_id is null or (m.joined_on<=o.original_date and (m.left_on is null or m.left_on>o.original_date)))
   ), issued as (
-    select c.*,coalesce((select sum(x.cents) from public.contact_cash_allocations x
+    select c.*,coalesce(c.invoice_recipient,c.invoice_detail->'serviceRecipient') recipient,
+      coalesce((select sum(x.cents) from public.contact_cash_allocations x
       where (x.tenant_id,x.account_id,x.charge_id)=(c.tenant_id,c.account_id,c.id)),0) paid
     from public.contact_charges c
     where c.tenant_id=p_tenant and c.issued_at is not null
@@ -59,10 +60,14 @@ begin
       'program',program,'starts',starts_on,'ends',last_day,'cadence',cadence,'rate',rate_cents,
       'perLesson',basis='Per scheduled lesson') order by starts_on,enrollment_id)
       from agreements where last_day is null or last_day>=greatest(current_date,starts_on)),'[]'),
-    'billingComplete',not exists(select from issued where invoice_detail#>>'{serviceRecipient,id}' is null),
+    'billingComplete',not exists(select from issued where recipient->>'id' is null),
     'invoices',coalesce((select jsonb_agg(jsonb_build_object('id',id,'accountId',account_id,'date',issued_at::date,'due',due,
-      'description',description,'total',cents-credit,'paid',paid) order by issued_at desc,id)
-      from issued where invoice_detail#>>'{serviceRecipient,id}'=p_holder::text),'[]'),
+      'description',description,'total',cents-credit,'paid',paid,'recipient',recipient->>'name',
+      'lines',case when jsonb_typeof(invoice_detail->'lines')='array' then
+        (select jsonb_agg(jsonb_build_object('description',line->>'description','rate',line->'rate',
+          'quantity',line->'quantity') order by pos) from jsonb_array_elements(invoice_detail->'lines') with ordinality as l(line,pos)) end,
+      'credit',credit) order by issued_at desc,id)
+      from issued where recipient->>'id'=p_holder::text),'[]'),
     'credits',coalesce((select jsonb_agg(jsonb_build_object('id',mc.id,'studentId',c.id,'date',o.original_date,
       'program',e.instrument,'duration',o.duration_minutes,'expires',(mc.expires_at at time zone s.timezone)::date) order by mc.expires_at,mc.id)
       from public.makeup_credits mc join children c on c.id=mc.student_id

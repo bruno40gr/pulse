@@ -46,7 +46,7 @@ function setup(roleKey, error, review = false, writesEnabled = true, env = {}, d
       return {ok:true,tenantId:staff.tenant ?? 'school',context:{roleKey,membershipId:'staff',authSource:'supabase',permissions:new Set(staff.permissions ?? ['contacts.read'])}}
     }},
     '@/lib/supabase/admin': {supabaseAdmin:{from:staff.from,rpc:async (name,args)=>{
-      if (args.p_action?.kind) assert.equal(name,'write_verified_invoice')
+      if (args.p_action?.kind) assert.equal(name,args.p_action.payerId && ['create','issue'].includes(args.p_action.kind) ? 'write_addressed_invoice' : 'write_verified_invoice')
       calls.push(args)
       if (name === 'read_contact_tuition_outlook') return staff.outlook ?? {data:null}
       if (name === 'preview_contact_reconciliation') return staff.reconciliation ?? { data: null }
@@ -681,4 +681,14 @@ test('manual returns use the original allocation and cannot redirect money',asyn
   assert.equal(api.calls.length,0)
   assert.equal((await api.post(body)).status,200)
   assert.deepEqual(JSON.parse(JSON.stringify(api.calls[0].p_action)),body)
+})
+
+test('an explicit invoice recipient survives both creation and draft issue',async()=>{
+  const api=setup('owner')
+  const payerId='00000000-0000-4000-8000-000000000035'
+  for (const action of [charge,{kind:'issue',id}]) {
+    assert.equal((await api.post({...action,payerId:'not-a-person'})).status,400)
+    assert.equal((await api.post({...action,payerId})).status,200)
+    assert.equal(api.calls.at(-1).p_action.payerId,payerId)
+  }
 })
