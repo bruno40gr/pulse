@@ -1,0 +1,169 @@
+import { authorizeTenantRequest } from '@/lib/tenant-request'
+import { PERMISSIONS } from '@/lib/permissions'
+import { supabaseAdmin } from '@/lib/supabase/admin'
+import { accountDataReviewEnabled } from '@/lib/account-data-review'
+import { isIsoDay } from '@/lib/reporting-contract'
+import { answerReportingQuestion, interpretReportingQuestion } from '@/lib/reporting-ask'
+import type { IncomeSourceAccount } from '@/lib/reporting-income'
+import type { MakeupSourceOccurrence } from '@/lib/reporting-makeups'
+import type { PaymentsSourceAccount } from '@/lib/reporting-payments'
+import type { PayrollSourceOccurrence, TeacherPayTerm } from '@/lib/reporting-payroll'
+import type { TuitionSourceSubscription } from '@/lib/reporting-tuition'
+
+const reply = (body: unknown, status = 200) => Response.json(body, {
+  status,
+  headers: {
+    'Cache-Control': 'private, no-store',
+    Vary: 'Cookie, Authorization',
+  },
+})
+
+async function resolveSchoolTimeZone(tenantId: string): Promise<string | null> {
+  try {
+    const { data, error } = await supabaseAdmin
+      .from('academy_workspaces')
+      .select('state')
+      .eq('tenant_id', tenantId)
+      .maybeSingle()
+    if (error || !data || typeof data.state !== 'object' || data.state === null) return null
+    const setup = (data.state as Record<string, unknown>).setup
+    if (!setup || typeof setup !== 'object') return null
+    const profile = (setup as Record<string, unknown>).profile
+    if (!profile || typeof profile !== 'object') return null
+    const tz = (profile as Record<string, unknown>).timezone
+    return typeof tz === 'string' && tz.trim() ? tz.trim() : null
+  } catch {
+    return null
+  }
+}
+
+export async function GET(request: Request) {
+  // Recheck school, role, and report-level permissions on every question run (ODE-113).
+  const access = await authorizeTenantRequest(request, {
+    permission: PERMISSIONS.contactsRead,
+    allowDemo: false,
+  })
+  if (!access.ok) return reply({ error: access.error }, access.status)
+
+  const actor = access.context
+  if (!actor) return reply({ error: 'Reporting access required.' }, 403)
+  const owner = actor.roleKey === 'owner'
+  const canReadBilling = owner || actor.permissions.has(PERMISSIONS.billingRead)
+  const canReadPayroll = owner || actor.permissions.has(PERMISSIONS.staffManage)
+  const includePayrollCompensation = owner
+    || (actor.permissions.has(PERMISSIONS.staffManage) && actor.permissions.has(PERMISSIONS.billingRead))
+
+  const url = new URL(request.url)
+  const question = (url.searchParams.get('q') || '').trim()
+  const interpreted = interpretReportingQuestion(question)
+
+  if (interpreted.kind === 'clarify') {
+    return reply({
+      status: 'clarify',
+      question,
+      answer: interpreted.prompt,
+      suggestions: interpreted.suggestions,
+    })
+  }
+
+  if (interpreted.reportId === 'payroll' && !canReadPayroll) {
+    return reply({ error: 'Payroll review permission required.' }, 403)
+  }
+  if (interpreted.reportId !== 'payroll' && !canReadBilling) {
+    return reply({ error: 'Billing access required.' }, 403)
+  }
+
+  if (accountDataReviewEnabled()) {
+    return reply(answerReportingQuestion(question, {}, { tenantId: access.tenantId }))
+  }
+
+  const timeZone = await resolveSchoolTimeZone(access.tenantId)
+  const sourceTenant = process.env.OPUS_BILLING_READ_TENANT
+  const sourceDate = process.env.OPUS_BILLING_READ_AS_OF
+  const useOpusSnapshot = sourceTenant === access.tenantId && isIsoDay(sourceDate)
+
+  if (interpreted.reportId === 'payments') {
+    const { data, error } = await supabaseAdmin.rpc('read_reporting_payments', {
+      p_tenant: access.tenantId,
+      p_as_of: useOpusSnapshot ? sourceDate : null,
+    })
+    if (error?.code === 'PGRST202') {
+      return reply(answerReportingQuestion(question, {}, { tenantId: access.tenantId, timeZone }))
+    }
+    if (error || !data) return reply({ error: 'Payments report is unavailable. Try again.' }, 503)
+    const accounts = Array.isArray((data as { accounts?: unknown }).accounts)
+      ? (data as { accounts: PaymentsSourceAccount[] }).accounts
+      : []
+    return reply(answerReportingQuestion(question, { paymentsAccounts: accounts }, {
+      tenantId: access.tenantId,
+      today: useOpusSnapshot ? sourceDate : undefined,
+      timeZone,
+    }))
+  }
+
+  if (interpreted.reportId === 'income') {
+    const { data, error } = await supabaseAdmin.rpc('read_reporting_income', {
+      p_tenant: access.tenantId,
+      p_as_of: useOpusSnapshot ? sourceDate : null,
+    })
+    if (error?.code === 'PGRST202') {
+      return reply(answerReportingQuestion(question, {}, { tenantId: access.tenantId, timeZone }))
+    }
+    if (error || !data) return reply({ error: 'Income report is unavailable. Try again.' }, 503)
+    const accounts = Array.isArray((data as { accounts?: unknown }).accounts)
+      ? (data as { accounts: IncomeSourceAccount[] }).accounts
+      : []
+    return reply(answerReportingQuestion(question, { incomeAccounts: accounts }, {
+      tenantId: access.tenantId,
+      today: useOpusSnapshot ? sourceDate : undefined,
+      timeZone,
+    }))
+  }
+
+  if (interpreted.reportId === 'tuition') {
+    const { data, error } = await supabaseAdmin.rpc('read_reporting_tuition', { p_tenant: access.tenantId })
+    if (error?.code === 'PGRST202') {
+      return reply(answerReportingQuestion(question, {}, { tenantId: access.tenantId, timeZone }))
+    }
+    if (error || !data) return reply({ error: 'Tuition report is unavailable. Try again.' }, 503)
+    const subs = Array.isArray((data as { subscriptions?: unknown }).subscriptions)
+      ? (data as { subscriptions: TuitionSourceSubscription[] }).subscriptions
+      : []
+    return reply(answerReportingQuestion(question, { tuitionSubscriptions: subs }, {
+      tenantId: access.tenantId,
+      timeZone,
+    }))
+  }
+
+  if (interpreted.reportId === 'makeups') {
+    const { data, error } = await supabaseAdmin.rpc('read_reporting_makeups', { p_tenant: access.tenantId })
+    if (error?.code === 'PGRST202') {
+      return reply(answerReportingQuestion(question, {}, { tenantId: access.tenantId, timeZone }))
+    }
+    if (error || !data) return reply({ error: 'Makeups report is unavailable. Try again.' }, 503)
+    const occs = Array.isArray((data as { occurrences?: unknown }).occurrences)
+      ? (data as { occurrences: MakeupSourceOccurrence[] }).occurrences
+      : []
+    return reply(answerReportingQuestion(question, { makeupOccurrences: occs }, {
+      tenantId: access.tenantId,
+      timeZone,
+    }))
+  }
+
+  const { data, error } = await supabaseAdmin.rpc('read_reporting_payroll', { p_tenant: access.tenantId })
+  if (error?.code === 'PGRST202') {
+    return reply(answerReportingQuestion(question, {}, { tenantId: access.tenantId, timeZone }))
+  }
+  if (error || !data) return reply({ error: 'Payroll report is unavailable. Try again.' }, 503)
+  const payload = data as { occurrences?: unknown; payTerms?: unknown }
+  const occs = Array.isArray(payload.occurrences) ? payload.occurrences as PayrollSourceOccurrence[] : []
+  const payTerms = includePayrollCompensation && Array.isArray(payload.payTerms) ? payload.payTerms as TeacherPayTerm[] : []
+  return reply(answerReportingQuestion(question, {
+    payrollOccurrences: occs,
+    payrollTerms: payTerms,
+    includePayrollCompensation,
+  }, {
+    tenantId: access.tenantId,
+    timeZone,
+  }))
+}

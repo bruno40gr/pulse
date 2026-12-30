@@ -1,0 +1,253 @@
+/* eslint-disable @typescript-eslint/no-require-imports */
+const test = require('node:test')
+const assert = require('node:assert/strict')
+const fs = require('node:fs')
+const path = require('node:path')
+const vm = require('node:vm')
+const ts = require('typescript')
+
+const root = path.resolve(__dirname, '..', '..')
+const read = rel => fs.readFileSync(path.join(root, rel), 'utf8')
+
+function loadTs(rel, deps = {}) {
+  const source = read(rel)
+  const { outputText } = ts.transpileModule(source, {
+    compilerOptions: {
+      module: ts.ModuleKind.CommonJS,
+      target: ts.ScriptTarget.ES2022,
+      esModuleInterop: true,
+    },
+    fileName: path.join(root, rel),
+  })
+  const mod = { exports: {} }
+  const sandbox = {
+    module: mod,
+    exports: mod.exports,
+    require: id => {
+      if (id in deps) return deps[id]
+      if (id.startsWith('./') || id.startsWith('../')) {
+        const resolved = path.relative(root, path.resolve(path.dirname(path.join(root, rel)), `${id}.ts`))
+        if (fs.existsSync(path.join(root, resolved))) return loadTs(resolved, deps)
+      }
+      return require(id)
+    },
+    URL,
+    URLSearchParams,
+    Request,
+    Response,
+    Headers,
+    Intl,
+    Date,
+    Math,
+    Number,
+    String,
+    Boolean,
+    Array,
+    Object,
+    Set,
+    Map,
+    JSON,
+    RegExp,
+    Error,
+    process,
+    console,
+  }
+  vm.runInNewContext(outputText, sandbox, { filename: rel })
+  return mod.exports
+}
+
+const TENANT = '11111111-1111-4111-8111-111111111111'
+const loadPayroll = () => loadTs('lib/reporting-payroll.ts')
+const loadMargin = () => loadTs('lib/reporting-margin.ts')
+const loadAsk = () => loadTs('lib/reporting-ask.ts')
+
+test('ODE-108: multi-student class never multiplies hours, covers require approval, missing rates & duplicates stay separate, compensation hidden without permission', () => {
+  const { buildPayrollReport, exportPayrollReportCsv } = loadPayroll()
+
+  const occurrences = [
+    // Multi-student band class (60 min, roster 5) appearing twice for same occurrence & teacher -> counts 60 min ONCE!
+    { tenantId: TENANT, occurrenceId: 'occ-band-1', lessonDate: '2026-12-10', durationMinutes: 60, programName: 'Rock Band', assignedTeacherId: 't-alex', assignedTeacherName: 'Alex Rivera', actualTeacherId: 't-alex', actualTeacherName: 'Alex Rivera', occurrenceStatus: 'confirmed', rosterSize: 5 },
+    { tenantId: TENANT, occurrenceId: 'occ-band-1', lessonDate: '2026-12-10', durationMinutes: 60, programName: 'Rock Band', assignedTeacherId: 't-alex', assignedTeacherName: 'Alex Rivera', actualTeacherId: 't-alex', actualTeacherName: 'Alex Rivera', occurrenceStatus: 'confirmed', rosterSize: 5 },
+    // Approved cover (Maya covered Alex's 30m lesson) -> credits Maya, distinguishes assigned vs actual
+    { tenantId: TENANT, occurrenceId: 'occ-cover-ok', lessonDate: '2026-12-12', durationMinutes: 30, programName: 'Private Piano', assignedTeacherId: 't-alex', assignedTeacherName: 'Alex Rivera', actualTeacherId: 't-maya', actualTeacherName: 'Maya Brooks', coverApproved: true, occurrenceStatus: 'confirmed' },
+    // Unapproved cover -> unconfirmed_coverage exception, excluded from confirmed hours & pay
+    { tenantId: TENANT, occurrenceId: 'occ-cover-unapproved', lessonDate: '2026-12-14', durationMinutes: 30, programName: 'Private Piano', assignedTeacherId: 't-alex', assignedTeacherName: 'Alex Rivera', actualTeacherId: 't-maya', actualTeacherName: 'Maya Brooks', coverApproved: false, occurrenceStatus: 'confirmed' },
+    // Missing pay rate (Devon has no pay term) -> missing_rate exception, never $0 pay
+    { tenantId: TENANT, occurrenceId: 'occ-no-rate', lessonDate: '2026-12-15', durationMinutes: 45, programName: 'Drums', assignedTeacherId: 't-devon', assignedTeacherName: 'Devon Grant', actualTeacherId: 't-devon', actualTeacherName: 'Devon Grant', occurrenceStatus: 'confirmed' },
+    // Duplicate claim: two teachers claiming the exact same occurrence
+    { tenantId: TENANT, occurrenceId: 'occ-dup', lessonDate: '2026-12-16', durationMinutes: 30, programName: 'Voice', assignedTeacherId: 't-alex', assignedTeacherName: 'Alex Rivera', actualTeacherId: 't-alex', actualTeacherName: 'Alex Rivera', occurrenceStatus: 'confirmed' },
+    { tenantId: TENANT, occurrenceId: 'occ-dup', lessonDate: '2026-12-16', durationMinutes: 30, programName: 'Voice', assignedTeacherId: 't-alex', assignedTeacherName: 'Alex Rivera', actualTeacherId: 't-maya', actualTeacherName: 'Maya Brooks', coverApproved: true, occurrenceStatus: 'confirmed' },
+  ]
+
+  const payTerms = [
+    { id: 'pt-1', teacherPersonId: 't-alex', effectiveFrom: '2026-01-01', basis: 'hourly', rateCents: 6000 },
+    { id: 'pt-2', teacherPersonId: 't-maya', effectiveFrom: '2026-01-01', basis: 'hourly', rateCents: 5000 },
+  ]
+
+  const full = buildPayrollReport(occurrences, payTerms, {
+    tenantId: TENANT,
+    includeCompensation: true,
+    period: { preset: 'this-month' },
+    today: '2026-12-30',
+    timeZone: 'America/Los_Angeles',
+  })
+
+  const alex = full.rows.find(r => r.teacherId === 't-alex')
+  const maya = full.rows.find(r => r.teacherId === 't-maya')
+  const devon = full.rows.find(r => r.teacherId === 't-devon')
+
+  // Alex: 60m Rock Band counted ONCE ($60) + 1 duplicate claim excluded
+  assert.equal(alex.confirmedMinutes, 60)
+  assert.equal(alex.confirmedPayCents, 6000)
+  assert.equal(alex.duplicateClaimCount, 1)
+
+  // Maya: 30m approved cover ($25) + 1 unconfirmed cover + 1 duplicate claim
+  assert.equal(maya.confirmedMinutes, 30)
+  assert.equal(maya.confirmedPayCents, 2500)
+  assert.equal(maya.unconfirmedCoverageCount, 1)
+  assert.equal(maya.duplicateClaimCount, 1)
+
+  // Devon: 45m missing rate -> pay stays null (Unavailable), never $0
+  assert.equal(devon.confirmedMinutes, 45)
+  assert.equal(devon.confirmedPayCents, null)
+  assert.equal(devon.missingRateCount, 1)
+
+  // Without compensation permission, all pay fields MUST be null and omitted from CSV
+  const restricted = buildPayrollReport(occurrences, payTerms, {
+    tenantId: TENANT,
+    includeCompensation: false,
+    period: { preset: 'this-month' },
+    today: '2026-12-30',
+    timeZone: 'America/Los_Angeles',
+  })
+  assert.equal(restricted.summary.confirmedPayCents, null)
+  assert.equal(restricted.rows.every(r => r.confirmedPayCents === null), true)
+  const restrictedCsv = exportPayrollReportCsv(restricted, 'summary')
+  assert.doesNotMatch(restrictedCsv, /Confirmed Pay/)
+})
+
+test('ODE-112: estimates contribution separately from actual collections, counts shared class cost once, and refuses definitive margin when cost is missing', () => {
+  const { buildProgramMarginReport, exportProgramMarginCsv } = loadMargin()
+
+  const subscriptions = [
+    { tenantId: TENANT, enrollmentId: 'e1', accountId: 'a1', accountName: 'Family 1', holders: [{ id: 'p1', name: 'Elena', isPrimary: true }], studentId: 's1', studentName: 'Lucas', programName: 'Rock Band', startsOn: '2026-09-01', terms: [{ startsOn: '2026-09-01', cadence: 'Monthly', rateCents: 20000 }], historyComplete: true },
+    { tenantId: TENANT, enrollmentId: 'e2', accountId: 'a2', accountName: 'Family 2', holders: [{ id: 'p2', name: 'Marcus', isPrimary: true }], studentId: 's2', studentName: 'Mia', programName: 'Rock Band', startsOn: '2026-09-01', terms: [{ startsOn: '2026-09-01', cadence: 'Monthly', rateCents: 20000 }], historyComplete: true },
+    { tenantId: TENANT, enrollmentId: 'e3', accountId: 'a3', accountName: 'Family 3', holders: [{ id: 'p3', name: 'Priya', isPrimary: true }], studentId: 's3', studentName: 'Aarav', programName: 'Drums', startsOn: '2026-09-01', terms: [{ startsOn: '2026-09-01', cadence: 'Monthly', rateCents: 24000 }], historyComplete: true },
+  ]
+
+  // Shared Rock Band class appears twice for two students; cost must be counted ONCE ($60). Drums has missing rate.
+  const scheduled = [
+    { tenantId: TENANT, occurrenceId: 'band-w1', lessonDate: '2026-12-07', durationMinutes: 60, programName: 'Rock Band', assignedTeacherId: 't-alex', assignedTeacherName: 'Alex', actualTeacherId: 't-alex', actualTeacherName: 'Alex', occurrenceStatus: 'confirmed', rosterSize: 2 },
+    { tenantId: TENANT, occurrenceId: 'band-w1', lessonDate: '2026-12-07', durationMinutes: 60, programName: 'Rock Band', assignedTeacherId: 't-alex', assignedTeacherName: 'Alex', actualTeacherId: 't-alex', actualTeacherName: 'Alex', occurrenceStatus: 'confirmed', rosterSize: 2 },
+    { tenantId: TENANT, occurrenceId: 'drums-w1', lessonDate: '2026-12-08', durationMinutes: 30, programName: 'Drums', assignedTeacherId: 't-devon', assignedTeacherName: 'Devon', actualTeacherId: 't-devon', actualTeacherName: 'Devon', occurrenceStatus: 'confirmed' },
+  ]
+  const payTerms = [
+    { id: 'pt-1', teacherPersonId: 't-alex', effectiveFrom: '2026-01-01', basis: 'hourly', rateCents: 6000 },
+  ]
+
+  const report = buildProgramMarginReport(subscriptions, scheduled, payTerms, {
+    tenantId: TENANT,
+    period: { preset: 'this-month' },
+    today: '2026-12-30',
+    timeZone: 'America/Los_Angeles',
+  })
+
+  const band = report.rows.find(r => r.programName === 'Rock Band')
+  const drums = report.rows.find(r => r.programName === 'Drums')
+
+  assert.equal(band.marginDefinitive, true)
+  assert.equal(band.directTeachingCostCents, 6000, 'Shared class cost counted once')
+  assert.equal(band.estimatedContributionCents, band.projectedTuitionCents - 6000)
+
+  // Missing cost data prevents definitive margin for Drums and for school-wide summary
+  assert.equal(drums.marginDefinitive, false)
+  assert.equal(drums.estimatedContributionCents, null)
+  assert.equal(drums.contributionPercent, null)
+  assert.equal(report.summary.allCostsVerified, false)
+  assert.equal(report.summary.estimatedContributionCents, null)
+
+  const csv = exportProgramMarginCsv(report)
+  assert.match(csv, /Estimated Contribution/)
+  assert.doesNotMatch(csv, /Net Profit/i)
+})
+
+test('ODE-113: plain-language questions trace to identical saved report calculations, ask for clarification when ambiguous, and pause/resume scheduled summaries', () => {
+  const { answerReportingQuestion, setScheduledSummaryState } = loadAsk()
+
+  // Ambiguous question -> asks for clarification rather than fabricating numbers
+  const vague = answerReportingQuestion('how are things going?', {}, { tenantId: TENANT, today: '2026-12-30', timeZone: 'America/Los_Angeles' })
+  assert.equal(vague.status, 'clarify')
+  assert.ok(vague.suggestions.length > 0)
+
+  // Concrete overdue question matches buildPaymentsReport exactly
+  const answered = answerReportingQuestion('How much is overdue right now?', {
+    paymentsAccounts: [{
+      tenantId: TENANT,
+      accountId: 'acc-1',
+      accountName: 'Elena Morales',
+      holders: [{ id: 'p1', name: 'Elena Morales', isPrimary: true }],
+      students: [{ id: 's1', name: 'Lucas Morales' }],
+      charges: [{ id: 'c1', student: 's1', description: 'Tuition', cents: 27000, credit: 0, paid: 0, due: '2026-11-01', draft: false }],
+      transactions: [],
+    }],
+  }, { tenantId: TENANT, today: '2026-12-30', timeZone: 'America/Los_Angeles' })
+
+  assert.equal(answered.status, 'answered')
+  assert.equal(answered.reportId, 'payments')
+  assert.equal(answered.reportHref, '/dashboard/reporting/payments')
+  assert.equal(answered.interpretedPeriod.timeZone, 'America/Los_Angeles')
+  assert.match(answered.answer, /\$270\.00/)
+
+  // Scheduled summary pause / resume keeps deliveryChannel undecided
+  const paused = setScheduledSummaryState({
+    id: 'sched-1',
+    name: 'Weekly overdue summary',
+    reportId: 'payments',
+    period: { preset: 'last-30-days' },
+    filters: { show: 'overdue' },
+    cadence: 'weekly',
+    timeZone: 'America/Los_Angeles',
+    status: 'active',
+    deliveryChannel: 'undecided',
+    updatedAt: '',
+  }, 'paused')
+  assert.equal(paused.status, 'paused')
+  assert.equal(paused.deliveryChannel, 'undecided')
+
+  // Verify SQL migration security invariants
+  const sql = read('supabase/migrations/202612300005_reporting_payroll_read.sql')
+  assert.match(sql, /create or replace function public\.read_reporting_payroll/i)
+  assert.match(sql, /security definer/i)
+  assert.match(sql, /set search_path = ''/i)
+  assert.match(sql, /revoke all on function public\.read_reporting_payroll\(uuid\) from public, anon, authenticated;/i)
+  assert.match(sql, /grant execute on function public\.read_reporting_payroll\(uuid\) to service_role;/i)
+})
+
+test('ODE-112 & ODE-113 UI surfaces follow Odeon guardrails and wire cleanly into Reporting views', () => {
+  const askSrc = read('components/reporting/AskReportingDrawer.tsx')
+  assert.match(askSrc, /\/api\/reporting\/ask/)
+  assert.match(askSrc, /SlidePanel/)
+  assert.match(askSrc, /LoadingSkeleton/)
+  assert.doesNotMatch(askSrc, /setInterval/)
+  assert.doesNotMatch(askSrc, /Household/)
+
+  const marginSrc = read('components/reporting/ProgramContributionSection.tsx')
+  assert.match(marginSrc, /\/api\/reporting\/margin/)
+  assert.match(marginSrc, /Estimated contribution/)
+  assert.match(marginSrc, /ResponsiveDataTable/)
+  assert.match(marginSrc, /LoadingSkeleton/)
+  assert.doesNotMatch(marginSrc, /Net profit/i)
+  assert.doesNotMatch(marginSrc, /setInterval/)
+
+  for (const view of [
+    'components/reporting/PaymentsReportView.tsx',
+    'components/reporting/IncomeReportView.tsx',
+    'components/reporting/TuitionReportView.tsx',
+    'components/reporting/MakeupsReportView.tsx',
+    'components/reporting/PayrollReportView.tsx',
+  ]) {
+    assert.match(read(view), /AskReportingDrawer/, `${view} wires AskReportingDrawer`)
+  }
+  assert.match(read('components/reporting/TuitionReportView.tsx'), /ProgramContributionSection/)
+})
+

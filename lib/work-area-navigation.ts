@@ -6,6 +6,7 @@ export type NavigationAccess = {
   canManageIntegrations?: boolean
   canManageBrand?: boolean
   canManageRoles?: boolean
+  canReadReporting?: boolean
 }
 
 export type WorkAreaId = 'operations' | 'onboarding' | 'funding' | 'website' | 'settings'
@@ -48,6 +49,18 @@ export function workAreasForAccess(access: NavigationAccess): WorkArea[] {
       ...(bandWorkspaceEnabled() ? [{ group: 'School operations', href: '/dashboard/bands', label: 'BandOS' }] : []),
       // Management: for the people who run the school, kept last.
       { group: 'Management', href: '/dashboard/staff', label: 'Teachers & staff' },
+      ...(access.canReadReporting || access.roleKey === 'owner' ? [{
+        group: 'Management',
+        href: '/dashboard/reporting/payments',
+        label: 'Reporting',
+        children: [
+          { href: '/dashboard/reporting/payments', label: 'Payments' },
+          { href: '/dashboard/reporting/income', label: 'Income' },
+          { href: '/dashboard/reporting/tuition', label: 'Tuition' },
+          { href: '/dashboard/reporting/makeups', label: 'Makeups' },
+          { href: '/dashboard/reporting/payroll', label: 'Payroll' },
+        ],
+      }] : []),
       { group: 'Management', href: '/dashboard', label: 'Insights' },
     ] },
     { id: 'onboarding', label: 'School onboarding', description: 'Set up your school', links: [
