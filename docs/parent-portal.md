@@ -1,5 +1,7 @@
 # Contacts › ODE-120 · Parent Portal
 
+See [what families need in Odeon](parent-portal-family-tasks.md) for migration scenarios and acceptance checks.
+
 Families enter at `/parent-portal?tenant=<school UUID>`. Account creation or enrollment establishes eligibility through the direct holder record. The family verifies its address by email. There is no staff approval or invitation. The earlier two-tab schedule and approval instructions are superseded.
 
 The main app owns `components/parent-portal/ParentPortal.tsx`. The signed-in route passes scoped records to that composition. Beta passes fictional data and its simulation commands to the same component. Keep Beta until the chosen workflows have moved and their real behavior has been verified.
