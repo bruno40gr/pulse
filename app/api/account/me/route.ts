@@ -42,6 +42,7 @@ export async function GET(request: Request) {
       canManageIntegrations: result.context.roleKey === 'owner' || result.context.permissions.has(PERMISSIONS.communicationsConfigure),
       canManageBrand: result.context.roleKey === 'owner' || result.context.permissions.has(PERMISSIONS.tenantSettingsManage),
       canAccessDesignSystem: result.context.roleKey === 'owner' || result.context.roleKey === 'admin',
+      canReadReporting: result.context.roleKey === 'owner' || (result.context.permissions.has(PERMISSIONS.billingRead) && result.context.permissions.has(PERMISSIONS.contactsRead)),
       canUpdateCredentials: hasMatchingPersonalSession,
       email: hasMatchingPersonalSession ? authData.user?.email || person?.email || null : person?.email || null,
       membershipId: result.context.membershipId,

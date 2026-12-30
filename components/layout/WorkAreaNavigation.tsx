@@ -84,7 +84,7 @@ export default function WorkAreaNavigation({ access, leadCount, leadCountError =
             <ControlButton kind="icon" aria-expanded={open} aria-label={`${open ? 'Collapse' : 'Expand'} ${link.label}`} onClick={() => setExpanded(current => ({ ...current, [link.href]: !open }))}><ChevronDown size={16} aria-hidden="true" /></ControlButton>
           </div>
           {open && <div className={styles.children}>{link.children.map(child => <Link key={child.href} href={child.href} className={styles.childLink}
-            aria-current={activeNavigationLink(child.href.split('?')[0], pathname) && (child.href === '/dashboard/leads' || link.href === '/dashboard/calendar') ? 'page' : undefined} onClick={onNavigate}>
+            aria-current={activeNavigationLink(child.href.split('?')[0], pathname) && (child.href === '/dashboard/leads' || link.href === '/dashboard/calendar' || link.href.startsWith('/dashboard/reporting')) ? 'page' : undefined} onClick={onNavigate}>
             {child.label}{badge('new leads', childCount(child.href))}
           </Link>)}</div>}
         </div>]
