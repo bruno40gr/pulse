@@ -1,23 +1,24 @@
 -- Contacts › ODE-120. Only the trusted route supplies a verified personal login.
 begin;
 set local lock_timeout='5s';
-create function public.parent_portal_schedule(p_tenant uuid,p_member uuid,p_login uuid)
-returns jsonb language plpgsql stable security definer set search_path=pg_catalog as $$
+-- Private projection. A staff-linked holder can see all their linked accounts.
+-- A family-only grant is restricted to the specific approved account.
+create function public.parent_schedule_for_holder(p_tenant uuid,p_holder uuid,p_account uuid)
+returns jsonb language plpgsql stable set search_path=pg_catalog as $$
 declare result jsonb;
 begin
   with holder as (
-    select m.person_id,concat_ws(' ',p.first_name,p.last_name) as name
-    from public.tenant_memberships m
-    join public.people p on p.tenant_id=m.tenant_id and p.id=m.person_id
-    where m.tenant_id=p_tenant and m.id=p_member and m.auth_user_id=p_login and m.status='active'
-      and exists(select from public.account_holders h where h.tenant_id=p_tenant and h.person_id=m.person_id)
+    select p.id person_id,concat_ws(' ',p.first_name,p.last_name) as name
+    from public.people p where p.tenant_id=p_tenant and p.id=p_holder
+      and exists(select from public.account_holders h where h.tenant_id=p_tenant and h.person_id=p.id
+        and (p_account is null or h.account_id=p_account))
   ), children as (
     select st.id,p.first_name,concat_ws(' ',p.first_name,p.last_name) as name
     from public.students st
     join public.people p on p.tenant_id=st.tenant_id and p.id=st.person_id
     where st.tenant_id=p_tenant and exists (
       select from public.account_holders h join holder on h.person_id=holder.person_id
-      where h.tenant_id=st.tenant_id and h.account_id=st.account_id)
+      where h.tenant_id=st.tenant_id and h.account_id=st.account_id and (p_account is null or st.account_id=p_account))
   ), upcoming as (
     select distinct o.id,c.id student,e.instrument,o.wall_start,s.timezone,o.duration_minutes,o.room,
       concat_ws(' ',teacher.first_name,teacher.last_name) teacher,
@@ -43,6 +44,17 @@ begin
     into result from holder;
   if result is null then raise insufficient_privilege; end if;
   return result;
+end $$;
+revoke all on function public.parent_schedule_for_holder(uuid,uuid,uuid) from public,anon,authenticated,service_role;
+
+create function public.parent_portal_schedule(p_tenant uuid,p_member uuid,p_login uuid)
+returns jsonb language plpgsql stable security definer set search_path=pg_catalog as $$
+declare holder uuid;
+begin
+  select m.person_id into holder from public.tenant_memberships m
+    where m.tenant_id=p_tenant and m.id=p_member and m.auth_user_id=p_login and m.status='active';
+  if holder is null then raise insufficient_privilege; end if;
+  return public.parent_schedule_for_holder(p_tenant,holder,null);
 end $$;
 revoke all on function public.parent_portal_schedule(uuid,uuid,uuid) from public,anon,authenticated;
 grant execute on function public.parent_portal_schedule(uuid,uuid,uuid) to service_role;

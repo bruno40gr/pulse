@@ -41,3 +41,69 @@ test('portal refuses revoked links and hides database details', async () => {
     assert.doesNotMatch(await res.text(), /private details/)
   }
 })
+
+test('parent access requires a personal administrator and cannot redirect an invitation', async () => {
+  for (const role of ['member', 'admin', 'owner']) {
+    const h = createHarness()
+    h.setScenario({ authUser: { id: 'login' }, env: { ENABLE_PARENT_PORTAL: 'true', ENABLE_PARENT_ACCESS: 'true' },
+      fixtures: { tenant_memberships: [{ id: 'member', tenant_id: HEAD, person_id: 'staff', auth_user_id: 'login', role_id: 'r', status: 'active' }],
+        roles: [{ id: 'r', tenant_id: HEAD, key: role }] }, rpcResult: () => ({ data: 'grant' }) })
+    const route = h.load('app/api/academy/parent-portal/access/route.ts')
+    const origin = 'https://school.invalid'
+    const send = (extra, source = origin) => route.POST(new Request(origin+'/api/academy/parent-portal/access?tenant='+HEAD, {
+      method:'POST', headers: { origin: source, 'content-type':'application/json' },
+      body: JSON.stringify({ account: HEAD, holder: DEMO, action: 'approve', ...extra }),
+    }))
+    assert.equal((await send({}, 'https://other.invalid')).status, 403)
+    assert.equal((await send({ email: 'substitute@example.invalid' })).ok, false)
+    assert.equal((await send({ action: 'invite' })).ok, false)
+    assert.equal((await send({})).status, role === 'member' ? 403 : 200)
+    assert.equal((await send({ action: 'revoke' })).status, role === 'member' ? 403 : 200)
+    const rpc = h.getQueries().filter(q => q.operation === 'rpc')
+    assert.equal(rpc.length, role === 'member' ? 0 : 2)
+    if (rpc.length) assert.deepEqual({ ...rpc[0].payload }, {
+      p_tenant: HEAD, p_member: 'member', p_login: 'login', p_account: HEAD, p_holder: DEMO, p_action: 'approve',
+    })
+  }
+})
+
+test('family claim and read use the personal session without staff privileges', async () => {
+  const h = createHarness()
+  const env = { ENABLE_PARENT_PORTAL:'true', ENABLE_PARENT_ACCESS:'true' }
+  h.setScenario({ env, authUser: { id: 'family' }, fixtures: { tenant_memberships: [], membership_login_links: [] },
+    rpcResult: ({name}) => ({ data: name === 'claim_parent_portal' ? 'grant' : { students: [], lessons: [] } }) })
+  const origin = 'https://school.invalid'
+  const url = origin+'/api/academy/parent-portal'
+  const claim = h.load('app/api/academy/parent-portal/claim/route.ts')
+  const post = (source, body) => claim.POST(new Request(url+'/claim?tenant='+HEAD, { method:'POST', headers:{ origin:source }, body }))
+  assert.equal((await post('https://other.invalid')).status,403)
+  assert.equal((await post(origin, JSON.stringify({login:'other'}))).status,400)
+  assert.equal((await post(origin)).status,200)
+  const get = h.load('app/api/academy/parent-portal/route.ts').GET
+  const result = await get(new Request(url+'?tenant='+HEAD))
+  assert.equal(result.status,200)
+  assert.equal((await result.json()).familyOnly,true)
+  const queries = h.getQueries().filter(q=>q.operation==='rpc')
+  assert.deepEqual(queries.map(q=>q.table),['claim_parent_portal','parent_login_schedule'])
+  for(const q of queries) assert.deepEqual({...q.payload},{ p_tenant:HEAD, p_login:'family' })
+})
+
+test('family middleware grants no access to staff or booking endpoints', async () => {
+  const h = createHarness()
+  h.setScenario({ env:{ENABLE_PARENT_PORTAL:'true',ENABLE_PARENT_ACCESS:'true'}, authUser:{ id:'family' },
+    fixtures:{tenant_memberships:[],membership_login_links:[]} })
+  const middleware = h.load('middleware.ts').middleware
+  async function check(path,method='GET') {
+    const url = new URL('https://school.invalid'+path+'?tenant='+HEAD)
+    const req = new Request(url,{method})
+    req.nextUrl=url
+    req.cookies={ get:()=>undefined,getAll:()=>[],set(){} }
+    return (await middleware(req)).status
+  }
+  assert.equal(await check('/parent-portal'),200)
+  assert.equal(await check('/api/academy/parent-portal'),200)
+  assert.equal(await check('/api/academy/parent-portal/claim','POST'),200)
+  for (const path of ['/api/academy/parent-portal/access','/api/account/access','/api/academy/operational-calendar/makeups','/api/contacts']) {
+    assert.equal(await check(path,'POST'),401)
+  }
+})

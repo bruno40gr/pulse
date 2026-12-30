@@ -103,11 +103,13 @@ export async function middleware(request: NextRequest) {
   //    the network on every request.
   //  - the membership lookup is cached for 30 seconds per auth user, so a burst of requests costs
   //    one query, not nine. Revoking access still lands within the TTL.
+  let verifiedLogin = false
   const personalAccess = (async () => {
-    const { data: claimsData } = await supabase.auth.getClaims()
+    const { data: claimsData, error: claimsError } = await supabase.auth.getClaims()
     const claim = claimsData?.claims as { sub?: unknown } | undefined
     const authUserId = typeof claim?.sub === 'string' ? claim.sub : ''
-    if (!authUserId) return null
+    if (claimsError || !authUserId) return null
+    verifiedLogin = true
     const cached = membershipCache.get(authUserId)
     if (cached && Date.now() - cached.at < MEMBERSHIP_TTL_MS) return cached.membership
     const membership = await findLoginMembership(authUserId)
@@ -144,6 +146,15 @@ export async function middleware(request: NextRequest) {
   }
 
   const isAuthorized = legacyAuthorized || Boolean(personalMembership)
+  // Only the two family APIs and the portal shell accept a verified login
+  // without a staff membership. The APIs still check the database grant.
+  if (!isAuthorized && verifiedLogin && !request.headers.has('X-Pulse-Workspace') &&
+      process.env.ENABLE_PARENT_PORTAL === 'true' && process.env.ENABLE_PARENT_ACCESS === 'true' &&
+      ((request.method === 'GET' && (pathname === '/parent-portal' || pathname === '/api/academy/parent-portal')) ||
+       (request.method === 'POST' && pathname === '/api/academy/parent-portal/claim'))) {
+    supabaseResponse.headers.set('Cache-Control', 'private, no-store')
+    return supabaseResponse
+  }
   const requestedTenant = request.nextUrl.searchParams.get('tenant')
 
   if (pathname.startsWith('/api/') && personalMembership && requestedTenant && requestedTenant !== personalMembership.tenant_id) {

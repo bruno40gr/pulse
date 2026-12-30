@@ -13,9 +13,9 @@ type Lesson = {
   id: string; studentId: string; program: string | null; date: string; time: string
   duration: number; teacher: string; room: string | null; makeup: boolean
 }
-type Family = { holderName: string; students: PortalChild[]; lessons: Lesson[] }
+type Family = { familyOnly: boolean; holderName: string; students: PortalChild[]; lessons: Lesson[] }
 
-export function FamilySchedule({ tenant, makeups }: { tenant: string; makeups: boolean }) {
+export function FamilySchedule({ tenant, makeups: bookingEnabled }: { tenant: string; makeups: boolean }) {
   const [family, setFamily] = useState<Family | null>()
   const [revision, setRevision] = useState(0)
   const [section, setSection] = useState<'home' | 'lessons' | 'makeups'>('home')
@@ -60,6 +60,8 @@ export function FamilySchedule({ tenant, makeups }: { tenant: string; makeups: b
   if (!family) return <main className={styles.content}><p role="alert">We couldn’t verify your family schedule.</p>
     <Button onClick={refresh}>Retry</Button></main>
 
+  // The makeup gateway currently requires a personal school membership.
+  const makeups = bookingEnabled && family.familyOnly === false
   const names = new Map(family.students.map(child => [child.id, child.name]))
   const lessons = family.lessons.filter(item => names.has(item.studentId)).map(item => ({
     ...item, program: item.program || 'Lesson', status: 'Scheduled',

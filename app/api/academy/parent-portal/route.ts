@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server'
+import { getSupabaseAuthUserId } from '@/lib/request-context'
 import { authorizeTenantRequest } from '@/lib/tenant-request'
 import { supabaseAdmin } from '@/lib/supabase/admin'
 
@@ -12,17 +13,21 @@ export async function GET(request: Request) {
   if (url.searchParams.size !== 1 || !tenant || !/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(tenant)) return fail(400)
   if (request.headers.get('sec-fetch-site') === 'cross-site' ||
       (request.headers.has('origin') && request.headers.get('origin') !== url.origin)) return fail(403)
-  const access = await authorizeTenantRequest(request, { allowDemo: false })
-  if (!access.ok) return fail(access.status)
-  const actor = access.context
-  if (!actor || actor.tenantId !== tenant || actor.authSource !== 'supabase' ||
-      !actor.authUserId || actor.membershipStatus !== 'active') return fail(403)
   try {
-    const { data, error } = await supabaseAdmin.rpc('parent_portal_schedule', {
-      p_tenant: tenant, p_member: actor.membershipId, p_login: actor.authUserId,
-    })
+    const access = await authorizeTenantRequest(request, { allowDemo: false })
+    const actor = access.ok ? access.context : null
+    if (!access.ok && (access.status !== 403 || process.env.ENABLE_PARENT_ACCESS !== 'true')) return fail(access.status)
+    if (access.ok && (!actor || actor.tenantId !== tenant || actor.authSource !== 'supabase' ||
+        !actor.authUserId || actor.membershipStatus !== 'active')) return fail(403)
+    const login = actor ? actor.authUserId : await getSupabaseAuthUserId(request)
+    if (!login) return fail(401)
+    const { data, error } = actor
+      ? await supabaseAdmin.rpc('parent_portal_schedule', {
+        p_tenant: tenant, p_member: actor.membershipId, p_login: login,
+      })
+      : await supabaseAdmin.rpc('parent_login_schedule', { p_tenant: tenant, p_login: login })
     if (error?.code === '42501') return fail(403)
     if (error || !data || !Array.isArray(data.students) || !Array.isArray(data.lessons)) return fail(503)
-    return NextResponse.json(data, { headers })
+    return NextResponse.json({ ...data, familyOnly: !actor }, { headers })
   } catch { return fail(503) }
 }

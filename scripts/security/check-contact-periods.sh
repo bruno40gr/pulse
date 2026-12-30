@@ -37,7 +37,10 @@ sql < supabase/migrations/202612240008_private_makeup_booking.sql
   sed -n '/^CREATE OR REPLACE FUNCTION public.school_makeup_policy/,/^\$fn\$;/p' supabase/migrations/202612030700_makeup_credits.sql
   sed -n '/^CREATE OR REPLACE FUNCTION public.validate_recurring_calendar_reservations/,/^\$\$;/p' supabase/migrations/202612070022_rolling_calendar_recurrence.sql
   cat scripts/security/private-makeup.sql
+  echo 'alter table people add column email text; create schema auth; create table auth.users(id uuid primary key,email text,email_confirmed_at timestamptz,last_sign_in_at timestamptz); create table membership_login_links(auth_user_id uuid);'
   sed -e '/^begin;$/d' -e '/^commit;$/d' supabase/pending/parent-portal.sql
+  sed -e '/^begin;$/d' -e '/^commit;$/d' supabase/pending/parent-access.sql
+  cat scripts/security/parent-access.sql
   sed -e '/^begin;$/d' -e '/^commit;$/d' supabase/migrations/202612240009_private_makeup_gateway.sql
   sed -e '/^begin;$/d' -e '/^commit;$/d' supabase/migrations/202612240010_private_makeup_times.sql
   sed -e '/^begin;$/d' -e '/^commit;$/d' supabase/pending/private-attendance-credits.sql
