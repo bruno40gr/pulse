@@ -17,10 +17,10 @@ export async function GET(request: Request) {
   try {
     if (parentCodesEnabled() && parentCookies(request).length) {
       const session = parentSession(request)
-      const { data: identity, error: invalid } = await session.auth.getUser()
-      if (invalid || !identity.user) return session.apply(fail(401), true)
+      const holder = await session.verifiedHolder()
+      if (!holder) return session.apply(fail(401), true)
       const { data, error } = await supabaseAdmin.rpc('parent_login_schedule', {
-        p_tenant: tenant, p_login: identity.user.id,
+        p_tenant: tenant, p_login: holder.id,
       })
       if (error?.code === '42501') return session.apply(fail(403), true)
       if (error || !Array.isArray(data?.students) || !Array.isArray(data?.lessons)) return fail(503)
@@ -28,7 +28,7 @@ export async function GET(request: Request) {
     }
     const access = await authorizeTenantRequest(request, { allowDemo: false })
     const actor = access.ok ? access.context : null
-    if (!access.ok && (access.status !== 403 || process.env.ENABLE_PARENT_ACCESS !== 'true')) return fail(access.status)
+    if (!access.ok && (parentCodesEnabled() || access.status !== 403 || process.env.ENABLE_PARENT_ACCESS !== 'true')) return fail(access.status)
     if (access.ok && (!actor || actor.tenantId !== tenant || actor.authSource !== 'supabase' ||
         !actor.authUserId || actor.membershipStatus !== 'active')) return fail(403)
     const login = actor ? actor.authUserId : await getSupabaseAuthUserId(request)

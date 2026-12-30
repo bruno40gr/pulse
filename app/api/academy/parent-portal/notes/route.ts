@@ -27,10 +27,10 @@ export async function POST(request: Request) {
   }
   try {
     const session = parentSession(request)
-    const { data, error } = await session.auth.getUser()
-    if (error || !data.user) return session.apply(fail(403), true)
+    const holder = await session.verifiedHolder()
+    if (!holder) return session.apply(fail(403), true)
     const saved = await supabaseAdmin.rpc('save_parent_note', {
-      p_tenant: tenant, p_login: data.user.id, p_student: body.student, p_note: body.note ?? null,
+      p_tenant: tenant, p_login: holder.id, p_student: body.student, p_note: body.note ?? null,
       p_text: body.text.trim(), p_links: links,
     })
     if (saved.error || !saved.data?.id) return fail(saved.error?.code === '42501' ? 403 : 503)

@@ -28,10 +28,10 @@ export async function POST(request: Request) {
   }
   try {
     const session = parentSession(request)
-    const { data, error } = await session.auth.getUser()
-    if (error || !data.user) return session.apply(fail(403), true)
+    const holder = await session.verifiedHolder()
+    if (!holder) return session.apply(fail(403), true)
     const result = await supabaseAdmin.rpc('change_parent_lesson', {
-      p_tenant: tenant, p_login: data.user.id, p_lesson: lesson, p_version: version, p_action: action, p_start: start ?? null,
+      p_tenant: tenant, p_login: holder.id, p_lesson: lesson, p_version: version, p_action: action, p_start: start ?? null,
     })
     if (result.error) return session.apply(fail(result.error.code === '42501' ? 403 :
       ['PT409','P0001','23P01'].includes(result.error.code) ? 409 : 503))

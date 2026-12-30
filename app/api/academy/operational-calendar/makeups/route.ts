@@ -39,9 +39,9 @@ export async function POST(request: Request) {
     if (view !== 'self' || !parentCodesEnabled() || request.headers.get('origin') !== url.origin ||
         !parentCookies(request).length) return reply({ error: 'Access denied.' }, 403)
     session = parentSession(request)
-    const { data, error } = await session.auth.getUser()
-    if (error || !data.user) return session.apply(reply({ error: 'Access denied.' }, 403), true)
-    identity = { p_tenant: tenant, p_member: null, p_source: 'parent', p_login: data.user.id, p_self: true }
+    const holder = await session.verifiedHolder()
+    if (!holder) return session.apply(reply({ error: 'Access denied.' }, 403), true)
+    identity = { p_tenant: tenant, p_member: null, p_source: 'parent', p_login: holder.id, p_self: true }
   } else {
     const access = await authorizeTenantRequest(request, { allowDemo: false })
     if (!access.ok) return reply({ error: access.error }, access.status)

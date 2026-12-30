@@ -24,10 +24,10 @@ export async function POST(request: Request) {
       (birthday && !/^\d{4}-\d{2}-\d{2}$/.test(birthday))) return fail(400)
   try {
     const session = parentSession(request)
-    const { data, error } = await session.auth.getUser()
-    if (error || !data.user) return session.apply(fail(403), true)
+    const holder = await session.verifiedHolder()
+    if (!holder) return session.apply(fail(403), true)
     const saved = await supabaseAdmin.rpc('save_parent_contact', {
-      p_tenant: tenant, p_login: data.user.id, p_before: body.before, p_contact: body.contact,
+      p_tenant: tenant, p_login: holder.id, p_before: body.before, p_contact: body.contact,
     })
     if (saved.error) return session.apply(fail(saved.error.code === '42501' ? 403 : saved.error.code?.startsWith('22') ? 400 : 503))
     if (saved.data !== true) return session.apply(fail(409))

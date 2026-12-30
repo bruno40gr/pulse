@@ -8,7 +8,7 @@ const email = 'parent@example.invalid'
 const send = { action: 'send', email }
 const verify = { action: 'verify', email, code: '012345' }
 const env = { ENABLE_PARENT_PORTAL: 'true', ENABLE_PARENT_ACCESS: 'true', ENABLE_PARENT_EMAIL_CODES: 'true' }
-function setup({ allowed = true, enabled = true, revoked = false } = {}) {
+function setup({ method = 'otp', allowed = true, enabled = true, revoked = false } = {}) {
   const h = createHarness()
   const calls = []
   h.setScenario({
@@ -26,6 +26,7 @@ function setup({ allowed = true, enabled = true, revoked = false } = {}) {
           cookies.setAll([{ name: 'odeon-parent', value: 'fictional', options: {} }])
           return { data: { user, session: {} }, error: null }
         },
+        async getClaims() { return { data: { claims: { sub:user.id, email, amr:[{ method }] } } } },
         async getUser() { return { data: { user } } },
         async signOut(opts) { calls.push(opts); return { error: null } },
       } }
@@ -123,7 +124,8 @@ test('installed Supabase SSR round trips a family session without sending or acc
   const h = createHarness()
   const user = { id: 'family-user', email, aud: 'authenticated', app_metadata: {}, user_metadata: {} }
   const paths = []
-  const token = 'fictional-session'
+  const encode = value => Buffer.from(JSON.stringify(value)).toString('base64url')
+  const token = [encode({alg:'HS256'}),encode({sub:user.id,email,amr:[{method:'otp'}],exp:Math.floor(Date.now()/1000)+3600}),encode('fictional')].join('.')
   const localFetch = async (input, init) => {
     const path = new URL(input).pathname
     paths.push(path)
@@ -154,7 +156,7 @@ test('installed Supabase SSR round trips a family session without sending or acc
   const get = h.load('app/api/academy/parent-portal/route.ts').GET
   const schedule = await get(new Request(base+'?tenant='+HEAD, { headers:{cookie:'staff=isolated; '+cookie.split(';')[0]} }))
   assert.equal(schedule.status,200)
-  assert.deepEqual(paths,['/auth/v1/otp','/auth/v1/verify','/auth/v1/user'])
+  assert.deepEqual(paths,['/auth/v1/otp','/auth/v1/verify','/auth/v1/user','/auth/v1/user'])
   assert.equal(h.getQueries().at(-1).payload.p_login,user.id)
 })
 
@@ -246,4 +248,12 @@ test('adding and editing a child never accepts a chosen account, adult role or e
   assert.equal(rpc()[0].payload.p_login,'verified')
   assert.equal(rpc()[0].payload.p_student,null)
   assert.equal(rpc()[1].payload.p_operation,null)
+})
+
+test('auto-confirmed password sessions cannot claim or read family records in email-code mode', async () => {
+  const { h, get, rpc } = setup({ method: 'password' })
+  assert.equal((await get()).status,401)
+  const claim = h.load('app/api/academy/parent-portal/claim/route.ts')
+  assert.equal((await claim.POST(new Request(base+'/claim?tenant='+HEAD, { method:'POST', headers:{origin} }))).status,404)
+  assert.equal(rpc().length,0)
 })

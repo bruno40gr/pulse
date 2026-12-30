@@ -39,5 +39,19 @@ export function parentSession(request: Request) {
     }
     return response
   }
-  return { auth: client.auth, apply }
+  async function verifiedHolder() {
+    // Auth signup can auto-confirm an email. Require mailbox proof on this session.
+    const { data, error } = await client.auth.getClaims()
+    const claims = data?.claims
+    const verified = claims?.amr?.some(entry => {
+      const method = typeof entry === 'string' ? entry : entry.method
+      return method === 'otp' || method === 'magiclink'
+    })
+    if (error || !verified || !claims?.email) return null
+    const identity = await client.auth.getUser()
+    const user = identity.data.user
+    if (identity.error || !user || user.id !== claims.sub || user.email !== claims.email) return null
+    return user
+  }
+  return { auth: client.auth, verifiedHolder, apply }
 }
