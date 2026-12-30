@@ -222,3 +222,32 @@ test('ODE-113: plain-language questions trace to identical saved report calculat
   assert.match(sql, /revoke all on function public\.read_reporting_payroll\(uuid\) from public, anon, authenticated;/i)
   assert.match(sql, /grant execute on function public\.read_reporting_payroll\(uuid\) to service_role;/i)
 })
+
+test('ODE-112 & ODE-113 UI surfaces follow Odeon guardrails and wire cleanly into Reporting views', () => {
+  const askSrc = read('components/reporting/AskReportingDrawer.tsx')
+  assert.match(askSrc, /\/api\/reporting\/ask/)
+  assert.match(askSrc, /SlidePanel/)
+  assert.match(askSrc, /LoadingSkeleton/)
+  assert.doesNotMatch(askSrc, /setInterval/)
+  assert.doesNotMatch(askSrc, /Household/)
+
+  const marginSrc = read('components/reporting/ProgramContributionSection.tsx')
+  assert.match(marginSrc, /\/api\/reporting\/margin/)
+  assert.match(marginSrc, /Estimated contribution/)
+  assert.match(marginSrc, /ResponsiveDataTable/)
+  assert.match(marginSrc, /LoadingSkeleton/)
+  assert.doesNotMatch(marginSrc, /Net profit/i)
+  assert.doesNotMatch(marginSrc, /setInterval/)
+
+  for (const view of [
+    'components/reporting/PaymentsReportView.tsx',
+    'components/reporting/IncomeReportView.tsx',
+    'components/reporting/TuitionReportView.tsx',
+    'components/reporting/MakeupsReportView.tsx',
+    'components/reporting/PayrollReportView.tsx',
+  ]) {
+    assert.match(read(view), /AskReportingDrawer/, `${view} wires AskReportingDrawer`)
+  }
+  assert.match(read('components/reporting/TuitionReportView.tsx'), /ProgramContributionSection/)
+})
+

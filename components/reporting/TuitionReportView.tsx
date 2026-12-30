@@ -60,6 +60,8 @@ import {
   type TuitionSortKey,
 } from '@/lib/reporting-tuition'
 import { REPORTING_TUITION_TABLE_SCHEMA } from '@/lib/reporting-tuition-preferences'
+import { AskReportingDrawer } from './AskReportingDrawer'
+import { ProgramContributionSection } from './ProgramContributionSection'
 import { ReportKpiStrip } from './ReportKpiStrip'
 import styles from './PaymentsReportView.module.css'
 
@@ -109,6 +111,7 @@ export default function TuitionReportView() {
   const preferenceState = useTablePreferences(REPORTING_TUITION_TABLE_SCHEMA)
   const { preferences, updatePreferences } = preferenceState
 
+  const [tuitionViewMode, setTuitionViewMode] = useState<'tuition' | 'contribution'>('tuition')
   const [periodPreset, setPeriodPreset] = useState<ReportPeriodPreset>('this-month')
   const [customFrom, setCustomFrom] = useState('')
   const [customTo, setCustomTo] = useState('')
@@ -548,60 +551,63 @@ export default function TuitionReportView() {
         breadcrumbs={[{ label: 'Reporting', href: '/dashboard/reporting/payments' }]}
         title="Tuition"
         right={(
-          <div ref={savedMenuRef} style={{ position: 'relative' }}>
-            <Button
-              type="button"
-              variant="secondary"
-              size="toolbar"
-              aria-expanded={savedMenuOpen}
-              onClick={() => setSavedMenuOpen(open => !open)}
-            >
-              <Bookmark size={15} aria-hidden="true" />
-              <span>{activeSavedView ? activeSavedView.name : 'Saved views'}</span>
-              <ChevronDown size={14} aria-hidden="true" />
-            </Button>
-            {savedMenuOpen && (
-              <div className={styles.savedMenu} role="group" aria-label="Saved views">
-                {savedViews.length > 0 ? savedViews.map(view => (
-                  <div key={view.id} style={{ display: 'flex', alignItems: 'center', gap: spacing.xs }}>
-                    <ButtonBase
-                      type="button"
-                      className={styles.savedOption}
-                      aria-pressed={activeSavedId === view.id}
-                      onClick={() => handleApplySavedView(view)}
-                    >
-                      <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{view.name}</span>
-                    </ButtonBase>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      aria-label={`Delete ${view.name}`}
-                      onClick={() => handleDeleteSavedView(view.id)}
-                    >
-                      <Trash2 size={14} aria-hidden="true" />
-                    </Button>
-                  </div>
-                )) : (
-                  <div style={{ padding: spacing.sm, fontSize: typography.sizeSm, color: colors.textSecondary }}>
-                    No saved views
-                  </div>
-                )}
-                <div style={{ height: 1, background: colors.border, margin: `${spacing.xs} 0` }} />
-                <ButtonBase
-                  type="button"
-                  className={styles.savedOption}
-                  style={{ color: colors.link, fontWeight: typography.weightMedium }}
-                  onClick={() => {
-                    setSavedMenuOpen(false)
-                    setSaveViewName('')
-                    setSaveModalOpen(true)
-                  }}
-                >
-                  Save current view
-                </ButtonBase>
-              </div>
-            )}
+          <div style={{ display: 'flex', alignItems: 'center', gap: spacing.sm }}>
+            <AskReportingDrawer />
+            <div ref={savedMenuRef} style={{ position: 'relative' }}>
+              <Button
+                type="button"
+                variant="secondary"
+                size="toolbar"
+                aria-expanded={savedMenuOpen}
+                onClick={() => setSavedMenuOpen(open => !open)}
+              >
+                <Bookmark size={15} aria-hidden="true" />
+                <span>{activeSavedView ? activeSavedView.name : 'Saved views'}</span>
+                <ChevronDown size={14} aria-hidden="true" />
+              </Button>
+              {savedMenuOpen && (
+                <div className={styles.savedMenu} role="group" aria-label="Saved views">
+                  {savedViews.length > 0 ? savedViews.map(view => (
+                    <div key={view.id} style={{ display: 'flex', alignItems: 'center', gap: spacing.xs }}>
+                      <ButtonBase
+                        type="button"
+                        className={styles.savedOption}
+                        aria-pressed={activeSavedId === view.id}
+                        onClick={() => handleApplySavedView(view)}
+                      >
+                        <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{view.name}</span>
+                      </ButtonBase>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        aria-label={`Delete ${view.name}`}
+                        onClick={() => handleDeleteSavedView(view.id)}
+                      >
+                        <Trash2 size={14} aria-hidden="true" />
+                      </Button>
+                    </div>
+                  )) : (
+                    <div style={{ padding: spacing.sm, fontSize: typography.sizeSm, color: colors.textSecondary }}>
+                      No saved views
+                    </div>
+                  )}
+                  <div style={{ height: 1, background: colors.border, margin: `${spacing.xs} 0` }} />
+                  <ButtonBase
+                    type="button"
+                    className={styles.savedOption}
+                    style={{ color: colors.link, fontWeight: typography.weightMedium }}
+                    onClick={() => {
+                      setSavedMenuOpen(false)
+                      setSaveViewName('')
+                      setSaveModalOpen(true)
+                    }}
+                  >
+                    Save current view
+                  </ButtonBase>
+                </div>
+              )}
+            </div>
           </div>
         )}
       />
@@ -612,7 +618,28 @@ export default function TuitionReportView() {
         </div>
       )}
 
-      {loading && !payload ? (
+      {tuitionViewMode === 'contribution' ? (
+        <ProgramContributionSection
+          periodPreset={periodPreset}
+          customFrom={customFrom}
+          customTo={customTo}
+          onPeriodPresetChange={next => {
+            setPeriodPreset(next)
+            setPage(1)
+            setActiveSavedId(null)
+          }}
+          onSwitchToTuition={() => setTuitionViewMode('tuition')}
+          onOpenCustomDates={() => {
+            setDraftMovement(movementFilter)
+            setDraftInstrument(instrumentFilter)
+            setDraftProgram(programFilter)
+            setDraftInstructor(instructorFilter)
+            setDraftFrom(payload?.period?.from || '')
+            setDraftTo(payload?.period?.to || '')
+            setFilterDrawerOpen(true)
+          }}
+        />
+      ) : loading && !payload ? (
         <LoadingSkeleton label="Loading tuition report">
           <div style={{ display: 'grid', gap: spacing.lg }}>
             <DenseSectionPanel>
@@ -719,31 +746,45 @@ export default function TuitionReportView() {
                 />
               )}
               displayToolbar={(
-                <Select
-                  controlSize="toolbar"
-                  aria-label="Date range"
-                  fullWidth={false}
-                  value={periodPreset}
-                  onChange={event => {
-                    const next = event.target.value as ReportPeriodPreset
-                    setPeriodPreset(next)
-                    setPage(1)
-                    setActiveSavedId(null)
-                    if (next === 'custom' && (!customFrom || !customTo)) {
-                      setDraftMovement(movementFilter)
-                      setDraftInstrument(instrumentFilter)
-                      setDraftProgram(programFilter)
-                      setDraftInstructor(instructorFilter)
-                      setDraftFrom(payload?.period?.from || '')
-                      setDraftTo(payload?.period?.to || '')
-                      setFilterDrawerOpen(true)
-                    }
-                  }}
-                >
-                  {REPORT_PERIOD_OPTIONS.map(option => (
-                    <option key={option.value} value={option.value}>{option.label}</option>
-                  ))}
-                </Select>
+                <div style={{ display: 'flex', alignItems: 'center', gap: spacing.sm, flexWrap: 'wrap' }}>
+                  <Select
+                    controlSize="toolbar"
+                    aria-label="View"
+                    fullWidth={false}
+                    value={tuitionViewMode}
+                    onChange={event => {
+                      setTuitionViewMode(event.target.value as 'tuition' | 'contribution')
+                    }}
+                  >
+                    <option value="tuition">Recurring tuition</option>
+                    <option value="contribution">Estimated contribution</option>
+                  </Select>
+                  <Select
+                    controlSize="toolbar"
+                    aria-label="Date range"
+                    fullWidth={false}
+                    value={periodPreset}
+                    onChange={event => {
+                      const next = event.target.value as ReportPeriodPreset
+                      setPeriodPreset(next)
+                      setPage(1)
+                      setActiveSavedId(null)
+                      if (next === 'custom' && (!customFrom || !customTo)) {
+                        setDraftMovement(movementFilter)
+                        setDraftInstrument(instrumentFilter)
+                        setDraftProgram(programFilter)
+                        setDraftInstructor(instructorFilter)
+                        setDraftFrom(payload?.period?.from || '')
+                        setDraftTo(payload?.period?.to || '')
+                        setFilterDrawerOpen(true)
+                      }
+                    }}
+                  >
+                    {REPORT_PERIOD_OPTIONS.map(option => (
+                      <option key={option.value} value={option.value}>{option.label}</option>
+                    ))}
+                  </Select>
+                </div>
               )}
               preferenceActions={[
                 {

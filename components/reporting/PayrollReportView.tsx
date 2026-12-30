@@ -44,6 +44,7 @@ import {
   type PayrollTeacherRow,
 } from '@/lib/reporting-payroll'
 import { REPORTING_PAYROLL_TABLE_SCHEMA } from '@/lib/reporting-payroll-preferences'
+import { AskReportingDrawer } from './AskReportingDrawer'
 import { ReportKpiStrip } from './ReportKpiStrip'
 import styles from './PaymentsReportView.module.css'
 
@@ -308,6 +309,7 @@ export default function PayrollReportView() {
       <PageHeader
         breadcrumbs={[{ label: 'Reporting', href: '/dashboard/reporting/payments' }]}
         title="Payroll"
+        right={<AskReportingDrawer />}
       />
 
       {exportError && (

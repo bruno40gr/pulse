@@ -61,6 +61,7 @@ import {
   type MakeupsSortKey,
 } from '@/lib/reporting-makeups'
 import { REPORTING_MAKEUPS_TABLE_SCHEMA } from '@/lib/reporting-makeups-preferences'
+import { AskReportingDrawer } from './AskReportingDrawer'
 import { ReportKpiStrip } from './ReportKpiStrip'
 import styles from './PaymentsReportView.module.css'
 
@@ -526,60 +527,63 @@ export default function MakeupsReportView() {
         breadcrumbs={[{ label: 'Reporting', href: '/dashboard/reporting/payments' }]}
         title="Makeups"
         right={(
-          <div ref={savedMenuRef} style={{ position: 'relative' }}>
-            <Button
-              type="button"
-              variant="secondary"
-              size="toolbar"
-              aria-expanded={savedMenuOpen}
-              onClick={() => setSavedMenuOpen(open => !open)}
-            >
-              <Bookmark size={15} aria-hidden="true" />
-              <span>{activeSavedView ? activeSavedView.name : 'Saved views'}</span>
-              <ChevronDown size={14} aria-hidden="true" />
-            </Button>
-            {savedMenuOpen && (
-              <div className={styles.savedMenu} role="group" aria-label="Saved views">
-                {savedViews.length > 0 ? savedViews.map(view => (
-                  <div key={view.id} style={{ display: 'flex', alignItems: 'center', gap: spacing.xs }}>
-                    <ButtonBase
-                      type="button"
-                      className={styles.savedOption}
-                      aria-pressed={activeSavedId === view.id}
-                      onClick={() => handleApplySavedView(view)}
-                    >
-                      <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{view.name}</span>
-                    </ButtonBase>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      aria-label={`Delete ${view.name}`}
-                      onClick={() => handleDeleteSavedView(view.id)}
-                    >
-                      <Trash2 size={14} aria-hidden="true" />
-                    </Button>
-                  </div>
-                )) : (
-                  <div style={{ padding: spacing.sm, fontSize: typography.sizeSm, color: colors.textSecondary }}>
-                    No saved views
-                  </div>
-                )}
-                <div style={{ height: 1, background: colors.border, margin: `${spacing.xs} 0` }} />
-                <ButtonBase
-                  type="button"
-                  className={styles.savedOption}
-                  style={{ color: colors.link, fontWeight: typography.weightMedium }}
-                  onClick={() => {
-                    setSavedMenuOpen(false)
-                    setSaveViewName('')
-                    setSaveModalOpen(true)
-                  }}
-                >
-                  Save current view
-                </ButtonBase>
-              </div>
-            )}
+          <div style={{ display: 'flex', alignItems: 'center', gap: spacing.sm }}>
+            <AskReportingDrawer />
+            <div ref={savedMenuRef} style={{ position: 'relative' }}>
+              <Button
+                type="button"
+                variant="secondary"
+                size="toolbar"
+                aria-expanded={savedMenuOpen}
+                onClick={() => setSavedMenuOpen(open => !open)}
+              >
+                <Bookmark size={15} aria-hidden="true" />
+                <span>{activeSavedView ? activeSavedView.name : 'Saved views'}</span>
+                <ChevronDown size={14} aria-hidden="true" />
+              </Button>
+              {savedMenuOpen && (
+                <div className={styles.savedMenu} role="group" aria-label="Saved views">
+                  {savedViews.length > 0 ? savedViews.map(view => (
+                    <div key={view.id} style={{ display: 'flex', alignItems: 'center', gap: spacing.xs }}>
+                      <ButtonBase
+                        type="button"
+                        className={styles.savedOption}
+                        aria-pressed={activeSavedId === view.id}
+                        onClick={() => handleApplySavedView(view)}
+                      >
+                        <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{view.name}</span>
+                      </ButtonBase>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        aria-label={`Delete ${view.name}`}
+                        onClick={() => handleDeleteSavedView(view.id)}
+                      >
+                        <Trash2 size={14} aria-hidden="true" />
+                      </Button>
+                    </div>
+                  )) : (
+                    <div style={{ padding: spacing.sm, fontSize: typography.sizeSm, color: colors.textSecondary }}>
+                      No saved views
+                    </div>
+                  )}
+                  <div style={{ height: 1, background: colors.border, margin: `${spacing.xs} 0` }} />
+                  <ButtonBase
+                    type="button"
+                    className={styles.savedOption}
+                    style={{ color: colors.link, fontWeight: typography.weightMedium }}
+                    onClick={() => {
+                      setSavedMenuOpen(false)
+                      setSaveViewName('')
+                      setSaveModalOpen(true)
+                    }}
+                  >
+                    Save current view
+                  </ButtonBase>
+                </div>
+              )}
+            </div>
           </div>
         )}
       />
