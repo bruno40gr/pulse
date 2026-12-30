@@ -11,7 +11,7 @@ import BandEnrollment from '../event-explorer/BandEnrollment'
 import ProgramAvailability from '../event-explorer/ProgramAvailability'
 import StaffEnrollment from '@/components/enrollment/StaffEnrollment'
 import type { EnrollmentDraftRecord } from '@/lib/academy/academy-enrollment-drafts'
-import styles from './ParentPortal.module.css'
+import styles from '@/components/parent-portal/ParentPortal.module.css'
 import { useCalendarEnrollment } from '@/components/academy/odeon-demo/CalendarEnrollmentContext'
 import { calendarWorkflow } from '@/lib/academy/academy-calendar-enrollment'
 

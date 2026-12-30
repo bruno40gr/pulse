@@ -20,8 +20,7 @@ type Account = { id: string; name: string; email: string | null; phone: string |
 type AccountManager = { id: string; account_id: string; person_id: string; relationship: string | null; is_primary: boolean; name?: string }
 /** A person added or removed in this panel, reported upward so the profile card needs no refetch. */
 export type SavedFamilyMember = { id: string; name: string; holder: boolean }
-type PortalAccess = { holder: string; email: string | null; grant: string | null; claimed: boolean; eligible: boolean }
-type FamilyRow = { portal?: PortalAccess; key: string; name: string; personId: string | null; relationship: string; editable: boolean; remove?: { kind: 'dependent' | 'holder'; personId: string; name: string }; promote?: { personId: string; name: string } }
+type FamilyRow = { key: string; name: string; personId: string | null; relationship: string; editable: boolean; remove?: { kind: 'dependent' | 'holder'; personId: string; name: string }; promote?: { personId: string; name: string } }
 const emptyContact: NewParticipant = { firstName: '', lastName: '', email: '', phone: '', birthday: '' }
 
 
@@ -30,8 +29,6 @@ export function LiveFamilyManagement({ tenantId, accountId, personId, onChanged,
   tenantId: string; accountId?: string | null; personId?: string; onChanged?: () => void; onMemberChange?: (member: SavedFamilyMember, present: boolean) => void
   addStudentOnly?: boolean; onCancel?: () => void
 }) {
-  const [portalAccess, setPortalAccess] = useState<PortalAccess[] | null>()
-  const [review, setReview] = useState<{ name: string; portal: PortalAccess } | null>(null)
   const [accounts, setAccounts] = useState<Account[]>([])
   const [managers, setManagers] = useState<AccountManager[]>([])
   const [accountLinks, setAccountLinks] = useState<FamilyAccountLink[]>([])
@@ -60,7 +57,7 @@ export function LiveFamilyManagement({ tenantId, accountId, personId, onChanged,
   // This card reads one family, not the whole contact directory.
   useEffect(() => {
     const controller = new AbortController()
-    setLoaded(false); setError(''); setReview(null)
+    setLoaded(false); setError('')
     const scope = `tenant=${encodeURIComponent(tenantId)}`
     void (async () => {
       try {
@@ -69,7 +66,6 @@ export function LiveFamilyManagement({ tenantId, accountId, personId, onChanged,
         const directory = await response.json()
         if (!Array.isArray(directory.accounts) || !Array.isArray(directory.managers) || !Array.isArray(directory.members)) throw new Error('Invalid family response.')
         if (controller.signal.aborted) return
-        setPortalAccess(directory.portalAccess)
         setAccounts(directory.accounts); setManagers(directory.managers)
         setAccountLinks(directory.family_account_links || [])
         setAccountLinkingSupported(directory.account_linking_supported === true)
@@ -168,7 +164,6 @@ export function LiveFamilyManagement({ tenantId, accountId, personId, onChanged,
     ...(person.account_id !== currentAccountId ? { remove: { kind: 'dependent' as const, personId: person.id, name: name(person) } } : {}) }))
   const holderRows: FamilyRow[] = [
     ...accountManagers.map(link => ({ key: `holder:${link.id}`, name: personName(link.person_id), personId: link.person_id,
-      portal: portalAccess?.find(entry => entry.holder === link.person_id),
       relationship: link.is_primary ? 'Primary account holder' : 'Account holder', editable: false,
       // A co-holder can be made primary, which also moves their phone and email onto the
       // account. The primary row keeps no menu, so the account always has one.
@@ -242,25 +237,6 @@ export function LiveFamilyManagement({ tenantId, accountId, personId, onChanged,
 
   // Dependents and account holders share one table: a name on the left, the relationship
   // a dependent carries, and the actions that belong to that row.
-  const portalTitle = review?.portal.grant ? 'Revoke portal access' : 'Approve portal access'
-  async function savePortalAccess() {
-    if (!review || busy || !currentAccountId) return
-    const { holder, email, grant } = review.portal
-    setBusy(true)
-    try {
-      const response = await fetch(`/api/academy/parent-portal/access?tenant=${encodeURIComponent(tenantId)}`, {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ account: currentAccountId, holder, action: grant ? 'revoke' : 'approve', expected: grant || email }),
-      })
-      if (!response.ok || (await response.json()).approved !== !grant) {
-        setError(response.status === 409 ? 'Review the holder email and access status before trying again.' : 'Could not confirm portal access. Refresh and try again.')
-        return
-      }
-      setNotice(grant ? 'Portal access revoked.' : 'Portal access approved. No email was sent.')
-      setVersion(value => value + 1)
-    } catch { setError('Could not confirm portal access. Refresh and try again.') }
-    finally { setReview(null); setBusy(false) }
-  }
   const familyTable = <ResponsiveDataTable style={{ border: 'none', borderRadius: 0 }} rows={[...(personId ? [] : rows), ...holderRows]}
     getRowKey={row => row.key} ariaLabel={personId ? 'Account holders' : 'Family members'} minDesktopWidth={560} emptyContent="No dependents"
     columns={[
@@ -271,17 +247,9 @@ export function LiveFamilyManagement({ tenantId, accountId, personId, onChanged,
             onChange={event => { if (event.target.value !== row.relationship) void apply({ kind: 'dependent-relationship', personId: row.personId!, relationship: event.target.value }) }}>
             {[...new Set([...DEPENDENT_RELATIONSHIPS, row.relationship])].map(value => <option key={value}>{value}</option>)}
           </Select>
-        : <span style={{ color: colors.textSecondary }}>{row.relationship}
-            {row.portal && <small style={{ display: 'block' }}>Parent portal · {row.portal.grant
-              ? row.portal.claimed ? 'Verified' : 'Approved'
-              : row.portal.eligible ? 'No access' : 'Check email'}</small>}
-          </span> },
-      { id: 'menu', header: '', width: '56px', render: row => (row.promote || row.remove || row.portal?.eligible || row.portal?.grant)
+        : <span style={{ color: colors.textSecondary }}>{row.relationship}</span> },
+      { id: 'menu', header: '', width: '56px', render: row => (row.promote || row.remove)
         ? <OverflowMenu label={`Actions for ${row.name}`} items={[
-            ...(row.portal?.eligible || row.portal?.grant ? [{
-              label: row.portal.grant ? 'Revoke portal access' : 'Approve portal access',
-              onSelect: () => { if (row.portal) { setNotice(''); setError(''); setReview({ name: row.name, portal: row.portal }) } },
-            }] : []),
             ...(row.promote ? [{ label: 'Make primary', onSelect: () => { setError(''); void apply({ kind: 'manager-primary', personId: row.promote!.personId }) } }] : []),
             ...(row.remove ? [{ label: row.remove.kind === 'holder' ? 'Remove account holder' : 'Remove from family group',
               onSelect: () => { setError(''); setRemoving(row.remove!) } }] : []),
@@ -298,20 +266,7 @@ export function LiveFamilyManagement({ tenantId, accountId, personId, onChanged,
     </DenseSectionPanel>
     {!task && notice && <Notice variant="success">{notice}</Notice>}
     {!task && error && <Notice variant="error">{error}</Notice>}
-    {portalAccess === null && <Notice>Parent portal status is unavailable.</Notice>}
     {dialog}
-    <Modal size="sm" layout="content" isOpen={!!review} ariaLabel={portalTitle} onClose={() => { if (!busy) setReview(null) }}>
-      <ModalHeader title={portalTitle} onClose={() => { if (!busy) setReview(null) }} />
-      <ModalBody>
-        {review && <p style={{ overflowWrap: 'anywhere' }}>{review.name} ({review.portal.email}) {review.portal.grant
-          ? 'will lose portal access to this family schedule. Their account holder role will stay the same.'
-          : 'will be able to view this family schedule after verifying their email. No invitation will be sent.'}</p>}
-      </ModalBody>
-      <ModalFooter>
-        <Button variant="secondary" disabled={busy} onClick={() => setReview(null)}>Cancel</Button>
-        <ConfirmActionButton disabled={busy} onClick={savePortalAccess}>{review?.portal.grant ? 'Revoke' : 'Approve'}</ConfirmActionButton>
-      </ModalFooter>
-    </Modal>
     <Modal size="sm" layout="content" isOpen={Boolean(removing)} ariaLabel={removing?.kind === 'holder' ? 'Remove account holder' : 'Remove from Family Group'}
       onClose={() => { if (!busy) { setRemoving(null); setError('') } }}>
       <ModalHeader title={removing?.kind === 'holder' ? 'Remove account holder' : 'Remove from Family Group'}

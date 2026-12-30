@@ -1,3 +1,7 @@
+### Contacts › ODE-120 · Parent Portal migration under review
+
+The main app owns the shared portal. Beta supplies its fictional actions and data to that composition. The earlier two-tab schedule and staff approval workflow are superseded. See [the portal review](parent-portal.md) for verified boundaries and remaining connections. Keep Beta available during migration. Local implementation, release and owner acceptance are separate.
+
 ### Billing migration and import readiness — 19 December 2026 (local only)
 
 - Release package: `3662bdf7` on `integration/contact-ui-billing-20261217`

@@ -1,5 +1,9 @@
 # Product intent before implementation history
 
+- **The real app owns the chosen experience.** Bring the approved workflows into Odeon before retiring Beta. During the transition Beta can call the product components with simulated records. Keep the product independent of the Beta workspace. Retire it only after the remaining workflows are accounted for and verified.
+
+- **Parent access comes with account creation or enrollment.** A direct account holder can enter the portal after email verification without staff approval. Preserve Home, Lessons, Notes, Billing and Account. Home brings balance and lesson makeup credits together with the upcoming schedule. Lessons keeps student selection, list and calendar views. Family access preserves payer, student and note visibility boundaries.
+
 - **Odeon owns current and future operations.** Calculate tuition from active subscriptions, agreed terms, School Onboarding and scheduled lessons. Use Opus for history and reconciliation only. Keep estimates separate from balances, invoice due dates and confirmed payment instructions. Never require a saved card to estimate tuition.
 
 - **School Onboarding owns recurring billing rules.** Contacts and Billing use the selected school plan’s saved billing frequency, pricing basis and first-period treatment. Keep one source of truth when a subscription changes.

@@ -43,7 +43,7 @@ test('the family group is a table, and holders are never offered a dependent rel
   assert.deepEqual([...family.matchAll(/id: '(name|relationship|menu)'/g)].map(match => match[1]), ['name', 'relationship', 'menu'])
   // Only a dependent row owns the relationship control; a holder shows the term instead.
   assert.match(family, /row\.editable && row\.personId[\s\S]{0,120}<Select aria-label=\{`\$\{row\.name\} relationship`\}/)
-  assert.match(family, /: <span style=\{\{ color: colors\.textSecondary \}\}>\{row\.relationship\}\s+\{row\.portal && <small/)
+  assert.match(family, /: <span style=\{\{ color: colors\.textSecondary \}\}>\{row\.relationship\}<\/span>/)
   assert.doesNotMatch(family, /ParentFamilyGroup|PreviewAccount|PreviewStudent|FamilyAction/)
   assert.match(family, /relationship: link\.is_primary \? 'Primary account holder' : 'Account holder'/)
   // One section header owns the additions; the prototype's second header and add action are gone.
@@ -83,17 +83,17 @@ test('adding the first student uses the chosen account without an existing depen
   assert.equal(write.payload.p_change.person_id, null)
   assert.equal(write.payload.p_change.fields.first_name, 'New')
 
-// A primary holder can have portal actions, but cannot be promoted or removed.
+// A co-holder can be promoted, and the panel offers it without adding a new control: the
+// existing overflow menu gains one item, and the primary row keeps no menu at all so an
+// account can never end up without a primary holder.
 test('making a holder primary is offered only on co-holder rows', () => {
   const family = source('components/contacts/LiveFamilyManagement.tsx')
   assert.match(family, /promote\?: \{ personId: string; name: string \}/)
   assert.match(family, /!link\.is_primary \? \{ promote: \{ personId: link\.person_id/)
   assert.match(family, /label: 'Make primary'/)
   assert.match(family, /kind: 'manager-primary'/)
-  assert.match(family, /!link\.is_primary \? \{ promote:[^?]*remove: \{ kind: 'holder'[^?]*\} : \{\}\)/)
-  assert.match(family, /render: row => \(row\.promote \|\| row\.remove \|\| row\.portal\?\.eligible \|\| row\.portal\?\.grant\)/)
-  assert.match(family, /row\.portal\.grant \? 'Revoke portal access' : 'Approve portal access'/)
-  assert.match(family, /portal: portalAccess\?\.find\(entry => entry\.holder === link\.person_id\)/)
+  // The menu renders only from row actions, and a primary row carries neither.
+  assert.match(family, /render: row => \(row\.promote \|\| row\.remove\)/)
   assert.match(family, /payload\.kind === 'manager-primary' \? 'Primary account holder changed\.'/)
 })
 

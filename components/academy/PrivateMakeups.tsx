@@ -22,8 +22,8 @@ type Credit = {
   timezone: string; location: string
 }
 type OnChanged = (bookedOccurrence: string | null) => void
-type Scope = { tenant: string; onChanged?: OnChanged } & (
-  { view: 'self' } | { view: 'staff'; enrollment: string } | { view: 'staff'; account: string; student?: string }
+type Scope = { filterStudent?: string; tenant: string; onChanged?: OnChanged } & (
+  { view: 'self' | 'parent' } | { view: 'staff'; enrollment: string } | { view: 'staff'; account: string; student?: string }
 )
 type Review = { outcome: 'booked' | 'available' | 'expired' | 'forfeited'; start: string; timezone: string }
 const muted = { ...typography.bodySmall, color: colors.textSecondary }
@@ -44,8 +44,10 @@ const timeAt = (instant: string, timeZone: string) => new Intl.DateTimeFormat('e
 }).format(new Date(instant))
 
 async function send(tenant: string, body: object, signal?: AbortSignal) {
-  const response = await fetch('/api/academy/operational-calendar/makeups?tenant=' + encodeURIComponent(tenant), {
-    method: 'POST', headers: { 'Content-Type': 'application/json' }, cache: 'no-store', body: JSON.stringify(body), signal,
+  const parent = 'view' in body && body.view === 'parent'
+  const path = parent ? '/api/academy/parent-portal/makeups' : '/api/academy/operational-calendar/makeups'
+  const response = await fetch(path + '?tenant=' + encodeURIComponent(tenant), {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, cache: 'no-store', body: JSON.stringify(parent ? { ...body, view: 'self' } : body), signal,
   })
   const data = await response.json().catch(() => null)
   if (!response.ok || !data) throw new Error(data?.error || 'Could not verify this booking. Refresh Makeups.')
@@ -53,12 +55,12 @@ async function send(tenant: string, body: object, signal?: AbortSignal) {
 }
 
 export function PrivateMakeups(props: Scope) {
-  const { tenant, onChanged, ...scope } = props
+  const { tenant, onChanged, filterStudent, ...scope } = props
   const query = JSON.stringify(scope)
-  return <List key={tenant + query} tenant={tenant} query={query} onChanged={onChanged} />
+  return <List filterStudent={filterStudent} key={tenant + query + (filterStudent || "")} tenant={tenant} query={query} onChanged={onChanged} />
 }
 
-function List({ tenant, query, onChanged }: { tenant: string; query: string; onChanged?: OnChanged }) {
+function List({ tenant, query, onChanged, filterStudent }: { filterStudent?: string; tenant: string; query: string; onChanged?: OnChanged }) {
   const [version, setVersion] = useState(0)
   const [credits, setCredits] = useState<Credit[] | null>(null)
   const [error, setError] = useState('')
@@ -69,10 +71,10 @@ function List({ tenant, query, onChanged }: { tenant: string; query: string; onC
     send(tenant, { ...JSON.parse(query), action: 'list' }, controller.signal)
       .then(data => {
         if (!Array.isArray(data.credits)) throw new Error()
-        if (!controller.signal.aborted) setCredits(data.credits)
+        if (!controller.signal.aborted) setCredits(data.credits.filter((item: Credit) => !filterStudent || item.studentId === filterStudent))
       }).catch(() => { if (!controller.signal.aborted) setError('Could not load makeups for this account.') })
     return () => controller.abort()
-  }, [query, tenant, version])
+  }, [query, tenant, version, filterStudent])
   return <div style={stack}>
     {error ? <Notice variant="error">{error} <Button variant="secondary" size="sm" onClick={refresh}>Retry</Button></Notice>
       : !credits ? <span role="status">Loading makeups…</span>
@@ -96,7 +98,7 @@ function CreditRow({ item, tenant, view, scheduling, onSchedule, onSaved, onRefr
   const [error, setError] = useState('')
   const cancelling = !!item.booking
   const student = item.student.trim() || 'The student'
-  const self = view === 'self'
+  const self = view !== 'staff'
   const action = self
     ? cancelling ? 'Cancel your makeup' : 'Book a makeup'
     : cancelling ? `Cancel ${student}’s makeup` : `Book makeup for ${student}`

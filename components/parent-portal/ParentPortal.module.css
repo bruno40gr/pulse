@@ -32,4 +32,4 @@
 .bookedBlock { padding: 12px 0; border-bottom: 1px solid #e5e7eb; }
 @container (max-width: 800px) { .makeupLayout { grid-template-columns: minmax(0, 1fr); } }
 @container (max-width: 760px) { .grid, .children { grid-template-columns: minmax(0, 1fr); } }
-@media (max-width: 600px) { .topbarInner, .content { padding: 18px; } .intro h1 { font-size: 24px; } .nav { width: 100%; } }
+@media (max-width: 600px) { .topbarInner, .content { padding: 18px; } .intro h1 { font-size: 24px; } .nav { width: 100%; flex-wrap: wrap; gap: 0; justify-content: space-between; } .nav button { padding-inline: 2%; } }

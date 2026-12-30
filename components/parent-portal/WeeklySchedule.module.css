@@ -1,0 +1,7 @@
+.stack { display: flex; flex-direction: column; min-width: 0; }
+.calendarTaskLayout { display: grid; grid-template-columns: minmax(0, 1fr); gap: 28px; align-items: start; }
+.calendarTaskCanvas { min-width: 0; }
+.calendarTaskCanvas > div { margin-top: 0; }
+@media (min-width: 1000px) { .calendarTaskLayout { grid-template-columns: minmax(280px, 340px) minmax(0, 1fr); } }
+.calendarToolbar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
+.calendarToolbar > div:first-child { margin-bottom: 0; }

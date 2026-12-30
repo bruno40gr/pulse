@@ -6,7 +6,7 @@ export function invoiceLineCoverage(line: PreviewInvoice['lines'][number]) {
   return line.serviceStart && line.serviceEnd ? `${line.serviceStart} – ${addBillingDays(line.serviceEnd, -1)}` : line.period || ''
 }
 
-export function invoiceStatus(invoice: PreviewInvoice, today = '2026-11-03') {
+export function invoiceStatus(invoice: PreviewInvoice, today = invoice.asOf ?? '2026-11-03') {
   return invoice.voided ? 'Voided' : invoice.status === 'Open' && invoice.paidMinor ? 'Partially paid' : invoice.status === 'Open' && invoice.due < today ? 'Overdue' : invoice.status
 }
 

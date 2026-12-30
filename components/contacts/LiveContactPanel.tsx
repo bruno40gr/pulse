@@ -20,7 +20,7 @@ import { Badge, Button, DenseSectionPanel, DetailField, EmptyState, emptyTextSty
 import { ContactRelationshipBadges } from './ContactRelationshipBadges'
 import { ControlButton } from '@/components/ui/ControlButton'
 import { AccountProfileLayout } from '@/components/academy/content-studio-prototype/students/AccountProfileLayout'
-import { MetadataRow } from '@/components/academy/content-studio-prototype/students/MetadataRow'
+import { MetadataRow } from '@/components/parent-portal/MetadataRow'
 import { SubscriptionCard } from '@/components/academy/content-studio-prototype/students/SubscriptionCard'
 import { AccountProfileToolbar } from '@/components/academy/content-studio-prototype/students/AccountProfileToolbar'
 import layoutStyles from '@/components/academy/content-studio-prototype/students/StudentWorkspace.module.css'
@@ -28,7 +28,7 @@ import { SectionTitle } from '@/components/ui/SectionTitle'
 import LiveContactCommunication from './LiveContactCommunication'
 import { ProfileComposerLayout, ProfileEntryActions } from '@/components/inbox/ProfileComposerLayout'
 import { AccountEditorCanvas, type AccountEditorContact } from '@/components/academy/content-studio-prototype/students/AccountEditor'
-import { InlineWorkspaceContext } from '@/components/academy/content-studio-prototype/students/InlineWorkspaceContext'
+import { InlineWorkspaceContext } from '@/components/parent-portal/InlineWorkspaceContext'
 import { FundingContactDetails } from '@/components/funding/FundingContactDetails'
 import type { FundingCase, FundingInvoice } from '@/components/funding/types'
 import { changedContactProfile, contactProfileDraft, validateContactProfile } from '@/lib/contact-profile'
@@ -84,7 +84,7 @@ function under18(dateOfBirth?: string | null) {
   return birthday > cutoff && birthday <= now
 }
 
-export default function LiveContactPanel({ subject, tenantId, capabilities, initialNotesTab, startOnNotes, onClose, onUpdated, onAccountUpdated, onNotesUpdated, onOpenStudent, onOpenPerson, onOpenAccount, familyPeople, onFamilyChanged, accountHolders, onCompose, navigationError, openingContact, initialSection, fundingCase, onFundingCaseUpdated, onInvoiceStatusChange, onContactDeleted, fundingOnly = false, simulated = false, teacherScoped = false }: {
+export default function LiveContactPanel({ subject, tenantId, capabilities, initialNotesTab, startOnNotes, onClose, onUpdated, onAccountUpdated, onNotesUpdated, onOpenStudent, onOpenPerson, onOpenAccount, familyPeople, onFamilyChanged, accountHolders, onCompose, navigationError, initialSection, fundingCase, onFundingCaseUpdated, onInvoiceStatusChange, onContactDeleted, fundingOnly = false, simulated = false, teacherScoped = false }: {
   /** Same profile and Notes UI with teacher-only data and actions. */
   teacherScoped?: boolean
   initialSection?: 'account' | 'funding' | 'schedule' | 'billing' | 'enrollments'

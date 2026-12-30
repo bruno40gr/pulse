@@ -12,7 +12,7 @@ function setup({ allowed = true, enabled = true, revoked = false } = {}) {
   const h = createHarness()
   const calls = []
   h.setScenario({
-    env: { ...env, ENABLE_PARENT_EMAIL_CODES: String(enabled) },
+    env: { ...env, ENABLE_PARENT_EMAIL_CODES: String(enabled), ENABLE_PRIVATE_MAKEUPS: 'true', ENABLE_OPERATIONAL_CALENDAR_CORRECTIONS: 'true' },
     serverClient: (_url, key, { cookies, cookieOptions }) => {
       assert.equal(key, 'synthetic-only')
       assert.equal(cookieOptions.name, 'odeon-parent')
@@ -33,6 +33,7 @@ function setup({ allowed = true, enabled = true, revoked = false } = {}) {
     rpcResult: ({ name }) => {
       if (name === 'parent_email_attempt') return { data: allowed }
       if (revoked) return { error: { code: '42501' } }
+      if (name === 'save_parent_note') return { data: { id: 'note', audience: 'family' } }
       return { data: name === 'claim_parent_portal' ? 'grant' : { students: [], lessons: [] } }
     },
   })
@@ -46,7 +47,7 @@ function setup({ allowed = true, enabled = true, revoked = false } = {}) {
   return { h, calls, post, get, rpc: () => h.getQueries().filter(q => q.operation === 'rpc') }
 }
 
-test('email sign-in sends only for an approved holder and never reveals approval in the response', async () => {
+test('email sign-in sends only for a direct holder and never reveals eligibility in the response', async () => {
   const blocked = setup({ allowed:false })
   const active = setup()
   const first = await blocked.post(send)
@@ -152,4 +153,39 @@ test('installed Supabase SSR round trips a family session without sending or acc
   assert.equal(schedule.status,200)
   assert.deepEqual(paths,['/auth/v1/otp','/auth/v1/verify','/auth/v1/user'])
   assert.equal(h.getQueries().at(-1).payload.p_login,user.id)
+})
+
+test('portal makeup requests use the verified family cookie with no caller-selected scope or staff identity', async () => {
+  const { h, rpc } = setup()
+  const route = h.load('app/api/academy/operational-calendar/makeups/route.ts')
+  const post = (extra, cookie = 'odeon-parent=fictional') => route.POST(new Request(base+'/makeups?tenant='+HEAD, {
+    method: 'POST', headers: { origin, cookie, 'content-type':'application/json' },
+    body: JSON.stringify({ view:'self', action:'list', ...extra }),
+  }))
+  assert.equal((await post({}, 'staff=staff')).status,403)
+  assert.equal((await post({view:'staff'})).status,403)
+  assert.equal((await post({account:HEAD})).status,400)
+  assert.equal(rpc().length,0)
+  assert.equal((await post({})).status,200)
+  assert.equal(rpc()[0].payload.p_login,'verified')
+  assert.equal(rpc()[0].payload.p_source,'parent')
+  assert.equal(rpc()[0].payload.p_member,null)
+  assert.equal(rpc()[0].payload.p_self,true)
+})
+
+test('a shared note accepts only the verified session and student, with no caller-selected author or audience', async () => {
+  const { h, rpc } = setup()
+  const endpoint = h.load('app/api/academy/parent-portal/notes/route.ts')
+  const post = (extra, cookie='odeon-parent=fixture') => endpoint.POST(new Request(base+'/notes?tenant='+HEAD, {
+    method:'POST',headers:{origin,cookie,'content-type':'application/json'},
+    body:JSON.stringify({student:HEAD,text:'Piano lesson',links:[],...extra}),
+  }))
+  assert.equal((await post({},'staff=test')).status,403)
+  assert.equal((await post({actor:'staff'})).status,400)
+  assert.equal((await post({audience:'internal'})).status,400)
+  assert.equal((await post({links:[{url:'javascript:test'}]})).status,400)
+  assert.equal(rpc().length,0)
+  assert.equal((await post({})).status,200)
+  assert.equal(rpc()[0].payload.p_login,'verified')
+  assert.equal(rpc()[0].payload.p_student,HEAD)
 })

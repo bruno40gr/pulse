@@ -10,6 +10,7 @@ import { reviseSubscription, type SubscriptionTerms } from './academy-subscripti
 export type PreviewAccount = { id: string; name: string; holderId: string; holderName: string; email: string; studentIds: string[]; dependentRelationships?: Record<string, string>; parentAddedStudentIds?: string[]; followUp?: { date: string; note: string }; studentFollowUps?: Record<string, { date: string; note: string } | undefined> }
 export type PreviewCard = { id: string; accountId: string; payerId: string; cardholderName?: string; label: string; expires: string; isDefault: boolean }
 export type PreviewInvoice = {
+  asOf?: string
   requestKey?: string
   requestFingerprint?: string
   arrangementId?: string

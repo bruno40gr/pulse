@@ -42,33 +42,6 @@ test('portal refuses revoked links and hides database details', async () => {
   }
 })
 
-test('parent access requires a personal administrator and cannot redirect an invitation', async () => {
-  for (const role of ['member', 'admin', 'owner']) {
-    const h = createHarness()
-    h.setScenario({ authUser: { id: 'login' }, env: { ENABLE_PARENT_PORTAL: 'true', ENABLE_PARENT_ACCESS: 'true' },
-      fixtures: { tenant_memberships: [{ id: 'member', tenant_id: HEAD, person_id: 'staff', auth_user_id: 'login', role_id: 'r', status: 'active' }],
-        roles: [{ id: 'r', tenant_id: HEAD, key: role }] }, rpcResult: () => ({ data: 'grant' }) })
-    const route = h.load('app/api/academy/parent-portal/access/route.ts')
-    const origin = 'https://school.invalid'
-    const send = (extra, source = origin) => route.POST(new Request(origin+'/api/academy/parent-portal/access?tenant='+HEAD, {
-      method:'POST', headers: { origin: source, 'content-type':'application/json' },
-      body: JSON.stringify({ account: HEAD, holder: DEMO, expected: 'parent@example.invalid', action: 'approve', ...extra }),
-    }))
-    assert.equal((await send({}, 'https://other.invalid')).status, 403)
-    assert.equal((await send({ email: 'substitute@example.invalid' })).ok, false)
-    assert.equal((await send({ action: 'invite' })).ok, false)
-    assert.equal((await send({ expected: undefined })).ok, false)
-    assert.equal((await send({ action: 'revoke' })).ok, false)
-    assert.equal((await send({})).status, role === 'member' ? 403 : 200)
-    assert.equal((await send({ action: 'revoke', expected: HEAD })).status, role === 'member' ? 403 : 200)
-    const rpc = h.getQueries().filter(q => q.operation === 'rpc')
-    assert.equal(rpc.length, role === 'member' ? 0 : 2)
-    if (rpc.length) assert.deepEqual({ ...rpc[0].payload }, {
-      p_tenant: HEAD, p_member: 'member', p_login: 'login', p_account: HEAD, p_holder: DEMO, p_action: 'approve', p_expected: 'parent@example.invalid',
-    })
-  }
-})
-
 test('family claim and read use the personal session without staff privileges', async () => {
   const h = createHarness()
   const env = { ENABLE_PARENT_PORTAL:'true', ENABLE_PARENT_ACCESS:'true' }
@@ -110,21 +83,46 @@ test('family middleware grants no access to staff or booking endpoints', async (
   }
 })
 
-test('Contacts scopes portal status to one family and personal administrators, with an independent failure state', async () => {
-  for (const mode of ['enabled', 'disabled', 'assistant', 'unavailable', 'unscoped']) {
-    const h = createHarness()
-    h.setScenario({ authUser: { id: 'login' }, env: { ENABLE_PARENT_PORTAL: 'true', ENABLE_PARENT_ACCESS: String(mode !== 'disabled') },
-      fixtures: { tenant_memberships: [{ id: 'member', tenant_id: HEAD, person_id: 'staff', auth_user_id: 'login', role_id: 'r', status: 'active' }],
-        roles: [{ id: 'r', tenant_id: HEAD, key: mode === 'assistant' ? 'assistant' : 'admin' }],
-        permissions: [{ id: 'p', key: 'contacts.manage' }], role_permissions: [{ role_id: 'r', permission_id: 'p' }] },
-      rpcResult: () => mode === 'unavailable' ? { error: { code: '42883' } } : { data: [{ holder: 'parent' }] } })
-    const route = h.load('app/api/contacts/family/route.ts')
-    const res = await route.GET(new Request('https://school.invalid/api/contacts/family?tenant='+HEAD+(mode === 'unscoped' ? '' : '&account='+DEMO)))
-    assert.equal(res.status, 200, mode)
-    const body = await res.json()
-    assert.deepEqual(body.portalAccess, mode === 'enabled' ? [{ holder: 'parent' }] : mode === 'unavailable' ? null : undefined, mode)
-    const calls = h.getQueries().filter(q => q.table === 'parent_portal_access_status')
-    assert.equal(calls.length, ['enabled', 'unavailable'].includes(mode) ? 1 : 0)
-    if (calls.length) assert.deepEqual({ ...calls[0].payload }, { p_member: 'member', p_login: 'login', p_tenant: HEAD, p_account: DEMO })
+test('signed-in records keep family notes, current lessons and only the server supplied balance', () => {
+  const h = createHarness()
+  h.setScenario({})
+  const { portalRecords } = h.load('lib/academy/parent-portal-records.ts')
+  const family = {
+    accountId: HEAD, holder: { id: 'parent', firstName: 'Sam' }, holderName: 'Sam', today: '2028-04-01',
+    students: [{ id: 'a', firstName: 'Lee', notes: [{ audience: 'family', text: 'shared' }, { audience: 'internal', text: 'hidden' }] }],
+    lessons: ['a','foreign'].map(studentId => ({ studentId, id: 'one', enrollmentId: 'one', date: '2028-04-04', time: '12:30', duration: 45 })),
+    credits: [{studentId:'a'}, {studentId:'foreign'}], billingComplete: false,
+    invoices: [{id:'invoice', accountId: HEAD, total: 5000, paid: 2000}],
   }
+  const result = portalRecords(family)
+  assert.equal(result.data.students[0].notes.length, 1)
+  assert.equal(result.data.students[0].notes[0].text, 'shared')
+  assert.equal(result.credits.length, 1)
+  assert.equal(result.lessons.length, 1)
+  assert.equal(result.children[0].programs[0].duration, 45)
+  assert.equal(result.billingComplete, false)
+  assert.equal(result.data.invoices[0].paidMinor, 2000)
+  assert.equal(result.data.invoices[0].status, 'Open')
+  assert.throws(() => portalRecords({ ...family, invoices: undefined }))
+})
+
+test('the product owns all five portal tabs and Beta provides the simulation adapter', () => {
+  const fs = require('node:fs')
+  const path = require('node:path')
+  const read = name => fs.readFileSync(path.join(__dirname, '../..', name), 'utf8')
+  const product = 'components/parent-portal'
+  const main = read('app/parent-portal/FamilySchedule.tsx')
+  const beta = read('components/academy/content-studio-prototype/students/ParentPortal.tsx')
+  for (const caller of [main, beta]) assert.match(caller, /from '@\/components\/parent-portal\/ParentPortal'/)
+  assert.match(beta, /preview=\{\{/)
+  assert.match(main, /live=\{\{/)
+  for (const dir of [product,'app/parent-portal']) {
+    for (const name of fs.readdirSync(path.join(__dirname,'../..',dir))) {
+      if (/\.tsx?$/.test(name)) assert.doesNotMatch(read(dir+'/'+name), /content-studio-prototype|odeon-demo|createDemoWorkspace/)
+    }
+  }
+  const portal = read(product+'/ParentPortal.tsx')
+  assert.deepEqual(Array.from(portal.matchAll(/key: '[^']+', label: '([^']+)'/g), match => match[1]),
+    ['Home','Lessons','Notes','Billing','Account'])
+  assert.doesNotMatch(read('components/contacts/LiveFamilyManagement.tsx'), /Approve portal access|Revoke portal access/)
 })

@@ -3,6 +3,7 @@
 import { useRescheduleAvailability } from '@/components/academy/odeon-demo/CalendarEnrollmentContext'
 
 import { AccountWorkspace, InlineWorkspaceContext } from './AccountWorkspace'
+import calendarLayout from '@/components/parent-portal/WeeklySchedule.module.css'
 import styles from './StudentWorkspace.module.css'
 import bookingStyles from '@/components/enrollment/CalendarBookingLayout.module.css'
 import { useContext, useState, type ReactNode } from 'react'
@@ -39,7 +40,7 @@ export function MakeupWorkspace({ data, state, makeup, onBack, onBook, accountNa
     </CalendarBookingLayout>
   </AccountWorkspace>
   return <AccountWorkspace profileSubtitle={profileSubtitle} title="Schedule makeup" accountName={accountName || previewStudentName(student)} onBack={onBack}>
-    <div data-inline-calendar="" className={styles.calendarTaskLayout}>
+    <div data-inline-calendar="" className={calendarLayout.calendarTaskLayout}>
     <aside className={styles.stack} style={{ gap: spacing.lg }}>
       <DenseSectionPanel title="Makeup" headingLevel="h2"><FieldGrid><DetailField label="Original lesson" value={`${formatScheduleDate(makeup.date)} · ${makeup.program}`} /><DetailField label="Duration" value={`${makeup.duration} minutes · ${makeup.service}`} /></FieldGrid></DenseSectionPanel>
       <DenseSectionPanel title="Find a time" headingLevel="h2">
@@ -51,7 +52,7 @@ export function MakeupWorkspace({ data, state, makeup, onBack, onBook, accountNa
       {selected && <DenseSectionPanel title="Replacement lesson" headingLevel="h2" actions={<Button onClick={() => setError(onBook(selected) || '')}>Book makeup</Button>}><FieldGrid><DetailField label="Date / time" value={`${formatScheduleDate(selected.date)} · ${formatScheduleTime(selected.time)}`} /><DetailField label="Teacher / program" value={`${selected.teacher} · ${selected.program}`} /></FieldGrid></DenseSectionPanel>}
       {error && <div role="alert" style={typography.bodySmall}>{error}</div>}
     </aside>
-    <div className={styles.calendarTaskCanvas}>
+    <div className={calendarLayout.calendarTaskCanvas}>
       <LessonSchedule key={`${program}:${sameTeacher}`} lesson={lesson} lessons={selected ? [lesson] : []} student={person} manager={null} initialDate={initialDate || "2026-11-09"} compactCopy availability={availability} onChange={patch => { const next = { ...lesson, ...patch }; if (!next.start || !next.time || !next.teacher) setSelected(null); else setSelected({ date: next.start, time: next.time, teacher: next.teacher, program }); setError('') }} />
     </div>
     </div>

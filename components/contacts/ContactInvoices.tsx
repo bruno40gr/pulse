@@ -7,7 +7,7 @@ import { ResponsiveDataTable } from '@/components/ui/DataGridTable'
 import { colors, shadows, spacing, typography } from '@/lib/tokens'
 import { remaining, invoiceAmount, isReceipt, type BillingAccount, type Charge } from '@/lib/contact-billing'
 import styles from './ContactInvoices.module.css'
-import documentStyles from '@/components/academy/content-studio-prototype/students/InvoicePreview.module.css'
+import documentStyles from '@/components/parent-portal/InvoicePreview.module.css'
 
 const currency = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' })
 const money = (value: number | null) => value === null ? 'Unavailable' : currency.format(value / 100)

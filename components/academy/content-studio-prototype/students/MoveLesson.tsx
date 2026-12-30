@@ -5,6 +5,7 @@ import { useRescheduleAvailability } from '@/components/academy/odeon-demo/Calen
 import { ConfirmActionButton } from './ConfirmActionButton'
 
 import { AccountWorkspace, InlineWorkspaceContext } from './AccountWorkspace'
+import calendarLayout from '@/components/parent-portal/WeeklySchedule.module.css'
 import styles from './StudentWorkspace.module.css'
 import bookingStyles from '@/components/enrollment/CalendarBookingLayout.module.css'
 import { useContext, useMemo, useState, type ReactNode } from 'react'
@@ -84,14 +85,14 @@ export function MoveLesson({ item, data, state, onBack, onMove, accountName, pro
     </Modal>
   </AccountWorkspace>
   return <AccountWorkspace profileSubtitle={profileSubtitle} title="Reschedule lesson" accountName={accountName || previewStudentName(item.student)} onBack={onBack}>
-    <div data-inline-calendar="" className={styles.calendarTaskLayout}>
+    <div data-inline-calendar="" className={calendarLayout.calendarTaskLayout}>
     <aside className={styles.stack} style={{ gap: spacing.lg }}>
     <DenseSectionPanel title="Only this lesson changes"><FieldGrid><DetailField label="Current lesson" value={`${item.program} · ${formatScheduleDate(item.date)} · ${formatScheduleTime(item.time)}`} /><DetailField label="Instructor" value={item.teacher} /></FieldGrid><p style={typography.bodySmall}>The recurring subscription stays unchanged.</p></DenseSectionPanel>
     {availableTimesPanel}
     {selected && <DenseSectionPanel title="New lesson time" actions={<ConfirmActionButton onClick={() => setError(onMove(selected) || '')}>Reschedule this lesson</ConfirmActionButton>}><FieldGrid><DetailField label="Date / time" value={`${formatScheduleDate(selected.date)} · ${formatScheduleTime(selected.time)}`} /><DetailField label="Instructor" value={selected.teacher} /></FieldGrid></DenseSectionPanel>}
     {error && <p role="alert">{error}</p>}
     </aside>
-    <div className={styles.calendarTaskCanvas}>{calendar}</div>
+    <div className={calendarLayout.calendarTaskCanvas}>{calendar}</div>
     </div>
   </AccountWorkspace>
 }

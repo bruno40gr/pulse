@@ -2,25 +2,25 @@
 begin;
 set local lock_timeout='5s';
 -- Private projection. A staff-linked holder can see all their linked accounts.
--- A family-only grant is restricted to the specific approved account.
+-- A family-only grant is restricted to the direct holder account.
 create function public.parent_schedule_for_holder(p_tenant uuid,p_holder uuid,p_account uuid)
 returns jsonb language plpgsql stable set search_path=pg_catalog as $$
 declare result jsonb;
 begin
   with holder as (
-    select p.id person_id,concat_ws(' ',p.first_name,p.last_name) as name
+    select p.id person_id,p.first_name,p.last_name,p.phone,p.email,p.date_of_birth,concat_ws(' ',p.first_name,p.last_name) as name
     from public.people p where p.tenant_id=p_tenant and p.id=p_holder
       and exists(select from public.account_holders h where h.tenant_id=p_tenant and h.person_id=p.id
         and (p_account is null or h.account_id=p_account))
   ), children as (
-    select st.id,p.first_name,concat_ws(' ',p.first_name,p.last_name) as name
+    select st.id,p.id person_id,p.first_name,p.last_name,p.phone,p.email,p.date_of_birth,p.student_notes_history,concat_ws(' ',p.first_name,p.last_name) as name
     from public.students st
     join public.people p on p.tenant_id=st.tenant_id and p.id=st.person_id
     where st.tenant_id=p_tenant and exists (
       select from public.account_holders h join holder on h.person_id=holder.person_id
       where h.tenant_id=st.tenant_id and h.account_id=st.account_id and (p_account is null or st.account_id=p_account))
   ), upcoming as (
-    select distinct o.id,c.id student,e.instrument,o.wall_start,s.timezone,o.duration_minutes,o.room,
+    select distinct o.id,c.id student,e.id enrollment,e.instrument,o.wall_start,s.timezone,o.duration_minutes,o.room,
       concat_ws(' ',teacher.first_name,teacher.last_name) teacher,
       exists(select from public.makeup_credits mc where mc.tenant_id=p_tenant and mc.student_id=c.id
         and mc.booked_occurrence_id=o.id and mc.status in ('booked','redeemed')) makeup
@@ -33,11 +33,41 @@ begin
     where o.tenant_id=p_tenant and o.status='confirmed'
       and o.wall_start >= (statement_timestamp() at time zone s.timezone)
       and (m.series_id is null or (m.joined_on<=o.original_date and (m.left_on is null or m.left_on>o.original_date)))
+  ), issued as (
+    select c.*,coalesce((select sum(x.cents) from public.contact_cash_allocations x
+      where (x.tenant_id,x.account_id,x.charge_id)=(c.tenant_id,c.account_id,c.id)),0) paid
+    from public.contact_charges c
+    where c.tenant_id=p_tenant and c.issued_at is not null
+      and (p_account is null or c.account_id=p_account)
+      and exists(select from public.account_holders h where h.tenant_id=p_tenant and h.person_id=p_holder and h.account_id=c.account_id)
   )
-  select jsonb_build_object('holderName',holder.name,
-    'students',coalesce((select jsonb_agg(jsonb_build_object('id',id,'name',name,'firstName',first_name) order by name,id) from children),'[]'),
+  select jsonb_build_object('holderName',holder.name,'accountId',p_account,'today',current_date,
+    'holder',jsonb_build_object('id',holder.person_id,'firstName',holder.first_name,'lastName',holder.last_name,
+      'email',holder.email,'phone',holder.phone,'birthday',holder.date_of_birth),
+    'billingComplete',not exists(select from issued where invoice_detail#>>'{serviceRecipient,id}' is null),
+    'invoices',coalesce((select jsonb_agg(jsonb_build_object('id',id,'accountId',account_id,'date',issued_at::date,'due',due,
+      'description',description,'total',cents-credit,'paid',paid) order by issued_at desc,id)
+      from issued where invoice_detail#>>'{serviceRecipient,id}'=p_holder::text),'[]'),
+    'credits',coalesce((select jsonb_agg(jsonb_build_object('id',mc.id,'studentId',c.id,'date',o.original_date,
+      'program',e.instrument,'duration',o.duration_minutes,'expires',(mc.expires_at at time zone s.timezone)::date) order by mc.expires_at,mc.id)
+      from public.makeup_credits mc join children c on c.id=mc.student_id
+      join public.enrollments e on e.tenant_id=mc.tenant_id and e.id=mc.enrollment_id and e.student_id=c.id
+      join public.operational_calendar_occurrences o on o.tenant_id=mc.tenant_id and o.id=mc.source_occurrence_id
+      join public.operational_calendar_series s on s.tenant_id=o.tenant_id and o.series_id=s.id and s.id=mc.source_series_id
+        and s.enrollment_id=e.id and s.student_id=c.id
+      join public.people teacher on teacher.tenant_id=o.tenant_id and teacher.id=o.teacher_person_id
+      where o.status='cancelled' and e.service_type='private' and mc.tenant_id=p_tenant and mc.status='available' and mc.booked_occurrence_id is null
+        and (mc.expires_at is null or mc.expires_at>statement_timestamp())),'[]'),
+    'students',coalesce((select jsonb_agg(jsonb_build_object('id',id,'name',name,'firstName',first_name,'lastName',last_name,
+      'self',person_id=p_holder,'email',email,'phone',phone,'birthday',date_of_birth,
+      'notes',coalesce((select jsonb_agg(jsonb_build_object('id',n->>'id','text',n->>'text',
+        'timestamp',n->>'timestamp','actor_name',n->>'actor_name','audience','family','edited_at',n->>'edited_at',
+        'actor_id',case when n ? 'parent_login' and n->>'actor_id'=p_holder::text then p_holder end,
+        'links',case when n ? 'parent_login' then n->'links' end))
+        from jsonb_array_elements(case when jsonb_typeof(student_notes_history)='array' then student_notes_history else '[]' end) n
+        where n->>'audience'='family' and n->>'text' is not null),'[]')) order by name,id) from children),'[]'),
     'lessons',coalesce((select jsonb_agg(jsonb_build_object(
-      'id',id,'studentId',student,'program',instrument,'date',to_char(wall_start,'YYYY-MM-DD'),
+      'id',id,'studentId',student,'enrollmentId',enrollment,'program',instrument,'date',to_char(wall_start,'YYYY-MM-DD'),
       'time',to_char(wall_start,'HH24:MI'),'timezone',timezone,'duration',duration_minutes,
       'teacher',teacher,'room',room,'makeup',makeup) order by wall_start at time zone timezone,id,student)
       from upcoming),'[]'))

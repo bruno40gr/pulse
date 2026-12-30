@@ -182,6 +182,35 @@ begin
   delete from operational_calendar_series where id=other;
   assert exists(select from makeup_credits where id=credit and status='available' and booked_occurrence_id is null);
   assert not exists(select from operational_calendar_occurrences where series_id=series and original_date='2028-02-17');
+  -- A real family has no membership. Rehearse its full flow, then roll it back.
+  declare parent uuid:=gen_random_uuid(); login uuid:=gen_random_uuid(); address text:='family@example.invalid';
+  begin
+    insert into people(id,tenant_id,first_name,email) values(parent,t,'Parent',address);
+    insert into auth.users values(login,address,now(),now());
+    insert into account_holders values(t,a,parent);
+    assert parent_email_attempt(t,address,true);
+    perform claim_parent_portal(t,login);
+    assert jsonb_array_length(private_makeup_gateway(t,null,'parent',login,true,'list',null,null,null,null,null,null,null,null)->'credits')=1;
+    begin
+      perform private_makeup_gateway(t,null,'parent',login,false,'list',a,null,null,null,null,null,null,null);
+      raise exception 'Family accepted as staff';
+    exception when insufficient_privilege then null; end;
+    review:=private_makeup_gateway(t,null,'parent',login,true,'preview',null,null,null,credit,req,'2028-02-17 15:00',null,null);
+    booked:=private_makeup_gateway(t,null,'parent',login,true,'confirm',null,null,null,credit,req,'2028-02-17 15:00',null,review);
+    assert booked->>'outcome'='booked';
+    lesson:=(booked->>'occurrence')::uuid;
+    req:=gen_random_uuid();
+    review:=private_makeup_gateway(t,null,'parent',login,true,'preview',null,null,null,credit,req,null,lesson,null);
+    perform private_makeup_gateway(t,null,'parent',login,true,'confirm',null,null,null,credit,req,null,lesson,review);
+    assert exists(select from makeup_credits where id=credit and status='available');
+    delete from account_holders where person_id=parent;
+    begin
+      perform private_makeup_gateway(t,null,'parent',login,true,'list',null,null,null,null,null,null,null,null);
+      raise exception 'Removed holder retained makeup access';
+    exception when insufficient_privilege then null; end;
+    raise notice 'Parent makeup booking, cancellation and removal passed';
+    raise exception using errcode='P0F02';
+  exception when sqlstate 'P0F02' then null; end;
   review:=private_makeup_gateway(t,holder,'supabase',holder,true,'preview',null,null,null,credit,req,'2028-02-17 15:00',null,null);
   assert review->>'outcome'='booked' and not exists(select from private_makeup_actions where request_id=req);
   assert exists(select from makeup_credits where id=credit and status='available');
