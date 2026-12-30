@@ -3,6 +3,8 @@ do $$
 declare
  t uuid:=gen_random_uuid(); a uuid:=gen_random_uuid(); b uuid:=gen_random_uuid();
  holder uuid:=gen_random_uuid(); member uuid:=gen_random_uuid(); login uuid:=gen_random_uuid();
+ prior jsonb:='{"firstName":"","lastName":"","phone":"","birthday":""}';
+ changed jsonb:='{"firstName":"Sam","lastName":"Smith","phone":"555-0100","birthday":"1990-01-01"}';
  child uuid:=gen_random_uuid(); other uuid:=gen_random_uuid(); item jsonb;
 begin
  begin
@@ -46,10 +48,30 @@ begin
   update auth.users set last_sign_in_at=now();
   set local role service_role;
   assert claim_parent_portal(t,login) is not null;
+  reset role;
+  begin
+  insert into enrollments(id,tenant_id,student_id,status,instrument)
+    values(child,t,child,'active','Piano'),(other,t,other,'active','Voice');
+  insert into native_enrollment_identities select id,tenant_id,account_id,id from students where tenant_id=t;
+  insert into contact_billing_terms(tenant_id,account_id,student_id,enrollment_id,starts_on,ends_before,cycle_anchor,
+    cadence,plan_id,setup_revision,rate_cents,basis,first_period,verified_by,evidence)
+    select t,account_id,id,id,current_date,current_date+30,current_date,'Monthly','p',1,12500,'Fixed amount','Full amount',member,'private evidence'
+      from students where tenant_id=t;
+  set local role service_role;
+  item:=parent_login_schedule(t,login);
+  assert jsonb_array_length(item->'subscriptions')=1 and item#>>'{subscriptions,0,rate}'='12500'
+    and item#>>'{subscriptions,0,ends}'=(current_date+29)::text and item::text not like '%private evidence%';
+  raise exception using errcode='P0F02';
+  exception when sqlstate 'P0F02' then null; end;
+  set local role service_role;
   item:=parent_login_schedule(t,login);
   assert jsonb_array_length(item->'invoices')=1 and item#>>'{invoices,0,total}'='4800';
   assert jsonb_array_length(item#>'{students,0,notes}')=1 and item#>>'{students,0,notes,0,text}'='shared';
   assert jsonb_array_length(item->'students')=1 and item#>>'{students,0,id}'=child::text;
+  assert save_parent_contact(t,login,prior,changed);
+  assert not save_parent_contact(t,login,prior,changed);
+  assert parent_login_schedule(t,login)#>>'{holder,phone}'='555-0100';
+  begin perform save_parent_contact(t,login,changed,changed||'{"email":"other"}'::jsonb); assert false; exception when invalid_parameter_value then null; end;
   begin perform save_parent_note(t,login,other,null,'unsafe','[]'); assert false; exception when insufficient_privilege then null; end;
   item:=save_parent_note(t,login,child,null,'new note','[]');
   assert not (item ? 'parent_login');
@@ -73,6 +95,7 @@ begin
   assert parent_email_attempt(t,'family@example.invalid',true);
   perform claim_parent_portal(t,login);
   delete from account_holders where account_id=a;
+  begin perform save_parent_contact(t,login,changed,changed); assert false; exception when insufficient_privilege then null; end;
   insert into account_holders values(t,a,holder);
   assert not parent_email_attempt(t,'family@example.invalid',false);
   begin perform parent_login_schedule(t,login); assert false; exception when insufficient_privilege then null; end;

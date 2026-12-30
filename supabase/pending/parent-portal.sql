@@ -13,12 +13,22 @@ begin
       and exists(select from public.account_holders h where h.tenant_id=p_tenant and h.person_id=p.id
         and (p_account is null or h.account_id=p_account))
   ), children as (
-    select st.id,p.id person_id,p.first_name,p.last_name,p.phone,p.email,p.date_of_birth,p.student_notes_history,concat_ws(' ',p.first_name,p.last_name) as name
+    select st.id,st.account_id,p.id person_id,p.first_name,p.last_name,p.phone,p.email,p.date_of_birth,p.student_notes_history,concat_ws(' ',p.first_name,p.last_name) as name
     from public.students st
     join public.people p on p.tenant_id=st.tenant_id and p.id=st.person_id
     where st.tenant_id=p_tenant and exists (
       select from public.account_holders h join holder on h.person_id=holder.person_id
       where h.tenant_id=st.tenant_id and h.account_id=st.account_id and (p_account is null or st.account_id=p_account))
+  ), agreements as (
+    select c.id student,t.enrollment_id,t.starts_on,t.cadence,t.rate_cents,t.basis,
+      coalesce(nullif(btrim(e.instrument),''),nullif(btrim(e.plan_name),''),'Subscription') program,
+      least(t.ends_before-1,case when pg_input_is_valid(e.custom_fields->>'ended_at','date')
+        then (e.custom_fields->>'ended_at')::date end) last_day
+    from children c join public.contact_billing_terms t
+      on t.tenant_id=p_tenant and t.student_id=c.id and t.account_id=c.account_id
+    join public.enrollments e on e.id=t.enrollment_id and e.student_id=c.id and e.tenant_id=p_tenant
+    where e.status='active' and coalesce(lower(e.custom_fields->>'status'),'active')='active'
+      and (e.custom_fields->>'ended_at' is null or pg_input_is_valid(e.custom_fields->>'ended_at','date'))
   ), upcoming as (
     select distinct o.id,c.id student,e.id enrollment,e.instrument,o.wall_start,s.timezone,o.duration_minutes,o.room,
       concat_ws(' ',teacher.first_name,teacher.last_name) teacher,
@@ -44,6 +54,10 @@ begin
   select jsonb_build_object('holderName',holder.name,'accountId',p_account,'today',current_date,
     'holder',jsonb_build_object('id',holder.person_id,'firstName',holder.first_name,'lastName',holder.last_name,
       'email',holder.email,'phone',holder.phone,'birthday',holder.date_of_birth),
+    'subscriptions',coalesce((select jsonb_agg(jsonb_build_object('id',enrollment_id,'studentId',student,
+      'program',program,'starts',starts_on,'ends',last_day,'cadence',cadence,'rate',rate_cents,
+      'perLesson',basis='Per scheduled lesson') order by starts_on,enrollment_id)
+      from agreements where last_day is null or last_day>=greatest(current_date,starts_on)),'[]'),
     'billingComplete',not exists(select from issued where invoice_detail#>>'{serviceRecipient,id}' is null),
     'invoices',coalesce((select jsonb_agg(jsonb_build_object('id',id,'accountId',account_id,'date',issued_at::date,'due',due,
       'description',description,'total',cents-credit,'paid',paid) order by issued_at desc,id)

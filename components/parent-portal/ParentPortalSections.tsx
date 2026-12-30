@@ -1,3 +1,5 @@
+import type { FamilyRecords } from '@/lib/academy/parent-portal-records'
+import { previewMoney } from '@/lib/academy/academy-student-preview'
 import type { ReactNode } from 'react'
 import { CalendarDays } from 'lucide-react'
 import HeadlinerLogo from '@/components/academy/layout/HeadlinerLogo'
@@ -43,8 +45,12 @@ export function LessonsIntro({ students, selected, onSelect, makeups }: {
   </div>
 }
 
+function planDate(date: string) {
+  return formatScheduleDate(date, { month: 'short', day: 'numeric', year: 'numeric' })
+}
+
 export function PortalHome({ holderName, students, upcoming, onLessons, children }: {
-  holderName: string; students: (PortalChild & { programs: { id: string; program: string; duration: number; day: string; time: string; teacher: string }[] })[]
+  holderName: string; students: (PortalChild & { subscriptions?: FamilyRecords['subscriptions']; programs: { id: string; enrollmentId?: string; program: string; duration: number; day: string; time: string; teacher: string }[] })[]
   upcoming: ReactNode; onLessons: (id?: string) => void; children?: ReactNode
 }) {
   const panel = <DenseSectionPanel title="Upcoming lessons" headingLevel="h2" actions={<Button variant="secondary" size="sm" onClick={() => onLessons()}>View all lessons</Button>}>{upcoming}</DenseSectionPanel>
@@ -54,7 +60,16 @@ export function PortalHome({ holderName, students, upcoming, onLessons, children
     <h2 style={{ ...typography.h2, margin: 0 }}>Your children</h2>
     <div className={styles.children}>{students.map(student =>
       <DenseSectionPanel key={student.id} title={student.name} actions={<Button variant="secondary" size="sm" onClick={() => onLessons(student.id)}>View {student.firstName}’s lessons</Button>}>
-        {student.programs.map(item => <div className={styles.rowText} key={item.id} style={{ marginBottom: spacing.md }}>
+        {student.subscriptions?.map(plan => {
+          const next = student.programs.find(item => item.enrollmentId === plan.id)
+          return <div className={styles.rowText} key={plan.id} style={{ marginBottom: spacing.md }}>
+            <strong>{plan.program}{next && ` · ${next.duration} min`}</strong>
+            <span>{previewMoney(plan.rate, 'USD')}{plan.perLesson ? ' per lesson' : ''} · {plan.cadence}</span>
+            <span className={styles.muted}>{plan.ends ? `${planDate(plan.starts)} – ${planDate(plan.ends)}` : `From ${planDate(plan.starts)}`}</span>
+            {next && <span className={styles.muted}>{next.day} · {formatScheduleTime(next.time)} · {next.teacher}</span>}
+          </div>
+        })}
+        {student.programs.filter(item => !student.subscriptions?.some(plan => plan.id === item.enrollmentId)).map(item => <div className={styles.rowText} key={item.id} style={{ marginBottom: spacing.md }}>
           <strong>{item.program} · {item.duration} min</strong>
           <span className={styles.muted}>{item.day} · {formatScheduleTime(item.time)} · {item.teacher}</span>
         </div>)}

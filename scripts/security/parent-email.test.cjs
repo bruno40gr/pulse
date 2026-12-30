@@ -33,6 +33,7 @@ function setup({ allowed = true, enabled = true, revoked = false } = {}) {
     rpcResult: ({ name }) => {
       if (name === 'parent_email_attempt') return { data: allowed }
       if (revoked) return { error: { code: '42501' } }
+      if (name === 'save_parent_contact') return { data: true }
       if (name === 'save_parent_note') return { data: { id: 'note', audience: 'family' } }
       return { data: name === 'claim_parent_portal' ? 'grant' : { students: [], lessons: [] } }
     },
@@ -188,4 +189,22 @@ test('a shared note accepts only the verified session and student, with no calle
   assert.equal((await post({})).status,200)
   assert.equal(rpc()[0].payload.p_login,'verified')
   assert.equal(rpc()[0].payload.p_student,HEAD)
+})
+
+test('holder edits cannot select another person, change the login or use a staff cookie', async () => {
+  const { h, rpc } = setup()
+  const route = h.load('app/api/academy/parent-portal/contact/route.ts')
+  const before = { firstName: 'Sam', lastName: 'Smith', phone: '', birthday: '' }
+  const contact = { ...before, phone: '555-0100' }
+  const post = (extra, cookie='odeon-parent=fixture') => route.POST(new Request(base+'/contact?tenant='+HEAD, {
+    method:'POST',headers:{origin,cookie,'content-type':'application/json'},
+    body:JSON.stringify({before,contact,...extra}),
+  }))
+  assert.equal((await post({},'staff=test')).status,403)
+  assert.equal((await post({account:HEAD})).status,400)
+  assert.equal((await post({contact:{...contact,email:'other@example.invalid'}})).status,400)
+  assert.equal(rpc().length,0)
+  assert.equal((await post({})).status,200)
+  assert.equal(rpc()[0].payload.p_login,'verified')
+  assert.equal(rpc()[0].payload.p_contact.phone,'555-0100')
 })

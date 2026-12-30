@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useState } from 'react'
+import type { FamilyAction, PreviewContact } from '@/lib/academy/academy-family-preview'
 import type { NoteAttachment } from '@/lib/academy/note-links'
 import { ParentLogin, signOutParent } from './ParentLogin'
 import { PrivateMakeups } from '@/components/academy/PrivateMakeups'
@@ -86,5 +87,23 @@ export function FamilySchedule({ tenant, makeups: bookingEnabled, emailCodes = f
       return true
     } catch { return false }
   }
-  return <ParentPortal live={{ ...family, session, booking, canWriteNotes: !!family.emailSession }} onSaveNote={saveNote} />
+  async function saveContact(action: FamilyAction) {
+    const before = family?.data.contacts?.find(person => person.id === family.account.holderId)
+    if (!family?.emailSession || !before || action.kind !== 'contact-details' || action.contact.id !== before.id)
+      return 'Unable to save contact.'
+    const fields = ({ firstName, lastName, phone, birthday }: PreviewContact) =>
+      ({ firstName, lastName, phone: phone || '', birthday: birthday || '' })
+    try {
+      const response = await fetch('/api/academy/parent-portal/contact?tenant=' + encodeURIComponent(tenant), {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ before: fields(before), contact: fields(action.contact) }),
+      })
+      if (response.status === 409) return 'This contact changed. Reload before editing.'
+      if (response.status === 400) return 'Check your contact details and birthday.'
+      if (!response.ok || !(await response.json()).ok) return 'Unable to save contact.'
+      refresh()
+      return null
+    } catch { return 'Unable to save contact.' }
+  }
+  return <ParentPortal live={{ ...family, session, booking, saveContact: family.emailSession ? saveContact : undefined, canWriteNotes: !!family.emailSession }} onSaveNote={saveNote} />
 }

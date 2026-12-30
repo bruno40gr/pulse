@@ -1,18 +1,16 @@
 # Contacts › ODE-120 · Parent Portal
 
-See [what families need in Odeon](parent-portal-family-tasks.md) for migration scenarios and acceptance checks.
-
 Families enter at `/parent-portal?tenant=<school UUID>`. Account creation or enrollment establishes eligibility through the direct holder record. The family verifies its address by email. There is no staff approval or invitation. The earlier two-tab schedule and approval instructions are superseded.
 
 The main app owns `components/parent-portal/ParentPortal.tsx`. The signed-in route passes scoped records to that composition. Beta passes fictional data and its simulation commands to the same component. Keep Beta until the chosen workflows have moved and their real behavior has been verified.
 
 ## Family review
 
-- Home shows upcoming lessons, the children, balance and available private makeup credits. Child summaries come from the next confirmed occurrence per enrollment. They do not predict future charges or lessons.
+- Home shows upcoming lessons, the children, balance and available private makeup credits. Child summaries pair verified subscription rates, billing frequency and dates with the next lesson by enrollment ID. Agreements remain visible even without an upcoming lesson.
 - Lessons keeps the student filter, list, calendar and lesson details. The private makeup calendar checks eligibility, hours, availability and current account access again on confirmation. Ordinary lesson cancellation and rescheduling still require their operational connections.
 - Notes shows explicitly family-shared student notes. The email session can add notes and edit its own contributions. Internal and unclassified historical notes stay private. The staff-linked path is read-only for notes.
 - Billing shows issued Odeon invoices with a matching recorded service recipient and accounts for applied cash. Invoices without recipient evidence are withheld and the total is unavailable. Other recipient mappings, payment methods, collection and refunds are outstanding.
-- Account shows the holder and dependent contact details. Contact editing and family membership changes remain unconnected for signed-in parents.
+- Account shows the holder and dependent contact details. Email-verified holders can edit their own names, phone and birthday. Login email and family membership changes remain unavailable.
 
 ## Release boundary
 

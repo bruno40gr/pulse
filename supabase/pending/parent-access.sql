@@ -171,4 +171,33 @@ begin
 end $$;
 revoke all on function public.save_parent_note(uuid,uuid,uuid,uuid,text,jsonb) from public,anon,authenticated;
 grant execute on function public.save_parent_note(uuid,uuid,uuid,uuid,text,jsonb) to service_role;
+-- Resolve the holder from the verified login, never a person chosen in the form.
+create function public.save_parent_contact(p_tenant uuid,p_login uuid,p_before jsonb,p_contact jsonb)
+returns boolean language plpgsql security definer set search_path=pg_catalog as $$
+declare person uuid; prior jsonb; birthday date;
+begin
+  select p.id,jsonb_build_object('firstName',coalesce(p.first_name,''),'lastName',coalesce(p.last_name,''),
+    'phone',coalesce(p.phone,''),'birthday',coalesce(to_char(p.date_of_birth,'YYYY-MM-DD'),''))
+    into person,prior from public.parent_portal_grants g
+    join public.people p on p.id=g.person_id and p.tenant_id=g.tenant_id
+    join public.account_holders h on h.tenant_id=g.tenant_id and h.person_id=p.id and h.account_id=g.account_id
+    where g.tenant_id=p_tenant and g.login_id=p_login and g.revoked_at is null
+    for share of g,h for update of p;
+  if not found then raise insufficient_privilege; end if;
+  perform public.parent_login_schedule(p_tenant,p_login);
+  if prior is distinct from p_before then return false; end if;
+  if not (p_contact ?& array['firstName','lastName','phone','birthday'])
+    or p_contact-array['firstName','lastName','phone','birthday'] <> '{}'::jsonb
+    or nullif(btrim(p_contact->>'firstName'),'') is null or nullif(btrim(p_contact->>'lastName'),'') is null
+    or length(p_contact->>'firstName')>100 or length(p_contact->>'lastName')>100 or length(p_contact->>'phone')>40
+    then raise invalid_parameter_value; end if;
+  birthday:=nullif(p_contact->>'birthday','')::date;
+  if birthday>current_date or not isfinite(birthday) then raise invalid_parameter_value; end if;
+  update public.people set first_name=btrim(p_contact->>'firstName'),last_name=btrim(p_contact->>'lastName'),
+    phone=nullif(btrim(p_contact->>'phone'),''),date_of_birth=birthday,updated_at=clock_timestamp()
+    where tenant_id=p_tenant and id=person;
+  return true;
+end $$;
+revoke all on function public.save_parent_contact(uuid,uuid,jsonb,jsonb) from public,anon,authenticated;
+grant execute on function public.save_parent_contact(uuid,uuid,jsonb,jsonb) to service_role;
 commit;

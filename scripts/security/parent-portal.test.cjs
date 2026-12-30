@@ -91,6 +91,7 @@ test('signed-in records keep family notes, current lessons and only the server s
     accountId: HEAD, holder: { id: 'parent', firstName: 'Sam' }, holderName: 'Sam', today: '2028-04-01',
     students: [{ id: 'a', firstName: 'Lee', notes: [{ audience: 'family', text: 'shared' }, { audience: 'internal', text: 'hidden' }] }],
     lessons: ['a','foreign'].map(studentId => ({ studentId, id: 'one', enrollmentId: 'one', date: '2028-04-04', time: '12:30', duration: 45 })),
+    subscriptions: [{studentId:'a',id:'without-lesson',rate:5000},{studentId:'foreign',id:'other'}],
     credits: [{studentId:'a'}, {studentId:'foreign'}], billingComplete: false,
     invoices: [{id:'invoice', accountId: HEAD, total: 5000, paid: 2000}],
   }
@@ -100,6 +101,7 @@ test('signed-in records keep family notes, current lessons and only the server s
   assert.equal(result.credits.length, 1)
   assert.equal(result.lessons.length, 1)
   assert.equal(result.children[0].programs[0].duration, 45)
+  assert.deepEqual(result.children[0].subscriptions.map(item => item.id), ['without-lesson'])
   assert.equal(result.billingComplete, false)
   assert.equal(result.data.invoices[0].paidMinor, 2000)
   assert.equal(result.data.invoices[0].status, 'Open')

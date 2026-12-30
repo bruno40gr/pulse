@@ -10,6 +10,7 @@ type Lesson = {
 export type FamilyRecords = {
   emailSession?: boolean; familyOnly: boolean; holderName: string; accountId: string | null; today: string; holder: Contact
   students: (Contact & { self: boolean; notes: PreviewNote[] })[]
+  subscriptions: { id: string; studentId: string; program: string; starts: string; ends: string | null; cadence: string; rate: number; perLesson: boolean }[]
   lessons: Lesson[]
   credits: { id: string; studentId: string; date: string; program: string; duration: number; expires: string | null }[]
   billingComplete: boolean
@@ -45,7 +46,8 @@ export function portalRecords(record: FamilyRecords) {
       seen.add(item.enrollmentId)
       return [{ ...item, day: formatScheduleDate(item.date, { weekday: 'short', month: 'short', day: 'numeric' }) }]
     })
-    return { ...student, name: [student.firstName, student.lastName].filter(Boolean).join(' '), programs }
+    const subscriptions = record.subscriptions.filter(plan => plan.studentId === student.id)
+    return { ...student, subscriptions, name: [student.firstName, student.lastName].filter(Boolean).join(' '), programs }
   })
   const invoices: PreviewInvoice[] = record.invoices.map(item => ({
     id: item.id, date: item.date, due: item.due, accountId: item.accountId, payerId: holder.id, payerName: account.holderName,
