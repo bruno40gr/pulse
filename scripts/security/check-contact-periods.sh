@@ -40,6 +40,7 @@ sql < supabase/migrations/202612240008_private_makeup_booking.sql
   echo 'alter table people add column email text; create schema auth; create table auth.users(id uuid primary key,email text,email_confirmed_at timestamptz,last_sign_in_at timestamptz); create table membership_login_links(auth_user_id uuid);'
   echo 'alter table people add column phone text, add column date_of_birth date, add column student_notes_history jsonb, add column updated_at timestamptz;'
   sed -e '/^begin;$/d' -e '/^commit;$/d' supabase/pending/parent-portal.sql
+  sed -e '/^begin;$/d' -e '/^commit;$/d' supabase/pending/parent-lessons.sql
   sed -e '/^begin;$/d' -e '/^commit;$/d' supabase/pending/parent-access.sql
   sed -e '/^begin;$/d' -e '/^commit;$/d' supabase/migrations/202612240009_private_makeup_gateway.sql
   sed -e '/^begin;$/d' -e '/^commit;$/d' supabase/migrations/202612240010_private_makeup_times.sql

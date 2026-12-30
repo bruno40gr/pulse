@@ -190,6 +190,41 @@ begin
     insert into account_holders values(t,a,parent);
     assert parent_email_attempt(t,address,true);
     perform claim_parent_portal(t,login);
+    declare target uuid; token text; options jsonb;
+    begin
+      select id into strict target from operational_calendar_occurrences where series_id=series and original_date='2028-02-08';
+      select x->'options' into strict options from jsonb_array_elements(parent_login_schedule(t,login)->'lessons') x where x->>'id'=target::text;
+      token:=options->>'version';
+      assert options->>'move'='true' and options->>'credit'='true' and options->>'cancel'='true';
+      begin perform change_parent_lesson(t,other,target,token,'cancel',null); assert false; exception when insufficient_privilege then null; end;
+      begin
+        update academy_workspaces set state=jsonb_set(state,'{setup,policies}','[{"values":{"familyCancel":"off","familyReschedule":"off"}}]') where tenant_id=t;
+        options:=parent_lesson_options(t,a,target);
+        assert options->>'move'='false' and options->>'cancel'='false';
+        begin perform change_parent_lesson(t,login,target,token,'cancel',null); assert false; exception when sqlstate 'PT409' then null; end;
+        begin perform change_parent_lesson(t,login,target,options->>'version','cancel',null); assert false; exception when insufficient_privilege then null; end;
+        update academy_workspaces set state=jsonb_set(state,'{setup,policies}','[{"values":{"notice":"48 hours","late":"no makeup"}}]') where tenant_id=t;
+        update operational_calendar_occurrences set wall_start=date_trunc('minute',now() at time zone 'America/Los_Angeles')+interval '2 hours' where id=target;
+        options:=parent_lesson_options(t,a,target);
+        assert options->>'credit'='false' and options->>'notice'='48' and options->>'timely'='false';
+        assert change_parent_lesson(t,login,target,options->>'version','cancel',null)->>'credit'='false';
+        assert not exists(select from makeup_credits where source_occurrence_id=target);
+        raise exception using errcode='P0L03';
+      exception when sqlstate 'P0L03' then null; end;
+      assert change_parent_lesson(t,login,target,token,'times','2028-02-17 15:00')->'times' ? '2028-02-17T15:00';
+      assert exists(select from operational_calendar_occurrences where id=target and wall_start='2028-02-08');
+      begin perform change_parent_lesson(t,login,target,token,'move','2028-03-06 15:00'); assert false; exception when sqlstate 'PT409' then null; end;
+      perform change_parent_lesson(t,login,target,token,'move','2028-02-17 15:00');
+      assert exists(select from operational_calendar_occurrences where id=target and wall_start='2028-02-17 15:00' and original_date='2028-02-08');
+      begin perform change_parent_lesson(t,login,target,token,'cancel',null); assert false; exception when sqlstate 'PT409' then null; end;
+      token:=parent_lesson_options(t,a,target)->>'version';
+      assert change_parent_lesson(t,login,target,token,'cancel',null)->>'credit'='true';
+      begin perform change_parent_lesson(t,login,target,token,'cancel',null); assert false; exception when sqlstate 'PT409' then null; end;
+      assert (select count(*) from makeup_credits where source_occurrence_id=target)=1;
+      assert (select count(*) from parent_lesson_changes where occurrence_id=target)=2;
+      raise notice 'Parent move, cancellation and stale review checks passed';
+      raise exception using errcode='P0L02';
+    exception when sqlstate 'P0L02' then null; end;
     assert jsonb_array_length(private_makeup_gateway(t,null,'parent',login,true,'list',null,null,null,null,null,null,null,null)->'credits')=1;
     begin
       perform private_makeup_gateway(t,null,'parent',login,false,'list',a,null,null,null,null,null,null,null);

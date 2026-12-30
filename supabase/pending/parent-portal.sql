@@ -31,6 +31,7 @@ begin
       and (e.custom_fields->>'ended_at' is null or pg_input_is_valid(e.custom_fields->>'ended_at','date'))
   ), upcoming as (
     select distinct o.id,c.id student,e.id enrollment,e.instrument,o.wall_start,s.timezone,o.duration_minutes,o.room,
+      public.parent_lesson_options(p_tenant,p_account,o.id) as options,
       concat_ws(' ',teacher.first_name,teacher.last_name) teacher,
       exists(select from public.makeup_credits mc where mc.tenant_id=p_tenant and mc.student_id=c.id
         and mc.booked_occurrence_id=o.id and mc.status in ('booked','redeemed')) makeup
@@ -83,7 +84,7 @@ begin
     'lessons',coalesce((select jsonb_agg(jsonb_build_object(
       'id',id,'studentId',student,'enrollmentId',enrollment,'program',instrument,'date',to_char(wall_start,'YYYY-MM-DD'),
       'time',to_char(wall_start,'HH24:MI'),'timezone',timezone,'duration',duration_minutes,
-      'teacher',teacher,'room',room,'makeup',makeup) order by wall_start at time zone timezone,id,student)
+      'teacher',teacher,'options',options,'room',room,'makeup',makeup) order by wall_start at time zone timezone,id,student)
       from upcoming),'[]'))
     into result from holder;
   if result is null then raise insufficient_privilege; end if;

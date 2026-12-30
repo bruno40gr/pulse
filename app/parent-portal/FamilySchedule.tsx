@@ -105,5 +105,5 @@ export function FamilySchedule({ tenant, makeups: bookingEnabled, emailCodes = f
       return null
     } catch { return 'Unable to save contact.' }
   }
-  return <ParentPortal live={{ ...family, session, booking, saveContact: family.emailSession ? saveContact : undefined, canWriteNotes: !!family.emailSession }} onSaveNote={saveNote} />
+  return <ParentPortal live={{ ...family, session, booking, changes: family.emailSession && bookingEnabled ? { tenant, refresh } : undefined, saveContact: family.emailSession ? saveContact : undefined, canWriteNotes: !!family.emailSession }} onSaveNote={saveNote} />
 }

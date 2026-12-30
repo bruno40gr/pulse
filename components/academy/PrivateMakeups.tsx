@@ -181,13 +181,14 @@ const minutes = (time: string) => Number(time.slice(0, 2)) * 60 + Number(time.sl
 const timeString = (minute: number) =>
   String(Math.floor(minute / 60)).padStart(2, '0') + ':' + String(minute % 60).padStart(2, '0')
 
-function MakeupWeek({ item, tenant, view, busy, selected, onChoose, onReset, children }: {
+export function MakeupWeek({ reschedule, item, tenant, view, busy, selected, onChoose, onReset, children }: {
+  reschedule?: { lessons: Reference[]; times: (start: string, signal: AbortSignal) => Promise<string[]> }
   item: Credit; tenant: string; view: Scope['view']; busy: boolean; selected: string
   onChoose: (time: string) => void; onReset: () => void; children: React.ReactNode
 }) {
   const today = dayAt(new Date().toISOString(), item.timezone)
   const last = item.expires ? dayAt(item.expires, item.timezone) : undefined
-  const [week, setWeek] = useState(() => weekStart(today))
+  const [week, setWeek] = useState(() => weekStart(reschedule ? item.missed.slice(0,10) : today))
   const [from, setFrom] = useState(() => minutes(item.missed.slice(11, 16)))
   const [attempt, setAttempt] = useState(0)
   const [references, setReferences] = useState<Reference[]>([])
@@ -208,7 +209,7 @@ function MakeupWeek({ item, tenant, view, busy, selected, onChoose, onReset, chi
     const { signal } = controller
     async function load() {
       const scope = { view, credit: item.credit }
-      const result = await send(tenant, { ...scope, action: 'week', start: week + 'T00:00' }, signal)
+      const result = reschedule ? { lessons: reschedule.lessons } : await send(tenant, { ...scope, action: 'week', start: week + 'T00:00' }, signal)
       if (signal.aborted) return
       if (!Array.isArray(result.lessons)) throw new Error()
       setReferences(result.lessons)
@@ -217,7 +218,8 @@ function MakeupWeek({ item, tenant, view, busy, selected, onChoose, onReset, chi
       for (let i = 0; i < 7; i++) {
         const date = shiftDate(week, i)
         if (date < today || (last && date > last)) continue
-        const data = await send(tenant, { ...scope, action: 'times', start: date + 'T' + timeString(from) }, signal)
+        const start = date + 'T' + timeString(from)
+        const data = reschedule ? { times: await reschedule.times(start, signal) } : await send(tenant, { ...scope, action: 'times', start }, signal)
         if (signal.aborted) return
         if (!Array.isArray(data.times)) throw new Error()
         slots.push(...data.times)
@@ -227,7 +229,7 @@ function MakeupWeek({ item, tenant, view, busy, selected, onChoose, onReset, chi
     }
     const timer = setTimeout(() => { void load().catch(() => { if (!signal.aborted) setStatus('failed') }) }, 150)
     return () => { clearTimeout(timer); controller.abort() }
-  }, [tenant, view, item.credit, today, last, week, from, attempt])
+  }, [tenant, view, item.credit, today, last, week, from, attempt, reschedule])
   const roster = [item.studentId, ...references.map(ref => ref.studentId)]
   return <div style={{ containerType: 'inline-size', minWidth: 0 }}>
     <div className={layout.layout}>

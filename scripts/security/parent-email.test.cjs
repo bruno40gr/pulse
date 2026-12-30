@@ -30,10 +30,11 @@ function setup({ allowed = true, enabled = true, revoked = false } = {}) {
         async signOut(opts) { calls.push(opts); return { error: null } },
       } }
     },
-    rpcResult: ({ name }) => {
+    rpcResult: ({ name, payload }) => {
       if (name === 'parent_email_attempt') return { data: allowed }
       if (revoked) return { error: { code: '42501' } }
       if (name === 'save_parent_contact') return { data: true }
+      if (name === 'change_parent_lesson') return { data: { action: payload.p_action } }
       if (name === 'save_parent_note') return { data: { id: 'note', audience: 'family' } }
       return { data: name === 'claim_parent_portal' ? 'grant' : { students: [], lessons: [] } }
     },
@@ -207,4 +208,23 @@ test('holder edits cannot select another person, change the login or use a staff
   assert.equal((await post({})).status,200)
   assert.equal(rpc()[0].payload.p_login,'verified')
   assert.equal(rpc()[0].payload.p_contact.phone,'555-0100')
+})
+
+test('regular lesson changes use the verified family identity and a reviewed occurrence only', async () => {
+  const { h, rpc } = setup()
+  const route = h.load('app/api/academy/parent-portal/lessons/route.ts')
+  const post = (extra, cookie='odeon-parent=fixture', source=origin) => route.POST(new Request(base+'/lessons?tenant='+HEAD, {
+    method:'POST',headers:{origin:source,cookie,'content-type':'application/json'},
+    body:JSON.stringify({action:'cancel',lesson:HEAD,version:'b'.repeat(64),...extra}),
+  }))
+  assert.equal((await post({},'staff=test')).status,403)
+  assert.equal((await post({},'odeon-parent=fixture','https://another.invalid')).status,403)
+  for (const extra of [{account:HEAD},{grant:true},{action:'move'},{action:'move',start:'2028-02-31T12:00'},
+    {start:'2028-02-20T13:00'},{version:''},{action:'series'}]) assert.equal((await post(extra)).status,400)
+  assert.equal(rpc().length,0)
+  assert.equal((await post({})).status,200)
+  assert.equal((await post({action:'move',start:'2028-02-20T13:00'})).status,200)
+  assert.equal(rpc()[0].payload.p_login,'verified')
+  assert.equal(rpc()[0].payload.p_start,null)
+  assert.equal(rpc()[1].payload.p_start,'2028-02-20T13:00')
 })

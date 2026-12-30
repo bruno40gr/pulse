@@ -1,4 +1,5 @@
 'use client'
+import { ParentMoveLesson, changeLesson } from './ParentMoveLesson'
 import type { PortalRecords } from '@/lib/academy/parent-portal-records'
 import type { MakeupPreviewState, MakeupSlotResolver, PreviewMakeup } from '@/lib/academy/academy-makeup-preview'
 import type { ComponentType, ReactNode } from 'react'
@@ -55,7 +56,7 @@ export type PreviewProps = {
   onData: (data: FamilyPreviewData) => void; onMakeups: (state: MakeupPreviewState) => void; onExit: () => void
   embedded?: boolean; onSaveNote: SaveNote
 }
-type Live = PortalRecords & { session: ReactNode; booking: ((student: string) => ReactNode) | null; canWriteNotes: boolean; saveContact?: (action: FamilyAction) => Promise<string | null> }
+type Live = PortalRecords & { changes?: { tenant: string; refresh: () => void }; session: ReactNode; booking: ((student: string) => ReactNode) | null; canWriteNotes: boolean; saveContact?: (action: FamilyAction) => Promise<string | null> }
 type Props = (PreviewProps & { preview: Preview; live?: never }) | { live: Live; preview?: never; onSaveNote: SaveNote }
 
 /** The main app owns the portal. Only a preview caller provides simulation commands. */
@@ -103,6 +104,9 @@ export function ParentPortal(props: Props) {
   const balance = open.reduce((total, invoice) => total + invoiceOutstanding(invoice), 0)
   const moving = previewLessons.find(lesson => lesson.id === moveId)
   const cancellingMakeup = previewLessons.find(lesson => lesson.id === cancelMakeupId && lesson.makeup)
+  const changeable = live?.changes ? live.lessons : []
+  const moveLesson = changeable.find(item => item.id === moveId)
+  const cancelling = changeable.find(item => item.id === lessonId && item.options?.cancel)
   const selectedLesson = lessons.find(lesson => lesson.id === lessonId)
   const selectedMakeup = unused.find(item => item.id === makeupId)
   const selectedChild = visible.students.find(student => student.id === selectedMakeup?.studentId)
@@ -158,14 +162,21 @@ export function ParentPortal(props: Props) {
   }
   function startMove(id: string) {
     const lesson = lessons.find(item => item.id === id && item.status === 'Scheduled')
-    if (live || !lesson) return
+    if (!lesson) return
+    if (live) {
+      const options = changeable.find(item => item.id === id)?.options
+      if (!options?.move) return
+      if (!options.timely) { setApprovalRequired(true); setMoveId(id); return }
+      setMoveId(id)
+      return
+    }
     if (!preview.absenceEligible(lesson.date, lesson.time)) { setApprovalRequired(true); return }
     setScheduleError(''); setMoveId(id)
   }
   function renderLessons(limit?: number) {
     const rows = (section === 'home' ? lessons : filteredLessons).slice(0, limit || lessonLimit)
     return rows.length ? rows.map(lesson => <PortalLesson key={lesson.id} name={previewStudentName(lesson.student)} lesson={lesson}>
-      <Button variant="secondary" size="sm" onClick={() => { navigate('lessons'); openLesson(lesson.id) }} aria-label={`View ${lesson.student.firstName} ${lesson.program} ${lesson.date}`}>View lesson</Button>{!live && section === 'lessons' && lesson.status === 'Scheduled' && <Button variant="secondary" size="sm" aria-label={`Reschedule ${lesson.student.firstName} ${lesson.program} lesson ${lesson.date}`} onClick={() => startMove(lesson.id)}>Reschedule lesson</Button>}
+      <Button variant="secondary" size="sm" onClick={() => { navigate('lessons'); openLesson(lesson.id) }} aria-label={`View ${lesson.student.firstName} ${lesson.program} ${lesson.date}`}>View lesson</Button>{(!live || changeable.some(item => item.id === lesson.id && item.options?.move)) && section === 'lessons' && lesson.status === 'Scheduled' && <Button variant="secondary" size="sm" aria-label={`Reschedule ${lesson.student.firstName} ${lesson.program} lesson ${lesson.date}`} onClick={() => startMove(lesson.id)}>Reschedule lesson</Button>}
     </PortalLesson>) : <NoLessons />
   }
   function openMakeups() {
@@ -197,11 +208,12 @@ export function ParentPortal(props: Props) {
     </PortalHeader>
     <main ref={contentRef} className={styles.content} aria-label="Parent portal">
       {confirmation}
-      {preview && moving ? <preview.MoveLesson availableSlots={date => preview.resolveSlots({ ...data, lessons: data.lessons.filter(item => item.id !== moving.id) }, { ...makeups, items: makeups.items.filter(item => item.id !== moving.id) }, { id: moving.id, lessonId: moving.id, studentId: moving.student.id, enrollmentId: moving.enrollmentId, date: moving.date, program: moving.program, duration: moving.duration, teacher: moving.teacher, service: moving.enrollment.service }, date, moving.program, false)} key={moving.id} item={moving} data={visible} state={makeups} initialDate={moving.date} accountName={previewStudentName(moving.student)} onBack={() => setMoveId(null)} onMove={booking => {
+      {live?.changes && moveLesson?.options?.timely ? <ParentMoveLesson {...live.changes} lesson={moveLesson} lessons={live.lessons} onBack={() => setMoveId(null)} /> : preview && moving ? <preview.MoveLesson availableSlots={date => preview.resolveSlots({ ...data, lessons: data.lessons.filter(item => item.id !== moving.id) }, { ...makeups, items: makeups.items.filter(item => item.id !== moving.id) }, { id: moving.id, lessonId: moving.id, studentId: moving.student.id, enrollmentId: moving.enrollmentId, date: moving.date, program: moving.program, duration: moving.duration, teacher: moving.teacher, service: moving.enrollment.service }, date, moving.program, false)} key={moving.id} item={moving} data={visible} state={makeups} initialDate={moving.date} accountName={previewStudentName(moving.student)} onBack={() => setMoveId(null)} onMove={booking => {
         try { const next = preview.applyParentScheduleAction(data, makeups, account.id, { kind: 'move', id: moving.id, booking }, preview.resolveSlots); props.onData(next.data); props.onMakeups(next.state); setMoveId(null); confirm('I’ve rescheduled the lesson.'); return null } catch (error) { return error instanceof Error ? error.message : 'Unable to reschedule lesson.' }
       }} /> : preview && selectedMakeup ? <preview.MakeupWorkspace sidebar={makeupBlocks} availableSlots={date => preview.resolveSlots(data, makeups, selectedMakeup, date, selectedMakeup.program, false)} key={selectedMakeup.id} data={visible} state={makeups} makeup={selectedMakeup} accountName={selectedChild ? previewStudentName(selectedChild) : account.holderName} onBack={() => { setMakeupId(null); if (section === 'makeups') navigate('lessons') }} onBook={booking => {
         try { props.onMakeups(preview.applyParentScheduleAction(data, makeups, account.id, { kind: 'book', id: selectedMakeup.id, booking }, preview.resolveSlots).state); setMakeupId(null); if (section === 'makeups') navigate('lessons'); confirm('I’ve booked the makeup lesson.'); return null } catch (error) { return error instanceof Error ? error.message : 'Unable to book makeup.' }
-      }} /> : section === 'makeups' && !selectedLesson ? <><BackControl label="Back to lessons" showLabel onClick={() => navigate('lessons')} /><div className={styles.intro}><h1>{live && !live.booking ? 'Makeup credits' : 'Schedule a makeup'}</h1></div>{live?.booking?.(studentId) || <div className={styles.makeupLayout}>{makeupBlocks}{calendar}</div>}</> : selectedLesson ? <LessonPreview eligible={preview?.absenceEligible(selectedLesson.date, selectedLesson.time) ?? false} readOnly={!!live} key={selectedLesson.id} lesson={selectedLesson} parent absence={makeups.absences.find(item => item.lessonId === selectedLesson.id)} onBack={() => setLessonId(null)} onSchedule={id => { setLessonId(null); setMakeupId(id) }} onCancel={() => {
+      }} /> : section === 'makeups' && !selectedLesson ? <><BackControl label="Back to lessons" showLabel onClick={() => navigate('lessons')} /><div className={styles.intro}><h1>{live && !live.booking ? 'Makeup credits' : 'Schedule a makeup'}</h1></div>{live?.booking?.(studentId) || <div className={styles.makeupLayout}>{makeupBlocks}{calendar}</div>}</> : selectedLesson ? <LessonPreview policy={!!live} eligible={cancelling?.options?.credit ?? preview?.absenceEligible(selectedLesson.date, selectedLesson.time) ?? false} readOnly={!!live && !cancelling} key={selectedLesson.id} lesson={selectedLesson} parent absence={makeups.absences.find(item => item.lessonId === selectedLesson.id)} onBack={() => setLessonId(null)} onSchedule={id => { setLessonId(null); setMakeupId(id) }} onCancel={() => {
+        if (live?.changes && cancelling) return changeLesson(live.changes, cancelling, 'cancel')
         if (!preview) return null
         try { const next = preview.recordPreviewAbsence(data, makeups, account.id, selectedLesson.id, false, true); props.onData(next.data); props.onMakeups(next.state); confirm('I’ve cancelled the lesson.'); return null } catch (error) { return error instanceof Error ? error.message : 'Unable to cancel lesson.' }
       }} /> : selectedInvoice ? <InvoicePreview invoice={selectedInvoice} onBack={() => setInvoiceId(null)} onPay={!live && selectedInvoice.status === 'Open' ? () => setPayment({ kind: 'pay', invoiceId: selectedInvoice.id }) : undefined} /> : section === 'home' ? <>
@@ -241,7 +253,7 @@ export function ParentPortal(props: Props) {
         <DenseSectionPanel title="Your saved cards" headingLevel="h2"><preview.Cards data={visible} account={account} intent={{ kind: 'cards' }} payerOptions={payers} onApply={apply} onClose={() => navigate('billing')} /></DenseSectionPanel>
       </>}
     </main>{paymentModal}
-    <Modal isOpen={approvalRequired} onClose={() => setApprovalRequired(false)} ariaLabel="Staff approval required"><ModalHeader title="Staff approval required" onClose={() => setApprovalRequired(false)} /><ModalBody><p>Rescheduling less than 24 hours before a lesson requires staff approval. Contact the academy.</p><Button onClick={() => setApprovalRequired(false)}>Got it</Button></ModalBody></Modal>
+    <Modal isOpen={approvalRequired} onClose={() => setApprovalRequired(false)} ariaLabel="Staff approval required"><ModalHeader title="Staff approval required" onClose={() => setApprovalRequired(false)} /><ModalBody><p>Rescheduling less than {moveLesson?.options?.notice ?? 24} hours before a lesson requires staff approval. Contact the academy.</p><Button onClick={() => setApprovalRequired(false)}>Got it</Button></ModalBody></Modal>
     <Modal isOpen={Boolean(preview && cancellingMakeup)} onClose={() => setCancelMakeupId(null)} ariaLabel="Cancel makeup lesson"><ModalHeader title="Cancel makeup lesson" onClose={() => setCancelMakeupId(null)} /><ModalBody><p>{cancellingMakeup && `${previewStudentName(cancellingMakeup.student)} · ${cancellingMakeup.program} · ${formatScheduleDate(cancellingMakeup.date)} · ${formatScheduleTime(cancellingMakeup.time)}`}</p><p>{preview && cancellingMakeup && preview.absenceEligible(cancellingMakeup.date, cancellingMakeup.time) ? 'Cancelling returns this makeup credit so you can book another time.' : 'Less than 24 hours remain. Cancelling will forfeit this makeup credit.'}</p><Button variant="secondary" onClick={() => setCancelMakeupId(null)}>Keep lesson</Button><ConfirmActionButton variant="destructive" onClick={() => { if (!preview || !cancellingMakeup) return; try { const next = preview.applyParentScheduleAction(data, makeups, account.id, { kind: 'cancel-makeup', id: cancellingMakeup.id }); props.onMakeups(next.state); setCancelMakeupId(null); confirm('I’ve cancelled the makeup lesson.'); setScheduleError('') } catch (error) { setScheduleError(error instanceof Error ? error.message : 'Unable to cancel makeup.') } }}>Cancel makeup lesson</ConfirmActionButton>{scheduleError && <p role="alert">{scheduleError}</p>}</ModalBody></Modal>
   </div></InlineWorkspaceContext.Provider>
 }

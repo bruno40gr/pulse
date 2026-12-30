@@ -4,6 +4,7 @@ import { formatScheduleDate } from './academy-enrollment-schedule'
 
 type Contact = { id: string; firstName: string | null; lastName: string | null; email: string | null; phone: string | null; birthday: string | null }
 type Lesson = {
+  timezone: string; options?: { version: string; cancel: boolean; move: boolean; timely: boolean; notice: number; credit: boolean } | null
   id: string; studentId: string; enrollmentId: string; program: string | null; date: string; time: string
   duration: number; teacher: string; room: string | null; makeup: boolean
 }
@@ -36,7 +37,7 @@ export function portalRecords(record: FamilyRecords) {
   const lessons = record.lessons.flatMap(row => {
     const student = students.find(item => item.id === row.studentId)
     if (!student) return []
-    return [{ ...row, student, id: row.id + ':' + student.id, room: row.room || '', status: 'Scheduled',
+    return [{ ...row, occurrenceId: row.id, student, id: row.id + ':' + student.id, room: row.room || '', status: 'Scheduled',
       program: row.program || 'Lesson', enrollment: { duration: row.duration } }]
   })
   const children = students.map(student => {
