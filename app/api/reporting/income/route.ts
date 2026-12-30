@@ -8,9 +8,13 @@ import {
   parseReportComparisonParams,
   parseReportPeriodParams,
 } from '@/lib/reporting-contract'
+import { normalizeCustomKpiCards } from '@/lib/reporting-kpi-cards'
 import {
   buildIncomeReport,
+  evaluateIncomeKpiValue,
   exportIncomeReportCsv,
+  INCOME_DEFAULT_KPI_CARDS,
+  INCOME_KPI_CATALOG,
   type DepositStatus,
   type IncomeCategory,
   type IncomeGroupSortKey,
@@ -183,6 +187,18 @@ export async function GET(request: Request) {
     })
   }
 
+  // Evaluate admin-customized KPI cards over the FULL filtered result set before pagination.
+  let rawKpis: unknown = null
+  const kpiParam = params.get('kpis')
+  if (kpiParam) {
+    try { rawKpis = JSON.parse(kpiParam) } catch { rawKpis = null }
+  }
+  const activeKpis = normalizeCustomKpiCards(rawKpis, INCOME_KPI_CATALOG, INCOME_DEFAULT_KPI_CARDS)
+  const kpiValues: Record<string, number | null> = {}
+  for (const card of activeKpis) {
+    kpiValues[card.id] = evaluateIncomeKpiValue(report, card)
+  }
+
   const page = parsePositiveInt(params.get('page'), 1)
   const pageSize = parsePositiveInt(params.get('pageSize'), 50)
   const pagedTx = paginateReportRows(report.transactions, page, pageSize)
@@ -195,6 +211,7 @@ export async function GET(request: Request) {
     comparison: report.comparison,
     filters: report.filters,
     summary: report.summary,
+    kpiValues,
     incompleteData: report.incompleteData,
     availableMethods: report.availableMethods,
     availableInstructors: report.availableInstructors,

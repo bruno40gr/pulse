@@ -43,13 +43,24 @@ import {
   type ResolvedReportPeriod,
   type SavedReportView,
 } from '@/lib/reporting-contract'
-import type {
-  AgingBucketKey,
-  PaymentsQuickFilter,
-  PaymentsReportRow,
-  PaymentsReportSummary,
+import {
+  formatKpiValue,
+  normalizeCustomKpiCards,
+  reportKpiStorageKey,
+  type CustomKpiCardConfig,
+  type KpiFilterFieldOption,
+  type ResolvedKpiCard,
+} from '@/lib/reporting-kpi-cards'
+import {
+  PAYMENTS_DEFAULT_KPI_CARDS,
+  PAYMENTS_KPI_CATALOG,
+  type AgingBucketKey,
+  type PaymentsQuickFilter,
+  type PaymentsReportRow,
+  type PaymentsReportSummary,
 } from '@/lib/reporting-payments'
 import { REPORTING_PAYMENTS_TABLE_SCHEMA } from '@/lib/reporting-payments-preferences'
+import { ReportKpiStrip } from './ReportKpiStrip'
 import styles from './PaymentsReportView.module.css'
 
 type PaymentsSortKey = 'oldestDue' | 'overdue' | 'outstanding' | 'holderName'
@@ -66,6 +77,7 @@ type PaymentsApiPayload = {
   error?: string
   period?: ResolvedReportPeriod
   summary?: PaymentsReportSummary
+  kpiValues?: Record<string, number | null>
   incompleteData?: string[]
   pagination?: {
     page: number
@@ -112,6 +124,9 @@ export default function PaymentsReportView() {
   const [draftFrom, setDraftFrom] = useState('')
   const [draftTo, setDraftTo] = useState('')
 
+  const [kpiConfigs, setKpiConfigs] = useState<CustomKpiCardConfig[]>(PAYMENTS_DEFAULT_KPI_CARDS)
+  const [kpiStorageKey, setKpiStorageKey] = useState<string | null>(null)
+
   const [savedViews, setSavedViews] = useState<SavedReportView<SavedPaymentFilters>[]>([])
   const [savedStorageKey, setSavedStorageKey] = useState<string | null>(null)
   const [activeSavedId, setActiveSavedId] = useState<string | null>(null)
@@ -132,8 +147,9 @@ export default function PaymentsReportView() {
     key: (preferences.sort?.key as PaymentsSortKey) || 'oldestDue',
     direction: preferences.sort?.direction || 'asc',
   }
+  const kpiParamString = useMemo(() => JSON.stringify(kpiConfigs), [kpiConfigs])
 
-  // Hydrate tenant/membership-scoped saved views after identity resolves.
+  // Hydrate tenant/membership-scoped saved views and custom KPI cards after identity resolves.
   useEffect(() => {
     let cancelled = false
     const tenantId = getActiveTenantId()
@@ -141,7 +157,9 @@ export default function PaymentsReportView() {
       .then(account => {
         if (cancelled || getActiveTenantId() !== tenantId) return
         const key = savedReportViewsStorageKey(tenantId, account.membershipId, REPORT_ID)
+        const cardsKey = reportKpiStorageKey(tenantId, account.membershipId, REPORT_ID)
         setSavedStorageKey(key)
+        setKpiStorageKey(cardsKey)
         try {
           const raw = window.localStorage.getItem(key)
           if (raw) {
@@ -151,6 +169,10 @@ export default function PaymentsReportView() {
               REPORTING_PAYMENTS_TABLE_SCHEMA.columnIds,
             )
             setSavedViews(restored)
+          }
+          const rawKpis = window.localStorage.getItem(cardsKey)
+          if (rawKpis) {
+            setKpiConfigs(normalizeCustomKpiCards(JSON.parse(rawKpis), PAYMENTS_KPI_CATALOG, PAYMENTS_DEFAULT_KPI_CARDS))
           }
         } catch { /* Ignore malformed local storage. */ }
       })
@@ -187,6 +209,7 @@ export default function PaymentsReportView() {
       pageSize: String(pageSize),
       sortBy: sort.key,
       sortDir: sort.direction,
+      kpis: kpiParamString,
     })
     if (periodPreset === 'custom' && customFrom && customTo) {
       params.set('from', customFrom)
@@ -199,7 +222,7 @@ export default function PaymentsReportView() {
       for (const [k, v] of Object.entries(extra)) params.set(k, v)
     }
     return params
-  }, [periodPreset, customFrom, customTo, showFilter, bucketFilter, methodFilter, appliedSearch, page, pageSize, sort.key, sort.direction])
+  }, [periodPreset, customFrom, customTo, showFilter, bucketFilter, methodFilter, appliedSearch, page, pageSize, sort.key, sort.direction, kpiParamString])
 
   // Load report on entry and whenever filters, period, or pagination change (no polling).
   useEffect(() => {
@@ -445,8 +468,123 @@ export default function PaymentsReportView() {
 
   const activeSavedView = savedViews.find(v => v.id === activeSavedId)
   const summary = payload?.summary
+  const kpiValues = payload?.kpiValues
   const pagination = payload?.pagination
   const unavailable = payload?.unavailable === true
+
+  const handleSaveKpis = (next: CustomKpiCardConfig[]) => {
+    const normalized = normalizeCustomKpiCards(next, PAYMENTS_KPI_CATALOG, PAYMENTS_DEFAULT_KPI_CARDS)
+    setKpiConfigs(normalized)
+    if (kpiStorageKey) {
+      try {
+        window.localStorage.setItem(kpiStorageKey, JSON.stringify(normalized))
+      } catch { /* Session-only fallback. */ }
+    }
+  }
+
+  const filterFieldOptions: KpiFilterFieldOption[] = useMemo(() => [
+    {
+      key: 'bucket',
+      label: 'Overdue age',
+      values: [
+        { value: '1-30', label: '1–30 days' },
+        { value: '31-60', label: '31–60 days' },
+        { value: '61-90', label: '61–90 days' },
+        { value: '91+', label: '91+ days' },
+        { value: 'not-due', label: 'Not yet due' },
+        { value: 'unknown', label: 'Missing due date' },
+      ],
+    },
+    {
+      key: 'autopayState',
+      label: 'Card on file',
+      values: [
+        { value: 'active', label: 'Active' },
+        { value: 'expired', label: 'Card expired' },
+        { value: 'invalid', label: 'Card invalid' },
+        { value: 'missing-required', label: 'Missing required card' },
+        { value: 'not-required', label: 'No autopay required' },
+      ],
+    },
+  ], [])
+
+  const resolvedKpiCards: ResolvedKpiCard[] = useMemo(() => {
+    const labelMap = new Map<string, string>()
+    for (const field of filterFieldOptions) {
+      for (const opt of field.values) {
+        labelMap.set(`${field.key}:${opt.value}`, opt.label)
+      }
+    }
+    return kpiConfigs.map(cfg => {
+      const def = PAYMENTS_KPI_CATALOG.find(m => m.id === cfg.metricId)
+      let rawVal: number | null = kpiValues && cfg.id in kpiValues ? (kpiValues[cfg.id] ?? null) : null
+      if (rawVal === null && !cfg.filterKey && summary) {
+        if (cfg.metricId === 'overdue') rawVal = summary.overdueCents
+        else if (cfg.metricId === 'totalOutstanding') rawVal = summary.totalOutstandingCents
+        else if (cfg.metricId === 'failedPayments') rawVal = summary.unresolvedFailedCount
+      }
+      const subtext = cfg.filterKey && cfg.filterValue
+        ? (labelMap.get(`${cfg.filterKey}:${cfg.filterValue}`) ?? cfg.filterValue)
+        : null
+      const emphasis = def?.emphasis === 'error'
+        ? ((rawVal ?? 0) > 0 ? 'error' : 'default')
+        : def?.emphasis
+
+      let onClick: (() => void) | undefined
+      let active = false
+      if (cfg.filterKey === 'bucket' && cfg.filterValue) {
+        const targetBucket = cfg.filterValue as AgingBucketKey
+        active = bucketFilter === targetBucket
+        onClick = () => {
+          setBucketFilter(current => current === targetBucket ? '' : targetBucket)
+          setPage(1)
+          setActiveSavedId(null)
+        }
+      } else if (!cfg.filterKey) {
+        if (cfg.metricId === 'overdue' || cfg.metricId === 'overdueAccounts') {
+          active = showFilter === 'overdue'
+          onClick = () => {
+            setShowFilter(current => current === 'overdue' ? 'open' : 'overdue')
+            setPage(1)
+            setActiveSavedId(null)
+          }
+        } else if (cfg.metricId === 'totalOutstanding' || cfg.metricId === 'openAccounts') {
+          active = showFilter === 'open' && !bucketFilter
+          onClick = () => {
+            setShowFilter('open')
+            setBucketFilter('')
+            setPage(1)
+            setActiveSavedId(null)
+          }
+        } else if (cfg.metricId === 'failedPayments') {
+          active = showFilter === 'failed'
+          onClick = () => {
+            setShowFilter(current => current === 'failed' ? 'open' : 'failed')
+            setPage(1)
+            setActiveSavedId(null)
+          }
+        } else if (cfg.metricId === 'resolvedFailedPayments') {
+          active = showFilter === 'resolved'
+          onClick = () => {
+            setShowFilter(current => current === 'resolved' ? 'open' : 'resolved')
+            setPage(1)
+            setActiveSavedId(null)
+          }
+        }
+      }
+
+      return {
+        id: cfg.id,
+        metricId: cfg.metricId,
+        label: cfg.label,
+        displayValue: formatKpiValue(rawVal, def?.format ?? 'count'),
+        subtext,
+        emphasis,
+        active,
+        onClick,
+      }
+    })
+  }, [kpiConfigs, kpiValues, summary, filterFieldOptions, bucketFilter, showFilter])
 
   return (
     <PageContainer>
@@ -551,54 +689,14 @@ export default function PaymentsReportView() {
         </DenseSectionPanel>
       ) : (
         <div style={{ display: 'grid', gap: spacing.xl, minWidth: 0 }}>
-          {/* Three KPIs max: Overdue, Total outstanding, Failed payments */}
-          <DenseSectionPanel>
-            <div className={styles.kpiGrid}>
-              <ButtonBase
-                type="button"
-                className={styles.kpiButton}
-                aria-pressed={showFilter === 'overdue'}
-                onClick={() => {
-                  setShowFilter(current => current === 'overdue' ? 'open' : 'overdue')
-                  setPage(1)
-                  setActiveSavedId(null)
-                }}
-              >
-                <div style={{ ...typography.metadataLabel, color: (summary?.overdueCents ?? 0) > 0 ? colors.error : colors.textSecondary }}>
-                  Overdue
-                </div>
-                <div className={styles.kpiValue}>{formatMoney(summary?.overdueCents ?? 0)}</div>
-              </ButtonBase>
-
-              <ButtonBase
-                type="button"
-                className={styles.kpiButton}
-                aria-pressed={showFilter === 'open'}
-                onClick={() => {
-                  setShowFilter('open')
-                  setPage(1)
-                  setActiveSavedId(null)
-                }}
-              >
-                <div style={{ ...typography.metadataLabel, color: colors.textSecondary }}>Total outstanding</div>
-                <div className={styles.kpiValue}>{formatMoney(summary?.totalOutstandingCents ?? 0)}</div>
-              </ButtonBase>
-
-              <ButtonBase
-                type="button"
-                className={styles.kpiButton}
-                aria-pressed={showFilter === 'failed'}
-                onClick={() => {
-                  setShowFilter(current => current === 'failed' ? 'open' : 'failed')
-                  setPage(1)
-                  setActiveSavedId(null)
-                }}
-              >
-                <div style={{ ...typography.metadataLabel, color: colors.textSecondary }}>Failed payments</div>
-                <div className={styles.kpiValue}>{summary?.unresolvedFailedCount ?? 0}</div>
-              </ButtonBase>
-            </div>
-          </DenseSectionPanel>
+          <ReportKpiStrip
+            cards={resolvedKpiCards}
+            configs={kpiConfigs}
+            defaults={PAYMENTS_DEFAULT_KPI_CARDS}
+            catalog={PAYMENTS_KPI_CATALOG}
+            filterFields={filterFieldOptions}
+            onSaveConfigs={handleSaveKpis}
+          />
 
           {payload?.incompleteData && payload.incompleteData.length > 0 && (
             <Notice variant="warning">

@@ -331,12 +331,14 @@ test('ODE-104: posted vs funded dates, cash/check vs bank deposits, non-doubled 
 test('Income API enforces read-only GET, billing.read auth, comparison/sort validation, CSV export, and SQL migration contract', async () => {
   const contract = loadContract()
   const income = loadIncome()
+  const kpiCards = loadTs('lib/reporting-kpi-cards.ts')
   const loadRoute = deps => loadTs('app/api/reporting/income/route.ts', deps)
 
   const baseDeps = {
     '@/lib/permissions': { PERMISSIONS: { billingRead: 'billing.read', contactsRead: 'contacts.read' } },
     '@/lib/account-data-review': { accountDataReviewEnabled: () => false },
     '@/lib/reporting-contract': contract,
+    '@/lib/reporting-kpi-cards': kpiCards,
     '@/lib/reporting-income': income,
   }
 
@@ -417,6 +419,9 @@ test('Income API enforces read-only GET, billing.read auth, comparison/sort vali
   assert.equal(json.unavailable, false)
   assert.equal(json.summary.netCollected.currentCents, 20000)
   assert.equal(json.summary.fundedToBank.cents, 19400)
+  assert.equal(json.kpiValues['income-slot-1'], 20000)
+  assert.equal(json.kpiValues['income-slot-2'], 20000)
+  assert.equal(json.kpiValues['income-slot-3'], 19400)
   assert.equal(json.transactions.length, 1)
 
   const resCsv = await liveRoute.GET(new Request(`https://app.example/api/reporting/income?tenant=${TENANT}&period=this-month&format=csv&export=summary`))
@@ -437,7 +442,8 @@ test('Income API enforces read-only GET, billing.read auth, comparison/sort vali
 
   const viewSrc = read('components/reporting/IncomeReportView.tsx')
   assert.match(viewSrc, /useState<IncomeViewMode>\('transactions'\)/, 'Defaults to Payments & deposits')
-  assert.match(viewSrc, /Funded to bank/, 'Includes Funded to bank KPI')
+  assert.match(viewSrc, /ReportKpiStrip/, 'Uses shared customizable ReportKpiStrip')
+  assert.match(viewSrc, /INCOME_DEFAULT_KPI_CARDS/, 'Uses approved Income default KPI cards')
   assert.match(viewSrc, /LoadingSkeleton/)
   assert.match(viewSrc, /RichDataTable/)
   assert.match(viewSrc, /TablePersonName/)
@@ -446,3 +452,101 @@ test('Income API enforces read-only GET, billing.read auth, comparison/sort vali
   assert.doesNotMatch(viewSrc, /setInterval/)
   assert.doesNotMatch(viewSrc, /Household/)
 })
+
+test('Income customizable KPI cards respect allocation splits, unavailable funding, and API kpiValues contract', () => {
+  const {
+    buildIncomeReport,
+    evaluateIncomeKpiValue,
+    INCOME_DEFAULT_KPI_CARDS,
+    INCOME_KPI_CATALOG,
+  } = loadIncome()
+
+  assert.equal(INCOME_DEFAULT_KPI_CARDS.length, 3)
+  assert.deepEqual(
+    Array.from(INCOME_DEFAULT_KPI_CARDS, c => c.label),
+    ['Net collected', 'Invoiced', 'Funded to bank'],
+  )
+  assert.ok(INCOME_KPI_CATALOG.length >= 8)
+
+  const report = buildIncomeReport([
+    {
+      tenantId: TENANT,
+      accountId: 'acc-1',
+      accountName: 'Elena Morales',
+      holders: [{ id: 'p-1', name: 'Elena Morales', isPrimary: true }],
+      students: [{ id: 's-1', name: 'Lucas Morales' }],
+      charges: [
+        {
+          id: 'inv-split',
+          student: 's-1',
+          description: 'Tuition + Studio',
+          cents: 30000,
+          credit: 0,
+          paid: 30000,
+          due: '2026-12-01',
+          issuedAt: '2026-12-01T18:00:00Z',
+          draft: false,
+          allocations: [
+            { id: 'l1', category: 'tuition', offeringName: 'Piano Lessons', instructorName: 'Maya Chen', cents: 20000 },
+            { id: 'l2', category: 'booking', offeringName: 'Room A', instructorName: 'Diego Ruiz', cents: 10000 },
+          ],
+        },
+        {
+          id: 'inv-cash',
+          student: 's-1',
+          description: 'Cash Tuition',
+          cents: 15000,
+          credit: 0,
+          paid: 15000,
+          due: '2026-12-05',
+          issuedAt: '2026-12-05T18:00:00Z',
+          draft: false,
+          allocations: [
+            { id: 'l3', category: 'tuition', offeringName: 'Piano Lessons', instructorName: 'Maya Chen', cents: 15000 },
+          ],
+        },
+      ],
+      transactions: [
+        { id: 'tx-card', charge: 'inv-split', date: '2026-12-03T18:00:00Z', postedDate: '2026-12-03T18:00:00Z', fundedDate: '2026-12-05T18:00:00Z', method: 'Credit Card', sourceStatus: 'Successful', cents: 30000, surchargeCents: 900 },
+        { id: 'tx-cash', charge: 'inv-cash', date: '2026-12-06T18:00:00Z', postedDate: '2026-12-06T18:00:00Z', method: 'Cash', sourceStatus: 'Successful', cents: 15000 },
+      ],
+    },
+  ], {
+    tenantId: TENANT,
+    period: { preset: 'this-month' },
+    today: '2026-12-30',
+    timeZone: 'America/Los_Angeles',
+  })
+
+  // Defaults match summary identically
+  assert.equal(evaluateIncomeKpiValue(report, INCOME_DEFAULT_KPI_CARDS[0]), 45000)
+  assert.equal(evaluateIncomeKpiValue(report, INCOME_DEFAULT_KPI_CARDS[1]), 45000)
+  assert.equal(evaluateIncomeKpiValue(report, INCOME_DEFAULT_KPI_CARDS[2]), 29100)
+
+  // Custom filtered KPI cards use exact allocations without double counting
+  assert.equal(
+    evaluateIncomeKpiValue(report, { id: 'custom-tuition', metricId: 'netCollected', label: 'Tuition collected', filterKey: 'category', filterValue: 'tuition' }),
+    35000,
+  )
+  assert.equal(
+    evaluateIncomeKpiValue(report, { id: 'custom-booking', metricId: 'netCollected', label: 'Bookings collected', filterKey: 'category', filterValue: 'booking' }),
+    10000,
+  )
+  assert.equal(
+    evaluateIncomeKpiValue(report, { id: 'custom-inst', metricId: 'netCollected', label: 'Maya Chen', filterKey: 'instructor', filterValue: 'Maya Chen' }),
+    35000,
+  )
+  assert.equal(
+    evaluateIncomeKpiValue(report, { id: 'custom-cash', metricId: 'recordedCashCheck', label: 'Cash & check' }),
+    15000,
+  )
+  assert.equal(
+    evaluateIncomeKpiValue(report, { id: 'custom-fees', metricId: 'processorFees', label: 'Processing fees' }),
+    900,
+  )
+
+  const routeSrc = read('app/api/reporting/income/route.ts')
+  assert.match(routeSrc, /evaluateIncomeKpiValue/)
+  assert.match(routeSrc, /kpiValues/)
+})
+

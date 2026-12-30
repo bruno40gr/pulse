@@ -7,9 +7,13 @@ import {
   paginateReportRows,
   parseReportPeriodParams,
 } from '@/lib/reporting-contract'
+import { normalizeCustomKpiCards } from '@/lib/reporting-kpi-cards'
 import {
   buildPaymentsReport,
+  evaluatePaymentsKpiValue,
   exportPaymentsReportCsv,
+  PAYMENTS_DEFAULT_KPI_CARDS,
+  PAYMENTS_KPI_CATALOG,
   type AgingBucketKey,
   type PaymentsQuickFilter,
   type PaymentsSourceAccount,
@@ -148,6 +152,18 @@ export async function GET(request: Request) {
     })
   }
 
+  // Evaluate admin-customized KPI cards over the FULL filtered result set before pagination.
+  let rawKpis: unknown = null
+  const kpiParam = params.get('kpis')
+  if (kpiParam) {
+    try { rawKpis = JSON.parse(kpiParam) } catch { rawKpis = null }
+  }
+  const activeKpis = normalizeCustomKpiCards(rawKpis, PAYMENTS_KPI_CATALOG, PAYMENTS_DEFAULT_KPI_CARDS)
+  const kpiValues: Record<string, number | null> = {}
+  for (const card of activeKpis) {
+    kpiValues[card.id] = evaluatePaymentsKpiValue(report.rows, card)
+  }
+
   const page = parsePositiveInt(params.get('page'), 1)
   const pageSize = parsePositiveInt(params.get('pageSize'), 50)
   const paged = paginateReportRows(report.rows, page, pageSize)
@@ -158,6 +174,7 @@ export async function GET(request: Request) {
     period: report.period,
     filters: report.filters,
     summary: report.summary,
+    kpiValues,
     incompleteData: report.incompleteData,
     pagination: {
       page: paged.page,

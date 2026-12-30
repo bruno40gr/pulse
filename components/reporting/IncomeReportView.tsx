@@ -46,21 +46,32 @@ import {
   type ResolvedReportPeriod,
   type SavedReportView,
 } from '@/lib/reporting-contract'
-import type {
-  DepositStatus,
-  IncomeBreakdownRow,
-  IncomeCategory,
-  IncomeComparisonMetric,
-  IncomeGroupSortKey,
-  IncomeReportSummary,
-  IncomeTransactionRow,
-  IncomeTxSortKey,
-  IncomeViewMode,
+import {
+  formatKpiValue,
+  normalizeCustomKpiCards,
+  reportKpiStorageKey,
+  type CustomKpiCardConfig,
+  type KpiFilterFieldOption,
+  type ResolvedKpiCard,
+} from '@/lib/reporting-kpi-cards'
+import {
+  INCOME_DEFAULT_KPI_CARDS,
+  INCOME_KPI_CATALOG,
+  type DepositStatus,
+  type IncomeBreakdownRow,
+  type IncomeCategory,
+  type IncomeComparisonMetric,
+  type IncomeGroupSortKey,
+  type IncomeReportSummary,
+  type IncomeTransactionRow,
+  type IncomeTxSortKey,
+  type IncomeViewMode,
 } from '@/lib/reporting-income'
 import {
   REPORTING_INCOME_GROUP_TABLE_SCHEMA,
   REPORTING_INCOME_TX_TABLE_SCHEMA,
 } from '@/lib/reporting-income-preferences'
+import { ReportKpiStrip } from './ReportKpiStrip'
 import styles from './PaymentsReportView.module.css'
 
 type SavedIncomeFilters = {
@@ -82,6 +93,7 @@ type IncomeApiPayload = {
   period?: ResolvedReportPeriod
   comparison?: ResolvedComparisonPeriod | null
   summary?: IncomeReportSummary
+  kpiValues?: Record<string, number | null>
   incompleteData?: string[]
   availableMethods?: string[]
   availableInstructors?: string[]
@@ -160,6 +172,9 @@ export default function IncomeReportView() {
   const [draftFrom, setDraftFrom] = useState('')
   const [draftTo, setDraftTo] = useState('')
 
+  const [kpiConfigs, setKpiConfigs] = useState<CustomKpiCardConfig[]>(INCOME_DEFAULT_KPI_CARDS)
+  const [kpiStorageKey, setKpiStorageKey] = useState<string | null>(null)
+
   const [savedViews, setSavedViews] = useState<SavedReportView<SavedIncomeFilters>[]>([])
   const [savedStorageKey, setSavedStorageKey] = useState<string | null>(null)
   const [activeSavedId, setActiveSavedId] = useState<string | null>(null)
@@ -187,6 +202,7 @@ export default function IncomeReportView() {
     key: (groupPrefState.preferences.sort?.key as IncomeGroupSortKey) || 'netCollected',
     direction: groupPrefState.preferences.sort?.direction || 'desc',
   }
+  const kpiParamString = useMemo(() => JSON.stringify(kpiConfigs), [kpiConfigs])
 
   useEffect(() => {
     let cancelled = false
@@ -195,7 +211,9 @@ export default function IncomeReportView() {
       .then(account => {
         if (cancelled || getActiveTenantId() !== tenantId) return
         const key = savedReportViewsStorageKey(tenantId, account.membershipId, REPORT_ID)
+        const cardsKey = reportKpiStorageKey(tenantId, account.membershipId, REPORT_ID)
         setSavedStorageKey(key)
+        setKpiStorageKey(cardsKey)
         try {
           const raw = window.localStorage.getItem(key)
           if (raw) {
@@ -204,6 +222,10 @@ export default function IncomeReportView() {
               ...REPORTING_INCOME_GROUP_TABLE_SCHEMA.columnIds,
             ]
             setSavedViews(normalizeSavedReportViews<SavedIncomeFilters>(JSON.parse(raw), REPORT_ID, allowedCols))
+          }
+          const rawKpis = window.localStorage.getItem(cardsKey)
+          if (rawKpis) {
+            setKpiConfigs(normalizeCustomKpiCards(JSON.parse(rawKpis), INCOME_KPI_CATALOG, INCOME_DEFAULT_KPI_CARDS))
           }
         } catch { /* Ignore malformed local storage. */ }
       })
@@ -247,6 +269,7 @@ export default function IncomeReportView() {
       pageSize: String(pageSize),
       sortBy,
       sortDir,
+      kpis: kpiParamString,
     })
     if (periodPreset === 'custom' && customFrom && customTo) {
       params.set('from', customFrom)
@@ -286,6 +309,7 @@ export default function IncomeReportView() {
     txSortDir,
     groupSortKey,
     groupSortDir,
+    kpiParamString,
   ])
 
   useEffect(() => {
@@ -655,10 +679,173 @@ export default function IncomeReportView() {
 
   const activeSavedView = savedViews.find(v => v.id === activeSavedId)
   const summary = payload?.summary
+  const kpiValues = payload?.kpiValues
   const pagination = payload?.pagination
   const unavailable = payload?.unavailable === true
   const netDeltaText = formatDeltaSummary(summary?.netCollected, payload?.comparison?.label)
   const invoicedDeltaText = formatDeltaSummary(summary?.invoiced, payload?.comparison?.label)
+
+  const handleSaveKpis = (next: CustomKpiCardConfig[]) => {
+    const normalized = normalizeCustomKpiCards(next, INCOME_KPI_CATALOG, INCOME_DEFAULT_KPI_CARDS)
+    setKpiConfigs(normalized)
+    if (kpiStorageKey) {
+      try {
+        window.localStorage.setItem(kpiStorageKey, JSON.stringify(normalized))
+      } catch { /* Session-only fallback. */ }
+    }
+  }
+
+  const filterFieldOptions: KpiFilterFieldOption[] = useMemo(() => [
+    {
+      key: 'category',
+      label: 'Category',
+      values: [
+        { value: 'tuition', label: 'Tuition' },
+        { value: 'booking', label: 'Studio & bookings' },
+        { value: 'service_order', label: 'Service orders' },
+        { value: 'retail', label: 'Retail & materials' },
+        { value: 'unallocated', label: 'Unallocated' },
+      ],
+    },
+    {
+      key: 'method',
+      label: 'Payment method',
+      values: (payload?.availableMethods ?? []).map(v => ({ value: v, label: v })),
+    },
+    {
+      key: 'instructor',
+      label: 'Instructor',
+      values: (payload?.availableInstructors ?? []).map(v => ({ value: v, label: v })),
+    },
+    {
+      key: 'depositStatus',
+      label: 'Deposit status',
+      values: [
+        { value: 'funded', label: 'Funded' },
+        { value: 'recorded_cash', label: 'Recorded cash' },
+        { value: 'recorded_check', label: 'Recorded check' },
+        { value: 'unconfirmed', label: 'Unconfirmed' },
+        { value: 'reversed', label: 'Reversed' },
+        { value: 'unmatched', label: 'Unmatched' },
+      ],
+    },
+  ], [payload?.availableMethods, payload?.availableInstructors])
+
+  const resolvedKpiCards: ResolvedKpiCard[] = useMemo(() => {
+    const labelMap = new Map<string, string>()
+    for (const field of filterFieldOptions) {
+      for (const opt of field.values) {
+        labelMap.set(`${field.key}:${opt.value}`, opt.label)
+      }
+    }
+    return kpiConfigs.map(cfg => {
+      const def = INCOME_KPI_CATALOG.find(m => m.id === cfg.metricId)
+      let rawVal: number | null = kpiValues && cfg.id in kpiValues ? (kpiValues[cfg.id] ?? null) : null
+      if (rawVal === null && !cfg.filterKey && summary) {
+        if (cfg.metricId === 'netCollected') rawVal = summary.netCollected.currentCents
+        else if (cfg.metricId === 'invoiced') rawVal = summary.invoiced.currentCents
+        else if (cfg.metricId === 'fundedToBank') rawVal = summary.fundedToBank.cents
+      }
+
+      let subtext: string | null = null
+      if (cfg.filterKey && cfg.filterValue) {
+        subtext = labelMap.get(`${cfg.filterKey}:${cfg.filterValue}`) ?? cfg.filterValue
+      } else if (cfg.metricId === 'netCollected') {
+        subtext = netDeltaText
+      } else if (cfg.metricId === 'invoiced') {
+        subtext = invoicedDeltaText
+      } else if (cfg.metricId === 'fundedToBank' && summary && summary.fundedToBank.recordedCashCheckCents > 0) {
+        subtext = `${formatMoney(summary.fundedToBank.recordedCashCheckCents)} recorded cash & check`
+      }
+
+      const emphasis = def?.emphasis === 'error'
+        ? ((rawVal ?? 0) > 0 ? 'error' : 'default')
+        : def?.emphasis
+
+      let onClick: (() => void) | undefined
+      let active = false
+      if (cfg.filterKey === 'category' && cfg.filterValue) {
+        const target = cfg.filterValue as IncomeCategory
+        active = categoryFilter === target
+        onClick = () => {
+          setCategoryFilter(current => current === target ? '' : target)
+          setPage(1)
+          setActiveSavedId(null)
+        }
+      } else if (cfg.filterKey === 'method' && cfg.filterValue) {
+        const target = cfg.filterValue
+        active = methodFilter === target
+        onClick = () => {
+          setMethodFilter(current => current === target ? '' : target)
+          setPage(1)
+          setActiveSavedId(null)
+        }
+      } else if (cfg.filterKey === 'instructor' && cfg.filterValue) {
+        const target = cfg.filterValue
+        active = instructorFilter === target
+        onClick = () => {
+          setInstructorFilter(current => current === target ? '' : target)
+          setPage(1)
+          setActiveSavedId(null)
+        }
+      } else if (cfg.filterKey === 'depositStatus' && cfg.filterValue) {
+        const target = cfg.filterValue as DepositStatus
+        active = depositStatusFilter === target
+        onClick = () => {
+          setViewMode('transactions')
+          setDepositStatusFilter(current => current === target ? '' : target)
+          setPage(1)
+          setActiveSavedId(null)
+        }
+      } else if (!cfg.filterKey) {
+        if (cfg.metricId === 'netCollected') {
+          active = depositStatusFilter === ''
+          onClick = () => {
+            setDepositStatusFilter('')
+            setPage(1)
+            setActiveSavedId(null)
+          }
+        } else if (cfg.metricId === 'fundedToBank') {
+          active = depositStatusFilter === 'funded'
+          onClick = () => {
+            setViewMode('transactions')
+            setDepositStatusFilter(current => current === 'funded' ? '' : 'funded')
+            setPage(1)
+            setActiveSavedId(null)
+          }
+        } else if (cfg.metricId === 'unallocatedNet') {
+          active = categoryFilter === 'unallocated'
+          onClick = () => {
+            setCategoryFilter(current => current === 'unallocated' ? '' : 'unallocated')
+            setPage(1)
+            setActiveSavedId(null)
+          }
+        }
+      }
+
+      return {
+        id: cfg.id,
+        metricId: cfg.metricId,
+        label: cfg.label,
+        displayValue: formatKpiValue(rawVal, def?.format ?? 'count'),
+        subtext,
+        emphasis,
+        active,
+        onClick,
+      }
+    })
+  }, [
+    kpiConfigs,
+    kpiValues,
+    summary,
+    filterFieldOptions,
+    netDeltaText,
+    invoicedDeltaText,
+    categoryFilter,
+    methodFilter,
+    instructorFilter,
+    depositStatusFilter,
+  ])
 
   const sharedToolbar = (
     <div style={{ display: 'flex', alignItems: 'center', gap: spacing.sm, flexWrap: 'wrap' }}>
@@ -855,59 +1042,14 @@ export default function IncomeReportView() {
         </DenseSectionPanel>
       ) : (
         <div style={{ display: 'grid', gap: spacing.xl, minWidth: 0 }}>
-          {/* Three KPIs max: Net collected, Invoiced, Funded to bank */}
-          <DenseSectionPanel>
-            <div className={styles.kpiGrid}>
-              <ButtonBase
-                type="button"
-                className={styles.kpiButton}
-                aria-pressed={depositStatusFilter === ''}
-                onClick={() => {
-                  setDepositStatusFilter('')
-                  setPage(1)
-                  setActiveSavedId(null)
-                }}
-              >
-                <div style={{ ...typography.metadataLabel, color: colors.textSecondary }}>Net collected</div>
-                <div className={styles.kpiValue}>{formatMoney(summary?.netCollected.currentCents ?? 0)}</div>
-                {netDeltaText && (
-                  <div style={{ fontSize: typography.sizeSm, color: colors.textSecondary, marginTop: spacing.xs }}>
-                    {netDeltaText}
-                  </div>
-                )}
-              </ButtonBase>
-
-              <div className={styles.kpiButton}>
-                <div style={{ ...typography.metadataLabel, color: colors.textSecondary }}>Invoiced</div>
-                <div className={styles.kpiValue}>{formatMoney(summary?.invoiced.currentCents ?? null)}</div>
-                {invoicedDeltaText && (
-                  <div style={{ fontSize: typography.sizeSm, color: colors.textSecondary, marginTop: spacing.xs }}>
-                    {invoicedDeltaText}
-                  </div>
-                )}
-              </div>
-
-              <ButtonBase
-                type="button"
-                className={styles.kpiButton}
-                aria-pressed={depositStatusFilter === 'funded'}
-                onClick={() => {
-                  setViewMode('transactions')
-                  setDepositStatusFilter(current => current === 'funded' ? '' : 'funded')
-                  setPage(1)
-                  setActiveSavedId(null)
-                }}
-              >
-                <div style={{ ...typography.metadataLabel, color: colors.textSecondary }}>Funded to bank</div>
-                <div className={styles.kpiValue}>{formatMoney(summary?.fundedToBank.cents ?? null)}</div>
-                {summary && summary.fundedToBank.recordedCashCheckCents > 0 && (
-                  <div style={{ fontSize: typography.sizeSm, color: colors.textSecondary, marginTop: spacing.xs }}>
-                    {formatMoney(summary.fundedToBank.recordedCashCheckCents)} recorded cash &amp; check
-                  </div>
-                )}
-              </ButtonBase>
-            </div>
-          </DenseSectionPanel>
+          <ReportKpiStrip
+            cards={resolvedKpiCards}
+            configs={kpiConfigs}
+            defaults={INCOME_DEFAULT_KPI_CARDS}
+            catalog={INCOME_KPI_CATALOG}
+            filterFields={filterFieldOptions}
+            onSaveConfigs={handleSaveKpis}
+          />
 
           {payload?.incompleteData && payload.incompleteData.length > 0 && (
             <Notice variant="warning">

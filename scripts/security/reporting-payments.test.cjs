@@ -281,6 +281,7 @@ test('Reporting API enforces read-only GET, billing.read authorization, CSV expo
 
   const contract = loadContract()
   const payments = loadPayments()
+  const kpiCards = createHarness().load('lib/reporting-kpi-cards.ts')
   const permissions = createHarness().load('lib/permissions.ts')
 
   function loadRoute(deps) {
@@ -303,6 +304,7 @@ test('Reporting API enforces read-only GET, billing.read authorization, CSV expo
   const baseDeps = {
     '@/lib/permissions': permissions,
     '@/lib/reporting-contract': contract,
+    '@/lib/reporting-kpi-cards': kpiCards,
     '@/lib/reporting-payments': payments,
     '@/lib/account-data-review': { accountDataReviewEnabled: () => false },
   }
@@ -479,5 +481,99 @@ test('Self-paying adult student deduplication, full-set sorting before paginatio
   assert.match(sql, /ah\.tenant_id = p_tenant/i)
   assert.match(sql, /s\.balance_cents = \(/i)
   assert.match(sql, /'personId', st\.person_id/i)
+})
+
+test('Payments customizable KPI cards evaluate over full filtered set and wire ReportKpiStrip', () => {
+  const {
+    buildPaymentsReport,
+    evaluatePaymentsKpiValue,
+    PAYMENTS_DEFAULT_KPI_CARDS,
+    PAYMENTS_KPI_CATALOG,
+  } = loadPayments()
+
+  assert.equal(PAYMENTS_DEFAULT_KPI_CARDS.length, 3)
+  assert.deepEqual(
+    Array.from(PAYMENTS_DEFAULT_KPI_CARDS, c => c.metricId),
+    ['overdue', 'totalOutstanding', 'failedPayments'],
+  )
+  assert.ok(PAYMENTS_KPI_CATALOG.length >= 6)
+
+  const report = buildPaymentsReport([
+    {
+      tenantId: TENANT,
+      accountId: 'acc-91plus',
+      accountName: 'Elena Morales',
+      holders: [{ id: 'p-1', name: 'Elena Morales', isPrimary: true }],
+      students: [{ id: 's-1', name: 'Lucas Morales' }],
+      requiresAutopay: true,
+      paymentMethods: [{ id: 'pm-1', payerId: 'p-1', label: 'Visa 4242', status: 'Expired' }],
+      charges: [
+        { id: 'c-old', student: 's-1', description: 'Sep tuition', cents: 27000, credit: 0, paid: 0, due: '2026-09-15', draft: false },
+        { id: 'c-not-due', student: 's-1', description: 'Jan tuition', cents: 15000, credit: 0, paid: 0, due: '2027-01-10', draft: false },
+      ],
+      transactions: [
+        { id: 'tx-fail', charge: 'c-old', date: '2026-12-20T18:00:00Z', cents: 27000, method: 'Credit Card', sourceStatus: 'Failed', failureReason: 'Expired card' },
+      ],
+    },
+    {
+      tenantId: TENANT,
+      accountId: 'acc-recent',
+      accountName: 'Rohan Patel',
+      holders: [{ id: 'p-2', name: 'Rohan Patel', isPrimary: true }],
+      students: [],
+      requiresAutopay: true,
+      paymentMethods: [{ id: 'pm-2', payerId: 'p-2', label: 'MC 1111', status: 'Active' }],
+      charges: [
+        { id: 'c-15d', student: null, description: 'Dec tuition', cents: 18000, credit: 0, paid: 0, due: '2026-12-15', draft: false },
+      ],
+      transactions: [],
+    },
+    {
+      tenantId: TENANT,
+      accountId: 'acc-unverified',
+      accountName: 'Unverified Account',
+      holders: [{ id: 'p-3', name: 'Unverified Account', isPrimary: true }],
+      students: [],
+      balancesVerified: false,
+      charges: [
+        { id: 'c-unv', student: null, description: 'Unverified', cents: 50000, credit: 0, paid: 0, due: '2026-09-01', draft: false },
+      ],
+      transactions: [],
+    },
+  ], {
+    tenantId: TENANT,
+    today: '2026-12-30',
+    timeZone: 'America/Los_Angeles',
+  })
+
+  // Defaults match summary identically
+  assert.equal(evaluatePaymentsKpiValue(report.rows, PAYMENTS_DEFAULT_KPI_CARDS[0]), 45000)
+  assert.equal(evaluatePaymentsKpiValue(report.rows, PAYMENTS_DEFAULT_KPI_CARDS[1]), 60000)
+  assert.equal(evaluatePaymentsKpiValue(report.rows, PAYMENTS_DEFAULT_KPI_CARDS[2]), 1)
+
+  // Filtered custom cards: 91+ overdue bucket & expired autopay
+  assert.equal(
+    evaluatePaymentsKpiValue(report.rows, { id: 'custom-91', metricId: 'overdue', label: '91+ overdue', filterKey: 'bucket', filterValue: '91+' }),
+    27000,
+  )
+  assert.equal(
+    evaluatePaymentsKpiValue(report.rows, { id: 'custom-exp', metricId: 'overdue', label: 'Expired card overdue', filterKey: 'autopayState', filterValue: 'expired' }),
+    27000,
+  )
+  assert.equal(
+    evaluatePaymentsKpiValue(report.rows, { id: 'custom-not-due', metricId: 'notYetDue', label: 'Not yet due' }),
+    15000,
+  )
+  assert.equal(
+    evaluatePaymentsKpiValue(report.rows, { id: 'custom-autopay', metricId: 'autopayAttention', label: 'Autopay attention' }),
+    1,
+  )
+
+  const viewSrc = read('components/reporting/PaymentsReportView.tsx')
+  assert.match(viewSrc, /ReportKpiStrip/)
+  assert.match(viewSrc, /PAYMENTS_DEFAULT_KPI_CARDS/)
+  const routeSrc = read('app/api/reporting/payments/route.ts')
+  assert.match(routeSrc, /evaluatePaymentsKpiValue/)
+  assert.match(routeSrc, /kpiValues/)
 })
 

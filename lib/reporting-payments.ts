@@ -16,6 +16,7 @@ import {
   type ReportPeriodSpec,
   type ResolvedReportPeriod,
 } from './reporting-contract'
+import type { CustomKpiCardConfig, ReportKpiMetricDefinition } from './reporting-kpi-cards'
 
 export type AgingBucketKey = 'not-due' | '1-30' | '31-60' | '61-90' | '91+' | 'unknown'
 
@@ -157,6 +158,105 @@ export type PaymentsReportResult = {
   summary: PaymentsReportSummary
   rows: PaymentsReportRow[]
   incompleteData: string[]
+}
+
+export const PAYMENTS_KPI_CATALOG: readonly ReportKpiMetricDefinition[] = [
+  { id: 'overdue', defaultLabel: 'Overdue', format: 'currency', emphasis: 'error', allowedFilterKeys: ['bucket', 'autopayState'] },
+  { id: 'totalOutstanding', defaultLabel: 'Total outstanding', format: 'currency', allowedFilterKeys: ['bucket', 'autopayState'] },
+  { id: 'failedPayments', defaultLabel: 'Failed payments', format: 'count', emphasis: 'error', allowedFilterKeys: ['autopayState'] },
+  { id: 'notYetDue', defaultLabel: 'Not yet due', format: 'currency', allowedFilterKeys: ['autopayState'] },
+  { id: 'overdueAccounts', defaultLabel: 'Overdue accounts', format: 'count', emphasis: 'error', allowedFilterKeys: ['bucket', 'autopayState'] },
+  { id: 'openAccounts', defaultLabel: 'Accounts with balance', format: 'count', allowedFilterKeys: ['autopayState'] },
+  { id: 'autopayAttention', defaultLabel: 'Autopay attention needed', format: 'count', emphasis: 'error', allowedFilterKeys: ['autopayState'] },
+  { id: 'resolvedFailedPayments', defaultLabel: 'Resolved failed payments', format: 'count', emphasis: 'success' },
+]
+
+export const PAYMENTS_DEFAULT_KPI_CARDS: CustomKpiCardConfig[] = [
+  { id: 'payments-slot-1', metricId: 'overdue', label: 'Overdue' },
+  { id: 'payments-slot-2', metricId: 'totalOutstanding', label: 'Total outstanding' },
+  { id: 'payments-slot-3', metricId: 'failedPayments', label: 'Failed payments' },
+]
+
+const VALID_AGING_BUCKETS = new Set<AgingBucketKey>(['not-due', '1-30', '31-60', '61-90', '91+', 'unknown'])
+const OVERDUE_AGING_BUCKETS = new Set<AgingBucketKey>(['1-30', '31-60', '61-90', '91+'])
+
+/**
+ * Evaluates a customizable Payments KPI card over the full filtered result set before pagination.
+ */
+export function evaluatePaymentsKpiValue(
+  rows: readonly PaymentsReportRow[],
+  card: CustomKpiCardConfig,
+): number | null {
+  const bucketFilter = card.filterKey === 'bucket' && card.filterValue && VALID_AGING_BUCKETS.has(card.filterValue as AgingBucketKey)
+    ? (card.filterValue as AgingBucketKey)
+    : null
+  const autopayFilter = card.filterKey === 'autopayState' && card.filterValue
+    ? card.filterValue
+    : null
+
+  const scoped = autopayFilter
+    ? rows.filter(row => row.autopayState === autopayFilter)
+    : rows
+
+  switch (card.metricId) {
+    case 'overdue': {
+      let total = 0
+      for (const row of scoped) {
+        if (row.balanceUnavailable) continue
+        if (bucketFilter) {
+          if (OVERDUE_AGING_BUCKETS.has(bucketFilter)) {
+            total += row.aging[bucketFilter]
+          }
+        } else {
+          total += row.overdueCents ?? 0
+        }
+      }
+      return total
+    }
+    case 'totalOutstanding': {
+      let total = 0
+      for (const row of scoped) {
+        if (row.balanceUnavailable) continue
+        if (bucketFilter) {
+          total += row.aging[bucketFilter]
+        } else {
+          total += row.totalOutstandingCents ?? 0
+        }
+      }
+      return total
+    }
+    case 'failedPayments':
+      return scoped.reduce((sum, row) => sum + row.unresolvedFailedCount, 0)
+    case 'notYetDue': {
+      let total = 0
+      for (const row of scoped) {
+        if (!row.balanceUnavailable) total += row.notYetDueCents ?? 0
+      }
+      return total
+    }
+    case 'overdueAccounts': {
+      let count = 0
+      for (const row of scoped) {
+        if (row.balanceUnavailable) continue
+        if (bucketFilter) {
+          if (OVERDUE_AGING_BUCKETS.has(bucketFilter) && row.aging[bucketFilter] > 0) count += 1
+        } else if ((row.overdueCents ?? 0) > 0) {
+          count += 1
+        }
+      }
+      return count
+    }
+    case 'openAccounts':
+      return scoped.filter(row => !row.balanceUnavailable && (row.totalOutstandingCents ?? 0) > 0).length
+    case 'autopayAttention':
+      return scoped.filter(row =>
+        row.autopayState === 'expired' || row.autopayState === 'invalid' || row.autopayState === 'missing-required',
+      ).length
+    case 'resolvedFailedPayments':
+      return scoped.reduce((sum, row) => sum + row.resolvedFailedCount, 0)
+    default:
+      return null
+  }
 }
 
 function emptyAging(): Record<AgingBucketKey, number> {

@@ -15,6 +15,7 @@ import {
   type ResolvedComparisonPeriod,
   type ResolvedReportPeriod,
 } from './reporting-contract'
+import type { CustomKpiCardConfig, ReportKpiMetricDefinition } from './reporting-kpi-cards'
 import type { PaymentsAccountHolder, PaymentsStudent } from './reporting-payments'
 
 export type IncomeCategory = 'tuition' | 'booking' | 'service_order' | 'retail' | 'unallocated'
@@ -189,6 +190,113 @@ export type IncomeReportResult = {
   availableInstructors: string[]
   availableTags: string[]
   incompleteData: string[]
+}
+
+export const INCOME_KPI_CATALOG: readonly ReportKpiMetricDefinition[] = [
+  { id: 'netCollected', defaultLabel: 'Net collected', format: 'currency', allowedFilterKeys: ['category', 'method', 'instructor', 'depositStatus'] },
+  { id: 'invoiced', defaultLabel: 'Invoiced', format: 'currency' },
+  { id: 'fundedToBank', defaultLabel: 'Funded to bank', format: 'currency', allowedFilterKeys: ['method'] },
+  { id: 'grossReceipts', defaultLabel: 'Gross receipts', format: 'currency', allowedFilterKeys: ['category', 'method', 'instructor'] },
+  { id: 'refundsAndReversals', defaultLabel: 'Refunds & reversals', format: 'currency', emphasis: 'error', allowedFilterKeys: ['category', 'method', 'instructor'] },
+  { id: 'recordedCashCheck', defaultLabel: 'Recorded cash & check', format: 'currency' },
+  { id: 'processorFees', defaultLabel: 'Processing fees', format: 'currency' },
+  { id: 'unallocatedNet', defaultLabel: 'Unallocated collections', format: 'currency' },
+  { id: 'paymentCount', defaultLabel: 'Payments count', format: 'count', allowedFilterKeys: ['category', 'method', 'instructor', 'depositStatus'] },
+]
+
+export const INCOME_DEFAULT_KPI_CARDS: CustomKpiCardConfig[] = [
+  { id: 'income-slot-1', metricId: 'netCollected', label: 'Net collected' },
+  { id: 'income-slot-2', metricId: 'invoiced', label: 'Invoiced' },
+  { id: 'income-slot-3', metricId: 'fundedToBank', label: 'Funded to bank' },
+]
+
+/**
+ * Evaluates a customizable Income KPI card over the full filtered result set before pagination.
+ */
+export function evaluateIncomeKpiValue(
+  report: IncomeReportResult,
+  card: CustomKpiCardConfig,
+): number | null {
+  const fk = card.filterKey ?? ''
+  const fv = (card.filterValue ?? '').trim()
+  const hasCardFilter = Boolean(fk && fv)
+
+  const scopedTx = report.transactions.filter(tx => {
+    if (fk === 'method' && fv && tx.method.toLowerCase() !== fv.toLowerCase()) return false
+    if (fk === 'depositStatus' && fv && tx.depositStatus !== fv) return false
+    return true
+  })
+
+  const scopedAllocations = (tx: IncomeTransactionRow) => tx.allocations.filter(alloc => {
+    if (report.filters.category && alloc.category !== report.filters.category) return false
+    if (report.filters.instructor && (alloc.instructorName ?? 'Unassigned').toLowerCase() !== report.filters.instructor.toLowerCase()) return false
+    if (fk === 'category' && fv && alloc.category !== fv) return false
+    if (fk === 'instructor' && fv && (alloc.instructorName ?? 'Unassigned').toLowerCase() !== fv.toLowerCase()) return false
+    return true
+  })
+
+  switch (card.metricId) {
+    case 'netCollected': {
+      if (!hasCardFilter) return report.summary.netCollected.currentCents
+      let net = 0
+      for (const tx of scopedTx) {
+        for (const alloc of scopedAllocations(tx)) {
+          net += alloc.amountCents
+        }
+      }
+      return net
+    }
+    case 'invoiced':
+      return report.summary.invoiced.currentCents
+    case 'fundedToBank': {
+      if (!hasCardFilter) return report.summary.fundedToBank.cents
+      let fundedCents = 0
+      let fundedCount = 0
+      let unconfirmedCount = 0
+      for (const tx of scopedTx) {
+        if (tx.depositStatus === 'funded' && tx.fundedAmountCents !== null) {
+          fundedCents += tx.fundedAmountCents
+          fundedCount += 1
+        } else if (tx.depositStatus === 'unconfirmed') {
+          unconfirmedCount += 1
+        }
+      }
+      return unconfirmedCount > 0 && fundedCount === 0 ? null : fundedCents
+    }
+    case 'grossReceipts': {
+      let gross = 0
+      for (const tx of scopedTx) {
+        for (const alloc of scopedAllocations(tx)) {
+          if (alloc.amountCents > 0) gross += alloc.amountCents
+        }
+      }
+      return gross
+    }
+    case 'refundsAndReversals': {
+      let refunds = 0
+      for (const tx of scopedTx) {
+        for (const alloc of scopedAllocations(tx)) {
+          if (alloc.amountCents < 0) refunds += Math.abs(alloc.amountCents)
+        }
+      }
+      return refunds
+    }
+    case 'recordedCashCheck':
+      return report.summary.fundedToBank.recordedCashCheckCents
+    case 'processorFees':
+      return report.summary.processorFeesCents
+    case 'unallocatedNet':
+      return report.summary.unallocatedNetCents
+    case 'paymentCount': {
+      let count = 0
+      for (const tx of scopedTx) {
+        if (scopedAllocations(tx).length > 0) count += 1
+      }
+      return count
+    }
+    default:
+      return null
+  }
 }
 
 const CATEGORY_LABELS: Record<IncomeCategory, string> = {
