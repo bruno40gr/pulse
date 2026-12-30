@@ -300,3 +300,16 @@ implementation gaps live in `docs/odeon-delivery-control.md`.
   selection and template creation. Studio editors, Brand guidelines and Asset
   library have no breadcrumbs; editor back controls return to Studio explicitly.
   Brand website import accepts a school domain without requiring a typed protocol.
+
+- **Reporting is a dedicated Management destination with calm, unified tables.**
+  On 30 December 2026 the owner approved placing Reporting under Operations ›
+  Management while keeping Insights separate, opening directly into Payments,
+  Income, Tuition & makeups and Payroll. Cap top summary cards at three figures
+  maximum; Payments leads with total Overdue, Total outstanding and Failed
+  payments. Keep Failed payments as a filter inside the single Payments table
+  alongside aging ranges in Filters. Use the Contacts account-holder hierarchy
+  (primary account holder semibold, co-holders labelled Account holder, students
+  unindented in normal weight below; omit `[Lastname] Household` and `Family`
+  suffixes). Show Oldest due as a date alone, and place Failure reason once in
+  its own column.
+
