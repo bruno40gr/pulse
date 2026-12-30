@@ -304,14 +304,16 @@ implementation gaps live in `docs/odeon-delivery-control.md`.
 - **Reporting is a dedicated Management destination with calm, unified tables.**
   On 30 December 2026 the owner approved placing Reporting under Operations ›
   Management while keeping Insights separate, opening directly into Payments,
-  Income, Tuition & makeups and Payroll. Cap top summary cards at three figures
-  maximum; Payments leads with total Overdue, Total outstanding and Failed
-  payments. Keep Failed payments as a filter inside the single Payments table
-  alongside aging ranges in Filters. Use the Contacts account-holder hierarchy
-  (primary account holder semibold, co-holders labelled Account holder, students
-  unindented in normal weight below; omit `[Lastname] Household` and `Family`
-  suffixes). Show Oldest due as a date alone, and place Failure reason once in
-  its own column. Income leads with Net collected, Invoiced and Funded to bank,
-  opening on Payments & deposits with a Group by selector for Service,
-  Instructor and Payment method.
+  Income, Tuition, Makeups and Payroll. Cap top summary cards at three figures
+  maximum and allow admins to customize those three slots from verified report
+  metrics and optional filters. Payments leads with total Overdue, Total
+  outstanding and Failed payments. Keep Failed payments as a filter inside the
+  single Payments table alongside aging ranges in Filters. Use the Contacts
+  account-holder hierarchy (primary account holder semibold, co-holders
+  labelled Account holder, students unindented in normal weight below; omit
+  `[Lastname] Household` and `Family` suffixes). Show Oldest due as a date
+  alone, and place Failure reason once in its own column. Income leads with Net
+  collected, Invoiced and Funded to bank, opening on Payments & deposits with a
+  Group by selector for Service, Instructor and Payment method. Tuition and
+  Makeups live as separate destinations under Reporting.
 
