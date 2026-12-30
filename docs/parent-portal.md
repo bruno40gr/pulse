@@ -10,7 +10,7 @@ The main app owns `components/parent-portal/ParentPortal.tsx`. The signed-in rou
 - Lessons keeps the student filter, list, calendar and lesson details. The private makeup calendar checks eligibility, hours, availability and current account access again on confirmation. Verified family sessions can cancel one future private lesson under the school’s policy. Moves retain the teacher, room, duration and billing period and require a verified enrollment lifecycle. Shared lessons and series changes stay with staff.
 - Notes shows explicitly family-shared student notes. The email session can add notes and edit its own contributions. Internal and unclassified historical notes stay private. The staff-linked path is read-only for notes.
 - Billing shows issued Odeon invoices with a matching recorded invoice or service recipient and accounts for applied cash. Invoices without recipient evidence are withheld and the total is unavailable. The owner selects a verified recipient when creating an invoice or issuing an unaddressed tuition draft. Earlier invoices with missing recipients remain withheld. Payment methods, collection and refunds remain separate.
-- Account shows the holder and dependent contact details. Email-verified holders can edit their own names, phone and birthday. Login email and family membership changes remain unavailable.
+- Account shows the holder and dependent contact details. Email-verified holders can edit their own names, phone and birthday. They can add a child as a prospect and edit a minor with a primary Child link to this household alone. Login email, adult and shared profiles, and removing a primary family link remain outside self-service.
 
 ## Release boundary
 

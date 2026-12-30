@@ -77,6 +77,25 @@ begin
     and item::text not like '%hidden%';
   assert jsonb_array_length(item#>'{students,0,notes}')=1 and item#>>'{students,0,notes,0,text}'='shared';
   assert jsonb_array_length(item->'students')=1 and item#>>'{students,0,id}'=child::text;
+  declare
+    op uuid:=gen_random_uuid(); added uuid;
+    fields jsonb:='{"first_name":"Alex","last_name":"Smith","date_of_birth":"2020-01-01","email":null,"phone":null}';
+    original jsonb:='{"firstName":"Alex","lastName":"Smith","birthday":"2020-01-01","email":"","phone":""}';
+  begin
+    assert save_parent_child(t,login,op,null,null,fields);
+    assert save_parent_child(t,login,op,null,null,fields);
+    assert not save_parent_child(t,login,gen_random_uuid(),null,null,fields);
+    select (x->>'id')::uuid into strict added from jsonb_array_elements(parent_login_schedule(t,login)->'students') x where x->>'canEdit'='true';
+    assert save_parent_child(t,login,null,added,original,fields||'{"phone":"5551234"}');
+    assert not save_parent_child(t,login,null,added,original,fields);
+    begin perform save_parent_child(t,login,null,other,original,fields); assert false; exception when insufficient_privilege then null; end;
+    reset role;
+    insert into student_accounts values(added,b,'Child',false,false);
+    set local role service_role;
+    begin perform save_parent_child(t,login,null,added,original,fields); assert false; exception when insufficient_privilege then null; end;
+    raise notice 'Family addition, retry, changes and shared household isolation passed';
+    raise exception using errcode='P0F03';
+  exception when sqlstate 'P0F03' then null; end;
   assert save_parent_contact(t,login,prior,changed);
   assert not save_parent_contact(t,login,prior,changed);
   assert parent_login_schedule(t,login)#>>'{holder,phone}'='555-0100';

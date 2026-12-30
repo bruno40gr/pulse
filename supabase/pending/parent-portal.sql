@@ -79,7 +79,7 @@ begin
       where o.status='cancelled' and e.service_type='private' and mc.tenant_id=p_tenant and mc.status='available' and mc.booked_occurrence_id is null
         and (mc.expires_at is null or mc.expires_at>statement_timestamp())),'[]'),
     'students',coalesce((select jsonb_agg(jsonb_build_object('id',id,'name',name,'firstName',first_name,'lastName',last_name,
-      'self',person_id=p_holder,'email',email,'phone',phone,'birthday',date_of_birth,
+      'self',person_id=p_holder,'canEdit',public.parent_can_edit_child(p_tenant,p_account,id),'email',email,'phone',phone,'birthday',date_of_birth,
       'notes',coalesce((select jsonb_agg(jsonb_build_object('id',n->>'id','text',n->>'text',
         'timestamp',n->>'timestamp','actor_name',n->>'actor_name','audience','family','edited_at',n->>'edited_at',
         'actor_id',case when n ? 'parent_login' and n->>'actor_id'=p_holder::text then p_holder end,

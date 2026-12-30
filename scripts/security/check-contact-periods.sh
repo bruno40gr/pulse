@@ -38,6 +38,13 @@ sql < supabase/migrations/202612240008_private_makeup_booking.sql
   sed -n '/^CREATE OR REPLACE FUNCTION public.validate_recurring_calendar_reservations/,/^\$\$;/p' supabase/migrations/202612070022_rolling_calendar_recurrence.sql
   cat scripts/security/private-makeup.sql
   echo 'alter table people add column email text; create schema auth; create table auth.users(id uuid primary key,email text,email_confirmed_at timestamptz,last_sign_in_at timestamptz); create table membership_login_links(auth_user_id uuid);'
+  cat <<'FAMILY'
+alter table students alter column id set default gen_random_uuid(),add column is_minor boolean,
+  add column client_status text,add column message_routing text,add column family_revision bigint default 0;
+create table student_accounts(student_id uuid,account_id uuid,relationship text,is_primary boolean,communication_enabled boolean,primary key(student_id,account_id));
+create table contact_family_operations(tenant_id uuid,operation_id uuid,actor_id uuid,change jsonb,result jsonb,created_at timestamptz,primary key(tenant_id,operation_id));
+FAMILY
+  sed -e '/^begin;$/d' -e '/^commit;$/d' supabase/migrations/202612041300_one_relationship_list.sql
   echo 'alter table contact_charges add column invoice_recipient jsonb;'
   echo 'alter table people add column phone text, add column date_of_birth date, add column student_notes_history jsonb, add column updated_at timestamptz;'
   sed -e '/^begin;$/d' -e '/^commit;$/d' supabase/pending/parent-portal.sql

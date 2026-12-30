@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { FamilyAction, PreviewContact } from '@/lib/academy/academy-family-preview'
 import type { NoteAttachment } from '@/lib/academy/note-links'
 import { ParentLogin, signOutParent } from './ParentLogin'
@@ -17,6 +17,7 @@ export function FamilySchedule({ tenant, makeups: bookingEnabled, emailCodes = f
   const [login, setLogin] = useState(false)
   const [signOutFailed, setSignOutFailed] = useState(false)
   const [family, setFamily] = useState<Family | null>()
+  const addition = useRef<{ fingerprint: string; id: string } | null>(null)
   const [revision, setRevision] = useState(0)
   function refresh() {
     setFamily(undefined)
@@ -87,6 +88,34 @@ export function FamilySchedule({ tenant, makeups: bookingEnabled, emailCodes = f
       return true
     } catch { return false }
   }
+  async function saveDependent(action: FamilyAction) {
+    if (!family?.emailSession || (action.kind !== 'child' && action.kind !== 'contact-details')) return 'Unable to save.'
+    const fields = (person: Pick<PreviewContact, 'firstName' | 'lastName'> & Partial<PreviewContact>) => ({
+      firstName: person.firstName, lastName: person.lastName, email: person.email || '', phone: person.phone || '', birthday: person.birthday || '',
+    })
+    const contact = fields(action.kind === 'child' ? action : action.contact)
+    let body
+    if (action.kind === 'child') {
+      const fingerprint = JSON.stringify([family.account.id, contact])
+      if (addition.current?.fingerprint !== fingerprint) addition.current = { fingerprint, id: crypto.randomUUID() }
+      body = { operation: addition.current.id, contact }
+    } else {
+      const before = family.dependents.find(item => item.id === action.contact.id)
+      if (!before || !family.editableChildren.includes(before.id)) return 'Unable to save.'
+      body = { student: before.id, before: fields(before), contact }
+    }
+    try {
+      const response = await fetch('/api/academy/parent-portal/dependents?tenant=' + encodeURIComponent(tenant), {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+      })
+      if (response.status === 409) return action.kind === 'child' ? 'Check your existing dependents for this student.' : 'This contact changed. Reload before editing.'
+      if (response.status === 400) return 'Check the child’s contact details and birthday.'
+      if (!response.ok || !(await response.json()).ok) return 'Unable to save this dependent.'
+      addition.current = null
+      refresh()
+      return null
+    } catch { return 'Unable to save this dependent.' }
+  }
   async function saveContact(action: FamilyAction) {
     const before = family?.data.contacts?.find(person => person.id === family.account.holderId)
     if (!family?.emailSession || !before || action.kind !== 'contact-details' || action.contact.id !== before.id)
@@ -105,5 +134,5 @@ export function FamilySchedule({ tenant, makeups: bookingEnabled, emailCodes = f
       return null
     } catch { return 'Unable to save contact.' }
   }
-  return <ParentPortal live={{ ...family, session, booking, changes: family.emailSession && bookingEnabled ? { tenant, refresh } : undefined, saveContact: family.emailSession ? saveContact : undefined, canWriteNotes: !!family.emailSession }} onSaveNote={saveNote} />
+  return <ParentPortal live={{ ...family, session, booking, saveDependent: family.emailSession ? saveDependent : undefined, changes: family.emailSession && bookingEnabled ? { tenant, refresh } : undefined, saveContact: family.emailSession ? saveContact : undefined, canWriteNotes: !!family.emailSession }} onSaveNote={saveNote} />
 }

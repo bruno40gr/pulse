@@ -56,7 +56,7 @@ export type PreviewProps = {
   onData: (data: FamilyPreviewData) => void; onMakeups: (state: MakeupPreviewState) => void; onExit: () => void
   embedded?: boolean; onSaveNote: SaveNote
 }
-type Live = PortalRecords & { changes?: { tenant: string; refresh: () => void }; session: ReactNode; booking: ((student: string) => ReactNode) | null; canWriteNotes: boolean; saveContact?: (action: FamilyAction) => Promise<string | null> }
+type Live = PortalRecords & { saveDependent?: (action: FamilyAction) => Promise<string | null>; changes?: { tenant: string; refresh: () => void }; session: ReactNode; booking: ((student: string) => ReactNode) | null; canWriteNotes: boolean; saveContact?: (action: FamilyAction) => Promise<string | null> }
 type Props = (PreviewProps & { preview: Preview; live?: never }) | { live: Live; preview?: never; onSaveNote: SaveNote }
 
 /** The main app owns the portal. Only a preview caller provides simulation commands. */
@@ -234,7 +234,7 @@ export function ParentPortal(props: Props) {
         <div className={styles.accountGrid}>
           <div className={styles.stack}>
             {previewContacts(data).filter(person => person.id === account.holderId).map(contact => <ContactEditor readOnly={!!live && !live.saveContact} lockEmail={!!live} key={contact.id} contact={contact} accountId={account.id} onApply={live?.saveContact ?? apply} />)}
-            <ParentFamilyGroup readOnly={!!live} account={account} students={live?.dependents ?? visible.students.filter(student => student.id !== account.holderId)} onApply={apply} />
+            <ParentFamilyGroup editableChildren={live?.editableChildren} readOnly={!!live && !live.saveDependent} account={account} students={live?.dependents ?? visible.students.filter(student => student.id !== account.holderId)} onApply={live?.saveDependent ?? apply} />
           </div>
           <aside aria-label="Account billing summary" className={styles.stack}>
             <DenseSectionPanel title="Your balance" headingLevel="h2" actions={<Button variant={hasOverdueInvoices ? 'destructive' : 'secondary'} size="sm" onClick={() => navigate('billing')}>View billing</Button>}>

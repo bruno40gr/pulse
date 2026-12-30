@@ -10,7 +10,7 @@ type Lesson = {
 }
 export type FamilyRecords = {
   emailSession?: boolean; familyOnly: boolean; holderName: string; accountId: string | null; today: string; holder: Contact
-  students: (Contact & { self: boolean; notes: PreviewNote[] })[]
+  students: (Contact & { self: boolean; canEdit?: boolean; notes: PreviewNote[] })[]
   subscriptions: { id: string; studentId: string; program: string; starts: string; ends: string | null; cadence: string; rate: number; perLesson: boolean }[]
   lessons: Lesson[]
   credits: { id: string; studentId: string; date: string; program: string; duration: number; expires: string | null }[]
@@ -74,6 +74,7 @@ export function portalRecords(record: FamilyRecords) {
   const data: FamilyPreviewData = { accounts: [account], students, contacts: [holder], invoices, cards: [], lessons: [] }
   const credits = record.credits.filter(item => account.studentIds.includes(item.studentId))
   return { account, data, children, lessons, credits, today: record.today, billingComplete: record.billingComplete,
+    editableChildren: record.students.filter(row => row.canEdit && !row.self).map(row => row.id),
     dependents: students.filter(student => !record.students.some(row => row.id === student.id && row.self)) }
 }
 export type PortalRecords = ReturnType<typeof portalRecords>

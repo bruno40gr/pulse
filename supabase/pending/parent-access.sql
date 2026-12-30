@@ -55,6 +55,8 @@ returns table(person_id uuid,account_id uuid) language sql stable set search_pat
     join public.people p on p.tenant_id=h.tenant_id and p.id=h.person_id
     where h.tenant_id=p_tenant and lower(btrim(p.email))=p_email and p_email<>''
   ) matches where n=1
+    and not exists(select from public.students st where st.person_id=matches.person_id and st.is_minor)
+    and not exists(select from public.people p where p.id=matches.person_id and p.date_of_birth>(current_date-interval '18 years')::date)
 $$;
 revoke all on function public.parent_email_holder(uuid,text) from public,anon,authenticated,service_role;
 
@@ -192,7 +194,7 @@ begin
     or length(p_contact->>'firstName')>100 or length(p_contact->>'lastName')>100 or length(p_contact->>'phone')>40
     then raise invalid_parameter_value; end if;
   birthday:=nullif(p_contact->>'birthday','')::date;
-  if birthday>current_date or not isfinite(birthday) then raise invalid_parameter_value; end if;
+  if birthday>(current_date-interval '18 years')::date or not isfinite(birthday) then raise invalid_parameter_value; end if;
   update public.people set first_name=btrim(p_contact->>'firstName'),last_name=btrim(p_contact->>'lastName'),
     phone=nullif(btrim(p_contact->>'phone'),''),date_of_birth=birthday,updated_at=clock_timestamp()
     where tenant_id=p_tenant and id=person;
@@ -200,4 +202,67 @@ begin
 end $$;
 revoke all on function public.save_parent_contact(uuid,uuid,jsonb,jsonb) from public,anon,authenticated;
 grant execute on function public.save_parent_contact(uuid,uuid,jsonb,jsonb) to service_role;
+-- Use only primary Child links. An adult, a second household or a staff identity
+-- requires the existing staff workflow. A family cannot promote itself.
+create function public.parent_can_edit_child(p_tenant uuid,p_account uuid,p_student uuid)
+returns boolean language sql stable set search_path=pg_catalog as $$
+  select exists(select from public.students s
+    join public.people p on (p.tenant_id,p.id)=(s.tenant_id,s.person_id)
+    join public.student_accounts a on a.student_id=s.id and a.account_id=s.account_id
+    where s.tenant_id=p_tenant and s.id=p_student and s.account_id=p_account
+      and a.is_primary and a.relationship='Child' and s.is_minor is true
+      and p.date_of_birth>(current_date-interval '18 years')::date
+      and not exists(select from public.student_accounts b where b.student_id=s.id and b.account_id<>p_account)
+      and not exists(select from public.students other where other.person_id=p.id and other.id<>s.id)
+      and not exists(select from public.account_holders h where h.person_id=p.id)
+      and not exists(select from public.tenant_memberships m where m.person_id=p.id)
+      and not exists(select from public.instructors i where i.person_id=p.id))
+$$;
+revoke all on function public.parent_can_edit_child(uuid,uuid,uuid) from public,anon,authenticated,service_role;
+
+create function public.save_parent_child(p_tenant uuid,p_login uuid,p_operation uuid,p_student uuid,p_before jsonb,p_fields jsonb)
+returns boolean language plpgsql security definer set search_path=pg_catalog as $$
+declare holder uuid; account uuid; person uuid; prior jsonb; birthday date; command jsonb; result jsonb;
+begin
+  if (p_operation is null)=(p_student is null) or (p_before is null)<>(p_student is null)
+    or jsonb_typeof(p_fields) is distinct from 'object'
+    or p_fields-array['first_name','last_name','date_of_birth','phone','email']<>'{}'::jsonb
+    or nullif(btrim(p_fields->>'first_name'),'') is null or nullif(btrim(p_fields->>'last_name'),'') is null
+    then raise invalid_parameter_value; end if;
+  birthday:=(p_fields->>'date_of_birth')::date;
+  if birthday>current_date or birthday<=(current_date-interval '18 years')::date
+    or (p_student is not null and birthday is null) then raise invalid_parameter_value; end if;
+  perform pg_advisory_xact_lock(hashtextextended(p_tenant::text,210004));
+  select g.person_id,g.account_id into holder,account from public.parent_portal_grants g
+    join public.account_holders h on (h.tenant_id,h.person_id,h.account_id)=(g.tenant_id,g.person_id,g.account_id)
+    join public.people p on p.tenant_id=g.tenant_id and p.id=g.person_id
+    where g.tenant_id=p_tenant and g.login_id=p_login and g.revoked_at is null for share of g,h,p;
+  if not found then raise insufficient_privilege; end if;
+  perform public.parent_login_schedule(p_tenant,p_login);
+  if p_student is null then
+    command:=jsonb_build_object('kind','child','relationship','Child','account_id',account,'fields',p_fields,'source','parent');
+    if not exists(select from public.contact_family_operations where tenant_id=p_tenant and operation_id=p_operation)
+      and exists(select from public.students s join public.people p on p.tenant_id=s.tenant_id and p.id=s.person_id
+        where s.tenant_id=p_tenant and s.account_id=account and lower(btrim(p.first_name))=lower(p_fields->>'first_name')
+          and lower(btrim(p.last_name))=lower(p_fields->>'last_name')
+          and (birthday is null or p.date_of_birth is null or p.date_of_birth=birthday))
+      then return false; end if;
+    result:=public.change_contact_family(p_tenant,holder,p_operation,command);
+    return result->>'saved'='true';
+  end if;
+  select p.id,jsonb_build_object('firstName',coalesce(p.first_name,''),'lastName',coalesce(p.last_name,''),
+    'phone',coalesce(p.phone,''),'birthday',coalesce(to_char(p.date_of_birth,'YYYY-MM-DD'),''),'email',coalesce(p.email,''))
+    into person,prior from public.students s join public.people p on p.tenant_id=s.tenant_id and p.id=s.person_id
+    join public.student_accounts sa on sa.student_id=s.id and sa.account_id=s.account_id
+    where s.tenant_id=p_tenant and s.account_id=account and s.id=p_student and p.id<>holder
+    for update of s,p,sa;
+  if not found or not public.parent_can_edit_child(p_tenant,account,p_student) then raise insufficient_privilege; end if;
+  if prior is distinct from p_before then return false; end if;
+  update public.people set first_name=p_fields->>'first_name',last_name=p_fields->>'last_name',
+    phone=p_fields->>'phone',email=p_fields->>'email',date_of_birth=birthday,updated_at=clock_timestamp()
+    where tenant_id=p_tenant and id=person;
+  return true;
+end $$;
+revoke all on function public.save_parent_child(uuid,uuid,uuid,uuid,jsonb,jsonb) from public,anon,authenticated;
+grant execute on function public.save_parent_child(uuid,uuid,uuid,uuid,jsonb,jsonb) to service_role;
 commit;

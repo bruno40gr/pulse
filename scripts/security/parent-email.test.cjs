@@ -34,6 +34,7 @@ function setup({ allowed = true, enabled = true, revoked = false } = {}) {
       if (name === 'parent_email_attempt') return { data: allowed }
       if (revoked) return { error: { code: '42501' } }
       if (name === 'save_parent_contact') return { data: true }
+      if (name === 'save_parent_child') return { data: true }
       if (name === 'change_parent_lesson') return { data: { action: payload.p_action } }
       if (name === 'save_parent_note') return { data: { id: 'note', audience: 'family' } }
       return { data: name === 'claim_parent_portal' ? 'grant' : { students: [], lessons: [] } }
@@ -227,4 +228,22 @@ test('regular lesson changes use the verified family identity and a reviewed occ
   assert.equal(rpc()[0].payload.p_login,'verified')
   assert.equal(rpc()[0].payload.p_start,null)
   assert.equal(rpc()[1].payload.p_start,'2028-02-20T13:00')
+})
+
+test('adding and editing a child never accepts a chosen account, adult role or existing person link', async () => {
+  const { h, rpc } = setup()
+  const endpoint = h.load('app/api/academy/parent-portal/dependents/route.ts')
+  const contact = { firstName: 'Alex', lastName: 'Smith', phone: '', birthday: '2020-02-02', email: '' }
+  const post = (body, cookie='odeon-parent=fixture') => endpoint.POST(new Request(base+'/dependents?tenant='+HEAD, {
+    method:'POST',headers:{origin,cookie,'content-type':'application/json'}, body:JSON.stringify({contact,...body}),
+  }))
+  assert.equal((await post({operation:HEAD},'staff=test')).status,403)
+  for (const extra of [{account:HEAD},{role:'parent'},{student:HEAD},{personId:HEAD},{contact:{...contact,email:'bad'}}])
+    assert.equal((await post({operation:HEAD,...extra})).status,400)
+  assert.equal(rpc().length,0)
+  assert.equal((await post({operation:HEAD})).status,200)
+  assert.equal((await post({student:HEAD,before:contact})).status,200)
+  assert.equal(rpc()[0].payload.p_login,'verified')
+  assert.equal(rpc()[0].payload.p_student,null)
+  assert.equal(rpc()[1].payload.p_operation,null)
 })
