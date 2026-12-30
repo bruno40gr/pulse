@@ -6,7 +6,7 @@ import {
   type ReportPeriodSpec,
   type ResolvedReportPeriod,
 } from './reporting-contract'
-import type { CustomKpiCardConfig, ReportKpiMetricDefinition } from './reporting-kpi-cards'
+import type { CustomKpiCardConfig, ReportKpiMetricDefinition, ReportKpiPreset } from './reporting-kpi-cards'
 import type { PaymentsAccountHolder } from './reporting-payments'
 
 export type AttendanceCategory = 'attended' | 'missed' | 'canceled' | 'unmarked'
@@ -128,6 +128,15 @@ export const MAKEUPS_DEFAULT_KPI_CARDS: CustomKpiCardConfig[] = [
   { id: 'makeups-slot-1', metricId: 'makeupsOwed', label: 'Makeups owed' },
   { id: 'makeups-slot-2', metricId: 'bookedMakeups', label: 'Booked makeups' },
   { id: 'makeups-slot-3', metricId: 'missedLessons', label: 'Missed lessons' },
+]
+
+export const MAKEUPS_KPI_PRESETS: readonly ReportKpiPreset[] = [
+  { id: 'makeups-slot-1', metricId: 'makeupsOwed', label: 'Makeups owed', description: 'Unbooked makeup lessons still owed' },
+  { id: 'makeups-slot-2', metricId: 'bookedMakeups', label: 'Booked makeups', description: 'Makeup lessons currently scheduled' },
+  { id: 'makeups-slot-3', metricId: 'missedLessons', label: 'Missed lessons', description: 'Excused and unexcused absences in period' },
+  { id: 'makeups-preset-used', metricId: 'usedMakeups', label: 'Used makeups', description: 'Makeup lessons completed in this period' },
+  { id: 'makeups-preset-expired', metricId: 'expiredMakeups', label: 'Expired makeups', description: 'Makeup credits expired under policy' },
+  { id: 'makeups-preset-unmarked', metricId: 'unmarkedLessons', label: 'Unmarked lessons', description: 'Past lessons still missing attendance' },
 ]
 
 function resolveHierarchy(occ: MakeupSourceOccurrence): {

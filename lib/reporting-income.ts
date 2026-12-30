@@ -15,7 +15,7 @@ import {
   type ResolvedComparisonPeriod,
   type ResolvedReportPeriod,
 } from './reporting-contract'
-import type { CustomKpiCardConfig, ReportKpiMetricDefinition } from './reporting-kpi-cards'
+import type { CustomKpiCardConfig, ReportKpiMetricDefinition, ReportKpiPreset } from './reporting-kpi-cards'
 import type { PaymentsAccountHolder, PaymentsStudent } from './reporting-payments'
 
 export type IncomeCategory = 'tuition' | 'booking' | 'service_order' | 'retail' | 'unallocated'
@@ -208,6 +208,15 @@ export const INCOME_DEFAULT_KPI_CARDS: CustomKpiCardConfig[] = [
   { id: 'income-slot-1', metricId: 'netCollected', label: 'Net collected' },
   { id: 'income-slot-2', metricId: 'invoiced', label: 'Invoiced' },
   { id: 'income-slot-3', metricId: 'fundedToBank', label: 'Funded to bank' },
+]
+
+export const INCOME_KPI_PRESETS: readonly ReportKpiPreset[] = [
+  { id: 'income-slot-1', metricId: 'netCollected', label: 'Net collected', description: 'Receipts less refunds and reversals' },
+  { id: 'income-slot-2', metricId: 'invoiced', label: 'Invoiced', description: 'Total billed in the selected period' },
+  { id: 'income-slot-3', metricId: 'fundedToBank', label: 'Funded to bank', description: 'Verified card deposits funded to bank' },
+  { id: 'income-preset-cash-check', metricId: 'recordedCashCheck', label: 'Recorded cash & check', description: 'Cash and check payments recorded manually' },
+  { id: 'income-preset-refunds', metricId: 'refundsAndReversals', label: 'Refunds & reversals', description: 'Total refunded or reversed in this period' },
+  { id: 'income-preset-fees', metricId: 'processorFees', label: 'Processing fees', description: 'Card processing fees absorbed by the school' },
 ]
 
 /**

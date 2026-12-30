@@ -48,12 +48,12 @@ import {
   normalizeCustomKpiCards,
   reportKpiStorageKey,
   type CustomKpiCardConfig,
-  type KpiFilterFieldOption,
   type ResolvedKpiCard,
 } from '@/lib/reporting-kpi-cards'
 import {
   TUITION_DEFAULT_KPI_CARDS,
   TUITION_KPI_CATALOG,
+  TUITION_KPI_PRESETS,
   type SubscriptionMovement,
   type TuitionReportRow,
   type TuitionReportSummary,
@@ -388,24 +388,6 @@ export default function TuitionReportView() {
   const summary = payload?.summary
   const kpiValues = payload?.kpiValues
 
-  const filterFieldOptions: KpiFilterFieldOption[] = useMemo(() => [
-    {
-      key: 'instrument',
-      label: 'Instrument',
-      values: (payload?.availableInstruments ?? []).map(v => ({ value: v, label: v })),
-    },
-    {
-      key: 'program',
-      label: 'Program',
-      values: (payload?.availablePrograms ?? []).map(v => ({ value: v, label: v })),
-    },
-    {
-      key: 'instructor',
-      label: 'Instructor',
-      values: (payload?.availableInstructors ?? []).map(v => ({ value: v, label: v })),
-    },
-  ], [payload?.availableInstruments, payload?.availablePrograms, payload?.availableInstructors])
-
   const resolvedKpiCards: ResolvedKpiCard[] = useMemo(() => {
     return kpiConfigs.map(cfg => {
       const def = TUITION_KPI_CATALOG.find(m => m.id === cfg.metricId)
@@ -677,8 +659,7 @@ export default function TuitionReportView() {
             cards={resolvedKpiCards}
             configs={kpiConfigs}
             defaults={TUITION_DEFAULT_KPI_CARDS}
-            catalog={TUITION_KPI_CATALOG}
-            filterFields={filterFieldOptions}
+            presets={TUITION_KPI_PRESETS}
             onSaveConfigs={handleSaveKpis}
           />
 

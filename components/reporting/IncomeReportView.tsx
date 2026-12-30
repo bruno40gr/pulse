@@ -57,6 +57,7 @@ import {
 import {
   INCOME_DEFAULT_KPI_CARDS,
   INCOME_KPI_CATALOG,
+  INCOME_KPI_PRESETS,
   type DepositStatus,
   type IncomeBreakdownRow,
   type IncomeCategory,
@@ -1051,8 +1052,7 @@ export default function IncomeReportView() {
             cards={resolvedKpiCards}
             configs={kpiConfigs}
             defaults={INCOME_DEFAULT_KPI_CARDS}
-            catalog={INCOME_KPI_CATALOG}
-            filterFields={filterFieldOptions}
+            presets={INCOME_KPI_PRESETS}
             onSaveConfigs={handleSaveKpis}
           />
 

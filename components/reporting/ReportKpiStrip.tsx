@@ -1,25 +1,22 @@
 'use client'
 
-import { useState } from 'react'
-import { SlidersHorizontal } from 'lucide-react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { Check, MoreHorizontal } from 'lucide-react'
 import {
   Button,
   DenseSectionPanel,
-  FieldGrid,
-  Input,
   Modal,
   ModalBody,
   ModalFooter,
   ModalHeader,
-  Select,
 } from '@/components/ui'
 import { ButtonBase } from '@/components/ui/ButtonBase'
 import { colors, spacing, typography } from '@/lib/tokens'
 import {
   MAX_REPORT_KPI_CARDS,
+  MAX_REPORT_KPI_PRESETS,
   type CustomKpiCardConfig,
-  type KpiFilterFieldOption,
-  type ReportKpiMetricDefinition,
+  type ReportKpiPreset,
   type ResolvedKpiCard,
 } from '@/lib/reporting-kpi-cards'
 import styles from './PaymentsReportView.module.css'
@@ -28,216 +25,239 @@ type ReportKpiStripProps = {
   cards: ResolvedKpiCard[]
   configs: CustomKpiCardConfig[]
   defaults: CustomKpiCardConfig[]
-  catalog: readonly ReportKpiMetricDefinition[]
-  filterFields?: readonly KpiFilterFieldOption[]
+  presets: readonly ReportKpiPreset[]
   onSaveConfigs: (next: CustomKpiCardConfig[]) => void
+}
+
+function presetKey(item: Pick<CustomKpiCardConfig, 'metricId' | 'filterKey' | 'filterValue'>): string {
+  return `${item.metricId}::${item.filterKey ?? ''}::${item.filterValue ?? ''}`
+}
+
+function toConfig(preset: ReportKpiPreset): CustomKpiCardConfig {
+  return {
+    id: preset.id,
+    metricId: preset.metricId,
+    label: preset.label,
+    ...(preset.filterKey && preset.filterValue
+      ? { filterKey: preset.filterKey, filterValue: preset.filterValue }
+      : {}),
+  }
 }
 
 export function ReportKpiStrip({
   cards,
   configs,
   defaults,
-  catalog,
-  filterFields = [],
+  presets,
   onSaveConfigs,
 }: ReportKpiStripProps) {
+  const [menuOpen, setMenuOpen] = useState(false)
   const [modalOpen, setModalOpen] = useState(false)
-  const [drafts, setDrafts] = useState<CustomKpiCardConfig[]>(configs)
+  const [selectedIds, setSelectedIds] = useState<string[]>([])
+  const menuRef = useRef<HTMLDivElement>(null)
 
-  const openModal = () => {
-    const padded = configs.slice(0, MAX_REPORT_KPI_CARDS).map(c => ({ ...c }))
-    while (padded.length < MAX_REPORT_KPI_CARDS && defaults[padded.length]) {
-      padded.push({ ...defaults[padded.length] })
+  const visiblePresets = useMemo(
+    () => presets.slice(0, MAX_REPORT_KPI_PRESETS),
+    [presets],
+  )
+
+  const isCustomized = useMemo(() => {
+    if (configs.length !== defaults.length) return true
+    return configs.some((cfg, idx) => presetKey(cfg) !== presetKey(defaults[idx]))
+  }, [configs, defaults])
+
+  useEffect(() => {
+    if (!menuOpen) return
+    const onPointerDown = (event: PointerEvent) => {
+      if (event.target instanceof Node && !menuRef.current?.contains(event.target)) {
+        setMenuOpen(false)
+      }
     }
-    setDrafts(padded)
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setMenuOpen(false)
+    }
+    document.addEventListener('pointerdown', onPointerDown)
+    window.addEventListener('keydown', onKeyDown)
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown)
+      window.removeEventListener('keydown', onKeyDown)
+    }
+  }, [menuOpen])
+
+  const openCustomizeModal = () => {
+    const activeKeys = new Set(configs.map(presetKey))
+    const matched = visiblePresets
+      .filter(p => activeKeys.has(presetKey(p)))
+      .map(p => p.id)
+      .slice(0, MAX_REPORT_KPI_CARDS)
+    setSelectedIds(matched.length > 0 ? matched : visiblePresets.slice(0, MAX_REPORT_KPI_CARDS).map(p => p.id))
+    setMenuOpen(false)
     setModalOpen(true)
   }
 
-  const updateSlot = (index: number, patch: Partial<CustomKpiCardConfig>) => {
-    setDrafts(prev => prev.map((item, i) => {
-      if (i !== index) return item
-      const next = { ...item, ...patch }
-      if (patch.metricId && patch.metricId !== item.metricId) {
-        const def = catalog.find(m => m.id === patch.metricId)
-        if (def) {
-          const prevDef = catalog.find(m => m.id === item.metricId)
-          if (!item.label || item.label === prevDef?.defaultLabel) {
-            next.label = def.defaultLabel
-          }
-          if (next.filterKey && !(def.allowedFilterKeys?.includes(next.filterKey))) {
-            delete next.filterKey
-            delete next.filterValue
-          }
-        }
+  const togglePreset = (id: string) => {
+    setSelectedIds(prev => {
+      if (prev.includes(id)) {
+        return prev.length > 1 ? prev.filter(item => item !== id) : prev
       }
-      if (patch.filterKey === '') {
-        delete next.filterKey
-        delete next.filterValue
-      }
-      return next
-    }))
+      if (prev.length >= MAX_REPORT_KPI_CARDS) return prev
+      return [...prev, id]
+    })
+  }
+
+  const handleSave = () => {
+    const chosen = selectedIds
+      .map(id => visiblePresets.find(p => p.id === id))
+      .filter((p): p is ReportKpiPreset => Boolean(p))
+      .slice(0, MAX_REPORT_KPI_CARDS)
+      .map(toConfig)
+    if (chosen.length > 0) {
+      onSaveConfigs(chosen)
+    }
+    setModalOpen(false)
+  }
+
+  const handleReset = () => {
+    onSaveConfigs(defaults.map(d => ({ ...d })))
+    setMenuOpen(false)
+    setModalOpen(false)
   }
 
   return (
     <>
-      <DenseSectionPanel
-        title="Summary"
-        headingLevel="h2"
-        headerAlignment="center"
-        actions={(
-          <Button
-            type="button"
-            variant="secondary"
-            size="sm"
-            aria-label="Customize KPI cards"
-            onClick={openModal}
-          >
-            <SlidersHorizontal size={14} aria-hidden="true" />
-            <span>Customize cards</span>
-          </Button>
-        )}
-      >
-        <div className={styles.kpiGrid}>
-          {cards.slice(0, MAX_REPORT_KPI_CARDS).map(card => {
-            const labelColor = card.emphasis === 'error'
-              ? colors.error
-              : card.emphasis === 'success'
-                ? colors.success
-                : colors.textSecondary
-            const body = (
-              <>
-                <div style={{ ...typography.metadataLabel, color: labelColor }}>{card.label}</div>
-                <div className={styles.kpiValue}>{card.displayValue}</div>
-                {card.subtext && (
-                  <div style={{ fontSize: typography.sizeSm, color: colors.textSecondary, marginTop: spacing.xs }}>
-                    {card.subtext}
-                  </div>
-                )}
-              </>
-            )
-            if (card.onClick) {
-              return (
-                <ButtonBase
-                  key={card.id}
-                  type="button"
-                  className={styles.kpiButton}
-                  aria-pressed={Boolean(card.active)}
-                  onClick={card.onClick}
-                >
-                  {body}
-                </ButtonBase>
-              )
-            }
-            return (
-              <div key={card.id} className={styles.kpiButton}>
-                {body}
-              </div>
-            )
-          })}
-        </div>
-      </DenseSectionPanel>
-
-      <Modal isOpen={modalOpen} onClose={() => setModalOpen(false)} size="md">
-        <ModalHeader title="Customize KPI cards" onClose={() => setModalOpen(false)} />
-        <ModalBody>
-          <div style={{ display: 'grid', gap: spacing.lg }}>
-            {drafts.map((slot, idx) => {
-              const metricDef = catalog.find(m => m.id === slot.metricId)
-              const allowedFields = filterFields.filter(
-                field => metricDef?.allowedFilterKeys?.includes(field.key) && field.values.length > 0,
-              )
-              const activeField = allowedFields.find(f => f.key === slot.filterKey)
-              return (
-                <div
-                  key={slot.id}
-                  style={{
-                    padding: spacing.md,
-                    borderRadius: 8,
-                    border: `1px solid ${colors.borderLight}`,
-                    background: colors.surface,
-                    display: 'grid',
-                    gap: spacing.sm,
-                  }}
-                >
-                  <div style={{ ...typography.metadataLabel, color: colors.textSecondary }}>
-                    Card {idx + 1}
-                  </div>
-                  <FieldGrid columns={2}>
-                    <Select
-                      label="Metric"
-                      value={slot.metricId}
-                      onChange={event => updateSlot(idx, { metricId: event.target.value })}
-                    >
-                      {catalog.map(metric => (
-                        <option key={metric.id} value={metric.id}>{metric.defaultLabel}</option>
-                      ))}
-                    </Select>
-                    <Input
-                      label="Card label"
-                      value={slot.label}
-                      maxLength={48}
-                      placeholder={metricDef?.defaultLabel ?? 'Label'}
-                      onChange={event => updateSlot(idx, { label: event.target.value })}
-                    />
-                  </FieldGrid>
-                  {allowedFields.length > 0 && (
-                    <FieldGrid columns={2}>
-                      <Select
-                        label="Filter by (optional)"
-                        value={slot.filterKey ?? ''}
-                        onChange={event => {
-                          const nextKey = event.target.value
-                          const nextField = allowedFields.find(f => f.key === nextKey)
-                          updateSlot(idx, {
-                            filterKey: nextKey,
-                            filterValue: nextField?.values[0]?.value ?? '',
-                          })
-                        }}
-                      >
-                        <option value="">All matching records</option>
-                        {allowedFields.map(field => (
-                          <option key={field.key} value={field.key}>{field.label}</option>
-                        ))}
-                      </Select>
-                      {activeField && (
-                        <Select
-                          label="Value"
-                          value={slot.filterValue ?? ''}
-                          onChange={event => updateSlot(idx, { filterValue: event.target.value })}
-                        >
-                          {activeField.values.map(opt => (
-                            <option key={opt.value} value={opt.value}>{opt.label}</option>
-                          ))}
-                        </Select>
-                      )}
-                    </FieldGrid>
+      <DenseSectionPanel>
+        <div className={styles.kpiRow}>
+          <div className={styles.kpiGrid}>
+            {cards.slice(0, MAX_REPORT_KPI_CARDS).map(card => {
+              const labelColor = card.emphasis === 'error'
+                ? colors.error
+                : card.emphasis === 'success'
+                  ? colors.success
+                  : colors.textSecondary
+              const body = (
+                <>
+                  <div style={{ ...typography.metadataLabel, color: labelColor }}>{card.label}</div>
+                  <div className={styles.kpiValue}>{card.displayValue}</div>
+                  {card.subtext && (
+                    <div style={{ fontSize: typography.sizeSm, color: colors.textSecondary, marginTop: spacing.xs }}>
+                      {card.subtext}
+                    </div>
                   )}
+                </>
+              )
+              if (card.onClick) {
+                return (
+                  <ButtonBase
+                    key={card.id}
+                    type="button"
+                    className={styles.kpiButton}
+                    aria-pressed={Boolean(card.active)}
+                    onClick={card.onClick}
+                  >
+                    {body}
+                  </ButtonBase>
+                )
+              }
+              return (
+                <div key={card.id} className={styles.kpiButton}>
+                  {body}
                 </div>
               )
             })}
           </div>
+
+          <div ref={menuRef} className={styles.kpiOverflowWrap}>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              aria-label="Summary card options"
+              aria-expanded={menuOpen}
+              onClick={() => setMenuOpen(open => !open)}
+            >
+              <MoreHorizontal size={16} aria-hidden="true" />
+            </Button>
+            {menuOpen && (
+              <div className={styles.kpiMenu} role="menu" aria-label="Summary card options">
+                <ButtonBase
+                  type="button"
+                  role="menuitem"
+                  className={styles.savedOption}
+                  onClick={openCustomizeModal}
+                >
+                  <span>Customize cards</span>
+                </ButtonBase>
+                {isCustomized && (
+                  <ButtonBase
+                    type="button"
+                    role="menuitem"
+                    className={styles.savedOption}
+                    style={{ color: colors.textSecondary }}
+                    onClick={handleReset}
+                  >
+                    <span>Reset to defaults</span>
+                  </ButtonBase>
+                )}
+              </div>
+            )}
+          </div>
+        </div>
+      </DenseSectionPanel>
+
+      <Modal isOpen={modalOpen} onClose={() => setModalOpen(false)} size="sm">
+        <ModalHeader title="Customize cards" onClose={() => setModalOpen(false)} />
+        <ModalBody>
+          <div style={{ display: 'grid', gap: spacing.md }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: typography.sizeSm, color: colors.textSecondary }}>
+              <span>Choose up to {MAX_REPORT_KPI_CARDS} summary cards</span>
+              <span className={styles.tabular} style={{ fontWeight: typography.weightMedium }}>
+                {selectedIds.length} of {MAX_REPORT_KPI_CARDS} selected
+              </span>
+            </div>
+            <div className={styles.presetList}>
+              {visiblePresets.map(preset => {
+                const selected = selectedIds.includes(preset.id)
+                const disabled = !selected && selectedIds.length >= MAX_REPORT_KPI_CARDS
+                return (
+                  <ButtonBase
+                    key={preset.id}
+                    type="button"
+                    className={styles.presetOption}
+                    aria-pressed={selected}
+                    disabled={disabled}
+                    onClick={() => togglePreset(preset.id)}
+                  >
+                    <span className={styles.presetCheck} aria-hidden="true">
+                      {selected && <Check size={12} strokeWidth={3} />}
+                    </span>
+                    <div style={{ display: 'grid', gap: 2, minWidth: 0 }}>
+                      <div style={{ fontSize: typography.sizeBase, fontWeight: typography.weightMedium, color: colors.text }}>
+                        {preset.label}
+                      </div>
+                      <div style={{ fontSize: typography.sizeSm, color: colors.textSecondary }}>
+                        {preset.description}
+                      </div>
+                    </div>
+                  </ButtonBase>
+                )
+              })}
+            </div>
+          </div>
         </ModalBody>
         <ModalFooter>
-          <Button
-            type="button"
-            variant="ghost"
-            onClick={() => {
-              onSaveConfigs(defaults.map(d => ({ ...d })))
-              setModalOpen(false)
-            }}
-          >
+          <Button type="button" variant="ghost" onClick={handleReset}>
             Reset defaults
           </Button>
-          <Button type="button" variant="secondary" onClick={() => setModalOpen(false)}>Cancel</Button>
+          <Button type="button" variant="secondary" onClick={() => setModalOpen(false)}>
+            Cancel
+          </Button>
           <Button
             type="button"
             variant="primary"
-            onClick={() => {
-              onSaveConfigs(drafts.slice(0, MAX_REPORT_KPI_CARDS))
-              setModalOpen(false)
-            }}
+            disabled={selectedIds.length === 0}
+            onClick={handleSave}
           >
-            Save cards
+            Save
           </Button>
         </ModalFooter>
       </Modal>

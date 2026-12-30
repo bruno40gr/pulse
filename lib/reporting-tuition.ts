@@ -5,7 +5,7 @@ import {
   type ReportPeriodSpec,
   type ResolvedReportPeriod,
 } from './reporting-contract'
-import type { CustomKpiCardConfig, ReportKpiMetricDefinition } from './reporting-kpi-cards'
+import type { CustomKpiCardConfig, ReportKpiMetricDefinition, ReportKpiPreset } from './reporting-kpi-cards'
 import type { PaymentsAccountHolder } from './reporting-payments'
 
 export type TuitionCadence = 'Monthly' | 'Weekly' | 'Every two weeks'
@@ -155,6 +155,15 @@ export const TUITION_DEFAULT_KPI_CARDS: CustomKpiCardConfig[] = [
   { id: 'tuition-slot-1', metricId: 'monthlyRecurringTuition', label: 'Monthly recurring tuition' },
   { id: 'tuition-slot-2', metricId: 'netTuitionChange', label: 'Net tuition change' },
   { id: 'tuition-slot-3', metricId: 'activeStudents', label: 'Active students' },
+]
+
+export const TUITION_KPI_PRESETS: readonly ReportKpiPreset[] = [
+  { id: 'tuition-slot-1', metricId: 'monthlyRecurringTuition', label: 'Monthly recurring tuition', description: 'Active monthly tuition at period close' },
+  { id: 'tuition-slot-2', metricId: 'netTuitionChange', label: 'Net tuition change', description: 'Net monthly change over the period' },
+  { id: 'tuition-slot-3', metricId: 'activeStudents', label: 'Active students', description: 'Unique active students at period close' },
+  { id: 'tuition-preset-retention', metricId: 'studentRetention', label: 'Student retention', description: 'Share of opening students still active' },
+  { id: 'tuition-preset-starts', metricId: 'starts', label: 'New starts', description: 'Subscriptions started in this period' },
+  { id: 'tuition-preset-ended', metricId: 'cancellations', label: 'Ended subscriptions', description: 'Subscriptions ended in this period' },
 ]
 
 /**

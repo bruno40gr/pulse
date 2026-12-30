@@ -6,7 +6,7 @@ import {
   type ReportPeriodSpec,
   type ResolvedReportPeriod,
 } from './reporting-contract'
-import type { CustomKpiCardConfig, ReportKpiMetricDefinition } from './reporting-kpi-cards'
+import type { CustomKpiCardConfig, ReportKpiMetricDefinition, ReportKpiPreset } from './reporting-kpi-cards'
 
 export type PayTermBasis = 'hourly' | 'per-lesson'
 
@@ -135,6 +135,14 @@ export const PAYROLL_DEFAULT_KPI_CARDS: CustomKpiCardConfig[] = [
   { id: 'payroll-slot-1', metricId: 'confirmedHours', label: 'Confirmed hours' },
   { id: 'payroll-slot-2', metricId: 'confirmedPay', label: 'Confirmed pay' },
   { id: 'payroll-slot-3', metricId: 'exceptions', label: 'Needs review' },
+]
+
+export const PAYROLL_KPI_PRESETS: readonly ReportKpiPreset[] = [
+  { id: 'payroll-slot-1', metricId: 'confirmedHours', label: 'Confirmed hours', description: 'Verified teaching hours ready for payroll' },
+  { id: 'payroll-slot-2', metricId: 'confirmedPay', label: 'Confirmed pay', description: 'Verified teacher pay for confirmed lessons' },
+  { id: 'payroll-slot-3', metricId: 'exceptions', label: 'Needs review', description: 'Missing rates, pending covers, or conflicts' },
+  { id: 'payroll-preset-covers', metricId: 'coveredLessons', label: 'Covered lessons', description: 'Approved substitute lessons taught' },
+  { id: 'payroll-preset-missing-rates', metricId: 'missingRates', label: 'Missing pay rates', description: 'Scheduled lessons missing an effective rate' },
 ]
 
 function exceptionLabel(kind: PayrollExceptionKind | null): string | null {

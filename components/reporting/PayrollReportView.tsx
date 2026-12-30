@@ -40,6 +40,7 @@ import {
 import {
   PAYROLL_DEFAULT_KPI_CARDS,
   PAYROLL_KPI_CATALOG,
+  PAYROLL_KPI_PRESETS,
   type PayrollReportSummary,
   type PayrollSortKey,
   type PayrollTeacherRow,
@@ -350,7 +351,7 @@ export default function PayrollReportView() {
             cards={resolvedKpiCards}
             configs={kpiConfigs}
             defaults={PAYROLL_DEFAULT_KPI_CARDS}
-            catalog={PAYROLL_KPI_CATALOG}
+            presets={PAYROLL_KPI_PRESETS}
             onSaveConfigs={handleSaveKpis}
           />
 

@@ -48,12 +48,12 @@ import {
   normalizeCustomKpiCards,
   reportKpiStorageKey,
   type CustomKpiCardConfig,
-  type KpiFilterFieldOption,
   type ResolvedKpiCard,
 } from '@/lib/reporting-kpi-cards'
 import {
   MAKEUPS_DEFAULT_KPI_CARDS,
   MAKEUPS_KPI_CATALOG,
+  MAKEUPS_KPI_PRESETS,
   type AttendanceCategory,
   type MakeupCreditState,
   type MakeupsReportRow,
@@ -380,19 +380,6 @@ export default function MakeupsReportView() {
   const summary = payload?.summary
   const kpiValues = payload?.kpiValues
 
-  const filterFieldOptions: KpiFilterFieldOption[] = useMemo(() => [
-    {
-      key: 'instrument',
-      label: 'Instrument',
-      values: (payload?.availableInstruments ?? []).map(v => ({ value: v, label: v })),
-    },
-    {
-      key: 'instructor',
-      label: 'Instructor',
-      values: (payload?.availableInstructors ?? []).map(v => ({ value: v, label: v })),
-    },
-  ], [payload?.availableInstruments, payload?.availableInstructors])
-
   const resolvedKpiCards: ResolvedKpiCard[] = useMemo(() => {
     return kpiConfigs.map(cfg => {
       const def = MAKEUPS_KPI_CATALOG.find(m => m.id === cfg.metricId)
@@ -632,8 +619,7 @@ export default function MakeupsReportView() {
             cards={resolvedKpiCards}
             configs={kpiConfigs}
             defaults={MAKEUPS_DEFAULT_KPI_CARDS}
-            catalog={MAKEUPS_KPI_CATALOG}
-            filterFields={filterFieldOptions}
+            presets={MAKEUPS_KPI_PRESETS}
             onSaveConfigs={handleSaveKpis}
           />
 

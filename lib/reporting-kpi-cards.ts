@@ -1,4 +1,5 @@
 export const MAX_REPORT_KPI_CARDS = 3
+export const MAX_REPORT_KPI_PRESETS = 6
 
 export type KpiValueFormat = 'currency' | 'signed-currency' | 'count' | 'percent'
 
@@ -24,6 +25,10 @@ export type CustomKpiCardConfig = {
   label: string
   filterKey?: string
   filterValue?: string
+}
+
+export type ReportKpiPreset = CustomKpiCardConfig & {
+  description: string
 }
 
 export type ResolvedKpiCard = {

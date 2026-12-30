@@ -54,6 +54,7 @@ import {
 import {
   PAYMENTS_DEFAULT_KPI_CARDS,
   PAYMENTS_KPI_CATALOG,
+  PAYMENTS_KPI_PRESETS,
   type AgingBucketKey,
   type PaymentsQuickFilter,
   type PaymentsReportRow,
@@ -698,8 +699,7 @@ export default function PaymentsReportView() {
             cards={resolvedKpiCards}
             configs={kpiConfigs}
             defaults={PAYMENTS_DEFAULT_KPI_CARDS}
-            catalog={PAYMENTS_KPI_CATALOG}
-            filterFields={filterFieldOptions}
+            presets={PAYMENTS_KPI_PRESETS}
             onSaveConfigs={handleSaveKpis}
           />
 
