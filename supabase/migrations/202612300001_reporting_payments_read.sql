@@ -83,7 +83,8 @@ as $$
           'charge', a.charge_id,
           'date', r.received_at,
           'cents', a.cents,
-          'method', 'Cash',
+          'method', coalesce(nullif(btrim(r.method), ''), 'Cash'),
+          'payer', nullif(btrim(r.payer), ''),
           'sourceStatus', 'Successful',
           'receiptEligible', true
         )

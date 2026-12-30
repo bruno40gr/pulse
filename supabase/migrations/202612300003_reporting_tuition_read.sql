@@ -1,16 +1,48 @@
 -- Read-only recurring tuition & subscription movement reader (Reporting › ODE-106).
 -- Preserves closed table posture: lifecycle, freeze, and billing term tables remain revoked from app roles.
+-- Reads freeze intervals from operational_subscription_freezes when installed, falling back to operational_enrollment_lifecycles.holds.
 begin;
 
 create or replace function public.read_reporting_tuition(
   p_tenant uuid
 )
 returns jsonb
-language sql
+language plpgsql
 stable
 security definer
 set search_path = ''
 as $$
+declare
+  v_freeze_map jsonb := '{}'::jsonb;
+  v_result jsonb;
+begin
+  if to_regclass('public.operational_subscription_freezes') is not null then
+    execute $q$
+      select coalesce(
+        jsonb_object_agg(
+          enrollment_id::text,
+          freezes
+        ),
+        '{}'::jsonb
+      )
+      from (
+        select
+          f.enrollment_id,
+          jsonb_agg(
+            jsonb_build_object(
+              'startsOn', f.starts_on,
+              'returnsOn', f.returns_on,
+              'reason', f.reason
+            )
+            order by f.starts_on asc, f.operation_id asc
+          ) as freezes
+        from public.operational_subscription_freezes f
+        where f.tenant_id = $1
+        group by f.enrollment_id
+      ) s
+    $q$ into v_freeze_map using p_tenant;
+  end if;
+
   with tenant_enrollments as (
     select
       e.id as enrollment_id,
@@ -45,20 +77,23 @@ as $$
     where ah.tenant_id = p_tenant
     group by ah.account_id
   ),
-  freezes_agg as (
+  lifecycle_holds_agg as (
     select
-      f.enrollment_id,
+      l.enrollment_id,
       jsonb_agg(
         jsonb_build_object(
-          'startsOn', f.starts_on,
-          'returnsOn', f.returns_on,
-          'reason', f.reason
+          'startsOn', lower(h)::date,
+          'returnsOn', upper(h)::date,
+          'reason', null
         )
-        order by f.starts_on asc, f.operation_id asc
+        order by lower(h) asc
       ) as freezes
-    from public.operational_subscription_freezes f
-    where f.tenant_id = p_tenant
-    group by f.enrollment_id
+    from public.operational_enrollment_lifecycles l
+    cross join lateral unnest(l.holds) h
+    where l.tenant_id = p_tenant
+      and not lower_inf(h)
+      and not upper_inf(h)
+    group by l.enrollment_id
   ),
   terms_agg as (
     select
@@ -96,7 +131,7 @@ as $$
           'instructorName', te.instructor_name,
           'startsOn', coalesce(l.starts_on, tm.first_term_start),
           'endsOn', l.ends_on,
-          'freezes', coalesce(fr.freezes, '[]'::jsonb),
+          'freezes', coalesce(v_freeze_map -> te.enrollment_id::text, lh.freezes, '[]'::jsonb),
           'terms', coalesce(tm.terms, '[]'::jsonb),
           'historyComplete', (l.enrollment_id is not null and tm.terms is not null)
         )
@@ -106,10 +141,13 @@ as $$
       left join holders_agg h on h.account_id = te.account_id
       left join public.operational_enrollment_lifecycles l
         on l.tenant_id = p_tenant and l.enrollment_id = te.enrollment_id
-      left join freezes_agg fr on fr.enrollment_id = te.enrollment_id
+      left join lifecycle_holds_agg lh on lh.enrollment_id = te.enrollment_id
       left join terms_agg tm on tm.enrollment_id = te.enrollment_id
     ), '[]'::jsonb)
-  );
+  ) into v_result;
+
+  return v_result;
+end;
 $$;
 
 revoke all on function public.read_reporting_tuition(uuid) from public, anon, authenticated;

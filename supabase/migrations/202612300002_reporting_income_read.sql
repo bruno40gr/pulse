@@ -1,5 +1,6 @@
 -- Read-only school-wide income & reconciliation reader (Reporting › ODE-105, ODE-111, ODE-104).
 -- Preserves closed table posture: tables remain revoked from all app roles; reads go through SECURITY DEFINER.
+-- Optional booking_invoices and service_orders allocations are read dynamically when those tables exist.
 begin;
 
 create or replace function public.read_reporting_income(
@@ -7,11 +8,64 @@ create or replace function public.read_reporting_income(
   p_as_of date default null
 )
 returns jsonb
-language sql
+language plpgsql
 stable
 security definer
 set search_path = ''
 as $$
+declare
+  v_booking_allocs jsonb := '{}'::jsonb;
+  v_order_allocs jsonb := '{}'::jsonb;
+  v_result jsonb;
+begin
+  if to_regclass('public.booking_invoices') is not null then
+    execute $q$
+      select coalesce(
+        jsonb_object_agg(
+          b.account_id::text || ':' || b.invoice_id::text,
+          jsonb_build_array(
+            jsonb_build_object(
+              'id', b.booking_id,
+              'category', 'booking',
+              'offeringId', b.service_id,
+              'offeringName', coalesce(nullif(btrim(b.booking->>'serviceName'), ''), nullif(btrim(b.booking->>'title'), ''), 'Studio booking'),
+              'instructorName', nullif(btrim(b.booking->>'teacherName'), ''),
+              'cents', c.cents - c.credit
+            )
+          )
+        ),
+        '{}'::jsonb
+      )
+      from public.booking_invoices b
+      join public.contact_charges c
+        on c.tenant_id = b.tenant_id and c.account_id = b.account_id and c.id = b.invoice_id
+      where b.tenant_id = $1
+    $q$ into v_booking_allocs using p_tenant;
+  end if;
+
+  if to_regclass('public.service_orders') is not null then
+    execute $q$
+      select coalesce(
+        jsonb_object_agg(
+          o.account_id::text || ':' || o.invoice_id::text,
+          jsonb_build_array(
+            jsonb_build_object(
+              'id', o.id,
+              'category', 'service_order',
+              'offeringId', o.service_id,
+              'offeringName', o.description,
+              'instructorName', o.staff_name,
+              'cents', o.cents
+            )
+          )
+        ),
+        '{}'::jsonb
+      )
+      from public.service_orders o
+      where o.tenant_id = $1 and o.invoice_id is not null
+    $q$ into v_order_allocs using p_tenant;
+  end if;
+
   with tenant_accounts as (
     select a.id, a.name
     from public.accounts a
@@ -73,42 +127,6 @@ as $$
     where l.tenant_id = p_tenant
     group by l.account_id, l.invoice_id
   ),
-  native_booking_allocs as (
-    select
-      b.account_id,
-      b.invoice_id,
-      jsonb_build_array(
-        jsonb_build_object(
-          'id', b.booking_id,
-          'category', 'booking',
-          'offeringId', b.service_id,
-          'offeringName', coalesce(nullif(btrim(b.booking->>'serviceName'), ''), nullif(btrim(b.booking->>'title'), ''), 'Studio booking'),
-          'instructorName', nullif(btrim(b.booking->>'teacherName'), ''),
-          'cents', c.cents - c.credit
-        )
-      ) as lines
-    from public.booking_invoices b
-    join public.contact_charges c
-      on c.tenant_id = b.tenant_id and c.account_id = b.account_id and c.id = b.invoice_id
-    where b.tenant_id = p_tenant
-  ),
-  native_order_allocs as (
-    select
-      o.account_id,
-      o.invoice_id,
-      jsonb_build_array(
-        jsonb_build_object(
-          'id', o.id,
-          'category', 'service_order',
-          'offeringId', o.service_id,
-          'offeringName', o.description,
-          'instructorName', o.staff_name,
-          'cents', o.cents
-        )
-      ) as lines
-    from public.service_orders o
-    where o.tenant_id = p_tenant and o.invoice_id is not null
-  ),
   native_charges as (
     select
       c.account_id,
@@ -127,14 +145,17 @@ as $$
           'due', c.due,
           'issuedAt', c.issued_at,
           'draft', c.issued_at is null,
-          'allocations', coalesce(ta.lines, ba.lines, oa.lines, '[]'::jsonb)
+          'allocations', coalesce(
+            ta.lines,
+            v_booking_allocs -> (c.account_id::text || ':' || c.id::text),
+            v_order_allocs -> (c.account_id::text || ':' || c.id::text),
+            '[]'::jsonb
+          )
         )
         order by c.due asc, c.id asc
       ) as charges
     from public.contact_charges c
     left join native_tuition_allocs ta on ta.account_id = c.account_id and ta.invoice_id = c.id
-    left join native_booking_allocs ba on ba.account_id = c.account_id and ba.invoice_id = c.id
-    left join native_order_allocs oa on oa.account_id = c.account_id and oa.invoice_id = c.id
     where c.tenant_id = p_tenant
     group by c.account_id
   ),
@@ -148,7 +169,8 @@ as $$
           'date', r.received_at,
           'postedDate', r.received_at,
           'cents', a.cents,
-          'method', 'Cash',
+          'method', coalesce(nullif(btrim(r.method), ''), 'Cash'),
+          'payer', nullif(btrim(r.payer), ''),
           'sourceStatus', 'Successful',
           'receiptEligible', false,
           'recordedPayment', true
@@ -330,7 +352,10 @@ as $$
       where (p_as_of is null and (nc.account_id is not null or nt.account_id is not null))
          or (p_as_of is not null and (oc.account_id is not null or ot.account_id is not null))
     ), '[]'::jsonb)
-  );
+  ) into v_result;
+
+  return v_result;
+end;
 $$;
 
 revoke all on function public.read_reporting_income(uuid, date) from public, anon, authenticated;
