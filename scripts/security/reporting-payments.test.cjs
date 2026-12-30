@@ -417,6 +417,7 @@ test('Navigation places Reporting under Management separate from Insights and UI
     ['/dashboard/reporting/income', 'Income'],
     ['/dashboard/reporting/tuition', 'Tuition'],
     ['/dashboard/reporting/makeups', 'Makeups'],
+    ['/dashboard/reporting/payroll', 'Payroll'],
   ])
 
   const teacherOps = workAreasForAccess({ roleKey: 'teacher' }).find(a => a.id === 'operations')
