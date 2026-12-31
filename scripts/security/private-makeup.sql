@@ -190,12 +190,22 @@ begin
     insert into account_holders values(t,a,parent);
     assert parent_email_attempt(t,address,true);
     perform claim_parent_portal(t,login);
-    declare target uuid; token text; options jsonb;
+    declare target uuid; token text; options jsonb; proposal jsonb; staff_quote jsonb;
     begin
       select id into strict target from operational_calendar_occurrences where series_id=series and original_date='2028-02-08';
       select x->'options' into strict options from jsonb_array_elements(parent_login_schedule(t,login)->'lessons') x where x->>'id'=target::text;
       token:=options->>'version';
       assert options->>'move'='true' and options->>'credit'='true' and options->>'cancel'='true';
+      -- Compare the same occurrence and live policy across the two callers.
+      proposal:=jsonb_build_object('accountId',a,'seriesId',series,'occurrenceId',target,
+        'studentId',s,'enrollmentId',e,'initiator','family','scope','occurrence','kind','cancel_lesson');
+      staff_quote:=compute_scheduling_financial_consequences(t,proposal);
+      assert (staff_quote#>>'{makeup,delta}')::int=(options->>'credit')::boolean::int;
+      assert (staff_quote#>>'{financial,balanceDeltaCents}')::int=0;
+      staff_quote:=compute_scheduling_financial_consequences(t,proposal||jsonb_build_object(
+        'kind','reschedule_one_time','proposedWallStart','2028-02-17 15:00'));
+      assert staff_quote->>'canConfirm'='true' and staff_quote#>>'{makeup,action}'='preserve';
+      assert (staff_quote#>>'{financial,balanceDeltaCents}')::int=0;
       begin perform change_parent_lesson(t,other,target,token,'cancel',null); assert false; exception when insufficient_privilege then null; end;
       begin
         update academy_workspaces set state=jsonb_set(state,'{setup,policies}','[{"values":{"familyCancel":"off","familyReschedule":"off"}}]') where tenant_id=t;
@@ -207,6 +217,11 @@ begin
         update operational_calendar_occurrences set wall_start=date_trunc('minute',now() at time zone 'America/Los_Angeles')+interval '2 hours' where id=target;
         options:=parent_lesson_options(t,a,target);
         assert options->>'credit'='false' and options->>'notice'='48' and options->>'timely'='false';
+        staff_quote:=compute_scheduling_financial_consequences(t,proposal);
+        assert staff_quote#>>'{makeup,noticeHours}'=options->>'notice';
+        assert (staff_quote#>>'{makeup,delta}')::int=(options->>'credit')::boolean::int;
+        assert (staff_quote#>>'{financial,balanceDeltaCents}')::int=0;
+        raise notice 'Parent and staff private move, timely and late cancellation quotes agree';
         assert change_parent_lesson(t,login,target,options->>'version','cancel',null)->>'credit'='false';
         assert not exists(select from makeup_credits where source_occurrence_id=target);
         raise exception using errcode='P0L03';
