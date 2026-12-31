@@ -141,7 +141,8 @@ Return only a JSON object with one string field: text (at most ${field === 'summ
       ? (values: Record<string, unknown>) => {
           const headline = typeof values?.headline === 'string' ? values.headline.trim() : null
           const supportingText = typeof values?.supportingText === 'string' ? values.supportingText.trim() : null
-          const ctaLabel = typeof values?.cta === 'string' ? values.cta.trim() : ''
+          const rawCta = typeof values?.cta === 'string' ? values.cta : typeof values?.ctaLabel === 'string' ? values.ctaLabel : ''
+          const ctaLabel = rawCta.trim()
           if (headline === null || supportingText === null || headline.length > 100 || supportingText.length > 240 ||
             ctaLabel.length > 140 || (!headline && !supportingText) || (copy.ctaLabel && !ctaLabel)) throw Object.assign(new Error('Invalid polish'), { code: 'invalid_shape' })
           return { headline, supportingText, ctaLabel }
@@ -176,8 +177,9 @@ Return only a JSON object with one string field: text (at most ${field === 'summ
     }
     const over = () => {
       const parsed = parseReply()
+      const parsedCta = typeof parsed?.cta === 'string' ? parsed.cta : parsed?.ctaLabel
       return copy
-        ? overLength(parsed?.headline, headlineLimit) || overLength(parsed?.supportingText, supportingLimit) || overLength(parsed?.cta, ctaLimit)
+        ? overLength(parsed?.headline, headlineLimit) || overLength(parsed?.supportingText, supportingLimit) || overLength(parsedCta, ctaLimit)
         : overLength(parsed?.text, textLimit)
     }
     if (over()) {

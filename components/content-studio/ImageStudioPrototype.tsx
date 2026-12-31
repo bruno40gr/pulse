@@ -598,7 +598,12 @@ export default function ImageStudioPrototype({ initialBrand, connected = true }:
               kind: 'design',
               draftId: currentDraftId,
               requestId: crypto.randomUUID(),
-              output: { width: resolvedFormat.width, height: resolvedFormat.height, use: resolvedFormat.use },
+              output: {
+                platform: 'custom',
+                width: resolvedFormat.width,
+                height: resolvedFormat.height,
+                use: resolvedFormat.use,
+              },
               title: formatBrief.headline.trim(),
               supportingText: formatBrief.supportingText.trim(),
               cta: formatBrief.ctaLabel.trim(),
