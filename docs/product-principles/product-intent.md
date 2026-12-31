@@ -332,6 +332,9 @@ implementation gaps live in `docs/odeon-delivery-control.md`.
   teaching hours and paid admin duty hours per staff member (Teaching hours,
   Admin hours, Total hours, Lessons) without read-only Needs review alerts.
   All Reporting drawer Contacts links deep-link via `/dashboard/contacts?contact=`
-  (or `?account=`).
+  (or `?account=`). Admin makeup credit cleanup (setting an expiration date or
+  removing an unused credit with an audit note) lives in Contacts › Makeups on
+  the family profile while Reporting remains read-only.
+
 
 

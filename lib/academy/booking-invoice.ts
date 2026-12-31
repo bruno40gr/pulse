@@ -1,7 +1,15 @@
 import { timeMinutes } from '../scheduling-policy'
-import { bookingOnDate, configuredBlocks, overlap } from './booking-time'
+import { bookingOnDate, configuredBlocks, overlap, parseSchedule } from './booking-time'
 import type { CalendarBooking } from './academy-calendar-booking'
-import type { SetupRecord } from '../school-setup-content'
+import {
+  teacherAvailabilityForDate,
+  teacherWeekAvailability,
+  type SetupRecord,
+  type TeacherAvailability,
+  type TeacherDateOverride,
+  type TeacherTimeOff,
+  type TeacherWeekSchedule,
+} from '../school-setup-content'
 import { invoiceServices } from '../contact-invoice-services'
 import { UUID_PATTERN } from '../band-creation-draft'
 
@@ -69,6 +77,46 @@ function occupied(booking: CalendarBooking, other: CalendarBooking) {
   return !Number.isFinite(otherStart) || overlap(start, start + booking.duration, otherStart, otherStart + other.duration)
 }
 
+function closedForBooking(setup: Setup, booking: CalendarBooking) {
+  const policy = setup.policies?.[0]?.values || {}
+  const roomLocation = booking.roomId
+    ? setup.locations?.find(loc => (loc.rooms ?? []).some(r => r.id === booking.roomId))?.id
+    : undefined
+  const closureLocation = booking.locationId || roomLocation
+  const closures = parseSchedule<{ start: string; end: string; location: string }[]>(policy.closures, [])
+  if (closures.some(item => booking.date >= item.start && booking.date <= item.end &&
+      (!closureLocation || item.location === 'all' || item.location === closureLocation))) return true
+  if (policy.start && policy.end && booking.date >= policy.start && booking.date <= policy.end) return true
+  return false
+}
+
+function staffUnavailableForBooking(setup: Setup, booking: CalendarBooking) {
+  if (!booking.teacherId) return false
+  const teacher = setup.teachers?.find(t => t.id === booking.teacherId)
+  if (!teacher) return true
+  const values = teacher.values || {}
+  const hasSavedSchedule = Boolean(
+    values.availability || values.availabilityWeeks || values.availabilityOverrides || values.timeOff || values.days,
+  )
+  if (!hasSavedSchedule) return false
+  const days = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
+  const base = parseSchedule<TeacherAvailability[]>(
+    values.availability,
+    days.flatMap((day, index) => values.days?.includes(day)
+      ? [{ id: `legacy:${index}`, day: index, from: timeMinutes(values.from || '09:00'), to: timeMinutes(values.to || '21:00') }]
+      : []),
+  )
+  const blocks = teacherAvailabilityForDate(
+    teacherWeekAvailability(base, parseSchedule<TeacherWeekSchedule[]>(values.availabilityWeeks, []), booking.date),
+    parseSchedule<TeacherDateOverride[]>(values.availabilityOverrides, []),
+    parseSchedule<TeacherTimeOff[]>(values.timeOff, []),
+    booking.date,
+  )
+  const from = timeMinutes(booking.time)
+  const to = from + booking.duration
+  return !blocks.some(block => from >= block.from && to <= block.to)
+}
+
 export function bookingCharge(setup: Setup, booking: CalendarBooking, invoice: BookingInvoice, existing: CalendarBooking[]) {
   if (!invoice || !booking || typeof invoice.account !== 'string' || !UUID_PATTERN.test(invoice.account) ||
       (invoice.payer !== undefined && (typeof invoice.payer !== 'string' || !UUID_PATTERN.test(invoice.payer))) ||
@@ -78,6 +126,8 @@ export function bookingCharge(setup: Setup, booking: CalendarBooking, invoice: B
       (booking.kind === 'studio' && !setup.teachers?.some(t => t.id === booking.teacherId && Number(t.values.engineeringLevel) >= 1)) ||
       (booking.kind === 'service' && booking.teacherId && !setup.teachers?.some(t => t.id === booking.teacherId)) ||
       timeMinutes(booking.time) < 360 || timeMinutes(booking.time) + booking.duration > 1320 ||
+      closedForBooking(setup, booking) ||
+      staffUnavailableForBooking(setup, booking) ||
       configuredBlocks(setup).some(b => occupied(booking, b)) ||
       existing.some(b => !b || b.id === booking.id || occupied(booking, b)) ||
       !Number.isSafeInteger(invoice.cents) || invoice.cents < 1 || invoice.cents > 999999999) return null

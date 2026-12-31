@@ -11,6 +11,11 @@ const validStart = (value: unknown) => {
   const date = new Date(value + ':00Z')
   return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 16) === value
 }
+const validDate = (value: unknown) => {
+  if (typeof value !== 'string' || !/^\d{4}-\d\d-\d\d$/.test(value)) return false
+  const date = new Date(value + 'T00:00:00Z')
+  return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value
+}
 const invalid = () => reply({ error: 'Check the makeup request.' }, 400)
 
 export async function POST(request: Request) {
@@ -29,7 +34,7 @@ export async function POST(request: Request) {
     input = JSON.parse(raw)
     if (!input || typeof input !== 'object' || Array.isArray(input)) return invalid()
   } catch { return invalid() }
-  const { view, action, enrollment, account, student, credit, requestId, start, cancel, review } = input
+  const { view, action, enrollment, account, student, credit, requestId, start, cancel, review, expiresDate, note } = input
   if (view !== 'staff' && view !== 'self') return invalid()
   const tenant = url.searchParams.get('tenant')
   if (!tenant) return invalid()
@@ -76,10 +81,36 @@ export async function POST(request: Request) {
       allowed.push('review')
       if (!review || typeof review !== 'object' || Array.isArray(review)) return invalid()
     }
+  } else if (action === 'set_expiry' || action === 'remove') {
+    if (view !== 'staff' || identity.p_self) return reply({ error: 'Access denied.' }, 403)
+    allowed.push('credit', 'note')
+    if (action === 'set_expiry') {
+      allowed.push('expiresDate')
+      if (!validDate(expiresDate)) return invalid()
+    }
+    if (!id(credit) || (note !== undefined && (typeof note !== 'string' || note.length > 400))) return invalid()
   } else return invalid()
   if (Object.keys(input).some(key => !allowed.includes(key))) return invalid()
   const unavailable = () => reply({ error: 'Could not verify this booking. Check Makeups before trying again.' }, 503)
   try {
+    if (action === 'set_expiry' || action === 'remove') {
+      const { data, error } = await supabaseAdmin.rpc('manage_makeup_credit', {
+        p_tenant: identity.p_tenant,
+        p_member: identity.p_member,
+        p_source: identity.p_source,
+        p_login: identity.p_login,
+        p_credit: credit,
+        p_action: action,
+        p_expires_date: action === 'set_expiry' ? expiresDate : null,
+        p_note: typeof note === 'string' && note.trim() ? note.trim() : null,
+      })
+      if (!error && data) return success(data)
+      if (error?.code === '42501') return reply({ error: 'You cannot manage this makeup credit.' }, 403)
+      if (error?.code === 'P0002') return reply({ error: 'This makeup credit was not found.' }, 404)
+      if (error?.code === 'PT409') return reply({ error: 'Only unused makeup credits can be changed here. Refresh Makeups.' }, 409)
+      if (error?.code === '22007') return reply({ error: 'Choose an expiration date today or later.' }, 422)
+      return reply({ error: 'Could not update this makeup credit. Refresh Makeups and try again.' }, 503)
+    }
     const args = { ...identity, p_credit: credit ?? null, p_start: start ?? null }
     if (action === 'times') {
       const { data, error } = await supabaseAdmin.rpc('private_makeup_times', args)

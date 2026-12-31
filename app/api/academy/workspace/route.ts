@@ -157,7 +157,13 @@ export async function PUT(request: Request) {
   const { data, error } = charge
     ? await supabaseAdmin.rpc('save_invoiced_booking', { ...args, p_charge: charge })
     : await supabaseAdmin.rpc('save_authorized_academy_workspace', args)
-  if (error?.code === 'PT412') return NextResponse.json({ error: 'Check the payer for this account before invoicing.' }, { status: 409 })
+  if (error?.code === 'PT412') {
+    return NextResponse.json({
+      error: /family terms/i.test(error.message ?? '')
+        ? 'A current account holder must accept the school terms before invoicing.'
+        : 'Check the payer for this account before invoicing.',
+    }, { status: 409 })
+  }
   if (error?.code === 'PT409') return NextResponse.json({ error: 'Booking already invoiced. Review the invoice before changing or cancelling the booking.' }, { status: 409 })
   if (charge && error?.code === 'P0002') return NextResponse.json({ error: 'Choose a billing account at this school.' }, { status: 422 })
   if (error?.code === '42501') return NextResponse.json({ error: 'You do not have permission to save these school changes.' }, { status: 403 })
@@ -194,7 +200,13 @@ export async function POST(request: Request) {
     p_action: op === 'create' ? { id, op, account, payer, staff, service, rate, quantity, cents, basis, timing, name }
       : op === 'reassign' ? { id, op, payer, revision } : { id, op, revision },
   })
-  if (error?.code === 'PT412') return NextResponse.json({ error: 'Check the payer for this account before invoicing.' }, { status: 409 })
+  if (error?.code === 'PT412') {
+    return NextResponse.json({
+      error: /family terms/i.test(error.message ?? '')
+        ? 'A current account holder must accept the school terms before invoicing.'
+        : 'Check the payer for this account before invoicing.',
+    }, { status: 409 })
+  }
   if (error || data?.id !== id) return NextResponse.json({
     error: error?.code === 'PT409' ? 'The order or school settings changed. Reload before continuing.' : 'Could not confirm the order. Check Enrollments and bookings before retrying.',
   }, { status: error?.code === 'PT409' ? 409 : 503 })

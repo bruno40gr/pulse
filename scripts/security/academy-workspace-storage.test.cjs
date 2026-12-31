@@ -445,3 +445,75 @@ test('service payer changes send only the order, selected payer and expected rev
     { id, op: 'reassign', payer, revision: null }, { id, op: 'issue', revision: id },
   ])
 })
+
+test('ODE-119: distinguishes missing school terms acceptance from payer errors on booking and service order routes', async () => {
+  const id = '00000000-0000-4000-8000-000000000009'
+  const account = '00000000-0000-4000-8000-000000000008'
+
+  async function callOrder(errorMessage) {
+    const harness = createHarness(), base = scenario()
+    base.fixtures.roles[0].key = 'owner'
+    harness.setScenario({
+      ...base,
+      env: { CONTACT_BOOKING_INVOICES_ENABLED: '1', CONTACT_BILLING_WRITES_ENABLED: '1', ENABLE_CONNECTED_SCHOOL_ONBOARDING: 'true' },
+      rpcErrors: { service_order_action: { code: 'PT412', message: errorMessage } },
+    })
+    const route = harness.load('app/api/academy/workspace/route.ts')
+    const res = await route.POST(new Request(request().url, {
+      method: 'POST',
+      headers: { origin: 'http://synthetic.invalid', 'content-type': 'application/json' },
+      body: JSON.stringify({ id, op: 'complete', tenant: HEAD }),
+    }))
+    return { status: res.status, body: await res.json() }
+  }
+
+  const termsRes = await callOrder('Family terms required')
+  assert.equal(termsRes.status, 409)
+  assert.match(termsRes.body.error, /accept the school terms/i)
+
+  const payerRes = await callOrder('check invoice payer')
+  assert.equal(payerRes.status, 409)
+  assert.match(payerRes.body.error, /check the payer/i)
+
+  // Verify bookingCharge rechecks school closures, teacher availability, and time off
+  const { bookingRates, bookingCharge } = h.load('lib/academy/booking-invoice.ts')
+  const booking = { id: 'one', kind: 'service', serviceId: 'guitar', roomId: 'r1', teacherId: 't1', date: '2027-01-04', time: '13:00', duration: 45, repeat: 'once', status: 'Scheduled' }
+  const baseSetup = {
+    locations: [{ id: 'loc1', rooms: [{ id: 'r1', allServices: true, serviceIds: [] }] }],
+    teachers: [{
+      id: 't1',
+      values: {
+        availability: JSON.stringify([{ id: 'a1', day: 0, from: 720, to: 1020 }]), // Monday 12:00-17:00
+        timeOff: '[]',
+      },
+    }],
+    services: [{ id: 'guitar', values: { name: 'Guitar setup', ownPrice: 'Has its own price', price: '45', durations: '45' } }],
+    policies: [{ id: 'p1', values: { closures: '[]' } }],
+  }
+  const [rate] = bookingRates(baseSetup, booking)
+  const invoice = { booking: 'one', option: rate.id, cents: 4500, account, due: booking.date }
+
+  assert.equal(bookingCharge(baseSetup, booking, invoice, []).cents, 4500)
+
+  // School closure on booking date rejects invoicing
+  const closedSetup = { ...baseSetup, policies: [{ id: 'p1', values: { closures: JSON.stringify([{ start: '2027-01-04', end: '2027-01-05', location: 'all' }]) } }] }
+  assert.equal(bookingCharge(closedSetup, booking, invoice, []), null)
+
+  // Teacher time off on booking date rejects invoicing
+  const timeOffSetup = {
+    ...baseSetup,
+    teachers: [{ ...baseSetup.teachers[0], values: { ...baseSetup.teachers[0].values, timeOff: JSON.stringify([{ id: 'to1', start: '2027-01-04', end: '2027-01-04' }]) } }],
+  }
+  assert.equal(bookingCharge(timeOffSetup, booking, invoice, []), null)
+
+  // Outside teacher saved hours rejects invoicing
+  assert.equal(bookingCharge(baseSetup, { ...booking, time: '10:00' }, invoice, []), null)
+
+  // CalendarBookingModal defaults non-lesson one-off work to À-la-carte
+  const nodeFs = require('node:fs')
+  const nodePath = require('node:path')
+  const modalSource = nodeFs.readFileSync(nodePath.resolve(__dirname, '..', '..', 'components/academy/odeon-demo/CalendarBookingModal.tsx'), 'utf8')
+  assert.match(modalSource, /arrangement:\s*initialKind === 'lesson' \? 'Monthly subscription' : 'À-la-carte'/)
+  assert.match(modalSource, /arrangement:\s*kindNext === 'lesson' && !single \? 'Monthly subscription' : 'À-la-carte'/)
+})
+

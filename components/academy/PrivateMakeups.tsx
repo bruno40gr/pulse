@@ -13,6 +13,7 @@ import layout from '@/components/enrollment/CalendarBookingLayout.module.css'
 import { ButtonBase } from '@/components/ui/ButtonBase'
 import { Button } from '@/components/ui/Button'
 import { DenseSectionPanel } from '@/components/ui/DenseSectionPanel'
+import { Input } from '@/components/ui/Input'
 import { Notice } from '@/components/ui/Notice'
 import { colors, spacing, typography } from '@/lib/tokens'
 
@@ -90,8 +91,13 @@ function CreditRow({ item, tenant, view, scheduling, onSchedule, onSaved, onRefr
   item: Credit; tenant: string; view: Scope['view']; onSaved: OnChanged; onRefresh: () => void
 }) {
   const last = item.expires ? dayAt(item.expires, item.timezone) : undefined
+  const today = dayAt(new Date().toISOString(), item.timezone)
   const [start, setStart] = useState('')
   const [reviewingCancellation, setReviewingCancellation] = useState(false)
+  const [editingExpiry, setEditingExpiry] = useState(false)
+  const [expiryInput, setExpiryInput] = useState(last || '')
+  const [removingCredit, setRemovingCredit] = useState(false)
+  const [removeNote, setRemoveNote] = useState('')
   const [review, setReview] = useState<Review | null>(null)
   const [requestId, setRequestId] = useState('')
   const [busy, setBusy] = useState(false)
@@ -130,6 +136,29 @@ function CreditRow({ item, tenant, view, scheduling, onSchedule, onSaved, onRefr
       setError(cause instanceof Error && cause.message && !(cause instanceof TypeError) ? cause.message : 'Could not verify the booking. Refresh Makeups before trying again.')
     } finally { setBusy(false) }
   }
+  async function submitAdminCredit(adminAction: 'set_expiry' | 'remove') {
+    if (busy || self || cancelling) return
+    if (adminAction === 'set_expiry' && !expiryInput) {
+      setError('Choose an expiration date.')
+      return
+    }
+    setError(''); setBusy(true)
+    try {
+      await send(tenant, {
+        view: 'staff',
+        action: adminAction,
+        credit: item.credit,
+        ...(adminAction === 'set_expiry' ? { expiresDate: expiryInput } : {}),
+        ...(adminAction === 'remove' && removeNote.trim() ? { note: removeNote.trim() } : {}),
+      })
+      setEditingExpiry(false)
+      setRemovingCredit(false)
+      setRemoveNote('')
+      onSaved(null)
+    } catch (cause) {
+      setError(cause instanceof Error && cause.message && !(cause instanceof TypeError) ? cause.message : 'Could not update this makeup credit. Refresh Makeups before trying again.')
+    } finally { setBusy(false) }
+  }
   const expiry = last && 'Expires ' + new Intl.DateTimeFormat('en-US', { timeZone: 'UTC', dateStyle: 'medium' }).format(new Date(last + 'T00:00Z'))
   function resetSelection() { setReview(null); setStart(''); setError('') }
   if (scheduling) return <MakeupWeek item={item} tenant={tenant} view={view} busy={busy}
@@ -150,8 +179,9 @@ function CreditRow({ item, tenant, view, scheduling, onSchedule, onSaved, onRefr
     </LoadingButton>
     <Button type="button" variant="ghost" disabled={busy} onClick={() => onSchedule(null)}>Cancel</Button>
   </MakeupWeek>
+  const panelIdle = !reviewingCancellation && !editingExpiry && !removingCredit
   return <DenseSectionPanel title={[item.student, item.subject].filter(Boolean).join(' · ')}
-    actions={!reviewingCancellation && <Button variant="secondary" size="sm" style={{ whiteSpace: 'normal', overflowWrap: 'anywhere' }} onClick={() => {
+    actions={panelIdle && <Button variant="secondary" size="sm" style={{ whiteSpace: 'normal', overflowWrap: 'anywhere' }} onClick={() => {
       setRequestId(crypto.randomUUID())
       if (cancelling) setReviewingCancellation(true)
       else onSchedule(item)
@@ -160,8 +190,70 @@ function CreditRow({ item, tenant, view, scheduling, onSchedule, onSaved, onRefr
     <div style={stack}>
       <div>{item.scheduled ? local(item.scheduled) + ' · ' + zone : 'Missed ' + local(item.missed)}
         <div style={muted}>{item.minutes} min{item.location && ' · ' + item.location}
-          {!cancelling && expiry && ' · ' + expiry}</div>
+          {!cancelling && (expiry ? ' · ' + expiry : ' · No expiration')}</div>
       </div>
+      {!self && !cancelling && panelIdle && (
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: spacing.sm }}>
+          <Button type="button" variant="ghost" size="sm" onClick={() => {
+            setExpiryInput(last || today)
+            setEditingExpiry(true)
+            setRemovingCredit(false)
+            setError('')
+          }}>
+            {last ? 'Change expiration' : 'Set expiration'}
+          </Button>
+          <Button type="button" variant="ghost" size="sm" onClick={() => {
+            setRemovingCredit(true)
+            setEditingExpiry(false)
+            setError('')
+          }}>
+            Remove credit
+          </Button>
+        </div>
+      )}
+      {editingExpiry && (
+        <form style={stack} onSubmit={event => { event.preventDefault(); void submitAdminCredit('set_expiry') }}>
+          <Input
+            label="Expiration date"
+            type="date"
+            min={today}
+            value={expiryInput}
+            onChange={event => setExpiryInput(event.target.value)}
+          />
+          {error && <Notice variant="error">{error}</Notice>}
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: spacing.md }}>
+            <Button type="submit" size="sm" disabled={busy || !expiryInput}>
+              {busy ? 'Saving…' : 'Save expiration'}
+            </Button>
+            <Button type="button" variant="ghost" size="sm" disabled={busy} onClick={() => { setEditingExpiry(false); setError('') }}>
+              Cancel
+            </Button>
+          </div>
+        </form>
+      )}
+      {removingCredit && (
+        <form style={stack} onSubmit={event => { event.preventDefault(); void submitAdminCredit('remove') }}>
+          <div style={muted}>
+            Removing this credit clears it from {student}’s available balance while preserving the record in Reporting.
+          </div>
+          <Input
+            label="Reason (optional)"
+            placeholder="e.g. Legacy credit with no expiration"
+            maxLength={400}
+            value={removeNote}
+            onChange={event => setRemoveNote(event.target.value)}
+          />
+          {error && <Notice variant="error">{error}</Notice>}
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: spacing.md }}>
+            <Button type="submit" size="sm" variant="destructive" disabled={busy}>
+              {busy ? 'Removing…' : 'Remove credit'}
+            </Button>
+            <Button type="button" variant="ghost" size="sm" disabled={busy} onClick={() => { setRemovingCredit(false); setError('') }}>
+              Keep credit
+            </Button>
+          </div>
+        </form>
+      )}
       {reviewingCancellation && <form style={stack} onSubmit={event => { event.preventDefault(); void submit() }}>
         {review && review.outcome !== 'booked' && <div>{cancellationCopy[review.outcome]}</div>}
         {error && <Notice variant="error">{error} <Button type="button" variant="secondary" size="sm" onClick={onRefresh}>Refresh makeups</Button></Notice>}
