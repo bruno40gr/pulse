@@ -509,6 +509,7 @@ test('fingerprint changes deterministically whenever calendar revision or invoic
     ...baseInput,
     invoice: { id: 'inv-12', cents: 18000, credit: 0, paid: 5000, draft: false },
   })
+  assert.notEqual(a.fingerprint, evaluateSchedulingConsequences({ ...baseInput, current: { ...baseInput.current, occurrenceId: 'other' } }).fingerprint)
   assert.equal(a.fingerprint, b.fingerprint)
   assert.notEqual(a.fingerprint, c.fingerprint)
   assert.notEqual(a.fingerprint, d.fingerprint)
@@ -599,6 +600,13 @@ test('consequences route handles preview, commit, duplicate, stale 409, reverse,
     },
   })
 
+  for (const initiator of [undefined, 'staff']) {
+    const ambiguous = await activeRoute.POST(makeRequest({
+      action: 'preview',
+      proposal: { kind: 'cancel_lesson', initiator, scope: 'occurrence', accountId: ACCOUNT_ID },
+    }))
+    assert.equal(ambiguous.status, 400)
+  }
   const previewRes = await activeRoute.POST(makeRequest({
     action: 'preview',
     proposal: { kind: 'cancel_lesson', initiator: 'teacher', scope: 'occurrence', accountId: ACCOUNT_ID },

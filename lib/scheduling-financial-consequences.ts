@@ -799,7 +799,8 @@ export function evaluateSchedulingConsequences(input: SchedulingConsequenceInput
   const headlines = [financial.summary, makeup.summary, ...reviewReasons]
 
   const fingerprintPayload = {
-    version: 1,
+    version: 2,
+    proposal: input,
     kind: input.kind,
     initiator: input.initiator,
     scope: input.scope,

@@ -21,13 +21,6 @@ import type { ChangeInitiator, SchedulingConsequencePreview } from '@/lib/schedu
 
 const emptyMakeups: MakeupPreviewState = { items: [], absences: [] }
 
-function inferInitiator(reason?: string): ChangeInitiator {
-  const text = (reason || '').toLowerCase()
-  if (text.includes('teacher') || text.includes('instructor')) return 'teacher'
-  if (text.includes('school') || text.includes('holiday') || text.includes('closure') || text.includes('weather')) return 'school'
-  return 'family'
-}
-
 /** The school's own week. No sample rows; nothing is fabricated when data is absent. */
 export default function SchoolWeekCalendar({ financialReview = false }: { financialReview?: boolean }) {
   const router = useRouter()
@@ -144,6 +137,7 @@ export default function SchoolWeekCalendar({ financialReview = false }: { financ
     date?: string
     time?: string
     teacher?: string
+    initiator?: Exclude<ChangeInitiator, 'staff'>
     reason?: string
   }): Promise<string | null> => {
     const occurrence = externalOccurrences.find(item => item.id === input.occurrenceId)
@@ -209,7 +203,8 @@ export default function SchoolWeekCalendar({ financialReview = false }: { financ
       }
 
       const kind = input.status === 'cancelled' ? 'cancel_lesson' : 'reschedule_one_time'
-      const initiator = input.status === 'cancelled' ? inferInitiator(reason) : 'staff'
+      const initiator = input.status === 'cancelled' ? input.initiator : 'staff'
+      if (!initiator) return 'Choose who requested the cancellation.'
       const studentId = occurrence.studentIds?.[0]
       const accountId = studentId
         ? data?.accounts?.find(acc => acc.studentIds.includes(studentId))?.id
@@ -337,6 +332,7 @@ export default function SchoolWeekCalendar({ financialReview = false }: { financ
       activeMakeup.current = { enrollment, showBooking }
       setMakeup(activeMakeup.current)
     } : undefined}
+    financialReview={financialReview}
     onLessonCorrection={correctLesson}
     onCancelBooking={async id => {
       const current = data.calendarBookings?.find(item => item.id === id)

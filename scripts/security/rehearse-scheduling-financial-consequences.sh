@@ -58,10 +58,19 @@ create table public.operational_calendar_series (
   revision bigint not null default 1
 );
 create table public.operational_calendar_segments (
-  id uuid primary key default gen_random_uuid(),
-  tenant_id uuid not null,
-  series_id uuid not null
+  series_id uuid,effective_from date,weekday int,lesson_time time,duration_minutes int,
+  teacher_person_id uuid,location text,room text,primary key(series_id,effective_from)
 );
+create table public.operational_calendar_series_students(tenant_id uuid,series_id uuid,student_id uuid,enrollment_id uuid,joined_on date,left_on date);
+create table public.contact_billing_terms(tenant_id uuid,account_id uuid,student_id uuid,enrollment_id uuid,starts_on date,ends_before date,basis text,plan_id text,rate_cents int);
+create table public.contact_billing_periods(id uuid,enrollment_id uuid,service_start date,service_end date);
+create table public.contact_tuition_lines(tenant_id uuid,account_id uuid,invoice_id uuid,period_id uuid);
+create table public.booking_invoices(tenant_id uuid,account_id uuid,invoice_id uuid,booking_id text);
+create table public.service_invoice_payers(tenant_id uuid,account_id uuid,person_id uuid,verified_at timestamptz,revoked_at timestamptz);
+create function public.operational_calendar_corrector(uuid,uuid,text) returns void language plpgsql as $$
+begin
+  if not exists(select from public.tenant_memberships where tenant_id=$1 and id=$2 and status='active') then raise insufficient_privilege; end if;
+end $$;
 create table public.operational_calendar_occurrences (
   id uuid primary key,
   tenant_id uuid not null,
@@ -71,6 +80,7 @@ create table public.operational_calendar_occurrences (
   duration_minutes int not null,
   status text not null default 'confirmed',
   is_exception boolean not null default false,
+  teacher_person_id uuid, location text,room text,
   source_evidence jsonb not null default '{}'::jsonb
 );
 create table public.operational_calendar_changes (
@@ -93,6 +103,15 @@ sql <supabase/migrations/202612030700_makeup_credits.sql
 
 # Also install guard_credited_lesson trigger to verify ODE-34 reversal plays cleanly with ODE-35!
 sql <<'SQL'
+alter table public.contact_charges add column invoice_recipient jsonb;
+create function public.validate_recurring_calendar_reservations(uuid,uuid) returns void language plpgsql as $$
+begin
+  if exists(select from public.operational_calendar_occurrences a join public.operational_calendar_occurrences b
+    on a.tenant_id=b.tenant_id and a.id<>b.id and a.series_id=b.series_id
+    where a.tenant_id=$1 and a.series_id=$2 and a.status='confirmed' and b.status='confirmed'
+      and tsrange(a.wall_start,a.wall_start+make_interval(mins=>a.duration_minutes)) &&
+          tsrange(b.wall_start,b.wall_start+make_interval(mins=>b.duration_minutes))) then raise exception 'Calendar resource overlap'; end if;
+end $$;
 create function public.guard_credited_lesson() returns trigger
 language plpgsql security definer set search_path='' as $$
 begin

@@ -187,7 +187,7 @@ SET search_path = pg_catalog
 AS $$
 DECLARE
   v_kind text := coalesce(p_proposal->>'kind', '');
-  v_initiator text := coalesce(p_proposal->>'initiator', 'family');
+  v_initiator text := p_proposal->>'initiator';
   v_scope text := coalesce(p_proposal->>'scope', 'occurrence');
   v_account uuid := (p_proposal->>'accountId')::uuid;
   v_student uuid := nullif(p_proposal->>'studentId', '')::uuid;
@@ -253,6 +253,20 @@ DECLARE
   v_attendance text := coalesce(p_proposal->>'attendanceStatus', 'No-show');
   v_fp_payload jsonb;
   v_fingerprint text;
+  v_lesson public.operational_calendar_occurrences;
+  v_terms public.contact_billing_terms;
+  v_segment public.operational_calendar_segments;
+  v_service_id text;
+  v_plan jsonb;
+  v_service jsonb;
+  v_source jsonb;
+  v_price text;
+  v_minutes int;
+  v_shift int;
+  v_target timestamp;
+  v_targets jsonb;
+  v_conflict boolean;
+  v_recipient jsonb;
 BEGIN
   IF v_account IS NULL THEN
     RAISE EXCEPTION 'Account is required' USING ERRCODE = '22023';
@@ -272,6 +286,133 @@ BEGIN
     nullif(v_workspace_state#>>'{setup,policies,0,values,monetaryCreditPolicy}', ''),
     'lesson_makeup_only'
   );
+
+  -- Resolve identity from the saved calendar. Never let supplied student or
+  -- invoice identifiers substitute for the enrollment's actual household.
+  IF v_kind IS NULL OR v_initiator IS NULL OR v_kind NOT IN ('reschedule_one_time','reschedule_recurring','cancel_lesson','cancel_booking','missed_lesson','change_terms')
+    OR v_scope IS DISTINCT FROM (CASE v_kind WHEN 'cancel_booking' THEN 'booking'
+      WHEN 'reschedule_recurring' THEN 'series_from_date' ELSE 'occurrence' END)
+    OR v_initiator NOT IN ('teacher','school','family','staff')
+    OR (v_kind IN ('cancel_booking','cancel_lesson') AND v_initiator='staff')
+    OR p_proposal ?| ARRAY['hoursAhead','bookingNoticeHours','bookingPaidAction','bookingTimelyAction','bookingLateAction']
+  THEN RAISE invalid_parameter_value; END IF;
+
+  IF v_kind='cancel_booking' THEN
+    IF v_series_id IS NOT NULL OR v_occ_id IS NOT NULL OR v_enrollment IS NOT NULL
+       OR NOT EXISTS (SELECT FROM public.booking_invoices b WHERE b.tenant_id=p_tenant
+         AND b.booking_id=v_booking_id AND b.account_id=v_account AND b.invoice_id=v_invoice_id)
+    THEN RAISE EXCEPTION 'Review the booking and invoiced account' USING ERRCODE='PT409'; END IF;
+    IF NOT v_teacher_or_school THEN
+      v_can_confirm:=false;
+      v_review_reasons:=jsonb_build_array('Verify the booking cancellation policy with staff.');
+    END IF;
+  ELSE
+    SELECT o.* INTO v_lesson FROM public.operational_calendar_occurrences o
+    JOIN public.operational_calendar_series s ON (s.tenant_id,s.id)=(o.tenant_id,o.series_id)
+    JOIN public.students st ON (st.tenant_id,st.id,st.account_id)=(s.tenant_id,s.student_id,v_account)
+    JOIN public.enrollments e ON (e.tenant_id,e.id,e.student_id)=(s.tenant_id,s.enrollment_id,st.id)
+    WHERE o.tenant_id=p_tenant AND o.id=v_occ_id AND s.id=v_series_id AND o.status='confirmed'
+      AND e.service_type='private' AND st.id=v_student AND e.id=v_enrollment
+      AND NOT EXISTS (SELECT FROM public.operational_calendar_series_students m
+        WHERE m.tenant_id=p_tenant AND m.series_id=s.id AND m.joined_on<=o.original_date
+          AND (m.left_on IS NULL OR m.left_on>o.original_date)
+          AND (m.student_id,m.enrollment_id) IS DISTINCT FROM (st.id,e.id));
+    IF NOT FOUND OR v_booking_id IS NOT NULL THEN
+      RAISE EXCEPTION 'Verify this private lesson, enrollment and billing account' USING ERRCODE='PT409';
+    END IF;
+    IF p_proposal ? 'originalWallStart' AND (p_proposal->>'originalWallStart')::timestamp IS DISTINCT FROM v_lesson.wall_start
+       OR p_proposal ? 'currentDurationMinutes' AND (p_proposal->>'currentDurationMinutes')::int IS DISTINCT FROM v_lesson.duration_minutes
+    THEN RAISE EXCEPTION 'Lesson details changed' USING ERRCODE='PT409'; END IF;
+    SELECT * INTO v_terms FROM public.contact_billing_terms t
+      WHERE (t.tenant_id,t.account_id,t.student_id,t.enrollment_id)=(p_tenant,v_account,v_student,v_enrollment)
+        AND t.starts_on<=v_lesson.original_date AND (t.ends_before IS NULL OR t.ends_before>v_lesson.original_date);
+    IF v_terms.enrollment_id IS NOT NULL THEN
+      v_billing_basis:=v_terms.basis;
+    END IF;
+    IF v_lesson_delta<>0 OR v_affected_lessons<>1 OR v_total_lessons IS NOT NULL
+      OR (p_proposal ? 'billingBasis' AND p_proposal->>'billingBasis' IS DISTINCT FROM v_billing_basis)
+      OR (v_per_lesson IS NOT NULL AND v_per_lesson IS DISTINCT FROM v_terms.rate_cents)
+      OR (v_kind<>'change_terms' AND (v_old_rate IS NOT NULL OR v_new_rate IS NOT NULL OR p_proposal ? 'proposedDurationMinutes'))
+      OR (v_kind<>'reschedule_recurring' AND p_proposal ?| ARRAY['effectiveFrom','proposedDeltaMinutes'])
+    THEN RAISE EXCEPTION 'Verify lesson count, scope and price against saved terms' USING ERRCODE='PT409'; END IF;
+    v_per_lesson:=CASE WHEN v_terms.basis='Per scheduled lesson' THEN v_terms.rate_cents END;
+    IF v_kind='change_terms' THEN
+      -- Only a single private duration change can use the current subscription.
+      -- Plan, service and level migrations require a separately verified agreement.
+      v_minutes:=(p_proposal->>'proposedDurationMinutes')::int;
+      IF v_minutes IS NULL OR v_minutes NOT BETWEEN 5 AND 480 OR v_minutes=v_lesson.duration_minutes
+        OR v_terms.basis IS DISTINCT FROM 'Per scheduled lesson' OR v_invoice_id IS NULL
+        OR p_proposal ?| ARRAY['proposedService','proposedServiceId','proposedLevel','proposedLevelId','proposedPlanId']
+      THEN RAISE EXCEPTION 'Verify the subscription and duration' USING ERRCODE='PT409'; END IF;
+      SELECT item->>'service_id' INTO v_service_id
+        FROM jsonb_array_elements((v_workspace_state#>>'{setup,calendarPolicy,0,values,policy}')::jsonb->'series') item
+        WHERE item->>'series_id'=v_series_id::text;
+      SELECT row->'values' INTO v_service FROM jsonb_array_elements(v_workspace_state#>'{setup,services}') row
+        WHERE row->>'id'=v_service_id;
+      SELECT row->'values' INTO v_plan FROM jsonb_array_elements(v_workspace_state#>'{setup,plans}') row
+        WHERE row->>'id'=v_terms.plan_id;
+      IF NOT coalesce(v_plan->>'basis'=v_terms.basis AND v_plan->>'kind'='Subscription'
+        AND (v_service->>'formats')::jsonb ? 'private'
+        AND (v_minutes::text=ANY(regexp_split_to_array(v_service->>'durations','\s*,\s*')))
+        AND (NOT (v_service ? 'offeredPairs') OR (v_service->>'offeredPairs')::jsonb @>
+          jsonb_build_array(jsonb_build_object('format','private','minutes',v_minutes)))
+        AND ((v_service->>'planIds')::jsonb='[]'::jsonb OR (v_service->>'planIds')::jsonb ? v_terms.plan_id),false)
+      THEN RAISE EXCEPTION 'Verify the offered service and plan' USING ERRCODE='PT409'; END IF;
+      v_source:=CASE WHEN v_service->>'ownPrice'='Has its own price' THEN v_service ELSE v_plan END;
+      SELECT CASE WHEN count(*)=1 THEN min(rate->>'price') END INTO v_price
+        FROM jsonb_array_elements(coalesce((v_source->>'formatDurationPrices')::jsonb,(v_source->>'durationPrices')::jsonb)) rate
+        WHERE (rate->>'minutes')::int=v_minutes AND coalesce(rate->>'format','private')='private';
+      IF v_price IS NULL OR v_price !~ '^[0-9]{1,7}([.][0-9]{1,2})?$'
+        OR (v_old_rate IS NOT NULL AND v_old_rate<>v_terms.rate_cents)
+        OR (v_new_rate IS NOT NULL AND v_new_rate<>v_price::numeric*100)
+      THEN RAISE EXCEPTION 'Review the verified price before confirming' USING ERRCODE='PT409'; END IF;
+      v_old_rate:=v_terms.rate_cents;
+      v_new_rate:=(v_price::numeric*100)::int;
+    END IF;
+
+    IF v_kind='reschedule_one_time' THEN
+      v_target:=(p_proposal->>'proposedWallStart')::timestamp;
+      IF v_target IS NULL OR NOT isfinite(v_target) OR v_target=v_lesson.wall_start
+         OR date_trunc('minute',v_target)<>v_target THEN RAISE invalid_parameter_value; END IF;
+    ELSIF v_kind='reschedule_recurring' THEN
+      v_shift:=(p_proposal->>'proposedDeltaMinutes')::int;
+      SELECT * INTO v_segment FROM public.operational_calendar_segments WHERE series_id=v_series_id
+        AND effective_from<=v_lesson.original_date ORDER BY effective_from DESC LIMIT 1;
+      IF v_shift IS NULL OR v_shift=0 OR v_shift NOT BETWEEN -1439 AND 1439
+        OR (p_proposal->>'effectiveFrom')::date IS DISTINCT FROM v_lesson.original_date
+        OR v_lesson.is_exception OR v_segment.series_id IS NULL
+        OR v_segment.lesson_time IS DISTINCT FROM v_lesson.wall_start::time
+        OR EXISTS(SELECT FROM public.operational_calendar_segments WHERE series_id=v_series_id
+          AND effective_from>v_lesson.original_date)
+        OR p_proposal ? 'proposedWallStart' THEN
+        RAISE EXCEPTION 'Choose a valid weekly interval and first lesson' USING ERRCODE='PT409';
+      END IF;
+    END IF;
+    IF v_kind IN ('reschedule_recurring','reschedule_one_time','change_terms') THEN
+      -- Compare all resulting intervals, including untouched exceptions and other series.
+      WITH projected AS (
+        SELECT o.*,s.student_id AS pupil, o.series_id=v_series_id AND
+          (o.id=v_occ_id OR (v_kind='reschedule_recurring' AND o.original_date>=v_lesson.original_date
+            AND NOT o.is_exception AND NOT coalesce(o.source_evidence ? 'makeup_credit',false))) AS affected
+        FROM public.operational_calendar_occurrences o JOIN public.operational_calendar_series s
+          ON (s.tenant_id,s.id)=(o.tenant_id,o.series_id)
+        WHERE o.tenant_id=p_tenant AND o.status='confirmed'
+      ), targets AS (
+        SELECT p.*,CASE WHEN affected THEN coalesce(v_target,wall_start+make_interval(mins=>v_shift),wall_start)
+          ELSE wall_start END AS proposed,CASE WHEN affected THEN coalesce(v_minutes,duration_minutes)
+          ELSE duration_minutes END AS length_minutes FROM projected p
+      )
+      SELECT jsonb_agg(jsonb_build_array(a.id,a.wall_start,a.proposed,a.length_minutes,a.teacher_person_id,a.location,a.room) ORDER BY a.id),
+        bool_or((v_kind='reschedule_recurring' AND a.proposed::date<>a.wall_start::date)
+          OR EXISTS(SELECT FROM targets b WHERE b.id<>a.id AND
+            (a.series_id=b.series_id OR a.pupil=b.pupil OR a.teacher_person_id=b.teacher_person_id
+              OR (nullif(a.room,'')=b.room AND a.location=b.location))
+            AND tsrange(a.proposed,a.proposed+make_interval(mins=>a.length_minutes)) &&
+                tsrange(b.proposed,b.proposed+make_interval(mins=>b.length_minutes))))
+      INTO v_targets,v_conflict FROM targets a WHERE a.affected;
+      IF v_targets IS NULL OR v_conflict THEN RAISE EXCEPTION 'Review the proposed lesson times' USING ERRCODE='PT409'; END IF;
+    END IF;
+  END IF;
 
   IF v_series_id IS NOT NULL THEN
     SELECT s.revision, coalesce(s.timezone, 'UTC'), coalesce(v_student, s.student_id), coalesce(v_enrollment, s.enrollment_id)
@@ -330,12 +471,26 @@ BEGIN
     SELECT c.cents, c.credit, (c.issued_at IS NULL),
       coalesce((SELECT sum(a.cents) FROM public.contact_cash_allocations a
                 WHERE (a.tenant_id, a.account_id, a.charge_id) = (c.tenant_id, c.account_id, c.id)), 0)
-    INTO v_charge_cents, v_charge_credit, v_charge_draft, v_charge_paid
+      , c.invoice_recipient
+    INTO v_charge_cents, v_charge_credit, v_charge_draft, v_charge_paid, v_recipient
     FROM public.contact_charges c
-    WHERE c.tenant_id = p_tenant AND c.account_id = v_account AND c.id = v_invoice_id;
+    WHERE c.tenant_id = p_tenant AND c.account_id = v_account AND c.id = v_invoice_id
+      AND c.student_id IS NOT DISTINCT FROM v_student
+      AND (v_kind='cancel_booking' OR NOT EXISTS(SELECT FROM public.booking_invoices b
+        WHERE (b.tenant_id,b.account_id,b.invoice_id)=(p_tenant,v_account,v_invoice_id)))
+      AND (v_kind='cancel_booking' OR EXISTS(SELECT FROM public.contact_tuition_lines l
+        JOIN public.contact_billing_periods bp ON bp.id=l.period_id
+        WHERE (l.tenant_id,l.account_id,l.invoice_id)=(p_tenant,v_account,v_invoice_id)
+          AND bp.enrollment_id=v_enrollment AND v_lesson.original_date>=bp.service_start
+          AND v_lesson.original_date<bp.service_end));
     IF NOT FOUND THEN
       RAISE EXCEPTION 'Invoice not found for account' USING ERRCODE = 'PT409';
     END IF;
+    IF (p_proposal ? 'payerId' AND p_proposal->>'payerId' IS DISTINCT FROM v_recipient->>'id')
+      OR (v_recipient IS NOT NULL AND NOT EXISTS(SELECT FROM public.service_invoice_payers sp
+        WHERE sp.tenant_id=p_tenant AND sp.account_id=v_account AND sp.person_id::text=v_recipient->>'id'
+          AND sp.verified_at<=now() AND sp.revoked_at IS NULL))
+    THEN RAISE EXCEPTION 'Verify the invoice payer' USING ERRCODE='PT409'; END IF;
     v_unpaid_before := CASE WHEN v_charge_draft THEN 0 ELSE greatest(0, v_charge_cents - v_charge_credit - v_charge_paid) END;
     v_has_prior_returns := coalesce((p_proposal->>'hasPriorReturns')::boolean, false);
     IF NOT v_has_prior_returns AND to_regclass('public.contact_manual_returns') IS NOT NULL THEN
@@ -345,6 +500,7 @@ BEGIN
     END IF;
   END IF;
 
+  IF v_invoice_id IS NULL AND p_proposal ? 'payerId' THEN RAISE invalid_parameter_value; END IF;
   -- Evaluate each scheduling change kind
   IF v_kind IN ('reschedule_one_time', 'reschedule_recurring') THEN
     v_makeup_action := 'preserve';
@@ -576,8 +732,11 @@ BEGIN
     RAISE EXCEPTION 'Unsupported scheduling change kind' USING ERRCODE = '22023';
   END IF;
 
+  IF v_adj_kind='staff_review' THEN v_can_confirm:=false; END IF;
   v_fp_payload := jsonb_build_object(
-    'version', 1,
+    'version', 2, 'tenant',p_tenant,'proposal',p_proposal,'targets',v_targets,
+    'recipient',v_recipient,'terms',to_jsonb(v_terms),'segment',to_jsonb(v_segment),
+    'timely',v_timely,'policy',v_policy,'verifiedPrice',v_price,'review',v_review_reasons,
     'kind', v_kind,
     'initiator', v_initiator,
     'scope', v_scope,
@@ -601,6 +760,8 @@ BEGIN
   v_fingerprint := encode(pg_catalog.sha256(convert_to(v_fp_payload::text, 'UTF8')), 'hex');
 
   RETURN jsonb_build_object(
+    'originalStart',v_occ_start,'originalDuration',v_occ_duration,'originalException',v_lesson.is_exception,
+    'seriesRevision',v_series_rev,'priorSegment',to_jsonb(v_segment),
     'kind', v_kind,
     'initiator', v_initiator,
     'scope', v_scope,
@@ -697,7 +858,7 @@ CREATE OR REPLACE FUNCTION public.commit_scheduling_financial_consequences(
   p_request_id uuid,
   p_proposal_id uuid,
   p_fingerprint text,
-  p_decision text DEFAULT 'confirmed'
+  p_decision text DEFAULT NULL
 ) RETURNS jsonb
 LANGUAGE plpgsql
 SECURITY DEFINER
@@ -725,7 +886,7 @@ DECLARE
   v_reason text;
   v_moment timestamptz := clock_timestamp();
 BEGIN
-  IF p_request_id IS NULL OR p_proposal_id IS NULL OR p_decision NOT IN ('confirmed', 'declined') THEN
+  IF p_request_id IS NULL OR p_proposal_id IS NULL OR p_decision IS NULL OR p_decision NOT IN ('confirmed', 'declined') THEN
     RAISE invalid_parameter_value;
   END IF;
 
@@ -761,6 +922,9 @@ BEGIN
   IF NOT FOUND THEN
     RAISE EXCEPTION 'Proposal not found' USING ERRCODE = 'P0002';
   END IF;
+  IF v_prop.actor_membership_id IS DISTINCT FROM p_actor OR v_prop.proposal_fingerprint IS DISTINCT FROM p_fingerprint THEN
+    RAISE EXCEPTION 'Review this exact proposal first' USING ERRCODE='PT409';
+  END IF;
   IF v_prop.chosen_action <> 'pending' THEN
     RAISE EXCEPTION 'Proposal has already been decided' USING ERRCODE = 'PT409';
   END IF;
@@ -783,6 +947,13 @@ BEGIN
     );
   END IF;
 
+  PERFORM public.operational_calendar_corrector(p_tenant,p_actor,p_auth_source);
+  LOCK TABLE public.students, public.enrollments, public.academy_workspaces,
+    public.operational_calendar_series_students,public.service_invoice_payers,
+    public.contact_billing_terms,public.contact_billing_periods,public.contact_tuition_lines,
+    public.booking_invoices,public.contact_manual_returns,public.contact_cash_allocations IN SHARE MODE;
+  PERFORM 1 FROM public.contact_charges WHERE tenant_id=p_tenant AND account_id=v_prop.account_id
+    AND id=(v_prop.input_snapshot->>'invoiceId')::uuid FOR UPDATE;
   -- Re-evaluate live state under lock and enforce exact fingerprint match
   v_input := v_prop.input_snapshot;
   v_live := public.compute_scheduling_financial_consequences(p_tenant, v_input);
@@ -802,10 +973,16 @@ BEGIN
 
   -- Step A: Apply calendar mutation atomically
   IF v_prop.change_kind = 'reschedule_recurring' AND v_prop.series_id IS NOT NULL AND nullif(v_input->>'proposedDeltaMinutes', '') IS NOT NULL THEN
+    INSERT INTO public.operational_calendar_segments(series_id,effective_from,weekday,lesson_time,duration_minutes,teacher_person_id,location,room)
+    SELECT series_id,(v_input->>'effectiveFrom')::date,weekday,lesson_time+make_interval(mins=>(v_input->>'proposedDeltaMinutes')::int),
+      duration_minutes,teacher_person_id,location,room FROM public.operational_calendar_segments
+      WHERE series_id=v_prop.series_id AND effective_from<=(v_input->>'effectiveFrom')::date
+      ORDER BY effective_from DESC LIMIT 1
+    ON CONFLICT (series_id,effective_from) DO UPDATE SET lesson_time=excluded.lesson_time;
     UPDATE public.operational_calendar_occurrences
     SET wall_start = wall_start + make_interval(mins => (v_input->>'proposedDeltaMinutes')::int)
     WHERE tenant_id = p_tenant AND series_id = v_prop.series_id
-      AND status = 'confirmed'
+      AND status = 'confirmed' AND NOT is_exception AND NOT coalesce(source_evidence ? 'makeup_credit',false)
       AND original_date >= coalesce(
         nullif(v_input->>'effectiveFrom', '')::date,
         (SELECT original_date FROM public.operational_calendar_occurrences WHERE tenant_id = p_tenant AND id = v_prop.occurrence_id),
@@ -835,6 +1012,9 @@ BEGIN
     END IF;
   END IF;
 
+  IF v_prop.change_kind IN ('reschedule_one_time','reschedule_recurring','change_terms') THEN
+    PERFORM public.validate_recurring_calendar_reservations(p_tenant,v_prop.series_id);
+  END IF;
   IF v_prop.series_id IS NOT NULL AND v_prop.change_kind IN ('reschedule_one_time', 'reschedule_recurring', 'cancel_lesson', 'change_terms') THEN
     UPDATE public.operational_calendar_series
     SET revision = revision + 1
@@ -1014,6 +1194,11 @@ BEGIN
   WHERE tenant_id = p_tenant AND id = p_proposal_id
   FOR UPDATE;
   IF NOT FOUND THEN RAISE EXCEPTION 'Proposal not found' USING ERRCODE = 'P0002'; END IF;
+  PERFORM public.operational_calendar_corrector(p_tenant,p_actor,p_auth_source);
+  IF v_prop.series_id IS NOT NULL AND NOT EXISTS(SELECT FROM public.operational_calendar_series
+      WHERE tenant_id=p_tenant AND id=v_prop.series_id AND revision=(v_prop.proposed_consequences->>'seriesRevision')::bigint
+        + CASE WHEN v_prop.change_kind='missed_lesson' THEN 0 ELSE 1 END)
+  THEN RAISE EXCEPTION 'Review intervening changes before reversal' USING ERRCODE='PT409'; END IF;
   IF v_prop.chosen_action <> 'confirmed' THEN
     RAISE EXCEPTION 'Only a confirmed scheduling change can be reversed' USING ERRCODE = 'PT409';
   END IF;
@@ -1066,10 +1251,16 @@ BEGIN
 
   -- Restore calendar occurrence state
   IF v_prop.change_kind = 'reschedule_recurring' AND v_prop.series_id IS NOT NULL AND nullif(v_prop.input_snapshot->>'proposedDeltaMinutes', '') IS NOT NULL THEN
+    IF (v_prop.proposed_consequences#>>'{priorSegment,effective_from}')::date=(v_prop.input_snapshot->>'effectiveFrom')::date THEN
+      UPDATE public.operational_calendar_segments SET lesson_time=(v_prop.proposed_consequences#>>'{priorSegment,lesson_time}')::time
+      WHERE series_id=v_prop.series_id AND effective_from=(v_prop.input_snapshot->>'effectiveFrom')::date;
+    ELSE
+      DELETE FROM public.operational_calendar_segments WHERE series_id=v_prop.series_id AND effective_from=(v_prop.input_snapshot->>'effectiveFrom')::date;
+    END IF;
     UPDATE public.operational_calendar_occurrences
     SET wall_start = wall_start - make_interval(mins => (v_prop.input_snapshot->>'proposedDeltaMinutes')::int)
     WHERE tenant_id = p_tenant AND series_id = v_prop.series_id
-      AND status = 'confirmed'
+      AND status = 'confirmed' AND NOT is_exception AND NOT coalesce(source_evidence ? 'makeup_credit',false)
       AND original_date >= coalesce(
         nullif(v_prop.input_snapshot->>'effectiveFrom', '')::date,
         (SELECT original_date FROM public.operational_calendar_occurrences WHERE tenant_id = p_tenant AND id = v_prop.occurrence_id),
@@ -1080,14 +1271,14 @@ BEGIN
       UPDATE public.operational_calendar_occurrences
       SET status = 'confirmed'
       WHERE tenant_id = p_tenant AND id = v_prop.occurrence_id;
-    ELSIF v_prop.change_kind = 'reschedule_one_time' AND nullif(v_prop.input_snapshot->>'originalWallStart', '') IS NOT NULL THEN
+    ELSIF v_prop.change_kind = 'reschedule_one_time' AND v_prop.proposed_consequences->>'originalStart' IS NOT NULL THEN
       UPDATE public.operational_calendar_occurrences
-      SET wall_start = (v_prop.input_snapshot->>'originalWallStart')::timestamp
+      SET wall_start = (v_prop.proposed_consequences->>'originalStart')::timestamp
       WHERE tenant_id = p_tenant AND id = v_prop.occurrence_id;
-    ELSIF v_prop.change_kind = 'change_terms' AND nullif(v_prop.input_snapshot->>'currentDurationMinutes', '') IS NOT NULL THEN
+    ELSIF v_prop.change_kind = 'change_terms' AND v_prop.proposed_consequences->>'originalDuration' IS NOT NULL THEN
       IF v_prop.scope = 'series_from_date' AND v_prop.series_id IS NOT NULL THEN
         UPDATE public.operational_calendar_occurrences
-        SET duration_minutes = (v_prop.input_snapshot->>'currentDurationMinutes')::int
+        SET duration_minutes = (v_prop.proposed_consequences->>'originalDuration')::int
         WHERE tenant_id = p_tenant AND series_id = v_prop.series_id
           AND status = 'confirmed'
           AND original_date >= coalesce(
@@ -1096,12 +1287,19 @@ BEGIN
           );
       ELSE
         UPDATE public.operational_calendar_occurrences
-        SET duration_minutes = (v_prop.input_snapshot->>'currentDurationMinutes')::int
+        SET duration_minutes = (v_prop.proposed_consequences->>'originalDuration')::int
         WHERE tenant_id = p_tenant AND id = v_prop.occurrence_id;
       END IF;
     END IF;
   END IF;
 
+  IF v_prop.series_id IS NOT NULL THEN
+    IF v_prop.scope='occurrence' THEN
+      UPDATE public.operational_calendar_occurrences SET is_exception=(v_prop.proposed_consequences->>'originalException')::boolean
+        WHERE tenant_id=p_tenant AND id=v_prop.occurrence_id;
+    END IF;
+    PERFORM public.validate_recurring_calendar_reservations(p_tenant,v_prop.series_id);
+  END IF;
   IF v_prop.series_id IS NOT NULL THEN
     UPDATE public.operational_calendar_series
     SET revision = revision + 1

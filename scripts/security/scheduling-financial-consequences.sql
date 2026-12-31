@@ -79,6 +79,58 @@ BEGIN
     VALUES (v_tenant, v_acct, v_cash_booking, v_inv_booking, 3000);
 
   -- =========================================================================
+  INSERT INTO public.contact_billing_terms VALUES(v_tenant,v_acct,v_student,v_enroll,'2027-01-01',null,'Per scheduled lesson','monthly',5000);
+  INSERT INTO public.contact_billing_periods VALUES(v_enroll,v_enroll,'2027-01-01','2027-03-01');
+  INSERT INTO public.contact_tuition_lines VALUES(v_tenant,v_acct,v_inv_tuition,v_enroll);
+  INSERT INTO public.booking_invoices VALUES(v_tenant,v_acct,v_inv_booking,'booking-room-b');
+  INSERT INTO public.operational_calendar_segments VALUES(v_series,'2027-01-01',2,'15:00',30,v_owner,'Studio','A');
+  UPDATE public.academy_workspaces SET state=jsonb_set(state,'{setup}',state->'setup'||jsonb_build_object(
+    'calendarPolicy',jsonb_build_array(jsonb_build_object('values',jsonb_build_object('policy',
+      jsonb_build_object('series',jsonb_build_array(jsonb_build_object('series_id',v_series,'service_id','piano')))::text))),
+    'services','[{"id":"piano","values":{"formats":["private"],"durations":"30,60","planIds":["monthly"]}}]'::jsonb,
+    'plans','[{"id":"monthly","values":{"basis":"Per scheduled lesson","kind":"Subscription","durationPrices":[{"minutes":30,"price":"50"},{"minutes":60,"price":"90"}]}}]'::jsonb
+  ));
+  -- The clock, not the caller, determines whether notice is late.
+  UPDATE public.operational_calendar_occurrences SET wall_start=date_trunc('minute',clock_timestamp() AT TIME ZONE 'America/Los_Angeles')
+    + CASE WHEN id=v_occ_teacher THEN interval '2 hours' ELSE interval '5 hours' END WHERE id IN(v_occ_late,v_occ_teacher);
+  -- Review the same lesson with distinct destinations and reject invalid proposals.
+  DECLARE
+    base jsonb := jsonb_build_object('kind','reschedule_one_time','initiator','family','scope','occurrence',
+      'accountId',v_acct,'studentId',v_student,'enrollmentId',v_enroll,'seriesId',v_series,
+      'occurrenceId',v_occ_move,'originalWallStart','2027-01-12T15:00','proposedWallStart','2027-01-13T15:00');
+    bad jsonb; failures text[] := '{}'; candidate jsonb; reviewed jsonb;
+  BEGIN
+    reviewed := public.preview_scheduling_financial_consequences(v_tenant,v_owner,'supabase',base);
+    candidate := public.preview_scheduling_financial_consequences(v_tenant,v_owner,'supabase',
+      base||jsonb_build_object('proposedWallStart','2027-01-13T16:00'));
+    IF reviewed->>'fingerprint' = candidate->>'fingerprint' THEN failures:=array_append(failures,'same fingerprint'); END IF;
+    BEGIN
+      UPDATE public.operational_calendar_occurrences SET wall_start='2027-01-13 15:15' WHERE id=v_occ_early;
+      PERFORM public.commit_scheduling_financial_consequences(v_tenant,v_owner,'supabase',gen_random_uuid(),
+        (reviewed->>'proposalId')::uuid,reviewed->>'fingerprint','confirmed');
+      ASSERT false,'A slot taken after preview must conflict';
+    EXCEPTION WHEN SQLSTATE 'PT409' THEN NULL; END;
+    BEGIN
+      PERFORM public.commit_scheduling_financial_consequences(v_tenant,v_owner,'supabase',gen_random_uuid(),
+        (candidate->>'proposalId')::uuid,reviewed->>'fingerprint','confirmed');
+      ASSERT false,'A different review cannot confirm this time';
+    EXCEPTION WHEN SQLSTATE 'PT409' THEN NULL; END;
+    FOREACH bad IN ARRAY ARRAY[
+      jsonb_build_object('kind','cancel_lesson','initiator','staff'),
+      jsonb_build_object('proposedWallStart','2027-01-19T15:00'),
+      jsonb_build_object('accountId',gen_random_uuid()),
+      jsonb_build_object('kind','change_terms','currentRateCents',5000,'proposedRateCents',1234,
+        'proposedDurationMinutes',60,'billingBasis','Per scheduled lesson'),
+      jsonb_build_object('kind','reschedule_recurring','scope','series_from_date','effectiveFrom','2027-01-12')
+    ] LOOP
+      BEGIN
+        candidate:=public.preview_scheduling_financial_consequences(v_tenant,v_owner,'supabase',base||bad);
+        IF (candidate->>'canConfirm')::boolean THEN failures:=array_append(failures,bad::text); END IF;
+      EXCEPTION WHEN SQLSTATE 'PT409' OR invalid_parameter_value OR insufficient_privilege THEN NULL; END;
+    END LOOP;
+    ASSERT cardinality(failures)=0, 'Unsafe proposals: '||failures::text;
+  END;
+
   -- Scenario A: One-time reschedule ($0 billing delta, 0 credit change)
   -- =========================================================================
   v_prev := public.preview_scheduling_financial_consequences(v_tenant, v_owner, 'supabase', jsonb_build_object(
@@ -86,7 +138,7 @@ BEGIN
     'accountId', v_acct, 'studentId', v_student, 'enrollmentId', v_enroll,
     'seriesId', v_series, 'occurrenceId', v_occ_move, 'invoiceId', v_inv_tuition,
     'originalWallStart', '2027-01-12 15:00:00', 'proposedWallStart', '2027-01-13 16:30:00',
-    'hoursAhead', 72, 'reason', 'Family dentist conflict'
+    'reason', 'Family dentist conflict'
   ));
   ASSERT (v_prev->>'canConfirm')::boolean = true, 'Scenario A should be confirmable';
   ASSERT (v_prev#>>'{financial,balanceDeltaCents}')::int = 0, 'Scenario A billing delta must be 0';
@@ -108,7 +160,7 @@ BEGIN
     'kind', 'cancel_lesson', 'initiator', 'family', 'scope', 'occurrence',
     'accountId', v_acct, 'studentId', v_student, 'enrollmentId', v_enroll,
     'seriesId', v_series, 'occurrenceId', v_occ_early, 'invoiceId', v_inv_tuition,
-    'hoursAhead', 48, 'reason', 'Family travel notice 48h ahead'
+    'reason', 'Family travel notice 48h ahead'
   ));
   ASSERT (v_prev#>>'{makeup,action}') = 'issue', 'Scenario B must issue makeup credit';
   ASSERT (v_prev#>>'{makeup,delta}')::int = 1, 'Scenario B makeup delta must be +1';
@@ -146,7 +198,7 @@ BEGIN
     'kind', 'cancel_lesson', 'initiator', 'family', 'scope', 'occurrence',
     'accountId', v_acct, 'studentId', v_student, 'enrollmentId', v_enroll,
     'seriesId', v_series, 'occurrenceId', v_occ_late, 'invoiceId', v_inv_tuition,
-    'hoursAhead', 5, 'reason', 'Late family cancellation'
+    'reason', 'Late family cancellation'
   ));
   ASSERT (v_prev#>>'{makeup,action}') = 'none', 'Scenario C late cancellation must not issue credit';
 
@@ -169,7 +221,7 @@ BEGIN
     'kind', 'cancel_lesson', 'initiator', 'family', 'scope', 'occurrence',
     'accountId', v_acct, 'studentId', v_student, 'enrollmentId', v_enroll,
     'seriesId', v_series, 'occurrenceId', v_occ_late, 'invoiceId', v_inv_tuition,
-    'hoursAhead', 5, 'reason', 'Late family cancellation'
+    'reason', 'Late family cancellation'
   ));
   v_res := public.commit_scheduling_financial_consequences(
     v_tenant, v_owner, 'supabase', gen_random_uuid(), (v_prev->>'proposalId')::uuid, v_prev->>'fingerprint', 'confirmed'
@@ -183,7 +235,7 @@ BEGIN
     'kind', 'cancel_lesson', 'initiator', 'teacher', 'scope', 'occurrence',
     'accountId', v_acct, 'studentId', v_student, 'enrollmentId', v_enroll,
     'seriesId', v_series, 'occurrenceId', v_occ_teacher, 'invoiceId', v_inv_tuition,
-    'hoursAhead', 2, 'reason', 'Teacher illness 2h before lesson'
+    'reason', 'Teacher illness 2h before lesson'
   ));
   ASSERT (v_prev#>>'{makeup,action}') = 'issue', 'Scenario D teacher cancellation must protect family at 2h notice';
   v_prop_id := (v_prev->>'proposalId')::uuid;
@@ -217,7 +269,7 @@ BEGIN
     'kind', 'cancel_booking', 'initiator', 'school', 'scope', 'booking',
     'accountId', v_acct, 'studentId', v_student, 'bookingId', 'booking-room-b',
     'invoiceId', v_inv_booking, 'billingBasis', 'One-off booking',
-    'hoursAhead', 1, 'reason', 'School power outage closed Room B'
+    'reason', 'School power outage closed Room B'
   ));
   ASSERT (v_prev#>>'{financial,waiveCents}')::int = 5000, 'Scenario E must waive exact $50.00 unpaid';
   ASSERT (v_prev#>>'{financial,refundReviewCents}')::int = 3000, 'Scenario E must flag $30.00 paid for external refund review';
@@ -232,7 +284,8 @@ BEGIN
   -- =========================================================================
   -- Scenario F: Duration & pricing upgrade (30 min $50 -> 60 min $90 = +$40 supplemental charge) + full reversal
   -- =========================================================================
-  v_prev := public.preview_scheduling_financial_consequences(v_tenant, v_owner, 'supabase', jsonb_build_object(
+  DECLARE
+    upgrade jsonb := jsonb_build_object(
     'kind', 'change_terms', 'initiator', 'family', 'scope', 'occurrence',
     'accountId', v_acct, 'studentId', v_student, 'enrollmentId', v_enroll,
     'seriesId', v_series, 'occurrenceId', v_occ_upgrade, 'invoiceId', v_inv_tuition,
@@ -240,7 +293,21 @@ BEGIN
     'currentDurationMinutes', 30, 'proposedDurationMinutes', 60,
     'currentRateCents', 5000, 'proposedRateCents', 9000, 'affectedLessonsInPeriod', 1,
     'reason', 'Extended recital prep lesson to 60 minutes'
-  ));
+  );
+    invalid jsonb;
+  BEGIN
+    FOREACH invalid IN ARRAY ARRAY[
+      jsonb_build_object('proposedRateCents',1234),
+      jsonb_build_object('payerId',gen_random_uuid()),
+      jsonb_build_object('invoiceId',v_inv_booking)
+    ] LOOP
+      BEGIN
+        PERFORM public.preview_scheduling_financial_consequences(v_tenant,v_owner,'supabase',upgrade||invalid);
+        ASSERT false,'Invalid financial override accepted '||invalid::text;
+      EXCEPTION WHEN SQLSTATE 'PT409' THEN NULL; END;
+    END LOOP;
+    v_prev:=public.preview_scheduling_financial_consequences(v_tenant,v_owner,'supabase',upgrade-'currentRateCents'-'proposedRateCents');
+  END;
   ASSERT (v_prev#>>'{financial,additionalChargeCents}')::int = 4000, 'Scenario F must add +$40.00 supplemental charge';
   v_prop_id := (v_prev->>'proposalId')::uuid;
   v_res := public.commit_scheduling_financial_consequences(
@@ -268,7 +335,7 @@ BEGIN
     'kind', 'missed_lesson', 'initiator', 'family', 'scope', 'occurrence',
     'accountId', v_acct, 'studentId', v_student, 'enrollmentId', v_enroll,
     'seriesId', v_series, 'occurrenceId', v_occ_missed, 'invoiceId', v_inv_tuition,
-    'attendanceStatus', 'Excused absence', 'hoursAhead', 36, 'reason', 'Excused sick day'
+    'attendanceStatus', 'Excused absence', 'reason', 'Excused sick day'
   ));
   ASSERT (v_prev#>>'{makeup,action}') = 'issue', 'Scenario G timely excused absence must issue credit';
   v_prop_id := (v_prev->>'proposalId')::uuid;
@@ -296,7 +363,7 @@ BEGIN
     'kind', 'cancel_lesson', 'initiator', 'family', 'scope', 'occurrence',
     'accountId', v_acct, 'studentId', v_student, 'enrollmentId', v_enroll,
     'seriesId', v_series, 'occurrenceId', v_occ_decline, 'invoiceId', v_inv_tuition,
-    'hoursAhead', 3, 'reason', 'Parent reconsidered after seeing no-makeup warning'
+    'reason', 'Parent reconsidered after seeing no-makeup warning'
   ));
   v_prop_id := (v_prev->>'proposalId')::uuid;
   v_res := public.commit_scheduling_financial_consequences(
@@ -336,18 +403,18 @@ BEGIN
   ASSERT v_caught, 'Scenario I instructor role must be rejected with insufficient_privilege';
 
   -- =========================================================================
-  -- Scenario J: Recurring reschedule shift + per-lesson billing + reversal,
+  -- Scenario J: Recurring reschedule shift at unchanged lesson count + reversal,
   -- plus automatic contact_manual_returns guard
   -- =========================================================================
   v_prev := public.preview_scheduling_financial_consequences(v_tenant, v_owner, 'supabase', jsonb_build_object(
     'kind', 'reschedule_recurring', 'initiator', 'family', 'scope', 'series_from_date',
     'accountId', v_acct, 'studentId', v_student, 'enrollmentId', v_enroll,
     'seriesId', v_series, 'occurrenceId', v_occ_decline, 'invoiceId', v_inv_tuition,
-    'billingBasis', 'Per scheduled lesson', 'perLessonCents', 4500, 'billableLessonDelta', 1,
+    'billingBasis', 'Per scheduled lesson', 'perLessonCents', 5000, 'billableLessonDelta', 0,
     'effectiveFrom', '2027-02-23', 'proposedDeltaMinutes', 60,
     'reason', 'Move weekly slot from 3pm to 4pm starting Feb 23'
   ));
-  ASSERT (v_prev#>>'{financial,additionalChargeCents}')::int = 4500, 'Scenario J must add $45.00 for +1 billable lesson';
+  ASSERT (v_prev#>>'{financial,additionalChargeCents}')::int = 0, 'Scenario J shift does not add a lesson';
   v_prop_id := (v_prev->>'proposalId')::uuid;
   v_res := public.commit_scheduling_financial_consequences(
     v_tenant, v_owner, 'supabase', gen_random_uuid(), v_prop_id, v_prev->>'fingerprint', 'confirmed'
@@ -355,8 +422,9 @@ BEGIN
   SELECT wall_start INTO v_wall FROM public.operational_calendar_occurrences WHERE id = v_occ_decline;
   ASSERT v_wall = '2027-02-23 16:00:00'::timestamp, 'Scenario J recurring shift must move occurrence +60m to 16:00';
   v_rec := public.reconcile_scheduling_financial_state(v_tenant, v_owner, 'supabase', v_acct);
-  ASSERT (v_rec->>'consistent')::boolean = true AND (v_rec->>'outstandingCents')::int = 22500, 'Scenario J outstanding must be $225.00';
+  ASSERT (v_rec->>'consistent')::boolean = true AND (v_rec->>'outstandingCents')::int = 18000, 'Scenario J shift must not increase tuition';
 
+  ASSERT EXISTS(SELECT FROM public.operational_calendar_segments WHERE series_id=v_series AND effective_from='2027-02-23' AND lesson_time='16:00');
   -- Reverse recurring reschedule -> returns to 15:00 and $180.00
   v_rev := public.reverse_scheduling_financial_consequences(
     v_tenant, v_owner, 'supabase', gen_random_uuid(), v_prop_id, 'Keep original 3pm recurring slot'
@@ -364,13 +432,14 @@ BEGIN
   SELECT wall_start INTO v_wall FROM public.operational_calendar_occurrences WHERE id = v_occ_decline;
   ASSERT v_wall = '2027-02-23 15:00:00'::timestamp, 'Scenario J reversal must restore 15:00 slot';
 
+  ASSERT NOT EXISTS(SELECT FROM public.operational_calendar_segments WHERE series_id=v_series AND effective_from='2027-02-23');
   -- Automatic contact_manual_returns guard: once a manual return exists on v_inv_booking, preview forces staff_review
   INSERT INTO public.contact_manual_returns(tenant_id, account_id, charge_id, cents)
     VALUES (v_tenant, v_acct, v_inv_booking, 1000);
   v_prev := public.preview_scheduling_financial_consequences(v_tenant, v_owner, 'supabase', jsonb_build_object(
     'kind', 'cancel_booking', 'initiator', 'school', 'scope', 'booking',
-    'accountId', v_acct, 'studentId', v_student, 'bookingId', 'booking-room-b-2',
-    'invoiceId', v_inv_booking, 'billingBasis', 'One-off booking', 'hoursAhead', 48
+    'accountId', v_acct, 'studentId', v_student, 'bookingId', 'booking-room-b',
+    'invoiceId', v_inv_booking, 'billingBasis', 'One-off booking'
   ));
   ASSERT (v_prev#>>'{financial,adjustmentKind}') = 'staff_review', 'Scenario J prior manual return must force staff_review automatically';
 

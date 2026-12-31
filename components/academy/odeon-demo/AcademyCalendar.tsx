@@ -72,7 +72,7 @@ const minutesOf = (time: string) => Number(time.slice(0, 2)) * 60 + Number(time.
 const clock = (value: number) => `${String(Math.floor(value / 60)).padStart(2, '0')}:${String(value % 60).padStart(2, '0')}`
 const dayName = (date: string) => new Date(`${date}T12:00:00Z`).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' })
 
-export default function AcademyCalendar({ onCancelBooking, onInvoiceBooking, data, groups, events, setup, today, onApply, makeups, onDemoChange, onSetup, onEnroll, initialReschedule, siblingRequest, rescheduleAccount, initialScope, canCreateBookings = true, canCreateLessons = true, onStartLesson, onChooseEvent, onOpenEvent, onPrivateMakeups, initialBooking, onBookingClose, externalOccurrences, onLessonCorrection, onExit }: {
+export default function AcademyCalendar({ onCancelBooking, onInvoiceBooking, data, groups, events, setup, today, onApply, makeups, onDemoChange, onSetup, onEnroll, initialReschedule, siblingRequest, rescheduleAccount, initialScope, canCreateBookings = true, canCreateLessons = true, onStartLesson, onChooseEvent, onOpenEvent, onPrivateMakeups, initialBooking, onBookingClose, externalOccurrences, financialReview = false, onLessonCorrection, onExit }: {
   onEnroll: (booking: CalendarBooking, action: 'staff' | 'send') => void
   /** Off until enrolment can create real lessons; the week stays readable meanwhile. */
   onCancelBooking?: (bookingId: string) => Promise<boolean>
@@ -102,6 +102,7 @@ export default function AcademyCalendar({ onCancelBooking, onInvoiceBooking, dat
   setup: Record<string, SetupRecord[]>
   /** Lessons from the school's operational calendar, already shaped for the grid. */
   externalOccurrences?: CalendarOccurrence[]
+  financialReview?: boolean
   /** Correct a lesson that lives in the database. Absent in the preview, which has its own data. */
   onLessonCorrection?: (input: {
     occurrenceId: string
@@ -109,6 +110,7 @@ export default function AcademyCalendar({ onCancelBooking, onInvoiceBooking, dat
     date?: string
     time?: string
     teacher?: string
+    initiator?: 'family' | 'teacher' | 'school'
     reason?: string
     credit?: boolean
     charge?: boolean
@@ -201,6 +203,7 @@ export default function AcademyCalendar({ onCancelBooking, onInvoiceBooking, dat
   // A cancellation records why it happened, because billing, make-ups and the family
   // message all follow from that answer, not from the status string alone.
   const [cancelTarget, setCancelTarget] = useState<CalendarOccurrence | null>(null)
+  const [requestedBy, setRequestedBy] = useState<'' | 'family' | 'teacher' | 'school'>('')
   const [cancelReason, setCancelReason] = useState('Family cancelled')
   const [cancelCredit, setCancelCredit] = useState(true)
   const [cancelCharge, setCancelCharge] = useState(false)
@@ -628,7 +631,7 @@ export default function AcademyCalendar({ onCancelBooking, onInvoiceBooking, dat
         returnScroll.current = { x: window.scrollX, y: window.scrollY }
         setReschedule(selected)
       } },
-      { label: group ? 'Cancel whole session' : 'Cancel lesson', onSelect: () => setCancelTarget(selected) },
+      { label: group ? 'Cancel whole session' : 'Cancel lesson', onSelect: () => { setRequestedBy(''); setCancelTarget(selected) } },
     )
   }
   if (onOpenEvent && selected?.kind === 'event' && selected.eventId && externalIds.has(selected.id)) {
@@ -668,7 +671,8 @@ export default function AcademyCalendar({ onCancelBooking, onInvoiceBooking, dat
     const target = cancelTarget || selected
     if (!target) return
     if (externalIds.has(target.id) && onLessonCorrection) {
-      const error = await onLessonCorrection({ occurrenceId: target.id, status: 'cancelled', reason: cancelReason, credit: cancelCredit, charge: cancelCharge })
+      if (financialReview && !requestedBy) return
+      const error = await onLessonCorrection({ occurrenceId: target.id, initiator: financialReview && requestedBy ? requestedBy : undefined, status: 'cancelled', reason: cancelReason, credit: cancelCredit, charge: cancelCharge })
       if (error) { setNotice(error); return }
       setNotice(`Cancelled ${target.title} on ${dayName(target.date)} · ${cancelReason}`)
       setCancelTarget(null); setSelected(null)
@@ -986,6 +990,14 @@ return (
               <p style={{ margin: 0, color: colors.textSecondary, fontSize: typography.sizeSm }}>
                 {cancelTarget.title} · {dayName(cancelTarget.date)} · {cancelTarget.start}–{cancelTarget.end} · {cancelTarget.studentNames.join(', ') || cancelTarget.teacherName}
               </p>
+              {financialReview && externalIds.has(cancelTarget.id) && (
+                <Select label="Who requested the cancellation?" required value={requestedBy} onChange={event => setRequestedBy(event.target.value as typeof requestedBy)}>
+                  <option value="" disabled>Choose one</option>
+                  <option value="family">Family</option>
+                  <option value="teacher">Teacher</option>
+                  <option value="school">School</option>
+                </Select>
+              )}
               <Select label="Reason" value={cancelReason} onChange={event => setCancelReason(event.target.value)}>
                 <option>Family cancelled</option>
                 <option>Teacher unavailable</option>
@@ -1003,7 +1015,7 @@ return (
           </ModalBody>
           <ModalFooter>
             <Button variant="secondary" onClick={() => setCancelTarget(null)}>Keep lesson</Button>
-            <Button variant="destructive" onClick={cancelOccurrence}>Cancel lesson</Button>
+            <Button variant="destructive" disabled={financialReview && externalIds.has(cancelTarget.id) && !requestedBy} onClick={cancelOccurrence}>Cancel lesson</Button>
           </ModalFooter>
         </Modal>
       )}

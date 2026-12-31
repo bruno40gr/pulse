@@ -14,10 +14,9 @@ const VALID_KINDS = new Set([
   'cancel_booking',
   'missed_lesson',
   'change_terms',
-  'reversal',
 ])
 const VALID_INITIATORS = new Set(['family', 'teacher', 'school', 'staff'])
-const VALID_SCOPES = new Set(['occurrence', 'series_from_date', 'booking', 'reversal'])
+const VALID_SCOPES = new Set(['occurrence', 'series_from_date', 'booking'])
 
 async function authorizeStaff(request: Request) {
   const access = await authorizeTenantRequest(request, { allowDemo: false })
@@ -84,7 +83,8 @@ export async function POST(request: Request) {
     if (
       'hoursAhead' in proposal
       || !VALID_KINDS.has(String(proposal.kind || ''))
-      || !VALID_INITIATORS.has(String(proposal.initiator || 'family'))
+      || !VALID_INITIATORS.has(String(proposal.initiator || ''))
+      || (['cancel_lesson', 'cancel_booking'].includes(String(proposal.kind)) && proposal.initiator === 'staff')
       || !VALID_SCOPES.has(String(proposal.scope || 'occurrence'))
       || !isUuid(proposal.accountId)
     ) {
