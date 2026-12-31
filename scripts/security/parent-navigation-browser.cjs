@@ -20,6 +20,9 @@ async function check(browser, width) {
   let reads = 0
   let revoked = false
   const requests = []
+  const invoices = [...family.invoices, ...Array.from({ length: 4 }, (_, n) => ({
+    ...family.invoices[0], id: 'past-' + n, date: '2027-12-01', paid: 15000,
+  }))]
   const errors = []
   page.on('pageerror', err => errors.push(err.message))
   await page.route('**/*', route => {
@@ -37,12 +40,12 @@ async function check(browser, width) {
       })
       if (command.action === 'withdraw') requests.find(row => row.id === command.id).status = 'withdrawn'
       return route.fulfill({ json: { requests, payers: ['Sam Example'], holders: [{ id: 'other', name: 'Taylor Example' }],
-        transactions: [{ id: 'receipt', invoice: 'lesson', method: 'Cash', date: family.today, cents: 5000 }] } })
+        transactions: Array.from({ length: 6 }, (_, n) => ({ id: 'payment-' + n, invoice: n ? 'past-0' : 'lesson', method: 'Cash', date: family.today, cents: n ? 3000 : 5000 })) } })
     }
     if (req.method() !== 'GET') return route.abort()
     if (url.pathname === '/api/academy/parent-portal') {
       reads++
-      return route.fulfill(revoked ? { status: 403, json: {} } : { json: family })
+      return route.fulfill(revoked ? { status: 403, json: {} } : { json: { ...family, invoices } })
     }
     return url.pathname.startsWith('/api/') ? route.abort() : route.continue()
   })
@@ -75,18 +78,25 @@ async function check(browser, width) {
   await phone.fill('202-555-0101')
   await button('Billing').click()
   await page.getByText('1 overdue', { exact: true }).waitFor()
-  await button('Transactions').click()
+  assert.equal(await page.getByRole('group', { name: 'Billing sections' }).count(), 0)
+  assert.equal(await page.getByRole('button', { name: /^View invoice / }).count(), 3)
+  await button('Show more invoices').click()
+  assert.equal(await page.getByRole('button', { name: /^View invoice / }).count(), 5)
+  await page.getByLabel('Invoice status').selectOption('unpaid')
+  assert.equal(await page.getByRole('button', { name: /^View invoice / }).count(), 1)
+  await button('Show more transactions').click()
+  assert.equal(await page.getByRole('button', { name: /^Open invoice / }).count(), 6)
+  await button('Filter transactions').click()
   await button('Open invoice lesson').click()
   await button('Back to invoices').click()
-  assert.equal(await button('Transactions').getAttribute('aria-pressed'), 'true')
-  await button('Invoices').click()
+  assert.equal(await button('Clear and close').getAttribute('aria-expanded'), 'true')
   await button('Request custom invoice').click()
   await page.getByLabel('Service start').fill('2028-01-01')
   await page.getByLabel('Service end').fill('2028-01-31')
   await button('Send request').click()
   await button('Withdraw request').click()
   await page.getByText('Request withdrawn.').waitFor()
-  await button('Payers & payment methods').click()
+  await button('Change payer').click()
   await page.getByLabel('New payer').selectOption('other')
   await button('Request payer change').click()
   await page.getByText('Waiting for the proposed payer to accept.').waitFor()
