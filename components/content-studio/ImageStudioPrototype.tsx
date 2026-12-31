@@ -566,14 +566,22 @@ export default function ImageStudioPrototype({ initialBrand, connected = true }:
       let maxMissing = 0
 
       if (connected && tenant) {
-        const hasLocalUpload = primaryBrief.photos.some(photo => photo.source === 'upload')
-        if (hasLocalUpload) {
-          setError('Choose photos from your approved library to generate with AI. Uploaded photos are preview-only.')
-          return
-        }
         if (primaryBrief.photos.length > 0 && !permissionConfirmed) {
           setError('Confirm permission to send the selected photo(s) to the AI image service.')
           return
+        }
+        const preparedPhotos: string[] = []
+        for (const photo of primaryBrief.photos) {
+          if (photo.source === 'upload') {
+            const encoded = await readUrlAsDataUrl(photo.url)
+            if (!encoded) {
+              setError(`Could not read “${photo.title}”. Try uploading it again.`)
+              return
+            }
+            preparedPhotos.push(encoded)
+          } else {
+            preparedPhotos.push(photo.url)
+          }
         }
         const styleReferenceDataUrl =
           directionMode === 'reference' && primaryBrief.reference
@@ -611,8 +619,8 @@ export default function ImageStudioPrototype({ initialBrand, connected = true }:
               prompt: formatBrief.prompt.trim(),
               layoutStyle: directionMode === 'layout' ? formatBrief.layoutStyle : undefined,
               styleReference: styleReferenceDataUrl,
-              photos: formatBrief.photos.map(photo => photo.url),
-              photo: formatBrief.photos[0]?.url,
+              photos: preparedPhotos,
+              photo: preparedPhotos[0],
               permission: permissionConfirmed,
               includeLogo: formatBrief.includeLogo,
               logoSize: formatBrief.logoSize,
@@ -966,7 +974,7 @@ export default function ImageStudioPrototype({ initialBrand, connected = true }:
           ))}
         </div>
       )}
-      {connected && activeBrief.photos.some(photo => photo.source === 'library') && (
+      {connected && activeBrief.photos.length > 0 && (
         <Checkbox
           label="I confirm permission to send the selected photo(s) to the AI image service."
           checked={permissionConfirmed}

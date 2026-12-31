@@ -134,7 +134,14 @@ Return only a JSON object with one string field: text (at most ${field === 'summ
      * ceiling: a little room for a clearer ending, then a second attempt, then their own words.
      */
     const allowRoom = (original: string, limit: number) =>
-      original ? Math.min(limit, Math.max(original.length + 8, Math.round(original.length * 1.15))) : 0
+      original
+        ? Math.min(
+            limit,
+            mode === 'marketing'
+              ? Math.max(original.length + 24, Math.round(original.length * 1.4))
+              : Math.max(original.length + 8, Math.round(original.length * 1.15)),
+          )
+        : 0
     const tooLong = (value: string, limit: number) => limit > 0 && value.length > limit
     let output = await askBoth(system, user)
     const hard = copy
@@ -215,7 +222,11 @@ Return only a JSON object with one string field: text (at most ${field === 'summ
     const result = hard(parseReply())
     return copy ? contentJson({ content: result }, 200, provenance()) : contentJson({ text: (result as { text: string }).text }, 200, provenance())
   } catch (error) {
-    console.error('[polish]', JSON.stringify({ field, stage: 'reply', ...failureDetail(error) }))
-    return contentJson({ error: 'AI Polish could not finish. Try again.' }, 503)
+    const detail = failureDetail(error)
+    console.error('[polish]', JSON.stringify({ field, stage: 'reply', ...detail }))
+    const tag = detail.code ?? (detail.status ? `http_${detail.status}` : null)
+    return contentJson({
+      error: tag ? `AI Polish could not finish (${tag}). Try again.` : 'AI Polish could not finish. Try again.',
+    }, 503)
   }
 }
