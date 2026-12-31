@@ -145,5 +145,29 @@ export function FamilySchedule({ tenant, makeups: bookingEnabled, emailCodes = f
   }
   // Retain the current tab and drafts while the same family revalidates.
   // A different holder must never inherit the previous household's state.
-  return <div hidden={checkingAccess}><ParentPortal key={JSON.stringify([family.account.id, family.account.holderId, family.emailSession])} live={{ ...family, billingTenant: family.emailSession ? tenant : undefined, session, booking, saveDependent: family.emailSession ? saveDependent : undefined, changes: family.emailSession && bookingEnabled ? { tenant, refresh } : undefined, saveContact: family.emailSession ? saveContact : undefined, canWriteNotes: !!family.emailSession }} onSaveNote={saveNote} /></div>
+  // Ask uses the same authenticated projection as the portal. Only the tenant
+  // travels over the wire. Discard results after a session or household switch.
+  const readForAsk = async (signal: AbortSignal) => {
+    const response = await fetch('/api/academy/parent-portal?tenant=' + encodeURIComponent(tenant), { signal, cache: 'no-store' })
+    if (!response.ok) {
+      if (!signal.aborted && (response.status === 401 || response.status === 403)) {
+        setFamily(undefined)
+        if (emailCodes) setLogin(true)
+        else setFamily(null)
+      }
+      throw Error()
+    }
+    const data: FamilyRecords = await response.json()
+    if (signal.aborted) throw Error()
+    if (data.holder?.id !== family.account.holderId || (data.accountId ?? '') !== family.account.id ||
+        data.emailSession !== family.emailSession || data.familyOnly !== family.familyOnly) {
+      setFamily(undefined)
+      refresh()
+      throw Error()
+    }
+    const current = portalRecords(data)
+    setFamily({ ...current, familyOnly: data.familyOnly, emailSession: data.emailSession })
+    return current
+  }
+  return <div hidden={checkingAccess}><ParentPortal key={JSON.stringify([family.account.id, family.account.holderId, family.emailSession])} live={{ ...family, askRead: checkingAccess ? undefined : { tenant, read: readForAsk }, billingTenant: family.emailSession ? tenant : undefined, session, booking, saveDependent: family.emailSession ? saveDependent : undefined, changes: family.emailSession && bookingEnabled ? { tenant, refresh } : undefined, saveContact: family.emailSession ? saveContact : undefined, canWriteNotes: !!family.emailSession }} onSaveNote={saveNote} /></div>
 }

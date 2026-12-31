@@ -1,5 +1,6 @@
 'use client'
 
+import { familyBalance } from '@/lib/academy/parent-ask'
 import { useEffect, useState } from 'react'
 import { Download, ListFilter, X } from 'lucide-react'
 import { Button, DenseSectionPanel, FieldGrid, Input, Select } from '@/components/academy/ui'
@@ -84,10 +85,7 @@ export function ParentBilling({ family, tenant }: { family: PortalRecords; tenan
   }
 
   const invoice = invoices.find(item => item.id === selected)
-  const open = invoices.filter(item => item.status === 'Open').sort((a,b) => a.due.localeCompare(b.due))
-  const due = open.reduce((n,i) => n + invoiceOutstanding(i), 0)
-  const late = open.filter(i => i.due < family.today)
-  const overdue = late.reduce((n,i) => n + invoiceOutstanding(i), 0)
+  const { open, due, overdue } = familyBalance(family)
   const plans = children.flatMap(child => child.subscriptions.map(plan => ({ ...plan, name: child.name })))
   const history = filterInvoiceHistory(invoices, view)
   const requests = activity?.requests

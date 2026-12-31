@@ -1,4 +1,5 @@
 'use client'
+import { ParentAsk, type AskRead } from './ParentAsk'
 import { ParentBilling } from './ParentBilling'
 import { SlidePanelTabBar } from '@/components/ui/SlidePanelTabBar'
 import { Tabs } from '@/components/ui/Tabs'
@@ -59,7 +60,7 @@ export type PreviewProps = {
   onData: (data: FamilyPreviewData) => void; onMakeups: (state: MakeupPreviewState) => void; onExit: () => void
   embedded?: boolean; onSaveNote: SaveNote
 }
-type Live = PortalRecords & { billingTenant?: string; saveDependent?: (action: FamilyAction) => Promise<string | null>; changes?: { tenant: string; refresh: () => void }; session: ReactNode; booking: ((student: string) => ReactNode) | null; canWriteNotes: boolean; saveContact?: (action: FamilyAction) => Promise<string | null> }
+type Live = PortalRecords & { askRead?: { tenant: string; read: AskRead }; billingTenant?: string; saveDependent?: (action: FamilyAction) => Promise<string | null>; changes?: { tenant: string; refresh: () => void }; session: ReactNode; booking: ((student: string) => ReactNode) | null; canWriteNotes: boolean; saveContact?: (action: FamilyAction) => Promise<string | null> }
 type Props = (PreviewProps & { preview: Preview; live?: never }) | { live: Live; preview?: never; onSaveNote: SaveNote }
 
 /** The main app owns the portal. Only a preview caller provides simulation commands. */
@@ -224,7 +225,17 @@ export function ParentPortal(props: Props) {
     onMove={startMove} onSelect={live ? setCalendarId : undefined} compact />
   return <InlineWorkspaceContext.Provider value={true}><div className={styles.portal} data-parent-portal="" style={{ fontFamily: typography.fontSans, ...(embedded ? { position: 'relative', inset: 'auto', zIndex: 'auto', minHeight: '100dvh' } : {}) }}>
     <PortalHeader holderName={account.holderName}>
-      {live ? live.session : <Button variant="destructive" size="sm" onClick={props.onExit}><ArrowLeft size={15} aria-hidden="true" />Back to Headliner</Button>}
+      {live ? <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+        {live.askRead && <ParentAsk family={live} {...live.askRead} section={section}
+          selected={['lessons', 'makeups', 'notes'].includes(section) ? studentId : ''}
+          onSource={source => {
+            navigate(source.section)
+            if (source.student !== undefined) setStudentId(source.student)
+            if (source.section === 'lessons') setView('list')
+            if (source.invoice) setInvoiceId(source.invoice)
+          }} />}
+        {live.session}
+      </div> : <Button variant="destructive" size="sm" onClick={props.onExit}><ArrowLeft size={15} aria-hidden="true" />Back to Headliner</Button>}
     </PortalHeader>
     <nav className={styles.nav} aria-label="Parent portal navigation">
       <SlidePanelTabBar style={{ padding: 0, borderBottom: 'none' }}>

@@ -17,6 +17,7 @@ const family = {
 async function check(browser, width) {
   const page = await browser.newPage({ viewport: { width, height: 950 } })
   page.setDefaultTimeout(20000)
+  await page.clock.setFixedTime(new Date("2028-02-01T16:00:00Z"))
   let reads = 0
   let revoked = false
   const requests = []
@@ -44,6 +45,7 @@ async function check(browser, width) {
     }
     if (req.method() !== 'GET') return route.abort()
     if (url.pathname === '/api/academy/parent-portal') {
+      assert.deepEqual([...url.searchParams.keys()], ['tenant'])
       reads++
       return route.fulfill(revoked ? { status: 403, json: {} } : { json: { ...family, invoices } })
     }
@@ -125,8 +127,44 @@ async function check(browser, width) {
   await phone.waitFor()
   assert.equal(reads, initial + 1)
   assert.equal(await phone.inputValue(), '202-555-0101')
-  revoked = true
+  await button('Ask').click()
+  const drawer = page.getByRole('dialog', { name: 'Ask' })
+  await drawer.waitFor()
+  await drawer.getByLabel('Question', { exact: true }).fill('What is my balance?')
+  await button('Submit question').click()
+  await drawer.getByText('$100.00 due', { exact: true }).waitFor()
+  assert.equal(reads, initial + 2)
+  await drawer.getByRole('button', { name: 'View invoice' }).click()
+  await button('Back to invoices').click()
+  await button('Account').click()
+  assert.equal(await phone.inputValue(), '202-555-0101')
+  await button('Ask').click()
+  await drawer.getByLabel('Lesson summary', { exact: false }).selectOption('week')
+  await drawer.getByText(/Alex Example.*Piano/).waitFor()
+  await button('Pause summary').click()
+  await page.keyboard.press('Escape')
+  await drawer.waitFor({ state: 'hidden' })
+  const pausedReads = reads
+  await button('Ask').click()
+  await button('Resume summary').waitFor()
+  assert.equal(reads, pausedReads)
+  await button('Resume summary').click()
+  await drawer.getByText(/Alex Example.*Piano/).waitFor()
+  await page.keyboard.press('Escape')
+  await drawer.waitFor({ state: 'hidden' })
+  await button('Ask').click()
+  await drawer.getByText(/Alex Example.*Piano/).waitFor()
+  assert.equal(reads, pausedReads + 2)
+  await button('Stop summary').click()
+  await button('When is my next lesson?').click()
+  await drawer.getByText(/Alex Example.*Piano/).waitFor()
   await resume()
+  await drawer.waitFor({ state: 'hidden' })
+  await phone.waitFor()
+  revoked = true
+  await button('Ask').click()
+  await button('How much do I owe?').click()
+  await drawer.waitFor({ state: 'hidden' })
   await page.getByLabel('Email address').waitFor()
   assert.equal(await portal.count(), 0)
   assert.deepEqual(errors, [])
