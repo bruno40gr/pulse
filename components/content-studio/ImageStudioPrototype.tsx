@@ -600,11 +600,21 @@ export default function ImageStudioPrototype({ initialBrand, connected = true }:
             ? chosenPalette.colors[2]
             : null
 
-        const results = await Promise.all(targetFormatIds.map(async fmtId => {
+        let primaryStyleRef: string | undefined
+        for (let index = 0; index < targetFormatIds.length; index += 1) {
+          const fmtId = targetFormatIds[index]
           const formatBrief: PrototypeBrief = { ...primaryBrief, formatId: fmtId }
           const resolvedFormat = resolvePrototypeFormat(formatBrief)
           if (!resolvedFormat) {
             throw new Error('Choose a valid size between 128 and 4,096 pixels per side.')
+          }
+          const isAdaptation = index > 0 && !!primaryStyleRef
+          if (targetFormatIds.length > 1) {
+            setGeneratingStatus(
+              isAdaptation
+                ? `Adapting size ${index + 1} of ${targetFormatIds.length} (${resolvedFormat.width}×${resolvedFormat.height})…`
+                : `Creating primary design (1 of ${targetFormatIds.length})…`,
+            )
           }
           const response = await fetch(`/api/website-content/flyer?tenant=${encodeURIComponent(tenant)}`, {
             method: 'POST',
@@ -624,9 +634,12 @@ export default function ImageStudioPrototype({ initialBrand, connected = true }:
               supportingText: formatBrief.supportingText.trim(),
               cta: formatBrief.ctaLabel.trim(),
               location: formatBrief.footerText.trim(),
-              prompt: combinedPrompt,
+              prompt: isAdaptation
+                ? `${combinedPrompt}\nAdapt the attached primary design faithfully to ${resolvedFormat.width}×${resolvedFormat.height} — keep the same panel side, colors, fonts, button style, accent placement and photo framing.`.trim()
+                : combinedPrompt,
               layoutStyle: directionMode === 'layout' ? formatBrief.layoutStyle : undefined,
-              styleReference: styleReferenceDataUrl,
+              styleReference: isAdaptation ? primaryStyleRef : styleReferenceDataUrl,
+              adaptLayout: isAdaptation ? true : undefined,
               photos: preparedPhotos,
               photo: preparedPhotos[0],
               permission: true,
@@ -640,6 +653,7 @@ export default function ImageStudioPrototype({ initialBrand, connected = true }:
           const payload = (await response.json().catch(() => null)) as {
             error?: unknown
             image?: unknown
+            master?: unknown
             reviewTopEdge?: unknown
           } | null
           if (!response.ok || typeof payload?.image !== 'string') {
@@ -649,12 +663,15 @@ export default function ImageStudioPrototype({ initialBrand, connected = true }:
                 : 'The AI artwork could not be generated. Please try again.',
             )
           }
+          if (index === 0) {
+            primaryStyleRef = payload.image
+          }
           completedCount += 1
           if (targetFormatIds.length > 1) {
             setGeneratingStatus(`Creating ${targetFormatIds.length} sizes (${completedCount}/${targetFormatIds.length} ready)…`)
           }
           if (payload.reviewTopEdge) topEdgeWarning = true
-          return {
+          renderedItems.push({
             dataUrl: payload.image,
             width: resolvedFormat.width,
             height: resolvedFormat.height,
@@ -662,9 +679,8 @@ export default function ImageStudioPrototype({ initialBrand, connected = true }:
             snapshotKey: briefSnapshotKey(formatBrief),
             brief: formatBrief,
             variant: nextVariant,
-          } satisfies GeneratedArtwork
-        }))
-        renderedItems.push(...results)
+          })
+        }
       } else {
         for (const fmtId of targetFormatIds) {
           const formatBrief: PrototypeBrief = { ...primaryBrief, formatId: fmtId }

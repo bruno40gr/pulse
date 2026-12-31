@@ -70,3 +70,54 @@ test('the official logo is drawn inside the reserved rectangle and nothing outsi
   for (let index = 0; index < crop.length; index += 3) if (crop[index + 1] < 120) ink += 1
   assert.ok(ink > crop.length / 3 * 0.2, 'the logo really is drawn inside the rectangle')
 })
+
+test('placeBrandLogo ignores transparent pixels when picking light vs dark logo on a dark backdrop', async () => {
+  const sharp = require('sharp')
+  const harness = createHarness()
+  // Dark ink (0,0,0,255) surrounded by transparent WHITE (255,255,255,0) — naive stats() misreads this as bright!
+  const darkW = 200, darkH = 80
+  const darkBuf = Buffer.alloc(darkW * darkH * 4)
+  for (let i = 0; i < darkW * darkH; i++) {
+    const inside = i % darkW >= 80 && i % darkW < 120
+    darkBuf[i * 4] = inside ? 0 : 255
+    darkBuf[i * 4 + 1] = inside ? 0 : 255
+    darkBuf[i * 4 + 2] = inside ? 0 : 255
+    darkBuf[i * 4 + 3] = inside ? 255 : 0
+  }
+  const darkLogo = await sharp(darkBuf, { raw: { width: darkW, height: darkH, channels: 4 } }).png().toBuffer()
+
+  // White ink (255,255,255,255) surrounded by transparent BLACK (0,0,0,0) — naive stats() misreads this as dark!
+  const lightBuf = Buffer.alloc(darkW * darkH * 4)
+  for (let i = 0; i < darkW * darkH; i++) {
+    const inside = i % darkW >= 80 && i % darkW < 120
+    lightBuf[i * 4] = inside ? 255 : 0
+    lightBuf[i * 4 + 1] = inside ? 255 : 0
+    lightBuf[i * 4 + 2] = inside ? 255 : 0
+    lightBuf[i * 4 + 3] = inside ? 255 : 0
+  }
+  const lightLogo = await sharp(lightBuf, { raw: { width: darkW, height: darkH, channels: 4 } }).png().toBuffer()
+
+  harness.setScenario({
+    fixtures: {},
+    env: {},
+    syntheticFetch: async url => new Response(
+      String(url).includes('on-white') ? darkLogo : lightLogo,
+      { headers: { 'content-type': 'image/png' } },
+    ),
+  })
+  const { placeBrandLogo } = harness.load('lib/studio-artwork-server.ts')
+  const { logoArea } = harness.load('lib/logo-area.ts')
+  const format = { width: 1080, height: 1350 }
+  const area = logoArea(format)
+  const darkArtwork = await sharp({ create: { width: format.width, height: format.height, channels: 3, background: '#141010' } }).png().toBuffer()
+  const placed = await placeBrandLogo(darkArtwork, format, {
+    onWhite: 'https://logo.invalid/on-white.png',
+    onDark: 'https://logo.invalid/on-dark.png',
+  }, area)
+  const crop = await sharp(placed).extract({ left: area.x, top: area.y, width: area.width, height: area.height }).removeAlpha().raw().toBuffer()
+  let brightPixels = 0
+  for (let i = 0; i < crop.length; i += 3) {
+    if (crop[i] > 200 && crop[i + 1] > 200 && crop[i + 2] > 200) brightPixels += 1
+  }
+  assert.ok(brightPixels > 50, 'the white logo must be selected and visible on a dark backdrop')
+})
