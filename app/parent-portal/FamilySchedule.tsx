@@ -145,5 +145,5 @@ export function FamilySchedule({ tenant, makeups: bookingEnabled, emailCodes = f
   }
   // Retain the current tab and drafts while the same family revalidates.
   // A different holder must never inherit the previous household's state.
-  return <div hidden={checkingAccess}><ParentPortal key={JSON.stringify([family.account.id, family.account.holderId, family.emailSession])} live={{ ...family, session, booking, saveDependent: family.emailSession ? saveDependent : undefined, changes: family.emailSession && bookingEnabled ? { tenant, refresh } : undefined, saveContact: family.emailSession ? saveContact : undefined, canWriteNotes: !!family.emailSession }} onSaveNote={saveNote} /></div>
+  return <div hidden={checkingAccess}><ParentPortal key={JSON.stringify([family.account.id, family.account.holderId, family.emailSession])} live={{ ...family, billingTenant: family.emailSession ? tenant : undefined, session, booking, saveDependent: family.emailSession ? saveDependent : undefined, changes: family.emailSession && bookingEnabled ? { tenant, refresh } : undefined, saveContact: family.emailSession ? saveContact : undefined, canWriteNotes: !!family.emailSession }} onSaveNote={saveNote} /></div>
 }

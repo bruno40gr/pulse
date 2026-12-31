@@ -1,4 +1,5 @@
 'use client'
+import { ParentBilling } from './ParentBilling'
 import { SlidePanelTabBar } from '@/components/ui/SlidePanelTabBar'
 import { Tabs } from '@/components/ui/Tabs'
 import { ParentMoveLesson, changeLesson } from './ParentMoveLesson'
@@ -58,7 +59,7 @@ export type PreviewProps = {
   onData: (data: FamilyPreviewData) => void; onMakeups: (state: MakeupPreviewState) => void; onExit: () => void
   embedded?: boolean; onSaveNote: SaveNote
 }
-type Live = PortalRecords & { saveDependent?: (action: FamilyAction) => Promise<string | null>; changes?: { tenant: string; refresh: () => void }; session: ReactNode; booking: ((student: string) => ReactNode) | null; canWriteNotes: boolean; saveContact?: (action: FamilyAction) => Promise<string | null> }
+type Live = PortalRecords & { billingTenant?: string; saveDependent?: (action: FamilyAction) => Promise<string | null>; changes?: { tenant: string; refresh: () => void }; session: ReactNode; booking: ((student: string) => ReactNode) | null; canWriteNotes: boolean; saveContact?: (action: FamilyAction) => Promise<string | null> }
 type Props = (PreviewProps & { preview: Preview; live?: never }) | { live: Live; preview?: never; onSaveNote: SaveNote }
 
 /** The main app owns the portal. Only a preview caller provides simulation commands. */
@@ -104,7 +105,7 @@ export function ParentPortal(props: Props) {
   const totalKnown = !live || live.billingComplete
   const nextPayment = live ? null : nextPreviewPaymentDate(visible, visible.students.map(student => student.id), preview.makeupPreviewNow.slice(0, 10))
   const open = visible.invoices.filter(invoice => invoice.status === 'Open')
-  const hasOverdueInvoices = open.some(invoice => invoiceStatus(invoice) === 'Overdue')
+  const hasOverdueInvoices = open.some(invoice => live ? invoice.due < live.today : invoiceStatus(invoice) === 'Overdue')
   const balance = open.reduce((total, invoice) => total + invoiceOutstanding(invoice), 0)
   const moving = previewLessons.find(lesson => lesson.id === moveId)
   const cancellingMakeup = previewLessons.find(lesson => lesson.id === cancelMakeupId && lesson.makeup)
@@ -261,7 +262,7 @@ export function ParentPortal(props: Props) {
           {renderLessons()}
           {filteredLessons.length > lessonLimit && <Button variant="secondary" size="sm" onClick={() => setLessonLimit(value => value + 16)}>Show more lessons</Button>}
         </>}
-      </> : section === 'account' ? null : section === 'billing' || live ? <>
+      </> : section === 'account' ? null : live ? <ParentBilling family={live} tenant={live.billingTenant} /> : section === 'billing' ? <>
         <PortalHeading title="Billing" subtitle={`Invoices billed to ${account.holderName}.`} right={billingActions} />
         <DenseSectionPanel title={totalKnown ? `${previewMoney(balance, 'USD')} due` : 'Balance unavailable'} headingLevel="h2" actions={!live && open.length > 1 ? <Button variant="secondary" onClick={() => setPayment({ kind: 'pay-all', invoiceIds: open.map(invoice => invoice.id) })}>Pay total</Button> : undefined}>{!live && <span className={styles.muted}>Payments use the saved payment method you choose. You’ll review before confirming.</span>}</DenseSectionPanel>
         <section aria-label="Your invoices" className={styles.stack}><InvoiceHistoryFilter value={invoiceView} onChange={setInvoiceView} />{filterInvoiceHistory(visible.invoices, invoiceView).map(invoice => <InvoiceCard key={invoice.id} invoice={invoice} onView={() => setInvoiceId(invoice.id)} onPay={live ? undefined : () => setPayment({ kind: 'pay', invoiceId: invoice.id })} />)}{!filterInvoiceHistory(visible.invoices, invoiceView).length && <EmptyState icon={<Receipt />} title={invoiceView === 'past' ? 'No past invoices' : invoiceView === 'unpaid' ? 'No unpaid invoices' : 'No invoices'} />}</section>

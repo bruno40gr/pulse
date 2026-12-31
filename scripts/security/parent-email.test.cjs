@@ -257,3 +257,23 @@ test('auto-confirmed password sessions cannot claim or read family records in em
   assert.equal((await claim.POST(new Request(base+'/claim?tenant='+HEAD, { method:'POST', headers:{origin} }))).status,404)
   assert.equal(rpc().length,0)
 })
+
+test('billing uses the verified login and only accepts structured requests', async () => {
+  const { h, rpc } = setup()
+  const post = (body, cookie='odeon-parent=test', source=origin, ctx=h) =>
+    ctx.load('app/api/academy/parent-portal/billing/route.ts').POST(new Request(base+'/billing?tenant='+HEAD, {
+      method:'POST',headers:{origin:source,cookie,'content-type':'application/json'},body:JSON.stringify(body),
+    }))
+  const request = {action:'invoice',student:HEAD,id:HEAD,from:'2028-02-01',to:'2028-02-29',purpose:'Reimbursement'}
+  assert.equal((await post(request,'staff=only')).status,403)
+  assert.equal((await post(request,undefined,'https://other.invalid')).status,403)
+  for (const extra of [{payer:HEAD},{account:HEAD},{card:'test'},{to:'2028-02-30'},{purpose:'custom'},{action:'charge'}])
+    assert.equal((await post({...request,...extra})).status,400)
+  assert.equal(rpc().length,0)
+  for (const body of [request,{action:'read'},{action:'payer',id:HEAD,student:HEAD,plan:HEAD,payer:HEAD},
+    ...['withdraw','accept','decline'].map(action=>({action,id:HEAD}))]) {
+    assert.equal((await post(body)).status,200)
+    assert.equal(rpc().at(-1).payload.p_login,'verified')
+  }
+  assert.equal((await post(request,undefined,origin,setup({revoked:true}).h)).status,403)
+})

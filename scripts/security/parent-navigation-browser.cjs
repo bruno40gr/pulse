@@ -6,7 +6,9 @@ const student = { id: 'child', firstName: 'Alex', lastName: 'Example', canEdit: 
 const family = {
   today: '2028-02-01', accountId: 'family', holderName: 'Sam Example', emailSession: true, familyOnly: true,
   holder: { id: 'holder', firstName: 'Sam', lastName: 'Example', email: 'sam@example.invalid' },
-  credits: [], billingComplete: true, invoices: [], subscriptions: [], students: [student, { ...student, id: 'sibling', firstName: 'Casey', canEdit: false }],
+  credits: [], billingComplete: true, invoices: [{ id: 'lesson', accountId: 'family', date: '2028-01-01',
+    due: '2028-01-20', total: 15000, paid: 5000, recipient: 'Sam Example', description: 'Piano tuition' }],
+  subscriptions: [{ id: 'piano', studentId: student.id, program: 'Piano', rate: 15000, cadence: 'Monthly', starts: '2028-01-01', ends: null }], students: [student, { ...student, id: 'sibling', firstName: 'Casey', canEdit: false }],
   lessons: [{ id: 'one', date: '2028-02-03', time: '15:30', duration: 30, studentId: student.id,
     program: 'Piano', teacher: 'Teacher', room: 'Studio', makeup: false, timezone: 'America/Los_Angeles',
     options: { move: true, timely: true, credit: true, cancel: true, notice: 24, version: 'd'.repeat(64) } }],
@@ -17,6 +19,7 @@ async function check(browser, width) {
   page.setDefaultTimeout(20000)
   let reads = 0
   let revoked = false
+  const requests = []
   const errors = []
   page.on('pageerror', err => errors.push(err.message))
   await page.route('**/*', route => {
@@ -25,6 +28,16 @@ async function check(browser, width) {
     if (url.origin !== base) return route.abort()
     if (url.pathname === '/api/academy/parent-portal/makeups' && req.method() === 'POST' && req.postDataJSON().action === 'list') {
       return route.fulfill({ json: { credits: [] } })
+    }
+    if (url.pathname === '/api/academy/parent-portal/billing' && req.method() === 'POST') {
+      const command = req.postDataJSON()
+      if (command.action === 'invoice' || command.action === 'payer') requests.push({
+        id: command.id, mine: true, kind: command.action, date: family.today, summary: 'Alex',
+        status: command.action === 'payer' ? 'awaiting' : 'pending', payer: 'Taylor Example',
+      })
+      if (command.action === 'withdraw') requests.find(row => row.id === command.id).status = 'withdrawn'
+      return route.fulfill({ json: { requests, payers: ['Sam Example'], holders: [{ id: 'other', name: 'Taylor Example' }],
+        transactions: [{ id: 'receipt', invoice: 'lesson', method: 'Cash', date: family.today, cents: 5000 }] } })
     }
     if (req.method() !== 'GET') return route.abort()
     if (url.pathname === '/api/academy/parent-portal') {
@@ -61,6 +74,24 @@ async function check(browser, width) {
   const phone = child.getByLabel('Phone', { exact: true })
   await phone.fill('202-555-0101')
   await button('Billing').click()
+  await page.getByText('1 overdue', { exact: true }).waitFor()
+  await button('Transactions').click()
+  await button('Open invoice lesson').click()
+  await button('Back to invoices').click()
+  assert.equal(await button('Transactions').getAttribute('aria-pressed'), 'true')
+  await button('Invoices').click()
+  await button('Request custom invoice').click()
+  await page.getByLabel('Service start').fill('2028-01-01')
+  await page.getByLabel('Service end').fill('2028-01-31')
+  await button('Send request').click()
+  await button('Withdraw request').click()
+  await page.getByText('Request withdrawn.').waitFor()
+  await button('Payers & payment methods').click()
+  await page.getByLabel('New payer').selectOption('other')
+  await button('Request payer change').click()
+  await page.getByText('Waiting for the proposed payer to accept.').waitFor()
+  assert.equal(await page.locator('input[autocomplete^="cc-"]').count(), 0)
+  assert.ok(await portal.evaluate(el => el.scrollWidth <= el.clientWidth + 1))
   await button('Account').click()
   assert.equal(await phone.inputValue(), '202-555-0101')
   assert.equal(reads, initial)

@@ -1,4 +1,5 @@
 'use client'
+import { FamilyBillingRequests } from './FamilyBillingRequests'
 
 import { currentStudentEnrollments } from '@/lib/contact-subscriptions'
 import type { SubscriptionChange } from '@/lib/contact-billing'
@@ -437,6 +438,7 @@ function AccountBilling({ tenant, account, student, compact, profilePlan, onPlan
     </SlidePanelTabBar>
     <div className={s.scroll} key={positionKey} ref={scroll}><div className={s.body}>
       {messages}
+      {!localReview && !filter && tab === "overview" && <FamilyBillingRequests url={url} />}
       {tab === 'arrangements' ? active ? <InlineWorkspaceContext.Provider value={true}>
         <AccountWorkspace title={native ? 'Review subscription change' : 'Edit subscription'} accountName={learnerName(active)} backLabel="Payers & plans" onBack={closePlan}>
           {subscriptionEditor}
