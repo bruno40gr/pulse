@@ -211,9 +211,11 @@ export default function ImageStudioPrototype({ initialBrand, connected = true }:
   const [tenant, setTenant] = useState('')
   const [stage, setStage] = useState<PrototypeStage>('brief')
   const [brief, setBrief] = useState<PrototypeBrief>(newPrototypeBrief)
+  const [selectedFormatIds, setSelectedFormatIds] = useState<PrototypeFormatId[]>(['ig-feed'])
   const [directionMode, setDirectionMode] = useState<'layout' | 'reference'>('layout')
   const [retryFeedback, setRetryFeedback] = useState('')
   const [artwork, setArtwork] = useState<GeneratedArtwork | null>(null)
+  const [generatedSet, setGeneratedSet] = useState<GeneratedArtwork[]>([])
   const [previousArtwork, setPreviousArtwork] = useState<GeneratedArtwork | null>(null)
   const [recentDesigns, setRecentDesigns] = useState<PrototypeDesignRecord[]>([])
 
@@ -472,20 +474,44 @@ export default function ImageStudioPrototype({ initialBrand, connected = true }:
     updateBrief({ photos: next })
   }
 
-  const generateArtwork = async (sourceBrief: PrototypeBrief, nextVariant = 0) => {
-    const problems = validatePrototypeBrief(sourceBrief)
+  const toggleFormatId = (formatId: PrototypeFormatId) => {
+    setSelectedFormatIds(current => {
+      if (current.includes(formatId)) {
+        if (current.length === 1) return current
+        const next = current.filter(id => id !== formatId)
+        updateBrief({ formatId: next[0] })
+        return next
+      }
+      const next = [...current, formatId]
+      updateBrief({ formatId: next[0] })
+      return next
+    })
+  }
+
+  const generateArtwork = async (
+    sourceBrief: PrototypeBrief,
+    nextVariant = 0,
+    formatIdsOverride?: PrototypeFormatId[],
+  ) => {
+    const targetFormatIds = formatIdsOverride?.length
+      ? formatIdsOverride
+      : selectedFormatIds.length
+        ? selectedFormatIds
+        : [sourceBrief.formatId]
+    const primaryBrief: PrototypeBrief = { ...sourceBrief, formatId: targetFormatIds[0] }
+    const problems = validatePrototypeBrief(primaryBrief)
     if (problems.length) {
       setError(problems.join(' '))
       return
     }
     // If only the brief prompt was entered and Headline is empty, draft copy in-place
     // (running AI Polish when available) so the user reviews the exact wording before generating.
-    if (!sourceBrief.headline.trim() && sourceBrief.prompt.trim()) {
+    if (!primaryBrief.headline.trim() && primaryBrief.prompt.trim()) {
       setPolishing(true)
       setPolishError('')
       setError('')
       try {
-        const result = await callPolishApi(sourceBrief)
+        const result = await callPolishApi(primaryBrief)
         if (result.ok) {
           setBrief(current => ({
             ...current,
@@ -495,7 +521,7 @@ export default function ImageStudioPrototype({ initialBrand, connected = true }:
           }))
           setToastMessage('Copy drafted and polished. Review it, then click Generate.')
         } else {
-          const drafted = draftCopyFromPrompt(sourceBrief.prompt)
+          const drafted = draftCopyFromPrompt(primaryBrief.prompt)
           setBrief(current => ({
             ...current,
             headline: drafted.headline,
@@ -514,30 +540,37 @@ export default function ImageStudioPrototype({ initialBrand, connected = true }:
     setError('')
     setGenerating(true)
     try {
-      const rendered = await renderPrototypeArtwork({
-        brief: sourceBrief,
-        brand,
-        variant: nextVariant,
-      })
-      if (artwork) setPreviousArtwork(artwork)
-      const nextArtwork: GeneratedArtwork = {
-        dataUrl: rendered.dataUrl,
-        width: rendered.width,
-        height: rendered.height,
-        effectiveLayout: rendered.effectiveLayout,
-        snapshotKey: briefSnapshotKey(sourceBrief),
-        brief: sourceBrief,
-        variant: nextVariant,
+      const renderedItems: GeneratedArtwork[] = []
+      let maxMissing = 0
+      for (const fmtId of targetFormatIds) {
+        const formatBrief: PrototypeBrief = { ...primaryBrief, formatId: fmtId }
+        const rendered = await renderPrototypeArtwork({
+          brief: formatBrief,
+          brand,
+          variant: nextVariant,
+        })
+        if (rendered.missingPhotoCount > maxMissing) maxMissing = rendered.missingPhotoCount
+        renderedItems.push({
+          dataUrl: rendered.dataUrl,
+          width: rendered.width,
+          height: rendered.height,
+          effectiveLayout: rendered.effectiveLayout,
+          snapshotKey: briefSnapshotKey(formatBrief),
+          brief: formatBrief,
+          variant: nextVariant,
+        })
       }
-      setBrief(sourceBrief)
+      if (artwork) setPreviousArtwork(artwork)
+      setBrief(primaryBrief)
       setUndoCopy(null)
-      setArtwork(nextArtwork)
+      setGeneratedSet(renderedItems)
+      setArtwork(renderedItems[0])
       setStage('review')
-      if (rendered.missingPhotoCount > 0) {
+      if (maxMissing > 0) {
         setToastMessage(
-          rendered.missingPhotoCount === 1
+          maxMissing === 1
             ? 'One selected photo could not load in this preview.'
-            : `${rendered.missingPhotoCount} selected photos could not load in this preview.`,
+            : `${maxMissing} selected photos could not load in this preview.`,
         )
       }
     } catch (failure) {
@@ -590,11 +623,12 @@ export default function ImageStudioPrototype({ initialBrand, connected = true }:
       customHeight: exportCustomHeight,
       customUse: exportCustomUse,
     }
-    await generateArtwork(resizedBrief, artwork.variant)
+    await generateArtwork(resizedBrief, artwork.variant, [exportFormatId])
   }
 
   const handleStartFromApprovedStyle = (record: PrototypeDesignRecord) => {
     setDirectionMode('reference')
+    setSelectedFormatIds([record.brief.formatId])
     setBrief({
       ...newPrototypeBrief(),
       formatId: record.brief.formatId,
@@ -610,6 +644,7 @@ export default function ImageStudioPrototype({ initialBrand, connected = true }:
       },
     })
     setArtwork(null)
+    setGeneratedSet([])
     setPreviousArtwork(null)
     setStage('brief')
     setToastMessage(`Style reference set from “${record.title}”.`)
@@ -830,30 +865,6 @@ export default function ImageStudioPrototype({ initialBrand, connected = true }:
 
   const copyFields = (
     <div style={stack}>
-      <div style={{ display: 'grid', gap: spacing.xs }}>
-        <span style={typography.metadataLabel}>Start from an example</span>
-        <div className={styles.actionRow}>
-          {starterCopies.map(example => (
-            <Button
-              key={example.id}
-              type="button"
-              size="sm"
-              variant="ghost"
-              onClick={() => {
-                setPolishError('')
-                setUndoCopy(null)
-                updateBrief({
-                  headline: example.headline,
-                  supportingText: example.supportingText,
-                  ctaLabel: example.ctaLabel,
-                })
-              }}
-            >
-              {example.label}
-            </Button>
-          ))}
-        </div>
-      </div>
       <Textarea
         label="Headline"
         rows={2}
@@ -915,6 +926,28 @@ export default function ImageStudioPrototype({ initialBrand, connected = true }:
         )}
       </div>
       {polishError && <Notice variant="error">{polishError}</Notice>}
+      <Select
+        label="Use a starter message (optional)"
+        value=""
+        onChange={event => {
+          const example = starterCopies.find(item => item.id === event.target.value)
+          if (!example) return
+          setPolishError('')
+          setUndoCopy(null)
+          updateBrief({
+            headline: example.headline,
+            supportingText: example.supportingText,
+            ctaLabel: example.ctaLabel,
+          })
+        }}
+      >
+        <option value="">Choose an option…</option>
+        {starterCopies.map(example => (
+          <option key={example.id} value={example.id}>
+            {example.label}
+          </option>
+        ))}
+      </Select>
     </div>
   )
 
@@ -948,10 +981,6 @@ export default function ImageStudioPrototype({ initialBrand, connected = true }:
                 </Button>
                 <Button onClick={handleDownload}>Download PNG</Button>
               </div>
-            ) : stage === 'review' && artwork ? (
-              <Button variant="ghost" onClick={() => setStage('brief')}>
-                Back to brief
-              </Button>
             ) : undefined
           }
         />
@@ -1061,10 +1090,19 @@ export default function ImageStudioPrototype({ initialBrand, connected = true }:
               </DenseSectionPanel>
             )}
 
-            <DenseSectionPanel title="Size" headingLevel="h2" contentStyle={sectionStack}>
-              <div role="group" aria-label="Image size" className={styles.formatGrid}>
+            <DenseSectionPanel
+              title="Size"
+              headingLevel="h2"
+              contentStyle={sectionStack}
+              actions={
+                selectedFormatIds.length > 1 ? (
+                  <Badge size="sm">{selectedFormatIds.length} sizes selected</Badge>
+                ) : undefined
+              }
+            >
+              <div role="group" aria-label="Image sizes" className={styles.formatGrid}>
                 {prototypeFormatPresets.map(preset => {
-                  const selected = brief.formatId === preset.id
+                  const selected = selectedFormatIds.includes(preset.id)
                   return (
                     <ControlButton
                       key={preset.id}
@@ -1073,7 +1111,7 @@ export default function ImageStudioPrototype({ initialBrand, connected = true }:
                       selected={selected}
                       aria-pressed={selected}
                       className={styles.formatCard}
-                      onClick={() => updateBrief({ formatId: preset.id })}
+                      onClick={() => toggleFormatId(preset.id)}
                     >
                       <div className={styles.formatTop}>
                         <span style={{ ...typography.bodySmall, fontWeight: typography.weightSemibold }}>{preset.label}</span>
@@ -1088,10 +1126,10 @@ export default function ImageStudioPrototype({ initialBrand, connected = true }:
                 <ControlButton
                   type="button"
                   kind="card"
-                  selected={brief.formatId === 'custom'}
-                  aria-pressed={brief.formatId === 'custom'}
+                  selected={selectedFormatIds.includes('custom')}
+                  aria-pressed={selectedFormatIds.includes('custom')}
                   className={styles.formatCard}
-                  onClick={() => updateBrief({ formatId: 'custom' })}
+                  onClick={() => toggleFormatId('custom')}
                 >
                   <div className={styles.formatTop}>
                     <span style={{ ...typography.bodySmall, fontWeight: typography.weightSemibold }}>Custom</span>
@@ -1099,7 +1137,7 @@ export default function ImageStudioPrototype({ initialBrand, connected = true }:
                   <span style={{ ...typography.metadataLabel, color: colors.textSecondary }}>Any pixels</span>
                 </ControlButton>
               </div>
-              {brief.formatId === 'custom' && (
+              {selectedFormatIds.includes('custom') && (
                 <div style={stack}>
                   <FieldGrid>
                     <Input
@@ -1159,12 +1197,32 @@ export default function ImageStudioPrototype({ initialBrand, connected = true }:
                 loadingLabel="Creating design…"
                 onClick={() => void generateArtwork(brief, 0)}
               >
-                Generate
+                {selectedFormatIds.length > 1 ? `Generate ${selectedFormatIds.length} sizes` : 'Generate'}
               </LoadingButton>
             </div>
           </div>
         ) : stage === 'review' && artwork ? (
           <div className={styles.reviewCanvas}>
+            {generatedSet.length > 1 && (
+              <div role="group" aria-label="Generated sizes" className={styles.actionRow} style={{ justifyContent: 'center' }}>
+                {generatedSet.map(item => {
+                  const selected = item.brief.formatId === artwork.brief.formatId
+                  const label = resolvePrototypeFormat(item.brief)?.label ?? 'Custom'
+                  return (
+                    <ControlButton
+                      key={item.brief.formatId}
+                      type="button"
+                      kind="toggle"
+                      selected={selected}
+                      aria-pressed={selected}
+                      onClick={() => setArtwork(item)}
+                    >
+                      {label} · {item.width} × {item.height}
+                    </ControlButton>
+                  )
+                })}
+              </div>
+            )}
             <div className={styles.artworkFrame} aria-busy={generating}>
               {generating ? (
                 <LoadingSkeleton label="Updating design" variant="cards" rows={1} />
