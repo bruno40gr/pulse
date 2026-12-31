@@ -753,7 +753,7 @@ test('financial pilot is scoped to the authorized Headliner calendar, including 
   }
 })
 
-test('one-time staff substitute reaches review, missing billing evidence keeps it read-only', async () => {
+test('one-time staff substitute reaches review and unexpected refusals cannot authorize a move', async () => {
   const h = createHarness()
   const scenario = { env: { ENABLE_OPERATIONAL_CALENDAR_CORRECTIONS: 'true', ENABLE_SCHEDULING_FINANCIAL_CONSEQUENCES: 'true' },
     authUser: OWNER_USER, fixtures: staffFixtures('owner', OWNER_USER) }
@@ -772,7 +772,21 @@ test('one-time staff substitute reaches review, missing billing evidence keeps i
     const response = await preview({})
     assert.equal(response.status, 409)
     const result = await response.json()
-    assert.ok(result.billingReview)
+    assert.equal(result.error, message)
     assert.equal(result.preview, undefined)
   }
+})
+
+test('moving one unchanged lesson across months retains its billing date', () => {
+  const result = evaluateSchedulingConsequences({
+    kind: 'reschedule_one_time', initiator: 'staff', scope: 'occurrence',
+    policy: HEADLINER_POLICY, billingBasis: 'Per scheduled lesson', hoursAhead: 48,
+    current: { occurrenceId: 'lesson', durationMinutes: 30 },
+    proposed: { durationMinutes: 30, crossesBillingPeriod: true },
+    invoice: null, credits: { availableCount: 0, bookedCount: 0 }, stateVersions: BASE_VERSIONS,
+  })
+  assert.equal(result.canConfirm, true)
+  assert.equal(result.requiresReview, false)
+  assert.equal(result.financial.balanceDeltaCents, 0)
+  assert.equal(result.financial.adjustmentKind, 'none')
 })

@@ -114,6 +114,40 @@ BEGIN
           roster||jsonb_build_object('studentPersonId',v_student));
         ASSERT false,'Wrong calendar identity accepted';
       EXCEPTION WHEN SQLSTATE 'PT409' THEN NULL; END;
+      -- Reproduce the Dec 31 Voice move without any billing setup.
+      BEGIN
+        DELETE FROM public.contact_billing_periods;
+        DELETE FROM public.contact_billing_terms;
+        UPDATE operational_calendar_occurrences SET original_date='2026-12-31',wall_start='2026-12-31 18:30' WHERE id=v_occ_move;
+        bad:=roster||jsonb_build_object('initiator','staff','proposedTeacherId',v_owner,'currentDurationMinutes',30,
+          'originalWallStart','2026-12-31T18:30','proposedWallStart','2027-01-01T18:00');
+        FOREACH candidate IN ARRAY ARRAY['{"proposedRateCents":100}','{"proposedServiceId":"other"}',
+          '{"currentDurationMinutes":45}','{"billableLessonDelta":1}','{"proposedDurationMinutes":60}']::jsonb[] LOOP
+          BEGIN
+            PERFORM public.preview_scheduling_financial_consequences(v_tenant,v_owner,'supabase',bad||candidate);
+            ASSERT false,'Invalid billing override accepted';
+          EXCEPTION WHEN invalid_parameter_value OR SQLSTATE 'PT409' THEN NULL; END;
+        END LOOP;
+        FOREACH v_req IN ARRAY ARRAY[v_owner,v_instr] LOOP
+          candidate:=public.preview_scheduling_financial_consequences(v_tenant,v_owner,'supabase',
+            bad||jsonb_build_object('proposedTeacherId',v_req));
+          ASSERT candidate->>'retainedBillingDate'='2026-12-31' AND (candidate->>'canConfirm')::boolean;
+          ASSERT candidate#>>'{financial,adjustmentKind}'='none' AND candidate#>>'{financial,balanceDeltaCents}'='0';
+          ASSERT candidate#>>'{makeup,action}'='preserve';
+          PERFORM public.commit_scheduling_financial_consequences(v_tenant,v_owner,'supabase',gen_random_uuid(),
+            (candidate->>'proposalId')::uuid,candidate->>'fingerprint','confirmed');
+          ASSERT (SELECT billing_wall_start='2026-12-31 18:30' AND wall_start='2027-01-01 18:00'
+            AND teacher_person_id=v_req FROM operational_calendar_occurrences WHERE id=v_occ_move);
+          ASSERT NOT EXISTS(SELECT FROM scheduling_financial_adjustments);
+          ASSERT (SELECT count(*)=2 AND sum(cents-credit)=26000 FROM contact_charges);
+          PERFORM public.reverse_scheduling_financial_consequences(v_tenant,v_owner,'supabase',gen_random_uuid(),
+            (candidate->>'proposalId')::uuid,'Undo test');
+          ASSERT (SELECT billing_wall_start IS NULL AND wall_start='2026-12-31 18:30' AND teacher_person_id=v_owner
+            FROM operational_calendar_occurrences WHERE id=v_occ_move);
+        END LOOP;
+        RAISE NOTICE 'Cross-year staff move and reversal without terms passed, same teacher and substitute';
+        RAISE EXCEPTION USING ERRCODE='P0T01';
+      EXCEPTION WHEN SQLSTATE 'P0T01' THEN NULL; END;
       reviewed:=public.preview_scheduling_financial_consequences(v_tenant,v_owner,'supabase',roster);
       ASSERT EXISTS(SELECT FROM public.scheduling_change_proposals WHERE id=(reviewed->>'proposalId')::uuid
         AND student_id=v_student AND account_id=v_acct);

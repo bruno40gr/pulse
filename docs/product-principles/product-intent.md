@@ -6,6 +6,8 @@
 
 - **Odeon owns current and future operations.** Calculate tuition from active subscriptions, agreed terms, School Onboarding and scheduled lessons. Use Opus for history and reconciliation only. Keep estimates separate from balances, invoice due dates and confirmed payment instructions. Never require a saved card to estimate tuition.
 
+- **A one-time lesson move keeps its original billing date.** When service, duration and price stay the same, moving across months or choosing a qualified substitute leaves the lesson in its original invoice period. Count it once. Staff can reschedule without looking up billing terms. Show the lesson, original and new arrangements, invoice impact and a direct Reschedule lesson action. Keep recurring changes and changes to the agreement separate.
+
 - **School Onboarding owns recurring billing rules.** Contacts and Billing use the selected school plan’s saved billing frequency, pricing basis and first-period treatment. Keep one source of truth when a subscription changes.
 
 - **Every lesson requires progression levels.** Anyone who can edit School Onboarding can assign any enabled school level to any lesson, including Band and Little Rockers. Changing which levels a lesson offers leaves individual student placements and agreements intact.

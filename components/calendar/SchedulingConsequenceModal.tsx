@@ -2,6 +2,8 @@
 
 import { Badge } from '@/components/ui/Badge'
 import { Button } from '@/components/ui/Button'
+import { FieldValue } from '@/components/ui/FieldValue'
+import { FieldRow } from '@/components/ui/FieldRow'
 import { DetailField } from '@/components/ui/DetailField'
 import { Modal, ModalBody, ModalHeader } from '@/components/ui/Modal'
 import { Notice } from '@/components/ui/Notice'
@@ -17,7 +19,9 @@ function formatCentsUsd(cents: number): string {
 export type ConsequenceModalState = {
   title: string
   arrangementSummary: string
-} & ({ preview: SchedulingConsequencePreview & { proposalId?: string } } | { billingReview: string })
+  move?: { from: string; to: string; originalTeacher?: string; newTeacher?: string }
+  preview: SchedulingConsequencePreview & { proposalId?: string }
+}
 
 export function SchedulingConsequenceModal({
   state,
@@ -33,7 +37,7 @@ export function SchedulingConsequenceModal({
   onCancel: () => void
 }) {
   if (!state) return null
-  const preview = 'preview' in state ? state.preview : null
+  const { preview, move } = state
   return (
     <Modal isOpen onClose={busy ? () => {} : onCancel} ariaLabel={state.title}>
       <ModalHeader title={state.title} onClose={busy ? () => {} : onCancel} />
@@ -43,17 +47,25 @@ export function SchedulingConsequenceModal({
             {state.arrangementSummary}
           </p>
 
-          {'billingReview' in state
-            ? <Notice variant="warning">{state.billingReview}</Notice>
-            : <ConsequenceDetails preview={state.preview} />}
+          {move ? (
+            <div>
+              <FieldRow label="From" value={move.from}>
+                {move.originalTeacher && <FieldValue>{move.from}<br />{move.originalTeacher}</FieldValue>}
+              </FieldRow>
+              <FieldRow label="To" value={move.to}>
+                {move.newTeacher && <FieldValue>{move.to}<br />{move.newTeacher}</FieldValue>}
+              </FieldRow>
+              <FieldRow label="Invoice impact" value="No change" />
+            </div>
+          ) : <ConsequenceDetails preview={preview} />}
           {error && <Notice variant="error">{error}</Notice>}
 
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: spacing.sm, flexWrap: 'wrap' }}>
             <Button type="button" variant="secondary" disabled={busy} onClick={onCancel}>
               Cancel
             </Button>
-            <Button type="button" variant="primary" disabled={busy || !preview?.canConfirm} onClick={onConfirm}>
-              {busy ? 'Confirming…' : 'Confirm change'}
+            <Button type="button" variant="primary" disabled={busy || !preview.canConfirm} onClick={onConfirm}>
+              {busy ? 'Saving…' : move ? 'Reschedule lesson' : 'Confirm change'}
             </Button>
           </div>
         </div>

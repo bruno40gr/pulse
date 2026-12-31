@@ -181,7 +181,15 @@ begin
   exception when sqlstate 'PT409' then assert sqlerrm='Review makeup booking link'; end;
   delete from makeup_credits where tenant_id=t;
   delete from operational_calendar_occurrences where original_date='2028-02-07';
-  update operational_calendar_occurrences set wall_start='2028-03-01' where original_date='2028-02-22';
+  -- A confirmed one-time move must preserve the original draft snapshot
+  -- and count exactly once, even when the destination month already has lessons.
+  update operational_calendar_occurrences set billing_wall_start=wall_start,wall_start='2028-03-01'
+    where original_date='2028-02-22';
+  changed:=preview_contact_cycle_draft(t,a,s,t,first_id);
+  assert changed->'lessons'=preview->'lessons' and changed->>'grossCents'='7200';
+  assert preview_contact_cycle_draft(t,a,s,t,next_id)->>'grossCents'='3600';
+  raise notice 'Retained tuition date: original and destination totals unchanged';
+  update operational_calendar_occurrences set billing_wall_start=null where original_date='2028-02-22';
   begin
     perform preview_contact_cycle_draft(t,a,s,t,first_id);
     raise exception 'Moved-out lesson silently reduced tuition';

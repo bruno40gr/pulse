@@ -124,6 +124,10 @@ sql <scripts/security/single-lesson-fixture.sql
 sed -n '/^CREATE OR REPLACE FUNCTION public.validate_recurring_calendar_reservations/,/^\$\$;/p' supabase/migrations/202612070022_rolling_calendar_recurrence.sql | sql
 sql <supabase/migrations/202612310006_single_lesson_substitution.sql
 
+sql <supabase/migrations/202612240005_contact_tuition_outlook.sql
+sed -n '/^create function public.contact_period_gross(/,/^revoke all on function public.contact_period_gross/p' supabase/migrations/202612240007_contact_cycle_drafts.sql | sql
+sql <supabase/migrations/202612310007_preserve_lesson_billing_date.sql
+
 # Run end-to-end fictional scenarios
 sql <scripts/security/scheduling-financial-consequences.sql
 echo "ODE-34 PostgreSQL 17 rehearsal passed all fictional end-to-end scenarios."

@@ -147,7 +147,7 @@ export default function SchoolWeekCalendar() {
     teacher?: string
     initiator?: Exclude<ChangeInitiator, 'staff'>
     reason?: string
-  }): Promise<string | null> => {
+  }): Promise<string | null | undefined> => {
     const occurrence = externalOccurrences.find(item => item.id === input.occurrenceId)
     if (!occurrence) return 'That lesson is no longer on the calendar. Reload the page.'
     if (!occurrence.seriesId || occurrence.seriesRevision === undefined) return 'This lesson cannot be changed here yet.'
@@ -234,33 +234,22 @@ export default function SchoolWeekCalendar() {
           reason,
         },
       })
-      const arrangementSummary = input.status === 'cancelled'
-        ? `Cancel ${occurrence.title} on ${occurrence.date} at ${occurrence.start} (${reason}).`
-        : `Move ${occurrence.title} from ${lessonTime(originalWallStart)} with ${occurrence.teacherName} to ${lessonTime(wallStart)} with ${input.teacher || occurrence.teacherName}.`
-
-      if (!consequenceRes.ok && consequenceRes.status === 409 && kind === 'reschedule_one_time' && consequenceRes.data?.billingReview) {
-        return await new Promise<string>(resolve => {
-          setPendingConsequence({
-            modal: { title: 'Review reschedule consequences', arrangementSummary, billingReview: consequenceRes.data.billingReview },
-            busy: false,
-            error: '',
-            onConfirm: async () => {},
-            onCancel: async () => {
-              setPendingConsequence(null)
-              resolve('Lesson unchanged.')
-            },
-          })
-        })
-      }
       if (!consequenceRes.ok) return consequenceRes.data?.error || 'The change could not be reviewed.'
-      const serverPreview = consequenceRes.data?.preview as (SchedulingConsequencePreview & { proposalId: string; originalTeacherId?: string; proposedTeacherId?: string }) | undefined
+      const serverPreview = consequenceRes.data?.preview as (SchedulingConsequencePreview & { proposalId: string; originalTeacherId?: string; proposedTeacherId?: string; retainedBillingDate?: string }) | undefined
       if (kind === 'reschedule_one_time' && (serverPreview?.proposedTeacherId !== teacherId || serverPreview.originalTeacherId !== occurrence.teacherId)) {
         return 'The teacher could not be verified. Review the lesson again.'
       }
       if (!serverPreview?.proposalId || !serverPreview.fingerprint || !serverPreview.financial || !serverPreview.makeup) {
         return 'The financial review is incomplete. The lesson is unchanged.'
       }
-      return await new Promise<string | null>(resolve => {
+      const moving = kind === 'reschedule_one_time'
+      if (moving && (!serverPreview.retainedBillingDate || !serverPreview.canConfirm || serverPreview.requiresReview
+        || serverPreview.financial.adjustmentKind !== 'none' || serverPreview.financial.balanceDeltaCents !== 0
+        || serverPreview.makeup.action !== 'preserve' || serverPreview.makeup.delta !== 0)) {
+        return 'The lesson could not be moved at its original price. Check the enrollment before trying again.'
+      }
+      const changingTeacher = teacherId !== occurrence.teacherId
+      return await new Promise<string | null | undefined>(resolve => {
         const commitRequestId = crypto.randomUUID()
         const handleCancel = async () => {
           setPendingConsequence(current => (current ? { ...current, busy: true, error: '' } : null))
@@ -272,7 +261,7 @@ export default function SchoolWeekCalendar() {
             fingerprint: serverPreview.fingerprint,
           }).catch(() => null)
           setPendingConsequence(null)
-          resolve('Change cancelled; nothing moved.')
+          resolve(undefined)
         }
 
         const handleConfirm = async () => {
@@ -300,8 +289,16 @@ export default function SchoolWeekCalendar() {
 
         setPendingConsequence({
           modal: {
-            title: input.status === 'cancelled' ? 'Review cancellation consequences' : 'Review reschedule consequences',
-            arrangementSummary,
+            title: moving ? 'Reschedule lesson' : 'Review cancellation',
+            arrangementSummary: moving
+              ? [occurrence.title, !changingTeacher && occurrence.teacherName].filter(Boolean).join(' · ')
+              : `Cancel ${occurrence.title} on ${lessonTime(originalWallStart)} (${reason}).`,
+            move: moving ? {
+              from: lessonTime(originalWallStart),
+              to: lessonTime(wallStart),
+              originalTeacher: changingTeacher ? occurrence.teacherName : undefined,
+              newTeacher: changingTeacher ? input.teacher : undefined,
+            } : undefined,
             preview: serverPreview,
           },
           busy: false,

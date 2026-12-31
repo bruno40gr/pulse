@@ -102,14 +102,6 @@ export async function POST(request: Request) {
       ...access.rpc,
       p_proposal: proposal,
     })
-    if (error?.code === 'PT409' && proposal.kind === 'reschedule_one_time') {
-      if (error.message === 'Verify billing terms for this lesson') {
-        return reply({ error: error.message, billingReview: 'Verify the enrollment’s billing terms before moving this lesson. The invoice impact is unknown.' }, 409)
-      }
-      if (error.message === 'Review billing coverage for all affected dates') {
-        return reply({ error: error.message, billingReview: 'Both dates must fall within one verified billing period. Check the billing dates or choose another time.' }, 409)
-      }
-    }
     if (error) return mapRpcError(error)
     return reply({ ok: true, preview: data })
   }

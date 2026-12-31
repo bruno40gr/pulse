@@ -415,7 +415,10 @@ export function evaluateSchedulingConsequences(input: SchedulingConsequenceInput
     const serviceChanged = input.proposed?.serviceId !== undefined && input.proposed.serviceId !== input.current.serviceId
     const levelChanged = input.proposed?.levelId !== undefined && input.proposed.levelId !== input.current.levelId
 
-    if (durationChanged || serviceChanged || levelChanged) {
+    const pricingChanged = (input.proposed?.planId !== undefined && input.proposed.planId !== input.current.planId)
+      || (input.proposed?.rateCents !== undefined && input.proposed.rateCents !== input.current.rateCents)
+      || (input.proposed?.perLessonCents !== undefined && input.proposed.perLessonCents !== input.current.perLessonCents)
+    if (durationChanged || serviceChanged || levelChanged || pricingChanged) {
       return evaluateSchedulingConsequences({ ...input, kind: 'change_terms' })
     }
 
@@ -471,7 +474,7 @@ export function evaluateSchedulingConsequences(input: SchedulingConsequenceInput
           }
         }
       }
-    } else if (input.proposed?.crossesBillingPeriod && input.billingBasis === 'Per scheduled lesson') {
+    } else if (input.kind === 'reschedule_recurring' && input.proposed?.crossesBillingPeriod && input.billingBasis === 'Per scheduled lesson') {
       reviewReasons.push('Moving this lesson into a different billing period requires billing-cycle review.')
       financial = {
         ...financial,
@@ -483,7 +486,7 @@ export function evaluateSchedulingConsequences(input: SchedulingConsequenceInput
         ...financial,
         summary: input.kind === 'reschedule_recurring'
           ? `Recurring schedule shifts with no change to tuition (${formatCentsUsd(unpaidBefore)} outstanding).`
-          : `One-time move has no billing charge (${formatCentsUsd(unpaidBefore)} outstanding).`,
+          : `The original billing date stays the same.`,
       }
     }
   }

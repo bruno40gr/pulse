@@ -114,7 +114,7 @@ export default function AcademyCalendar({ onCancelBooking, onInvoiceBooking, dat
     reason?: string
     credit?: boolean
     charge?: boolean
-  }) => Promise<string | null>
+  }) => Promise<string | null | undefined>
   today: string
   onExit: () => void
   onApply: (change: (current: FamilyPreviewData) => FamilyPreviewData) => void
@@ -673,6 +673,7 @@ export default function AcademyCalendar({ onCancelBooking, onInvoiceBooking, dat
     if (externalIds.has(target.id) && onLessonCorrection) {
       if (financialReview && !requestedBy) return
       const error = await onLessonCorrection({ occurrenceId: target.id, initiator: financialReview && requestedBy ? requestedBy : undefined, status: 'cancelled', reason: cancelReason, credit: cancelCredit, charge: cancelCharge })
+      if (error === undefined) return
       if (error) { setNotice(error); return }
       setNotice(`Cancelled ${target.title} on ${dayName(target.date)} · ${cancelReason}`)
       setCancelTarget(null); setSelected(null)
@@ -695,7 +696,7 @@ export default function AcademyCalendar({ onCancelBooking, onInvoiceBooking, dat
     const original = reschedule
     if (externalIds.has(original.id) && onLessonCorrection) {
       const error = await onLessonCorrection({ occurrenceId: original.id, status: 'confirmed', date: booking.date, time: booking.time, teacher: booking.teacher })
-      if (error) return error
+      if (error !== null) return error
       setNotice(`Moved ${original.title} to ${dayName(booking.date)} at ${booking.time}.`)
       finishReschedule()
       return null
@@ -784,6 +785,7 @@ return (
               setWorking('Rescheduling lesson…')
               try {
                 const message = await applyReschedule(pick)
+                if (message === undefined) return
                 if (message) { setNotice(message); return }
                 setDone([{ title: lessonTitle(rescheduleLesson), when: `${dayShort(pick.date)} · ${timeShort(pick.time)}`, teacher: pick.teacher }])
               } finally {

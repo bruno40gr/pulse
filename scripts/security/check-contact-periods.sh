@@ -36,6 +36,9 @@ sql < supabase/migrations/202612240008_private_makeup_booking.sql
   sed -n '/^CREATE FUNCTION public.operational_calendar_unique_instant/,/^REVOKE ALL/{ /^REVOKE ALL/!p; }' supabase/migrations/202611240004_operational_calendar_gateway.sql
   sed -n '/^CREATE OR REPLACE FUNCTION public.school_makeup_policy/,/^\$fn\$;/p' supabase/migrations/202612030700_makeup_credits.sql
   sed -n '/^CREATE OR REPLACE FUNCTION public.validate_recurring_calendar_reservations/,/^\$\$;/p' supabase/migrations/202612070022_rolling_calendar_recurrence.sql
+  # Run the tuition portion against the complete contact schema. Staff RPCs
+  # are covered by rehearse-scheduling-financial-consequences.sh.
+  sed '/^BEGIN;$/d; /^-- Financial review/,$d' supabase/migrations/202612310007_preserve_lesson_billing_date.sql
   cat scripts/security/private-makeup.sql
   echo 'alter table people add column email text; create schema auth; create table auth.users(id uuid primary key,email text,email_confirmed_at timestamptz,last_sign_in_at timestamptz); create table membership_login_links(auth_user_id uuid);'
   cat <<'FAMILY'
