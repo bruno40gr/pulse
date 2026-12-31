@@ -418,7 +418,7 @@ test('Navigation places Reporting under Management separate from Insights and UI
     ['/dashboard/reporting/payments', 'Payments'],
     ['/dashboard/reporting/income', 'Income'],
     ['/dashboard/reporting/makeups', 'Makeups'],
-    ['/dashboard/reporting/payroll', 'Payroll'],
+    ['/dashboard/reporting/payroll', 'Staff hours'],
   ])
 
   const teacherOps = workAreasForAccess({ roleKey: 'teacher' }).find(a => a.id === 'operations')
@@ -490,10 +490,10 @@ test('Payments customizable KPI cards evaluate over full filtered set and wire R
     PAYMENTS_KPI_CATALOG,
   } = loadPayments()
 
-  assert.equal(PAYMENTS_DEFAULT_KPI_CARDS.length, 3)
+  assert.equal(PAYMENTS_DEFAULT_KPI_CARDS.length, 2)
   assert.deepEqual(
     Array.from(PAYMENTS_DEFAULT_KPI_CARDS, c => c.metricId),
-    ['overdue', 'totalOutstanding', 'failedPayments'],
+    ['overdue', 'totalOutstanding'],
   )
   assert.ok(PAYMENTS_KPI_CATALOG.length >= 6)
 
@@ -548,7 +548,10 @@ test('Payments customizable KPI cards evaluate over full filtered set and wire R
   // Defaults match summary identically
   assert.equal(evaluatePaymentsKpiValue(report.rows, PAYMENTS_DEFAULT_KPI_CARDS[0]), 45000)
   assert.equal(evaluatePaymentsKpiValue(report.rows, PAYMENTS_DEFAULT_KPI_CARDS[1]), 60000)
-  assert.equal(evaluatePaymentsKpiValue(report.rows, PAYMENTS_DEFAULT_KPI_CARDS[2]), 1)
+  assert.equal(
+    evaluatePaymentsKpiValue(report.rows, { id: 'payments-slot-3', metricId: 'failedPayments', label: 'Failed payments' }),
+    1,
+  )
 
   // Filtered custom cards: 91+ overdue bucket & expired autopay
   assert.equal(
@@ -607,6 +610,9 @@ test('Payments customizable KPI cards evaluate over full filtered set and wire R
   assert.equal(retryReport.rows.length, 1)
   assert.equal(retryReport.summary.failedAccountCount, 1)
   assert.equal(retryReport.summary.failedInvoiceCount, 2)
-  assert.equal(evaluatePaymentsKpiValue(retryReport.rows, PAYMENTS_DEFAULT_KPI_CARDS[2]), 1)
+  assert.equal(
+    evaluatePaymentsKpiValue(retryReport.rows, { id: 'payments-slot-3', metricId: 'failedPayments', label: 'Failed payments' }),
+    1,
+  )
 })
 

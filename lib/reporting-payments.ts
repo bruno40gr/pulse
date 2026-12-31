@@ -176,15 +176,14 @@ export const PAYMENTS_KPI_CATALOG: readonly ReportKpiMetricDefinition[] = [
 export const PAYMENTS_DEFAULT_KPI_CARDS: CustomKpiCardConfig[] = [
   { id: 'payments-slot-1', metricId: 'overdue', label: 'Overdue' },
   { id: 'payments-slot-2', metricId: 'totalOutstanding', label: 'Total outstanding' },
-  { id: 'payments-slot-3', metricId: 'failedPayments', label: 'Failed payments' },
 ]
 
 export const PAYMENTS_KPI_PRESETS: readonly ReportKpiPreset[] = [
   { id: 'payments-slot-1', metricId: 'overdue', label: 'Overdue', description: 'Total past-due balance across matching accounts' },
   { id: 'payments-slot-2', metricId: 'totalOutstanding', label: 'Total outstanding', description: 'All unpaid balances, overdue and upcoming' },
-  { id: 'payments-slot-3', metricId: 'failedPayments', label: 'Failed payments', description: 'Unresolved failed payment attempts' },
-  { id: 'payments-preset-91plus', metricId: 'overdue', label: 'Overdue 90+ days', filterKey: 'bucket', filterValue: '91+', description: 'Balances past due more than 90 days' },
   { id: 'payments-preset-overdue-accounts', metricId: 'overdueAccounts', label: 'Overdue accounts', description: 'Accounts with a past-due balance' },
+  { id: 'payments-preset-91plus', metricId: 'overdue', label: 'Overdue 90+ days', filterKey: 'bucket', filterValue: '91+', description: 'Balances past due more than 90 days' },
+  { id: 'payments-slot-3', metricId: 'failedPayments', label: 'Failed payments', description: 'Accounts with unresolved failed payments' },
   { id: 'payments-preset-autopay', metricId: 'autopayAttention', label: 'Autopay attention', description: 'Accounts with an expired, invalid, or missing card' },
 ]
 

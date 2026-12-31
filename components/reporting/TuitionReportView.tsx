@@ -871,8 +871,10 @@ export default function TuitionReportView({ embedded = false, viewSwitcher }: Tu
                 <ContactProfileLink
                   name="Contacts"
                   href={selectedRow.holderPersonId
-                    ? `/dashboard/contacts/${encodeURIComponent(selectedRow.holderPersonId)}`
-                    : `/dashboard/contacts?search=${encodeURIComponent(selectedRow.holderName)}`}
+                    ? `/dashboard/contacts?contact=${encodeURIComponent(selectedRow.holderPersonId)}`
+                    : selectedRow.accountId
+                      ? `/dashboard/contacts?account=${encodeURIComponent(selectedRow.accountId)}`
+                      : '/dashboard/contacts'}
                   style={{ fontSize: typography.sizeBase, color: colors.link, fontWeight: typography.weightMedium }}
                 />
               )}

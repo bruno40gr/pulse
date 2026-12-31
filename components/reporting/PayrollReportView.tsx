@@ -331,7 +331,7 @@ export default function PayrollReportView() {
     <PageContainer>
       <PageHeader
         breadcrumbs={[{ label: 'Reporting', href: '/dashboard/reporting/payments' }]}
-        title="Payroll"
+        title="Staff hours"
         right={<AskReportingDrawer />}
       />
 
@@ -342,7 +342,7 @@ export default function PayrollReportView() {
       )}
 
       {loading && !payload ? (
-        <LoadingSkeleton label="Loading payroll report">
+        <LoadingSkeleton label="Loading staff hours">
           <div style={{ display: 'grid', gap: spacing.lg }}>
             <DenseSectionPanel>
               <div className={styles.kpiGrid}>
@@ -362,7 +362,7 @@ export default function PayrollReportView() {
         <DenseSectionPanel>
           <EmptyState
             icon={<Clock />}
-            title="Payroll reporting is unavailable"
+            title="Staff hours is unavailable"
             description="Teaching and admin schedules for this school are currently under review."
           />
         </DenseSectionPanel>
@@ -378,7 +378,7 @@ export default function PayrollReportView() {
 
           <div style={{ minWidth: 0 }}>
             <RichDataTable<PayrollTeacherRow, PayrollSortKey>
-              ariaLabel="Payroll hours"
+              ariaLabel="Staff hours"
               preferenceSchema={REPORTING_PAYROLL_TABLE_SCHEMA}
               preferenceState={preferenceState}
               rows={rows}
@@ -395,7 +395,7 @@ export default function PayrollReportView() {
               emptyContent="No teaching or admin hours in this period"
               search={(
                 <TableSearchControl
-                  label="Search payroll"
+                  label="Search staff hours"
                   placeholder="Search staff, programs, or admin duties"
                   value={searchInput}
                   onChange={setSearchInput}
@@ -442,7 +442,7 @@ export default function PayrollReportView() {
 
             {pagination && pagination.totalRows > 0 && (
               <TablePagination
-                ariaLabel="Payroll pagination"
+                ariaLabel="Staff hours pagination"
                 page={pagination.page}
                 pageCount={pagination.totalPages}
                 onPageChange={nextPage => setPage(nextPage)}

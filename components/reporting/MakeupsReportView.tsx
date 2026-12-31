@@ -891,8 +891,10 @@ export default function MakeupsReportView() {
                 <ContactProfileLink
                   name="Contacts"
                   href={selectedRow.holderPersonId
-                    ? `/dashboard/contacts/${encodeURIComponent(selectedRow.holderPersonId)}`
-                    : `/dashboard/contacts?search=${encodeURIComponent(selectedRow.holderName)}`}
+                    ? `/dashboard/contacts?contact=${encodeURIComponent(selectedRow.holderPersonId)}`
+                    : selectedRow.accountId
+                      ? `/dashboard/contacts?account=${encodeURIComponent(selectedRow.accountId)}`
+                      : '/dashboard/contacts'}
                   style={{ fontSize: typography.sizeBase, color: colors.link, fontWeight: typography.weightMedium }}
                 />
               )}
@@ -900,6 +902,10 @@ export default function MakeupsReportView() {
             <div className={styles.drawerBody}>
               <DenseSectionPanel title="Original lesson" headingLevel="h3">
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: spacing.md }}>
+                  <div>
+                    <div style={{ ...typography.metadataLabel, color: colors.textSecondary }}>Account holder</div>
+                    <div>{selectedRow.holderName}</div>
+                  </div>
                   <div>
                     <div style={{ ...typography.metadataLabel, color: colors.textSecondary }}>Lesson date</div>
                     <div className={styles.tabular}>{formatDateOnly(selectedRow.lessonDate)}</div>
@@ -921,45 +927,60 @@ export default function MakeupsReportView() {
                 </div>
               </DenseSectionPanel>
 
-              <DenseSectionPanel title="Makeup credit trace" headingLevel="h3">
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: spacing.md }}>
-                  <div>
-                    <div style={{ ...typography.metadataLabel, color: colors.textSecondary }}>Makeup status</div>
-                    <div style={{ marginTop: spacing.xs }}>
+              <DenseSectionPanel title="Makeup credit" headingLevel="h3">
+                {!selectedRow.creditId ? (
+                  <div style={{ display: 'grid', gap: spacing.sm }}>
+                    <div>
                       <Badge size="sm" variant={selectedRow.makeupStatusTone}>{selectedRow.makeupStatusLabel}</Badge>
                     </div>
+                    <div style={{ fontSize: typography.sizeSm, color: colors.textSecondary }}>
+                      No makeup credit issued for this lesson.
+                    </div>
                   </div>
-                  <div>
-                    <div style={{ ...typography.metadataLabel, color: colors.textSecondary }}>Policy source</div>
-                    <div>{selectedRow.policySource || '—'}</div>
-                  </div>
-                  {selectedRow.noticeHours !== null && (
+                ) : (
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: spacing.md }}>
                     <div>
-                      <div style={{ ...typography.metadataLabel, color: colors.textSecondary }}>Notice given</div>
-                      <div className={styles.tabular}>{selectedRow.noticeHours} hours</div>
+                      <div style={{ ...typography.metadataLabel, color: colors.textSecondary }}>Status</div>
+                      <div style={{ marginTop: spacing.xs }}>
+                        <Badge size="sm" variant={selectedRow.makeupStatusTone}>{selectedRow.makeupStatusLabel}</Badge>
+                      </div>
                     </div>
-                  )}
-                  <div>
-                    <div style={{ ...typography.metadataLabel, color: colors.textSecondary }}>Booked makeup</div>
-                    <div className={styles.tabular}>{formatDateOnly(selectedRow.bookedLessonDate)}</div>
-                  </div>
-                  <div>
-                    <div style={{ ...typography.metadataLabel, color: colors.textSecondary }}>Credit expires</div>
-                    <div className={styles.tabular}>{formatDateOnly(selectedRow.expiresDate)}</div>
-                  </div>
-                  {selectedRow.reinstated && (
+                    {selectedRow.bookedLessonDate && (
+                      <div>
+                        <div style={{ ...typography.metadataLabel, color: colors.textSecondary }}>Booked for</div>
+                        <div className={styles.tabular}>{formatDateOnly(selectedRow.bookedLessonDate)}</div>
+                      </div>
+                    )}
                     <div>
-                      <div style={{ ...typography.metadataLabel, color: colors.textSecondary }}>Reinstated</div>
-                      <div className={styles.tabular}>{formatDateOnly(selectedRow.reinstatedDate)}</div>
+                      <div style={{ ...typography.metadataLabel, color: colors.textSecondary }}>Expires</div>
+                      <div className={styles.tabular}>
+                        {selectedRow.expiresDate
+                          ? formatDateOnly(selectedRow.expiresDate)
+                          : (selectedRow.makeupStatus === 'owed' || selectedRow.makeupStatus === 'booked')
+                            ? 'No expiration'
+                            : '—'}
+                      </div>
                     </div>
-                  )}
-                  {selectedRow.policyOutcome && (
-                    <div style={{ gridColumn: '1 / -1' }}>
-                      <div style={{ ...typography.metadataLabel, color: colors.textSecondary }}>Recorded policy outcome</div>
-                      <div>{selectedRow.policyOutcome}</div>
-                    </div>
-                  )}
-                </div>
+                    {selectedRow.noticeHours !== null && (
+                      <div>
+                        <div style={{ ...typography.metadataLabel, color: colors.textSecondary }}>Notice given</div>
+                        <div className={styles.tabular}>{selectedRow.noticeHours} hours</div>
+                      </div>
+                    )}
+                    {selectedRow.reinstated && (
+                      <div>
+                        <div style={{ ...typography.metadataLabel, color: colors.textSecondary }}>Reinstated</div>
+                        <div className={styles.tabular}>{formatDateOnly(selectedRow.reinstatedDate)}</div>
+                      </div>
+                    )}
+                    {selectedRow.policyOutcome && (
+                      <div style={{ gridColumn: '1 / -1' }}>
+                        <div style={{ ...typography.metadataLabel, color: colors.textSecondary }}>Policy note</div>
+                        <div>{selectedRow.policyOutcome}</div>
+                      </div>
+                    )}
+                  </div>
+                )}
               </DenseSectionPanel>
             </div>
           </>

@@ -102,6 +102,13 @@ export type IncomeTransactionRow = {
   students: { id: string; name: string }[]
   invoiceId: string | null
   invoiceReference: string | null
+  invoiceDescription?: string | null
+  invoiceTotalCents?: number | null
+  invoiceCreditCents?: number
+  invoicePaidCents?: number | null
+  invoiceRemainingCents?: number | null
+  invoiceStatus?: string | null
+  invoiceStudentName?: string | null
   invoiceIssuedDate: string | null
   invoiceDueDate: string | null
   serviceStart: string | null
@@ -719,6 +726,20 @@ export function buildIncomeReport(
         availableTagsSet.add(tag)
       }
 
+      const invoiceRemainingCents = matchedCharge ? remaining(matchedCharge) : null
+      const invoiceStatus = matchedCharge
+        ? matchedCharge.draft
+          ? 'Draft'
+          : invoiceRemainingCents === null
+            ? (matchedCharge.sourceStatus || null)
+            : invoiceRemainingCents <= 0
+              ? 'Paid'
+              : (matchedCharge.due && isIsoDay(matchedCharge.due) && matchedCharge.due < period.today ? 'Overdue' : 'Open')
+        : null
+      const matchedStudentName = matchedCharge?.student
+        ? (hierarchy.students.find(s => s.id === matchedCharge.student)?.name ?? null)
+        : (hierarchy.students.length === 1 ? hierarchy.students[0].name : null)
+
       const row: IncomeTransactionRow = {
         id: tx.id,
         sourceId: tx.id,
@@ -729,6 +750,15 @@ export function buildIncomeReport(
         students: hierarchy.students,
         invoiceId: matchedCharge?.id ?? (tx.charge || null),
         invoiceReference: matchedCharge?.reference ?? matchedCharge?.description ?? null,
+        invoiceDescription: matchedCharge?.description?.trim() || null,
+        invoiceTotalCents: matchedCharge && !matchedCharge.totalUnavailable && Number.isFinite(matchedCharge.cents)
+          ? matchedCharge.cents
+          : null,
+        invoiceCreditCents: matchedCharge?.credit ?? 0,
+        invoicePaidCents: matchedCharge ? matchedCharge.paid : null,
+        invoiceRemainingCents,
+        invoiceStatus,
+        invoiceStudentName: matchedStudentName,
         invoiceIssuedDate: toSchoolLocalDay(matchedCharge?.issuedAt, period.timeZone),
         invoiceDueDate: matchedCharge && isIsoDay(matchedCharge.due) ? matchedCharge.due : null,
         serviceStart: toSchoolLocalDay(matchedCharge?.serviceStart, period.timeZone),

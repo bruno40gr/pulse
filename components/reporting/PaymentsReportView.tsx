@@ -63,6 +63,7 @@ import {
 import { REPORTING_PAYMENTS_TABLE_SCHEMA } from '@/lib/reporting-payments-preferences'
 import { AskReportingDrawer } from './AskReportingDrawer'
 import { ReportKpiStrip } from './ReportKpiStrip'
+import { ReportingInvoiceModal, type ReportingInvoiceModalData } from './ReportingInvoiceModal'
 import styles from './PaymentsReportView.module.css'
 
 type PaymentsSortKey = 'oldestDue' | 'overdue' | 'outstanding' | 'holderName'
@@ -137,6 +138,7 @@ export default function PaymentsReportView() {
   const [saveViewName, setSaveViewName] = useState('')
 
   const [selectedRow, setSelectedRow] = useState<PaymentsReportRow | null>(null)
+  const [selectedInvoice, setSelectedInvoice] = useState<ReportingInvoiceModalData | null>(null)
   const [loading, setLoading] = useState(true)
   const [payload, setPayload] = useState<PaymentsApiPayload | null>(null)
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
@@ -159,7 +161,7 @@ export default function PaymentsReportView() {
       .then(account => {
         if (cancelled || getActiveTenantId() !== tenantId) return
         const key = savedReportViewsStorageKey(tenantId, account.membershipId, REPORT_ID)
-        const cardsKey = reportKpiStorageKey(tenantId, account.membershipId, REPORT_ID)
+        const cardsKey = `${reportKpiStorageKey(tenantId, account.membershipId, REPORT_ID)}:v2`
         setSavedStorageKey(key)
         setKpiStorageKey(cardsKey)
         try {
@@ -957,8 +959,10 @@ export default function PaymentsReportView() {
                 <ContactProfileLink
                   name="Contacts"
                   href={selectedRow.holderPersonId
-                    ? `/dashboard/contacts/${encodeURIComponent(selectedRow.holderPersonId)}`
-                    : `/dashboard/contacts?search=${encodeURIComponent(selectedRow.holderName)}`}
+                    ? `/dashboard/contacts?contact=${encodeURIComponent(selectedRow.holderPersonId)}`
+                    : selectedRow.accountId
+                      ? `/dashboard/contacts?account=${encodeURIComponent(selectedRow.accountId)}`
+                      : '/dashboard/contacts'}
                   style={{ fontSize: typography.sizeBase, color: colors.link, fontWeight: typography.weightMedium }}
                 />
               )}
@@ -994,24 +998,70 @@ export default function PaymentsReportView() {
                   <div style={{ color: colors.textSecondary }}>No open invoices</div>
                 ) : (
                   <div>
-                    {selectedRow.openInvoices.map(inv => (
-                      <div key={inv.id} className={styles.listRow}>
-                        <div style={{ minWidth: 0 }}>
-                          <div style={{ fontWeight: typography.weightSemibold }}>{inv.description}</div>
-                          <div style={{ fontSize: typography.sizeSm, color: colors.textSecondary }}>
-                            {inv.reference} · Due {inv.due ? formatDateOnly(inv.due) : 'Unavailable'}
-                          </div>
-                        </div>
-                        <div className={styles.tabular} style={{ textAlign: 'right', flexShrink: 0 }}>
-                          <div style={{ fontWeight: typography.weightSemibold }}>{formatMoney(inv.remainingCents)}</div>
-                          {inv.paidCents > 0 && (
+                    {selectedRow.openInvoices.map(inv => {
+                      const contactHref = selectedRow.holderPersonId
+                        ? `/dashboard/contacts?contact=${encodeURIComponent(selectedRow.holderPersonId)}`
+                        : selectedRow.accountId
+                          ? `/dashboard/contacts?account=${encodeURIComponent(selectedRow.accountId)}`
+                          : '/dashboard/contacts'
+                      const matchingPayments = selectedRow.recentTransactions
+                        .filter(tx => tx.invoiceId === inv.id)
+                        .map(tx => ({
+                          id: tx.id,
+                          date: tx.date,
+                          method: tx.method,
+                          status: tx.status,
+                          payer: tx.payer,
+                          failureReason: tx.failureReason,
+                          amountCents: tx.cents,
+                        }))
+                      return (
+                        <ButtonBase
+                          key={inv.id}
+                          type="button"
+                          className={styles.listRow}
+                          aria-label={`View invoice ${inv.reference}`}
+                          style={{ width: '100%', textAlign: 'left', cursor: 'pointer' }}
+                          onClick={() => setSelectedInvoice({
+                            reference: inv.reference,
+                            status: inv.daysOverdue !== null && inv.daysOverdue > 0 ? 'Overdue' : inv.status,
+                            holderName: selectedRow.holderName,
+                            contactHref,
+                            studentName: inv.studentName || (selectedRow.students.length === 1 ? selectedRow.students[0].name : null),
+                            dueDate: inv.due,
+                            lines: [{
+                              id: inv.id,
+                              description: inv.description,
+                              amountCents: inv.totalCents,
+                            }],
+                            totalCents: inv.totalCents,
+                            paidCents: inv.paidCents,
+                            remainingCents: inv.remainingCents,
+                            payments: matchingPayments,
+                          })}
+                        >
+                          <div style={{ minWidth: 0 }}>
+                            <div style={{ fontWeight: typography.weightSemibold, color: colors.text }}>{inv.description}</div>
                             <div style={{ fontSize: typography.sizeSm, color: colors.textSecondary }}>
-                              {formatMoney(inv.paidCents)} paid
+                              <span style={{ color: colors.link, fontWeight: typography.weightMedium }}>{inv.reference}</span>
+                              {' · '}Due {inv.due ? formatDateOnly(inv.due) : 'Unavailable'}
                             </div>
-                          )}
-                        </div>
-                      </div>
-                    ))}
+                          </div>
+                          <div className={styles.tabular} style={{ textAlign: 'right', flexShrink: 0 }}>
+                            <div style={{ fontWeight: typography.weightSemibold, color: colors.text }}>{formatMoney(inv.remainingCents)}</div>
+                            {inv.paidCents > 0 ? (
+                              <div style={{ fontSize: typography.sizeSm, color: colors.textSecondary }}>
+                                {formatMoney(inv.paidCents)} paid
+                              </div>
+                            ) : (
+                              <div style={{ fontSize: typography.sizeSm, color: colors.link }}>
+                                View invoice
+                              </div>
+                            )}
+                          </div>
+                        </ButtonBase>
+                      )
+                    })}
                   </div>
                 )}
               </DenseSectionPanel>
@@ -1051,6 +1101,11 @@ export default function PaymentsReportView() {
           </>
         )}
       </SlidePanel>
+
+      <ReportingInvoiceModal
+        invoice={selectedInvoice}
+        onClose={() => setSelectedInvoice(null)}
+      />
 
       {/* Save View Modal */}
       <Modal

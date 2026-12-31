@@ -278,6 +278,13 @@ export function buildMakeupsReport(
     const att = classifyAttendance(occ)
     const finalCredit = credit ? creditState : classifyCreditState(null, period.today, period.timeZone)
 
+    const rawProgram = occ.programName.trim()
+    const cleanProgramName = !rawProgram || /^(private|group|lesson|private lesson|group class)$/i.test(rawProgram)
+      ? (instrument || 'Lesson')
+      : /^monthly\s*[-–—]\s*/i.test(rawProgram) && instrument
+        ? instrument
+        : rawProgram
+
     allRows.push({
       occurrenceId: occ.occurrenceId,
       accountId: occ.accountId,
@@ -286,7 +293,7 @@ export function buildMakeupsReport(
       coHolders: hierarchy.coHolders,
       studentId: occ.studentId,
       studentName: occ.studentName.trim() || 'Student',
-      programName: occ.programName.trim() || 'Lesson',
+      programName: cleanProgramName,
       instrument,
       instructorName,
       lessonDate: lessonDay,

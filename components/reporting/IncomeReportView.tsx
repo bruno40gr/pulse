@@ -75,6 +75,7 @@ import {
 import { AskReportingDrawer } from './AskReportingDrawer'
 import { ProgramContributionSection } from './ProgramContributionSection'
 import { ReportKpiStrip } from './ReportKpiStrip'
+import { ReportingInvoiceModal, type ReportingInvoiceModalData } from './ReportingInvoiceModal'
 import TuitionReportView from './TuitionReportView'
 import styles from './PaymentsReportView.module.css'
 
@@ -197,6 +198,7 @@ export default function IncomeReportView({ initialView = 'transactions' }: Incom
 
   const [selectedTx, setSelectedTx] = useState<IncomeTransactionRow | null>(null)
   const [selectedGroup, setSelectedGroup] = useState<IncomeBreakdownRow | null>(null)
+  const [selectedInvoice, setSelectedInvoice] = useState<ReportingInvoiceModalData | null>(null)
   const [loading, setLoading] = useState(true)
   const [payload, setPayload] = useState<IncomeApiPayload | null>(null)
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
@@ -566,8 +568,8 @@ export default function IncomeReportView({ initialView = 'transactions' }: Incom
     },
     {
       id: 'fundedDate',
-      header: 'Funded',
-      width: '125px',
+      header: 'Deposited to bank',
+      width: '140px',
       sortable: true,
       sortKey: 'fundedDate',
       render: row => (
@@ -1288,15 +1290,15 @@ export default function IncomeReportView({ initialView = 'transactions' }: Incom
             )}
 
             <Select
-              label="Deposit status"
+              label="Bank deposit"
               value={draftDepositStatus}
               onChange={event => setDraftDepositStatus(event.target.value as DepositStatus | '')}
             >
               <option value="">All statuses</option>
-              <option value="funded">Funded</option>
+              <option value="funded">Deposited to bank</option>
               <option value="recorded_cash">Recorded cash</option>
               <option value="recorded_check">Recorded check</option>
-              <option value="unconfirmed">Unconfirmed</option>
+              <option value="unconfirmed">Deposit pending</option>
               <option value="reversed">Reversed</option>
               <option value="unmatched">Unmatched</option>
             </Select>
@@ -1413,114 +1415,209 @@ export default function IncomeReportView({ initialView = 'transactions' }: Incom
         width="min(520px, 100vw)"
         ariaLabel={selectedTx ? selectedTx.holderName : 'Payment details'}
       >
-        {selectedTx && (
-          <>
-            <SlidePanelHeader
-              title={selectedTx.holderName}
-              onClose={() => setSelectedTx(null)}
-              actions={(
-                <ContactProfileLink
-                  name="Contacts"
-                  href={selectedTx.holderPersonId
-                    ? `/dashboard/contacts/${encodeURIComponent(selectedTx.holderPersonId)}`
-                    : `/dashboard/contacts?search=${encodeURIComponent(selectedTx.holderName)}`}
-                  style={{ fontSize: typography.sizeBase, color: colors.link, fontWeight: typography.weightMedium }}
-                />
-              )}
-            />
-            <div className={styles.drawerBody}>
-              <DenseSectionPanel title="Payment & deposit" headingLevel="h3">
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: spacing.lg }}>
-                  <div>
-                    <div style={{ ...typography.metadataLabel, color: colors.textSecondary }}>Amount</div>
-                    <div className={styles.kpiValue}>{formatMoney(selectedTx.amountCents)}</div>
-                  </div>
-                  <div>
-                    <div style={{ ...typography.metadataLabel, color: colors.textSecondary }}>Deposit status</div>
-                    <div style={{ marginTop: spacing.xs }}>
-                      <Badge size="sm" variant={selectedTx.depositStatusTone}>{selectedTx.depositStatusLabel}</Badge>
-                    </div>
-                  </div>
-                </div>
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: spacing.md, marginTop: spacing.lg, paddingTop: spacing.md, borderTop: `1px solid ${colors.borderLight}` }}>
-                  <div>
-                    <div style={{ ...typography.metadataLabel, color: colors.textSecondary }}>Posted date</div>
-                    <div className={styles.tabular}>{formatDateOnly(selectedTx.postedDate)}</div>
-                  </div>
-                  <div>
-                    <div style={{ ...typography.metadataLabel, color: colors.textSecondary }}>Funded date</div>
-                    <div className={styles.tabular}>
-                      {selectedTx.fundedDate ? formatDateOnly(selectedTx.fundedDate) : selectedTx.depositStatus === 'unconfirmed' ? 'Unavailable' : '—'}
-                    </div>
-                  </div>
-                  <div>
-                    <div style={{ ...typography.metadataLabel, color: colors.textSecondary }}>Method</div>
-                    <div>{selectedTx.method}</div>
-                  </div>
-                  <div>
-                    <div style={{ ...typography.metadataLabel, color: colors.textSecondary }}>Processing fee</div>
-                    <div className={styles.tabular}>
-                      {selectedTx.processingFeeCents !== null ? formatMoney(selectedTx.processingFeeCents) : 'Unavailable'}
-                    </div>
-                  </div>
-                  <div>
-                    <div style={{ ...typography.metadataLabel, color: colors.textSecondary }}>Funded amount</div>
-                    <div className={styles.tabular}>
-                      {selectedTx.fundedAmountCents !== null ? formatMoney(selectedTx.fundedAmountCents) : 'Unavailable'}
-                    </div>
-                  </div>
-                  <div>
-                    <div style={{ ...typography.metadataLabel, color: colors.textSecondary }}>Source ID</div>
-                    <div className={styles.tabular}>{selectedTx.sourceId}</div>
-                  </div>
-                </div>
-              </DenseSectionPanel>
+        {selectedTx && (() => {
+          const contactHref = selectedTx.holderPersonId
+            ? `/dashboard/contacts?contact=${encodeURIComponent(selectedTx.holderPersonId)}`
+            : selectedTx.accountId
+              ? `/dashboard/contacts?account=${encodeURIComponent(selectedTx.accountId)}`
+              : '/dashboard/contacts'
+          const paymentStatusLabel = selectedTx.depositStatus === 'funded'
+            ? 'Deposited to bank'
+            : selectedTx.depositStatus === 'reversed'
+              ? 'Reversed'
+              : selectedTx.depositStatus === 'unmatched'
+                ? 'Unmatched'
+                : 'Paid'
+          const paymentStatusTone = selectedTx.depositStatus === 'reversed'
+            ? 'error' as const
+            : selectedTx.depositStatus === 'unmatched'
+              ? 'warning' as const
+              : 'success' as const
+          const otherAccountPayments = transactions.filter(
+            tx => tx.accountId === selectedTx.accountId && tx.id !== selectedTx.id,
+          )
+          const openInvoiceModal = () => {
+            const invoiceLines = selectedTx.allocations.length > 0
+              ? selectedTx.allocations.map(alloc => ({
+                  id: alloc.id,
+                  description: alloc.offeringName,
+                  subtitle: alloc.instructorName,
+                  amountCents: alloc.amountCents,
+                }))
+              : [{
+                  id: selectedTx.invoiceId || selectedTx.id,
+                  description: selectedTx.invoiceDescription || selectedTx.offeringName,
+                  amountCents: selectedTx.invoiceTotalCents ?? selectedTx.amountCents,
+                }]
+            const totalCents = selectedTx.invoiceTotalCents ?? Math.abs(selectedTx.amountCents)
+            const paidCents = selectedTx.invoicePaidCents ?? Math.abs(selectedTx.amountCents)
+            const remainingCents = selectedTx.invoiceRemainingCents ?? Math.max(0, totalCents - paidCents)
+            setSelectedInvoice({
+              reference: selectedTx.invoiceReference || selectedTx.invoiceId || 'Invoice',
+              status: selectedTx.invoiceStatus || (remainingCents <= 0 ? 'Paid' : 'Open'),
+              holderName: selectedTx.holderName,
+              contactHref,
+              studentName: selectedTx.invoiceStudentName || (selectedTx.students.length === 1 ? selectedTx.students[0].name : null),
+              dueDate: selectedTx.invoiceDueDate,
+              issuedDate: selectedTx.invoiceIssuedDate,
+              lines: invoiceLines,
+              totalCents,
+              creditCents: selectedTx.invoiceCreditCents ?? 0,
+              paidCents,
+              remainingCents,
+              payments: [{
+                id: selectedTx.id,
+                date: selectedTx.postedDate,
+                method: selectedTx.method,
+                status: paymentStatusLabel,
+                payer: selectedTx.payer && selectedTx.payer !== selectedTx.holderName ? selectedTx.payer : null,
+                amountCents: selectedTx.amountCents,
+              }],
+            })
+          }
 
-              <DenseSectionPanel title="Invoice & allocation" headingLevel="h3">
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: spacing.md, marginBottom: spacing.md }}>
-                  <div>
-                    <div style={{ ...typography.metadataLabel, color: colors.textSecondary }}>Invoice</div>
-                    <div>{selectedTx.invoiceReference || 'Unmatched payment'}</div>
-                  </div>
-                  <div>
-                    <div style={{ ...typography.metadataLabel, color: colors.textSecondary }}>Invoice due</div>
-                    <div className={styles.tabular}>{formatDateOnly(selectedTx.invoiceDueDate)}</div>
-                  </div>
-                  {selectedTx.invoiceIssuedDate && (
+          return (
+            <>
+              <SlidePanelHeader
+                title={selectedTx.holderName}
+                onClose={() => setSelectedTx(null)}
+                actions={(
+                  <ContactProfileLink
+                    name="Contacts"
+                    href={contactHref}
+                    style={{ fontSize: typography.sizeBase, color: colors.link, fontWeight: typography.weightMedium }}
+                  />
+                )}
+              />
+              <div className={styles.drawerBody}>
+                <DenseSectionPanel title="Payment" headingLevel="h3">
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: spacing.lg }}>
                     <div>
-                      <div style={{ ...typography.metadataLabel, color: colors.textSecondary }}>Invoice issued</div>
-                      <div className={styles.tabular}>{formatDateOnly(selectedTx.invoiceIssuedDate)}</div>
+                      <div style={{ ...typography.metadataLabel, color: colors.textSecondary }}>Amount</div>
+                      <div className={styles.kpiValue}>{formatMoney(selectedTx.amountCents)}</div>
                     </div>
-                  )}
-                  {selectedTx.originalTransactionId && (
                     <div>
-                      <div style={{ ...typography.metadataLabel, color: colors.textSecondary }}>Original payment</div>
-                      <div className={styles.tabular}>{selectedTx.originalTransactionId}</div>
+                      <div style={{ ...typography.metadataLabel, color: colors.textSecondary }}>Status</div>
+                      <div style={{ marginTop: spacing.xs }}>
+                        <Badge size="sm" variant={paymentStatusTone}>{paymentStatusLabel}</Badge>
+                      </div>
                     </div>
-                  )}
-                </div>
-                <div style={{ borderTop: `1px solid ${colors.borderLight}`, paddingTop: spacing.sm }}>
-                  {selectedTx.allocations.map(alloc => (
-                    <div key={alloc.id} className={styles.listRow}>
+                  </div>
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: spacing.md, marginTop: spacing.lg, paddingTop: spacing.md, borderTop: `1px solid ${colors.borderLight}` }}>
+                    <div>
+                      <div style={{ ...typography.metadataLabel, color: colors.textSecondary }}>Date</div>
+                      <div className={styles.tabular}>{formatDateOnly(selectedTx.postedDate)}</div>
+                    </div>
+                    <div>
+                      <div style={{ ...typography.metadataLabel, color: colors.textSecondary }}>Method</div>
+                      <div>{selectedTx.method}</div>
+                    </div>
+                    {selectedTx.payer && selectedTx.payer !== selectedTx.holderName && (
                       <div>
-                        <div style={{ fontWeight: typography.weightMedium }}>{alloc.offeringName}</div>
-                        {alloc.instructorName && (
-                          <div style={{ fontSize: typography.sizeSm, color: colors.textSecondary }}>
-                            {alloc.instructorName}
-                          </div>
-                        )}
+                        <div style={{ ...typography.metadataLabel, color: colors.textSecondary }}>Payer</div>
+                        <div>{selectedTx.payer}</div>
                       </div>
-                      <div className={styles.tabular} style={{ fontWeight: typography.weightSemibold }}>
-                        {formatMoney(alloc.amountCents)}
+                    )}
+                    {selectedTx.fundedDate && (
+                      <div>
+                        <div style={{ ...typography.metadataLabel, color: colors.textSecondary }}>Deposited to bank</div>
+                        <div className={styles.tabular}>{formatDateOnly(selectedTx.fundedDate)}</div>
                       </div>
+                    )}
+                    {selectedTx.fundedAmountCents !== null && selectedTx.fundedAmountCents !== selectedTx.amountCents && (
+                      <div>
+                        <div style={{ ...typography.metadataLabel, color: colors.textSecondary }}>Bank deposit amount</div>
+                        <div className={styles.tabular}>{formatMoney(selectedTx.fundedAmountCents)}</div>
+                      </div>
+                    )}
+                  </div>
+                </DenseSectionPanel>
+
+                <DenseSectionPanel
+                  title="Invoice"
+                  headingLevel="h3"
+                  actions={(selectedTx.invoiceId || selectedTx.invoiceReference) ? (
+                    <Button variant="secondary" size="sm" onClick={openInvoiceModal}>
+                      View invoice
+                    </Button>
+                  ) : undefined}
+                >
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: spacing.md, marginBottom: spacing.md }}>
+                    <div>
+                      <div style={{ ...typography.metadataLabel, color: colors.textSecondary }}>Invoice</div>
+                      {(selectedTx.invoiceId || selectedTx.invoiceReference) ? (
+                        <ButtonBase
+                          type="button"
+                          onClick={openInvoiceModal}
+                          style={{ color: colors.link, fontWeight: typography.weightMedium, textAlign: 'left', cursor: 'pointer' }}
+                        >
+                          {selectedTx.invoiceReference || selectedTx.invoiceId}
+                        </ButtonBase>
+                      ) : (
+                        <div>Unmatched payment</div>
+                      )}
                     </div>
-                  ))}
-                </div>
-              </DenseSectionPanel>
-            </div>
-          </>
-        )}
+                    {selectedTx.invoiceDueDate && (
+                      <div>
+                        <div style={{ ...typography.metadataLabel, color: colors.textSecondary }}>Due date</div>
+                        <div className={styles.tabular}>{formatDateOnly(selectedTx.invoiceDueDate)}</div>
+                      </div>
+                    )}
+                  </div>
+                  <div style={{ borderTop: `1px solid ${colors.borderLight}`, paddingTop: spacing.sm }}>
+                    {selectedTx.allocations.map(alloc => (
+                      <div key={alloc.id} className={styles.listRow}>
+                        <div>
+                          <div style={{ fontWeight: typography.weightMedium }}>{alloc.offeringName}</div>
+                          {alloc.instructorName && (
+                            <div style={{ fontSize: typography.sizeSm, color: colors.textSecondary }}>
+                              {alloc.instructorName}
+                            </div>
+                          )}
+                        </div>
+                        <div className={styles.tabular} style={{ fontWeight: typography.weightSemibold }}>
+                          {formatMoney(alloc.amountCents)}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </DenseSectionPanel>
+
+                {otherAccountPayments.length > 0 && (
+                  <DenseSectionPanel title="Other payments from this account" headingLevel="h3">
+                    <div>
+                      {otherAccountPayments.map(other => (
+                        <ButtonBase
+                          key={other.id}
+                          type="button"
+                          className={styles.listRow}
+                          style={{ width: '100%', textAlign: 'left', cursor: 'pointer' }}
+                          onClick={() => setSelectedTx(other)}
+                        >
+                          <div style={{ minWidth: 0 }}>
+                            <div style={{ fontWeight: typography.weightMedium, color: colors.text }}>{other.offeringName}</div>
+                            <div style={{ fontSize: typography.sizeSm, color: colors.textSecondary }}>
+                              {formatDateOnly(other.postedDate)} · {other.method}
+                            </div>
+                          </div>
+                          <div className={styles.tabular} style={{ fontWeight: typography.weightSemibold, color: colors.text, flexShrink: 0 }}>
+                            {formatMoney(other.amountCents)}
+                          </div>
+                        </ButtonBase>
+                      ))}
+                    </div>
+                  </DenseSectionPanel>
+                )}
+              </div>
+            </>
+          )
+        })()}
       </SlidePanel>
+
+      <ReportingInvoiceModal
+        invoice={selectedInvoice}
+        onClose={() => setSelectedInvoice(null)}
+      />
 
       {/* Read-only Grouped Breakdown Trace SlidePanel */}
       <SlidePanel
