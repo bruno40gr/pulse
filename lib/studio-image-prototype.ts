@@ -91,7 +91,6 @@ export type PrototypeBrief = {
   paletteKey?: string
   includeLogo: boolean
   logoSize: PrototypeLogoSize
-  autoPolish: boolean
 }
 
 export type PrototypeDesignRecord = {
@@ -124,7 +123,6 @@ export function newPrototypeBrief(): PrototypeBrief {
     paletteKey: undefined,
     includeLogo: true,
     logoSize: 'standard',
-    autoPolish: true,
   }
 }
 

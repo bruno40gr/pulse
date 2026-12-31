@@ -168,6 +168,7 @@ export default function ImageStudioPrototype({ initialBrand, connected = true }:
 
   const [generating, setGenerating] = useState(false)
   const [polishing, setPolishing] = useState(false)
+  const [undoCopy, setUndoCopy] = useState<{ headline: string; supportingText: string; ctaLabel: string } | null>(null)
   const [refining, setRefining] = useState(false)
   const [refineEdits, setRefineEdits] = useState<Partial<PrototypeBrief>>({})
   const [refinement, setRefinement] = useState<StudioRefinement>(emptyRefinement)
@@ -245,6 +246,7 @@ export default function ImageStudioPrototype({ initialBrand, connected = true }:
     const candidateHeadline = source.headline.trim() || local.headline
     const candidateSupport = source.supportingText.trim() || local.supportingText
     const candidateCta = source.ctaLabel.trim() || local.ctaLabel
+    let fallbackNotice = ''
 
     if (connected && tenant && (candidateHeadline || candidateSupport)) {
       try {
@@ -275,14 +277,19 @@ export default function ImageStudioPrototype({ initialBrand, connected = true }:
                 content.headline !== source.headline.trim() ||
                 content.supportingText !== source.supportingText.trim() ||
                 content.ctaLabel !== source.ctaLabel.trim(),
+              notice: '',
             }
           }
+        } else if (response.status === 429) {
+          fallbackNotice = 'AI Polish limit reached; used quick local cleanup.'
+        } else if (response.status === 409) {
+          fallbackNotice = 'No brand voice set yet; used quick local cleanup.'
         }
       } catch {
         // Fall back to local marketing copy cleanup when offline or unavailable.
       }
     }
-    return local
+    return { ...local, notice: fallbackNotice }
   }
 
   const handleDraftCopy = async () => {
@@ -293,6 +300,7 @@ export default function ImageStudioPrototype({ initialBrand, connected = true }:
     setPolishing(true)
     setError('')
     try {
+      const prior = { headline: activeBrief.headline, supportingText: activeBrief.supportingText, ctaLabel: activeBrief.ctaLabel }
       const drafted = draftCopyFromPrompt(activeBrief.prompt)
       const polished = await resolvePolishedCopy({
         ...activeBrief,
@@ -300,12 +308,13 @@ export default function ImageStudioPrototype({ initialBrand, connected = true }:
         supportingText: drafted.supportingText,
         ctaLabel: drafted.ctaLabel,
       })
+      if (prior.headline || prior.supportingText || prior.ctaLabel) setUndoCopy(prior)
       updateBrief({
         headline: polished.headline,
         supportingText: polished.supportingText,
         ctaLabel: polished.ctaLabel,
       })
-      setToastMessage('Copy drafted and polished from your brief.')
+      setToastMessage(polished.notice || 'Copy drafted and polished. Review before generating.')
     } finally {
       setPolishing(false)
     }
@@ -320,13 +329,18 @@ export default function ImageStudioPrototype({ initialBrand, connected = true }:
     setPolishing(true)
     setError('')
     try {
+      const prior = { headline: activeBrief.headline, supportingText: activeBrief.supportingText, ctaLabel: activeBrief.ctaLabel }
       const polished = await resolvePolishedCopy(activeBrief)
+      if (polished.changed) setUndoCopy(prior)
       updateBrief({
         headline: polished.headline,
         supportingText: polished.supportingText,
         ctaLabel: polished.ctaLabel,
       })
-      setToastMessage(polished.changed ? 'Copy polished.' : 'Copy already looks clean.')
+      setToastMessage(
+        polished.notice ||
+        (polished.changed ? 'Copy polished. Review before generating.' : 'Copy already looks clean.')
+      )
     } finally {
       setPolishing(false)
     }
@@ -414,29 +428,38 @@ export default function ImageStudioPrototype({ initialBrand, connected = true }:
       setError(problems.join(' '))
       return
     }
+    // If only the brief prompt was entered and Headline is empty, draft and polish copy in-place
+    // first so the user reviews the exact wording before spending an image generation call.
+    if (!sourceBrief.headline.trim() && sourceBrief.prompt.trim()) {
+      setPolishing(true)
+      setError('')
+      try {
+        const drafted = draftCopyFromPrompt(sourceBrief.prompt)
+        const polished = await resolvePolishedCopy({
+          ...sourceBrief,
+          headline: drafted.headline,
+          supportingText: drafted.supportingText,
+          ctaLabel: drafted.ctaLabel,
+        })
+        setBrief(current => ({
+          ...current,
+          headline: polished.headline,
+          supportingText: polished.supportingText,
+          ctaLabel: polished.ctaLabel,
+        }))
+        setToastMessage(polished.notice || 'Copy drafted from your brief. Review it, then click Generate.')
+      } finally {
+        setPolishing(false)
+      }
+      return
+    }
 
     setError('')
     setGenerating(true)
     setRefining(false)
     try {
-      let preparedBrief: PrototypeBrief = sourceBrief
-      let copyWasPolished = false
-
-      if (sourceBrief.autoPolish) {
-        const polished = await resolvePolishedCopy(sourceBrief)
-        preparedBrief = {
-          ...sourceBrief,
-          headline: polished.headline,
-          supportingText: polished.supportingText,
-          ctaLabel: polished.ctaLabel,
-        }
-        copyWasPolished = polished.changed
-      } else if (!sourceBrief.headline.trim()) {
-        preparedBrief = { ...sourceBrief, ...draftCopyFromPrompt(sourceBrief.prompt) }
-      }
-
       const rendered = await renderPrototypeArtwork({
-        brief: preparedBrief,
+        brief: sourceBrief,
         brand,
         refinement: activeRefinement,
         variant: nextVariant,
@@ -447,17 +470,17 @@ export default function ImageStudioPrototype({ initialBrand, connected = true }:
         width: rendered.width,
         height: rendered.height,
         effectiveLayout: rendered.effectiveLayout,
-        snapshotKey: briefSnapshotKey(preparedBrief),
-        brief: preparedBrief,
+        snapshotKey: briefSnapshotKey(sourceBrief),
+        brief: sourceBrief,
         variant: nextVariant,
       }
-      setBrief(preparedBrief)
+      setBrief(sourceBrief)
+      setUndoCopy(null)
       setRefineEdits({})
       setRefinement(emptyRefinement)
       setRefineSection(undefined)
       setArtwork(nextArtwork)
       setStage('review')
-      if (copyWasPolished) setToastMessage('Copy polished for your design.')
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : 'The image could not be generated.')
     } finally {
@@ -805,7 +828,7 @@ export default function ImageStudioPrototype({ initialBrand, connected = true }:
           onChange={event => updateBrief({ footerText: event.target.value })}
         />
       </FieldGrid>
-      <div className={styles.actionRow} style={{ justifyContent: 'space-between' }}>
+      <div className={styles.actionRow}>
         <LoadingButton
           type="button"
           variant="secondary"
@@ -818,12 +841,20 @@ export default function ImageStudioPrototype({ initialBrand, connected = true }:
           <Sparkles size={15} aria-hidden="true" />
           Polish copy
         </LoadingButton>
-        <Checkbox
-          compact
-          label="Polish copy automatically on Generate"
-          checked={activeBrief.autoPolish}
-          onChange={event => updateBrief({ autoPolish: event.target.checked })}
-        />
+        {undoCopy && (
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            onClick={() => {
+              updateBrief(undoCopy)
+              setUndoCopy(null)
+              setToastMessage('Original copy restored.')
+            }}
+          >
+            Undo polish
+          </Button>
+        )}
       </div>
     </div>
   )

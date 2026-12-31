@@ -37,9 +37,8 @@ test('draftCopyFromPrompt produces concise verbatim headline, supporting text, a
   assert.equal(trial.ctaLabel, 'Book a free trial')
 })
 
-test('polishMarketingCopy cleans broken phrasing, typos, casing, and exclamation marks while defaulting autoPolish on', () => {
-  const { newPrototypeBrief, polishMarketingCopy } = load()
-  assert.equal(newPrototypeBrief().autoPolish, true)
+test('polishMarketingCopy cleans broken phrasing, typos, casing, and exclamation marks in the Brief stage', () => {
+  const { polishMarketingCopy } = load()
 
   const rough = polishMarketingCopy({
     headline: 'GUITR LESONS FOR BEGINEERS!!!',
