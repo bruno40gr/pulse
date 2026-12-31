@@ -313,3 +313,78 @@ test('ODE-112 & ODE-113 UI surfaces follow Odeon guardrails and wire cleanly int
   assert.match(read('components/reporting/TuitionReportView.tsx'), /ProgramContributionSection/)
 })
 
+
+test('ODE-113: last month keeps the report and method across a school-local year boundary', () => {
+  const { interpretReportingQuestion, answerReportingQuestion } = loadAsk()
+  const params = new URLSearchParams('report=income&method=Cash&period=this-month&tenant=other&page=2&kpis=bad')
+  const question = 'How about last month?'
+  const interpreted = interpretReportingQuestion(question, params)
+  assert.equal(interpreted.reportId, 'income')
+  assert.equal(interpreted.filters.method, 'Cash')
+  assert.equal(Object.keys(interpreted.filters).sort().join(','), 'method,view')
+  const accounts = [{
+    tenantId: TENANT, accountId: 'a', accountName: 'Example', holders: [], students: [], charges: [],
+    transactions: [
+      { id: 'a', date: '2026-12-05T19:00:00Z', method: 'Cash', sourceStatus: 'Successful', cents: 6000, evidence: 'matched_recorded_cash', recordedPayment: true },
+      { id: 'b', date: '2026-12-05T19:00:00Z', method: 'Credit Card', sourceStatus: 'Successful', cents: 17000, receiptEligible: true },
+    ],
+  }]
+  const options = { tenantId: TENANT, now: new Date('2027-02-01T01:00:00Z'), timeZone: 'America/Los_Angeles' }
+  const answer = answerReportingQuestion(question, { incomeAccounts: accounts }, { ...options, interpreted })
+  assert.equal(answer.interpretedPeriod.from, '2026-12-01')
+  assert.equal(answer.interpretedPeriod.to, '2026-12-31')
+  assert.equal(answer.metrics[0].value, '$60.00')
+  assert.equal(params.get('period'), 'this-month')
+  assert.equal(interpretReportingQuestion('How much is overdue?', params).filters.method, undefined)
+  assert.equal(interpretReportingQuestion('Why?', params).kind, 'clarify')
+})
+
+test('ODE-113: preserve report-specific filters, custom dates and explicit overrides', () => {
+  const { interpretReportingQuestion } = loadAsk()
+  for (const [report, key, value] of [
+    ['payments', 'show', 'failed'], ['tuition', 'program', 'Piano'],
+    ['payroll', 'onlyCovers', 'true'], ['makeups', 'makeupStatus', 'used'],
+  ]) {
+    const params = new URLSearchParams({ report, [key]: value, search: 'Alex' })
+    const result = interpretReportingQuestion('And last month?', params)
+    assert.equal(result.reportId, report)
+    assert.equal(result.filters[key], value)
+    assert.equal(result.filters.search, 'Alex')
+    assert.equal(result.period.preset, 'last-month')
+  }
+  const params = new URLSearchParams('report=payments&show=failed&period=custom&from=2026-10-02&to=2026-10-15')
+  const result = interpretReportingQuestion('Which balances are overdue?', params)
+  assert.equal(result.period.from, '2026-10-02')
+  assert.equal(result.filters.show, 'overdue')
+  const bad = new URLSearchParams('report=payments&bucket=invalid')
+  assert.equal(interpretReportingQuestion('And last month?', bad).kind, 'clarify')
+  params.delete('to')
+  assert.equal(interpretReportingQuestion('And last month?', params).kind, 'clarify')
+  assert.equal(interpretReportingQuestion('And last month?', new URLSearchParams('report=constructor')).kind, 'clarify')
+})
+
+test('ODE-113: contextual follow-ups recheck permissions before reading report data', async () => {
+  const permissions = new Set(['billing'])
+  let reads = 0
+  const { GET } = loadTs('app/api/reporting/ask/route.ts', {
+    '@/lib/tenant-request': { authorizeTenantRequest: async () => ({
+      ok: true, tenantId: TENANT, context: { roleKey: 'staff', permissions },
+    }) },
+    '@/lib/permissions': { PERMISSIONS: { contactsRead: 'contacts', billingRead: 'billing', staffManage: 'staff' } },
+    '@/lib/supabase/admin': { supabaseAdmin: { rpc: async () => {
+      reads++
+      return { data: { accounts: [] } }
+    } } },
+    '@/lib/account-data-review': { accountDataReviewEnabled: () => false },
+    '@/lib/reporting-contract': loadTs('lib/reporting-contract.ts'),
+    '@/lib/reporting-ask': loadAsk(),
+  })
+  const ask = question => GET(new Request('https://example.org/api/reporting/ask?report=income&method=Cash&q=' + encodeURIComponent(question)))
+  const first = await ask('How about last month?')
+  assert.equal(first.status, 200)
+  assert.equal((await first.json()).interpretedFilters.method, 'Cash')
+  assert.equal((await ask('What about teaching hours?')).status, 403)
+  permissions.clear()
+  assert.equal((await ask('And this month?')).status, 403)
+  assert.equal(reads, 1)
+})

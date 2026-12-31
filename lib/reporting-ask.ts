@@ -1,5 +1,7 @@
+import { reportContext, reportTarget } from './reporting-ask-context'
 import {
   resolveReportPeriod,
+  parseReportPeriodParams,
   validTimeZone,
   type ReportPeriodSpec,
   type ResolvedReportPeriod,
@@ -80,7 +82,7 @@ function detectPeriodFromQuestion(lower: string): ReportPeriodSpec {
  * Deterministically maps plain-language school questions onto verified Odeon reports
  * with explicit period and filter interpretation. Never fabricates answers or triggers actions.
  */
-export function interpretReportingQuestion(question: string): InterpretedReportingQuestion {
+function identifyReport(question: string): InterpretedReportingQuestion {
   const trimmed = question.trim()
   if (trimmed.length < 3) {
     return {
@@ -99,7 +101,7 @@ export function interpretReportingQuestion(question: string): InterpretedReporti
   const lower = trimmed.toLowerCase()
   const period = detectPeriodFromQuestion(lower)
 
-  if (/\b(failed payment|card decline|declined|overdue|unpaid|owes|past due|balance)\b/.test(lower)) {
+  if (/\b(failed payments?|card decline|declined|overdue|unpaid|owes|past due|balance)\b/.test(lower)) {
     const failed = /\b(failed|decline|declined)\b/.test(lower)
     const overdue = /\b(overdue|past due|oldest)\b/.test(lower)
     const show = failed ? 'failed' : overdue ? 'overdue' : 'open'
@@ -177,6 +179,55 @@ export function interpretReportingQuestion(question: string): InterpretedReporti
   }
 }
 
+// Never report zero matches for an invalid filter supplied by a client.
+const filterOptions: Record<string, readonly string[]> = {
+  view: ['transactions', 'service', 'instructor', 'method'],
+  category: ['tuition', 'booking', 'service_order', 'retail', 'unallocated'],
+  depositStatus: ['funded', 'recorded_cash', 'recorded_check', 'unconfirmed', 'reversed', 'unmatched'],
+  show: ['open', 'overdue', 'failed', 'resolved', 'all'],
+  bucket: ['not-due', '1-30', '31-60', '61-90', '91+', 'unknown'],
+  attendance: ['attended', 'missed', 'canceled', 'unmarked'],
+  makeupStatus: ['owed', 'booked', 'used', 'expired', 'forfeited', 'none', 'unknown'],
+  movement: ['active', 'started', 'paused', 'returned', 'ended', 'price-changed', 'scheduled-future', 'incomplete'],
+  onlyExceptions: ['true', 'false'],
+  onlyCovers: ['true', 'false'],
+}
+
+const reportTerms: Record<ReportingAskTarget, string> = {
+  payments: 'balance', income: 'income', tuition: 'tuition', makeups: 'makeups', payroll: 'payroll',
+}
+
+export function interpretReportingQuestion(question: string, params?: URLSearchParams): InterpretedReportingQuestion {
+  const explicit = identifyReport(question)
+  const id = reportTarget(params?.get('report') ?? null)
+  if (!id || !params || (explicit.kind === 'resolved' && explicit.reportId !== id)) return explicit
+
+  const lower = question.trim().toLowerCase().replace(/[?.!]+$/, '').trim()
+  const followUp = /^(?:(?:and|what about|how about|show me|for) )?(?:last month|this month|this quarter|last (?:3|6|12) months|last 30 days|year to date|ytd|this year|past year|last 90 days)$/.test(lower)
+  if (explicit.kind === 'clarify' && !followUp) return explicit
+  const target = explicit.kind === 'resolved' ? explicit : identifyReport(reportTerms[id])
+  if (target.kind === 'clarify') return target
+
+  const context = reportContext(id, params)
+  const period = parseReportPeriodParams(context)
+  if ('error' in period) return { kind: 'clarify', prompt: period.error, suggestions: [] }
+  for (const key of ['period', 'from', 'to', 'report']) context.delete(key)
+  const filters = { ...target.filters, ...Object.fromEntries(context) }
+  if (explicit.kind === 'resolved' && id === 'payments') filters.show = explicit.filters.show
+  if (target.filters.makeupStatus) filters.makeupStatus = target.filters.makeupStatus
+  for (const [key, value] of Object.entries(filters)) {
+    if (filterOptions[key] && !filterOptions[key].includes(value)) {
+      return { kind: 'clarify', prompt: 'Check the selected report filters and try again.', suggestions: [] }
+    }
+  }
+  const requested = detectPeriodFromQuestion(lower)
+  return {
+    ...target,
+    period: requested.preset !== 'last-30-days' || /\blast 30 days\b/.test(lower) ? requested : period,
+    filters,
+  }
+}
+
 export type ReportingAskSources = {
   paymentsAccounts?: readonly PaymentsSourceAccount[]
   incomeAccounts?: readonly IncomeSourceAccount[]
@@ -195,12 +246,13 @@ export function answerReportingQuestion(
   sources: ReportingAskSources,
   options: {
     tenantId: string
+    interpreted?: InterpretedReportingQuestion
     now?: Date
     today?: string
     timeZone?: string | null
   },
 ): ReportingAskAnswer {
-  const interpreted = interpretReportingQuestion(question)
+  const interpreted = options.interpreted ?? interpretReportingQuestion(question)
   if (interpreted.kind === 'clarify') {
     return {
       status: 'clarify',
@@ -234,7 +286,7 @@ export function answerReportingQuestion(
       period: interpreted.period,
       today: period.today,
       timeZone: period.timeZone,
-      filters: { show: (interpreted.filters.show as 'open' | 'overdue' | 'failed') || 'open' },
+      filters: interpreted.filters,
     })
     return {
       status: 'answered',
@@ -244,7 +296,7 @@ export function answerReportingQuestion(
       reportHref: interpreted.reportHref,
       interpretedPeriod: report.period,
       interpretedFilters: interpreted.filters,
-      answer: `${fmtMoney(report.summary.overdueCents)} is overdue across ${report.rows.length} matching account${report.rows.length === 1 ? '' : 's'}, with ${fmtMoney(report.summary.totalOutstandingCents)} total outstanding and ${report.summary.failedAccountCount} account${report.summary.failedAccountCount === 1 ? '' : 's'} with failed payments.`,
+      answer: `As of ${report.period.today}, ${fmtMoney(report.summary.overdueCents)} is overdue across ${report.rows.length} matching account${report.rows.length === 1 ? '' : 's'}, with ${fmtMoney(report.summary.totalOutstandingCents)} total outstanding and ${report.summary.failedAccountCount} account${report.summary.failedAccountCount === 1 ? '' : 's'} with failed payments.`,
       metrics: [
         { label: 'Overdue', value: fmtMoney(report.summary.overdueCents) },
         { label: 'Total outstanding', value: fmtMoney(report.summary.totalOutstandingCents) },
@@ -272,6 +324,7 @@ export function answerReportingQuestion(
       period: interpreted.period,
       today: period.today,
       timeZone: period.timeZone,
+      filters: interpreted.filters,
     })
     return {
       status: 'answered',
@@ -309,6 +362,7 @@ export function answerReportingQuestion(
       period: interpreted.period,
       today: period.today,
       timeZone: period.timeZone,
+      filters: interpreted.filters,
     })
     const rec = report.summary.reconciliation
     const cohort = report.summary.cohort
@@ -348,7 +402,7 @@ export function answerReportingQuestion(
       period: interpreted.period,
       today: period.today,
       timeZone: period.timeZone,
-      filters: interpreted.filters.makeupStatus === 'owed' ? { makeupStatus: 'owed' } : {},
+      filters: interpreted.filters,
     })
     return {
       status: 'answered',
@@ -387,6 +441,12 @@ export function answerReportingQuestion(
     period: interpreted.period,
     today: period.today,
     timeZone: period.timeZone,
+    filters: {
+      teacher: interpreted.filters.teacher,
+      search: interpreted.filters.search,
+      onlyCovers: interpreted.filters.onlyCovers === 'true',
+      onlyExceptions: interpreted.filters.onlyExceptions === 'true',
+    },
   })
   return {
     status: 'answered',

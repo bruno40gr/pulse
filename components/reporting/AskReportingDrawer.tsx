@@ -16,7 +16,8 @@ import { ButtonBase } from '@/components/ui/ButtonBase'
 import { LoadingSkeleton, SkeletonBlock } from '@/components/ui/LoadingSkeleton'
 import { getActiveTenantId } from '@/lib/tenant'
 import { colors, spacing, typography } from '@/lib/tokens'
-import type { ReportingAskAnswer } from '@/lib/reporting-ask'
+import { reportContext } from '@/lib/reporting-ask-context'
+import type { ReportingAskAnswer, ReportingAskTarget } from '@/lib/reporting-ask'
 import styles from './PaymentsReportView.module.css'
 
 const SAMPLE_QUESTIONS = [
@@ -27,28 +28,51 @@ const SAMPLE_QUESTIONS = [
   'How many makeups are still owed?',
 ]
 
-function buildReportLink(answer: ReportingAskAnswer): string | null {
-  if (!answer.reportHref) return null
+function answerParams(answer: ReportingAskAnswer) {
   const params = new URLSearchParams()
   if (answer.interpretedPeriod?.preset) {
     params.set('period', answer.interpretedPeriod.preset)
+  }
+  if (answer.interpretedPeriod?.preset === 'custom') {
+    params.set('from', answer.interpretedPeriod.from)
+    params.set('to', answer.interpretedPeriod.to)
   }
   if (answer.interpretedFilters) {
     for (const [k, v] of Object.entries(answer.interpretedFilters)) {
       if (v) params.set(k, v)
     }
   }
-  const qs = params.toString()
+  return params
+}
+
+function buildReportLink(answer: ReportingAskAnswer): string | null {
+  if (!answer.reportHref) return null
+  const qs = answerParams(answer).toString()
   return qs ? `${answer.reportHref}?${qs}` : answer.reportHref
 }
 
-export function AskReportingDrawer() {
+export function AskReportingDrawer({ report, params }: { report: ReportingAskTarget; params: URLSearchParams }) {
+  const context = reportContext(report, params).toString()
+  const tenant = params.get('tenant')
+  return <ReportQuestions key={JSON.stringify([tenant, context])} context={context} />
+}
+
+function ReportQuestions({ context }: { context: string }) {
   const [open, setOpen] = useState(false)
   const [question, setQuestion] = useState('')
   const [loading, setLoading] = useState(false)
   const [answer, setAnswer] = useState<ReportingAskAnswer | null>(null)
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
   const abortRef = useRef<AbortController | null>(null)
+
+  function close() {
+    abortRef.current?.abort()
+    setLoading(false)
+    setAnswer(null)
+    setErrorMessage(null)
+    setQuestion('')
+    setOpen(false)
+  }
 
   const runQuestion = useCallback(async (raw: string) => {
     const trimmed = raw.trim()
@@ -61,10 +85,11 @@ export function AskReportingDrawer() {
 
     try {
       const tenantId = getActiveTenantId()
-      const params = new URLSearchParams({
-        tenant: tenantId,
-        q: trimmed,
-      })
+      const params = answer?.status === 'answered' && answer.reportId
+        ? reportContext(answer.reportId, answerParams(answer))
+        : new URLSearchParams(context)
+      params.set('tenant', tenantId)
+      params.set('q', trimmed)
       const response = await fetch(`/api/reporting/ask?${params.toString()}`, {
         cache: 'no-store',
         signal: controller.signal,
@@ -84,7 +109,7 @@ export function AskReportingDrawer() {
     } finally {
       if (!controller.signal.aborted) setLoading(false)
     }
-  }, [])
+  }, [answer, context])
 
   const reportLink = answer ? buildReportLink(answer) : null
   const filterEntries = answer?.interpretedFilters
@@ -105,19 +130,13 @@ export function AskReportingDrawer() {
 
       <SlidePanel
         isOpen={open}
-        onClose={() => {
-          abortRef.current?.abort()
-          setOpen(false)
-        }}
+        onClose={close}
         width="min(460px, 100vw)"
         ariaLabel="Ask Reporting"
       >
         <SlidePanelHeader
           title="Ask Reporting"
-          onClose={() => {
-            abortRef.current?.abort()
-            setOpen(false)
-          }}
+          onClose={close}
         />
         <div className={styles.drawerBody}>
           <form
@@ -200,7 +219,7 @@ export function AskReportingDrawer() {
                       <div style={{ borderTop: `1px solid ${colors.border}`, paddingTop: spacing.sm }}>
                         <Link
                           href={reportLink}
-                          onClick={() => setOpen(false)}
+                          onClick={close}
                           style={{
                             display: 'inline-flex',
                             alignItems: 'center',
