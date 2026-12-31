@@ -1,25 +1,17 @@
--- Scheduling › ODE-34 (coordinated with ODE-30, ODE-35, Billing › ODE-119).
--- Local branch migration only — rehearse in isolated Docker PostgreSQL before any production cutover.
--- Closed tables, immutable financial adjustment ledger, atomic commit & reversal, and reconciliation.
+-- Scheduling › ODE-34. Headliner staff financial review.
 BEGIN;
+SET LOCAL lock_timeout = '5s';
 
--- Allow full post-issuance invoice waivers (credit = cents) so waived unpaid invoices settle to $0.00 exactly.
-DO $relax_credit$
-DECLARE
-  v_con text;
-BEGIN
-  SELECT conname INTO v_con
-  FROM pg_catalog.pg_constraint
-  WHERE conrelid = 'public.contact_charges'::regclass
-    AND contype = 'c'
-    AND pg_catalog.pg_get_constraintdef(oid) ~* 'credit\s*<\s*cents'
-  LIMIT 1;
-  IF v_con IS NOT NULL THEN
-    EXECUTE format('ALTER TABLE public.contact_charges DROP CONSTRAINT %I', v_con);
-    ALTER TABLE public.contact_charges
-      ADD CONSTRAINT contact_charges_credit_range CHECK (credit >= 0 AND credit <= cents);
-  END IF;
-END $relax_credit$;
+-- Only Headliner can fully waive an issued charge. All other schools and
+-- unissued charges retain the existing strict credit limit.
+ALTER TABLE public.contact_charges
+  DROP CONSTRAINT contact_charges_check,
+  ADD CONSTRAINT contact_charges_credit_range CHECK (
+    credit >= 0 AND (credit < cents OR (
+      tenant_id = '00000000-0000-0000-0000-000000000001'::uuid
+      AND issued_at IS NOT NULL AND credit = cents
+    ))
+  );
 
 CREATE TABLE IF NOT EXISTS public.scheduling_change_proposals (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),

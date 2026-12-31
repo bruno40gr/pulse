@@ -110,6 +110,13 @@ BEGIN
       INSERT INTO public.tenants VALUES(other_school,'other','Other School');
       INSERT INTO public.roles VALUES(other_role,other_school,'owner');
       INSERT INTO public.tenant_memberships VALUES(other_owner,other_school,other_role,'active',false);
+      INSERT INTO public.accounts VALUES(other_owner,other_school,'Fictional account');
+      INSERT INTO public.contact_charges(tenant_id,account_id,id,description,cents,credit,due,created_by,issued_at,issued_by)
+        VALUES(other_school,other_owner,other_owner,'Other school',100,99,current_date,other_owner,now(),other_owner);
+      BEGIN
+        UPDATE public.contact_charges SET credit=cents WHERE tenant_id=other_school;
+        ASSERT false,'Full waiver was available outside Headliner';
+      EXCEPTION WHEN check_violation THEN NULL; END;
       PERFORM public.scheduling_financial_actor_check(other_school,other_owner,'supabase');
       ASSERT false,'Pilot accepted another school';
     EXCEPTION WHEN insufficient_privilege THEN NULL; END;
