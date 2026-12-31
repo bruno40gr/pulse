@@ -65,6 +65,63 @@ const stack = { display: 'grid', gap: spacing.md, minWidth: 0 } as const
 const sectionStack = { display: 'grid', gap: spacing.lg, minWidth: 0 } as const
 const helperStyle = { margin: 0, color: colors.textSecondary, ...typography.bodySmall } as const
 
+const starterCopies = [
+  {
+    id: 'camp',
+    label: 'Camp',
+    headline: 'Summer camp enrollment is open',
+    supportingText: 'Week-long sessions for ages 8–14. Small groups, hands-on practice, and a Friday showcase.',
+    ctaLabel: 'Save a spot',
+  },
+  {
+    id: 'trial',
+    label: 'Trial lesson',
+    headline: 'Start with a trial lesson',
+    supportingText: 'Meet an instructor, try the instrument, and find the right weekly class time.',
+    ctaLabel: 'Book a trial',
+  },
+  {
+    id: 'recital',
+    label: 'Recital',
+    headline: 'Spring recital showcase',
+    supportingText: 'Join us to celebrate student performances. Families and guests are welcome.',
+    ctaLabel: 'Reserve seats',
+  },
+  {
+    id: 'promo',
+    label: 'Promo',
+    headline: 'Save on your first month',
+    supportingText: 'New students who enroll this month receive a reduced first-month rate.',
+    ctaLabel: 'Claim the offer',
+  },
+  {
+    id: 'closure',
+    label: 'Announcement',
+    headline: 'Schedule update',
+    supportingText: 'No lessons on Monday for the holiday. Regular classes resume Tuesday.',
+    ctaLabel: '',
+  },
+] as const
+
+const imageExtensionPattern = /\.(jpe?g|png|webp)$/i
+
+function describeInvalidImage(file: File, maxBytes: number, label: string): string | null {
+  const validType = photoTypes.includes(file.type) || (!file.type && imageExtensionPattern.test(file.name))
+  if (!validType) {
+    const ext = file.name.includes('.') ? file.name.split('.').pop()?.toUpperCase() : file.type || 'unknown'
+    return `“${file.name}” (${ext}) is not supported. Choose a JPG, PNG, or WebP ${label}.`
+  }
+  if (file.size === 0) {
+    return `“${file.name}” appears to be empty.`
+  }
+  if (file.size > maxBytes) {
+    const mb = (file.size / (1024 * 1024)).toFixed(1)
+    const maxMb = Math.round(maxBytes / (1024 * 1024))
+    return `“${file.name}” is ${mb} MB. Choose a ${label} up to ${maxMb} MB.`
+  }
+  return null
+}
+
 function WireframeGraphic({ kind }: { kind: PrototypeLayoutStyle }) {
   if (kind === 'auto') {
     return (
@@ -163,6 +220,8 @@ export default function ImageStudioPrototype({ initialBrand, connected = true }:
   const [generating, setGenerating] = useState(false)
   const [polishing, setPolishing] = useState(false)
   const [polishError, setPolishError] = useState('')
+  const [photoError, setPhotoError] = useState('')
+  const [referenceError, setReferenceError] = useState('')
   const [undoCopy, setUndoCopy] = useState<{ headline: string; supportingText: string; ctaLabel: string } | null>(null)
 
   const [choosingPhoto, setChoosingPhoto] = useState(false)
@@ -250,6 +309,7 @@ export default function ImageStudioPrototype({ initialBrand, connected = true }:
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           field: 'flyerContent',
+          mode: 'marketing',
           headline: candidateHeadline,
           supportingText: candidateSupport,
           ctaLabel: candidateCta,
@@ -329,10 +389,11 @@ export default function ImageStudioPrototype({ initialBrand, connected = true }:
   const addLocalPhotos = (files: Iterable<File>) => {
     const limit = maxPhotosForBrief(activeBrief)
     const incoming: PrototypePhoto[] = []
-    let invalid = false
+    const problems: string[] = []
     for (const file of files) {
-      if (!photoTypes.includes(file.type) || file.size === 0 || file.size > maxPhotoBytes) {
-        invalid = true
+      const reason = describeInvalidImage(file, maxPhotoBytes, 'photo')
+      if (reason) {
+        problems.push(reason)
         continue
       }
       incoming.push({
@@ -342,7 +403,13 @@ export default function ImageStudioPrototype({ initialBrand, connected = true }:
         source: 'upload',
       })
     }
-    if (invalid) setError('Choose JPG, PNG, or WebP photos up to 4 MB.')
+    if (problems.length) {
+      const message = problems.join(' ')
+      setPhotoError(message)
+      setError(message)
+    } else {
+      setPhotoError('')
+    }
     if (!incoming.length) return
     const nextPhotos = limit === 1
       ? [incoming[0]]
@@ -363,10 +430,13 @@ export default function ImageStudioPrototype({ initialBrand, connected = true }:
   }
 
   const handleReferenceFile = (file: File) => {
-    if (!brandImageTypes.includes(file.type) || file.size === 0 || file.size > maxBrandImageBytes) {
-      setError('Choose a JPG, PNG, or WebP reference image up to 4 MB.')
+    const reason = describeInvalidImage(file, maxBrandImageBytes, 'reference image')
+    if (reason) {
+      setReferenceError(reason)
+      setError(reason)
       return
     }
+    setReferenceError('')
     updateBrief({
       reference: {
         id: crypto.randomUUID(),
@@ -688,6 +758,12 @@ export default function ImageStudioPrototype({ initialBrand, connected = true }:
           </div>
         </div>
       )}
+      {recentDesigns.length === 0 && (
+        <span style={helperStyle}>
+          Approved designs from this session will also appear here to reuse as a style reference.
+        </span>
+      )}
+      {referenceError && <Notice variant="error">{referenceError}</Notice>}
     </div>
   )
 
@@ -713,6 +789,7 @@ export default function ImageStudioPrototype({ initialBrand, connected = true }:
           </Badge>
         )}
       </div>
+      {photoError && <Notice variant="error">{photoError}</Notice>}
       {activeBrief.photos.length > 0 && (
         <div style={stack}>
           {activeBrief.photos.map((photo, index) => (
@@ -753,6 +830,30 @@ export default function ImageStudioPrototype({ initialBrand, connected = true }:
 
   const copyFields = (
     <div style={stack}>
+      <div style={{ display: 'grid', gap: spacing.xs }}>
+        <span style={typography.metadataLabel}>Start from an example</span>
+        <div className={styles.actionRow}>
+          {starterCopies.map(example => (
+            <Button
+              key={example.id}
+              type="button"
+              size="sm"
+              variant="ghost"
+              onClick={() => {
+                setPolishError('')
+                setUndoCopy(null)
+                updateBrief({
+                  headline: example.headline,
+                  supportingText: example.supportingText,
+                  ctaLabel: example.ctaLabel,
+                })
+              }}
+            >
+              {example.label}
+            </Button>
+          ))}
+        </div>
+      </div>
       <Textarea
         label="Headline"
         rows={2}
@@ -867,18 +968,8 @@ export default function ImageStudioPrototype({ initialBrand, connected = true }:
           </div>
         ) : stage === 'brief' ? (
           <div className={styles.briefColumn}>
-            <DenseSectionPanel title="Brief and copy" headingLevel="h2" contentStyle={sectionStack}>
-              <Textarea
-                label="What are you creating?"
-                rows={3}
-                maxLength={1000}
-                value={brief.prompt}
-                placeholder="Describe what you want to promote, who it is for, and the mood you want…"
-                onChange={event => updateBrief({ prompt: event.target.value })}
-              />
-              <div style={{ borderTop: `1px solid ${colors.borderLight}`, paddingTop: spacing.lg }}>
-                {copyFields}
-              </div>
+            <DenseSectionPanel title="Copy" headingLevel="h2" contentStyle={sectionStack}>
+              {copyFields}
             </DenseSectionPanel>
 
             <DenseSectionPanel title="Visual direction" headingLevel="h2" contentStyle={sectionStack}>
@@ -916,6 +1007,19 @@ export default function ImageStudioPrototype({ initialBrand, connected = true }:
                   </label>
                   {referenceControls}
                 </div>
+              </div>
+              <div style={{ display: 'grid', gap: spacing.xs, borderTop: `1px solid ${colors.borderLight}`, paddingTop: spacing.lg }}>
+                <Textarea
+                  label="Visual direction and mood (optional)"
+                  rows={2}
+                  maxLength={1000}
+                  value={brief.prompt}
+                  placeholder="e.g. Warm sunlit studio room, welcoming for young beginners, clean editorial feel…"
+                  onChange={event => updateBrief({ prompt: event.target.value })}
+                />
+                <span style={helperStyle}>
+                  Helps Studio decide on visual direction, mood, lighting, and audience.
+                </span>
               </div>
             </DenseSectionPanel>
 
