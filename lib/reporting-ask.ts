@@ -2,11 +2,12 @@ import { reportContext, reportTarget } from './reporting-ask-context'
 import {
   resolveReportPeriod,
   parseReportPeriodParams,
+  parseReportComparisonParams,
   validTimeZone,
   type ReportPeriodSpec,
   type ResolvedReportPeriod,
 } from './reporting-contract'
-import { buildIncomeReport, type IncomeSourceAccount } from './reporting-income'
+import { buildIncomeReport, type IncomeReportResult, type IncomeSourceAccount } from './reporting-income'
 import { buildMakeupsReport, type MakeupSourceOccurrence } from './reporting-makeups'
 import { buildPaymentsReport, type PaymentsSourceAccount } from './reporting-payments'
 import {
@@ -116,7 +117,7 @@ function identifyReport(question: string): InterpretedReportingQuestion {
     }
   }
 
-  if (/\b(collect|collected|income|revenue|deposit|deposits|funded|refund|reconciliation)\b/.test(lower)) {
+  if (/\b(collect|collected|collections|income|revenue|deposit|deposits|funded|refund|reconciliation)\b/.test(lower)) {
     return {
       kind: 'resolved',
       reportId: 'income',
@@ -204,7 +205,10 @@ export function interpretReportingQuestion(question: string, params?: URLSearchP
 
   const lower = question.trim().toLowerCase().replace(/[?.!]+$/, '').trim()
   const followUp = /^(?:(?:and|what about|how about|show me|for) )?(?:last month|this month|this quarter|last (?:3|6|12) months|last 30 days|year to date|ytd|this year|past year|last 90 days)$/.test(lower)
-  if (explicit.kind === 'clarify' && !followUp) return explicit
+  const breakdown = lower.match(/^(?:(?:and |what about )?by |break (?:it|that) down by )(teacher|instructor|service|payment method)s?$/)
+  const incomeFollowUp = id === 'income' &&
+    /^(?:why|why (?:did (?:it|that) (?:drop|fall|rise|change|increase|decrease)|is (?:it|that) (?:up|down))|what (?:changed|drove (?:that|the change))|break (?:it|that) down)(?: (?:this|last) month)?$/.test(lower)
+  if (explicit.kind === 'clarify' && !followUp && !incomeFollowUp && !(id === 'income' && breakdown)) return explicit
   const target = explicit.kind === 'resolved' ? explicit : identifyReport(reportTerms[id])
   if (target.kind === 'clarify') return target
 
@@ -219,6 +223,10 @@ export function interpretReportingQuestion(question: string, params?: URLSearchP
     if (filterOptions[key] && !filterOptions[key].includes(value)) {
       return { kind: 'clarify', prompt: 'Check the selected report filters and try again.', suggestions: [] }
     }
+  }
+  if (id === 'income' && breakdown) {
+    const by = breakdown[1]
+    filters.view = by === 'payment method' ? 'method' : by === 'service' ? 'service' : 'instructor'
   }
   const requested = detectPeriodFromQuestion(lower)
   return {
@@ -236,6 +244,39 @@ export type ReportingAskSources = {
   payrollOccurrences?: readonly PayrollSourceOccurrence[]
   payrollTerms?: readonly TeacherPayTerm[]
   includePayrollCompensation?: boolean
+}
+
+function collectionChanges(report: IncomeReportResult): Pick<ReportingAskAnswer, 'answer' | 'metrics'> {
+  const { baselineCents, currentCents, deltaCents } = report.summary.netCollected
+  const comparison = report.comparison
+  if (!comparison || baselineCents == null || currentCents == null || deltaCents == null) {
+    return { answer: 'Choose a comparison period to see what changed.' }
+  }
+  const dates = `${comparison.from} to ${comparison.to}`
+  const movement = deltaCents === 0
+    ? `held steady at ${fmtMoney(currentCents)}`
+    : `${deltaCents < 0 ? 'fell' : 'rose'} by ${fmtMoney(Math.abs(deltaCents))}, from ${fmtMoney(baselineCents)} to ${fmtMoney(currentCents)}`
+  const answer = `Net collections ${movement} compared with ${dates}.`
+  const rows = report.breakdown
+  if (rows.some(row => row.deltaCents == null) ||
+      rows.reduce((sum, row) => sum + row.netCollectedCents, 0) !== currentCents ||
+      rows.reduce((sum, row) => sum + (row.baselineNetCents ?? 0), 0) !== baselineCents) {
+    return { answer: answer + ' The breakdown could not be verified.' }
+  }
+
+  const changes = rows.map(row => ({
+    label: row.categoryLabel ? `${row.label} · ${row.categoryLabel}` : row.label,
+    cents: row.deltaCents ?? 0,
+  })).filter(row => row.cents !== 0).sort((a, b) => Math.abs(b.cents) - Math.abs(a.cents))
+  const shown = changes.slice(0, 3)
+  if (changes.length > shown.length) {
+    const cents = changes.slice(shown.length).reduce((sum, row) => sum + row.cents, 0)
+    shown.push({ label: 'Other changes combined', cents })
+  }
+  return {
+    answer,
+    metrics: shown.map(({ label, cents }) => ({ label, value: (cents > 0 ? '+' : '') + fmtMoney(cents) })),
+  }
 }
 
 /**
@@ -319,13 +360,40 @@ export function answerReportingQuestion(
         answer: 'Income data is unavailable for this school right now.',
       }
     }
+    const compare = /\b(?:why|compare|comparison|year over year|break (?:it|that) down|by (?:teacher|instructor|service|payment method)s?|change[ds]?|drove|drop(?:ped)?|fall|fell|rise|rose|up|down|grew|growth|increas(?:e|ed)|decreas(?:e|ed)|declin(?:e|ed)|versus|vs)\b/i.test(question)
+    const params = new URLSearchParams(interpreted.filters)
+    if (/\b(?:same (?:period|month) last year|prior year|year over year)\b/i.test(question)) {
+      params.set('compare', 'prior-year')
+      params.delete('compareFrom')
+      params.delete('compareTo')
+    }
+    const comparison = parseReportComparisonParams(params)
+    if ('error' in comparison || (compare && comparison.mode === 'none')) {
+      return {
+        status: 'clarify', question,
+        answer: 'error' in comparison ? comparison.error : 'Choose a comparison period in Income to see what changed.',
+      }
+    }
     const report = buildIncomeReport(sources.incomeAccounts, {
+      comparison,
       tenantId: options.tenantId,
       period: interpreted.period,
       today: period.today,
       timeZone: period.timeZone,
       filters: interpreted.filters,
     })
+    if (compare) {
+      return {
+        status: 'answered', question,
+        reportId: 'income',
+        reportLabel: 'Income',
+        reportHref: interpreted.reportHref,
+        interpretedPeriod: report.period,
+        interpretedFilters: Object.fromEntries(params),
+        ...collectionChanges(report),
+        incompleteData: report.incompleteData,
+      }
+    }
     return {
       status: 'answered',
       question,

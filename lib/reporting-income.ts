@@ -897,25 +897,27 @@ export function buildIncomeReport(
   }
 
   const applyTxToGroups = (tx: IncomeTransactionRow, isBaseline: boolean) => {
+    const allocations = matchingAllocations(tx)
     if (groupMode === 'method') {
+      if (!allocations.length) return
       const bucket = ensureGroup(`method:${tx.method.toLowerCase()}`, tx.method, null)
-      if (isBaseline) {
-        bucket.baselineNetCents += tx.amountCents
-      } else {
-        if (tx.isRefundOrReversal) bucket.refundsAndReversalsCents += Math.abs(tx.amountCents)
-        else bucket.grossReceiptsCents += tx.amountCents
-        bucket.netCollectedCents += tx.amountCents
-        if (!bucket.txIds.has(tx.id)) {
-          bucket.txIds.add(tx.id)
-          bucket.transactions.push(tx)
+      for (const { amountCents } of allocations) {
+        if (isBaseline) {
+          bucket.baselineNetCents += amountCents
+        } else {
+          if (amountCents < 0) bucket.refundsAndReversalsCents += Math.abs(amountCents)
+          else bucket.grossReceiptsCents += amountCents
+          bucket.netCollectedCents += amountCents
         }
+      }
+      if (!isBaseline && !bucket.txIds.has(tx.id)) {
+        bucket.txIds.add(tx.id)
+        bucket.transactions.push(tx)
       }
       return
     }
 
-    for (const alloc of tx.allocations) {
-      if (filters.category && alloc.category !== filters.category) continue
-      if (filters.instructor && (alloc.instructorName ?? 'Unassigned').toLowerCase() !== filters.instructor.toLowerCase()) continue
+    for (const alloc of allocations) {
       const key = groupMode === 'instructor'
         ? `instructor:${(alloc.instructorName ?? 'Unassigned').toLowerCase()}`
         : `service:${alloc.category}:${alloc.offeringName.toLowerCase()}`

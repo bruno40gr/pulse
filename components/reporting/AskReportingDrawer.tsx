@@ -113,7 +113,7 @@ function ReportQuestions({ context }: { context: string }) {
 
   const reportLink = answer ? buildReportLink(answer) : null
   const filterEntries = answer?.interpretedFilters
-    ? Object.entries(answer.interpretedFilters).filter(([, value]) => Boolean(value))
+    ? Object.entries(answer.interpretedFilters).filter(([key, value]) => Boolean(value) && !['compare', 'compareFrom', 'compareTo'].includes(key))
     : []
 
   return (

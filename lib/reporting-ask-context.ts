@@ -1,7 +1,7 @@
 import type { ReportingAskTarget } from './reporting-ask'
 
 const fields: Record<ReportingAskTarget, string[]> = {
-  income: ['view', 'category', 'depositStatus', 'method', 'instructor', 'tag'],
+  income: ['compare', 'compareFrom', 'compareTo', 'view', 'category', 'depositStatus', 'method', 'instructor', 'tag'],
   payments: ['show', 'bucket', 'method', 'payer', 'outcome'],
   tuition: ['movement', 'instrument', 'program', 'instructor'],
   makeups: ['attendance', 'makeupStatus', 'instrument', 'instructor'],

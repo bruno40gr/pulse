@@ -336,7 +336,7 @@ test('ODE-113: last month keeps the report and method across a school-local year
   assert.equal(answer.metrics[0].value, '$60.00')
   assert.equal(params.get('period'), 'this-month')
   assert.equal(interpretReportingQuestion('How much is overdue?', params).filters.method, undefined)
-  assert.equal(interpretReportingQuestion('Why?', params).kind, 'clarify')
+  assert.equal(interpretReportingQuestion('Why did students leave?', params).kind, 'clarify')
 })
 
 test('ODE-113: preserve report-specific filters, custom dates and explicit overrides', () => {
@@ -387,4 +387,57 @@ test('ODE-113: contextual follow-ups recheck permissions before reading report d
   permissions.clear()
   assert.equal((await ask('And this month?')).status, 403)
   assert.equal(reads, 1)
+})
+
+test('ODE-113: explain net collection changes with signed, reconciling contributions', () => {
+  const { interpretReportingQuestion, answerReportingQuestion } = loadAsk()
+  const account = { tenantId: TENANT, accountId: 'example', accountName: 'Example', holders: [], students: [], charges: [], transactions: [] }
+  function sale(month, piano, retail, name) {
+    const date = month + '-07'
+    const cents = piano + retail
+    const id = month + name
+    account.charges.push({
+      id, cents, paid: cents, credit: 0, due: date, issuedAt: date, draft: false,
+      allocations: [
+        { id: id + '1', category: 'tuition', offeringName: name, cents: piano },
+        { id: id + '2', category: 'retail', offeringName: 'Books', cents: retail },
+      ],
+    })
+    account.transactions.push({
+      id: 'tx-' + id, charge: id, date, method: 'Credit Card', sourceStatus: 'Successful', cents, receiptEligible: true,
+    })
+  }
+  sale('2026-11', 21000, 1000, 'Piano')
+  sale('2026-12', 11000, 3000, 'Piano')
+  const ask = (question, query = '') => {
+    const interpreted = interpretReportingQuestion(question, new URLSearchParams('report=income&period=last-month&' + query))
+    return answerReportingQuestion(question, { incomeAccounts: [account] }, {
+      tenantId: TENANT, today: '2027-01-20', timeZone: 'America/Los_Angeles', interpreted,
+    })
+  }
+  const result = ask('Why did revenue drop last month?')
+  assert.match(result.answer, /fell by \$80.00, from \$220.00 to \$140.00/)
+  assert.match(result.answer, /2026-11-01 to 2026-11-30/)
+  assert.match(result.metrics[0].label, /Piano/)
+  assert.equal(result.metrics[0].value, '-$100.00')
+  assert.equal(result.metrics[1].value, '+$20.00')
+  const filtered = ask('Why did it drop?', 'category=tuition&view=method')
+  assert.equal(filtered.metrics[0].value, '-$100.00')
+  const methods = ask('By payment method?', 'category=tuition')
+  assert.equal(methods.metrics[0].label, 'Credit Card')
+  assert.equal(methods.metrics[0].value, '-$100.00')
+  assert.equal(ask('Break it down by teacher').interpretedFilters.view, 'instructor')
+  assert.match(filtered.answer, /from \$210.00 to \$110.00/)
+  assert.match(ask('Why did it drop?', 'category=retail').answer, /rose by \$20.00/)
+  assert.match(ask('What changed?', 'compare=prior-year').answer, /2025-12-01 to 2025-12-31/)
+  assert.equal(ask('Why?', 'compare=none').status, 'clarify')
+  assert.equal(ask('Why?', 'compare=custom').status, 'clarify')
+  assert.match(ask('Why?', 'compare=custom&compareFrom=2026-12-01&compareTo=2026-12-31').answer, /held steady/)
+  sale('2026-11', 3000, 0, 'Guitar')
+  sale('2026-12', 200, 0, 'Drums')
+  sale('2026-12', 100, 0, 'Violin')
+  const grouped = ask('What changed?')
+  assert.equal(grouped.metrics.length, 4)
+  assert.equal(grouped.metrics[3].value, '+$3.00')
+  assert.match(grouped.answer, /fell by \$107.00/)
 })
