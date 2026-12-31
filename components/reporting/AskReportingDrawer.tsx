@@ -16,7 +16,8 @@ import { ButtonBase } from '@/components/ui/ButtonBase'
 import { LoadingSkeleton, SkeletonBlock } from '@/components/ui/LoadingSkeleton'
 import { getActiveTenantId } from '@/lib/tenant'
 import { colors, spacing, typography } from '@/lib/tokens'
-import type { ReportingAskAnswer } from '@/lib/reporting-ask'
+import { answerParams, buildReportLink, reportContext } from '@/lib/reporting-ask-context'
+import type { ReportingAskAnswer, ReportingAskTarget } from '@/lib/reporting-ask'
 import styles from './PaymentsReportView.module.css'
 
 const SAMPLE_QUESTIONS = [
@@ -27,28 +28,36 @@ const SAMPLE_QUESTIONS = [
   'How many makeups are still owed?',
 ]
 
-function buildReportLink(answer: ReportingAskAnswer): string | null {
-  if (!answer.reportHref) return null
-  const params = new URLSearchParams()
-  if (answer.interpretedPeriod?.preset) {
-    params.set('period', answer.interpretedPeriod.preset)
-  }
-  if (answer.interpretedFilters) {
-    for (const [k, v] of Object.entries(answer.interpretedFilters)) {
-      if (v) params.set(k, v)
-    }
-  }
-  const qs = params.toString()
-  return qs ? `${answer.reportHref}?${qs}` : answer.reportHref
+type AskTransport = (question: string, previous: ReportingAskAnswer | null, signal: AbortSignal) => Promise<Response>
+
+export function AskReportingDrawer({ report, params, transport }: {
+  report: ReportingAskTarget
+  params: URLSearchParams
+  transport?: AskTransport
+}) {
+  const context = reportContext(report, params).toString()
+  const tenant = params.get('tenant')
+  return <ReportQuestions key={JSON.stringify([tenant, context])} context={context} transport={transport} />
 }
 
-export function AskReportingDrawer() {
+function ReportQuestions({ context, transport }: { context: string; transport?: AskTransport }) {
   const [open, setOpen] = useState(false)
   const [question, setQuestion] = useState('')
   const [loading, setLoading] = useState(false)
   const [answer, setAnswer] = useState<ReportingAskAnswer | null>(null)
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
+  const lastReport = useRef<ReportingAskAnswer | null>(null)
   const abortRef = useRef<AbortController | null>(null)
+
+  function close() {
+    lastReport.current = null
+    abortRef.current?.abort()
+    setLoading(false)
+    setAnswer(null)
+    setErrorMessage(null)
+    setQuestion('')
+    setOpen(false)
+  }
 
   const runQuestion = useCallback(async (raw: string) => {
     const trimmed = raw.trim()
@@ -61,14 +70,17 @@ export function AskReportingDrawer() {
 
     try {
       const tenantId = getActiveTenantId()
-      const params = new URLSearchParams({
-        tenant: tenantId,
-        q: trimmed,
-      })
-      const response = await fetch(`/api/reporting/ask?${params.toString()}`, {
-        cache: 'no-store',
-        signal: controller.signal,
-      })
+      const params = answer?.status === 'answered' && answer.reportId
+        ? reportContext(answer.reportId, answerParams(answer))
+        : new URLSearchParams(context)
+      params.set('tenant', tenantId)
+      params.set('q', trimmed)
+      const response = transport
+        ? await transport(trimmed, lastReport.current, controller.signal)
+        : await fetch(`/api/reporting/ask?${params.toString()}`, {
+            cache: 'no-store',
+            signal: controller.signal,
+          })
       const body = await response.json().catch(() => ({})) as ReportingAskAnswer & { error?: string }
       if (controller.signal.aborted) return
       if (!response.ok) {
@@ -76,6 +88,7 @@ export function AskReportingDrawer() {
         setErrorMessage(body.error || 'Could not answer that reporting question.')
         return
       }
+      if (transport && body.status === 'answered') lastReport.current = body
       setAnswer(body)
     } catch (err) {
       if (err instanceof Error && err.name === 'AbortError') return
@@ -84,11 +97,11 @@ export function AskReportingDrawer() {
     } finally {
       if (!controller.signal.aborted) setLoading(false)
     }
-  }, [])
+  }, [answer, context, transport])
 
-  const reportLink = answer ? buildReportLink(answer) : null
+  const reportLink = answer && !transport ? buildReportLink(answer) : null
   const filterEntries = answer?.interpretedFilters
-    ? Object.entries(answer.interpretedFilters).filter(([, value]) => Boolean(value))
+    ? Object.entries(answer.interpretedFilters).filter(([key, value]) => Boolean(value) && !['compare', 'compareFrom', 'compareTo'].includes(key))
     : []
 
   return (
@@ -105,19 +118,13 @@ export function AskReportingDrawer() {
 
       <SlidePanel
         isOpen={open}
-        onClose={() => {
-          abortRef.current?.abort()
-          setOpen(false)
-        }}
+        onClose={close}
         width="min(460px, 100vw)"
         ariaLabel="Ask Reporting"
       >
         <SlidePanelHeader
           title="Ask Reporting"
-          onClose={() => {
-            abortRef.current?.abort()
-            setOpen(false)
-          }}
+          onClose={close}
         />
         <div className={styles.drawerBody}>
           <form
@@ -200,7 +207,7 @@ export function AskReportingDrawer() {
                       <div style={{ borderTop: `1px solid ${colors.border}`, paddingTop: spacing.sm }}>
                         <Link
                           href={reportLink}
-                          onClick={() => setOpen(false)}
+                          onClick={close}
                           style={{
                             display: 'inline-flex',
                             alignItems: 'center',

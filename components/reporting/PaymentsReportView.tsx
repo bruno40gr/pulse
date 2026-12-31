@@ -600,7 +600,7 @@ export default function PaymentsReportView() {
         title="Payments"
         right={(
           <div style={{ display: 'flex', alignItems: 'center', gap: spacing.sm }}>
-            <AskReportingDrawer />
+            <AskReportingDrawer report="payments" params={buildQueryParams()} />
             <div ref={savedMenuRef} style={{ position: 'relative' }}>
               <Button
                 type="button"

@@ -520,7 +520,7 @@ export default function MakeupsReportView() {
         title="Makeups"
         right={(
           <div style={{ display: 'flex', alignItems: 'center', gap: spacing.sm }}>
-            <AskReportingDrawer />
+            <AskReportingDrawer report="makeups" params={buildQueryParams()} />
             <div ref={savedMenuRef} style={{ position: 'relative' }}>
               <Button
                 type="button"

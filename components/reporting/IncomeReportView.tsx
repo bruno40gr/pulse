@@ -983,7 +983,7 @@ export default function IncomeReportView({ initialView = 'transactions' }: Incom
         title="Income"
         right={(
           <div style={{ display: 'flex', alignItems: 'center', gap: spacing.sm }}>
-            <AskReportingDrawer />
+            <AskReportingDrawer report="income" params={buildQueryParams()} />
             {screenView !== 'tuition' && screenView !== 'contribution' && (
               <div ref={savedMenuRef} style={{ position: 'relative' }}>
                 <Button

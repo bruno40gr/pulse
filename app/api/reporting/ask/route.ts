@@ -3,7 +3,8 @@ import { PERMISSIONS } from '@/lib/permissions'
 import { supabaseAdmin } from '@/lib/supabase/admin'
 import { accountDataReviewEnabled } from '@/lib/account-data-review'
 import { isIsoDay } from '@/lib/reporting-contract'
-import { answerReportingQuestion, interpretReportingQuestion } from '@/lib/reporting-ask'
+import type { EnrollmentLink } from '@/lib/reporting-enrollment-impact'
+import { answerReportingQuestion, interpretReportingQuestion, asksForEnrollmentImpact } from '@/lib/reporting-ask'
 import type { IncomeSourceAccount } from '@/lib/reporting-income'
 import type { MakeupSourceOccurrence } from '@/lib/reporting-makeups'
 import type { PaymentsSourceAccount } from '@/lib/reporting-payments'
@@ -38,6 +39,15 @@ async function resolveSchoolTimeZone(tenantId: string): Promise<string | null> {
 }
 
 export async function GET(request: Request) {
+  return answer(request, false)
+}
+
+export async function POST(request: Request) {
+  if (process.env.NEXT_PUBLIC_ODEON_AGENT !== '1') return reply({ error: 'Agent is unavailable.' }, 404)
+  return answer(request, true)
+}
+
+async function answer(request: Request, agent: boolean) {
   // Recheck school, role, and report-level permissions on every question run (ODE-113).
   const access = await authorizeTenantRequest(request, {
     permission: PERMISSIONS.contactsRead,
@@ -54,8 +64,20 @@ export async function GET(request: Request) {
     || (actor.permissions.has(PERMISSIONS.staffManage) && actor.permissions.has(PERMISSIONS.billingRead))
 
   const url = new URL(request.url)
-  const question = (url.searchParams.get('q') || '').trim()
-  const interpreted = interpretReportingQuestion(question)
+  let question = (url.searchParams.get('q') || '').trim()
+  if (agent) {
+    const body = await request.json().catch(() => null)
+    if ((!owner && (actor.roleKey !== 'admin' || !canReadBilling)) ||
+        !body?.membershipId || body.membershipId !== actor.membershipId) {
+      return reply({ error: 'Check your school and account access.' }, 403)
+    }
+    question = typeof body.q === 'string' ? body.q.trim() : ''
+    if (!question || question.length > 400) return reply({ error: 'Enter a question up to 400 characters.' }, 400)
+    if (/^(?:(?:please|can you|could you|would you)\s+)*(?:charge|refund|send|cancel|move|reschedule|book|create|delete|apply|update|change|issue|pay|add)\b/i.test(question)) {
+      return reply({ status: 'clarify', question, answer: 'Agent can look up reports. Use the relevant workspace to make changes.' })
+    }
+  }
+  const interpreted = interpretReportingQuestion(question, url.searchParams)
 
   if (interpreted.kind === 'clarify') {
     return reply({
@@ -74,7 +96,7 @@ export async function GET(request: Request) {
   }
 
   if (accountDataReviewEnabled()) {
-    return reply(answerReportingQuestion(question, {}, { tenantId: access.tenantId }))
+    return reply(answerReportingQuestion(question, {}, { interpreted, tenantId: access.tenantId }))
   }
 
   const timeZone = await resolveSchoolTimeZone(access.tenantId)
@@ -88,14 +110,14 @@ export async function GET(request: Request) {
       p_as_of: useOpusSnapshot ? sourceDate : null,
     })
     if (error?.code === 'PGRST202') {
-      return reply(answerReportingQuestion(question, {}, { tenantId: access.tenantId, timeZone }))
+      return reply(answerReportingQuestion(question, {}, { interpreted, tenantId: access.tenantId, timeZone }))
     }
     if (error || !data) return reply({ error: 'Payments report is unavailable. Try again.' }, 503)
     const accounts = Array.isArray((data as { accounts?: unknown }).accounts)
       ? (data as { accounts: PaymentsSourceAccount[] }).accounts
       : []
     return reply(answerReportingQuestion(question, { paymentsAccounts: accounts }, {
-      tenantId: access.tenantId,
+      interpreted, tenantId: access.tenantId,
       today: useOpusSnapshot ? sourceDate : undefined,
       timeZone,
     }))
@@ -107,14 +129,24 @@ export async function GET(request: Request) {
       p_as_of: useOpusSnapshot ? sourceDate : null,
     })
     if (error?.code === 'PGRST202') {
-      return reply(answerReportingQuestion(question, {}, { tenantId: access.tenantId, timeZone }))
+      return reply(answerReportingQuestion(question, {}, { interpreted, tenantId: access.tenantId, timeZone }))
     }
     if (error || !data) return reply({ error: 'Income report is unavailable. Try again.' }, 503)
     const accounts = Array.isArray((data as { accounts?: unknown }).accounts)
       ? (data as { accounts: IncomeSourceAccount[] }).accounts
       : []
-    return reply(answerReportingQuestion(question, { incomeAccounts: accounts }, {
-      tenantId: access.tenantId,
+    let tuitionSubscriptions: TuitionSourceSubscription[] | undefined
+    let enrollmentLinks: EnrollmentLink[] | undefined
+    if (asksForEnrollmentImpact(question)) {
+      const [tuition, links] = await Promise.all([
+        supabaseAdmin.rpc('read_reporting_tuition', { p_tenant: access.tenantId }),
+        useOpusSnapshot ? null : supabaseAdmin.rpc('read_reporting_enrollment_links', { p_tenant: access.tenantId }),
+      ])
+      if (!tuition.error && Array.isArray(tuition.data?.subscriptions)) tuitionSubscriptions = tuition.data.subscriptions
+      if (links && !links.error && Array.isArray(links.data)) enrollmentLinks = links.data
+    }
+    return reply(answerReportingQuestion(question, { incomeAccounts: accounts, tuitionSubscriptions, enrollmentLinks }, {
+      interpreted, tenantId: access.tenantId,
       today: useOpusSnapshot ? sourceDate : undefined,
       timeZone,
     }))
@@ -123,14 +155,14 @@ export async function GET(request: Request) {
   if (interpreted.reportId === 'tuition') {
     const { data, error } = await supabaseAdmin.rpc('read_reporting_tuition', { p_tenant: access.tenantId })
     if (error?.code === 'PGRST202') {
-      return reply(answerReportingQuestion(question, {}, { tenantId: access.tenantId, timeZone }))
+      return reply(answerReportingQuestion(question, {}, { interpreted, tenantId: access.tenantId, timeZone }))
     }
     if (error || !data) return reply({ error: 'Tuition report is unavailable. Try again.' }, 503)
     const subs = Array.isArray((data as { subscriptions?: unknown }).subscriptions)
       ? (data as { subscriptions: TuitionSourceSubscription[] }).subscriptions
       : []
     return reply(answerReportingQuestion(question, { tuitionSubscriptions: subs }, {
-      tenantId: access.tenantId,
+      interpreted, tenantId: access.tenantId,
       timeZone,
     }))
   }
@@ -138,21 +170,21 @@ export async function GET(request: Request) {
   if (interpreted.reportId === 'makeups') {
     const { data, error } = await supabaseAdmin.rpc('read_reporting_makeups', { p_tenant: access.tenantId })
     if (error?.code === 'PGRST202') {
-      return reply(answerReportingQuestion(question, {}, { tenantId: access.tenantId, timeZone }))
+      return reply(answerReportingQuestion(question, {}, { interpreted, tenantId: access.tenantId, timeZone }))
     }
     if (error || !data) return reply({ error: 'Makeups report is unavailable. Try again.' }, 503)
     const occs = Array.isArray((data as { occurrences?: unknown }).occurrences)
       ? (data as { occurrences: MakeupSourceOccurrence[] }).occurrences
       : []
     return reply(answerReportingQuestion(question, { makeupOccurrences: occs }, {
-      tenantId: access.tenantId,
+      interpreted, tenantId: access.tenantId,
       timeZone,
     }))
   }
 
   const { data, error } = await supabaseAdmin.rpc('read_reporting_payroll', { p_tenant: access.tenantId })
   if (error?.code === 'PGRST202') {
-    return reply(answerReportingQuestion(question, {}, { tenantId: access.tenantId, timeZone }))
+    return reply(answerReportingQuestion(question, {}, { interpreted, tenantId: access.tenantId, timeZone }))
   }
   if (error || !data) return reply({ error: 'Payroll report is unavailable. Try again.' }, 503)
   const payload = data as { occurrences?: unknown; payTerms?: unknown }
@@ -163,7 +195,7 @@ export async function GET(request: Request) {
     payrollTerms: payTerms,
     includePayrollCompensation,
   }, {
-    tenantId: access.tenantId,
+    interpreted, tenantId: access.tenantId,
     timeZone,
   }))
 }

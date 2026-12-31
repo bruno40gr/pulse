@@ -950,7 +950,7 @@ export default function TuitionReportView({ embedded = false, viewSwitcher }: Tu
         title="Tuition"
         right={(
           <div style={{ display: 'flex', alignItems: 'center', gap: spacing.sm }}>
-            <AskReportingDrawer />
+            <AskReportingDrawer report="tuition" params={buildQueryParams()} />
             <div ref={savedMenuRef} style={{ position: 'relative' }}>
               <Button
                 type="button"

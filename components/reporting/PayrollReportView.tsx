@@ -332,7 +332,7 @@ export default function PayrollReportView() {
       <PageHeader
         breadcrumbs={[{ label: 'Reporting', href: '/dashboard/reporting/payments' }]}
         title="Staff hours"
-        right={<AskReportingDrawer />}
+        right={<AskReportingDrawer report="payroll" params={buildQueryParams()} />}
       />
 
       {exportError && (

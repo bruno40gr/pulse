@@ -313,3 +313,237 @@ test('ODE-112 & ODE-113 UI surfaces follow Odeon guardrails and wire cleanly int
   assert.match(read('components/reporting/TuitionReportView.tsx'), /ProgramContributionSection/)
 })
 
+
+test('ODE-113: last month keeps the report and method across a school-local year boundary', () => {
+  const { interpretReportingQuestion, answerReportingQuestion } = loadAsk()
+  const params = new URLSearchParams('report=income&method=Cash&period=this-month&tenant=other&page=2&kpis=bad')
+  const question = 'How about last month?'
+  const interpreted = interpretReportingQuestion(question, params)
+  assert.equal(interpreted.reportId, 'income')
+  assert.equal(interpreted.filters.method, 'Cash')
+  assert.equal(Object.keys(interpreted.filters).sort().join(','), 'method,view')
+  const accounts = [{
+    tenantId: TENANT, accountId: 'a', accountName: 'Example', holders: [], students: [], charges: [],
+    transactions: [
+      { id: 'a', date: '2026-12-05T19:00:00Z', method: 'Cash', sourceStatus: 'Successful', cents: 6000, evidence: 'matched_recorded_cash', recordedPayment: true },
+      { id: 'b', date: '2026-12-05T19:00:00Z', method: 'Credit Card', sourceStatus: 'Successful', cents: 17000, receiptEligible: true },
+    ],
+  }]
+  const options = { tenantId: TENANT, now: new Date('2027-02-01T01:00:00Z'), timeZone: 'America/Los_Angeles' }
+  const answer = answerReportingQuestion(question, { incomeAccounts: accounts }, { ...options, interpreted })
+  assert.equal(answer.interpretedPeriod.from, '2026-12-01')
+  assert.equal(answer.interpretedPeriod.to, '2026-12-31')
+  assert.equal(answer.metrics[0].value, '$60.00')
+  assert.equal(params.get('period'), 'this-month')
+  assert.equal(interpretReportingQuestion('How much is overdue?', params).filters.method, undefined)
+  assert.equal(interpretReportingQuestion('Why did students leave?', params).kind, 'clarify')
+})
+
+test('ODE-113: preserve report-specific filters, custom dates and explicit overrides', () => {
+  const { interpretReportingQuestion } = loadAsk()
+  for (const [report, key, value] of [
+    ['payments', 'show', 'failed'], ['tuition', 'program', 'Piano'],
+    ['payroll', 'onlyCovers', 'true'], ['makeups', 'makeupStatus', 'used'],
+  ]) {
+    const params = new URLSearchParams({ report, [key]: value, search: 'Alex' })
+    const result = interpretReportingQuestion('And last month?', params)
+    assert.equal(result.reportId, report)
+    assert.equal(result.filters[key], value)
+    assert.equal(result.filters.search, 'Alex')
+    assert.equal(result.period.preset, 'last-month')
+  }
+  const params = new URLSearchParams('report=payments&show=failed&period=custom&from=2026-10-02&to=2026-10-15')
+  const result = interpretReportingQuestion('Which balances are overdue?', params)
+  assert.equal(result.period.from, '2026-10-02')
+  assert.equal(result.filters.show, 'overdue')
+  const bad = new URLSearchParams('report=payments&bucket=invalid')
+  assert.equal(interpretReportingQuestion('And last month?', bad).kind, 'clarify')
+  params.delete('to')
+  assert.equal(interpretReportingQuestion('And last month?', params).kind, 'clarify')
+  assert.equal(interpretReportingQuestion('And last month?', new URLSearchParams('report=constructor')).kind, 'clarify')
+})
+
+test('ODE-113: contextual follow-ups recheck permissions before reading report data', async () => {
+  const permissions = new Set(['billing'])
+  const reads = []
+  const { GET } = loadTs('app/api/reporting/ask/route.ts', {
+    '@/lib/tenant-request': { authorizeTenantRequest: async () => ({
+      ok: true, tenantId: TENANT, context: { roleKey: 'staff', permissions },
+    }) },
+    '@/lib/permissions': { PERMISSIONS: { contactsRead: 'contacts', billingRead: 'billing', staffManage: 'staff' } },
+    '@/lib/supabase/admin': { supabaseAdmin: { rpc: async (name, args) => {
+      assert.equal(args.p_tenant, TENANT)
+      reads.push(name)
+      if (name === 'read_reporting_enrollment_links') return { error: { code: 'PGRST202' } }
+      if (name === 'read_reporting_tuition') return { data: { subscriptions: [] } }
+      return { data: { accounts: [] } }
+    } } },
+    '@/lib/account-data-review': { accountDataReviewEnabled: () => false },
+    '@/lib/reporting-contract': loadTs('lib/reporting-contract.ts'),
+    '@/lib/reporting-ask': loadAsk(),
+  })
+  const ask = question => GET(new Request('https://example.org/api/reporting/ask?report=income&method=Cash&q=' + encodeURIComponent(question)))
+  const first = await ask('How about last month?')
+  assert.equal(first.status, 200)
+  assert.equal((await first.json()).interpretedFilters.method, 'Cash')
+  assert.equal((await ask('What about teaching hours?')).status, 403)
+  assert.deepEqual(reads, ['read_reporting_income'])
+  const impact = await ask('How did enrollments affect revenue last month?')
+  assert.equal(impact.status, 200)
+  assert.match((await impact.json()).answer, /Enrollment history is unavailable/)
+  assert.deepEqual(reads.slice(1), ['read_reporting_income', 'read_reporting_tuition', 'read_reporting_enrollment_links'])
+  permissions.clear()
+  assert.equal((await ask('And this month?')).status, 403)
+  assert.equal((await ask('What about pauses?')).status, 403)
+  assert.equal(reads.length, 4)
+})
+
+test('ODE-113: explain net collection changes with signed, reconciling contributions', () => {
+  const { interpretReportingQuestion, answerReportingQuestion } = loadAsk()
+  const account = { tenantId: TENANT, accountId: 'example', accountName: 'Example', holders: [], students: [], charges: [], transactions: [] }
+  function sale(month, piano, retail, name) {
+    const date = month + '-07'
+    const cents = piano + retail
+    const id = month + name
+    account.charges.push({
+      id, cents, paid: cents, credit: 0, due: date, issuedAt: date, draft: false,
+      allocations: [
+        { id: id + '1', category: 'tuition', offeringName: name, cents: piano },
+        { id: id + '2', category: 'retail', offeringName: 'Books', cents: retail },
+      ],
+    })
+    account.transactions.push({
+      id: 'tx-' + id, charge: id, date, method: 'Credit Card', sourceStatus: 'Successful', cents, receiptEligible: true,
+    })
+  }
+  sale('2026-11', 21000, 1000, 'Piano')
+  sale('2026-12', 11000, 3000, 'Piano')
+  const ask = (question, query = '') => {
+    const interpreted = interpretReportingQuestion(question, new URLSearchParams('report=income&period=last-month&' + query))
+    return answerReportingQuestion(question, { incomeAccounts: [account] }, {
+      tenantId: TENANT, today: '2027-01-20', timeZone: 'America/Los_Angeles', interpreted,
+    })
+  }
+  const result = ask('Why did revenue drop last month?')
+  assert.match(result.answer, /fell by \$80.00, from \$220.00 to \$140.00/)
+  assert.match(result.answer, /2026-11-01 to 2026-11-30/)
+  assert.match(result.metrics[0].label, /Piano/)
+  assert.equal(result.metrics[0].value, '-$100.00')
+  assert.equal(result.metrics[1].value, '+$20.00')
+  const filtered = ask('Why did it drop?', 'category=tuition&view=method')
+  assert.equal(filtered.metrics[0].value, '-$100.00')
+  const methods = ask('By payment method?', 'category=tuition')
+  assert.equal(methods.metrics[0].label, 'Credit Card')
+  assert.equal(methods.metrics[0].value, '-$100.00')
+  assert.equal(ask('Break it down by teacher').interpretedFilters.view, 'instructor')
+  assert.match(filtered.answer, /from \$210.00 to \$110.00/)
+  assert.match(ask('Why did it drop?', 'category=retail').answer, /rose by \$20.00/)
+  assert.match(ask('What changed?', 'compare=prior-year').answer, /2025-12-01 to 2025-12-31/)
+  assert.equal(ask('Why?', 'compare=none').status, 'clarify')
+  assert.equal(ask('Why?', 'compare=custom').status, 'clarify')
+  assert.match(ask('Why?', 'compare=custom&compareFrom=2026-12-01&compareTo=2026-12-31').answer, /held steady/)
+  sale('2026-11', 3000, 0, 'Guitar')
+  sale('2026-12', 200, 0, 'Drums')
+  sale('2026-12', 100, 0, 'Violin')
+  const grouped = ask('What changed?')
+  assert.equal(grouped.metrics.length, 4)
+  assert.equal(grouped.metrics[3].value, '+$3.00')
+  assert.match(grouped.answer, /fell by \$107.00/)
+})
+
+test('ODE-113: enrollment movements reconcile separately from verified changes in cash receipts', () => {
+  const { interpretReportingQuestion, answerReportingQuestion } = loadAsk()
+  const term = (rateCents, startsOn = '2026-01-01') => ({ rateCents, startsOn, cadence: 'Monthly' })
+  const sub = (id, extra) => ({
+    tenantId: TENANT, enrollmentId: id, studentId: id, accountId: 'family', accountName: 'Family',
+    studentName: 'Student', holders: [], programName: 'Piano', instructorName: 'Alex',
+    startsOn: '2026-01-01', terms: [term(10000)], historyComplete: true, ...extra,
+  })
+  const tuitionSubscriptions = [
+    sub('new', { startsOn: '2026-12-01', terms: [term(18000, '2026-12-01')] }),
+    sub('left', { endsOn: '2026-11-30' }),
+    sub('pause', { freezes: [{ startsOn: '2026-12-03', returnsOn: '2027-01-04' }] }),
+    sub('return', { freezes: [{ startsOn: '2026-11-10', returnsOn: '2026-12-04' }] }),
+    sub('price', { terms: [term(10000), term(12000, '2026-12-01')] }),
+    sub('gap', { terms: [{ ...term(50000), endsBefore: '2026-12-01' }] }),
+    sub('future', { startsOn: '2027-01-04' }),
+    sub('other', { tenantId: 'another', startsOn: '2026-12-01' }),
+  ]
+  const account = { tenantId: TENANT, accountId: 'family', accountName: 'Family', holders: [], students: [], charges: [], transactions: [] }
+  const enrollmentLinks = []
+  function payment(id, date, cents, category = 'tuition') {
+    account.charges.push({ id, cents, paid: cents, due: date, issuedAt: date, credit: 0, draft: false,
+      allocations: [{ id: 'claim-' + id, category, offeringName: 'Piano', cents }] })
+    account.transactions.push({ id: 'tx:' + id, charge: id, date, cents, method: 'Cash', recordedPayment: true, sourceStatus: 'Successful', receiptEligible: true })
+    enrollmentLinks.push({ tenantId: TENANT, accountId: 'family', invoiceId: id, claimId: 'claim-' + id, enrollmentId: id })
+  }
+  payment('new', '2026-12-08', 9000)
+  payment('left', '2026-11-05', 10000)
+  payment('retail', '2026-12-09', 2000, 'retail')
+  const ask = (question, overrides = {}, filters = '') => {
+    const interpreted = interpretReportingQuestion(question, new URLSearchParams('report=income&period=last-month&' + filters))
+    return answerReportingQuestion(question, { incomeAccounts: [account], tuitionSubscriptions, enrollmentLinks, ...overrides },
+      { tenantId: TENANT, today: '2027-01-03', timeZone: 'America/Los_Angeles', interpreted })
+  }
+  const result = ask('What did enrollment changes contribute?')
+  assert.match(result.answer, /rose by \$10.00/)
+  assert.match(result.answer, /monthly tuition rose by \$100.00/)
+  const values = Object.fromEntries(result.metrics.map(m => [m.label, m.value]))
+  assert.equal(values['New enrollments (1)'], '+$180.00/mo')
+  assert.equal(values['Withdrawals (1)'], '-$100.00/mo')
+  assert.equal(values['Pauses (1)'], '-$100.00/mo')
+  assert.equal(values['Returns (1)'], '+$100.00/mo')
+  assert.equal(values['Rate changes (1)'], '+$20.00/mo')
+  assert.equal(values['Collected · New enrollments'], '+$90.00')
+  assert.equal(values['Collected · Withdrawals'], '-$100.00')
+  assert.equal(values['Other collections'], '+$20.00')
+  assert.match(result.incompleteData.join(' '), /1 subscription with incomplete/)
+  for (const override of [{ tenantId: 'other' }, { accountId: 'other' }, { invoiceId: 'other' }, { claimId: 'unrelated' }]) {
+    const unlinked = ask('Why did revenue change?', { enrollmentLinks: enrollmentLinks.map(link => ({ ...link, ...override })) })
+    assert.match(unlinked.answer, /No matching invoice links/)
+    assert.ok(!unlinked.metrics.some(m => m.label.includes('Collected')))
+  }
+  assert.match(ask('Did withdrawals affect revenue?', { tuitionSubscriptions: [] }).answer, /unavailable/)
+  assert.match(ask('Did pauses affect revenue?', {}, 'category=retail').answer, /excludes tuition/)
+  assert.match(ask('What about enrollments?', {}, 'compare=custom&compareFrom=2026-12-01&compareTo=2026-12-20').answer, /non-overlapping/)
+})
+
+test('ODE-27: Agent requires its flag, current membership and report permissions on each turn', async t => {
+  const old = process.env.NEXT_PUBLIC_ODEON_AGENT
+  t.after(() => {
+    if (old === undefined) delete process.env.NEXT_PUBLIC_ODEON_AGENT
+    else process.env.NEXT_PUBLIC_ODEON_AGENT = old
+  })
+  const context = { roleKey: 'admin', permissions: new Set(['billing']), membershipId: 'current' }
+  const reads = []
+  const { POST } = loadTs('app/api/reporting/ask/route.ts', {
+    '@/lib/tenant-request': { authorizeTenantRequest: async () => ({ ok: true, tenantId: TENANT, context }) },
+    '@/lib/permissions': { PERMISSIONS: { contactsRead: 'contacts', billingRead: 'billing', staffManage: 'staff' } },
+    '@/lib/supabase/admin': { supabaseAdmin: { rpc: async (name, args) => {
+      assert.equal(args.p_tenant, TENANT)
+      reads.push(name)
+      return { data: { accounts: [] } }
+    } } },
+    '@/lib/account-data-review': { accountDataReviewEnabled: () => false },
+    '@/lib/reporting-contract': loadTs('lib/reporting-contract.ts'),
+    '@/lib/reporting-ask': loadAsk(),
+  })
+  const ask = (q, membershipId = 'current') => POST(new Request('https://example.org/api/reporting/ask?report=income', {
+    method: 'POST', body: JSON.stringify({ q, membershipId }),
+  }))
+  delete process.env.NEXT_PUBLIC_ODEON_AGENT
+  assert.equal((await ask('And last month?')).status, 404)
+  process.env.NEXT_PUBLIC_ODEON_AGENT = '1'
+  assert.equal((await ask('And last month?', 'previous')).status, 403)
+  assert.equal((await ask('')).status, 400)
+  assert.equal((await ask('x'.repeat(401))).status, 400)
+  assert.equal((await ask('Teaching hours?')).status, 403)
+  assert.equal((await (await ask('Refund this payment')).json()).status, 'clarify')
+  context.roleKey = 'teacher'
+  assert.equal((await ask('And last month?')).status, 403)
+  context.roleKey = 'admin'
+  assert.equal((await ask('And last month?')).status, 200)
+  context.permissions.clear()
+  assert.equal((await ask('And this month?')).status, 403)
+  assert.deepEqual(reads, ['read_reporting_income'])
+})
