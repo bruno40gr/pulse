@@ -1,6 +1,6 @@
 import { brandColorPattern, brandTypographyFaces, type BrandContext } from './brand-portal'
 import { maxFlyerEdge, minFlyerEdge } from './flyer-formats'
-import { brandSwatches, logoShareFor, studioPaletteChoices, type StudioRefinement } from './studio-refinement'
+import { logoShareFor, studioPaletteChoices, type StudioRefinement } from './studio-refinement'
 import type { PhotoUse } from './student-photos'
 
 export type PrototypeLayoutStyle =
@@ -440,63 +440,22 @@ export function contrastInk(hex: string) {
   return hexLuminance(hex) > 0.42 ? '#111827' : '#FFFFFF'
 }
 
-function contrastRatio(a: string, b: string) {
-  const x = hexLuminance(a), y = hexLuminance(b)
-  return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05)
-}
-
-export type ImageCombination = { key: string; name: string; background: string; text: string; accent: string; buttonText: string }
-
-/** Build light, dark and signature treatments within each saved school palette. */
-export function imageCombinations(brand?: BrandContext): ImageCombination[] {
-  if (!brand) return []
-  const seen = new Set<string>()
-  const combinations: ImageCombination[] = []
-  function add(name: string, values: string[], dominant?: string, highlight?: string) {
-    const colors = [...new Set(values.map(value => value.toUpperCase()))]
-    if (colors.length < 2) return
-    const sorted = [...colors].sort((a, b) => hexLuminance(a) - hexLuminance(b))
-    const readable = (ground: string) => {
-      const best = [...colors].sort((a, b) => contrastRatio(b, ground) - contrastRatio(a, ground))[0]
-      if (contrastRatio(best, ground) >= 4.5) return best
-      return contrastRatio('#FFFFFF', ground) >= 4.5 ? '#FFFFFF' : '#000000'
-    }
-    const signature = dominant?.toUpperCase() || colors[0]
-    const backgrounds = new Set([signature, sorted[0], sorted[sorted.length - 1]])
-    for (const background of backgrounds) {
-      if (!colors.includes(background)) continue
-      const text = readable(background)
-      const accent = [highlight?.toUpperCase(), ...colors].find(color =>
-        color && colors.includes(color) && color !== text && contrastRatio(color, background) >= 3)
-        ?? colors.find(color => color !== background && contrastRatio(color, background) >= 3)
-      if (!accent) continue
-      const id = JSON.stringify([background, text, accent])
-      if (seen.has(id)) continue
-      seen.add(id)
-      const tone = background === sorted[0] ? 'Dark' : background === sorted[sorted.length - 1] ? 'Light' : 'Signature'
-      combinations.push({ key: JSON.stringify([name, background, text, accent]), name: `${name} · ${tone}`,
-        background, text, accent, buttonText: readable(accent) })
-    }
-  }
-  for (const option of studioPaletteChoices(brand)) {
-    const role = (key: string) => option.roles?.find(item => item.key === key)?.color
-    add(option.name, option.colors, role('dominant'), role('accent'))
-  }
-  add('Brand', brandSwatches(brand).map(item => item.hex), brand.design.primaryColor, brand.design.accentColor)
-  return combinations
+export function imagePaletteSettings(choice?: ReturnType<typeof studioPaletteChoices>[number]) {
+  const role = (key: string, fallback: number) => choice?.roles?.find(item => item.key === key)?.color ?? choice?.colors[fallback]
+  return { background: role('dominant', 0), secondary: role('secondary', 1), accent: role('accent', 2) }
 }
 
 export function resolveBrandPalette(brand?: BrandContext, paletteKey?: string): ResolvedBrandPalette {
-  const combination = imageCombinations(brand).find(item => item.key === paletteKey)
   const choices = studioPaletteChoices(brand)
   const chosen = paletteKey ? choices.find(option => option.key === paletteKey) : undefined
+  const scheme = imagePaletteSettings(chosen)
   const faces = brand ? brandTypographyFaces(brand.design) : { expressive: '', serious: '', body: '' }
 
   const valid = (value?: string) => (value && brandColorPattern.test(value) ? value.toUpperCase() : '')
 
-  const dominant = combination?.background || valid(chosen?.colors[0]) || valid(brand?.design.primaryColor) || neutralFallbackPalette.primary
-  let secondary = combination?.text || valid(chosen?.colors[1]) || valid(brand?.design.secondaryColor) || neutralFallbackPalette.secondary
-  let accent = combination?.accent || valid(chosen?.colors[2]) || valid(brand?.design.accentColor) || neutralFallbackPalette.accent
+  const dominant = valid(scheme.background) || valid(brand?.design.primaryColor) || neutralFallbackPalette.primary
+  let secondary = valid(scheme.secondary) || valid(brand?.design.secondaryColor) || neutralFallbackPalette.secondary
+  let accent = valid(scheme.accent) || valid(brand?.design.accentColor) || neutralFallbackPalette.accent
 
   if (dominant === secondary) {
     secondary = hexLuminance(dominant) > 0.5 ? '#111827' : '#F8FAFC'
@@ -506,13 +465,13 @@ export function resolveBrandPalette(brand?: BrandContext, paletteKey?: string): 
   }
 
   return {
-    name: combination?.name ?? chosen?.name ?? 'School brand',
+    name: chosen?.name ?? 'School brand',
     dominant,
     secondary,
     accent,
-    inkOnDominant: combination?.text ?? contrastInk(dominant),
+    inkOnDominant: contrastInk(dominant),
     inkOnSecondary: contrastInk(secondary),
-    inkOnAccent: combination?.buttonText ?? contrastInk(accent),
+    inkOnAccent: contrastInk(accent),
     headingFont: faces.expressive || faces.serious || 'sans-serif',
     bodyFont: faces.body || 'sans-serif',
   }

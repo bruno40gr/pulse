@@ -19,12 +19,12 @@ import { SurfacePanel } from '@/components/ui/SurfacePanel'
 import { Textarea } from '@/components/ui/Textarea'
 import { Toast } from '@/components/ui/Toast'
 import { Select } from '@/components/ui/Select'
-import { brandImageTypes, maxBrandImageBytes, type BrandContext } from '@/lib/brand-portal'
+import { paletteStrip } from '@/lib/brand-book'
+import { brandImageTypes, type BrandPalette, maxBrandImageBytes, type BrandContext } from '@/lib/brand-portal'
 import { pastedImage } from '@/lib/clipboard-image'
 import { maxFlyerEdge, minFlyerEdge } from '@/lib/flyer-formats'
 import {
-  imageCombinations,
-  type ImageCombination,
+  imagePaletteSettings,
   briefSnapshotKey,
   draftCopyFromPrompt,
   maxCollagePhotos,
@@ -45,7 +45,7 @@ import {
 import { studioPaletteChoices } from '@/lib/studio-refinement'
 import { maxPhotoBytes, photoTypes, photoUses, type PhotoUse } from '@/lib/student-photos'
 import { getActiveTenantId } from '@/lib/tenant'
-import { colors, interaction, spacing, typography } from '@/lib/tokens'
+import { colors, interaction, radius, spacing, typography } from '@/lib/tokens'
 import { SlidePanel } from '@/components/ui/SlidePanel'
 import { SlidePanelHeader } from '@/components/ui/SlidePanelHeader'
 import { SlidePanelContent } from '@/components/ui/SlidePanelContent'
@@ -67,10 +67,11 @@ type GeneratedArtwork = {
 }
 
 const stack = { display: 'grid', gap: spacing.md, minWidth: 0 } as const
-function CombinationSample({ choice, brief }: { choice: ImageCombination; brief: PrototypeBrief }) {
-  return <span className={styles.combination} style={{ background: choice.background, color: choice.text, border: `1px solid ${colors.borderLight}` }}>
-    <strong>{brief.headline.trim() || 'Your headline'}</strong>
-    <span style={{ background: choice.accent, color: choice.buttonText }}>{brief.ctaLabel.trim() || 'Learn more'}</span>
+function SchemeStrip({ choice }: { choice: BrandPalette }) {
+  return <span aria-hidden style={{ display: 'flex', width: '100%', height: spacing.xl, overflow: 'hidden',
+    borderRadius: radius.sm, border: `1px solid ${colors.borderLight}` }}>
+    {paletteStrip(choice).map(({ hex, share }, index) =>
+      <span key={index} style={{ flex: share, background: hex }} />)}
   </span>
 }
 
@@ -294,8 +295,8 @@ export default function ImageStudioPrototype({ initialBrand, connected = true }:
     directionMode === 'reference' ||
     (activeBrief.layoutStyle !== 'solid-type' && activeBrief.layoutStyle !== 'graphic-vector')
   const layoutMeta = prototypeLayoutStyles.find(item => item.id === activeBrief.layoutStyle) ?? prototypeLayoutStyles[0]
-  const combinations = imageCombinations(brand)
-  const selectedCombination = combinations.find(item => item.key === brief.paletteKey)
+  const schemes = studioPaletteChoices(brand)
+  const selectedScheme = schemes.find(item => item.key === brief.paletteKey)
 
   const updateBrief = (changes: Partial<PrototypeBrief>) => {
     setError('')
@@ -589,16 +590,12 @@ export default function ImageStudioPrototype({ initialBrand, connected = true }:
           directionMode === 'reference' && primaryBrief.reference
             ? await readUrlAsDataUrl(primaryBrief.reference.url)
             : undefined
-        const combination = combinations.find(item => item.key === primaryBrief.paletteKey)
-        const legacy = studioPaletteChoices(brand).find(item => item.key === primaryBrief.paletteKey)
+        const scheme = schemes.find(item => item.key === primaryBrief.paletteKey)
+        if (primaryBrief.paletteKey && !scheme) throw new Error('This color scheme has changed. Choose a scheme again.')
+        const { background: bgHex, accent: accentHex } = imagePaletteSettings(scheme)
         const currentDraftId = draftIdRef.current || crypto.randomUUID()
         draftIdRef.current = currentDraftId
-        const direction = combination
-          ? `Use background ${combination.background}, headline and body ${combination.text}, accent and button ${combination.accent}, button text ${combination.buttonText}. Keep these roles across sizes.`
-          : legacy ? `Use the school palette ${legacy.colors.join(', ')}.` : ''
-        const combinedPrompt = [primaryBrief.prompt.trim(), direction].filter(Boolean).join('\n')
-        const bgHex = combination?.background ?? legacy?.colors[0]
-        const accentHex = combination?.accent ?? legacy?.colors[2]
+        const combinedPrompt = primaryBrief.prompt.trim()
 
         let primaryStyleRef: string | undefined
         for (let index = 0; index < targetFormatIds.length; index += 1) {
@@ -621,6 +618,7 @@ export default function ImageStudioPrototype({ initialBrand, connected = true }:
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
               action: 'artwork',
+              paletteKey: scheme?.key,
               kind: 'design',
               draftId: currentDraftId,
               requestId: crypto.randomUUID(),
@@ -1367,29 +1365,29 @@ export default function ImageStudioPrototype({ initialBrand, connected = true }:
 
             <DenseSectionPanel
               title={<SectionTitle as="h2" variant="section" style={{ marginBottom: 0 }}>Brand</SectionTitle>}
-              actions={combinations.length > 0 && <Button variant="secondary" size="sm" onClick={() => setPaletteOpen(true)}>
-                {selectedCombination ? 'Change colors' : 'Choose colors'}
+              actions={schemes.length > 0 && <Button variant="secondary" size="sm" onClick={() => setPaletteOpen(true)}>
+                {selectedScheme ? 'Change color scheme' : 'Choose color scheme'}
               </Button>}
               contentStyle={sectionStack}
             >
-              {selectedCombination && <div style={{ display: 'grid', gap: spacing.sm }}>
-                <span style={typography.label}>{selectedCombination.name}</span>
-                <CombinationSample choice={selectedCombination} brief={brief} />
+              {selectedScheme && <div style={{ display: 'grid', gap: spacing.sm }}>
+                <span style={typography.label}>{selectedScheme.name}</span>
+                <SchemeStrip choice={selectedScheme} />
               </div>}
               <SlidePanel isOpen={paletteOpen} onClose={() => setPaletteOpen(false)} width="min(100vw, 26rem)">
-                <SlidePanelHeader title="Color combinations" onClose={() => setPaletteOpen(false)} />
+                <SlidePanelHeader title="Color schemes" onClose={() => setPaletteOpen(false)} />
                 <SlidePanelContent tone="default" density="compact">
-                  <ControlButton kind="row" aria-pressed={!brief.paletteKey} selected={!brief.paletteKey}
+                  <ControlButton kind="row" aria-pressed={!selectedScheme} selected={!selectedScheme}
                     onClick={() => { updateBrief({ paletteKey: undefined }); setPaletteOpen(false) }}>
                     Automatic
                   </ControlButton>
-                  {combinations.map(choice => {
-                    const selected = selectedCombination?.key === choice.key
+                  {schemes.map(choice => {
+                    const selected = selectedScheme?.key === choice.key
                     return <ControlButton kind="toggle" key={choice.key} selected={selected} aria-pressed={selected}
                       aria-label={choice.name} style={{ display: 'grid', width: '100%', textAlign: 'left', gap: spacing.sm, justifyContent: 'stretch' }}
                       onClick={() => { updateBrief({ paletteKey: choice.key }); setPaletteOpen(false) }}>
                       <span>{choice.name}</span>
-                      <CombinationSample choice={choice} brief={brief} />
+                      <SchemeStrip choice={choice} />
                     </ControlButton>
                   })}
                 </SlidePanelContent>

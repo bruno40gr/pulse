@@ -47,7 +47,7 @@ test('composition sends the full source and selected actual reference to image g
     calls++
     assert.equal(url, 'https://api.openai.com/v1/images/edits')
     const images = options.body.getAll('image[]')
-    assert.deepEqual(images.map(image => image.name), ['source-photo.jpg', 'selected-template.jpg'])
+    assert.deepEqual(images.map(image => image.name), ['source-photo-1.jpg', 'selected-template.jpg'])
     assert.match(options.body.get('prompt'), /Tightly set bold type/)
     assert.match(options.body.get('prompt'), /Little Rockers/)
     assert.match(options.body.get('prompt'), /never rigid photo slots/)
@@ -121,7 +121,7 @@ test('revisions include the previous artwork, while replacing the photo starts f
         }
         imageCalls++
         assert.deepEqual(options.body.getAll('image[]').map(image => image.name), samePhoto
-          ? ['source-photo.jpg', 'previous-artwork.jpg', 'selected-template.jpg'] : ['source-photo.jpg', 'selected-template.jpg'])
+          ? ['source-photo-1.jpg', 'previous-artwork.jpg', 'selected-template.jpg'] : ['source-photo-1.jpg', 'selected-template.jpg'])
         return new Response(JSON.stringify({ data: [{ b64_json: fixture.image.toString('base64') }] }))
       },
     })
@@ -341,9 +341,6 @@ test('a Studio upload is approved for every use a Studio placement can produce',
   assert.deepEqual([...studioPhotoUses].sort(), [...new Set(photoUses.map(use => use.value))].sort())
 })
 
-test('a photo restricted to website use is still refused when a design asks for another placement', async () => {
-  const sharp = require('sharp')
-
 test('a Story/Reel request is composed and delivered at Story/Reel pixels', async () => {
   const sharp = require('sharp')
   const uploads = []
@@ -420,6 +417,10 @@ test('a public asset request cannot deliver a master or raw file', async () => {
   // The delivered artwork of the same item is still served, so the refusal is specific.
   harness.setScenario(scenario(ids.reference, `odeon/website/${HEAD}/${ids.reference}`))
 
+  const allowed = await route.GET(new Request(`https://school.invalid/api/website-content/public/assets?id=${ids.reference}`))
+  assert.equal(allowed.status, 200, await allowed.clone().text())
+})
+
 test('a Studio upload answers to Studio access, not Brand Settings, and only adds photos', async () => {
   const sharp = require('sharp')
   const image = await sharp({ create: { width: 60, height: 80, channels: 3, background: '#20304A' } }).jpeg().toBuffer()
@@ -461,9 +462,8 @@ test('a Studio upload answers to Studio access, not Brand Settings, and only add
   assert.match((await staff.json()).error, /Owner or Admin/)
 })
 
-  const allowed = await route.GET(new Request(`https://school.invalid/api/website-content/public/assets?id=${ids.reference}`))
-  assert.equal(allowed.status, 200, await allowed.clone().text())
-})
+test('a photo restricted to website use is still refused when a design asks for another placement', async () => {
+  const sharp = require('sharp')
 
   const image = await sharp({ create: { width: 120, height: 150, channels: 3, background: '#FF2244' } }).jpeg().toBuffer()
   let providerCalls = 0
@@ -480,7 +480,7 @@ test('a Studio upload answers to Studio access, not Brand Settings, and only add
   // Instagram is a social placement, which this record does not approve.
   const refused = await fixture.post({ output: { platform: 'instagram', size: 'feed' } })
   assert.equal(refused.status, 409)
-  assert.match((await refused.json()).error, /approved for the selected placement/)
+  assert.match((await refused.json()).error, /approved for this placement/)
   assert.equal(providerCalls, 0)
   // The same record still works for the use it does approve.
   assert.equal((await fixture.post({ output: { platform: 'website', size: 'feed' } })).status, 200)
@@ -757,4 +757,30 @@ test('oversized brand context fits the final provider prompt without cutting cop
   assert.equal(brief.brand.guidelines, 'Rules "🎸"\nAlways keep the headline legible.')
   assert.equal(brief.brand.voice, 'Warm and clear.')
   assert.match(brief.templateGuidance, /Tightly set/)
+})
+
+test('primary and adapted artwork use just the selected school scheme and reject a stale selection before dispatch', async () => {
+  const colors = ['#144420', '#BBAAFF', '#DD2288']
+  const palette = { name: 'Garden', program: 'Keys', colors, roles: ['dominant', 'secondary', 'accent'].map((key, i) =>
+    ({ key, color: colors[i], pct: [65, 25, 10][i], application: 'Garden use' })) }
+  const palettes = [palette, { name: 'Unrelated', program: 'Strings', colors: ['#884400', '#AABB33', '#442233'] }]
+  const prompts = []
+  const fixture = await setup({
+    fixtures: { tenant_brand_design: [{ tenant_id: HEAD, design: { palettes } }] },
+    fetch: async (url, options) => {
+      prompts.push(options.body.get('prompt'))
+      return new Response('{}', { status: 500 })
+    },
+  })
+  const paletteKey = JSON.stringify([palette.name, palette.program, ...colors])
+  assert.equal((await fixture.post({ paletteKey: 'missing' })).status, 409)
+  assert.equal(prompts.length, 0)
+  await fixture.post({ paletteKey })
+  await fixture.post({ paletteKey, adaptLayout: true, styleReference: 'data:image/jpeg;base64,' + fixture.image.toString('base64') })
+  assert.equal(prompts.length, 2)
+  for (const prompt of prompts) {
+    assert.match(prompt, /Garden use/)
+    assert.match(prompt, /#DD2288 10%/)
+    assert.doesNotMatch(prompt, /Unrelated|#884400/)
+  }
 })

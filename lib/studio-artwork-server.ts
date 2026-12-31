@@ -135,6 +135,14 @@ export async function generateStudioArtwork(input: Record<string, unknown>, cont
       .order('updated_at', { ascending: false }).order('id').limit(3),
   ])
   if (selection.error || settings.error || design.error || references.error) throw new Error('Design context unavailable')
+  const storedDesign = design.data?.design as BrandDesign | undefined
+  const selectedPalette = input.paletteKey && typeof input.paletteKey === 'string'
+    ? storedDesign?.palettes?.find(option => JSON.stringify([option.name, option.program, ...option.colors]) === input.paletteKey)
+    : undefined
+  if (input.paletteKey != null && !selectedPalette) {
+    return contentJson({ error: 'This color scheme has changed. Choose a scheme again.' }, 409)
+  }
+  const artworkDesign = storedDesign && selectedPalette ? { ...storedDesign, palettes: [selectedPalette] } : storedDesign
   const selectionMap = new Map((selection.data ?? []).map(row => [row.id, row.photo_id]))
   const photoIds = cropIds.map(id => selectionMap.get(id)).filter((id): id is string => typeof id === 'string')
   if (photoIds.length !== cropIds.length) return contentJson({ error: 'The source photo is unavailable.' }, 409)
@@ -256,6 +264,7 @@ export async function generateStudioArtwork(input: Record<string, unknown>, cont
     'Print only the supplied copy verbatim. Creative freedom cannot override copy, identity, safety, logo or output rules.',
     'Do not draw any logo, icon, wordmark or brand mark. Keep the top edge clear. The app adds the official logo.',
     input.includeLogo === false ? 'Keep the upper-left corner empty.' : `Leave x=${logoCanvasRect.x}–${logoCanvasRect.x + logoCanvasRect.width}, y=${logoCanvasRect.y}–${logoCanvasRect.y + logoCanvasRect.height} completely blank and texture-free (pixels from top left). All copy starts below y=${logoCanvasRect.y + logoCanvasRect.height}.`,
+    selectedPalette ? 'Use only the selected school palette in brand.design.palettes for design colors. Preserve its color roles and proportions across sizes. Colors without roles are in dominance order.' : '',
     'When a school palette is requested, prioritize it over default colors. Otherwise use primary for emphasis, secondary for fields and accent for highlights. Honor explicit styling and requested changes within the school identity.',
     current.flyerStyle != null ? 'Style 0–100: restrained to playful.' : '',
   ].filter(Boolean).join('\n')
@@ -269,9 +278,9 @@ export async function generateStudioArtwork(input: Record<string, unknown>, cont
     const seen = new Set<string>()
     const summarize = (value: unknown, budget: number) => brandSummary(value, budget * scale, seen)
     return rules + '\n' + JSON.stringify({ ...brief,
-      brand: { design: design.data?.design,
+      brand: { design: artworkDesign,
         typeDirection: brandTypographyDirection((design.data?.design ?? {}) as BrandDesign),
-        paletteDirection: brandPaletteDirection((design.data?.design ?? {}) as BrandDesign),
+        paletteDirection: brandPaletteDirection(artworkDesign ?? {} as BrandDesign),
         guidelines: summarize(settings.data?.brand_markdown, 1200),
         voice: summarize(settings.data?.brand_voice, 400), writingExamples: summarize(settings.data?.brand_writing_examples, 240) },
       references: (references.data ?? []).map(({ title, notes }) => ({ title, notes: summarize(notes, 320) })) })
