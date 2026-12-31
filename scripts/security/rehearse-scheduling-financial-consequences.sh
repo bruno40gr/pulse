@@ -105,14 +105,6 @@ sql <supabase/migrations/202612030700_makeup_credits.sql
 # Also install guard_credited_lesson trigger to verify ODE-34 reversal plays cleanly with ODE-35!
 sql <<'SQL'
 alter table public.contact_charges add column invoice_recipient jsonb;
-create function public.validate_recurring_calendar_reservations(uuid,uuid) returns void language plpgsql as $$
-begin
-  if exists(select from public.operational_calendar_occurrences a join public.operational_calendar_occurrences b
-    on a.tenant_id=b.tenant_id and a.id<>b.id and a.series_id=b.series_id
-    where a.tenant_id=$1 and a.series_id=$2 and a.status='confirmed' and b.status='confirmed'
-      and tsrange(a.wall_start,a.wall_start+make_interval(mins=>a.duration_minutes)) &&
-          tsrange(b.wall_start,b.wall_start+make_interval(mins=>b.duration_minutes))) then raise exception 'Calendar resource overlap'; end if;
-end $$;
 create function public.guard_credited_lesson() returns trigger
 language plpgsql security definer set search_path='' as $$
 begin
@@ -127,6 +119,10 @@ SQL
 
 # Install ODE-34 migration under test
 sql <supabase/migrations/202612310004_scheduling_financial_consequences.sql
+
+sql <scripts/security/single-lesson-fixture.sql
+sed -n '/^CREATE OR REPLACE FUNCTION public.validate_recurring_calendar_reservations/,/^\$\$;/p' supabase/migrations/202612070022_rolling_calendar_recurrence.sql | sql
+sql <supabase/migrations/202612310006_single_lesson_substitution.sql
 
 # Run end-to-end fictional scenarios
 sql <scripts/security/scheduling-financial-consequences.sql
