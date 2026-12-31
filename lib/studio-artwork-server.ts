@@ -457,7 +457,8 @@ export async function withoutLogoPatch(image: Buffer) {
     const width = meta.width ?? 0, height = meta.height ?? 0
     if (!width || !height) return image
     const patch = { left: 0, top: 0, width: Math.round(width * 0.34), height: Math.round(height * 0.14) }
-    const sample = await sharp(image).extract({ left: patch.width, top: patch.height, width: Math.round(width * 0.1), height: Math.max(2, Math.round(height * 0.06)) }).stats()
+    const crop = await sharp(image).extract({ left: patch.width, top: patch.height, width: Math.round(width * 0.1), height: Math.max(2, Math.round(height * 0.06)) }).toColourspace('srgb').png().toBuffer()
+    const sample = await sharp(crop).stats()
     const fill = { r: Math.round(sample.channels[0].mean), g: Math.round(sample.channels[1].mean), b: Math.round(sample.channels[2].mean), alpha: 1 }
     const logoless = await sharp(image).composite([{ input: { create: { width: patch.width, height: patch.height, channels: 4, background: fill } }, left: 0, top: 0 }])
       .png().toBuffer()
@@ -465,22 +466,33 @@ export async function withoutLogoPatch(image: Buffer) {
   } catch { return image }
 }
 
-/**
- * The official logo is composited after generation so it is always the school's own
- * artwork, and the variant is chosen from the tone it sits on.
- */
-async function visibleLogoLuminance(png: Buffer): Promise<number> {
-  const { data, info } = await sharp(png).ensureAlpha().raw().toBuffer({ resolveWithObject: true })
-  let weighted = 0
-  let alphaSum = 0
-  for (let index = 0; index < data.length; index += info.channels) {
-    const alpha = data[index + 3]
-    if (alpha <= 16) continue
-    const luminance = 0.299 * data[index] + 0.587 * data[index + 1] + 0.114 * data[index + 2]
-    weighted += luminance * alpha
-    alphaSum += alpha
+// Resolve the crop to pixels first. Sharp stats() reads the input image before
+// pending crop/colour operations. Transparent margins must not vote on contrast.
+const linearChannel = Array.from({ length: 256 }, (_, i) => {
+  const c = i / 255
+  return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4
+})
+
+function luminance(data: Buffer, offset: number) {
+  return 0.2126 * linearChannel[data[offset]] + 0.7152 * linearChannel[data[offset + 1]] + 0.0722 * linearChannel[data[offset + 2]]
+}
+
+function logoContrast(ink: Buffer, background: Buffer, stride: number, x: number, y: number, width: number) {
+  let weight = 0, hidden = 0, score = 0
+  for (let i = 0; i < ink.length; i += 4) {
+    if (ink[i + 3] <= 16) continue
+    const alpha = ink[i + 3] / 255
+    const pixel = i / 4
+    const at = ((y + Math.floor(pixel / width)) * stride + x + pixel % width) * 3
+    const bg = luminance(background, at)
+    const fg = luminance(ink, i)
+    const ratio = (Math.max(fg, bg) + 0.05) / (Math.min(fg, bg) + 0.05)
+    weight += alpha
+    // Cap strong contrast so a bright icon cannot compensate for invisible letters.
+    score += alpha * Math.min(ratio, 4.5)
+    if (ratio < 1.6) hidden += alpha
   }
-  return alphaSum > 0 ? weighted / alphaSum : 128
+  return weight ? { score: (score - 5 * hidden) / weight, hidden: hidden / weight } : null
 }
 
 export async function placeBrandLogo(artwork: Buffer, format: { width: number; height: number }, logos: { onWhite?: string; onDark?: string }, area = logoArea(format), scale = 1) {
@@ -489,29 +501,40 @@ export async function placeBrandLogo(artwork: Buffer, format: { width: number; h
   // The logo is drawn inside the reserved rectangle and never larger than it.
   const fit = (bytes: Buffer) => sharp(bytes)
     .resize({ width: Math.max(1, Math.floor(area.width * Math.min(scale, 1))), height: Math.max(1, Math.floor(area.height * Math.min(scale, 1))), fit: 'inside', withoutEnlargement: false }).png().toBuffer()
-  const backdrop = await sharp(artwork).extract({ left: area.x, top: area.y, width: area.width, height: area.height })
-    .greyscale().stats().then(s => s.channels[0].mean)
+  const background = await sharp(artwork)
+    .extract({ left: area.x, top: area.y, width: area.width, height: area.height })
+    .toColourspace('srgb').removeAlpha().raw().toBuffer()
   const options = await Promise.all(candidates.map(async url => {
     try {
-      const input = await fit(await sharp(await (await fetch(url)).arrayBuffer()).png().toBuffer())
-      // Measure only visible pixels (alpha > 16) so transparent RGB bytes never fool contrast selection.
-      const ink = await visibleLogoLuminance(input)
-      const meta = await sharp(input).metadata()
-      return { input, ink, width: meta.width ?? area.width, height: meta.height ?? area.height, contrast: Math.abs(ink - backdrop) }
-    } catch { return null } // A missing logo never blocks the artwork.
+      const response = await fetch(url)
+      if (!response.ok) return null
+      const input = await fit(Buffer.from(await response.arrayBuffer()))
+      const { data, info } = await sharp(input).toColourspace('srgb').ensureAlpha().raw().toBuffer({ resolveWithObject: true })
+      const x = Math.round((area.width - info.width) / 2)
+      const y = Math.round((area.height - info.height) / 2)
+      const contrast = logoContrast(data, background, area.width, x, y, info.width)
+      return contrast && { input, data, info, x, y, ...contrast }
+    } catch { return null }
   }))
   const usable = options.filter((option): option is NonNullable<typeof option> => !!option)
-  if (!usable.length) return artwork
-  // Pick the variant with strongest contrast against the actual backdrop.
-  // If contrast is close (< 30 levels), pick brighter ink on dark grounds and darker ink on light grounds.
-  const byContrast = [...usable].sort((a, b) => b.contrast - a.contrast)
-  const pick = byContrast[0]
-  const chosen = pick.contrast < 30
-    ? backdrop < 128
-      ? [...usable].sort((a, b) => b.ink - a.ink)[0]
-      : [...usable].sort((a, b) => a.ink - b.ink)[0]
-    : pick
-  const left = area.x + Math.max(0, Math.round((area.width - chosen.width) / 2))
-  const top = area.y + Math.max(0, Math.round((area.height - chosen.height) / 2))
+  const chosen = usable.sort((a, b) => b.score - a.score)[0]
+  if (!chosen) return artwork
+  const left = area.x + chosen.x
+  const top = area.y + chosen.y
+  // If the only usable file loses much of its ink, give it a contrasting
+  // ground inside the reserve. Never recolor the school's mark.
+  if (chosen.hidden > 0.2) {
+    const { width, height } = chosen.info
+    const grounds = [0, 255].map(value => {
+      const pixels = Buffer.alloc(width * height * 3, value)
+      return { value, contrast: logoContrast(chosen.data, pixels, width, 0, 0, width) }
+    }).sort((a, b) => (b.contrast?.score ?? 0) - (a.contrast?.score ?? 0))
+    const best = grounds[0]
+    if (best.contrast && best.contrast.hidden < chosen.hidden && best.contrast.score > chosen.score) {
+      const value = best.value
+      const backing = { create: { width, height, channels: 3 as const, background: { r: value, g: value, b: value } } }
+      return sharp(artwork).composite([{ input: backing, left, top }, { input: chosen.input, left, top }]).png().toBuffer()
+    }
+  }
   return sharp(artwork).composite([{ input: chosen.input, left, top }]).png().toBuffer()
 }

@@ -23,6 +23,8 @@ import { brandImageTypes, maxBrandImageBytes, type BrandContext } from '@/lib/br
 import { pastedImage } from '@/lib/clipboard-image'
 import { maxFlyerEdge, minFlyerEdge } from '@/lib/flyer-formats'
 import {
+  imageCombinations,
+  type ImageCombination,
   briefSnapshotKey,
   draftCopyFromPrompt,
   maxCollagePhotos,
@@ -40,11 +42,13 @@ import {
   type PrototypeLayoutStyle,
   type PrototypePhoto,
 } from '@/lib/studio-image-prototype'
-import { brandSwatches, studioPaletteChoices } from '@/lib/studio-refinement'
+import { studioPaletteChoices } from '@/lib/studio-refinement'
 import { maxPhotoBytes, photoTypes, photoUses, type PhotoUse } from '@/lib/student-photos'
 import { getActiveTenantId } from '@/lib/tenant'
-import { colors, interaction, radius, spacing, typography } from '@/lib/tokens'
-import { PalettePicker } from './RefinementComposer'
+import { colors, interaction, spacing, typography } from '@/lib/tokens'
+import { SlidePanel } from '@/components/ui/SlidePanel'
+import { SlidePanelHeader } from '@/components/ui/SlidePanelHeader'
+import { SlidePanelContent } from '@/components/ui/SlidePanelContent'
 import { useStudioBrand } from './StudioBrandReferences'
 import StudentPhotoPicker from './StudentPhotoPicker'
 import studioStyles from './studio.module.css'
@@ -63,6 +67,13 @@ type GeneratedArtwork = {
 }
 
 const stack = { display: 'grid', gap: spacing.md, minWidth: 0 } as const
+function CombinationSample({ choice, brief }: { choice: ImageCombination; brief: PrototypeBrief }) {
+  return <span className={styles.combination} style={{ background: choice.background, color: choice.text, border: `1px solid ${colors.borderLight}` }}>
+    <strong>{brief.headline.trim() || 'Your headline'}</strong>
+    <span style={{ background: choice.accent, color: choice.buttonText }}>{brief.ctaLabel.trim() || 'Learn more'}</span>
+  </span>
+}
+
 const sectionStack = { display: 'grid', gap: spacing.lg, minWidth: 0 } as const
 const helperStyle = { margin: 0, color: colors.textSecondary, ...typography.bodySmall } as const
 
@@ -223,7 +234,7 @@ export default function ImageStudioPrototype({ initialBrand, connected = true }:
   const [generating, setGenerating] = useState(false)
   const [generatingStatus, setGeneratingStatus] = useState('Creating your design…')
   const [generatingRatio, setGeneratingRatio] = useState(4 / 5)
-  const [accentColor, setAccentColor] = useState<string | undefined>(undefined)
+  const [paletteOpen, setPaletteOpen] = useState(false)
   const [polishing, setPolishing] = useState(false)
   const [polishError, setPolishError] = useState('')
   const [photoError, setPhotoError] = useState('')
@@ -283,7 +294,8 @@ export default function ImageStudioPrototype({ initialBrand, connected = true }:
     directionMode === 'reference' ||
     (activeBrief.layoutStyle !== 'solid-type' && activeBrief.layoutStyle !== 'graphic-vector')
   const layoutMeta = prototypeLayoutStyles.find(item => item.id === activeBrief.layoutStyle) ?? prototypeLayoutStyles[0]
-  const paletteChoices = studioPaletteChoices(brand)
+  const combinations = imageCombinations(brand)
+  const selectedCombination = combinations.find(item => item.key === brief.paletteKey)
 
   const updateBrief = (changes: Partial<PrototypeBrief>) => {
     setError('')
@@ -577,28 +589,16 @@ export default function ImageStudioPrototype({ initialBrand, connected = true }:
           directionMode === 'reference' && primaryBrief.reference
             ? await readUrlAsDataUrl(primaryBrief.reference.url)
             : undefined
-        const chosenPalette = paletteChoices.find(option => option.key === primaryBrief.paletteKey)
+        const combination = combinations.find(item => item.key === primaryBrief.paletteKey)
+        const legacy = studioPaletteChoices(brand).find(item => item.key === primaryBrief.paletteKey)
         const currentDraftId = draftIdRef.current || crypto.randomUUID()
         draftIdRef.current = currentDraftId
-        const promptParts = [
-          primaryBrief.prompt.trim(),
-          chosenPalette
-            ? `Prefer the school color palette ${JSON.stringify(chosenPalette.name)} (${chosenPalette.colors.join(', ')}).`
-            : '',
-          accentColor
-            ? `Give the brand color ${accentColor} greater prominence while keeping strong contrast and legibility.`
-            : '',
-        ].filter(Boolean)
-        const combinedPrompt = promptParts.join('\n')
-
-        const bgHex = chosenPalette?.colors?.[0] && /^#[0-9A-Fa-f]{6}$/.test(chosenPalette.colors[0])
-          ? chosenPalette.colors[0]
-          : null
-        const accentHex = accentColor && /^#[0-9A-Fa-f]{6}$/.test(accentColor)
-          ? accentColor
-          : chosenPalette?.colors?.[2] && /^#[0-9A-Fa-f]{6}$/.test(chosenPalette.colors[2])
-            ? chosenPalette.colors[2]
-            : null
+        const direction = combination
+          ? `Use background ${combination.background}, headline and body ${combination.text}, accent and button ${combination.accent}, button text ${combination.buttonText}. Keep these roles across sizes.`
+          : legacy ? `Use the school palette ${legacy.colors.join(', ')}.` : ''
+        const combinedPrompt = [primaryBrief.prompt.trim(), direction].filter(Boolean).join('\n')
+        const bgHex = combination?.background ?? legacy?.colors[0]
+        const accentHex = combination?.accent ?? legacy?.colors[2]
 
         let primaryStyleRef: string | undefined
         for (let index = 0; index < targetFormatIds.length; index += 1) {
@@ -843,19 +843,6 @@ export default function ImageStudioPrototype({ initialBrand, connected = true }:
     setPreviousArtwork(null)
     setStage('brief')
     setToastMessage(`Style reference set from “${record.title}”.`)
-  }
-
-  const handleBack = () => {
-    if (stage === 'export') {
-      setStage('review')
-      return
-    }
-    if (stage === 'review') {
-      setStage('brief')
-      return
-    }
-    const query = tenant ? `?tenant=${encodeURIComponent(tenant)}` : ''
-    window.location.href = `/dashboard/website-content/studio${query}`
   }
 
   const wireframeSelector = (
@@ -1158,20 +1145,17 @@ export default function ImageStudioPrototype({ initialBrand, connected = true }:
         ? artwork?.brief.headline.trim() || 'Image Editor'
         : 'New Image'
 
-  const backLabel =
-    stage === 'export'
-      ? 'Back to Image Editor'
-      : stage === 'review'
-        ? 'Back to brief'
-        : 'Back to Studio'
+  const breadcrumbs = [
+    { label: 'Studio', href: `/dashboard/website-content/studio${tenant ? `?tenant=${encodeURIComponent(tenant)}` : ''}` },
+    ...(stage === 'brief' ? [] : [{ label: 'New Image', onClick: () => setStage('brief') }]),
+    ...(stage === 'export' ? [{ label: artwork?.brief.headline.trim() || 'Image Editor', onClick: () => setStage('review') }] : []),
+  ]
 
   return (
     <div className={studioStyles.light}>
       <main className={studioStyles.shell}>
         <PageHeader
-          onBack={handleBack}
-          backLabel={backLabel}
-          reserveBreadcrumbSpace={false}
+          breadcrumbs={breadcrumbs}
           title={pageTitle}
           right={
             stage === 'export' && artwork ? (
@@ -1383,49 +1367,33 @@ export default function ImageStudioPrototype({ initialBrand, connected = true }:
 
             <DenseSectionPanel
               title={<SectionTitle as="h2" variant="section" style={{ marginBottom: 0 }}>Brand</SectionTitle>}
+              actions={combinations.length > 0 && <Button variant="secondary" size="sm" onClick={() => setPaletteOpen(true)}>
+                {selectedCombination ? 'Change colors' : 'Choose colors'}
+              </Button>}
               contentStyle={sectionStack}
             >
-              {paletteChoices.length > 0 && (
-                <PalettePicker
-                  brand={brand}
-                  selectedKey={brief.paletteKey}
-                  onSelect={paletteKey => updateBrief({ paletteKey })}
-                />
-              )}
-              {brandSwatches(brand).length > 0 && (
-                <div style={{ display: 'grid', gap: spacing.sm, minWidth: 0 }}>
-                  <span style={typography.label}>Focus brand color (optional)</span>
-                  <div role="group" aria-label="Focus brand color" className={styles.actionRow}>
-                    {brandSwatches(brand).map(swatch => {
-                      const selected = accentColor === swatch.hex
-                      return (
-                        <ControlButton
-                          key={swatch.hex}
-                          type="button"
-                          kind="toggle"
-                          selected={selected}
-                          aria-pressed={selected}
-                          aria-label={`${swatch.name} (${swatch.hex})`}
-                          onClick={() => setAccentColor(selected ? undefined : swatch.hex)}
-                        >
-                          <span
-                            aria-hidden="true"
-                            style={{
-                              width: 14,
-                              height: 14,
-                              borderRadius: radius.sm,
-                              background: swatch.hex,
-                              border: `1px solid ${colors.border}`,
-                              flexShrink: 0,
-                            }}
-                          />
-                          <span>{swatch.name}</span>
-                        </ControlButton>
-                      )
-                    })}
-                  </div>
-                </div>
-              )}
+              {selectedCombination && <div style={{ display: 'grid', gap: spacing.sm }}>
+                <span style={typography.label}>{selectedCombination.name}</span>
+                <CombinationSample choice={selectedCombination} brief={brief} />
+              </div>}
+              <SlidePanel isOpen={paletteOpen} onClose={() => setPaletteOpen(false)} width="min(100vw, 26rem)">
+                <SlidePanelHeader title="Color combinations" onClose={() => setPaletteOpen(false)} />
+                <SlidePanelContent tone="default" density="compact">
+                  <ControlButton kind="row" aria-pressed={!brief.paletteKey} selected={!brief.paletteKey}
+                    onClick={() => { updateBrief({ paletteKey: undefined }); setPaletteOpen(false) }}>
+                    Automatic
+                  </ControlButton>
+                  {combinations.map(choice => {
+                    const selected = selectedCombination?.key === choice.key
+                    return <ControlButton kind="toggle" key={choice.key} selected={selected} aria-pressed={selected}
+                      aria-label={choice.name} style={{ display: 'grid', width: '100%', textAlign: 'left', gap: spacing.sm, justifyContent: 'stretch' }}
+                      onClick={() => { updateBrief({ paletteKey: choice.key }); setPaletteOpen(false) }}>
+                      <span>{choice.name}</span>
+                      <CombinationSample choice={choice} brief={brief} />
+                    </ControlButton>
+                  })}
+                </SlidePanelContent>
+              </SlidePanel>
               <Checkbox
                 label="Include school logo"
                 checked={brief.includeLogo}

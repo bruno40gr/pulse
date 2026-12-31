@@ -203,3 +203,29 @@ test('Studio artwork payload helpers satisfy parseComposition and parseFlyerOutp
     }))
   }
 })
+
+test('image combinations carry school colors through to the brief and never mix programs', () => {
+  const { imageCombinations, resolveBrandPalette, briefSnapshotKey, newPrototypeBrief } = load()
+  const colors = ['#E92846', '#191322', '#FFFFFF', '#FFEBCD', '#675455']
+  const brand = { design: { primaryColor: '#124528', secondaryColor: '#FBFFD6', accentColor: '#EABD65',
+    palettes: [{ name: 'Website', program: '', colors }, { name: 'Duplicate', program: '', colors }] } }
+  const choices = imageCombinations(brand)
+  const dark = choices.find(item => item.name === 'Website · Dark')
+  const light = choices.find(item => item.name === 'Website · Light')
+  assert.equal(dark.background, '#191322')
+  assert.equal(dark.text, '#FFFFFF')
+  assert.equal(dark.accent, '#E92846')
+  assert.equal(light.background, '#FFFFFF')
+  assert.equal(light.text, '#191322')
+  assert.ok(!choices.some(item => item.name.startsWith('Duplicate')))
+  const selected = resolveBrandPalette(brand, dark.key)
+  assert.equal(selected.dominant, dark.background)
+  assert.equal(selected.inkOnDominant, dark.text)
+  assert.equal(selected.inkOnAccent, dark.buttonText)
+  assert.notEqual(briefSnapshotKey({ ...newPrototypeBrief(), paletteKey: light.key }),
+    briefSnapshotKey({ ...newPrototypeBrief(), paletteKey: dark.key }))
+  const other = { design: { primaryColor: '#153820', secondaryColor: '#FEFFEE', accentColor: '#7840A0' } }
+  assert.ok(imageCombinations(other).length >= 2)
+  assert.ok(imageCombinations(other).every(item => !colors.includes(item.background)))
+  assert.equal(imageCombinations(undefined).length, 0)
+})

@@ -121,3 +121,57 @@ test('placeBrandLogo ignores transparent pixels when picking light vs dark logo 
   }
   assert.ok(brightPixels > 50, 'the white logo must be selected and visible on a dark backdrop')
 })
+
+test('the wordmark follows the pixels behind it even when the canvas and icon have opposite tones', async () => {
+  const sharp = require('sharp')
+  const harness = createHarness()
+  const area = { x: 50, y: 64, width: 300, height: 80 }
+  const format = { width: 1080, height: 1350 }
+  const block = (width, height, background) => sharp({ create: { width, height, channels: 4, background } })
+  const logo = async ink => block(300, 80, { r: 0, g: 0, b: 0, alpha: 0 }).composite([
+    { input: await block(60, 60, '#ff0044').png().toBuffer(), left: 0, top: 10 },
+    { input: await block(200, 30, ink).png().toBuffer(), left: 84, top: 25 },
+  ]).png().toBuffer()
+  const dark = await logo('#211412'), light = await logo('#fffaf3')
+  harness.setScenario({ syntheticFetch: async url => new Response(url.endsWith('dark-ink') ? dark : light) })
+  const { placeBrandLogo } = harness.load('lib/studio-artwork-server.ts')
+  for (const darkGround of [true, false]) {
+    const art = await block(format.width, format.height, darkGround ? '#fffaf3' : '#211412').composite([
+      { input: await block(200, 30, darkGround ? '#211412' : '#fffaf3').png().toBuffer(), left: area.x + 84, top: area.y + 25 },
+    ]).png().toBuffer()
+    const output = await placeBrandLogo(art, format, { onWhite: 'https://logo.invalid/dark-ink', onDark: 'https://logo.invalid/light-ink' }, area)
+    const sample = await sharp(output).extract({ left: area.x + 140, top: area.y + 40, width: 1, height: 1 }).raw().toBuffer()
+    assert.equal(sample[0] > 200, darkGround, 'wordmark must contrast with its own footprint')
+  }
+})
+
+test('a single dark logo keeps its ink and gets a legible ground only inside the reserve', async () => {
+  const sharp = require('sharp')
+  const harness = createHarness()
+  const logo = await sharp({ create: { width: 100, height: 40, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } } })
+    .composite([{ input: { create: { width: 50, height: 20, channels: 3, background: '#121212' } }, left: 20, top: 10 }])
+    .png().toBuffer()
+  harness.setScenario({ syntheticFetch: async () => new Response(logo) })
+  const { placeBrandLogo } = harness.load('lib/studio-artwork-server.ts')
+  const format = { width: 200, height: 100 }
+  const art = await sharp({ create: { ...format, channels: 3, background: '#121212' } }).png().toBuffer()
+  const output = await placeBrandLogo(art, format, { onWhite: 'https://logo.invalid/only' }, { x: 10, y: 10, width: 100, height: 40 })
+  const pixels = await sharp(output).removeAlpha().raw().toBuffer()
+  assert.equal(pixels[0], 18)
+  assert.equal(pixels[3 * (15 * 200 + 15)], 255)
+  assert.equal(pixels[3 * (30 * 200 + 50)], 18)
+})
+
+test('size adaptation clears the old logo using the nearby field, even on a mostly white reference', async () => {
+  const sharp = require('sharp')
+  const harness = createHarness()
+  harness.setScenario({ fixtures: {}, env: {} })
+  const { withoutLogoPatch } = harness.load('lib/studio-artwork-server.ts')
+  const reference = await sharp({ create: { width: 100, height: 100, channels: 3, background: 'white' } })
+    .composite([{ input: { create: { width: 10, height: 6, channels: 3, background: '#231410' } }, left: 34, top: 14 }])
+    .png().toBuffer()
+  const cleared = await withoutLogoPatch(reference)
+  const rgb = await sharp(cleared).removeAlpha().raw().toBuffer()
+  assert.deepEqual([...rgb.subarray(0, 3)], [35, 20, 16])
+  assert.deepEqual([...rgb.subarray(102, 105)], [255, 255, 255])
+})
