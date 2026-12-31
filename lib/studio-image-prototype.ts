@@ -91,6 +91,7 @@ export type PrototypeBrief = {
   paletteKey?: string
   includeLogo: boolean
   logoSize: PrototypeLogoSize
+  autoPolish: boolean
 }
 
 export type PrototypeDesignRecord = {
@@ -123,6 +124,7 @@ export function newPrototypeBrief(): PrototypeBrief {
     paletteKey: undefined,
     includeLogo: true,
     logoSize: 'standard',
+    autoPolish: true,
   }
 }
 
@@ -241,6 +243,157 @@ export function draftCopyFromPrompt(prompt: string): { headline: string; support
     headline: formattedHeadline.slice(0, 100),
     supportingText: supportingText === formattedHeadline ? '' : supportingText,
     ctaLabel,
+  }
+}
+
+const commonFixes: ReadonlyArray<readonly [RegExp, string]> = [
+  [/\bplz\b|\bpls\b/gi, ''],
+  [/\bu\b/gi, 'you'],
+  [/\bur\b/gi, 'your'],
+  [/\bw\//gi, 'with '],
+  [/\bb\/c\b/gi, 'because'],
+  [/\bthru\b/gi, 'through'],
+  [/\bguitr\b/gi, 'guitar'],
+  [/\blesons?\b/gi, 'lessons'],
+  [/\bclasess?\b|\bclases\b/gi, 'classes'],
+  [/\bbegineers?\b|\bbeginers?\b/gi, 'beginners'],
+  [/\bregistr\b|\bregistraion\b/gi, 'register'],
+  [/\benrol\b/gi, 'enroll'],
+  [/\bavailble\b|\bavalable\b/gi, 'available'],
+  [/\bschedul\b|\bscheduel\b/gi, 'schedule'],
+  [/\bsignup\b/gi, 'sign up'],
+  [/\bdiscout\b|\bdiscont\b/gi, 'discount'],
+  [/\bsumer\b/gi, 'summer'],
+  [/\bspringg\b/gi, 'spring'],
+  [/\brecitl\b|\brecitle\b/gi, 'recital'],
+  [/\bwe\s+doing\b/gi, 'join our'],
+  [/\bwe\s+having\b/gi, 'join us for'],
+  [/\bcome\s+check\s+it\s+out\b/gi, 'visit the studio'],
+  [/\bdont\b/gi, "don't"],
+  [/\bcant\b/gi, "can't"],
+  [/\bwont\b/gi, "won't"],
+  [/\bits\s+free\b/gi, 'free'],
+]
+
+function normalizeCopyFragment(raw: string): string {
+  let value = raw
+    .replace(/[—–]+/g, ', ')
+    .replace(/!+/g, '.')
+    .replace(/\s+/g, ' ')
+    .trim()
+  if (!value) return ''
+
+  // Strip conversational prompt prefixes if the user typed casual instructions.
+  value = value
+    .replace(/^(?:hey(?:\s+everyone|\s+all)?[,.\s]+|hi[,.\s]+)?(?:i\s+want\s+to\s+|we\s+want\s+to\s+|need\s+to\s+|can\s+you\s+)?(?:make|create|design|build|write|post|promote|announce|advertise)\s+(?:an?\s+)?(?:ad|post|flyer|banner|graphic|image|poster)?\s*(?:for|about|saying)?\s*/i, '')
+    .trim()
+
+  const letters = value.replace(/[^a-zA-Z]/g, '')
+  const mostlyUpper = letters.length >= 4 && letters.replace(/[^A-Z]/g, '').length / letters.length > 0.78
+  if (mostlyUpper) {
+    value = value.toLowerCase()
+  }
+
+  for (const [pattern, replacement] of commonFixes) {
+    value = value.replace(pattern, replacement)
+  }
+
+  value = value
+    .replace(/\s+([,.;:?])/g, '$1')
+    .replace(/,\s*,+/g, ',')
+    .replace(/\.\s*\.+/g, '.')
+    .replace(/\s+/g, ' ')
+    .trim()
+
+  value = value.replace(/(^|[.!?]\s+)([a-z])/g, (_, prefix: string, char: string) => `${prefix}${char.toUpperCase()}`)
+  value = value.replace(/\b(monday|tuesday|wednesday|thursday|friday|saturday|sunday|january|february|march|april|may|june|july|august|september|october|november|december|memorial day|labor day|thanksgiving|christmas)\b/gi, word =>
+    word.replace(/\b[a-z]/g, ch => ch.toUpperCase()),
+  )
+  return value.trim()
+}
+
+function inferCtaFromText(text: string): string {
+  const lower = text.toLowerCase()
+  if (/\b(closed|closure|holiday|no classes|reminder)\b/.test(lower)) return ''
+  if (/\b(ticket|concert|recital|showcase|show)\b/.test(lower)) return 'Reserve your seats'
+  if (/\b(camp|workshop|clinic|open house)\b/.test(lower)) return 'Save your spot'
+  if (/\b(trial|free|intro|first lesson)\b/.test(lower)) return 'Book a free trial'
+  if (/\b(off|discount|save|early bird|promo|offer|\$\d+)\b/.test(lower)) return 'Claim the offer'
+  if (/\b(enroll|register|sign up|registration|spots?|lessons?|classes?)\b/.test(lower)) return 'Enroll today'
+  return 'Learn more'
+}
+
+/**
+ * Cleans rough or broken user copy into concise, sentence-case marketing copy
+ * without inventing facts, dates, or prices. Used offline and as a fallback when
+ * the live brand-voice polish endpoint is unavailable.
+ */
+export function polishMarketingCopy(input: {
+  prompt?: string
+  headline: string
+  supportingText: string
+  ctaLabel: string
+}): { headline: string; supportingText: string; ctaLabel: string; changed: boolean } {
+  const rawHeadline = input.headline.trim()
+  const rawSupport = input.supportingText.trim()
+  const rawCta = input.ctaLabel.trim()
+  const rawPrompt = (input.prompt ?? '').trim()
+
+  if (!rawHeadline && !rawSupport && rawPrompt) {
+    const cleanedPrompt = normalizeCopyFragment(rawPrompt)
+    const drafted = draftCopyFromPrompt(cleanedPrompt)
+    const headline = normalizeCopyFragment(drafted.headline).replace(/[.]+$/, '').slice(0, 100)
+    const supportingText = normalizeCopyFragment(drafted.supportingText).slice(0, 240)
+    const ctaLabel = drafted.ctaLabel ? normalizeCopyFragment(drafted.ctaLabel).replace(/[.]+$/, '').slice(0, 140) : ''
+    return {
+      headline,
+      supportingText,
+      ctaLabel,
+      changed: headline !== rawHeadline || supportingText !== rawSupport || ctaLabel !== rawCta,
+    }
+  }
+
+  let headline = normalizeCopyFragment(rawHeadline).replace(/[.]+$/, '')
+  let supportingText = normalizeCopyFragment(rawSupport)
+  let ctaLabel = normalizeCopyFragment(rawCta).replace(/[.]+$/, '')
+
+  // If the user typed a whole paragraph into Headline, split the punchy lead into Headline
+  // and move the extra details into Supporting text.
+  if (headline.length > 56) {
+    const split = headline.split(/(?:\.\s+|,\s+|\s+-\s+)/)
+    if (split.length > 1 && split[0].trim().length >= 8) {
+      const lead = split[0].trim().replace(/[.]+$/, '')
+      const overflow = split.slice(1).join('. ').trim()
+      headline = lead
+      supportingText = supportingText ? `${overflow}. ${supportingText}` : overflow
+    }
+  }
+
+  if (!headline && supportingText) {
+    const drafted = draftCopyFromPrompt(supportingText)
+    headline = normalizeCopyFragment(drafted.headline).replace(/[.]+$/, '')
+    if (drafted.supportingText && drafted.supportingText !== headline) {
+      supportingText = normalizeCopyFragment(drafted.supportingText)
+    }
+  }
+
+  if (supportingText && !/[.?]$/.test(supportingText) && supportingText.split(/\s+/).length >= 5) {
+    supportingText = `${supportingText}.`
+  }
+
+  if (!ctaLabel) {
+    ctaLabel = inferCtaFromText(`${headline} ${supportingText} ${rawPrompt}`)
+  }
+
+  const finalHeadline = headline.slice(0, 100)
+  const finalSupport = supportingText.slice(0, 240)
+  const finalCta = ctaLabel.slice(0, 140)
+
+  return {
+    headline: finalHeadline,
+    supportingText: finalSupport,
+    ctaLabel: finalCta,
+    changed: finalHeadline !== rawHeadline || finalSupport !== rawSupport || finalCta !== rawCta,
   }
 }
 

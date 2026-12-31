@@ -37,6 +37,31 @@ test('draftCopyFromPrompt produces concise verbatim headline, supporting text, a
   assert.equal(trial.ctaLabel, 'Book a free trial')
 })
 
+test('polishMarketingCopy cleans broken phrasing, typos, casing, and exclamation marks while defaulting autoPolish on', () => {
+  const { newPrototypeBrief, polishMarketingCopy } = load()
+  assert.equal(newPrototypeBrief().autoPolish, true)
+
+  const rough = polishMarketingCopy({
+    headline: 'GUITR LESONS FOR BEGINEERS!!!',
+    supportingText: 'hey we doing free trial clases w/ flexible times plz come check it out',
+    ctaLabel: '',
+  })
+  assert.equal(rough.changed, true)
+  assert.equal(rough.headline, 'Guitar lessons for beginners')
+  assert.doesNotMatch(rough.headline, /!/)
+  assert.match(rough.supportingText, /free trial classes with flexible times/i)
+  assert.equal(rough.ctaLabel, 'Book a free trial')
+
+  const longHeadline = polishMarketingCopy({
+    headline: 'Summer Rock Camp for ages 8-14, June 15 to 19 early bird saves $50',
+    supportingText: '',
+    ctaLabel: '',
+  })
+  assert.equal(longHeadline.headline, 'Summer Rock Camp for ages 8-14')
+  assert.match(longHeadline.supportingText, /June 15 to 19/)
+  assert.equal(longHeadline.ctaLabel, 'Save your spot')
+})
+
 test('wireframe auto-resolution handles zero photos, single photos, photo collage, and style reference precedence', () => {
   const { newPrototypeBrief, resolveEffectiveLayout, maxPhotosForBrief } = load()
   const base = newPrototypeBrief()

@@ -32,6 +32,7 @@ import {
   maxCollagePhotos,
   maxPhotosForBrief,
   newPrototypeBrief,
+  polishMarketingCopy,
   prototypeFormatPresets,
   prototypeLayoutStyles,
   renderPrototypeArtwork,
@@ -166,6 +167,7 @@ export default function ImageStudioPrototype({ initialBrand, connected = true }:
   const [recentDesigns, setRecentDesigns] = useState<PrototypeDesignRecord[]>([])
 
   const [generating, setGenerating] = useState(false)
+  const [polishing, setPolishing] = useState(false)
   const [refining, setRefining] = useState(false)
   const [refineEdits, setRefineEdits] = useState<Partial<PrototypeBrief>>({})
   const [refinement, setRefinement] = useState<StudioRefinement>(emptyRefinement)
@@ -233,18 +235,101 @@ export default function ImageStudioPrototype({ initialBrand, connected = true }:
     return url
   }
 
-  const handleDraftCopy = () => {
+  const resolvePolishedCopy = async (source: PrototypeBrief) => {
+    const local = polishMarketingCopy({
+      prompt: source.prompt,
+      headline: source.headline,
+      supportingText: source.supportingText,
+      ctaLabel: source.ctaLabel,
+    })
+    const candidateHeadline = source.headline.trim() || local.headline
+    const candidateSupport = source.supportingText.trim() || local.supportingText
+    const candidateCta = source.ctaLabel.trim() || local.ctaLabel
+
+    if (connected && tenant && (candidateHeadline || candidateSupport)) {
+      try {
+        const response = await fetch(`/api/website-content/generate?tenant=${encodeURIComponent(tenant)}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            field: 'flyerContent',
+            headline: candidateHeadline.slice(0, 100),
+            supportingText: candidateSupport.slice(0, 240),
+            ctaLabel: candidateCta.slice(0, 140),
+          }),
+        })
+        if (response.ok) {
+          const result = (await response.json()) as { content?: { headline?: unknown; supportingText?: unknown; ctaLabel?: unknown } }
+          const content = result.content
+          if (
+            content &&
+            typeof content.headline === 'string' &&
+            typeof content.supportingText === 'string' &&
+            typeof content.ctaLabel === 'string'
+          ) {
+            return {
+              headline: content.headline,
+              supportingText: content.supportingText,
+              ctaLabel: content.ctaLabel,
+              changed:
+                content.headline !== source.headline.trim() ||
+                content.supportingText !== source.supportingText.trim() ||
+                content.ctaLabel !== source.ctaLabel.trim(),
+            }
+          }
+        }
+      } catch {
+        // Fall back to local marketing copy cleanup when offline or unavailable.
+      }
+    }
+    return local
+  }
+
+  const handleDraftCopy = async () => {
     if (!activeBrief.prompt.trim()) {
       setError('Enter a brief first to draft copy.')
       return
     }
-    const drafted = draftCopyFromPrompt(activeBrief.prompt)
-    updateBrief({
-      headline: drafted.headline,
-      supportingText: drafted.supportingText,
-      ctaLabel: drafted.ctaLabel,
-    })
-    setToastMessage('Copy drafted from your brief.')
+    setPolishing(true)
+    setError('')
+    try {
+      const drafted = draftCopyFromPrompt(activeBrief.prompt)
+      const polished = await resolvePolishedCopy({
+        ...activeBrief,
+        headline: drafted.headline,
+        supportingText: drafted.supportingText,
+        ctaLabel: drafted.ctaLabel,
+      })
+      updateBrief({
+        headline: polished.headline,
+        supportingText: polished.supportingText,
+        ctaLabel: polished.ctaLabel,
+      })
+      setToastMessage('Copy drafted and polished from your brief.')
+    } finally {
+      setPolishing(false)
+    }
+  }
+
+  const handlePolishCopy = async () => {
+    if (polishing || generating) return
+    if (!activeBrief.prompt.trim() && !activeBrief.headline.trim() && !activeBrief.supportingText.trim()) {
+      setError('Add a brief, headline, or supporting text to polish.')
+      return
+    }
+    setPolishing(true)
+    setError('')
+    try {
+      const polished = await resolvePolishedCopy(activeBrief)
+      updateBrief({
+        headline: polished.headline,
+        supportingText: polished.supportingText,
+        ctaLabel: polished.ctaLabel,
+      })
+      setToastMessage(polished.changed ? 'Copy polished.' : 'Copy already looks clean.')
+    } finally {
+      setPolishing(false)
+    }
   }
 
   const addLocalPhotos = (files: Iterable<File>) => {
@@ -329,14 +414,27 @@ export default function ImageStudioPrototype({ initialBrand, connected = true }:
       setError(problems.join(' '))
       return
     }
-    const preparedBrief: PrototypeBrief = sourceBrief.headline.trim()
-      ? sourceBrief
-      : { ...sourceBrief, ...draftCopyFromPrompt(sourceBrief.prompt) }
 
     setError('')
     setGenerating(true)
     setRefining(false)
     try {
+      let preparedBrief: PrototypeBrief = sourceBrief
+      let copyWasPolished = false
+
+      if (sourceBrief.autoPolish) {
+        const polished = await resolvePolishedCopy(sourceBrief)
+        preparedBrief = {
+          ...sourceBrief,
+          headline: polished.headline,
+          supportingText: polished.supportingText,
+          ctaLabel: polished.ctaLabel,
+        }
+        copyWasPolished = polished.changed
+      } else if (!sourceBrief.headline.trim()) {
+        preparedBrief = { ...sourceBrief, ...draftCopyFromPrompt(sourceBrief.prompt) }
+      }
+
       const rendered = await renderPrototypeArtwork({
         brief: preparedBrief,
         brand,
@@ -359,6 +457,7 @@ export default function ImageStudioPrototype({ initialBrand, connected = true }:
       setRefineSection(undefined)
       setArtwork(nextArtwork)
       setStage('review')
+      if (copyWasPolished) setToastMessage('Copy polished for your design.')
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : 'The image could not be generated.')
     } finally {
@@ -706,6 +805,26 @@ export default function ImageStudioPrototype({ initialBrand, connected = true }:
           onChange={event => updateBrief({ footerText: event.target.value })}
         />
       </FieldGrid>
+      <div className={styles.actionRow} style={{ justifyContent: 'space-between' }}>
+        <LoadingButton
+          type="button"
+          variant="secondary"
+          size="sm"
+          loading={polishing}
+          loadingLabel="Polishing…"
+          disabled={generating || (!activeBrief.prompt.trim() && !activeBrief.headline.trim() && !activeBrief.supportingText.trim())}
+          onClick={() => void handlePolishCopy()}
+        >
+          <Sparkles size={15} aria-hidden="true" />
+          Polish copy
+        </LoadingButton>
+        <Checkbox
+          compact
+          label="Polish copy automatically on Generate"
+          checked={activeBrief.autoPolish}
+          onChange={event => updateBrief({ autoPolish: event.target.checked })}
+        />
+      </div>
     </div>
   )
 
@@ -770,10 +889,18 @@ export default function ImageStudioPrototype({ initialBrand, connected = true }:
                   onChange={event => updateBrief({ prompt: event.target.value })}
                 />
                 <div className={styles.actionRow}>
-                  <Button variant="secondary" size="sm" disabled={!brief.prompt.trim()} onClick={handleDraftCopy}>
+                  <LoadingButton
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    loading={polishing}
+                    loadingLabel="Drafting…"
+                    disabled={generating || !brief.prompt.trim()}
+                    onClick={() => void handleDraftCopy()}
+                  >
                     <Sparkles size={15} aria-hidden="true" />
                     Draft copy
-                  </Button>
+                  </LoadingButton>
                 </div>
               </div>
               <div style={{ borderTop: `1px solid ${colors.borderLight}`, paddingTop: spacing.lg }}>
