@@ -8,15 +8,31 @@ const { createHarness } = require('./synthetic-harness.cjs')
 const load = () => createHarness().load('lib/studio-image-prototype.ts')
 const read = file => fs.readFileSync(path.resolve(__dirname, '../..', file), 'utf8')
 
-test('prompt-first brief allows zero-photo and zero-template generation while validating dimensions and copy', () => {
-  const { newPrototypeBrief, validatePrototypeBrief, resolvePrototypeFormat } = load()
+test('prompt-first brief allows zero-photo and zero-template generation while validating dimensions, copy, and photo requirements', () => {
+  const { newPrototypeBrief, validatePrototypeBrief, resolvePrototypeFormat, requiredPhotosForBrief } = load()
   const empty = newPrototypeBrief()
+  assert.equal(empty.logoSize, 'larger')
   assert.ok(validatePrototypeBrief(empty).length > 0)
 
   const promptOnly = { ...empty, prompt: 'Summer Rock Camp for ages 8 to 14, June 15–19' }
   assert.deepEqual(Array.from(validatePrototypeBrief(promptOnly)), [])
   assert.equal(resolvePrototypeFormat(promptOnly).width, 1080)
   assert.equal(resolvePrototypeFormat(promptOnly).height, 1350)
+
+  const onePhoto = [{ id: 'p1', url: 'blob:1', title: 'Photo 1', source: 'upload' }]
+  const twoPhotos = [...onePhoto, { id: 'p2', url: 'blob:2', title: 'Photo 2', source: 'upload' }]
+
+  assert.equal(requiredPhotosForBrief({ layoutStyle: 'full-photo', reference: null }), 1)
+  assert.ok(validatePrototypeBrief({ ...promptOnly, layoutStyle: 'full-photo' }).length > 0)
+  assert.deepEqual(Array.from(validatePrototypeBrief({ ...promptOnly, layoutStyle: 'full-photo', photos: onePhoto })), [])
+
+  assert.equal(requiredPhotosForBrief({ layoutStyle: 'photo-panel', reference: null }), 1)
+  assert.ok(validatePrototypeBrief({ ...promptOnly, layoutStyle: 'photo-panel' }).length > 0)
+  assert.deepEqual(Array.from(validatePrototypeBrief({ ...promptOnly, layoutStyle: 'photo-panel', photos: onePhoto })), [])
+
+  assert.equal(requiredPhotosForBrief({ layoutStyle: 'photo-collage', reference: null }), 2)
+  assert.ok(validatePrototypeBrief({ ...promptOnly, layoutStyle: 'photo-collage', photos: onePhoto }).length > 0)
+  assert.deepEqual(Array.from(validatePrototypeBrief({ ...promptOnly, layoutStyle: 'photo-collage', photos: twoPhotos })), [])
 
   const invalidCustom = { ...promptOnly, formatId: 'custom', customWidth: 50, customHeight: 50 }
   assert.equal(resolvePrototypeFormat(invalidCustom), null)

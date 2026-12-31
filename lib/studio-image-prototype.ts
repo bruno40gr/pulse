@@ -122,7 +122,7 @@ export function newPrototypeBrief(): PrototypeBrief {
     photos: [],
     paletteKey: undefined,
     includeLogo: true,
-    logoSize: 'standard',
+    logoSize: 'larger',
   }
 }
 
@@ -187,6 +187,13 @@ export function resolveEffectiveLayout(brief: Pick<PrototypeBrief, 'layoutStyle'
   return { layout: 'solid-type', drivenByReference: false }
 }
 
+export function requiredPhotosForBrief(brief: Pick<PrototypeBrief, 'layoutStyle' | 'reference'>): number {
+  const effective = brief.reference?.layoutStyle ?? (brief.reference ? 'auto' : brief.layoutStyle)
+  if (effective === 'photo-collage') return 2
+  if (effective === 'full-photo' || effective === 'photo-panel') return 1
+  return 0
+}
+
 export function validatePrototypeBrief(brief: PrototypeBrief): string[] {
   const errors: string[] = []
   if (!resolvePrototypeFormat(brief)) {
@@ -194,6 +201,12 @@ export function validatePrototypeBrief(brief: PrototypeBrief): string[] {
   }
   if (!brief.headline.trim() && !brief.prompt.trim()) {
     errors.push('Describe what you are creating or add a headline before generating.')
+  }
+  const required = requiredPhotosForBrief(brief)
+  if (required === 1 && brief.photos.length < 1) {
+    errors.push('Upload or choose a photo for this layout.')
+  } else if (required >= 2 && brief.photos.length < required) {
+    errors.push(`Upload or choose at least ${required} photos for a photo collage.`)
   }
   return errors
 }
@@ -481,7 +494,9 @@ async function loadImageSafe(src: string): Promise<HTMLImageElement | null> {
   if (!src) return null
   return new Promise(resolve => {
     const img = new Image()
-    img.crossOrigin = 'anonymous'
+    if (/^https?:\/\//i.test(src)) {
+      img.crossOrigin = 'anonymous'
+    }
     img.onload = () => resolve(img)
     img.onerror = () => resolve(null)
     img.src = src
@@ -586,7 +601,13 @@ export async function renderPrototypeArtwork(options: {
   brand?: BrandContext
   refinement?: StudioRefinement
   variant?: number
-}): Promise<{ dataUrl: string; width: number; height: number; effectiveLayout: Exclude<PrototypeLayoutStyle, 'auto'> }> {
+}): Promise<{
+  dataUrl: string
+  width: number
+  height: number
+  effectiveLayout: Exclude<PrototypeLayoutStyle, 'auto'>
+  missingPhotoCount: number
+}> {
   const { brief, brand, refinement, variant = 0 } = options
   const format = resolvePrototypeFormat(brief) ?? prototypeFormatPresets[0]
   const scale = 1200 / Math.max(format.width, format.height)
@@ -616,8 +637,10 @@ export async function renderPrototypeArtwork(options: {
   const logoZoneHeight = Math.round(Math.min(h * 0.14, logoZoneWidth * 0.42))
   const topSafeY = brief.includeLogo ? margin + logoZoneHeight + Math.round(margin * 0.45) : margin
 
-  const loadedPhotos = (await Promise.all(brief.photos.slice(0, maxCollagePhotos).map(photo => loadImageSafe(photo.url))))
+  const requestedPhotos = brief.photos.slice(0, maxCollagePhotos)
+  const loadedPhotos = (await Promise.all(requestedPhotos.map(photo => loadImageSafe(photo.url))))
     .filter((img): img is HTMLImageElement => img !== null)
+  const missingPhotoCount = requestedPhotos.length - loadedPhotos.length
 
   const headlineText = (brief.headline.trim() || draftCopyFromPrompt(brief.prompt).headline || 'Your Headline').trim()
   const supportText = brief.supportingText.trim()
@@ -906,7 +929,13 @@ export async function renderPrototypeArtwork(options: {
     }
   }
 
-  return { dataUrl: canvas.toDataURL('image/png'), width: format.width, height: format.height, effectiveLayout: layout }
+  return {
+    dataUrl: canvas.toDataURL('image/png'),
+    width: format.width,
+    height: format.height,
+    effectiveLayout: layout,
+    missingPhotoCount,
+  }
 }
 
 function drawCollageGrid(

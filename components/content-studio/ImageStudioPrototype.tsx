@@ -1,6 +1,6 @@
 'use client'
 
-import { useContext, useEffect, useLayoutEffect, useRef, useState, type ChangeEvent, type ClipboardEvent, type ReactNode } from 'react'
+import { useContext, useEffect, useLayoutEffect, useRef, useState, type ChangeEvent, type ClipboardEvent } from 'react'
 import { Sparkles } from 'lucide-react'
 import { DashboardFocusContext } from '@/components/layout/DashboardFocusContext'
 import { Badge } from '@/components/ui/Badge'
@@ -14,12 +14,7 @@ import { LoadingButton } from '@/components/ui/LoadingButton'
 import { LoadingSkeleton } from '@/components/ui/LoadingSkeleton'
 import { Notice } from '@/components/ui/Notice'
 import { PageHeader } from '@/components/ui/PageHeader'
-import { SlidePanel } from '@/components/ui/SlidePanel'
-import { SlidePanelActionBar } from '@/components/ui/SlidePanelActionBar'
-import { SlidePanelContent } from '@/components/ui/SlidePanelContent'
-import { SlidePanelHeader } from '@/components/ui/SlidePanelHeader'
 import { SurfacePanel } from '@/components/ui/SurfacePanel'
-import { Tabs } from '@/components/ui/Tabs'
 import { Textarea } from '@/components/ui/Textarea'
 import { Toast } from '@/components/ui/Toast'
 import { Select } from '@/components/ui/Select'
@@ -32,25 +27,23 @@ import {
   maxCollagePhotos,
   maxPhotosForBrief,
   newPrototypeBrief,
-  polishMarketingCopy,
   prototypeFormatPresets,
   prototypeLayoutStyles,
   renderPrototypeArtwork,
+  requiredPhotosForBrief,
   resolvePrototypeFormat,
   validatePrototypeBrief,
   type PrototypeBrief,
   type PrototypeDesignRecord,
   type PrototypeFormatId,
   type PrototypeLayoutStyle,
-  type PrototypeLogoSize,
   type PrototypePhoto,
 } from '@/lib/studio-image-prototype'
-import { emptyRefinement, logoSizes, studioPaletteChoices, type StudioRefinement } from '@/lib/studio-refinement'
+import { studioPaletteChoices } from '@/lib/studio-refinement'
 import { maxPhotoBytes, photoTypes, photoUses, type PhotoUse } from '@/lib/student-photos'
 import { getActiveTenantId } from '@/lib/tenant'
 import { colors, spacing, typography } from '@/lib/tokens'
-import { useIsMobile } from '@/lib/useMediaQuery'
-import { PalettePicker, RefinementComposer } from './RefinementComposer'
+import { PalettePicker } from './RefinementComposer'
 import { useStudioBrand } from './StudioBrandReferences'
 import StudentPhotoPicker from './StudentPhotoPicker'
 import studioStyles from './studio.module.css'
@@ -156,7 +149,6 @@ export default function ImageStudioPrototype({ initialBrand, connected = true }:
   initialBrand?: BrandContext
   connected?: boolean
 }) {
-  const mobile = useIsMobile(820)
   const setDashboardFocus = useContext(DashboardFocusContext)
 
   const [tenant, setTenant] = useState('')
@@ -168,11 +160,8 @@ export default function ImageStudioPrototype({ initialBrand, connected = true }:
 
   const [generating, setGenerating] = useState(false)
   const [polishing, setPolishing] = useState(false)
+  const [polishError, setPolishError] = useState('')
   const [undoCopy, setUndoCopy] = useState<{ headline: string; supportingText: string; ctaLabel: string } | null>(null)
-  const [refining, setRefining] = useState(false)
-  const [refineEdits, setRefineEdits] = useState<Partial<PrototypeBrief>>({})
-  const [refinement, setRefinement] = useState<StudioRefinement>(emptyRefinement)
-  const [refineSection, setRefineSection] = useState<string | undefined>(undefined)
 
   const [choosingPhoto, setChoosingPhoto] = useState(false)
   const [error, setError] = useState('')
@@ -215,18 +204,15 @@ export default function ImageStudioPrototype({ initialBrand, connected = true }:
   const brandLoading = connected && !initialBrand && !!tenant && !fetchedBrand.context && !fetchedBrand.error
   const brand = initialBrand ?? fetchedBrand.context
 
-  const activeBrief: PrototypeBrief = refining ? { ...brief, ...refineEdits } : brief
+  const activeBrief = brief
   const format = resolvePrototypeFormat(activeBrief)
   const maxPhotos = maxPhotosForBrief(activeBrief)
+  const requiredPhotos = requiredPhotosForBrief(activeBrief)
   const layoutMeta = prototypeLayoutStyles.find(item => item.id === activeBrief.layoutStyle) ?? prototypeLayoutStyles[0]
   const paletteChoices = studioPaletteChoices(brand)
 
   const updateBrief = (changes: Partial<PrototypeBrief>) => {
     setError('')
-    if (refining) {
-      setRefineEdits(current => ({ ...current, ...changes }))
-      return
-    }
     setBrief(current => ({ ...current, ...changes }))
   }
 
@@ -236,111 +222,100 @@ export default function ImageStudioPrototype({ initialBrand, connected = true }:
     return url
   }
 
-  const resolvePolishedCopy = async (source: PrototypeBrief) => {
-    const local = polishMarketingCopy({
-      prompt: source.prompt,
-      headline: source.headline,
-      supportingText: source.supportingText,
-      ctaLabel: source.ctaLabel,
-    })
-    const candidateHeadline = source.headline.trim() || local.headline
-    const candidateSupport = source.supportingText.trim() || local.supportingText
-    const candidateCta = source.ctaLabel.trim() || local.ctaLabel
-    let fallbackNotice = ''
+  const callPolishApi = async (source: PrototypeBrief): Promise<
+    | { ok: true; headline: string; supportingText: string; ctaLabel: string; changed: boolean }
+    | { ok: false; error: string }
+  > => {
+    const drafted = !source.headline.trim() && !source.supportingText.trim()
+      ? draftCopyFromPrompt(source.prompt)
+      : null
+    const candidateHeadline = (source.headline.trim() || drafted?.headline || '').slice(0, 100)
+    const candidateSupport = (source.supportingText.trim() || drafted?.supportingText || '').slice(0, 240)
+    const candidateCta = (source.ctaLabel.trim() || drafted?.ctaLabel || '').slice(0, 140)
 
-    if (connected && tenant && (candidateHeadline || candidateSupport)) {
-      try {
-        const response = await fetch(`/api/website-content/generate?tenant=${encodeURIComponent(tenant)}`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            field: 'flyerContent',
-            headline: candidateHeadline.slice(0, 100),
-            supportingText: candidateSupport.slice(0, 240),
-            ctaLabel: candidateCta.slice(0, 140),
-          }),
-        })
-        if (response.ok) {
-          const result = (await response.json()) as { content?: { headline?: unknown; supportingText?: unknown; ctaLabel?: unknown } }
-          const content = result.content
-          if (
-            content &&
-            typeof content.headline === 'string' &&
-            typeof content.supportingText === 'string' &&
-            typeof content.ctaLabel === 'string'
-          ) {
-            return {
-              headline: content.headline,
-              supportingText: content.supportingText,
-              ctaLabel: content.ctaLabel,
-              changed:
-                content.headline !== source.headline.trim() ||
-                content.supportingText !== source.supportingText.trim() ||
-                content.ctaLabel !== source.ctaLabel.trim(),
-              notice: '',
-            }
-          }
-        } else if (response.status === 429) {
-          fallbackNotice = 'AI Polish limit reached; used quick local cleanup.'
-        } else if (response.status === 409) {
-          fallbackNotice = 'No brand voice set yet; used quick local cleanup.'
-        }
-      } catch {
-        // Fall back to local marketing copy cleanup when offline or unavailable.
-      }
+    if (!candidateHeadline && !candidateSupport) {
+      return { ok: false, error: 'Add a brief, headline, or supporting text to polish.' }
     }
-    return { ...local, notice: fallbackNotice }
-  }
-
-  const handleDraftCopy = async () => {
-    if (!activeBrief.prompt.trim()) {
-      setError('Enter a brief first to draft copy.')
-      return
+    if (!connected || !tenant) {
+      return { ok: false, error: 'Connect a school account to run AI Polish.' }
     }
-    setPolishing(true)
-    setError('')
     try {
-      const prior = { headline: activeBrief.headline, supportingText: activeBrief.supportingText, ctaLabel: activeBrief.ctaLabel }
-      const drafted = draftCopyFromPrompt(activeBrief.prompt)
-      const polished = await resolvePolishedCopy({
-        ...activeBrief,
-        headline: drafted.headline,
-        supportingText: drafted.supportingText,
-        ctaLabel: drafted.ctaLabel,
+      const response = await fetch(`/api/website-content/generate?tenant=${encodeURIComponent(tenant)}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          field: 'flyerContent',
+          headline: candidateHeadline,
+          supportingText: candidateSupport,
+          ctaLabel: candidateCta,
+        }),
       })
-      if (prior.headline || prior.supportingText || prior.ctaLabel) setUndoCopy(prior)
-      updateBrief({
-        headline: polished.headline,
-        supportingText: polished.supportingText,
-        ctaLabel: polished.ctaLabel,
-      })
-      setToastMessage(polished.notice || 'Copy drafted and polished. Review before generating.')
-    } finally {
-      setPolishing(false)
+      const result = (await response.json().catch(() => null)) as {
+        error?: unknown
+        content?: { headline?: unknown; supportingText?: unknown; ctaLabel?: unknown }
+      } | null
+      if (!response.ok) {
+        const message = typeof result?.error === 'string' && result.error.trim()
+          ? result.error
+          : 'AI Polish could not finish. Try again.'
+        return { ok: false, error: message }
+      }
+      const content = result?.content
+      if (
+        !content ||
+        typeof content.headline !== 'string' ||
+        typeof content.supportingText !== 'string' ||
+        typeof content.ctaLabel !== 'string'
+      ) {
+        return { ok: false, error: 'AI Polish returned an unexpected reply. Try again.' }
+      }
+      return {
+        ok: true,
+        headline: content.headline,
+        supportingText: content.supportingText,
+        ctaLabel: content.ctaLabel,
+        changed:
+          content.headline !== source.headline.trim() ||
+          content.supportingText !== source.supportingText.trim() ||
+          content.ctaLabel !== source.ctaLabel.trim(),
+      }
+    } catch {
+      return { ok: false, error: 'Could not reach AI Polish. Check your connection and try again.' }
     }
   }
 
   const handlePolishCopy = async () => {
     if (polishing || generating) return
     if (!activeBrief.prompt.trim() && !activeBrief.headline.trim() && !activeBrief.supportingText.trim()) {
-      setError('Add a brief, headline, or supporting text to polish.')
+      setPolishError('Add a brief, headline, or supporting text to polish.')
       return
     }
     setPolishing(true)
+    setPolishError('')
     setError('')
     try {
       const prior = { headline: activeBrief.headline, supportingText: activeBrief.supportingText, ctaLabel: activeBrief.ctaLabel }
-      const polished = await resolvePolishedCopy(activeBrief)
-      if (polished.changed) setUndoCopy(prior)
+      const result = await callPolishApi(activeBrief)
+      if (!result.ok) {
+        // If headline/supporting were empty, still draft from the prompt so the admin sees starting copy immediately.
+        if (!activeBrief.headline.trim() && !activeBrief.supportingText.trim() && activeBrief.prompt.trim()) {
+          const drafted = draftCopyFromPrompt(activeBrief.prompt)
+          updateBrief({
+            headline: drafted.headline,
+            supportingText: drafted.supportingText,
+            ctaLabel: drafted.ctaLabel,
+          })
+        }
+        setPolishError(result.error)
+        return
+      }
+      if (result.changed) setUndoCopy(prior)
       updateBrief({
-        headline: polished.headline,
-        supportingText: polished.supportingText,
-        ctaLabel: polished.ctaLabel,
+        headline: result.headline,
+        supportingText: result.supportingText,
+        ctaLabel: result.ctaLabel,
       })
-      setToastMessage(
-        polished.notice ||
-        (polished.changed ? 'Copy polished. Review before generating.' : 'Copy already looks clean.')
-      )
+      setToastMessage(result.changed ? 'Copy polished. Review before generating.' : 'Copy already looks clean.')
     } finally {
       setPolishing(false)
     }
@@ -422,32 +397,39 @@ export default function ImageStudioPrototype({ initialBrand, connected = true }:
     updateBrief({ photos: next })
   }
 
-  const generateArtwork = async (sourceBrief: PrototypeBrief, activeRefinement?: StudioRefinement, nextVariant = 0) => {
+  const generateArtwork = async (sourceBrief: PrototypeBrief, nextVariant = 0) => {
     const problems = validatePrototypeBrief(sourceBrief)
     if (problems.length) {
       setError(problems.join(' '))
       return
     }
-    // If only the brief prompt was entered and Headline is empty, draft and polish copy in-place
-    // first so the user reviews the exact wording before spending an image generation call.
+    // If only the brief prompt was entered and Headline is empty, draft copy in-place
+    // (running AI Polish when available) so the user reviews the exact wording before generating.
     if (!sourceBrief.headline.trim() && sourceBrief.prompt.trim()) {
       setPolishing(true)
+      setPolishError('')
       setError('')
       try {
-        const drafted = draftCopyFromPrompt(sourceBrief.prompt)
-        const polished = await resolvePolishedCopy({
-          ...sourceBrief,
-          headline: drafted.headline,
-          supportingText: drafted.supportingText,
-          ctaLabel: drafted.ctaLabel,
-        })
-        setBrief(current => ({
-          ...current,
-          headline: polished.headline,
-          supportingText: polished.supportingText,
-          ctaLabel: polished.ctaLabel,
-        }))
-        setToastMessage(polished.notice || 'Copy drafted from your brief. Review it, then click Generate.')
+        const result = await callPolishApi(sourceBrief)
+        if (result.ok) {
+          setBrief(current => ({
+            ...current,
+            headline: result.headline,
+            supportingText: result.supportingText,
+            ctaLabel: result.ctaLabel,
+          }))
+          setToastMessage('Copy drafted and polished. Review it, then click Generate.')
+        } else {
+          const drafted = draftCopyFromPrompt(sourceBrief.prompt)
+          setBrief(current => ({
+            ...current,
+            headline: drafted.headline,
+            supportingText: drafted.supportingText,
+            ctaLabel: drafted.ctaLabel,
+          }))
+          setPolishError(result.error)
+          setToastMessage('Copy drafted from your brief. Review it, then click Generate.')
+        }
       } finally {
         setPolishing(false)
       }
@@ -456,12 +438,10 @@ export default function ImageStudioPrototype({ initialBrand, connected = true }:
 
     setError('')
     setGenerating(true)
-    setRefining(false)
     try {
       const rendered = await renderPrototypeArtwork({
         brief: sourceBrief,
         brand,
-        refinement: activeRefinement,
         variant: nextVariant,
       })
       if (artwork) setPreviousArtwork(artwork)
@@ -476,11 +456,15 @@ export default function ImageStudioPrototype({ initialBrand, connected = true }:
       }
       setBrief(sourceBrief)
       setUndoCopy(null)
-      setRefineEdits({})
-      setRefinement(emptyRefinement)
-      setRefineSection(undefined)
       setArtwork(nextArtwork)
       setStage('review')
+      if (rendered.missingPhotoCount > 0) {
+        setToastMessage(
+          rendered.missingPhotoCount === 1
+            ? 'One selected photo could not load in this preview.'
+            : `${rendered.missingPhotoCount} selected photos could not load in this preview.`,
+        )
+      }
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : 'The image could not be generated.')
     } finally {
@@ -531,7 +515,7 @@ export default function ImageStudioPrototype({ initialBrand, connected = true }:
       customHeight: exportCustomHeight,
       customUse: exportCustomUse,
     }
-    await generateArtwork(resizedBrief, undefined, artwork.variant)
+    await generateArtwork(resizedBrief, artwork.variant)
   }
 
   const handleStartFromApprovedStyle = (record: PrototypeDesignRecord) => {
@@ -555,20 +539,6 @@ export default function ImageStudioPrototype({ initialBrand, connected = true }:
     setToastMessage(`Style reference set from “${record.title}”.`)
   }
 
-  const refinePending =
-    refining &&
-    (Object.keys(refineEdits).length > 0 ||
-      refinement.active.length > 0 ||
-      Boolean(refinement.notes.trim()) ||
-      refinement.freedom !== 'Moderate')
-
-  const cancelRefine = () => {
-    setRefining(false)
-    setRefineEdits({})
-    setRefinement(emptyRefinement)
-    setRefineSection(undefined)
-  }
-
   const handleBack = () => {
     if (stage === 'export') {
       setStage('review')
@@ -580,30 +550,6 @@ export default function ImageStudioPrototype({ initialBrand, connected = true }:
     }
     const query = tenant ? `?tenant=${encodeURIComponent(tenant)}` : ''
     window.location.href = `/dashboard/website-content/studio${query}`
-  }
-
-  const refineRow = (name: string, actionLabel: string, body: ReactNode, summaryText?: string) => {
-    const expanded = refineSection === name
-    return (
-      <div style={{ ...stack, borderTop: `1px solid ${colors.borderLight}`, paddingBlock: spacing.sm }}>
-        <div className={styles.actionRow} style={{ justifyContent: 'space-between' }}>
-          <span style={typography.bodySmall}>{name}</span>
-          <Button
-            size="sm"
-            variant="ghost"
-            aria-expanded={expanded}
-            aria-controls={`prototype-refine-${name}`}
-            onClick={() => setRefineSection(expanded ? undefined : name)}
-          >
-            {actionLabel}
-          </Button>
-        </div>
-        {summaryText && <span style={helperStyle}>{summaryText}</span>}
-        <div id={`prototype-refine-${name}`} hidden={!expanded}>
-          {expanded && <div style={stack}>{body}</div>}
-        </div>
-      </div>
-    )
   }
 
   const wireframeSelector = (
@@ -757,24 +703,31 @@ export default function ImageStudioPrototype({ initialBrand, connected = true }:
             ? `${activeBrief.photos.length} of ${maxCollagePhotos} photos selected`
             : layoutMeta.photoHint}
         </span>
-        {activeBrief.layoutStyle === 'photo-collage' && activeBrief.photos.length < 2 && (
-          <Badge size="sm">2–4 recommended</Badge>
+        {requiredPhotos > 0 && activeBrief.photos.length < requiredPhotos && (
+          <Badge size="sm">
+            {requiredPhotos >= 2 ? `Required (${requiredPhotos}–${maxCollagePhotos} photos)` : 'Required'}
+          </Badge>
         )}
       </div>
       {activeBrief.photos.length > 0 && (
-        <div className={styles.photoGrid}>
+        <div style={stack}>
           {activeBrief.photos.map((photo, index) => (
-            <div key={photo.id} className={styles.photoTile}>
-              {/* eslint-disable-next-line @next/next/no-img-element -- Approved library or local preview photo. */}
-              <img className={styles.photoThumb} src={photo.url} alt={photo.title} />
-              <div className={styles.photoTileFooter}>
-                <span className={styles.photoTitle} style={typography.bodySmall}>
-                  {photo.title}
-                </span>
-                <div style={{ display: 'inline-flex', gap: spacing.xs, flexShrink: 0 }}>
+            <SurfacePanel key={photo.id} appearance="flat" tone="muted">
+              <div className={styles.referencePreviewRow}>
+                <div className={styles.referencePreviewMeta}>
+                  {/* eslint-disable-next-line @next/next/no-img-element -- Approved library or local preview photo. */}
+                  <img className={styles.referenceThumb} src={photo.url} alt={photo.title} />
+                  <div style={{ display: 'grid', gap: spacing.xs, minWidth: 0 }}>
+                    <strong style={{ ...typography.bodySmall, color: colors.text }}>{photo.title}</strong>
+                    <span style={helperStyle}>
+                      {photo.source === 'library' ? 'Library photo' : 'Uploaded photo'}
+                    </span>
+                  </div>
+                </div>
+                <div className={styles.actionRow}>
                   {activeBrief.photos.length > 1 && index > 0 && (
                     <Button size="sm" variant="ghost" aria-label={`Move ${photo.title} earlier`} onClick={() => movePhoto(index, -1)}>
-                      ←
+                      Move up
                     </Button>
                   )}
                   <Button
@@ -787,7 +740,7 @@ export default function ImageStudioPrototype({ initialBrand, connected = true }:
                   </Button>
                 </div>
               </div>
-            </div>
+            </SurfacePanel>
           ))}
         </div>
       )}
@@ -856,6 +809,7 @@ export default function ImageStudioPrototype({ initialBrand, connected = true }:
           </Button>
         )}
       </div>
+      {polishError && <Notice variant="error">{polishError}</Notice>}
     </div>
   )
 
@@ -910,32 +864,29 @@ export default function ImageStudioPrototype({ initialBrand, connected = true }:
         ) : stage === 'brief' ? (
           <div className={styles.briefColumn}>
             <DenseSectionPanel title="Brief and copy" headingLevel="h2" contentStyle={sectionStack}>
-              <div style={stack}>
-                <Textarea
-                  label="What are you creating?"
-                  rows={3}
-                  maxLength={1000}
-                  value={brief.prompt}
-                  placeholder="Describe what you want to promote, who it is for, and the mood you want…"
-                  onChange={event => updateBrief({ prompt: event.target.value })}
-                />
-                <div className={styles.actionRow}>
-                  <LoadingButton
-                    type="button"
-                    variant="secondary"
-                    size="sm"
-                    loading={polishing}
-                    loadingLabel="Drafting…"
-                    disabled={generating || !brief.prompt.trim()}
-                    onClick={() => void handleDraftCopy()}
-                  >
-                    <Sparkles size={15} aria-hidden="true" />
-                    Draft copy
-                  </LoadingButton>
-                </div>
-              </div>
+              <Textarea
+                label="What are you creating?"
+                rows={3}
+                maxLength={1000}
+                value={brief.prompt}
+                placeholder="Describe what you want to promote, who it is for, and the mood you want…"
+                onChange={event => updateBrief({ prompt: event.target.value })}
+              />
               <div style={{ borderTop: `1px solid ${colors.borderLight}`, paddingTop: spacing.lg }}>
                 {copyFields}
+              </div>
+            </DenseSectionPanel>
+
+            <DenseSectionPanel title="Visual direction" headingLevel="h2" contentStyle={sectionStack}>
+              <div className={styles.directionGrid}>
+                <div className={styles.directionColumn}>
+                  <span style={typography.label}>Layout style</span>
+                  {wireframeSelector}
+                </div>
+                <div className={`${styles.directionColumn} ${styles.directionColumnDivider}`}>
+                  <span style={typography.label}>Style reference (optional)</span>
+                  {referenceControls}
+                </div>
               </div>
             </DenseSectionPanel>
 
@@ -1015,17 +966,6 @@ export default function ImageStudioPrototype({ initialBrand, connected = true }:
               )}
             </DenseSectionPanel>
 
-            <DenseSectionPanel title="Visual direction" headingLevel="h2" contentStyle={sectionStack}>
-              <div style={stack}>
-                <span style={typography.label}>Layout style</span>
-                {wireframeSelector}
-              </div>
-              <div style={{ ...stack, borderTop: `1px solid ${colors.borderLight}`, paddingTop: spacing.lg }}>
-                <span style={typography.label}>Style reference (optional)</span>
-                {referenceControls}
-              </div>
-            </DenseSectionPanel>
-
             <DenseSectionPanel
               title="Photos"
               headingLevel="h2"
@@ -1064,23 +1004,11 @@ export default function ImageStudioPrototype({ initialBrand, connected = true }:
                   onSelect={paletteKey => updateBrief({ paletteKey })}
                 />
               )}
-              <div style={stack}>
-                <Checkbox
-                  label="Include school logo"
-                  checked={brief.includeLogo}
-                  onChange={event => updateBrief({ includeLogo: event.target.checked })}
-                />
-                {brief.includeLogo && (
-                  <Tabs
-                    compact
-                    variant="prominent"
-                    ariaLabel="Logo size"
-                    items={[...logoSizes]}
-                    activeKey={brief.logoSize}
-                    onChange={key => updateBrief({ logoSize: key as PrototypeLogoSize })}
-                  />
-                )}
-              </div>
+              <Checkbox
+                label="Include school logo"
+                checked={brief.includeLogo}
+                onChange={event => updateBrief({ includeLogo: event.target.checked })}
+              />
             </DenseSectionPanel>
 
             <div className={styles.actionRow} style={{ justifyContent: 'flex-end' }}>
@@ -1088,7 +1016,7 @@ export default function ImageStudioPrototype({ initialBrand, connected = true }:
                 size="lg"
                 loading={generating}
                 loadingLabel="Creating design…"
-                onClick={() => void generateArtwork(brief, undefined, 0)}
+                onClick={() => void generateArtwork(brief, 0)}
               >
                 Generate
               </LoadingButton>
@@ -1113,19 +1041,8 @@ export default function ImageStudioPrototype({ initialBrand, connected = true }:
               </Badge>
             </div>
             <div className={styles.actionRow} style={{ justifyContent: 'center' }}>
-              <Button
-                variant="secondary"
-                size="lg"
-                aria-haspopup="dialog"
-                disabled={generating}
-                onClick={() => {
-                  setRefineEdits({})
-                  setRefinement(emptyRefinement)
-                  setRefineSection(undefined)
-                  setRefining(true)
-                }}
-              >
-                Refine
+              <Button variant="secondary" size="lg" disabled={generating} onClick={() => setStage('brief')}>
+                Edit brief
               </Button>
               <Button size="lg" disabled={generating} onClick={handleApprove}>
                 Approve design
@@ -1145,97 +1062,6 @@ export default function ImageStudioPrototype({ initialBrand, connected = true }:
                 Restore previous
               </Button>
             )}
-
-            <SlidePanel isOpen={refining} onClose={cancelRefine} width={mobile ? '100%' : 'min(40vw, 26rem)'} overlayOpacity={0.08}>
-              <SlidePanelHeader title="Refine design" onClose={cancelRefine} />
-              <SlidePanelContent density="compact" tone="default" style={{ overflowWrap: 'anywhere' }}>
-                <RefinementComposer
-                  value={{
-                    ...refinement,
-                    palette: paletteChoices.find(option => option.key === activeBrief.paletteKey),
-                  }}
-                  brand={brand}
-                  onChange={({ palette, ...changes }) => {
-                    setRefinement(changes)
-                    if (palette?.key !== activeBrief.paletteKey) {
-                      updateBrief({ paletteKey: palette?.key })
-                    }
-                  }}
-                />
-                <div style={{ borderTop: `1px solid ${colors.border}` }}>
-                  {refineRow('Content', 'Edit', copyFields)}
-                  {refineRow(
-                    'Layout style',
-                    'Change',
-                    wireframeSelector,
-                    activeBrief.reference
-                      ? `Matching ${activeBrief.reference.title}`
-                      : prototypeLayoutStyles.find(item => item.id === activeBrief.layoutStyle)?.label,
-                  )}
-                  {refineRow('Style reference', 'Change', referenceControls, activeBrief.reference?.title)}
-                  {refineRow(
-                    'Photos',
-                    'Manage',
-                    <div style={stack}>
-                      <div className={styles.actionRow}>
-                        {connected && tenant && (
-                          <Button size="sm" variant="secondary" onClick={() => setChoosingPhoto(true)}>
-                            Choose from library
-                          </Button>
-                        )}
-                        <Button size="sm" variant="secondary" onClick={() => photoInputRef.current?.click()}>
-                          Upload photo
-                        </Button>
-                      </div>
-                      {photoControls}
-                    </div>,
-                    activeBrief.photos.length ? `${activeBrief.photos.length} attached` : undefined,
-                  )}
-                  {refineRow(
-                    'Logo',
-                    'Adjust',
-                    <div style={stack}>
-                      <Checkbox
-                        label="Include school logo"
-                        checked={activeBrief.includeLogo}
-                        onChange={event => updateBrief({ includeLogo: event.target.checked })}
-                      />
-                      {activeBrief.includeLogo && (
-                        <Tabs
-                          compact
-                          variant="prominent"
-                          ariaLabel="Logo size"
-                          items={[...logoSizes]}
-                          activeKey={activeBrief.logoSize}
-                          onChange={key => updateBrief({ logoSize: key as PrototypeLogoSize })}
-                        />
-                      )}
-                    </div>,
-                  )}
-                </div>
-              </SlidePanelContent>
-              <SlidePanelActionBar isMobile={mobile}>
-                <div className={styles.actionRow} style={{ width: '100%' }}>
-                  <LoadingButton
-                    loading={generating}
-                    loadingLabel="Updating…"
-                    disabled={!refinePending}
-                    onClick={() =>
-                      void generateArtwork(
-                        activeBrief,
-                        refinement,
-                        refinement.freedom === 'Reimagine' ? artwork.variant + 1 : artwork.variant,
-                      )
-                    }
-                  >
-                    Regenerate
-                  </LoadingButton>
-                  <Button variant="ghost" onClick={cancelRefine}>
-                    Cancel
-                  </Button>
-                </div>
-              </SlidePanelActionBar>
-            </SlidePanel>
           </div>
         ) : stage === 'export' && artwork ? (
           <div className={styles.exportGrid}>
