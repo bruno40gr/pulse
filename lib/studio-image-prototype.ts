@@ -51,11 +51,11 @@ export type PrototypeLayoutOption = {
 
 export const prototypeLayoutStyles: readonly PrototypeLayoutOption[] = [
   { id: 'auto', label: 'Auto', maxPhotos: 4, photoHint: 'Optional — add a photo or let Studio choose.' },
-  { id: 'full-photo', label: 'Full photo', maxPhotos: 1, photoHint: 'Works best with 1 photo.' },
-  { id: 'photo-panel', label: 'Photo + Panel', maxPhotos: 1, photoHint: 'Pairs 1 photo with a brand color block.' },
-  { id: 'solid-type', label: 'Bold type', maxPhotos: 1, photoHint: 'Optional — designed to work without photos.' },
-  { id: 'graphic-vector', label: 'Graphic', maxPhotos: 1, photoHint: 'Optional — uses brand shapes without photos.' },
-  { id: 'photo-collage', label: 'Photo collage', maxPhotos: 4, photoHint: 'Add 2 to 4 photos for a collage.' },
+  { id: 'full-photo', label: 'Full photo', maxPhotos: 1, photoHint: 'Required — upload or choose 1 photo.' },
+  { id: 'photo-panel', label: 'Photo + Panel', maxPhotos: 1, photoHint: 'Required — upload or choose 1 photo.' },
+  { id: 'photo-collage', label: 'Photo collage', maxPhotos: 4, photoHint: 'Required — upload or choose 2 to 4 photos.' },
+  { id: 'solid-type', label: 'Solid', maxPhotos: 0, photoHint: 'No photo needed — solid brand color with bold type.' },
+  { id: 'graphic-vector', label: 'Vector graphic', maxPhotos: 0, photoHint: 'No photo needed — brand shapes and typography.' },
 ] as const
 
 export const maxCollagePhotos = 4

@@ -154,6 +154,8 @@ export default function ImageStudioPrototype({ initialBrand, connected = true }:
   const [tenant, setTenant] = useState('')
   const [stage, setStage] = useState<PrototypeStage>('brief')
   const [brief, setBrief] = useState<PrototypeBrief>(newPrototypeBrief)
+  const [directionMode, setDirectionMode] = useState<'layout' | 'reference'>('layout')
+  const [retryFeedback, setRetryFeedback] = useState('')
   const [artwork, setArtwork] = useState<GeneratedArtwork | null>(null)
   const [previousArtwork, setPreviousArtwork] = useState<GeneratedArtwork | null>(null)
   const [recentDesigns, setRecentDesigns] = useState<PrototypeDesignRecord[]>([])
@@ -208,6 +210,9 @@ export default function ImageStudioPrototype({ initialBrand, connected = true }:
   const format = resolvePrototypeFormat(activeBrief)
   const maxPhotos = maxPhotosForBrief(activeBrief)
   const requiredPhotos = requiredPhotosForBrief(activeBrief)
+  const showPhotos =
+    directionMode === 'reference' ||
+    (activeBrief.layoutStyle !== 'solid-type' && activeBrief.layoutStyle !== 'graphic-vector')
   const layoutMeta = prototypeLayoutStyles.find(item => item.id === activeBrief.layoutStyle) ?? prototypeLayoutStyles[0]
   const paletteChoices = studioPaletteChoices(brand)
 
@@ -519,6 +524,7 @@ export default function ImageStudioPrototype({ initialBrand, connected = true }:
   }
 
   const handleStartFromApprovedStyle = (record: PrototypeDesignRecord) => {
+    setDirectionMode('reference')
     setBrief({
       ...newPrototypeBrief(),
       formatId: record.brief.formatId,
@@ -553,56 +559,50 @@ export default function ImageStudioPrototype({ initialBrand, connected = true }:
   }
 
   const wireframeSelector = (
-    <div style={stack}>
-      {activeBrief.reference && (
-        <div className={styles.actionRow} style={{ justifyContent: 'space-between' }}>
-          <span style={helperStyle}>Matching your style reference</span>
-          <Button size="sm" variant="ghost" onClick={() => updateBrief({ reference: null })}>
-            Use layout style instead
-          </Button>
-        </div>
-      )}
-      <div
-        role="group"
-        aria-label="Layout style"
-        className={activeBrief.reference ? `${styles.wireframeGrid} ${styles.wireframeGridMuted}` : styles.wireframeGrid}
-      >
-        {prototypeLayoutStyles.map(option => {
-          const selected = !activeBrief.reference && activeBrief.layoutStyle === option.id
-          return (
-            <ControlButton
-              key={option.id}
-              type="button"
-              kind="card"
-              selected={selected}
-              aria-pressed={selected}
-              className={styles.wireframeCard}
-              onClick={() => {
-                const limit = option.maxPhotos
-                updateBrief({
-                  layoutStyle: option.id,
-                  reference: null,
-                  photos: activeBrief.photos.slice(0, limit),
-                })
-              }}
-            >
-              <WireframeGraphic kind={option.id} />
-              <span style={{ ...typography.bodySmall, fontWeight: selected ? typography.weightSemibold : typography.weightMedium }}>
-                {option.label}
-              </span>
-            </ControlButton>
-          )
-        })}
-      </div>
+    <div
+      role="group"
+      aria-label="Layout style"
+      className={styles.wireframeGrid}
+    >
+      {prototypeLayoutStyles.map(option => {
+        const selected = directionMode === 'layout' && activeBrief.layoutStyle === option.id
+        return (
+          <ControlButton
+            key={option.id}
+            type="button"
+            kind="card"
+            selected={selected}
+            aria-pressed={selected}
+            disabled={directionMode !== 'layout'}
+            className={styles.wireframeCard}
+            onClick={() => {
+              const limit = option.maxPhotos
+              setDirectionMode('layout')
+              updateBrief({
+                layoutStyle: option.id,
+                reference: null,
+                photos: activeBrief.photos.slice(0, limit),
+              })
+            }}
+          >
+            <WireframeGraphic kind={option.id} />
+            <span style={{ ...typography.bodySmall, fontWeight: selected ? typography.weightSemibold : typography.weightMedium }}>
+              {option.label}
+            </span>
+          </ControlButton>
+        )
+      })}
     </div>
   )
 
+  const referenceDisabled = directionMode !== 'reference'
   const referenceControls = (
-    <div className={styles.referenceZone} onPaste={handleReferencePaste}>
+    <div className={styles.referenceZone} onPaste={referenceDisabled ? undefined : handleReferencePaste}>
       <input
         ref={referenceInputRef}
         type="file"
         hidden
+        disabled={referenceDisabled}
         accept={brandImageTypes.join(',')}
         onChange={handleReferenceUpload}
       />
@@ -620,10 +620,10 @@ export default function ImageStudioPrototype({ initialBrand, connected = true }:
               </div>
             </div>
             <div className={styles.actionRow}>
-              <Button size="sm" variant="secondary" onClick={() => referenceInputRef.current?.click()}>
+              <Button size="sm" variant="secondary" disabled={referenceDisabled} onClick={() => referenceInputRef.current?.click()}>
                 Replace
               </Button>
-              <Button size="sm" variant="ghost" onClick={() => updateBrief({ reference: null })}>
+              <Button size="sm" variant="ghost" disabled={referenceDisabled} onClick={() => updateBrief({ reference: null })}>
                 Remove
               </Button>
             </div>
@@ -632,17 +632,20 @@ export default function ImageStudioPrototype({ initialBrand, connected = true }:
       ) : (
         <div
           className={styles.referenceDrop}
-          tabIndex={0}
+          tabIndex={referenceDisabled ? -1 : 0}
           aria-label="Drop or paste a style reference image"
-          onDragOver={event => event.preventDefault()}
+          onDragOver={event => {
+            if (!referenceDisabled) event.preventDefault()
+          }}
           onDrop={event => {
+            if (referenceDisabled) return
             event.preventDefault()
             const file = event.dataTransfer.files[0]
             if (file) handleReferenceFile(file)
           }}
         >
           <span style={helperStyle}>Drop, paste, or upload an image to match its look.</span>
-          <Button size="sm" variant="secondary" onClick={() => referenceInputRef.current?.click()}>
+          <Button size="sm" variant="secondary" disabled={referenceDisabled} onClick={() => referenceInputRef.current?.click()}>
             Upload reference
           </Button>
         </div>
@@ -660,6 +663,7 @@ export default function ImageStudioPrototype({ initialBrand, connected = true }:
                   kind="toggle"
                   selected={selected}
                   aria-pressed={selected}
+                  disabled={referenceDisabled}
                   className={styles.recentCard}
                   onClick={() =>
                     updateBrief({
@@ -845,7 +849,7 @@ export default function ImageStudioPrototype({ initialBrand, connected = true }:
               </div>
             ) : stage === 'review' && artwork ? (
               <Button variant="ghost" onClick={() => setStage('brief')}>
-                Edit brief
+                Back to brief
               </Button>
             ) : undefined
           }
@@ -878,17 +882,80 @@ export default function ImageStudioPrototype({ initialBrand, connected = true }:
             </DenseSectionPanel>
 
             <DenseSectionPanel title="Visual direction" headingLevel="h2" contentStyle={sectionStack}>
-              <div className={styles.directionGrid}>
-                <div className={styles.directionColumn}>
-                  <span style={typography.label}>Layout style</span>
+              <div role="radiogroup" aria-label="Choose visual direction" className={styles.directionGrid}>
+                <div
+                  className={`${styles.directionOption} ${directionMode === 'layout' ? styles.directionOptionSelected : styles.directionOptionDisabled}`}
+                >
+                  <label className={styles.radioHeader}>
+                    <input
+                      type="radio"
+                      name="visual-direction"
+                      className={styles.radioInput}
+                      checked={directionMode === 'layout'}
+                      onChange={() => {
+                        setDirectionMode('layout')
+                        if (activeBrief.reference) updateBrief({ reference: null })
+                      }}
+                    />
+                    <span style={{ ...typography.label, color: colors.text }}>Choose a layout style</span>
+                  </label>
                   {wireframeSelector}
                 </div>
-                <div className={`${styles.directionColumn} ${styles.directionColumnDivider}`}>
-                  <span style={typography.label}>Style reference (optional)</span>
+                <div
+                  className={`${styles.directionOption} ${directionMode === 'reference' ? styles.directionOptionSelected : styles.directionOptionDisabled}`}
+                >
+                  <label className={styles.radioHeader}>
+                    <input
+                      type="radio"
+                      name="visual-direction"
+                      className={styles.radioInput}
+                      checked={directionMode === 'reference'}
+                      onChange={() => setDirectionMode('reference')}
+                    />
+                    <span style={{ ...typography.label, color: colors.text }}>Match a style reference</span>
+                  </label>
                   {referenceControls}
                 </div>
               </div>
             </DenseSectionPanel>
+
+            {showPhotos && (
+              <DenseSectionPanel
+                title={
+                  requiredPhotos >= 2
+                    ? `Photos (required: ${requiredPhotos}–${maxCollagePhotos})`
+                    : requiredPhotos === 1
+                      ? 'Photos (required)'
+                      : 'Photos (optional)'
+                }
+                headingLevel="h2"
+                contentStyle={sectionStack}
+                actions={
+                  <div className={styles.actionRow}>
+                    {connected && tenant && (
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        disabled={!format || (maxPhotos > 1 && activeBrief.photos.length >= maxPhotos)}
+                        onClick={() => setChoosingPhoto(true)}
+                      >
+                        Choose from library
+                      </Button>
+                    )}
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      disabled={!format || (maxPhotos > 1 && activeBrief.photos.length >= maxPhotos)}
+                      onClick={() => photoInputRef.current?.click()}
+                    >
+                      {activeBrief.photos.length && maxPhotos === 1 ? 'Replace photo' : 'Upload photo'}
+                    </Button>
+                  </div>
+                }
+              >
+                {photoControls}
+              </DenseSectionPanel>
+            )}
 
             <DenseSectionPanel title="Size" headingLevel="h2" contentStyle={sectionStack}>
               <div role="group" aria-label="Image size" className={styles.formatGrid}>
@@ -966,36 +1033,6 @@ export default function ImageStudioPrototype({ initialBrand, connected = true }:
               )}
             </DenseSectionPanel>
 
-            <DenseSectionPanel
-              title="Photos"
-              headingLevel="h2"
-              contentStyle={sectionStack}
-              actions={
-                <div className={styles.actionRow}>
-                  {connected && tenant && (
-                    <Button
-                      size="sm"
-                      variant="secondary"
-                      disabled={!format || (maxPhotos > 1 && activeBrief.photos.length >= maxPhotos)}
-                      onClick={() => setChoosingPhoto(true)}
-                    >
-                      Choose from library
-                    </Button>
-                  )}
-                  <Button
-                    size="sm"
-                    variant="secondary"
-                    disabled={!format || (maxPhotos > 1 && activeBrief.photos.length >= maxPhotos)}
-                    onClick={() => photoInputRef.current?.click()}
-                  >
-                    {activeBrief.photos.length && maxPhotos === 1 ? 'Replace photo' : 'Upload photo'}
-                  </Button>
-                </div>
-              }
-            >
-              {photoControls}
-            </DenseSectionPanel>
-
             <DenseSectionPanel title="Brand" headingLevel="h2" contentStyle={sectionStack}>
               {paletteChoices.length > 0 && (
                 <PalettePicker
@@ -1040,9 +1077,31 @@ export default function ImageStudioPrototype({ initialBrand, connected = true }:
                 {prototypeLayoutStyles.find(item => item.id === artwork.effectiveLayout)?.label ?? artwork.effectiveLayout}
               </Badge>
             </div>
+            <div className={styles.feedbackRow}>
+              <Input
+                label="What should change?"
+                value={retryFeedback}
+                placeholder="e.g. Make the headline bigger, try a darker background…"
+                onChange={event => setRetryFeedback(event.target.value)}
+              />
+              <LoadingButton
+                variant="secondary"
+                loading={generating}
+                loadingLabel="Trying again…"
+                onClick={() => {
+                  const updatedBrief = retryFeedback.trim()
+                    ? { ...artwork.brief, prompt: `${artwork.brief.prompt.trim()}\nFeedback: ${retryFeedback.trim()}`.trim() }
+                    : artwork.brief
+                  void generateArtwork(updatedBrief, artwork.variant + 1)
+                  setRetryFeedback('')
+                }}
+              >
+                Try again
+              </LoadingButton>
+            </div>
             <div className={styles.actionRow} style={{ justifyContent: 'center' }}>
               <Button variant="secondary" size="lg" disabled={generating} onClick={() => setStage('brief')}>
-                Edit brief
+                Back to brief
               </Button>
               <Button size="lg" disabled={generating} onClick={handleApprove}>
                 Approve design

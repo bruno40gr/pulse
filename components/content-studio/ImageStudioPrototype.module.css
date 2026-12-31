@@ -169,19 +169,56 @@
 .directionGrid {
   display: grid;
   grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
-  gap: 20px;
-  align-items: start;
+  gap: 16px;
+  align-items: stretch;
 }
 
-.directionColumn {
+.directionOption {
   display: grid;
+  align-content: start;
+  gap: 12px;
+  padding: 14px 16px;
+  border: 1.5px solid var(--border-subtle, #E5E7EB);
+  border-radius: 10px;
+  background: #FFFFFF;
+  min-width: 0;
+  transition: border-color 140ms ease, opacity 140ms ease, background-color 140ms ease;
+}
+
+.directionOptionSelected {
+  border-color: var(--color-interaction, #111827);
+  background: #FFFFFF;
+}
+
+.directionOptionDisabled {
+  opacity: 0.56;
+  background: var(--surface-muted, #f6f8f8);
+}
+
+.radioHeader {
+  display: flex;
+  align-items: center;
   gap: 10px;
+  cursor: pointer;
   min-width: 0;
 }
 
-.directionColumnDivider {
-  border-left: 1px solid var(--border-light, #E5E7EB);
-  padding-left: 20px;
+.radioInput {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--color-interaction, #111827);
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.feedbackRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: end;
+  width: 100%;
+  max-width: 38rem;
 }
 
 .reviewCanvas {
@@ -231,11 +268,8 @@
   .exportGrid {
     grid-template-columns: minmax(0, 1fr);
   }
-  .directionColumnDivider {
-    border-left: none;
-    padding-left: 0;
-    border-top: 1px solid var(--border-light, #E5E7EB);
-    padding-top: 16px;
+  .feedbackRow {
+    grid-template-columns: minmax(0, 1fr);
   }
   .artworkFrame,
   .artworkImage {
