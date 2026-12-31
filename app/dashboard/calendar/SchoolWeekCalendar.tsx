@@ -19,6 +19,11 @@ import { Notice } from '@/components/ui/Notice'
 import { SchedulingConsequenceModal, type ConsequenceModalState } from '@/components/calendar/SchedulingConsequenceModal'
 import type { ChangeInitiator, SchedulingConsequencePreview } from '@/lib/scheduling-financial-consequences'
 
+// Calendar timestamps are school wall times. Keep the same day in every browser timezone.
+const lessonTime = (wall: string) => new Date(wall + 'Z').toLocaleString('en-US', {
+  weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: 'UTC',
+})
+
 const emptyMakeups: MakeupPreviewState = { items: [], absences: [] }
 
 /** The school's own week. No sample rows; nothing is fabricated when data is absent. */
@@ -146,9 +151,11 @@ export default function SchoolWeekCalendar() {
     const occurrence = externalOccurrences.find(item => item.id === input.occurrenceId)
     if (!occurrence) return 'That lesson is no longer on the calendar. Reload the page.'
     if (!occurrence.seriesId || occurrence.seriesRevision === undefined) return 'This lesson cannot be changed here yet.'
-    const teacherId = input.teacher
-      ? externalOccurrences.find(item => item.teacherName === input.teacher)?.teacherId
-      : occurrence.teacherId
+    const matches = new Set(externalOccurrences
+      .filter(item => item.teacherName === input.teacher && item.teacherId)
+      .map(item => item.teacherId))
+    if (input.teacher && matches.size > 1) return 'Two teachers share this name. Select a different teacher.'
+    const teacherId = input.teacher ? [...matches][0] : occurrence.teacherId
     if (!teacherId) return `There is no teacher on this calendar called ${input.teacher}.`
 
     const wallStart = input.date && input.time
@@ -201,8 +208,8 @@ export default function SchoolWeekCalendar() {
         await reloadOccurrences()
         return null
       }
-      if (teacherId !== occurrence.teacherId || occurrence.studentIds?.length !== 1) {
-        return 'Teacher changes and shared lessons need separate review. The lesson is unchanged.'
+      if (occurrence.studentIds?.length !== 1) {
+        return 'Shared lessons need separate review. The lesson is unchanged.'
       }
 
       const kind = input.status === 'cancelled' ? 'cancel_lesson' : 'reschedule_one_time'
@@ -222,19 +229,37 @@ export default function SchoolWeekCalendar() {
           occurrenceId: occurrence.id,
           originalWallStart,
           proposedWallStart: wallStart,
+          ...(kind === 'reschedule_one_time' ? { proposedTeacherId: teacherId } : {}),
           currentDurationMinutes: durationMinutes,
           reason,
         },
       })
+      const arrangementSummary = input.status === 'cancelled'
+        ? `Cancel ${occurrence.title} on ${occurrence.date} at ${occurrence.start} (${reason}).`
+        : `Move ${occurrence.title} from ${lessonTime(originalWallStart)} with ${occurrence.teacherName} to ${lessonTime(wallStart)} with ${input.teacher || occurrence.teacherName}.`
+
+      if (!consequenceRes.ok && consequenceRes.status === 409 && kind === 'reschedule_one_time' && consequenceRes.data?.billingReview) {
+        return await new Promise<string>(resolve => {
+          setPendingConsequence({
+            modal: { title: 'Review reschedule consequences', arrangementSummary, billingReview: consequenceRes.data.billingReview },
+            busy: false,
+            error: '',
+            onConfirm: async () => {},
+            onCancel: async () => {
+              setPendingConsequence(null)
+              resolve('Lesson unchanged.')
+            },
+          })
+        })
+      }
       if (!consequenceRes.ok) return consequenceRes.data?.error || 'The change could not be reviewed.'
-      const serverPreview = consequenceRes.data?.preview as (SchedulingConsequencePreview & { proposalId: string }) | undefined
+      const serverPreview = consequenceRes.data?.preview as (SchedulingConsequencePreview & { proposalId: string; originalTeacherId?: string; proposedTeacherId?: string }) | undefined
+      if (kind === 'reschedule_one_time' && (serverPreview?.proposedTeacherId !== teacherId || serverPreview.originalTeacherId !== occurrence.teacherId)) {
+        return 'The teacher could not be verified. Review the lesson again.'
+      }
       if (!serverPreview?.proposalId || !serverPreview.fingerprint || !serverPreview.financial || !serverPreview.makeup) {
         return 'The financial review is incomplete. The lesson is unchanged.'
       }
-      const arrangementSummary = input.status === 'cancelled'
-        ? `Cancel ${occurrence.title} on ${occurrence.date} at ${occurrence.start} (${reason}).`
-        : `Move ${occurrence.title} from ${occurrence.date} at ${occurrence.start} to ${input.date || occurrence.date} at ${input.time || occurrence.start}.`
-
       return await new Promise<string | null>(resolve => {
         const commitRequestId = crypto.randomUUID()
         const handleCancel = async () => {

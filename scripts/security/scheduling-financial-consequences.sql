@@ -91,6 +91,11 @@ BEGIN
     'services','[{"id":"piano","values":{"formats":["private"],"durations":"30,60","planIds":["monthly"]}}]'::jsonb,
     'plans','[{"id":"monthly","values":{"basis":"Per scheduled lesson","kind":"Subscription","durationPrices":[{"minutes":30,"price":"50"},{"minutes":60,"price":"90"}]}}]'::jsonb
   ));
+  INSERT INTO public.people VALUES (v_owner,v_tenant,'{}'),(v_instr,v_tenant,'{}');
+  INSERT INTO public.instructors VALUES (v_owner,v_tenant),(v_instr,v_tenant);
+  UPDATE public.operational_calendar_occurrences SET teacher_person_id=v_owner;
+  UPDATE public.academy_workspaces SET state=jsonb_set(state,'{setup,teachers}',
+    (select jsonb_agg(jsonb_build_object('id',id,'values',jsonb_build_object('serviceIds','["piano"]'))) from public.people));
   -- The clock, not the caller, determines whether notice is late.
   UPDATE public.operational_calendar_occurrences SET wall_start=date_trunc('minute',clock_timestamp() AT TIME ZONE 'America/Los_Angeles')
     + CASE WHEN id=v_occ_teacher THEN interval '2 hours' ELSE interval '5 hours' END WHERE id IN(v_occ_late,v_occ_teacher);
@@ -127,6 +132,48 @@ BEGIN
       RAISE NOTICE 'Calendar person to billing account and locked recheck passed';
     END;
     reviewed := public.preview_scheduling_financial_consequences(v_tenant,v_owner,'supabase',base);
+    BEGIN
+      INSERT INTO public.operational_calendar_occurrences(id,tenant_id,series_id,original_date,wall_start,duration_minutes,teacher_person_id)
+      VALUES(gen_random_uuid(),v_tenant,v_series,'2026-12-03','2026-12-03 18:00',30,v_owner);
+      BEGIN
+        PERFORM public.validate_recurring_calendar_reservations(v_tenant,v_series);
+        ASSERT false,'Series validation ignored history';
+      EXCEPTION WHEN raise_exception THEN ASSERT SQLERRM='Outside coverage'; END;
+      PERFORM public.correct_operational_calendar(v_tenant,v_owner,'supabase',v_series,1,'move','occurrence',
+        jsonb_build_object('occurrence_id',v_occ_move,'status','confirmed'));
+      BEGIN
+        PERFORM public.validate_recurring_calendar_reservations(v_tenant,v_series,v_occ_move,'2027-07-01',v_instr);
+        ASSERT false,'Unreviewed date allowed';
+      EXCEPTION WHEN raise_exception THEN ASSERT SQLERRM='Outside coverage'; END;
+      bad:=base||jsonb_build_object('initiator','staff','proposedTeacherId',v_instr);
+      BEGIN
+        PERFORM public.preview_scheduling_financial_consequences(v_tenant,v_owner,'supabase',
+          bad||jsonb_build_object('proposedTeacherId',gen_random_uuid()));
+        ASSERT false,'Unqualified teacher accepted';
+      EXCEPTION WHEN raise_exception THEN ASSERT SQLERRM='Reviewed teaching qualification required'; END;
+      candidate:=public.preview_scheduling_financial_consequences(v_tenant,v_owner,'supabase',bad);
+      ASSERT (candidate->>'proposedTeacherId')::uuid=v_instr AND (candidate->>'canConfirm')::boolean;
+      ASSERT (candidate#>>'{financial,balanceDeltaCents}')::int=0 AND (candidate#>>'{makeup,delta}')::int=0;
+      ASSERT (select teacher_person_id=v_owner from operational_calendar_occurrences where id=v_occ_move);
+      BEGIN
+        INSERT INTO operational_calendar_series VALUES(v_instr,v_tenant,gen_random_uuid(),gen_random_uuid(),'America/Los_Angeles',1);
+        INSERT INTO operational_calendar_occurrences(id,tenant_id,series_id,original_date,wall_start,duration_minutes,teacher_person_id)
+        VALUES(gen_random_uuid(),v_tenant,v_instr,'2027-01-13','2027-01-13 15:15',30,v_instr);
+        PERFORM public.commit_scheduling_financial_consequences(v_tenant,v_owner,'supabase',gen_random_uuid(),
+          (candidate->>'proposalId')::uuid,candidate->>'fingerprint','confirmed');
+        ASSERT false,'Late substitute conflict accepted';
+      EXCEPTION WHEN SQLSTATE 'PT409' THEN ASSERT SQLERRM='Review the proposed lesson times'; END;
+      PERFORM public.commit_scheduling_financial_consequences(v_tenant,v_owner,'supabase',gen_random_uuid(),
+        (candidate->>'proposalId')::uuid,candidate->>'fingerprint','confirmed');
+      ASSERT (select teacher_person_id=v_instr and is_exception and wall_start='2027-01-13 15:00' from operational_calendar_occurrences where id=v_occ_move);
+      ASSERT NOT EXISTS(select from operational_calendar_occurrences where id<>v_occ_move and teacher_person_id<>v_owner);
+      ASSERT (select teacher_person_id=v_owner from operational_calendar_segments where series_id=v_series);
+      PERFORM public.reverse_scheduling_financial_consequences(v_tenant,v_owner,'supabase',gen_random_uuid(),
+        (candidate->>'proposalId')::uuid,'Undo substitute');
+      ASSERT (select teacher_person_id=v_owner and not is_exception and wall_start='2027-01-12 15:00' from operational_calendar_occurrences where id=v_occ_move);
+      RAISE NOTICE 'Single occurrence, substitute qualification, stale conflict and reversal passed';
+      RAISE EXCEPTION USING ERRCODE='P0T01';
+    EXCEPTION WHEN SQLSTATE 'P0T01' THEN NULL; END;
     -- An otherwise authorized owner at a different school must not reach the pilot.
     DECLARE
       other_school uuid:=gen_random_uuid();

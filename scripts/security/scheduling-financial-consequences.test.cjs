@@ -752,3 +752,27 @@ test('financial pilot is scoped to the authorized Headliner calendar, including 
     assert.equal(reconcile.status, pilot ? 200 : 404)
   }
 })
+
+test('one-time staff substitute reaches review, missing billing evidence keeps it read-only', async () => {
+  const h = createHarness()
+  const scenario = { env: { ENABLE_OPERATIONAL_CALENDAR_CORRECTIONS: 'true', ENABLE_SCHEDULING_FINANCIAL_CONSEQUENCES: 'true' },
+    authUser: OWNER_USER, fixtures: staffFixtures('owner', OWNER_USER) }
+  h.setScenario({ ...scenario, rpcResults: { preview_scheduling_financial_consequences: { proposedTeacherId: REQUEST_ID } } })
+  const route = h.load('app/api/academy/operational-calendar/consequences/route.ts')
+  const proposal = { kind: 'reschedule_one_time', scope: 'occurrence', initiator: 'staff',
+    studentPersonId: ACCOUNT_ID, seriesId: PROPOSAL_ID, occurrenceId: REQUEST_ID, enrollmentId: OWNER_USER.id,
+    proposedTeacherId: REQUEST_ID, proposedWallStart: '2027-01-01T19:30:00' }
+  const preview = patch => route.POST(makeRequest({ action: 'preview', proposal: { ...proposal, ...patch } }))
+  assert.equal((await (await preview({})).json()).preview.proposedTeacherId, REQUEST_ID)
+  for (const patch of [{ proposedTeacherId: 'invalid' }, { kind: 'reschedule_recurring' }, { initiator: 'family' }]) {
+    assert.equal((await preview(patch)).status, 400)
+  }
+  for (const message of ['Verify billing terms for this lesson', 'Review billing coverage for all affected dates']) {
+    h.setScenario({ ...scenario, rpcErrors: { preview_scheduling_financial_consequences: { code: 'PT409', message } } })
+    const response = await preview({})
+    assert.equal(response.status, 409)
+    const result = await response.json()
+    assert.ok(result.billingReview)
+    assert.equal(result.preview, undefined)
+  }
+})

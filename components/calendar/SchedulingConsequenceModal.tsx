@@ -17,8 +17,7 @@ function formatCentsUsd(cents: number): string {
 export type ConsequenceModalState = {
   title: string
   arrangementSummary: string
-  preview: SchedulingConsequencePreview & { proposalId?: string }
-}
+} & ({ preview: SchedulingConsequencePreview & { proposalId?: string } } | { billingReview: string })
 
 export function SchedulingConsequenceModal({
   state,
@@ -34,17 +33,7 @@ export function SchedulingConsequenceModal({
   onCancel: () => void
 }) {
   if (!state) return null
-  const { preview } = state
-  const { financial, makeup } = preview
-
-  const balanceLabel = financial.balanceDeltaCents === 0
-    ? `${formatCentsUsd(financial.outstandingBeforeCents)} (no change)`
-    : `${formatCentsUsd(financial.outstandingBeforeCents)} → ${formatCentsUsd(financial.outstandingAfterCents)}`
-
-  const creditLabel = makeup.delta === 0
-    ? `${makeup.availableBefore} available`
-    : `${makeup.availableBefore} → ${makeup.availableAfter} available`
-
+  const preview = 'preview' in state ? state.preview : null
   return (
     <Modal isOpen onClose={busy ? () => {} : onCancel} ariaLabel={state.title}>
       <ModalHeader title={state.title} onClose={busy ? () => {} : onCancel} />
@@ -54,60 +43,82 @@ export function SchedulingConsequenceModal({
             {state.arrangementSummary}
           </p>
 
-          <div
-            style={{
-              display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))',
-              gap: spacing.md,
-              padding: spacing.md,
-              borderRadius: radius.md,
-              background: colors.backgroundSecondary,
-              border: `1px solid ${colors.border}`,
-            }}
-          >
-            <DetailField label="Invoice impact" value={balanceLabel} />
-            <DetailField label="Makeup credits" value={creditLabel} />
-            {financial.accountCreditCents > 0 && (
-              <DetailField label="Account credit" value={formatCentsUsd(financial.accountCreditCents)} />
-            )}
-            {financial.refundReviewCents > 0 && (
-              <DetailField label="External refund review" value={formatCentsUsd(financial.refundReviewCents)} />
-            )}
-          </div>
-
-          <div style={{ display: 'grid', gap: spacing.xs }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: spacing.xs, flexWrap: 'wrap' }}>
-              <Badge variant={financial.balanceDeltaCents === 0 ? 'neutral' : financial.balanceDeltaCents > 0 ? 'warning' : 'info'} size="sm">
-                Billing
-              </Badge>
-              <span style={{ fontSize: typography.sizeSm, color: colors.text }}>{financial.summary}</span>
-            </div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: spacing.xs, flexWrap: 'wrap' }}>
-              <Badge variant={makeup.delta > 0 ? 'success' : makeup.action === 'forfeit' ? 'error' : 'neutral'} size="sm">
-                Makeups
-              </Badge>
-              <span style={{ fontSize: typography.sizeSm, color: colors.text }}>{makeup.summary}</span>
-            </div>
-          </div>
-
-          {preview.requiresReview && preview.reviewReasons.length > 0 && (
-            <Notice variant="warning">
-              {preview.reviewReasons.join(' ')}
-            </Notice>
-          )}
-
+          {'billingReview' in state
+            ? <Notice variant="warning">{state.billingReview}</Notice>
+            : <ConsequenceDetails preview={state.preview} />}
           {error && <Notice variant="error">{error}</Notice>}
 
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: spacing.sm, flexWrap: 'wrap' }}>
             <Button type="button" variant="secondary" disabled={busy} onClick={onCancel}>
               Cancel
             </Button>
-            <Button type="button" variant="primary" disabled={busy || !preview.canConfirm} onClick={onConfirm}>
+            <Button type="button" variant="primary" disabled={busy || !preview?.canConfirm} onClick={onConfirm}>
               {busy ? 'Confirming…' : 'Confirm change'}
             </Button>
           </div>
         </div>
       </ModalBody>
     </Modal>
+  )
+}
+
+function ConsequenceDetails({ preview }: { preview: SchedulingConsequencePreview }) {
+  const { financial, makeup } = preview
+
+  const balanceLabel = preview.kind === 'reschedule_one_time' && financial.balanceDeltaCents === 0
+    ? 'No change'
+    : financial.balanceDeltaCents === 0
+      ? `${formatCentsUsd(financial.outstandingBeforeCents)} (no change)`
+      : `${formatCentsUsd(financial.outstandingBeforeCents)} → ${formatCentsUsd(financial.outstandingAfterCents)}`
+
+  const creditLabel = makeup.delta === 0
+    ? `${makeup.availableBefore} available`
+    : `${makeup.availableBefore} → ${makeup.availableAfter} available`
+
+  return (
+    <>
+      <div
+        style={{
+          display: 'grid',
+          gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))',
+          gap: spacing.md,
+          padding: spacing.md,
+          borderRadius: radius.md,
+          background: colors.backgroundSecondary,
+          border: `1px solid ${colors.border}`,
+        }}
+      >
+        <DetailField label="Invoice impact" value={balanceLabel} />
+        <DetailField label="Makeup credits" value={creditLabel} />
+        {financial.accountCreditCents > 0 && (
+          <DetailField label="Account credit" value={formatCentsUsd(financial.accountCreditCents)} />
+        )}
+        {financial.refundReviewCents > 0 && (
+          <DetailField label="External refund review" value={formatCentsUsd(financial.refundReviewCents)} />
+        )}
+      </div>
+
+      <div style={{ display: 'grid', gap: spacing.xs }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: spacing.xs, flexWrap: 'wrap' }}>
+          <Badge variant={financial.balanceDeltaCents === 0 ? 'neutral' : financial.balanceDeltaCents > 0 ? 'warning' : 'info'} size="sm">
+            Billing
+          </Badge>
+          <span style={{ fontSize: typography.sizeSm, color: colors.text }}>{financial.summary}</span>
+        </div>
+        <div style={{ display: 'flex', alignItems: 'center', gap: spacing.xs, flexWrap: 'wrap' }}>
+          <Badge variant={makeup.delta > 0 ? 'success' : makeup.action === 'forfeit' ? 'error' : 'neutral'} size="sm">
+            Makeups
+          </Badge>
+          <span style={{ fontSize: typography.sizeSm, color: colors.text }}>{makeup.summary}</span>
+        </div>
+      </div>
+
+      {preview.requiresReview && preview.reviewReasons.length > 0 && (
+        <Notice variant="warning">
+          {preview.reviewReasons.join(' ')}
+        </Notice>
+      )}
+
+    </>
   )
 }
