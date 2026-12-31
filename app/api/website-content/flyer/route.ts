@@ -30,9 +30,13 @@ export async function POST(request: Request) {
   let input: Record<string, unknown>
   let draftId: string
   try {
-    const body = JSON.parse((await limitedBody(request, 12000)).toString())
+    const raw = await limitedBody(request, 6_000_000)
+    const body = JSON.parse(raw.toString())
     if (!body || typeof body !== 'object' || Array.isArray(body) || typeof body.draftId !== 'string' ||
       !uuidPattern.test(body.draftId)) throw new Error()
+    if (body.action !== 'artwork' && raw.length > 12_000) {
+      return contentJson({ error: 'Upload is too large.' }, 400)
+    }
     input = body
     draftId = body.draftId
   } catch { return contentJson({ error: 'Open a draft to use the design editor.' }, 400) }

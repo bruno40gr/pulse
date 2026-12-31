@@ -227,6 +227,7 @@ export default function ImageStudioPrototype({ initialBrand, connected = true }:
   const [undoCopy, setUndoCopy] = useState<{ headline: string; supportingText: string; ctaLabel: string } | null>(null)
 
   const [choosingPhoto, setChoosingPhoto] = useState(false)
+  const [permissionConfirmed, setPermissionConfirmed] = useState(false)
   const [error, setError] = useState('')
   const [toastMessage, setToastMessage] = useState('')
   const [exportFormatId, setExportFormatId] = useState<PrototypeFormatId>('story-reel')
@@ -237,6 +238,7 @@ export default function ImageStudioPrototype({ initialBrand, connected = true }:
   const photoInputRef = useRef<HTMLInputElement>(null)
   const referenceInputRef = useRef<HTMLInputElement>(null)
   const objectUrlsRef = useRef(new Set<string>())
+  const draftIdRef = useRef('')
 
   useLayoutEffect(() => {
     if (!setDashboardFocus) return
@@ -245,8 +247,11 @@ export default function ImageStudioPrototype({ initialBrand, connected = true }:
   }, [setDashboardFocus])
 
   useEffect(() => {
-    const selected = new URLSearchParams(window.location.search).get('tenant') || getActiveTenantId()
+    const params = new URLSearchParams(window.location.search)
+    const selected = params.get('tenant') || getActiveTenantId()
     setTenant(selected)
+    const draftParam = params.get('draft')
+    draftIdRef.current = draftParam && /^[0-9a-f-]{36}$/i.test(draftParam) ? draftParam : crypto.randomUUID()
   }, [])
 
   useEffect(() => {
@@ -537,29 +542,125 @@ export default function ImageStudioPrototype({ initialBrand, connected = true }:
       return
     }
 
+    const readUrlAsDataUrl = async (url: string): Promise<string | undefined> => {
+      if (!url) return undefined
+      if (url.startsWith('data:image/')) return url
+      try {
+        const res = await fetch(url)
+        const blob = await res.blob()
+        return await new Promise<string | undefined>((resolve, reject) => {
+          const reader = new FileReader()
+          reader.onload = () => resolve(typeof reader.result === 'string' ? reader.result : undefined)
+          reader.onerror = () => reject(new Error('Could not read reference image.'))
+          reader.readAsDataURL(blob)
+        })
+      } catch {
+        return undefined
+      }
+    }
+
     setError('')
     setGenerating(true)
     try {
       const renderedItems: GeneratedArtwork[] = []
       let maxMissing = 0
-      for (const fmtId of targetFormatIds) {
-        const formatBrief: PrototypeBrief = { ...primaryBrief, formatId: fmtId }
-        const rendered = await renderPrototypeArtwork({
-          brief: formatBrief,
-          brand,
-          variant: nextVariant,
-        })
-        if (rendered.missingPhotoCount > maxMissing) maxMissing = rendered.missingPhotoCount
-        renderedItems.push({
-          dataUrl: rendered.dataUrl,
-          width: rendered.width,
-          height: rendered.height,
-          effectiveLayout: rendered.effectiveLayout,
-          snapshotKey: briefSnapshotKey(formatBrief),
-          brief: formatBrief,
-          variant: nextVariant,
-        })
+
+      if (connected && tenant) {
+        const hasLocalUpload = primaryBrief.photos.some(photo => photo.source === 'upload')
+        if (hasLocalUpload) {
+          setError('Choose photos from your approved library to generate with AI. Uploaded photos are preview-only.')
+          return
+        }
+        if (primaryBrief.photos.length > 0 && !permissionConfirmed) {
+          setError('Confirm permission to send the selected photo(s) to the AI image service.')
+          return
+        }
+        const styleReferenceDataUrl =
+          directionMode === 'reference' && primaryBrief.reference
+            ? await readUrlAsDataUrl(primaryBrief.reference.url)
+            : undefined
+        const chosenPalette = paletteChoices.find(option => option.key === primaryBrief.paletteKey)
+        const currentDraftId = draftIdRef.current || crypto.randomUUID()
+        draftIdRef.current = currentDraftId
+
+        for (const fmtId of targetFormatIds) {
+          const formatBrief: PrototypeBrief = { ...primaryBrief, formatId: fmtId }
+          const resolvedFormat = resolvePrototypeFormat(formatBrief)
+          if (!resolvedFormat) {
+            setError('Choose a valid size between 128 and 4,096 pixels per side.')
+            return
+          }
+          const response = await fetch(`/api/website-content/flyer?tenant=${encodeURIComponent(tenant)}`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              action: 'artwork',
+              kind: 'design',
+              draftId: currentDraftId,
+              requestId: crypto.randomUUID(),
+              output: { width: resolvedFormat.width, height: resolvedFormat.height, use: resolvedFormat.use },
+              title: formatBrief.headline.trim(),
+              supportingText: formatBrief.supportingText.trim(),
+              cta: formatBrief.ctaLabel.trim(),
+              location: formatBrief.footerText.trim(),
+              prompt: formatBrief.prompt.trim(),
+              layoutStyle: directionMode === 'layout' ? formatBrief.layoutStyle : undefined,
+              styleReference: styleReferenceDataUrl,
+              photos: formatBrief.photos.map(photo => photo.url),
+              photo: formatBrief.photos[0]?.url,
+              permission: permissionConfirmed,
+              includeLogo: formatBrief.includeLogo,
+              logoSize: formatBrief.logoSize,
+              current: chosenPalette ? { palette: chosenPalette } : {},
+            }),
+          })
+          const payload = (await response.json().catch(() => null)) as {
+            error?: unknown
+            image?: unknown
+            reviewTopEdge?: unknown
+          } | null
+          if (!response.ok || typeof payload?.image !== 'string') {
+            setError(
+              typeof payload?.error === 'string' && payload.error.trim()
+                ? payload.error
+                : 'The AI artwork could not be generated. Please try again.',
+            )
+            return
+          }
+          renderedItems.push({
+            dataUrl: payload.image,
+            width: resolvedFormat.width,
+            height: resolvedFormat.height,
+            effectiveLayout: formatBrief.layoutStyle === 'auto' ? 'solid-type' : formatBrief.layoutStyle,
+            snapshotKey: briefSnapshotKey(formatBrief),
+            brief: formatBrief,
+            variant: nextVariant,
+          })
+          if (payload.reviewTopEdge) {
+            setToastMessage('Generated. Review the top edge around the logo before approving.')
+          }
+        }
+      } else {
+        for (const fmtId of targetFormatIds) {
+          const formatBrief: PrototypeBrief = { ...primaryBrief, formatId: fmtId }
+          const rendered = await renderPrototypeArtwork({
+            brief: formatBrief,
+            brand,
+            variant: nextVariant,
+          })
+          if (rendered.missingPhotoCount > maxMissing) maxMissing = rendered.missingPhotoCount
+          renderedItems.push({
+            dataUrl: rendered.dataUrl,
+            width: rendered.width,
+            height: rendered.height,
+            effectiveLayout: rendered.effectiveLayout,
+            snapshotKey: briefSnapshotKey(formatBrief),
+            brief: formatBrief,
+            variant: nextVariant,
+          })
+        }
       }
+
       if (artwork) setPreviousArtwork(artwork)
       setBrief(primaryBrief)
       setUndoCopy(null)
@@ -859,6 +960,13 @@ export default function ImageStudioPrototype({ initialBrand, connected = true }:
             </SurfacePanel>
           ))}
         </div>
+      )}
+      {connected && activeBrief.photos.some(photo => photo.source === 'library') && (
+        <Checkbox
+          label="I confirm permission to send the selected photo(s) to the AI image service."
+          checked={permissionConfirmed}
+          onChange={event => setPermissionConfirmed(event.target.checked)}
+        />
       )}
     </div>
   )
