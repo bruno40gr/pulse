@@ -1,3 +1,4 @@
+import { schedulingFinancialPilot } from '@/lib/scheduling-financial-pilot'
 import { NextResponse } from 'next/server'
 import { authorizeTenantRequest } from '@/lib/tenant-request'
 import { supabaseAdmin } from '@/lib/supabase/admin'
@@ -26,9 +27,11 @@ async function authorizeStaff(request: Request) {
   if (!context || (role !== 'owner' && role !== 'admin')) {
     return { response: reply({ error: 'Scheduling consequence actions require the school owner or an admin.' }, 403) }
   }
-  if (process.env.ENABLE_OPERATIONAL_CALENDAR_CORRECTIONS !== 'true'
-    || process.env.ENABLE_SCHEDULING_FINANCIAL_CONSEQUENCES !== 'true') {
+  if (!schedulingFinancialPilot(access.tenantId)) {
     return { response: reply({ error: 'Calendar corrections are not enabled.' }, 404) }
+  }
+  if (role === 'admin' && !context.permissions.has('calendar.correct')) {
+    return { response: reply({ error: 'Calendar correction permission is required.' }, 403) }
   }
   const q = new URL(request.url).searchParams
   if (q.getAll('tenant').length !== 1 || [...q.keys()].some(key => key !== 'tenant')) {
