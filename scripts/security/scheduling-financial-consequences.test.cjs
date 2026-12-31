@@ -558,7 +558,7 @@ function makeRequest(body, opts = {}) {
 
 test('consequences route enforces owner/admin auth, feature flag, same-origin, and JSON content-type', async () => {
   const flagOn = createHarness()
-  flagOn.setScenario({ env: { ENABLE_OPERATIONAL_CALENDAR_CORRECTIONS: 'true' } })
+  flagOn.setScenario({ env: { ENABLE_OPERATIONAL_CALENDAR_CORRECTIONS: 'true', ENABLE_SCHEDULING_FINANCIAL_CONSEQUENCES: 'true' } })
   const onRoute = flagOn.load('app/api/academy/operational-calendar/consequences/route.ts')
 
   // Instructor blocked
@@ -585,7 +585,7 @@ test('consequences route enforces owner/admin auth, feature flag, same-origin, a
 
 test('consequences route handles preview, commit, duplicate, stale 409, reverse, and reconcile', async () => {
   const h = createHarness()
-  h.setScenario({ env: { ENABLE_OPERATIONAL_CALENDAR_CORRECTIONS: 'true' } })
+  h.setScenario({ env: { ENABLE_OPERATIONAL_CALENDAR_CORRECTIONS: 'true', ENABLE_SCHEDULING_FINANCIAL_CONSEQUENCES: 'true' } })
   const activeRoute = h.load('app/api/academy/operational-calendar/consequences/route.ts')
 
   h.setScenario({
@@ -671,4 +671,32 @@ test('SchedulingConsequenceModal stays browser-safe and SchoolWeekCalendar previ
   assert.match(calSrc, /\/api\/academy\/operational-calendar\/consequences/)
   assert.match(calSrc, /decision: 'declined'/)
   assert.match(calSrc, /decision: 'confirmed'/)
+})
+
+test('calendar corrections alone do not activate financial writes', async () => {
+  const h = createHarness()
+  h.setScenario({ env: { ENABLE_OPERATIONAL_CALENDAR_CORRECTIONS: 'true', ENABLE_SCHEDULING_FINANCIAL_CONSEQUENCES: 'false' },
+    authUser: OWNER_USER, fixtures: staffFixtures('owner', OWNER_USER) })
+  const route = h.load('app/api/academy/operational-calendar/consequences/route.ts')
+  assert.equal((await route.POST(makeRequest({ action: 'reconcile', accountId: ACCOUNT_ID }))).status, 404)
+})
+
+test('staff must explicitly decide and cannot set the notice interval', async () => {
+  const h = createHarness()
+  h.setScenario({ env: { ENABLE_OPERATIONAL_CALENDAR_CORRECTIONS: 'true', ENABLE_SCHEDULING_FINANCIAL_CONSEQUENCES: 'true' },
+    authUser: OWNER_USER, fixtures: staffFixtures('owner', OWNER_USER),
+    rpcResults: { commit_scheduling_financial_consequences: {}, preview_scheduling_financial_consequences: {} } })
+  const route = h.load('app/api/academy/operational-calendar/consequences/route.ts')
+  for (const decision of [undefined, 'confirm', null]) {
+    const request = { action: 'commit', requestId: REQUEST_ID, proposalId: PROPOSAL_ID, fingerprint: FINGERPRINT, decision }
+    assert.equal((await route.POST(makeRequest(request))).status, 400)
+  }
+  const proposal = { kind: 'cancel_lesson', accountId: ACCOUNT_ID, hoursAhead: 72 }
+  assert.equal((await route.POST(makeRequest({ action: 'preview', proposal }))).status, 400)
+})
+
+test('a failed review cannot silently switch to calendar-only changes', () => {
+  const source = fs.readFileSync(path.join(__dirname, '../../app/dashboard/calendar/SchoolWeekCalendar.tsx'), 'utf8')
+  assert.doesNotMatch(source, /fallbackConsequencePreview/)
+  assert.doesNotMatch(source.slice(source.indexOf('await postConsequence(')), /await postCorrection\(/)
 })

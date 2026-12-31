@@ -28,97 +28,8 @@ function inferInitiator(reason?: string): ChangeInitiator {
   return 'family'
 }
 
-function fallbackConsequencePreview(
-  kind: 'cancel_lesson' | 'reschedule_one_time',
-  initiator: ChangeInitiator,
-  setup: Record<string, SetupRecord[]> | null,
-  isBookedMakeup: boolean,
-): SchedulingConsequencePreview {
-  const raw = setup?.policies?.[0]?.values
-  const noticeHours = Number.parseInt(String(raw?.notice || '').replace(/[^0-9]/g, ''), 10) || 24
-  const expiryMonths = Number.parseInt(String(raw?.expiry || '').replace(/[^0-9]/g, ''), 10) || 6
-  const policySource = raw ? 'policy' : 'default'
-  if (kind === 'reschedule_one_time') {
-    return {
-      kind,
-      initiator,
-      scope: 'occurrence',
-      canConfirm: true,
-      requiresReview: false,
-      reviewReasons: [],
-      makeup: {
-        action: 'preserve',
-        delta: 0,
-        availableBefore: 0,
-        availableAfter: 0,
-        bookedBefore: isBookedMakeup ? 1 : 0,
-        bookedAfter: isBookedMakeup ? 1 : 0,
-        noticeHours,
-        timely: null,
-        expiryMonths,
-        policySource,
-        summary: isBookedMakeup
-          ? 'Keeps the existing makeup credit reserved on the new time without minting a second credit.'
-          : 'Rescheduling preserves the lesson and leaves makeup credits unchanged.',
-      },
-      financial: {
-        adjustmentKind: 'none',
-        balanceDeltaCents: 0,
-        additionalChargeCents: 0,
-        waiveCents: 0,
-        accountCreditCents: 0,
-        refundReviewCents: 0,
-        outstandingBeforeCents: 0,
-        outstandingAfterCents: 0,
-        subscriptionMigration: false,
-        summary: 'One-time move has no billing charge.',
-      },
-      headlines: ['One-time move has no billing charge.'],
-      fingerprint: '0'.repeat(64),
-    }
-  }
-  const teacherOrSchool = initiator === 'teacher' || initiator === 'school'
-  return {
-    kind,
-    initiator,
-    scope: 'occurrence',
-    canConfirm: true,
-    requiresReview: false,
-    reviewReasons: [],
-    makeup: {
-      action: teacherOrSchool ? 'issue' : 'none',
-      delta: teacherOrSchool ? 1 : 0,
-      availableBefore: 0,
-      availableAfter: teacherOrSchool ? 1 : 0,
-      bookedBefore: 0,
-      bookedAfter: 0,
-      noticeHours,
-      timely: null,
-      expiryMonths,
-      policySource,
-      summary: teacherOrSchool
-        ? `${initiator === 'teacher' ? 'Teacher' : 'School'} cancellation protects the family and issues 1 makeup credit.`
-        : `School policy applies ${noticeHours} hours notice for makeup credit eligibility.`,
-    },
-    financial: {
-      adjustmentKind: 'none',
-      balanceDeltaCents: 0,
-      additionalChargeCents: 0,
-      waiveCents: 0,
-      accountCreditCents: 0,
-      refundReviewCents: 0,
-      outstandingBeforeCents: 0,
-      outstandingAfterCents: 0,
-      subscriptionMigration: false,
-      summary: 'Tuition invoice is unchanged; lesson makeup policy handles missed lessons.',
-    },
-    headlines: ['Tuition invoice is unchanged.'],
-    fingerprint: '0'.repeat(64),
-  }
-}
-
 /** The school's own week. No sample rows; nothing is fabricated when data is absent. */
-export default function SchoolWeekCalendar() {
+export default function SchoolWeekCalendar({ financialReview = false }: { financialReview?: boolean }) {
   const router = useRouter()
   const params = useSearchParams()
   const requestedBooking = params.get('add_booking')
@@ -287,6 +198,16 @@ export default function SchoolWeekCalendar() {
       const calendarPreview = await postCorrection('preview')
       if (!calendarPreview.ok) return calendarPreview.data?.error || 'The change could not be reviewed.'
 
+      if (!financialReview) {
+        const applied = await postCorrection(input.status === 'cancelled' ? 'cancel' : 'apply', calendarPreview.data?.fingerprint)
+        if (!applied.ok) return applied.data?.error || 'The change could not be saved.'
+        await reloadOccurrences()
+        return null
+      }
+      if (teacherId !== occurrence.teacherId || occurrence.studentIds?.length !== 1) {
+        return 'Teacher changes and shared lessons need separate review. The lesson is unchanged.'
+      }
+
       const kind = input.status === 'cancelled' ? 'cancel_lesson' : 'reschedule_one_time'
       const initiator = input.status === 'cancelled' ? inferInitiator(reason) : 'staff'
       const studentId = occurrence.studentIds?.[0]
@@ -294,32 +215,29 @@ export default function SchoolWeekCalendar() {
         ? data?.accounts?.find(acc => acc.studentIds.includes(studentId))?.id
         : undefined
 
-      let serverPreview: (SchedulingConsequencePreview & { proposalId?: string }) | null = null
-      if (accountId) {
-        const consequenceRes = await postConsequence({
-          action: 'preview',
-          proposal: {
-            kind,
-            initiator,
-            scope: 'occurrence',
-            accountId,
-            studentId,
-            enrollmentId: occurrence.enrollmentId,
-            seriesId: occurrence.seriesId,
-            occurrenceId: occurrence.id,
-            originalWallStart,
-            proposedWallStart: wallStart,
-            currentDurationMinutes: durationMinutes,
-            reason,
-          },
-        })
-        if (consequenceRes.ok && consequenceRes.data?.preview) {
-          serverPreview = consequenceRes.data.preview as SchedulingConsequencePreview & { proposalId?: string }
-        }
+      if (!accountId) return 'The billing account could not be verified. The lesson is unchanged.'
+      const consequenceRes = await postConsequence({
+        action: 'preview',
+        proposal: {
+          kind,
+          initiator,
+          scope: 'occurrence',
+          accountId,
+          studentId,
+          enrollmentId: occurrence.enrollmentId,
+          seriesId: occurrence.seriesId,
+          occurrenceId: occurrence.id,
+          originalWallStart,
+          proposedWallStart: wallStart,
+          currentDurationMinutes: durationMinutes,
+          reason,
+        },
+      })
+      if (!consequenceRes.ok) return consequenceRes.data?.error || 'The change could not be reviewed.'
+      const serverPreview = consequenceRes.data?.preview as (SchedulingConsequencePreview & { proposalId: string }) | undefined
+      if (!serverPreview?.proposalId || !serverPreview.fingerprint || !serverPreview.financial || !serverPreview.makeup) {
+        return 'The financial review is incomplete. The lesson is unchanged.'
       }
-
-      const previewToShow: SchedulingConsequencePreview & { proposalId?: string } =
-        serverPreview ?? fallbackConsequencePreview(kind, initiator, setup, occurrence.privateMakeup === true)
       const arrangementSummary = input.status === 'cancelled'
         ? `Cancel ${occurrence.title} on ${occurrence.date} at ${occurrence.start} (${reason}).`
         : `Move ${occurrence.title} from ${occurrence.date} at ${occurrence.start} to ${input.date || occurrence.date} at ${input.time || occurrence.start}.`
@@ -328,40 +246,31 @@ export default function SchoolWeekCalendar() {
         const commitRequestId = crypto.randomUUID()
         const handleCancel = async () => {
           setPendingConsequence(current => (current ? { ...current, busy: true, error: '' } : null))
-          if (serverPreview?.proposalId && serverPreview.fingerprint) {
-            await postConsequence({
-              action: 'commit',
-              decision: 'declined',
-              requestId: crypto.randomUUID(),
-              proposalId: serverPreview.proposalId,
-              fingerprint: serverPreview.fingerprint,
-            }).catch(() => null)
-          }
+          await postConsequence({
+            action: 'commit',
+            decision: 'declined',
+            requestId: crypto.randomUUID(),
+            proposalId: serverPreview.proposalId,
+            fingerprint: serverPreview.fingerprint,
+          }).catch(() => null)
           setPendingConsequence(null)
           resolve('Change cancelled; nothing moved.')
         }
 
         const handleConfirm = async () => {
+          if (!serverPreview.canConfirm) return
           setPendingConsequence(current => (current ? { ...current, busy: true, error: '' } : null))
           try {
-            if (serverPreview?.proposalId && serverPreview.fingerprint) {
-              const committed = await postConsequence({
-                action: 'commit',
-                decision: 'confirmed',
-                requestId: commitRequestId,
-                proposalId: serverPreview.proposalId,
-                fingerprint: serverPreview.fingerprint,
-              })
-              if (!committed.ok) {
-                setPendingConsequence(current => (current ? { ...current, busy: false, error: committed.data?.error || 'The change could not be saved.' } : null))
-                return
-              }
-            } else {
-              const applied = await postCorrection(input.status === 'cancelled' ? 'cancel' : 'apply', calendarPreview.data?.fingerprint)
-              if (!applied.ok) {
-                setPendingConsequence(current => (current ? { ...current, busy: false, error: applied.data?.error || 'The change could not be saved.' } : null))
-                return
-              }
+            const committed = await postConsequence({
+              action: 'commit',
+              decision: 'confirmed',
+              requestId: commitRequestId,
+              proposalId: serverPreview.proposalId,
+              fingerprint: serverPreview.fingerprint,
+            })
+            if (!committed.ok) {
+              setPendingConsequence(current => (current ? { ...current, busy: false, error: committed.data?.error || 'The change could not be saved.' } : null))
+              return
             }
             setPendingConsequence(null)
             await reloadOccurrences()
@@ -375,7 +284,7 @@ export default function SchoolWeekCalendar() {
           modal: {
             title: input.status === 'cancelled' ? 'Review cancellation consequences' : 'Review reschedule consequences',
             arrangementSummary,
-            preview: previewToShow,
+            preview: serverPreview,
           },
           busy: false,
           error: '',
@@ -386,7 +295,7 @@ export default function SchoolWeekCalendar() {
     } catch {
       return 'The change could not be saved. Reload and check the lesson.'
     }
-  }, [data?.accounts, externalOccurrences, reloadOccurrences, setup])
+  }, [data?.accounts, externalOccurrences, reloadOccurrences, financialReview])
   const updateSetup = useCallback((next: Record<string, SetupRecord[]>) => setSetup(next), [])
   const exit = useCallback(() => router.push('/dashboard/calendar'), [router])
   const openEvents = (id?: string, instructor?: string) => {

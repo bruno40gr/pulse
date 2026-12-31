@@ -27,7 +27,8 @@ async function authorizeStaff(request: Request) {
   if (!context || (role !== 'owner' && role !== 'admin')) {
     return { response: reply({ error: 'Scheduling consequence actions require the school owner or an admin.' }, 403) }
   }
-  if (process.env.ENABLE_OPERATIONAL_CALENDAR_CORRECTIONS !== 'true') {
+  if (process.env.ENABLE_OPERATIONAL_CALENDAR_CORRECTIONS !== 'true'
+    || process.env.ENABLE_SCHEDULING_FINANCIAL_CONSEQUENCES !== 'true') {
     return { response: reply({ error: 'Calendar corrections are not enabled.' }, 404) }
   }
   const q = new URL(request.url).searchParams
@@ -81,7 +82,8 @@ export async function POST(request: Request) {
       return reply({ error: 'Provide a proposal to preview.' }, 400)
     }
     if (
-      !VALID_KINDS.has(String(proposal.kind || ''))
+      'hoursAhead' in proposal
+      || !VALID_KINDS.has(String(proposal.kind || ''))
       || !VALID_INITIATORS.has(String(proposal.initiator || 'family'))
       || !VALID_SCOPES.has(String(proposal.scope || 'occurrence'))
       || !isUuid(proposal.accountId)
@@ -97,7 +99,10 @@ export async function POST(request: Request) {
   }
 
   if (action === 'commit') {
-    const decision = body.decision === 'declined' ? 'declined' : 'confirmed'
+    const decision = body.decision
+    if (decision !== 'confirmed' && decision !== 'declined') {
+      return reply({ error: 'Confirm or decline the reviewed change.' }, 400)
+    }
     if (
       !isUuid(body.requestId)
       || !isUuid(body.proposalId)
