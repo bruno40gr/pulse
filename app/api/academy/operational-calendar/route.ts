@@ -1,3 +1,4 @@
+import { schedulingFinancialPilot } from '@/lib/scheduling-financial-pilot'
 import { NextResponse } from 'next/server'
 import { authorizeTenantRequest } from '@/lib/tenant-request'
 import { PERMISSIONS } from '@/lib/permissions'
@@ -143,7 +144,10 @@ export async function GET(request: Request) {
       })
     }
     const canManageEvents = eventsEnabled && (context.roleKey === 'owner' || context.permissions.has(PERMISSIONS.schedulingManage))
-    return NextResponse.json({ revision: null, tenant: access.tenantId, occurrences, eventsUnavailable, canManageEvents, canManageMakeups }, { headers })
+    return NextResponse.json({
+      revision: null, tenant: access.tenantId, occurrences, eventsUnavailable, canManageEvents, canManageMakeups,
+      ...(schedulingFinancialPilot(access.tenantId) ? { financialReview: true } : {}),
+    }, { headers })
   } catch {
     return NextResponse.json({ error: 'The school calendar could not be read.' }, { status: 503, headers })
   }

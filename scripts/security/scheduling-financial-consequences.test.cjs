@@ -567,6 +567,11 @@ test('consequences route enforces owner/admin auth, feature flag, same-origin, a
   const denied = await onRoute.POST(makeRequest({ action: 'reconcile', accountId: ACCOUNT_ID }))
   assert.equal(denied.status, 403)
 
+  flagOn.setScenario({ authUser: OWNER_USER, fixtures: staffFixtures('admin', OWNER_USER) })
+  const noPermission = await onRoute.POST(makeRequest({ action: 'reconcile', accountId: ACCOUNT_ID }))
+  assert.equal(noPermission.status, 403)
+  assert.match((await noPermission.json()).error, /correction permission/i)
+
   // Cross-origin blocked
   flagOn.setScenario({ authUser: OWNER_USER, fixtures: staffFixtures('owner', OWNER_USER) })
   const crossOrigin = await onRoute.POST(makeRequest({ action: 'reconcile', accountId: ACCOUNT_ID }, { origin: 'https://evil.example' }))
@@ -607,6 +612,10 @@ test('consequences route handles preview, commit, duplicate, stale 409, reverse,
     }))
     assert.equal(ambiguous.status, 400)
   }
+  const roster = { kind: 'cancel_lesson', initiator: 'teacher', scope: 'occurrence',
+    studentPersonId: ACCOUNT_ID, seriesId: PROPOSAL_ID, occurrenceId: REQUEST_ID, enrollmentId: OWNER_USER.id }
+  assert.equal((await activeRoute.POST(makeRequest({ action: 'preview', proposal: roster }))).status, 200)
+  assert.equal((await activeRoute.POST(makeRequest({ action: 'preview', proposal: { ...roster, accountId: ACCOUNT_ID } }))).status, 400)
   const previewRes = await activeRoute.POST(makeRequest({
     action: 'preview',
     proposal: { kind: 'cancel_lesson', initiator: 'teacher', scope: 'occurrence', accountId: ACCOUNT_ID },
@@ -707,4 +716,39 @@ test('a failed review cannot silently switch to calendar-only changes', () => {
   const source = fs.readFileSync(path.join(__dirname, '../../app/dashboard/calendar/SchoolWeekCalendar.tsx'), 'utf8')
   assert.doesNotMatch(source, /fallbackConsequencePreview/)
   assert.doesNotMatch(source.slice(source.indexOf('await postConsequence(')), /await postCorrection\(/)
+})
+
+test('financial pilot is scoped to the authorized Headliner calendar, including legacy writes', async () => {
+  const other = '00000000-0000-0000-0000-000000000099'
+  for (const [tenant, enabled, pilot] of [[HEAD, true, true], [other, true, false], [HEAD, false, false]]) {
+    const h = createHarness()
+    const fixtures = JSON.parse(JSON.stringify(staffFixtures('owner', OWNER_USER)).replaceAll(HEAD, tenant))
+    fixtures.tenants[0].slug = tenant === HEAD ? 'headliner' : 'other'
+    h.setScenario({
+      authUser: OWNER_USER, fixtures,
+      env: { ENABLE_OPERATIONAL_CALENDAR_CORRECTIONS: 'true', ENABLE_SCHEDULING_FINANCIAL_CONSEQUENCES: String(enabled) },
+      rpcResults: { operational_calendar_gateway: { fingerprint: FINGERPRINT }, cancel_lesson_with_credit: { ok: true },
+        read_school_calendar_occurrences: [], reconcile_scheduling_financial_state: { consistent: true } },
+    })
+    const root = 'https://app.headlinerma.com/api/academy/operational-calendar'
+    const read = h.load('app/api/academy/operational-calendar/route.ts')
+    const response = await read.GET(new Request(root + '?tenant=' + tenant))
+    assert.equal(response.status, 200)
+    assert.equal((await response.json()).financialReview === true, pilot)
+    const legacy = h.load('app/api/academy/operational-calendar/corrections/route.ts')
+    const financial = h.load('app/api/academy/operational-calendar/consequences/route.ts')
+    const url = root + '/corrections?tenant=' + tenant
+    const body = { series_id: PROPOSAL_ID, revision: 1, reason: 'Fictional move', scope: 'occurrence', patch: { status: 'confirmed' } }
+    assert.equal((await legacy.POST(makeRequest({ ...body, action: 'preview' }, { url }))).status, 200)
+    for (const action of ['apply', 'cancel']) {
+      const patch = { status: action === 'apply' ? 'confirmed' : 'cancelled' }
+      const before = h.getQueries().filter(q => q.operation === 'rpc').length
+      const result = await legacy.POST(makeRequest({ ...body, action, patch, preview_fingerprint: FINGERPRINT }, { url }))
+      assert.equal(result.status, pilot ? 409 : 200)
+      assert.equal(h.getQueries().filter(q => q.operation === 'rpc').length - before, pilot ? 0 : 1)
+    }
+    const reconcile = await financial.POST(makeRequest({ action: 'reconcile', accountId: ACCOUNT_ID },
+      { url: root + '/consequences?tenant=' + tenant }))
+    assert.equal(reconcile.status, pilot ? 200 : 404)
+  }
 })

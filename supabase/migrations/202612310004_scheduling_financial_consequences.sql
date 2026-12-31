@@ -1,25 +1,17 @@
--- Scheduling › ODE-34 (coordinated with ODE-30, ODE-35, Billing › ODE-119).
--- Local branch migration only — rehearse in isolated Docker PostgreSQL before any production cutover.
--- Closed tables, immutable financial adjustment ledger, atomic commit & reversal, and reconciliation.
+-- Scheduling › ODE-34. Headliner staff financial review.
 BEGIN;
+SET LOCAL lock_timeout = '5s';
 
--- Allow full post-issuance invoice waivers (credit = cents) so waived unpaid invoices settle to $0.00 exactly.
-DO $relax_credit$
-DECLARE
-  v_con text;
-BEGIN
-  SELECT conname INTO v_con
-  FROM pg_catalog.pg_constraint
-  WHERE conrelid = 'public.contact_charges'::regclass
-    AND contype = 'c'
-    AND pg_catalog.pg_get_constraintdef(oid) ~* 'credit\s*<\s*cents'
-  LIMIT 1;
-  IF v_con IS NOT NULL THEN
-    EXECUTE format('ALTER TABLE public.contact_charges DROP CONSTRAINT %I', v_con);
-    ALTER TABLE public.contact_charges
-      ADD CONSTRAINT contact_charges_credit_range CHECK (credit >= 0 AND credit <= cents);
-  END IF;
-END $relax_credit$;
+-- Only Headliner can fully waive an issued charge. All other schools and
+-- unissued charges retain the existing strict credit limit.
+ALTER TABLE public.contact_charges
+  DROP CONSTRAINT contact_charges_check,
+  ADD CONSTRAINT contact_charges_credit_range CHECK (
+    credit >= 0 AND (credit < cents OR (
+      tenant_id = '00000000-0000-0000-0000-000000000001'::uuid
+      AND issued_at IS NOT NULL AND credit = cents
+    ))
+  );
 
 CREATE TABLE IF NOT EXISTS public.scheduling_change_proposals (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -153,6 +145,10 @@ SECURITY DEFINER
 SET search_path = pg_catalog
 AS $$
 BEGIN
+  -- Match the server's Headliner pilot even for service-role callers.
+  IF p_tenant IS DISTINCT FROM '00000000-0000-0000-0000-000000000001'::uuid THEN
+    RAISE insufficient_privilege;
+  END IF;
   IF p_actor IS NULL OR p_auth_source IS NULL OR p_auth_source NOT IN ('supabase', 'legacy') THEN
     RAISE insufficient_privilege;
   END IF;
@@ -265,6 +261,7 @@ DECLARE
   v_shift int;
   v_target timestamp;
   v_targets jsonb;
+  v_coverage jsonb;
   v_conflict boolean;
   v_recipient jsonb;
 BEGIN
@@ -312,6 +309,7 @@ BEGIN
     JOIN public.students st ON (st.tenant_id,st.id,st.account_id)=(s.tenant_id,s.student_id,v_account)
     JOIN public.enrollments e ON (e.tenant_id,e.id,e.student_id)=(s.tenant_id,s.enrollment_id,st.id)
     WHERE o.tenant_id=p_tenant AND o.id=v_occ_id AND s.id=v_series_id AND o.status='confirmed'
+      AND (NOT (p_proposal ? 'studentPersonId') OR st.person_id=(p_proposal->>'studentPersonId')::uuid)
       AND e.service_type='private' AND st.id=v_student AND e.id=v_enrollment
       AND NOT EXISTS (SELECT FROM public.operational_calendar_series_students m
         WHERE m.tenant_id=p_tenant AND m.series_id=s.id AND m.joined_on<=o.original_date
@@ -326,9 +324,10 @@ BEGIN
     SELECT * INTO v_terms FROM public.contact_billing_terms t
       WHERE (t.tenant_id,t.account_id,t.student_id,t.enrollment_id)=(p_tenant,v_account,v_student,v_enrollment)
         AND t.starts_on<=v_lesson.original_date AND (t.ends_before IS NULL OR t.ends_before>v_lesson.original_date);
-    IF v_terms.enrollment_id IS NOT NULL THEN
-      v_billing_basis:=v_terms.basis;
+    IF NOT FOUND OR v_terms.verified_at IS NULL OR v_terms.verified_at>now() THEN
+      RAISE EXCEPTION 'Verify billing terms for this lesson' USING ERRCODE='PT409';
     END IF;
+    v_billing_basis:=v_terms.basis;
     IF v_lesson_delta<>0 OR v_affected_lessons<>1 OR v_total_lessons IS NOT NULL
       OR (p_proposal ? 'billingBasis' AND p_proposal->>'billingBasis' IS DISTINCT FROM v_billing_basis)
       OR (v_per_lesson IS NOT NULL AND v_per_lesson IS DISTINCT FROM v_terms.rate_cents)
@@ -388,6 +387,30 @@ BEGIN
         RAISE EXCEPTION 'Choose a valid weekly interval and first lesson' USING ERRCODE='PT409';
       END IF;
     END IF;
+    -- One verified service period must cover the original, current and
+    -- destination dates of each changed lesson. Never silently move a fee
+    -- across periods, or skip a gap later in a weekly series.
+    WITH affected AS (
+      SELECT o.id,o.original_date,o.wall_start::date AS current_day,
+        coalesce(v_target,o.wall_start+make_interval(mins=>v_shift),o.wall_start)::date AS new_day
+      FROM public.operational_calendar_occurrences o
+      WHERE o.tenant_id=p_tenant AND o.series_id=v_series_id AND o.status='confirmed'
+        AND (o.id=v_occ_id OR (v_kind='reschedule_recurring' AND o.original_date>=v_lesson.original_date
+          AND NOT o.is_exception AND NOT coalesce(o.source_evidence ? 'makeup_credit',false)))
+    )
+    SELECT jsonb_agg(jsonb_build_array(a.id,bp.id,bp.service_start,bp.service_end,bp.verified_at) ORDER BY a.id)
+    INTO v_coverage FROM affected a
+    LEFT JOIN public.contact_billing_periods bp ON bp.enrollment_id=v_terms.enrollment_id
+      AND bp.verified_at<=now()
+      AND bp.service_start>=v_terms.starts_on
+      AND (v_terms.ends_before IS NULL OR bp.service_end<=v_terms.ends_before)
+      AND bp.service_start<=least(a.original_date,a.current_day,a.new_day)
+      AND bp.service_end>greatest(a.original_date,a.current_day,a.new_day)
+    HAVING count(*)=count(bp.id) AND count(*)=count(DISTINCT a.id);
+    IF v_coverage IS NULL THEN
+      RAISE EXCEPTION 'Review billing coverage for all affected dates' USING ERRCODE='PT409';
+    END IF;
+
     IF v_kind IN ('reschedule_recurring','reschedule_one_time','change_terms') THEN
       -- Compare all resulting intervals, including untouched exceptions and other series.
       WITH projected AS (
@@ -735,7 +758,7 @@ BEGIN
   IF v_adj_kind='staff_review' THEN v_can_confirm:=false; END IF;
   v_fp_payload := jsonb_build_object(
     'version', 2, 'tenant',p_tenant,'proposal',p_proposal,'targets',v_targets,
-    'recipient',v_recipient,'terms',to_jsonb(v_terms),'segment',to_jsonb(v_segment),
+    'coverage',v_coverage,'recipient',v_recipient,'terms',to_jsonb(v_terms),'segment',to_jsonb(v_segment),
     'timely',v_timely,'policy',v_policy,'verifiedPrice',v_price,'review',v_review_reasons,
     'kind', v_kind,
     'initiator', v_initiator,
@@ -816,8 +839,27 @@ DECLARE
   v_eval jsonb;
   v_id uuid := gen_random_uuid();
   v_account uuid := (p_proposal->>'accountId')::uuid;
+  v_student uuid;
 BEGIN
   PERFORM public.scheduling_financial_actor_check(p_tenant, p_actor, p_auth_source);
+  -- The calendar roster uses people, not billing student IDs. Resolve the
+  -- exact enrollment and save both identities for the locked recheck.
+  IF p_proposal ? 'studentPersonId' THEN
+    IF p_proposal ?| ARRAY['studentId','accountId'] OR p_proposal->>'kind'='cancel_booking' THEN
+      RAISE invalid_parameter_value;
+    END IF;
+    SELECT st.id,st.account_id INTO v_student,v_account
+    FROM public.operational_calendar_occurrences o
+    JOIN public.operational_calendar_series s ON (s.tenant_id,s.id)=(o.tenant_id,o.series_id)
+    JOIN public.students st ON (st.tenant_id,st.id)=(s.tenant_id,s.student_id)
+    WHERE o.tenant_id=p_tenant AND o.id=(p_proposal->>'occurrenceId')::uuid
+      AND s.id=(p_proposal->>'seriesId')::uuid AND s.enrollment_id=(p_proposal->>'enrollmentId')::uuid
+      AND st.person_id=(p_proposal->>'studentPersonId')::uuid;
+    IF NOT FOUND OR v_account IS NULL THEN
+      RAISE EXCEPTION 'Verify the student and account for this lesson' USING ERRCODE='PT409';
+    END IF;
+    p_proposal:=p_proposal||jsonb_build_object('studentId',v_student,'accountId',v_account);
+  END IF;
   v_eval := public.compute_scheduling_financial_consequences(p_tenant, p_proposal);
 
   INSERT INTO public.scheduling_change_proposals(

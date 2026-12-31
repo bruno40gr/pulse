@@ -22,7 +22,8 @@ import type { ChangeInitiator, SchedulingConsequencePreview } from '@/lib/schedu
 const emptyMakeups: MakeupPreviewState = { items: [], absences: [] }
 
 /** The school's own week. No sample rows; nothing is fabricated when data is absent. */
-export default function SchoolWeekCalendar({ financialReview = false }: { financialReview?: boolean }) {
+export default function SchoolWeekCalendar() {
+  const [financialReview, setFinancialReview] = useState(false)
   const router = useRouter()
   const params = useSearchParams()
   const requestedBooking = params.get('add_booking')
@@ -75,6 +76,7 @@ export default function SchoolWeekCalendar({ financialReview = false }: { financ
           .catch(() => ({ occurrences: [] }))
         if (!cancelled) {
           tenant.current = typeof calendar.tenant === 'string' ? calendar.tenant : ''
+          setFinancialReview(calendar.financialReview === true)
           setCanManageMakeups(calendar.canManageMakeups === true)
           setExternalOccurrences(Array.isArray(calendar.occurrences) ? calendar.occurrences : [])
           setEventAccess({ manage: calendar.canManageEvents === true, unavailable: calendar.eventsUnavailable === true })
@@ -111,6 +113,7 @@ export default function SchoolWeekCalendar({ financialReview = false }: { financ
       return
     }
     setRefreshError('')
+    setFinancialReview(calendar.financialReview === true)
     setCanManageMakeups(calendar.canManageMakeups === true)
     setExternalOccurrences(calendar.occurrences)
     setEventAccess({ manage: calendar.canManageEvents === true, unavailable: calendar.eventsUnavailable === true })
@@ -205,20 +208,15 @@ export default function SchoolWeekCalendar({ financialReview = false }: { financ
       const kind = input.status === 'cancelled' ? 'cancel_lesson' : 'reschedule_one_time'
       const initiator = input.status === 'cancelled' ? input.initiator : 'staff'
       if (!initiator) return 'Choose who requested the cancellation.'
-      const studentId = occurrence.studentIds?.[0]
-      const accountId = studentId
-        ? data?.accounts?.find(acc => acc.studentIds.includes(studentId))?.id
-        : undefined
-
-      if (!accountId) return 'The billing account could not be verified. The lesson is unchanged.'
+      const studentPersonId = occurrence.studentIds[0]
+      if (!studentPersonId || !occurrence.enrollmentId) return 'The billing account could not be verified. The lesson is unchanged.'
       const consequenceRes = await postConsequence({
         action: 'preview',
         proposal: {
           kind,
           initiator,
           scope: 'occurrence',
-          accountId,
-          studentId,
+          studentPersonId,
           enrollmentId: occurrence.enrollmentId,
           seriesId: occurrence.seriesId,
           occurrenceId: occurrence.id,
@@ -290,7 +288,7 @@ export default function SchoolWeekCalendar({ financialReview = false }: { financ
     } catch {
       return 'The change could not be saved. Reload and check the lesson.'
     }
-  }, [data?.accounts, externalOccurrences, reloadOccurrences, financialReview])
+  }, [externalOccurrences, reloadOccurrences, financialReview])
   const updateSetup = useCallback((next: Record<string, SetupRecord[]>) => setSetup(next), [])
   const exit = useCallback(() => router.push('/dashboard/calendar'), [router])
   const openEvents = (id?: string, instructor?: string) => {
