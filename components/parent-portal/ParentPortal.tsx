@@ -74,6 +74,7 @@ export function ParentPortal(props: Props) {
     const value = new URLSearchParams(window.location.search).get('portal')
     return value === 'makeups' || value === 'notes' || value === 'account' || value === 'lessons' || value === 'billing' || value === 'payment-methods' ? value : 'home'
   })
+  const [askTarget, setAskTarget] = useState<{ invoice?: string; student?: string }>()
   const [openedAccount, setOpenedAccount] = useState(section === 'account')
   const contentRef = useRef<HTMLElement>(null)
   const [studentId, setStudentId] = useState('')
@@ -134,6 +135,7 @@ export function ParentPortal(props: Props) {
     const previous = document.body.style.overflow
     if (!embedded) document.body.style.overflow = 'hidden'
     const restore = () => {
+      setAskTarget(undefined)
       const value = new URLSearchParams(window.location.search).get('portal')
       if (value === 'account') setOpenedAccount(true)
       setSection(value === 'makeups' || value === 'notes' || value === 'account' || value === 'lessons' || value === 'billing' || value === 'payment-methods' ? value : 'home')
@@ -149,7 +151,20 @@ export function ParentPortal(props: Props) {
     heading?.focus({ preventScroll: true })
   }, [section, lessonId, makeupId, invoiceId, moveId])
 
+  useEffect(() => {
+    if (section !== 'account' || !askTarget?.student) return
+    const target = Array.from(contentRef.current?.querySelectorAll<HTMLElement>('[data-dependent-id]') ?? [])
+      .find(node => node.dataset.dependentId === askTarget.student)
+    if (!target) return
+    const frame = requestAnimationFrame(() => {
+      target.focus({ preventScroll: true })
+      target.scrollIntoView({ block: 'center' })
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [section, askTarget])
+
   function navigate(next: Section) {
+    setAskTarget(undefined)
     if (next === 'account') setOpenedAccount(true)
     const params = new URLSearchParams(window.location.search)
     params.set('portal', next)
@@ -226,7 +241,12 @@ export function ParentPortal(props: Props) {
   return <InlineWorkspaceContext.Provider value={true}><div className={styles.portal} data-parent-portal="" style={{ fontFamily: typography.fontSans, ...(embedded ? { position: 'relative', inset: 'auto', zIndex: 'auto', minHeight: '100dvh' } : {}) }}>
     <PortalHeader holderName={account.holderName}>
       {live ? <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-        {live.askRead && <ParentAsk read={live.askRead} section={section} />}
+        {live.askRead && <ParentAsk read={live.askRead} section={section} onOpen={target => {
+          if (target.student && contentRef.current?.querySelector('[data-dependent-view="add"]')) return false
+          navigate(target.section)
+          setAskTarget(target)
+          return true
+        }} />}
         {live.session}
       </div> : <Button variant="destructive" size="sm" onClick={props.onExit}><ArrowLeft size={15} aria-hidden="true" />Back to Headliner</Button>}
     </PortalHeader>
@@ -266,7 +286,7 @@ export function ParentPortal(props: Props) {
           {renderLessons()}
           {filteredLessons.length > lessonLimit && <Button variant="secondary" size="sm" onClick={() => setLessonLimit(value => value + 16)}>Show more lessons</Button>}
         </>}
-      </> : section === 'account' ? null : live ? <ParentBilling family={live} tenant={live.billingTenant} /> : section === 'billing' ? <>
+      </> : section === 'account' ? null : live ? <ParentBilling askTarget={askTarget} family={live} tenant={live.billingTenant} /> : section === 'billing' ? <>
         <PortalHeading title="Billing" subtitle={`Invoices billed to ${account.holderName}.`} right={billingActions} />
         <DenseSectionPanel title={totalKnown ? `${previewMoney(balance, 'USD')} due` : 'Balance unavailable'} headingLevel="h2" actions={!live && open.length > 1 ? <Button variant="secondary" onClick={() => setPayment({ kind: 'pay-all', invoiceIds: open.map(invoice => invoice.id) })}>Pay total</Button> : undefined}>{!live && <span className={styles.muted}>Payments use the saved payment method you choose. You’ll review before confirming.</span>}</DenseSectionPanel>
         <section aria-label="Your invoices" className={styles.stack}><InvoiceHistoryFilter value={invoiceView} onChange={setInvoiceView} />{filterInvoiceHistory(visible.invoices, invoiceView).map(invoice => <InvoiceCard key={invoice.id} invoice={invoice} onView={() => setInvoiceId(invoice.id)} onPay={live ? undefined : () => setPayment({ kind: 'pay', invoiceId: invoice.id })} />)}{!filterInvoiceHistory(visible.invoices, invoiceView).length && <EmptyState icon={<Receipt />} title={invoiceView === 'past' ? 'No past invoices' : invoiceView === 'unpaid' ? 'No unpaid invoices' : 'No invoices'} />}</section>

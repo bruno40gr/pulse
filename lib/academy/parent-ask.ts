@@ -3,7 +3,17 @@ import { formatScheduleDate, formatScheduleTime, shiftDate, weekStart } from './
 import { previewMoney, previewStudentName } from './academy-student-preview'
 import type { PortalRecords } from './parent-portal-records'
 
+export type AskContext = { invoices?: string[]; students?: string[] }
+export type AskDestination = {
+  section: 'account' | 'billing' | 'lessons' | 'notes' | 'makeups' | 'home'
+  student?: string
+  invoice?: string
+  label: string
+}
+
 export type FamilyAnswer = {
+  context?: AskContext
+  destination?: AskDestination
   title: string
   scope?: string
   lines?: { text: string; details?: string[] }[]
@@ -41,6 +51,7 @@ function billingReport(family: PortalRecords, overdue: boolean): FamilyAnswer {
   return {
     title: money(overdue ? balance.overdue : balance.due) + (overdue ? ' overdue' : ' due'),
     scope: ['Account · ' + family.account.holderName, overdue ? 'Past due invoices' : 'All unpaid invoices', date(family.today)].join(' · '),
+    context: { invoices: rows.map(i => i.id) },
     lines: rows.map(invoiceEvidence),
   }
 }
@@ -64,6 +75,7 @@ function issuedReport(family: PortalRecords, period: string): FamilyAnswer {
   return {
     title: money(invoices.reduce((n, i) => n + invoiceTotal(i), 0)) + ' invoiced',
     scope,
+    context: { invoices: invoices.map(i => i.id) },
     lines: invoices.map(invoiceEvidence),
   }
 }
@@ -96,9 +108,57 @@ function lessonReport(family: PortalRecords, student: string, period: string, no
       visible.length + ' upcoming lesson' + (visible.length === 1 ? '' : 's'),
     scope: [name, start ? (start === end ? date(start) : date(start) + ' – ' + date(end)) : period || 'Next scheduled time',
       zones.size === 1 ? zoneLabel([...zones][0], now) : ''].filter(Boolean).join(' · '),
+    context: { students: [...new Set(visible.map(l => l.student.id))] },
     lines: visible.map(l => ({ text: [previewStudentName(l.student).trim(), l.program, date(l.date), formatScheduleTime(l.time),
       zones.size > 1 && zoneLabel(l.timezone, now), l.teacher, l.room].filter(Boolean).join(' · ') })),
   }
+}
+
+// Only explicit requests can offer navigation. Match against the current
+// projection even when a previous answer supplied the reference.
+export function requestedRecord(family: PortalRecords, text: string, previous: AskContext = {}): FamilyAnswer | undefined {
+  const intent = normalize(text.trim()).match(/^(?:please )?(?:(?:can|could|would) you )?(open|view|go to|take me to|show me|show|let me see|can i see|can i open) (.+)$/)
+  if (!intent || text.length > 200) return
+  const target = intent[2].replace(/^(?:the |my )/, '')
+  const sections = ['account', 'billing', 'lessons', 'notes', 'makeups', 'home'] as const
+  const section = sections.find(key => key === target)
+  if (section) {
+    const title = section[0].toUpperCase() + section.slice(1)
+    return { title, destination: { section, label: 'Open ' + title } }
+  }
+
+  const account = target.match(/^(.+?)s (?:account|profile|contact details)$/)?.[1] ??
+    target.match(/^(?:account|profile|contact details) for (.+)$/)?.[1]
+  const followStudent = /^(?:(?:that|this) (?:person|student|child)s|their|his|her) (?:account|profile|contact details)$/.test(target)
+  if (account || followStudent) {
+    const children = family.children.filter(child => followStudent
+      ? previous.students?.length === 1 && previous.students[0] === child.id
+      : [child.name, child.firstName].some(name => name && normalize(name) === account))
+    if (children.length !== 1) return { title: 'Which student? Include their full name in the request.' }
+    const child = children[0]
+    return { title: child.name, scope: 'Family contact details', context: { students: [child.id] },
+      destination: { section: 'account', student: child.id, label: 'Open ' + child.firstName + '’s account' } }
+  }
+
+  const followInvoice = /^(?:this|that) invoice$/.test(target)
+  const invoice = target.match(/^invoice(?: (?:from |for |issued |dated |#)?(.+))?$/) ??
+    target.match(/^([a-z]+ \d{4}) invoice$/)
+  if (!invoice && !followInvoice) return
+  const hint = invoice?.[1]
+  const ids = followInvoice || !hint ? previous.invoices : undefined
+  const rows = family.data.invoices.filter(row => {
+    if (ids) return ids.length === 1 && ids[0] === row.id
+    if (!hint) return !followInvoice
+    return [row.id, row.date, date(row.date), formatScheduleDate(row.date, { dateStyle: 'long' }),
+      formatScheduleDate(row.date, { year: 'numeric', month: 'long' })]
+      .some(value => normalize(value).replace(',', '') === hint.replace(',', ''))
+  })
+  if (rows.length !== 1) {
+    return { title: 'Which invoice? Include the issue date or invoice number.' }
+  }
+  const row = rows[0]
+  return { title: 'Invoice issued ' + date(row.date), scope: money(invoiceTotal(row)) + ' · ' + row.status,
+    destination: { section: 'billing', invoice: row.id, label: 'View invoice' }, context: { invoices: [row.id] } }
 }
 
 // Only a complete, supported question can select a report. Never infer a different
@@ -152,6 +212,7 @@ export function answerFamilyQuestion(family: PortalRecords, question: string, no
   if (/^(?:when do )?(?:(?:how many|what are|do i have|do we have) )?(?:my |our |any )?(?:available |unused )?make[ -]?ups?(?: credits?)?(?: do (?:i|we) have)?(?: available| left| expire)?$/.test(q)) {
     const credits = family.credits.filter(c => children.some(child => child.id === c.studentId))
     return { title: credits.length + ' available makeup credit' + (credits.length === 1 ? '' : 's'), scope,
+      context: { students: [...new Set(credits.map(c => c.studentId))] },
       lines: credits.map(c => ({ text: [children.find(child => child.id === c.studentId)?.name, c.program,
         c.duration + ' min', c.expires ? 'Expires ' + date(c.expires) : 'No expiry listed'].join(' · ') })),
     }
@@ -159,7 +220,8 @@ export function answerFamilyQuestion(family: PortalRecords, question: string, no
   if (/^(?:(?:what are )?(?:my |our )?(?:current )?subscriptions|what (?:am i|are we) subscribed to)$/.test(q)) {
     const lines = children.flatMap(c => c.subscriptions.map(p => ({ text: [c.name, p.program, money(p.rate),
       p.perLesson ? 'Per scheduled lesson' : p.cadence, 'From ' + date(p.starts), p.ends && 'Through ' + date(p.ends)].filter(Boolean).join(' · ') })))
-    return { title: lines.length ? 'Current and upcoming subscriptions' : 'No subscriptions listed', scope, lines }
+    return { context: { students: children.filter(c => c.subscriptions.length).map(c => c.id) },
+      title: lines.length ? 'Current and upcoming subscriptions' : 'No subscriptions listed', scope, lines }
   }
   if (/\b(pay|paid|refunds?|payments?|transactions?)\b/.test(q)) return {
     title: 'I can’t verify a complete payment history. Only transactions linked to verified invoices are available.',

@@ -35,7 +35,7 @@ async function exchange(tenant: string, command: Record<string, string>): Promis
   return response.json()
 }
 
-export function ParentBilling({ family, tenant }: { family: PortalRecords; tenant?: string }) {
+export function ParentBilling({ family, tenant, askTarget }: { family: PortalRecords; tenant?: string; askTarget?: { invoice?: string } }) {
   const { account, children, data: { invoices }, billingComplete } = family
   const compact = useIsMobile(1120)
   const [invoiceLimit, showInvoices] = useState(3)
@@ -43,7 +43,10 @@ export function ParentBilling({ family, tenant }: { family: PortalRecords; tenan
   const [filtersOpen, toggleFilters] = useState(false)
   const [payerOpen, togglePayer] = useState(false)
   const [view, setView] = useState<InvoiceHistoryView>('all')
-  const [selected, select] = useState('')
+  const [selected, select] = useState(askTarget?.invoice ?? '')
+  useEffect(() => {
+    if (askTarget) select(askTarget.invoice ?? '')
+  }, [askTarget])
   const [form, edit] = useState('')
   const [activity, setActivity] = useState<Activity>()
   const [retry, reload] = useState(0)

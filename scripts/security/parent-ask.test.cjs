@@ -5,7 +5,7 @@ const { createHarness } = require('./synthetic-harness.cjs')
 const h = createHarness()
 h.setScenario({})
 const { portalRecords } = h.load('lib/academy/parent-portal-records.ts')
-const { answerFamilyQuestion: answer, familyBalance } = h.load('lib/academy/parent-ask.ts')
+const { answerFamilyQuestion: answer, requestedRecord, familyBalance } = h.load('lib/academy/parent-ask.ts')
 const now = new Date('2028-02-07T03:00:00Z') // Sunday evening in California
 function example(other='Maya') {
   return portalRecords({
@@ -71,4 +71,36 @@ test('Ask distinguishes amounts invoiced from amounts due and clarifies missing 
   assert.match(answer(family,'Invoices for February 2027').title,/can’t verify/)
   assert.equal(answer(family,'How many lessons does Maya have next week?', now).lines.length,1)
   assert.match(answer(family,'When do my makeup credits expire?').lines[0].text,/Apr 1, 2028/)
+})
+
+test('Ask only offers explicit portal destinations and never guesses a student', () => {
+  const family = example()
+  for (const q of ['When is my next lesson?', 'What is my balance?', 'Show my subscriptions', 'Cancel my lesson', 'Open https://other.invalid']) {
+    assert.equal(requestedRecord(family, q), undefined)
+    assert.equal(answer(family, q).destination, undefined)
+  }
+  assert.equal(requestedRecord(family, 'Show me Alex’s account').destination.student, 'one')
+  assert.equal(requestedRecord(family, 'Open profile for Maya Song').destination.student, 'two')
+  assert.equal(requestedRecord(family, 'Open account for Taylor').destination, undefined)
+  assert.equal(requestedRecord(example('Alex'), "View Alex's profile").destination, undefined)
+  assert.equal(requestedRecord(example('Alex'), "View Alex Song's profile").destination.student, 'two')
+  const previous = answer(family, 'When is my next lesson?').context
+  assert.equal(requestedRecord(family, 'Show me their account', previous).destination.student, 'one')
+  assert.equal(requestedRecord(family, "Open this person's account").destination, undefined)
+  family.children = family.children.slice(1)
+  assert.equal(requestedRecord(family, 'Show me their account', previous).destination, undefined)
+})
+
+test('Ask resolves only one visible invoice in context and rechecks it on opening', () => {
+  const family = example()
+  const follow = 'Let me see that invoice'
+  assert.equal(requestedRecord(family, follow).destination, undefined)
+  assert.equal(requestedRecord(family, follow, answer(family, 'How much do I owe?').context).destination, undefined)
+  const context = answer(family, 'What is overdue?').context
+  assert.equal(requestedRecord(family, follow, context).destination.invoice, 'a1')
+  for (const q of ['Open invoice #a1', 'Show me the January 2028 invoice', 'View invoice dated January 10, 2028'])
+    assert.equal(requestedRecord(family, q).destination.invoice, 'a1')
+  family.data.invoices.shift()
+  assert.equal(requestedRecord(family, follow, context).destination, undefined)
+  assert.equal(requestedRecord(family, 'Open invoice #a1').destination, undefined)
 })

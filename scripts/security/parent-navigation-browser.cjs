@@ -139,6 +139,23 @@ async function check(browser, width) {
   await drawer.getByText('$50.00 applied').waitFor()
   await drawer.getByText('Piano tuition · $150.00').waitFor()
   const beforeAsk = page.url()
+  const ask = async question => {
+    await drawer.getByLabel('Question', { exact: true }).fill(question)
+    await button('Submit question').click()
+  }
+  await ask('Let me see that invoice')
+  await drawer.getByRole('button', { name: 'View invoice' }).waitFor()
+  assert.equal(page.url(), beforeAsk)
+  await drawer.getByRole('button', { name: 'View invoice' }).click()
+  await button('Back to invoices').click()
+  await button('Ask').click()
+  await ask("Show me Alex’s account")
+  await button("Open Alex’s account").click()
+  await drawer.waitFor({ state: 'hidden' })
+  await page.locator('[data-dependent-id="child"]:focus').waitFor()
+  assert.equal(await phone.inputValue(), '202-555-0101')
+  assert.equal(page.url(), beforeAsk)
+  await button('Ask').click()
   for (const question of ['Lessons this week', 'When is Alex’s next lesson?']) {
     await drawer.getByLabel('Question', { exact: true }).fill(question)
     await button('Submit question').click()
@@ -154,9 +171,11 @@ async function check(browser, width) {
   await resume()
   await drawer.waitFor({ state: 'hidden' })
   await phone.waitFor()
-  revoked = true
   await button('Ask').click()
-  await button('How much do I owe?').click()
+  await ask('Open invoice #lesson')
+  await drawer.getByRole('button', { name: 'View invoice' }).waitFor()
+  revoked = true
+  await drawer.getByRole('button', { name: 'View invoice' }).click()
   await drawer.waitFor({ state: 'hidden' })
   await page.getByLabel('Email address').waitFor()
   assert.equal(await portal.count(), 0)
