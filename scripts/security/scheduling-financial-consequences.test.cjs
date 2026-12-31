@@ -612,6 +612,10 @@ test('consequences route handles preview, commit, duplicate, stale 409, reverse,
     }))
     assert.equal(ambiguous.status, 400)
   }
+  const roster = { kind: 'cancel_lesson', initiator: 'teacher', scope: 'occurrence',
+    studentPersonId: ACCOUNT_ID, seriesId: PROPOSAL_ID, occurrenceId: REQUEST_ID, enrollmentId: OWNER_USER.id }
+  assert.equal((await activeRoute.POST(makeRequest({ action: 'preview', proposal: roster }))).status, 200)
+  assert.equal((await activeRoute.POST(makeRequest({ action: 'preview', proposal: { ...roster, accountId: ACCOUNT_ID } }))).status, 400)
   const previewRes = await activeRoute.POST(makeRequest({
     action: 'preview',
     proposal: { kind: 'cancel_lesson', initiator: 'teacher', scope: 'occurrence', accountId: ACCOUNT_ID },

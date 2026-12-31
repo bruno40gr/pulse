@@ -89,7 +89,10 @@ export async function POST(request: Request) {
       || !VALID_INITIATORS.has(String(proposal.initiator || ''))
       || (['cancel_lesson', 'cancel_booking'].includes(String(proposal.kind)) && proposal.initiator === 'staff')
       || !VALID_SCOPES.has(String(proposal.scope || 'occurrence'))
-      || !isUuid(proposal.accountId)
+      || ('studentPersonId' in proposal
+        ? !isUuid(proposal.studentPersonId) || !isUuid(proposal.occurrenceId) || !isUuid(proposal.seriesId)
+          || !isUuid(proposal.enrollmentId) || 'studentId' in proposal || 'accountId' in proposal || proposal.kind === 'cancel_booking'
+        : !isUuid(proposal.accountId))
     ) {
       return reply({ error: 'Check the change kind, initiator, scope, and account.' }, 400)
     }

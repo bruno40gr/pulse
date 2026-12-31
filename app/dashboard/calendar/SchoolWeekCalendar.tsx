@@ -208,20 +208,15 @@ export default function SchoolWeekCalendar() {
       const kind = input.status === 'cancelled' ? 'cancel_lesson' : 'reschedule_one_time'
       const initiator = input.status === 'cancelled' ? input.initiator : 'staff'
       if (!initiator) return 'Choose who requested the cancellation.'
-      const studentId = occurrence.studentIds?.[0]
-      const accountId = studentId
-        ? data?.accounts?.find(acc => acc.studentIds.includes(studentId))?.id
-        : undefined
-
-      if (!accountId) return 'The billing account could not be verified. The lesson is unchanged.'
+      const studentPersonId = occurrence.studentIds[0]
+      if (!studentPersonId || !occurrence.enrollmentId) return 'The billing account could not be verified. The lesson is unchanged.'
       const consequenceRes = await postConsequence({
         action: 'preview',
         proposal: {
           kind,
           initiator,
           scope: 'occurrence',
-          accountId,
-          studentId,
+          studentPersonId,
           enrollmentId: occurrence.enrollmentId,
           seriesId: occurrence.seriesId,
           occurrenceId: occurrence.id,
@@ -293,7 +288,7 @@ export default function SchoolWeekCalendar() {
     } catch {
       return 'The change could not be saved. Reload and check the lesson.'
     }
-  }, [data?.accounts, externalOccurrences, reloadOccurrences, financialReview])
+  }, [externalOccurrences, reloadOccurrences, financialReview])
   const updateSetup = useCallback((next: Record<string, SetupRecord[]>) => setSetup(next), [])
   const exit = useCallback(() => router.push('/dashboard/calendar'), [router])
   const openEvents = (id?: string, instructor?: string) => {

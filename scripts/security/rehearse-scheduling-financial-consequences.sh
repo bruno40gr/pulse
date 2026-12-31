@@ -32,6 +32,7 @@ create table public.tenant_memberships (
 );
 create table public.accounts (id uuid primary key, tenant_id uuid not null, name text);
 create table public.students (
+  person_id uuid not null,
   id uuid primary key,
   tenant_id uuid not null,
   account_id uuid not null references public.accounts(id),

@@ -309,6 +309,7 @@ BEGIN
     JOIN public.students st ON (st.tenant_id,st.id,st.account_id)=(s.tenant_id,s.student_id,v_account)
     JOIN public.enrollments e ON (e.tenant_id,e.id,e.student_id)=(s.tenant_id,s.enrollment_id,st.id)
     WHERE o.tenant_id=p_tenant AND o.id=v_occ_id AND s.id=v_series_id AND o.status='confirmed'
+      AND (NOT (p_proposal ? 'studentPersonId') OR st.person_id=(p_proposal->>'studentPersonId')::uuid)
       AND e.service_type='private' AND st.id=v_student AND e.id=v_enrollment
       AND NOT EXISTS (SELECT FROM public.operational_calendar_series_students m
         WHERE m.tenant_id=p_tenant AND m.series_id=s.id AND m.joined_on<=o.original_date
@@ -838,8 +839,27 @@ DECLARE
   v_eval jsonb;
   v_id uuid := gen_random_uuid();
   v_account uuid := (p_proposal->>'accountId')::uuid;
+  v_student uuid;
 BEGIN
   PERFORM public.scheduling_financial_actor_check(p_tenant, p_actor, p_auth_source);
+  -- The calendar roster uses people, not billing student IDs. Resolve the
+  -- exact enrollment and save both identities for the locked recheck.
+  IF p_proposal ? 'studentPersonId' THEN
+    IF p_proposal ?| ARRAY['studentId','accountId'] OR p_proposal->>'kind'='cancel_booking' THEN
+      RAISE invalid_parameter_value;
+    END IF;
+    SELECT st.id,st.account_id INTO v_student,v_account
+    FROM public.operational_calendar_occurrences o
+    JOIN public.operational_calendar_series s ON (s.tenant_id,s.id)=(o.tenant_id,o.series_id)
+    JOIN public.students st ON (st.tenant_id,st.id)=(s.tenant_id,s.student_id)
+    WHERE o.tenant_id=p_tenant AND o.id=(p_proposal->>'occurrenceId')::uuid
+      AND s.id=(p_proposal->>'seriesId')::uuid AND s.enrollment_id=(p_proposal->>'enrollmentId')::uuid
+      AND st.person_id=(p_proposal->>'studentPersonId')::uuid;
+    IF NOT FOUND OR v_account IS NULL THEN
+      RAISE EXCEPTION 'Verify the student and account for this lesson' USING ERRCODE='PT409';
+    END IF;
+    p_proposal:=p_proposal||jsonb_build_object('studentId',v_student,'accountId',v_account);
+  END IF;
   v_eval := public.compute_scheduling_financial_consequences(p_tenant, p_proposal);
 
   INSERT INTO public.scheduling_change_proposals(

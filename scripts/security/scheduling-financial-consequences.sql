@@ -8,6 +8,7 @@ DECLARE
   v_owner uuid := '22222222-2222-2222-2222-222222222201';
   v_instr uuid := '22222222-2222-2222-2222-222222222202';
   v_acct uuid := '33333333-3333-3333-3333-333333333301';
+  v_person uuid := gen_random_uuid();
   v_student uuid := '44444444-4444-4444-4444-444444444401';
   v_enroll uuid := '55555555-5555-5555-5555-555555555501';
   v_series uuid := '66666666-6666-6666-6666-666666666601';
@@ -45,7 +46,7 @@ BEGIN
     (v_owner, v_tenant, v_role_owner, 'active', false),
     (v_instr, v_tenant, v_role_instr, 'active', false);
   INSERT INTO public.accounts VALUES (v_acct, v_tenant, 'Elena Rivera');
-  INSERT INTO public.students VALUES (v_student, v_tenant, v_acct);
+  INSERT INTO public.students VALUES (v_person, v_student, v_tenant, v_acct);
   INSERT INTO public.enrollments VALUES (v_enroll, v_tenant, v_student, 'private');
   INSERT INTO public.academy_workspaces VALUES (
     v_tenant, 1,
@@ -100,6 +101,31 @@ BEGIN
       'occurrenceId',v_occ_move,'originalWallStart','2027-01-12T15:00','proposedWallStart','2027-01-13T15:00');
     bad jsonb; failures text[] := '{}'; candidate jsonb; reviewed jsonb;
   BEGIN
+    DECLARE
+      roster jsonb:=(base-'studentId'-'accountId')||jsonb_build_object('studentPersonId',v_person);
+    BEGIN
+      BEGIN
+        PERFORM public.preview_scheduling_financial_consequences(v_tenant,v_owner,'supabase',
+          roster||jsonb_build_object('studentPersonId',v_student));
+        ASSERT false,'Wrong calendar identity accepted';
+      EXCEPTION WHEN SQLSTATE 'PT409' THEN NULL; END;
+      reviewed:=public.preview_scheduling_financial_consequences(v_tenant,v_owner,'supabase',roster);
+      ASSERT EXISTS(SELECT FROM public.scheduling_change_proposals WHERE id=(reviewed->>'proposalId')::uuid
+        AND student_id=v_student AND account_id=v_acct);
+      BEGIN
+        UPDATE public.students SET person_id=gen_random_uuid() WHERE id=v_student;
+        PERFORM public.commit_scheduling_financial_consequences(v_tenant,v_owner,'supabase',gen_random_uuid(),
+          (reviewed->>'proposalId')::uuid,reviewed->>'fingerprint','confirmed');
+        ASSERT false,'Stale roster accepted';
+      EXCEPTION WHEN SQLSTATE 'PT409' THEN NULL; END;
+      BEGIN
+        PERFORM public.commit_scheduling_financial_consequences(v_tenant,v_owner,'supabase',gen_random_uuid(),
+          (reviewed->>'proposalId')::uuid,reviewed->>'fingerprint','confirmed');
+        ASSERT (SELECT wall_start='2027-01-13 15:00' FROM public.operational_calendar_occurrences WHERE id=v_occ_move);
+        RAISE EXCEPTION USING ERRCODE='P0T01';
+      EXCEPTION WHEN SQLSTATE 'P0T01' THEN NULL; END;
+      RAISE NOTICE 'Calendar person to billing account and locked recheck passed';
+    END;
     reviewed := public.preview_scheduling_financial_consequences(v_tenant,v_owner,'supabase',base);
     -- An otherwise authorized owner at a different school must not reach the pilot.
     DECLARE
