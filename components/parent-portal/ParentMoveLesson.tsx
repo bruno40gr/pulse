@@ -27,7 +27,7 @@ import { SectionHeader, SectionHeading } from './SectionHeader'
 type Lesson = PortalRecords['lessons'][number]
 type Changes = { tenant: string; refresh: () => void }
 
-async function request(tenant: string, lesson: Lesson, action: 'times' | 'cancel' | 'move', start?: string, signal?: AbortSignal) {
+async function request(tenant: string, lesson: Lesson, action: 'times' | 'cancel', start?: string, signal?: AbortSignal) {
   const result = await fetch('/api/academy/parent-portal/lessons?tenant=' + encodeURIComponent(tenant), {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, signal,
     body: JSON.stringify({ action, lesson: lesson.occurrenceId, version: lesson.options?.version, start }),
@@ -36,9 +36,9 @@ async function request(tenant: string, lesson: Lesson, action: 'times' | 'cancel
   return result.json()
 }
 
-export async function changeLesson({ tenant, refresh }: Changes, lesson: Lesson, action: 'cancel' | 'move', start?: string) {
+export async function changeLesson({ tenant, refresh }: Changes, lesson: Lesson, action: 'cancel') {
   try {
-    const saved = await request(tenant, lesson, action, start)
+    const saved = await request(tenant, lesson, action)
     if (saved.action !== action) throw Error()
     refresh()
     return null
