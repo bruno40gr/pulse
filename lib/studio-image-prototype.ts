@@ -1,0 +1,904 @@
+import { brandColorPattern, brandTypographyFaces, type BrandContext } from './brand-portal'
+import { maxFlyerEdge, minFlyerEdge } from './flyer-formats'
+import { logoShareFor, studioPaletteChoices, type StudioRefinement } from './studio-refinement'
+import type { PhotoUse } from './student-photos'
+
+export type PrototypeLayoutStyle =
+  | 'auto'
+  | 'full-photo'
+  | 'photo-panel'
+  | 'solid-type'
+  | 'graphic-vector'
+  | 'photo-collage'
+
+export type PrototypeLogoSize = 'smaller' | 'standard' | 'larger'
+
+export type PrototypeFormatId =
+  | 'ig-feed'
+  | 'story-reel'
+  | 'square-ad'
+  | 'web-banner'
+  | 'display-ad'
+  | 'email-header'
+  | 'print-letter'
+  | 'custom'
+
+export type PrototypeFormatPreset = {
+  id: Exclude<PrototypeFormatId, 'custom'>
+  label: string
+  ratioLabel: string
+  width: number
+  height: number
+  use: PhotoUse
+}
+
+export const prototypeFormatPresets: readonly PrototypeFormatPreset[] = [
+  { id: 'ig-feed', label: 'Instagram Feed', ratioLabel: '4:5', width: 1080, height: 1350, use: 'social' },
+  { id: 'story-reel', label: 'Story / Reel', ratioLabel: '9:16', width: 1080, height: 1920, use: 'social' },
+  { id: 'square-ad', label: 'Square Ad', ratioLabel: '1:1', width: 1080, height: 1080, use: 'advertising' },
+  { id: 'web-banner', label: 'Website Banner', ratioLabel: '16:9', width: 1600, height: 900, use: 'website' },
+  { id: 'display-ad', label: 'Display Ad', ratioLabel: '1.9:1', width: 1200, height: 628, use: 'advertising' },
+  { id: 'email-header', label: 'Email Header', ratioLabel: '3:1', width: 1200, height: 400, use: 'website' },
+  { id: 'print-letter', label: 'Print Flyer', ratioLabel: '8.5×11', width: 2550, height: 3300, use: 'print' },
+] as const
+
+export type PrototypeLayoutOption = {
+  id: PrototypeLayoutStyle
+  label: string
+  maxPhotos: number
+  photoHint: string
+}
+
+export const prototypeLayoutStyles: readonly PrototypeLayoutOption[] = [
+  { id: 'auto', label: 'Auto', maxPhotos: 4, photoHint: 'Optional — add a photo or let Studio choose.' },
+  { id: 'full-photo', label: 'Full photo', maxPhotos: 1, photoHint: 'Works best with 1 photo.' },
+  { id: 'photo-panel', label: 'Photo + Panel', maxPhotos: 1, photoHint: 'Pairs 1 photo with a brand color block.' },
+  { id: 'solid-type', label: 'Bold type', maxPhotos: 1, photoHint: 'Optional — designed to work without photos.' },
+  { id: 'graphic-vector', label: 'Graphic', maxPhotos: 1, photoHint: 'Optional — uses brand shapes without photos.' },
+  { id: 'photo-collage', label: 'Photo collage', maxPhotos: 4, photoHint: 'Add 2 to 4 photos for a collage.' },
+] as const
+
+export const maxCollagePhotos = 4
+
+export type PrototypePhoto = {
+  id: string
+  url: string
+  title: string
+  source: 'library' | 'upload'
+}
+
+export type PrototypeReference = {
+  id: string
+  url: string
+  title: string
+  source: 'upload' | 'past-design'
+  layoutStyle?: Exclude<PrototypeLayoutStyle, 'auto'>
+}
+
+export type PrototypeBrief = {
+  prompt: string
+  headline: string
+  supportingText: string
+  ctaLabel: string
+  footerText: string
+  formatId: PrototypeFormatId
+  customWidth: number
+  customHeight: number
+  customUse: PhotoUse
+  layoutStyle: PrototypeLayoutStyle
+  reference: PrototypeReference | null
+  photos: PrototypePhoto[]
+  paletteKey?: string
+  includeLogo: boolean
+  logoSize: PrototypeLogoSize
+}
+
+export type PrototypeDesignRecord = {
+  id: string
+  title: string
+  dataUrl: string
+  width: number
+  height: number
+  formatLabel: string
+  effectiveLayout: Exclude<PrototypeLayoutStyle, 'auto'>
+  brief: PrototypeBrief
+  approved: boolean
+  createdAt: string
+}
+
+export function newPrototypeBrief(): PrototypeBrief {
+  return {
+    prompt: '',
+    headline: '',
+    supportingText: '',
+    ctaLabel: '',
+    footerText: '',
+    formatId: 'ig-feed',
+    customWidth: 1080,
+    customHeight: 1350,
+    customUse: 'social',
+    layoutStyle: 'auto',
+    reference: null,
+    photos: [],
+    paletteKey: undefined,
+    includeLogo: true,
+    logoSize: 'standard',
+  }
+}
+
+export function resolvePrototypeFormat(brief: Pick<PrototypeBrief, 'formatId' | 'customWidth' | 'customHeight' | 'customUse'>) {
+  if (brief.formatId === 'custom') {
+    const valid =
+      Number.isInteger(brief.customWidth) &&
+      Number.isInteger(brief.customHeight) &&
+      brief.customWidth >= minFlyerEdge &&
+      brief.customWidth <= maxFlyerEdge &&
+      brief.customHeight >= minFlyerEdge &&
+      brief.customHeight <= maxFlyerEdge &&
+      brief.customWidth * brief.customHeight <= 16_000_000
+    if (!valid) return null
+    return {
+      id: 'custom' as const,
+      label: 'Custom',
+      width: brief.customWidth,
+      height: brief.customHeight,
+      use: brief.customUse,
+    }
+  }
+  const match = prototypeFormatPresets.find(preset => preset.id === brief.formatId)
+  return match ?? prototypeFormatPresets[0]
+}
+
+export function maxPhotosForBrief(brief: Pick<PrototypeBrief, 'layoutStyle' | 'reference'>) {
+  if (brief.reference?.layoutStyle === 'photo-collage') return maxCollagePhotos
+  if (brief.reference) return maxCollagePhotos
+  const option = prototypeLayoutStyles.find(item => item.id === brief.layoutStyle)
+  return option ? option.maxPhotos : maxCollagePhotos
+}
+
+export function resolveEffectiveLayout(brief: Pick<PrototypeBrief, 'layoutStyle' | 'reference' | 'photos' | 'prompt'>): {
+  layout: Exclude<PrototypeLayoutStyle, 'auto'>
+  drivenByReference: boolean
+} {
+  if (brief.reference) {
+    if (brief.reference.layoutStyle) {
+      return { layout: brief.reference.layoutStyle, drivenByReference: true }
+    }
+    const inferred: Exclude<PrototypeLayoutStyle, 'auto'> =
+      brief.photos.length >= 2 ? 'photo-collage' : brief.photos.length === 1 ? 'photo-panel' : 'graphic-vector'
+    return { layout: inferred, drivenByReference: true }
+  }
+  if (brief.layoutStyle !== 'auto') {
+    return { layout: brief.layoutStyle, drivenByReference: false }
+  }
+  const lower = brief.prompt.toLowerCase()
+  if (brief.photos.length >= 2 || /\b(collage|grid|multiple photos|highlight reel|gallery)\b/.test(lower)) {
+    return { layout: 'photo-collage', drivenByReference: false }
+  }
+  if (brief.photos.length === 1) {
+    if (/\b(full[- ]?bleed|editorial|cinematic|spotlight|poster|concert|showcase|recital)\b/.test(lower)) {
+      return { layout: 'full-photo', drivenByReference: false }
+    }
+    return { layout: 'photo-panel', drivenByReference: false }
+  }
+  if (/\b(vector|illustrat|graphic|shape|pattern|wave|modern|playful|camp|festival)\b/.test(lower)) {
+    return { layout: 'graphic-vector', drivenByReference: false }
+  }
+  return { layout: 'solid-type', drivenByReference: false }
+}
+
+export function validatePrototypeBrief(brief: PrototypeBrief): string[] {
+  const errors: string[] = []
+  if (!resolvePrototypeFormat(brief)) {
+    errors.push('Choose a valid size between 128 and 4,096 pixels per side.')
+  }
+  if (!brief.headline.trim() && !brief.prompt.trim()) {
+    errors.push('Describe what you are creating or add a headline before generating.')
+  }
+  return errors
+}
+
+/**
+ * Synthesizes concise on-image copy from a plain-language marketing prompt so admins
+ * can start prompt-first and review exact verbatim text before generating artwork.
+ */
+export function draftCopyFromPrompt(prompt: string): { headline: string; supportingText: string; ctaLabel: string } {
+  const cleaned = prompt.replace(/\s+/g, ' ').trim()
+  if (!cleaned) {
+    return { headline: '', supportingText: '', ctaLabel: '' }
+  }
+  const sentences = cleaned.split(/(?<=[.!?])\s+/).map(part => part.trim()).filter(Boolean)
+  const firstClause = (sentences[0] ?? cleaned)
+    .replace(/^(?:promote|announce|create(?:\s+an?)?(?:\s+(?:ad|post|flyer|banner|graphic))?(?:\s+for)?|make(?:\s+an?)?(?:\s+(?:ad|post|flyer|banner|graphic))?(?:\s+for)?|advertise|highlight|share)\s+/i, '')
+    .replace(/[.!?]+$/, '')
+    .trim()
+
+  const headlineParts = firstClause.split(/[,;—–-]\s+/)
+  const rawHeadline = (headlineParts[0] ?? firstClause).trim()
+  const headline = (rawHeadline.length > 52 ? rawHeadline.slice(0, 52).replace(/\s+\S*$/, '') : rawHeadline)
+    .replace(/^(our|the|a|an)\s+/i, '')
+    .trim()
+  const formattedHeadline = headline
+    ? headline[0].toUpperCase() + headline.slice(1)
+    : 'Now Enrolling'
+
+  const restFromFirst = headlineParts.slice(1).join(' · ').trim()
+  const restSentences = sentences.slice(1).join(' ').trim()
+  const combinedSupport = [restFromFirst, restSentences].filter(Boolean).join('. ').trim()
+  const supportingText = (combinedSupport || firstClause).slice(0, 180)
+
+  const lower = cleaned.toLowerCase()
+  const ctaLabel =
+    /\b(ticket|concert|recital|showcase|show)\b/.test(lower) ? 'Reserve your seats' :
+    /\b(camp|workshop|clinic|open house)\b/.test(lower) ? 'Save your spot' :
+    /\b(trial|free|intro|first lesson)\b/.test(lower) ? 'Book a free trial' :
+    /\b(off|discount|save|early bird|promo|offer)\b/.test(lower) ? 'Claim the offer' :
+    /\b(enroll|register|sign up|registration|spot|spots)\b/.test(lower) ? 'Enroll today' :
+    /\b(closed|closure|holiday|reminder|schedule)\b/.test(lower) ? '' :
+    'Learn more'
+
+  return {
+    headline: formattedHeadline.slice(0, 100),
+    supportingText: supportingText === formattedHeadline ? '' : supportingText,
+    ctaLabel,
+  }
+}
+
+export type ResolvedBrandPalette = {
+  name: string
+  dominant: string
+  secondary: string
+  accent: string
+  inkOnDominant: string
+  inkOnSecondary: string
+  inkOnAccent: string
+  headingFont: string
+  bodyFont: string
+}
+
+const neutralFallbackPalette = {
+  primary: '#1E293B',
+  secondary: '#F8FAFC',
+  accent: '#0284C7',
+}
+
+function hexLuminance(hex: string) {
+  const clean = hex.replace('#', '')
+  if (clean.length !== 6) return 0.5
+  const channel = (offset: number) => {
+    const value = parseInt(clean.slice(offset, offset + 2), 16) / 255
+    return value <= 0.03928 ? value / 12.92 : Math.pow((value + 0.055) / 1.055, 2.4)
+  }
+  return 0.2126 * channel(0) + 0.7152 * channel(2) + 0.0722 * channel(4)
+}
+
+export function contrastInk(hex: string) {
+  return hexLuminance(hex) > 0.42 ? '#111827' : '#FFFFFF'
+}
+
+export function resolveBrandPalette(brand?: BrandContext, paletteKey?: string): ResolvedBrandPalette {
+  const choices = studioPaletteChoices(brand)
+  const chosen = paletteKey ? choices.find(option => option.key === paletteKey) : undefined
+  const faces = brand ? brandTypographyFaces(brand.design) : { expressive: '', serious: '', body: '' }
+
+  const valid = (value?: string) => (value && brandColorPattern.test(value) ? value.toUpperCase() : '')
+
+  const dominant = valid(chosen?.colors[0]) || valid(brand?.design.primaryColor) || neutralFallbackPalette.primary
+  let secondary = valid(chosen?.colors[1]) || valid(brand?.design.secondaryColor) || neutralFallbackPalette.secondary
+  let accent = valid(chosen?.colors[2]) || valid(brand?.design.accentColor) || neutralFallbackPalette.accent
+
+  if (dominant === secondary) {
+    secondary = hexLuminance(dominant) > 0.5 ? '#111827' : '#F8FAFC'
+  }
+  if (accent === dominant) {
+    accent = valid(chosen?.colors[3]) || (hexLuminance(dominant) > 0.5 ? '#111827' : '#F59E0B')
+  }
+
+  return {
+    name: chosen?.name ?? 'School brand',
+    dominant,
+    secondary,
+    accent,
+    inkOnDominant: contrastInk(dominant),
+    inkOnSecondary: contrastInk(secondary),
+    inkOnAccent: contrastInk(accent),
+    headingFont: faces.expressive || faces.serious || 'sans-serif',
+    bodyFont: faces.body || 'sans-serif',
+  }
+}
+
+export function briefSnapshotKey(brief: PrototypeBrief) {
+  return JSON.stringify({
+    prompt: brief.prompt.trim(),
+    headline: brief.headline.trim(),
+    supportingText: brief.supportingText.trim(),
+    ctaLabel: brief.ctaLabel.trim(),
+    footerText: brief.footerText.trim(),
+    formatId: brief.formatId,
+    customWidth: brief.customWidth,
+    customHeight: brief.customHeight,
+    layoutStyle: brief.layoutStyle,
+    referenceId: brief.reference?.id ?? null,
+    photos: brief.photos.map(photo => photo.id),
+    paletteKey: brief.paletteKey ?? null,
+    includeLogo: brief.includeLogo,
+    logoSize: brief.logoSize,
+  })
+}
+
+async function loadImageSafe(src: string): Promise<HTMLImageElement | null> {
+  if (!src) return null
+  return new Promise(resolve => {
+    const img = new Image()
+    img.crossOrigin = 'anonymous'
+    img.onload = () => resolve(img)
+    img.onerror = () => resolve(null)
+    img.src = src
+  })
+}
+
+function drawCoverImage(ctx: CanvasRenderingContext2D, img: HTMLImageElement, x: number, y: number, w: number, h: number) {
+  const imgRatio = img.naturalWidth / Math.max(1, img.naturalHeight)
+  const boxRatio = w / Math.max(1, h)
+  let sx = 0
+  let sy = 0
+  let sw = img.naturalWidth
+  let sh = img.naturalHeight
+  if (imgRatio > boxRatio) {
+    sw = img.naturalHeight * boxRatio
+    sx = (img.naturalWidth - sw) / 2
+  } else {
+    sh = img.naturalWidth / boxRatio
+    sy = (img.naturalHeight - sh) / 2
+  }
+  ctx.drawImage(img, sx, sy, sw, sh, x, y, w, h)
+}
+
+function drawPlaceholderPhoto(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  palette: ResolvedBrandPalette,
+  index: number,
+) {
+  const grad = ctx.createLinearGradient(x, y, x + w, y + h)
+  if (index % 2 === 0) {
+    grad.addColorStop(0, palette.dominant)
+    grad.addColorStop(1, palette.accent)
+  } else {
+    grad.addColorStop(0, palette.accent)
+    grad.addColorStop(1, palette.dominant)
+  }
+  ctx.fillStyle = grad
+  ctx.fillRect(x, y, w, h)
+
+  ctx.save()
+  ctx.globalAlpha = 0.16
+  ctx.fillStyle = '#FFFFFF'
+  const r = Math.min(w, h) * 0.28
+  ctx.beginPath()
+  ctx.arc(x + w * 0.72, y + h * 0.34, r, 0, Math.PI * 2)
+  ctx.fill()
+  ctx.beginPath()
+  ctx.arc(x + w * 0.28, y + h * 0.76, r * 0.7, 0, Math.PI * 2)
+  ctx.fill()
+  ctx.restore()
+}
+
+function wrapLines(ctx: CanvasRenderingContext2D, text: string, maxWidth: number, maxLines: number): string[] {
+  const words = text.trim().split(/\s+/).filter(Boolean)
+  if (!words.length) return []
+  const lines: string[] = []
+  let current = words[0]
+  for (let i = 1; i < words.length; i += 1) {
+    const candidate = `${current} ${words[i]}`
+    if (ctx.measureText(candidate).width <= maxWidth) {
+      current = candidate
+    } else {
+      lines.push(current)
+      current = words[i]
+      if (lines.length === maxLines - 1) {
+        const remaining = words.slice(i).join(' ')
+        let clipped = remaining
+        while (clipped.length > 3 && ctx.measureText(`${clipped}…`).width > maxWidth) {
+          clipped = clipped.slice(0, -1).trimEnd()
+        }
+        lines.push(clipped === remaining ? remaining : `${clipped}…`)
+        return lines
+      }
+    }
+  }
+  lines.push(current)
+  return lines
+}
+
+function drawRoundedRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
+  const radius = Math.min(r, w / 2, h / 2)
+  ctx.beginPath()
+  ctx.moveTo(x + radius, y)
+  ctx.arcTo(x + w, y, x + w, y + h, radius)
+  ctx.arcTo(x + w, y + h, x, y + h, radius)
+  ctx.arcTo(x, y + h, x, y, radius)
+  ctx.arcTo(x, y, x + w, y, radius)
+  ctx.closePath()
+}
+
+/**
+ * Renders a brand-aware preview canvas for the prototype with zero external API calls.
+ * Respects aspect ratio, active school palette, typography, logo reserve, layout style,
+ * up to 4 collage photos, and refinement modifiers.
+ */
+export async function renderPrototypeArtwork(options: {
+  brief: PrototypeBrief
+  brand?: BrandContext
+  refinement?: StudioRefinement
+  variant?: number
+}): Promise<{ dataUrl: string; width: number; height: number; effectiveLayout: Exclude<PrototypeLayoutStyle, 'auto'> }> {
+  const { brief, brand, refinement, variant = 0 } = options
+  const format = resolvePrototypeFormat(brief) ?? prototypeFormatPresets[0]
+  const scale = 1200 / Math.max(format.width, format.height)
+  const w = Math.max(320, Math.round(format.width * scale))
+  const h = Math.max(240, Math.round(format.height * scale))
+
+  const canvas = document.createElement('canvas')
+  canvas.width = w
+  canvas.height = h
+  const ctx = canvas.getContext('2d')
+  if (!ctx) throw new Error('Canvas preview is unavailable.')
+
+  const palette = resolveBrandPalette(brand, brief.paletteKey)
+  const { layout } = resolveEffectiveLayout(brief)
+  const active = refinement?.active ?? []
+  const playful = active.includes('More playful')
+  const serious = active.includes('More serious')
+  const moreContrast = active.includes('More contrast')
+  const softerContrast = active.includes('Softer contrast')
+  const headlineScale = active.includes('Larger headline') ? 1.18 : active.includes('Smaller headline') ? 0.85 : 1
+  const padFactor = active.includes('Roomier') ? 1.24 : active.includes('Tighter') ? 0.82 : 1
+
+  const margin = Math.round(Math.min(w, h) * 0.068 * padFactor)
+  const logoShare = logoShareFor(brief.logoSize)
+  const logoScale = brief.logoSize === 'smaller' ? 0.68 : 1
+  const logoZoneWidth = Math.round(w * logoShare)
+  const logoZoneHeight = Math.round(Math.min(h * 0.14, logoZoneWidth * 0.42))
+  const topSafeY = brief.includeLogo ? margin + logoZoneHeight + Math.round(margin * 0.45) : margin
+
+  const loadedPhotos = (await Promise.all(brief.photos.slice(0, maxCollagePhotos).map(photo => loadImageSafe(photo.url))))
+    .filter((img): img is HTMLImageElement => img !== null)
+
+  const headlineText = (brief.headline.trim() || draftCopyFromPrompt(brief.prompt).headline || 'Your Headline').trim()
+  const supportText = brief.supportingText.trim()
+  const ctaText = brief.ctaLabel.trim()
+  const footerText = brief.footerText.trim()
+
+  const headlineFontFamily = `"${palette.headingFont}", system-ui, sans-serif`
+  const bodyFontFamily = `"${palette.bodyFont}", system-ui, sans-serif`
+  const isWide = w / h > 1.35
+
+  const useInverted = variant % 2 === 1 && (layout === 'solid-type' || layout === 'graphic-vector')
+  const bg = useInverted ? palette.secondary : palette.dominant
+  const fg = useInverted ? palette.inkOnSecondary : palette.inkOnDominant
+  const accent = palette.accent
+
+  let logoBackdropHex = bg
+
+  if (layout === 'full-photo') {
+    if (loadedPhotos[0]) {
+      drawCoverImage(ctx, loadedPhotos[0], 0, 0, w, h)
+    } else {
+      drawPlaceholderPhoto(ctx, 0, 0, w, h, palette, variant)
+    }
+    const scrim = ctx.createLinearGradient(0, 0, 0, h)
+    const topAlpha = moreContrast ? 0.62 : softerContrast ? 0.25 : 0.42
+    const bottomAlpha = moreContrast ? 0.88 : softerContrast ? 0.58 : 0.76
+    scrim.addColorStop(0, `rgba(12, 14, 18, ${topAlpha})`)
+    scrim.addColorStop(0.45, `rgba(12, 14, 18, ${topAlpha * 0.45})`)
+    scrim.addColorStop(1, `rgba(12, 14, 18, ${bottomAlpha})`)
+    ctx.fillStyle = scrim
+    ctx.fillRect(0, 0, w, h)
+    logoBackdropHex = '#111827'
+
+    drawTextStack(ctx, {
+      x: margin,
+      y: Math.max(topSafeY, Math.round(h * (isWide ? 0.34 : 0.52))),
+      maxWidth: w - margin * 2,
+      maxHeight: h - margin - Math.max(topSafeY, Math.round(h * (isWide ? 0.34 : 0.52))),
+      headline: headlineText,
+      supporting: supportText,
+      cta: ctaText,
+      footer: footerText,
+      ink: '#FFFFFF',
+      accent,
+      accentInk: palette.inkOnAccent,
+      headingFont: headlineFontFamily,
+      bodyFont: bodyFontFamily,
+      headlineScale,
+      playful,
+      serious,
+      alignBottom: true,
+    })
+  } else if (layout === 'photo-panel') {
+    ctx.fillStyle = bg
+    ctx.fillRect(0, 0, w, h)
+    logoBackdropHex = bg
+
+    if (isWide) {
+      const splitX = Math.round(w * 0.54)
+      ctx.save()
+      drawRoundedRect(ctx, splitX + margin * 0.3, margin, w - splitX - margin * 1.3, h - margin * 2, playful ? 24 : serious ? 4 : 14)
+      ctx.clip()
+      if (loadedPhotos[0]) drawCoverImage(ctx, loadedPhotos[0], splitX + margin * 0.3, margin, w - splitX - margin * 1.3, h - margin * 2)
+      else drawPlaceholderPhoto(ctx, splitX + margin * 0.3, margin, w - splitX - margin * 1.3, h - margin * 2, palette, variant)
+      ctx.restore()
+
+      drawTextStack(ctx, {
+        x: margin,
+        y: topSafeY,
+        maxWidth: splitX - margin * 1.2,
+        maxHeight: h - topSafeY - margin,
+        headline: headlineText,
+        supporting: supportText,
+        cta: ctaText,
+        footer: footerText,
+        ink: fg,
+        accent,
+        accentInk: palette.inkOnAccent,
+        headingFont: headlineFontFamily,
+        bodyFont: bodyFontFamily,
+        headlineScale: headlineScale * 0.9,
+        playful,
+        serious,
+      })
+    } else {
+      const panelHeight = Math.round(h * 0.48)
+      const photoY = panelHeight
+      const photoH = h - photoY
+      ctx.save()
+      ctx.beginPath()
+      ctx.rect(0, photoY, w, photoH)
+      ctx.clip()
+      if (loadedPhotos[0]) drawCoverImage(ctx, loadedPhotos[0], 0, photoY, w, photoH)
+      else drawPlaceholderPhoto(ctx, 0, photoY, w, photoH, palette, variant)
+      ctx.restore()
+
+      ctx.fillStyle = accent
+      ctx.fillRect(0, photoY - 6, w, 6)
+
+      drawTextStack(ctx, {
+        x: margin,
+        y: topSafeY,
+        maxWidth: w - margin * 2,
+        maxHeight: panelHeight - topSafeY - margin * 0.7,
+        headline: headlineText,
+        supporting: supportText,
+        cta: ctaText,
+        footer: footerText,
+        ink: fg,
+        accent,
+        accentInk: palette.inkOnAccent,
+        headingFont: headlineFontFamily,
+        bodyFont: bodyFontFamily,
+        headlineScale,
+        playful,
+        serious,
+      })
+    }
+  } else if (layout === 'photo-collage') {
+    ctx.fillStyle = bg
+    ctx.fillRect(0, 0, w, h)
+    logoBackdropHex = bg
+
+    const gap = Math.round(Math.min(w, h) * 0.018)
+    const count = Math.max(2, Math.min(maxCollagePhotos, loadedPhotos.length || 3))
+
+    if (isWide) {
+      const textW = Math.round(w * 0.44)
+      const gridX = textW + margin * 0.4
+      const gridY = margin
+      const gridW = w - gridX - margin
+      const gridH = h - margin * 2
+      drawCollageGrid(ctx, loadedPhotos, count, gridX, gridY, gridW, gridH, gap, palette, playful ? 20 : serious ? 4 : 12)
+      drawTextStack(ctx, {
+        x: margin,
+        y: topSafeY,
+        maxWidth: textW - margin * 1.2,
+        maxHeight: h - topSafeY - margin,
+        headline: headlineText,
+        supporting: supportText,
+        cta: ctaText,
+        footer: footerText,
+        ink: fg,
+        accent,
+        accentInk: palette.inkOnAccent,
+        headingFont: headlineFontFamily,
+        bodyFont: bodyFontFamily,
+        headlineScale: headlineScale * 0.88,
+        playful,
+        serious,
+      })
+    } else {
+      const headerH = Math.round(h * 0.42)
+      const gridY = headerH
+      const gridH = h - gridY - margin
+      drawCollageGrid(ctx, loadedPhotos, count, margin, gridY, w - margin * 2, gridH, gap, palette, playful ? 20 : serious ? 4 : 12)
+      drawTextStack(ctx, {
+        x: margin,
+        y: topSafeY,
+        maxWidth: w - margin * 2,
+        maxHeight: headerH - topSafeY - margin * 0.5,
+        headline: headlineText,
+        supporting: supportText,
+        cta: ctaText,
+        footer: footerText,
+        ink: fg,
+        accent,
+        accentInk: palette.inkOnAccent,
+        headingFont: headlineFontFamily,
+        bodyFont: bodyFontFamily,
+        headlineScale: headlineScale * 0.94,
+        playful,
+        serious,
+      })
+    }
+  } else if (layout === 'graphic-vector') {
+    ctx.fillStyle = bg
+    ctx.fillRect(0, 0, w, h)
+    logoBackdropHex = bg
+
+    // Layered geometric brand shapes (brand-agnostic, driven purely by active palette)
+    ctx.save()
+    ctx.fillStyle = accent
+    ctx.globalAlpha = moreContrast ? 0.92 : softerContrast ? 0.45 : 0.82
+    if (playful) {
+      ctx.beginPath()
+      ctx.arc(w * 0.88, h * 0.22, Math.min(w, h) * 0.28, 0, Math.PI * 2)
+      ctx.fill()
+      ctx.fillStyle = palette.secondary
+      ctx.globalAlpha = 0.24
+      ctx.beginPath()
+      ctx.arc(w * 0.82, h * 0.78, Math.min(w, h) * 0.34, 0, Math.PI * 2)
+      ctx.fill()
+    } else {
+      ctx.beginPath()
+      ctx.moveTo(w * 0.62, 0)
+      ctx.lineTo(w, 0)
+      ctx.lineTo(w, h * 0.56)
+      ctx.closePath()
+      ctx.fill()
+      ctx.fillStyle = palette.secondary
+      ctx.globalAlpha = 0.16
+      for (let bar = 0; bar < 5; bar += 1) {
+        const bw = Math.round(w * 0.032)
+        const bh = Math.round(h * (0.14 + ((bar + variant) % 3) * 0.09))
+        drawRoundedRect(ctx, w - margin - (bar + 1) * (bw * 1.45), h - margin - bh, bw, bh, bw / 2)
+        ctx.fill()
+      }
+    }
+    ctx.restore()
+
+    drawTextStack(ctx, {
+      x: margin,
+      y: topSafeY + Math.round(h * 0.04),
+      maxWidth: w - margin * (isWide ? 4.5 : 2.2),
+      maxHeight: h - topSafeY - margin * 1.5,
+      headline: headlineText,
+      supporting: supportText,
+      cta: ctaText,
+      footer: footerText,
+      ink: fg,
+      accent,
+      accentInk: palette.inkOnAccent,
+      headingFont: headlineFontFamily,
+      bodyFont: bodyFontFamily,
+      headlineScale: headlineScale * 1.06,
+      playful,
+      serious,
+    })
+  } else {
+    // Bold type / Solid
+    ctx.fillStyle = bg
+    ctx.fillRect(0, 0, w, h)
+    logoBackdropHex = bg
+
+    // Subtle framing rule in brand accent
+    ctx.fillStyle = accent
+    ctx.fillRect(margin, topSafeY, Math.round(w * 0.12), Math.max(5, Math.round(Math.min(w, h) * 0.008)))
+
+    drawTextStack(ctx, {
+      x: margin,
+      y: topSafeY + Math.round(margin * 0.55),
+      maxWidth: w - margin * 2,
+      maxHeight: h - topSafeY - margin * 1.6,
+      headline: headlineText,
+      supporting: supportText,
+      cta: ctaText,
+      footer: footerText,
+      ink: fg,
+      accent,
+      accentInk: palette.inkOnAccent,
+      headingFont: headlineFontFamily,
+      bodyFont: bodyFontFamily,
+      headlineScale: headlineScale * 1.14,
+      playful,
+      serious,
+    })
+  }
+
+  // Deterministic official logo placement in the reserved top-left zone
+  if (brief.includeLogo) {
+    const darkGround = hexLuminance(logoBackdropHex) < 0.45
+    const preferredLogo = darkGround
+      ? brand?.logos.onDark || brand?.logos.onWhite
+      : brand?.logos.onWhite || brand?.logos.onDark
+    const logoImg = preferredLogo ? await loadImageSafe(preferredLogo) : null
+    const drawW = Math.round(logoZoneWidth * logoScale)
+    const drawH = Math.round(logoZoneHeight * logoScale)
+    if (logoImg) {
+      const ratio = logoImg.naturalWidth / Math.max(1, logoImg.naturalHeight)
+      let rw = drawW
+      let rh = rw / ratio
+      if (rh > drawH) {
+        rh = drawH
+        rw = rh * ratio
+      }
+      ctx.drawImage(logoImg, margin, margin, rw, rh)
+    } else {
+      // Brand-agnostic geometric monogram placeholder when a tenant has not uploaded a logo file yet
+      ctx.save()
+      ctx.fillStyle = darkGround ? 'rgba(255,255,255,0.92)' : 'rgba(17,24,39,0.9)'
+      ctx.font = `700 ${Math.max(14, Math.round(drawH * 0.42))}px ${headlineFontFamily}`
+      ctx.textBaseline = 'middle'
+      ctx.fillText('SCHOOL LOGO', margin, margin + drawH * 0.42)
+      ctx.restore()
+    }
+  }
+
+  return { dataUrl: canvas.toDataURL('image/png'), width: format.width, height: format.height, effectiveLayout: layout }
+}
+
+function drawCollageGrid(
+  ctx: CanvasRenderingContext2D,
+  photos: HTMLImageElement[],
+  count: number,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  gap: number,
+  palette: ResolvedBrandPalette,
+  cornerRadius: number,
+) {
+  const slots: Array<{ x: number; y: number; w: number; h: number }> = []
+  if (count === 2) {
+    const halfW = (w - gap) / 2
+    slots.push({ x, y, w: halfW, h }, { x: x + halfW + gap, y, w: halfW, h })
+  } else if (count === 3) {
+    const leftW = w * 0.56 - gap / 2
+    const rightW = w - leftW - gap
+    const halfH = (h - gap) / 2
+    slots.push(
+      { x, y, w: leftW, h },
+      { x: x + leftW + gap, y, w: rightW, h: halfH },
+      { x: x + leftW + gap, y: y + halfH + gap, w: rightW, h: halfH },
+    )
+  } else {
+    const halfW = (w - gap) / 2
+    const halfH = (h - gap) / 2
+    slots.push(
+      { x, y, w: halfW, h: halfH },
+      { x: x + halfW + gap, y, w: halfW, h: halfH },
+      { x, y: y + halfH + gap, w: halfW, h: halfH },
+      { x: x + halfW + gap, y: y + halfH + gap, w: halfW, h: halfH },
+    )
+  }
+
+  slots.forEach((slot, index) => {
+    ctx.save()
+    drawRoundedRect(ctx, slot.x, slot.y, slot.w, slot.h, cornerRadius)
+    ctx.clip()
+    const photo = photos[index]
+    if (photo) drawCoverImage(ctx, photo, slot.x, slot.y, slot.w, slot.h)
+    else drawPlaceholderPhoto(ctx, slot.x, slot.y, slot.w, slot.h, palette, index)
+    ctx.restore()
+  })
+}
+
+function drawTextStack(
+  ctx: CanvasRenderingContext2D,
+  opts: {
+    x: number
+    y: number
+    maxWidth: number
+    maxHeight: number
+    headline: string
+    supporting: string
+    cta: string
+    footer: string
+    ink: string
+    accent: string
+    accentInk: string
+    headingFont: string
+    bodyFont: string
+    headlineScale: number
+    playful: boolean
+    serious: boolean
+    alignBottom?: boolean
+  },
+) {
+  const base = Math.min(opts.maxWidth, opts.maxHeight)
+  const headlineSize = Math.max(22, Math.min(86, Math.round(base * 0.135 * opts.headlineScale)))
+  const bodySize = Math.max(15, Math.min(34, Math.round(headlineSize * 0.44)))
+  const ctaSize = Math.max(14, Math.min(28, Math.round(bodySize * 0.92)))
+  const footerSize = Math.max(12, Math.min(22, Math.round(bodySize * 0.78)))
+
+  ctx.save()
+  ctx.textBaseline = 'top'
+  ctx.font = `${opts.serious ? 700 : 800} ${headlineSize}px ${opts.headingFont}`
+  const headlineLines = wrapLines(ctx, opts.headline, opts.maxWidth, 3)
+  const headlineHeight = headlineLines.length * headlineSize * 1.06
+
+  ctx.font = `400 ${bodySize}px ${opts.bodyFont}`
+  const supportLines = opts.supporting ? wrapLines(ctx, opts.supporting, opts.maxWidth, 3) : []
+  const supportHeight = supportLines.length ? supportLines.length * bodySize * 1.32 + Math.round(bodySize * 0.65) : 0
+
+  const ctaHeight = opts.cta ? Math.round(ctaSize * 2.2) + Math.round(bodySize * 0.85) : 0
+  const footerHeight = opts.footer ? footerSize * 1.4 + Math.round(bodySize * 0.6) : 0
+  const totalHeight = headlineHeight + supportHeight + ctaHeight + footerHeight
+
+  let cursorY = opts.alignBottom
+    ? Math.max(opts.y, opts.y + opts.maxHeight - totalHeight)
+    : opts.y
+
+  // Headline
+  ctx.fillStyle = opts.ink
+  ctx.font = `${opts.serious ? 700 : 800} ${headlineSize}px ${opts.headingFont}`
+  for (const line of headlineLines) {
+    ctx.fillText(line, opts.x, cursorY)
+    cursorY += Math.round(headlineSize * 1.06)
+  }
+
+  // Supporting text
+  if (supportLines.length) {
+    cursorY += Math.round(bodySize * 0.55)
+    ctx.fillStyle = opts.ink
+    ctx.globalAlpha = 0.88
+    ctx.font = `400 ${bodySize}px ${opts.bodyFont}`
+    for (const line of supportLines) {
+      ctx.fillText(line, opts.x, cursorY)
+      cursorY += Math.round(bodySize * 1.32)
+    }
+    ctx.globalAlpha = 1
+  }
+
+  // CTA button/band
+  if (opts.cta) {
+    cursorY += Math.round(bodySize * 0.85)
+    ctx.font = `700 ${ctaSize}px ${opts.bodyFont}`
+    const textW = ctx.measureText(opts.cta).width
+    const padX = Math.round(ctaSize * 1.1)
+    const boxH = Math.round(ctaSize * 2.15)
+    const boxW = Math.min(opts.maxWidth, textW + padX * 2)
+    ctx.fillStyle = opts.accent
+    drawRoundedRect(ctx, opts.x, cursorY, boxW, boxH, opts.playful ? boxH / 2 : opts.serious ? 4 : 10)
+    ctx.fill()
+    ctx.fillStyle = opts.accentInk
+    ctx.textBaseline = 'middle'
+    ctx.fillText(opts.cta, opts.x + padX, cursorY + boxH / 2)
+    ctx.textBaseline = 'top'
+    cursorY += boxH
+  }
+
+  // Footer
+  if (opts.footer) {
+    cursorY += Math.round(bodySize * 0.65)
+    ctx.fillStyle = opts.ink
+    ctx.globalAlpha = 0.72
+    ctx.font = `500 ${footerSize}px ${opts.bodyFont}`
+    ctx.fillText(opts.footer, opts.x, cursorY)
+    ctx.globalAlpha = 1
+  }
+
+  ctx.restore()
+}

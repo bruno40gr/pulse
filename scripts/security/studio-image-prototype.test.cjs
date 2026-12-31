@@ -1,0 +1,142 @@
+/* eslint-disable @typescript-eslint/no-require-imports -- Offline prototype contract and brand-agnostic verification. */
+const { test } = require('node:test')
+const assert = require('node:assert/strict')
+const fs = require('node:fs')
+const path = require('node:path')
+const { createHarness } = require('./synthetic-harness.cjs')
+
+const load = () => createHarness().load('lib/studio-image-prototype.ts')
+const read = file => fs.readFileSync(path.resolve(__dirname, '../..', file), 'utf8')
+
+test('prompt-first brief allows zero-photo and zero-template generation while validating dimensions and copy', () => {
+  const { newPrototypeBrief, validatePrototypeBrief, resolvePrototypeFormat } = load()
+  const empty = newPrototypeBrief()
+  assert.ok(validatePrototypeBrief(empty).length > 0)
+
+  const promptOnly = { ...empty, prompt: 'Summer Rock Camp for ages 8 to 14, June 15–19' }
+  assert.deepEqual(Array.from(validatePrototypeBrief(promptOnly)), [])
+  assert.equal(resolvePrototypeFormat(promptOnly).width, 1080)
+  assert.equal(resolvePrototypeFormat(promptOnly).height, 1350)
+
+  const invalidCustom = { ...promptOnly, formatId: 'custom', customWidth: 50, customHeight: 50 }
+  assert.equal(resolvePrototypeFormat(invalidCustom), null)
+  assert.ok(validatePrototypeBrief(invalidCustom).length > 0)
+})
+
+test('draftCopyFromPrompt produces concise verbatim headline, supporting text, and fitting CTA', () => {
+  const { draftCopyFromPrompt } = load()
+  const camp = draftCopyFromPrompt('Promote Summer Rock Camp, June 15–19 for ages 8–14. Early bird ends May 1.')
+  assert.equal(camp.headline, 'Summer Rock Camp')
+  assert.match(camp.supportingText, /June 15–19/)
+  assert.equal(camp.ctaLabel, 'Save your spot')
+
+  const closure = draftCopyFromPrompt('Announce Labor Day holiday closure, studio closed Monday September 7.')
+  assert.equal(closure.ctaLabel, '')
+
+  const trial = draftCopyFromPrompt('Create an ad for free trial piano lessons for beginners.')
+  assert.equal(trial.ctaLabel, 'Book a free trial')
+})
+
+test('wireframe auto-resolution handles zero photos, single photos, photo collage, and style reference precedence', () => {
+  const { newPrototypeBrief, resolveEffectiveLayout, maxPhotosForBrief } = load()
+  const base = newPrototypeBrief()
+
+  assert.deepEqual({ ...resolveEffectiveLayout({ ...base, prompt: 'Closed for Memorial Day' }) }, {
+    layout: 'solid-type',
+    drivenByReference: false,
+  })
+  assert.deepEqual({ ...resolveEffectiveLayout({ ...base, prompt: 'Modern illustrated music camp promo' }) }, {
+    layout: 'graphic-vector',
+    drivenByReference: false,
+  })
+  assert.deepEqual(
+    {
+      ...resolveEffectiveLayout({
+        ...base,
+        photos: [{ id: '1', url: 'blob:1', title: 'P1', source: 'upload' }],
+        prompt: 'Weekly lessons',
+      }),
+    },
+    { layout: 'photo-panel', drivenByReference: false },
+  )
+  assert.deepEqual(
+    {
+      ...resolveEffectiveLayout({
+        ...base,
+        photos: [
+          { id: '1', url: 'blob:1', title: 'P1', source: 'upload' },
+          { id: '2', url: 'blob:2', title: 'P2', source: 'upload' },
+        ],
+      }),
+    },
+    { layout: 'photo-collage', drivenByReference: false },
+  )
+
+  const withReference = {
+    ...base,
+    layoutStyle: 'solid-type',
+    reference: { id: 'ref-1', url: 'blob:ref', title: 'Spring Poster', source: 'past-design', layoutStyle: 'full-photo' },
+  }
+  assert.deepEqual({ ...resolveEffectiveLayout(withReference) }, {
+    layout: 'full-photo',
+    drivenByReference: true,
+  })
+  assert.equal(maxPhotosForBrief({ layoutStyle: 'photo-collage', reference: null }), 4)
+  assert.equal(maxPhotosForBrief({ layoutStyle: 'full-photo', reference: null }), 1)
+})
+
+test('prototype brand palette resolves from any school configuration with zero hardcoded school constants', () => {
+  const { resolveBrandPalette } = load()
+  const cedarCreek = {
+    design: {
+      primaryColor: '#1B4332',
+      secondaryColor: '#F4EFE6',
+      accentColor: '#D97706',
+      headingFont: 'Georgia',
+      bodyFont: 'DM Sans',
+      palettes: [
+        { name: 'Strings Ensemble', program: 'Strings', colors: ['#2D3A3A', '#F4EFE6', '#C2410C'] },
+      ],
+    },
+    logos: {},
+    references: [],
+  }
+  const metroBrass = {
+    design: {
+      primaryColor: '#1D4ED8',
+      secondaryColor: '#F8FAFC',
+      accentColor: '#F43F5E',
+      headingFont: 'Archivo',
+      bodyFont: 'Asap',
+      palettes: [],
+    },
+    logos: {},
+    references: [],
+  }
+
+  const cedarDefault = resolveBrandPalette(cedarCreek)
+  assert.equal(cedarDefault.dominant, '#1B4332')
+  assert.equal(cedarDefault.accent, '#D97706')
+  assert.equal(cedarDefault.headingFont, 'Georgia')
+
+  const stringsKey = JSON.stringify(['Strings Ensemble', 'Strings', '#2D3A3A', '#F4EFE6', '#C2410C'])
+  const cedarProgram = resolveBrandPalette(cedarCreek, stringsKey)
+  assert.equal(cedarProgram.dominant, '#2D3A3A')
+  assert.equal(cedarProgram.accent, '#C2410C')
+
+  const metroDefault = resolveBrandPalette(metroBrass)
+  assert.equal(metroDefault.dominant, '#1D4ED8')
+  assert.equal(metroDefault.accent, '#F43F5E')
+  assert.equal(metroDefault.headingFont, 'Archivo')
+
+  for (const file of [
+    'lib/studio-image-prototype.ts',
+    'components/content-studio/ImageStudioPrototype.tsx',
+    'app/dashboard/website-content/studio/image-prototype/page.tsx',
+  ]) {
+    const source = read(file)
+    assert.doesNotMatch(source, /headliner/i, `${file} must remain brand-agnostic`)
+  }
+  // Existing Studio image route remains untouched.
+  assert.match(read('app/dashboard/website-content/studio/image/page.tsx'), /<ContentStudio connected contentKind="design" startNewImage \/>/)
+})

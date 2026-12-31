@@ -1,0 +1,219 @@
+.formatGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 8.75rem), 1fr));
+  gap: 10px;
+}
+
+.formatCard {
+  display: grid !important;
+  grid-template-columns: minmax(0, 1fr) !important;
+  justify-items: start;
+  gap: 6px !important;
+  padding: 10px 12px !important;
+}
+
+.formatTop {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  gap: 8px;
+}
+
+.ratioBox {
+  display: inline-block;
+  border: 1.5px solid currentColor;
+  border-radius: 2px;
+  opacity: 0.72;
+  flex-shrink: 0;
+}
+
+.wireframeGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 7.25rem), 1fr));
+  gap: 10px;
+}
+
+.wireframeGridMuted {
+  opacity: 0.48;
+}
+
+.wireframeCard {
+  display: grid !important;
+  grid-template-columns: minmax(0, 1fr) !important;
+  justify-items: center;
+  text-align: center !important;
+  gap: 8px !important;
+  padding: 10px 8px !important;
+}
+
+.wireframeThumb {
+  width: 52px;
+  height: 62px;
+  display: block;
+}
+
+.referenceZone {
+  display: grid;
+  gap: 12px;
+}
+
+.referenceDrop {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  border: 1px dashed var(--border-subtle, #E5E7EB);
+  border-radius: 8px;
+  padding: 14px 16px;
+  background: var(--surface-muted, #f6f8f8);
+}
+
+.referencePreviewRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.referencePreviewMeta {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.referenceThumb {
+  width: 56px;
+  height: 68px;
+  object-fit: cover;
+  border-radius: 6px;
+  border: 1px solid #E5E7EB;
+  background: #f6f8f8;
+  flex-shrink: 0;
+}
+
+.photoGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 8.25rem), 1fr));
+  gap: 10px;
+}
+
+.photoTile {
+  display: grid;
+  gap: 6px;
+  padding: 8px;
+  border: 1px solid #E5E7EB;
+  border-radius: 8px;
+  background: #FFFFFF;
+  min-width: 0;
+}
+
+.photoThumb {
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+  border-radius: 6px;
+  background: #f6f8f8;
+  display: block;
+}
+
+.photoTileFooter {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  min-width: 0;
+}
+
+.photoTitle {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+
+.recentStrip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.recentCard {
+  display: inline-flex !important;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px !important;
+  max-width: 15rem;
+}
+
+.recentThumb {
+  width: 32px;
+  height: 38px;
+  object-fit: cover;
+  border-radius: 4px;
+  flex-shrink: 0;
+}
+
+.briefColumn {
+  display: grid;
+  gap: 20px;
+  max-width: 48rem;
+  margin-inline: auto;
+  width: 100%;
+  min-width: 0;
+}
+
+.reviewCanvas {
+  display: grid;
+  gap: 16px;
+  justify-items: center;
+  width: 100%;
+  min-width: 0;
+}
+
+.artworkFrame {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  max-height: 66dvh;
+  min-height: 16rem;
+}
+
+.artworkImage {
+  max-width: 100%;
+  max-height: 66dvh;
+  width: auto;
+  height: auto;
+  object-fit: contain;
+  border-radius: 8px;
+  border: 1px solid #E5E7EB;
+  background: #f6f8f8;
+}
+
+.actionRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.exportGrid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+  gap: 24px;
+  align-items: start;
+}
+
+@media (max-width: 820px) {
+  .exportGrid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .artworkFrame,
+  .artworkImage {
+    max-height: 52dvh;
+  }
+}
