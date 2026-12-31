@@ -54,6 +54,16 @@ FAMILY
   sed -e '/^begin;$/d' -e '/^commit;$/d' supabase/migrations/202612240010_private_makeup_times.sql
   sed -e '/^begin;$/d' -e '/^commit;$/d' supabase/pending/private-attendance-credits.sql
   sed -e '/^begin;$/d' -e '/^commit;$/d' supabase/pending/parent-makeups.sql
+  echo "alter table contact_cash_receipts add column method text, add column payer_person_id uuid, add column paid_on date;"
+  echo "create table booking_invoices(tenant_id uuid,account_id uuid,invoice_id uuid,booking_id text);"
+  echo "create table service_invoice_payers(tenant_id uuid,account_id uuid,person_id uuid,verified_at timestamptz,revoked_at timestamptz);"
+  echo "create table contact_manual_returns(tenant_id uuid,account_id uuid,id uuid,receipt_id uuid,charge_id uuid,cents integer,returned_on date,recorded_at timestamptz);"
+  sed -e '/^begin;$/d' -e '/^commit;$/d' supabase/pending/parent-billing.sql
+  sed -e '/^BEGIN;$/d' -e '/^COMMIT;$/d' supabase/migrations/202612310003_duty_context_and_parent_lesson_change_requests.sql
+  sed -e '/^BEGIN;$/d' -e '/^COMMIT;$/d' supabase/migrations/202612310005_parent_review_confirmation.sql
+  if [[ ${PORTAL_ONLY:-0} != 1 ]]; then
+    sed -e '/^BEGIN;$/d' -e '/^COMMIT;$/d' supabase/migrations/202612310004_scheduling_financial_consequences.sql
+  fi
   cat scripts/security/parent-access.sql
   echo 'create table tenants(id uuid primary key);'
   cat scripts/security/draft-cron-stub.sql
@@ -72,7 +82,17 @@ sql <<'SQL' &
 begin;
 insert into contact_tuition_coverage select period,t,a,inv,'2028-03-10','2028-03-20',gen_random_uuid() from fixture;
 select pg_advisory_xact_lock(81424);
-select pg_sleep(2);
+-- Hold the first transaction until the second is actually waiting for it.
+do $$
+begin
+  for attempt in 1..600 loop
+    if exists(select from pg_locks where not granted and pg_backend_pid() = any(pg_blocking_pids(pid))) then
+      return;
+    end if;
+    perform pg_sleep(0.05);
+  end loop;
+  raise exception 'Overlapping transaction never waited for the first invoice';
+end $$;
 commit;
 SQL
 first=$!

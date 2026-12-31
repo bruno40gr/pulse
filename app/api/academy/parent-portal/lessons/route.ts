@@ -17,7 +17,7 @@ export async function POST(request: Request) {
   const body = await request.json().catch(() => null)
   if (!body || Object.keys(body).some(key => !['action','lesson','version','start'].includes(key)) ||
       !id(body.lesson) || typeof body.version !== 'string' || !/^[a-f0-9]{64}$/.test(body.version) ||
-      !['cancel','times','move'].includes(body.action)) return fail(400)
+      !['cancel','times'].includes(body.action)) return fail(400)
   const { start, action, lesson, version } = body
   if (action === 'cancel') {
     if (start !== undefined) return fail(400)

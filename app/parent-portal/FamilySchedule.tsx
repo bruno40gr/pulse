@@ -19,16 +19,19 @@ export function FamilySchedule({ tenant, makeups: bookingEnabled, emailCodes = f
   const [family, setFamily] = useState<Family | null>()
   const addition = useRef<{ fingerprint: string; id: string } | null>(null)
   const [revision, setRevision] = useState(0)
+  const [checkingAccess, setCheckingAccess] = useState(false)
   function refresh() {
-    setFamily(undefined)
     setRevision(n => n + 1)
   }
   useEffect(() => {
     if (login) return
     const controller = new AbortController()
     const { signal } = controller
-    function hide() { controller.abort(); setFamily(undefined) }
-    function visibility() { if (document.hidden) hide(); else refresh() }
+    function hide() { controller.abort(); setCheckingAccess(true) }
+    function visibility() {
+      if (document.hidden) hide()
+      else if (signal.aborted) refresh()
+    }
     function restore(event: PageTransitionEvent) { if (event.persisted) refresh() }
     window.addEventListener('pagehide', hide)
     window.addEventListener('pageshow', restore)
@@ -43,7 +46,10 @@ export function FamilySchedule({ tenant, makeups: bookingEnabled, emailCodes = f
         if (!response.ok) throw Error()
         const data: FamilyRecords = await response.json()
         if (!Array.isArray(data?.students) || !Array.isArray(data.lessons)) throw Error()
-        if (!signal.aborted) setFamily({ ...portalRecords(data), familyOnly: data.familyOnly, emailSession: data.emailSession })
+        if (!signal.aborted) {
+          setFamily({ ...portalRecords(data), familyOnly: data.familyOnly, emailSession: data.emailSession })
+          setCheckingAccess(false)
+        }
       }).catch(() => { if (!signal.aborted) setFamily(null) })
     return () => {
       controller.abort()
@@ -58,7 +64,10 @@ export function FamilySchedule({ tenant, makeups: bookingEnabled, emailCodes = f
   if (!family) return <main className={styles.content}><p role="alert">We couldn’t verify your family schedule.</p>
     <Button onClick={refresh}>Retry</Button></main>
 
-  const session = family.emailSession && <>
+  const session = !family.emailSession ? (emailCodes && <Button variant="secondary" size="sm" onClick={() => {
+    setFamily(undefined)
+    setLogin(true)
+  }}>Family sign in</Button>) : <>
     <Button size="sm" variant="secondary" onClick={async () => {
       if (!await signOutParent(tenant)) { setSignOutFailed(true); return }
       setSignOutFailed(false)
@@ -134,5 +143,31 @@ export function FamilySchedule({ tenant, makeups: bookingEnabled, emailCodes = f
       return null
     } catch { return 'Unable to save contact.' }
   }
-  return <ParentPortal live={{ ...family, session, booking, saveDependent: family.emailSession ? saveDependent : undefined, changes: family.emailSession && bookingEnabled ? { tenant, refresh } : undefined, saveContact: family.emailSession ? saveContact : undefined, canWriteNotes: !!family.emailSession }} onSaveNote={saveNote} />
+  // Retain the current tab and drafts while the same family revalidates.
+  // A different holder must never inherit the previous household's state.
+  // Ask uses the same authenticated projection as the portal. Only the tenant
+  // travels over the wire. Discard results after a session or household switch.
+  const readForAsk = async (signal: AbortSignal) => {
+    const response = await fetch('/api/academy/parent-portal?tenant=' + encodeURIComponent(tenant), { signal, cache: 'no-store' })
+    if (!response.ok) {
+      if (!signal.aborted && (response.status === 401 || response.status === 403)) {
+        setFamily(undefined)
+        if (emailCodes) setLogin(true)
+        else setFamily(null)
+      }
+      throw Error()
+    }
+    const data: FamilyRecords = await response.json()
+    if (signal.aborted) throw Error()
+    if (data.holder?.id !== family.account.holderId || (data.accountId ?? '') !== family.account.id ||
+        data.emailSession !== family.emailSession || data.familyOnly !== family.familyOnly) {
+      setFamily(undefined)
+      refresh()
+      throw Error()
+    }
+    const current = portalRecords(data)
+    setFamily({ ...current, familyOnly: data.familyOnly, emailSession: data.emailSession })
+    return current
+  }
+  return <div hidden={checkingAccess}><ParentPortal key={JSON.stringify([family.account.id, family.account.holderId, family.emailSession])} live={{ ...family, askRead: checkingAccess ? undefined : readForAsk, billingTenant: family.emailSession ? tenant : undefined, session, booking, saveDependent: family.emailSession ? saveDependent : undefined, changes: family.emailSession && bookingEnabled ? { tenant, refresh } : undefined, saveContact: family.emailSession ? saveContact : undefined, canWriteNotes: !!family.emailSession }} onSaveNote={saveNote} /></div>
 }

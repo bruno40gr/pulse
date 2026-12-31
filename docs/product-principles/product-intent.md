@@ -336,5 +336,23 @@ implementation gaps live in `docs/odeon-delivery-control.md`.
   removing an unused credit with an audit note) lives in Contacts › Makeups on
   the family profile while Reporting remains read-only.
 
+- **Admin calendar Cover view answers daily staffing questions in one place.**
+  Admin calendar pairs its Person and Duty grids with a Cover tab showing who
+  can open and close on that date, slots freed by cancelled and late-cancelled
+  lessons with reasons, same-day sick cover shortlists ranked with qualified
+  free staff and direct Call/Email/Contact links, and event staffing shortlists
+  for scheduled events on that date. Freed gaps also show a late-cancellation
+  or cancelled-lesson cue on the Person board and support staging cover duties
+  into the existing Save changes batch.
 
-
+- **Parents confirm lesson changes before acting and track every outcome.**
+  Parent portal rescheduling lets authorized account holders choose one-time or
+  ongoing weekly scope, review original and proposed arrangements alongside
+  policy, fees, makeup-credit impact, any uncertainty, and whether confirmation
+  updates the schedule immediately or submits a request for staff approval.
+  Submissions recheck authority, availability, and policy version under locks,
+  preserve the original lesson on any conflict or change, and deduplicate
+  retries by confirmation token. Pending requests issue a reference code, appear
+  in Parent Portal › Lessons with status and Withdraw support, and surface in
+  Admin calendar › Requests for staff approval or decline with a plain-language
+  reason shown back to the family.

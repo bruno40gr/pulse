@@ -247,14 +247,17 @@ export default function AdminDutyCalendar({ hours, staff, duties, drafts, onAssi
               const start = Math.max(gap.from, dayStart)
               const end = Math.min(gap.to, dayEnd)
               if (!duties.some(duty => placementInGap([], start, end, DUTY_STEP, minimumDutyMinutes(duty.id)))) return null
-              return <button key={`${key}-gap-${gap.from}`} type="button" className={styles.gap} disabled={busy}
-                aria-label={`${person.name} free ${formatInterval({ from: start, to: end })}`}
+              const freed = person.freedSlots?.find(slot => slot.from < end && start < slot.to)
+              const freedTag = freed ? (freed.late ? 'Late cancellation' : 'Cancelled lesson') : null
+              return <button key={`${key}-gap-${gap.from}`} type="button" className={freed ? `${styles.gap} ${styles.gapFreed}` : styles.gap} disabled={busy}
+                aria-label={`${person.name} free ${formatInterval({ from: start, to: end })}${freed ? ` (${freed.reason})` : ''}`}
+                title={freed ? freed.reason : undefined}
                 onClick={event => {
                   onChooseStart()
                   setChoosing({ staffId: key, from: start, to: end, element: event.currentTarget })
                 }}
                 style={{ gridRow: `${row(start)} / span ${span(start, end)}`, gridColumn: 1 }}>
-                Add duty
+                {freedTag ? `Add duty · ${freedTag}` : 'Add duty'}
               </button>
             })}
             {/* Where the card in hand would land. */}

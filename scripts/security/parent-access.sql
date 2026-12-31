@@ -49,6 +49,32 @@ begin
   set local role service_role;
   assert claim_parent_portal(t,login) is not null;
   reset role;
+  assert not has_table_privilege('service_role','parent_billing_requests','select');
+  assert not has_function_privilege('authenticated','family_billing(uuid,uuid,jsonb)','execute');
+  insert into contact_cash_receipts(tenant_id,account_id,id,actor,cents,method,payer_person_id)
+    values(t,a,a,member,100,'Cash',holder),(t,a,b,member,100,'Cash',other);
+  insert into contact_cash_allocations select t,a,r.id,c.id,50 from contact_cash_receipts r cross join contact_charges c
+    where r.tenant_id=t and c.tenant_id=t;
+  insert into contact_manual_returns select t,a,gen_random_uuid(),a,id,10,current_date,now() from contact_charges where tenant_id=t;
+  item:=family_billing(t,login,'{"action":"read"}');
+  assert jsonb_array_length(item->'transactions')=2;
+  assert (select sum((x->>'cents')::int) from jsonb_array_elements(item->'transactions') x)=40;
+  begin perform family_billing(t,login,jsonb_build_object('action','invoice','student',other)); assert false;
+    exception when insufficient_privilege then null; end;
+  item:=jsonb_build_object('action','invoice','id',member,'student',child,'from',current_date,'to',current_date,'purpose','Tax records');
+  assert family_billing(t,login,item)#>>'{requests,0,status}'='pending';
+  begin perform family_billing(t,login,item||jsonb_build_object('id',a)); assert false; exception when unique_violation then null; end;
+  begin perform review_family_billing(t,a,member,member,'reviewed'); assert false; exception when insufficient_privilege then null; end;
+  assert review_family_billing(t,b,t,null,null)='[]';
+  assert jsonb_array_length(review_family_billing(t,a,t,null,null))=1;
+  assert review_family_billing(t,a,t,member,'reviewed')='[]';
+  assert family_billing(t,login,'{"action":"read"}')#>>'{requests,0,status}'='reviewed';
+  begin perform family_billing(t,login,jsonb_build_object('action','withdraw','id',member)); assert false;
+    exception when insufficient_privilege then null; end;
+  delete from parent_billing_requests where tenant_id=t;
+  delete from contact_manual_returns where tenant_id=t;
+  delete from contact_cash_allocations where tenant_id=t;
+  delete from contact_cash_receipts where tenant_id=t;
   begin
   insert into enrollments(id,tenant_id,student_id,status,instrument)
     values(child,t,child,'active','Piano'),(other,t,other,'active','Voice');
@@ -61,6 +87,33 @@ begin
   item:=parent_login_schedule(t,login);
   assert jsonb_array_length(item->'subscriptions')=1 and item#>>'{subscriptions,0,rate}'='12500'
     and item#>>'{subscriptions,0,ends}'=(current_date+29)::text and item::text not like '%private evidence%';
+  reset role;
+  insert into people(id,tenant_id,email,first_name) values(a,t,'other@example.invalid','Taylor');
+  insert into account_holders values(t,a,a);
+  insert into service_invoice_payers values(t,a,a,now(),null);
+  assert family_billing(t,login,'{"action":"read"}')->'payers'='["Taylor"]';
+  update service_invoice_payers set revoked_at=now() where tenant_id=t;
+  assert family_billing(t,login,'{"action":"read"}')->'payers'='[]';
+  insert into auth.users values(b,'other@example.invalid',now(),now());
+  insert into parent_portal_grants(tenant_id,account_id,person_id,email,login_id,claimed_at)
+    values(t,a,a,'other@example.invalid',b,now());
+  set local role service_role;
+  item:=jsonb_build_object('id',member,'action','payer','student',child,'plan',child,'payer',a);
+  begin perform family_billing(t,login,item||jsonb_build_object('payer',other)); assert false;
+    exception when insufficient_privilege then null; end;
+  begin perform family_billing(t,login,item||jsonb_build_object('plan',other)); assert false;
+    exception when insufficient_privilege then null; end;
+  assert family_billing(t,login,item)#>>'{requests,0,status}'='awaiting';
+  assert review_family_billing(t,a,t,null,null)='[]';
+  begin perform family_billing(t,login,jsonb_build_object('id',member,'action','accept')); assert false;
+    exception when insufficient_privilege then null; end;
+  assert family_billing(t,b,jsonb_build_object('id',member,'action','accept'))#>>'{requests,0,status}'='pending';
+  assert review_family_billing(t,a,t,null,null)#>>'{0,payer}'='Taylor';
+  assert family_billing(t,login,jsonb_build_object('id',member,'action','withdraw'))#>>'{requests,0,status}'='withdrawn';
+  assert review_family_billing(t,a,t,null,null)='[]';
+  assert family_billing(t,login,item||jsonb_build_object('id',a)) is not null;
+  assert family_billing(t,b,jsonb_build_object('id',a,'action','decline')) is not null;
+  assert review_family_billing(t,a,t,null,null)='[]';
   raise exception using errcode='P0F02';
   exception when sqlstate 'P0F02' then null; end;
   set local role service_role;

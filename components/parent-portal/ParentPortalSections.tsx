@@ -1,3 +1,5 @@
+import { PageHeader } from '@/components/ui/PageHeader'
+import { LessonCard } from '@/components/ui/LessonCard'
 import type { FamilyRecords } from '@/lib/academy/parent-portal-records'
 import { previewMoney } from '@/lib/academy/academy-student-preview'
 import type { ReactNode } from 'react'
@@ -19,30 +21,39 @@ export function PortalHeader({ holderName, children }: { holderName: string; chi
 }
 
 export function PortalLesson({ name, lesson, children }: { name: string; lesson: Lesson; children?: ReactNode }) {
-  return <div className={styles.row}>
-    <div className={styles.rowText}>
-      <strong>{name} · {lesson.program}{lesson.makeup ? ' · Makeup' : ''}</strong>
-      <span>{formatScheduleDate(lesson.date, { weekday: 'short', month: 'short', day: 'numeric' })} · {formatScheduleTime(lesson.time)} · {lesson.duration} min</span>
-      <span className={styles.muted}>{[lesson.teacher, lesson.room, lesson.status].filter(Boolean).join(' · ')}</span>
-    </div>
-    {children && <div className={styles.lessonActions}>{children}</div>}
-  </div>
+  return <LessonCard
+    title={name + ' · ' + lesson.program + (lesson.makeup ? ' · Makeup' : '')}
+    subtitle={<span className={styles.lessonTime}>
+      {formatScheduleDate(lesson.date, { weekday: 'short', month: 'short', day: 'numeric' })} · {formatScheduleTime(lesson.time)} · {lesson.duration} min
+    </span>}
+    metadata={<span className={styles.muted}>{[lesson.teacher, lesson.room].filter(Boolean).join(' · ')}</span>}
+    actions={children}
+    cancelled={lesson.status === 'Cancelled'}
+  />
 }
 
 export function NoLessons() {
   return <EmptyState icon={<CalendarDays />} title="No upcoming lessons" />
 }
 
-export function LessonsIntro({ students, selected, onSelect, makeups }: {
-  students: PortalChild[]; selected: string; onSelect: (id: string) => void; makeups: boolean
+export function PortalHeading({ title, subtitle, right, children }: {
+  title: string; subtitle?: string; right?: ReactNode; children?: ReactNode
 }) {
-  return <div className={styles.intro}><div><h1>Lessons</h1>
-    <p>{makeups ? 'Upcoming lessons and makeup credits for your children.' : 'Upcoming lessons for your children.'}</p></div>
-    <Select label="Student" value={selected} onChange={event => onSelect(event.target.value)}>
-      <option value="">All children</option>
-      {students.map(student => <option value={student.id} key={student.id}>{student.name}</option>)}
-    </Select>
+  return <div className={styles.heading}>
+    <PageHeader title={title} subtitle={subtitle} right={right} density="compact" reserveBreadcrumbSpace={false} />
+    {children}
   </div>
+}
+
+export function StudentSelector({ students, selected, onSelect, all = true }: {
+  students: { id: string; name: string }[]; selected: string; onSelect: (id: string) => void; all?: boolean
+}) {
+  return <Select aria-label="Student" fullWidth={false}
+    wrapperStyle={{ width: 'fit-content', maxWidth: '100%' }}
+    value={selected} onChange={event => onSelect(event.target.value)}>
+    {all && <option value="">All children</option>}
+    {students.map(student => <option value={student.id} key={student.id}>{student.name}</option>)}
+  </Select>
 }
 
 function planDate(date: string) {
@@ -53,9 +64,9 @@ export function PortalHome({ holderName, students, upcoming, onLessons, children
   holderName: string; students: (PortalChild & { subscriptions?: FamilyRecords['subscriptions']; programs: { id: string; enrollmentId?: string; program: string; duration: number; day: string; time: string; teacher: string }[] })[]
   upcoming: ReactNode; onLessons: (id?: string) => void; children?: ReactNode
 }) {
-  const panel = <DenseSectionPanel title="Upcoming lessons" headingLevel="h2" actions={<Button variant="secondary" size="sm" onClick={() => onLessons()}>View all lessons</Button>}>{upcoming}</DenseSectionPanel>
+  const panel = <section className={styles.stack}><div className={styles.lessonToolbar}><h2 style={{ ...typography.h2, margin: 0 }}>Upcoming lessons</h2><Button variant="secondary" size="sm" onClick={() => onLessons()}>View all lessons</Button></div>{upcoming}</section>
   return <>
-    <div className={styles.intro}><div><h1>Hi, {holderName.split(' ')[0]}.</h1><p>Your children’s lessons and your account, in one place.</p></div></div>
+    <PortalHeading title={`Hi, ${holderName.split(' ')[0]}.`} />
     {children ? <div className={styles.grid}>{panel}<div className={styles.stack}>{children}</div></div> : panel}
     <h2 style={{ ...typography.h2, margin: 0 }}>Your children</h2>
     <div className={styles.children}>{students.map(student =>

@@ -36,7 +36,7 @@ function setup({ method = 'otp', allowed = true, enabled = true, revoked = false
       if (revoked) return { error: { code: '42501' } }
       if (name === 'save_parent_contact') return { data: true }
       if (name === 'save_parent_child') return { data: true }
-      if (name === 'change_parent_lesson') return { data: { action: payload.p_action } }
+      if (name === 'change_parent_lesson') return { data: { action: payload.p_action, times: [] } }
       if (name === 'save_parent_note') return { data: { id: 'note', audience: 'family' } }
       return { data: name === 'claim_parent_portal' ? 'grant' : { students: [], lessons: [] } }
     },
@@ -226,7 +226,11 @@ test('regular lesson changes use the verified family identity and a reviewed occ
     {start:'2028-02-20T13:00'},{version:''},{action:'series'}]) assert.equal((await post(extra)).status,400)
   assert.equal(rpc().length,0)
   assert.equal((await post({})).status,200)
-  assert.equal((await post({action:'move',start:'2028-02-20T13:00'})).status,200)
+  // Only the gateway can submit a move with its destination-bound review.
+  assert.equal((await post({action:'move',start:'2028-02-20T13:00'})).status,400)
+  assert.equal(rpc().length,1)
+  assert.equal((await post({action:'times',start:'2028-02-20T13:00'})).status,200)
+  assert.equal(rpc()[1].payload.p_action,'times')
   assert.equal(rpc()[0].payload.p_login,'verified')
   assert.equal(rpc()[0].payload.p_start,null)
   assert.equal(rpc()[1].payload.p_start,'2028-02-20T13:00')
@@ -256,4 +260,24 @@ test('auto-confirmed password sessions cannot claim or read family records in em
   const claim = h.load('app/api/academy/parent-portal/claim/route.ts')
   assert.equal((await claim.POST(new Request(base+'/claim?tenant='+HEAD, { method:'POST', headers:{origin} }))).status,404)
   assert.equal(rpc().length,0)
+})
+
+test('billing uses the verified login and only accepts structured requests', async () => {
+  const { h, rpc } = setup()
+  const post = (body, cookie='odeon-parent=test', source=origin, ctx=h) =>
+    ctx.load('app/api/academy/parent-portal/billing/route.ts').POST(new Request(base+'/billing?tenant='+HEAD, {
+      method:'POST',headers:{origin:source,cookie,'content-type':'application/json'},body:JSON.stringify(body),
+    }))
+  const request = {action:'invoice',student:HEAD,id:HEAD,from:'2028-02-01',to:'2028-02-29',purpose:'Reimbursement'}
+  assert.equal((await post(request,'staff=only')).status,403)
+  assert.equal((await post(request,undefined,'https://other.invalid')).status,403)
+  for (const extra of [{payer:HEAD},{account:HEAD},{card:'test'},{to:'2028-02-30'},{purpose:'custom'},{action:'charge'}])
+    assert.equal((await post({...request,...extra})).status,400)
+  assert.equal(rpc().length,0)
+  for (const body of [request,{action:'read'},{action:'payer',id:HEAD,student:HEAD,plan:HEAD,payer:HEAD},
+    ...['withdraw','accept','decline'].map(action=>({action,id:HEAD}))]) {
+    assert.equal((await post(body)).status,200)
+    assert.equal(rpc().at(-1).payload.p_login,'verified')
+  }
+  assert.equal((await post(request,undefined,origin,setup({revoked:true}).h)).status,403)
 })

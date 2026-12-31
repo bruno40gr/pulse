@@ -49,11 +49,26 @@ async function billing(request: Request, write: boolean) {
   if (!actor || (!owner && (write || !actor.permissions.has(PERMISSIONS.contactsRead)))) {
     return reply({ error: 'Billing access required.' }, 403)
   }
-  if (write && !canWrite) return reply({ error: 'Billing changes are unavailable.' }, 403)
   const url = new URL(request.url)
+  // Request triage cannot mutate the ledger, including in source-only mode.
+  if (write && !canWrite && !url.searchParams.has('familyRequests')) return reply({ error: 'Billing changes are unavailable.' }, 403)
   const account = url.searchParams.get('account') || ''
   if (!UUID_PATTERN.test(account) || url.searchParams.getAll('account').length !== 1) return reply({ error: 'Choose an account.' }, 400)
   const query = url.searchParams
+  if (query.has('familyRequests')) {
+    if (!owner || actor.authSource !== 'supabase' || !actor.membershipId || query.get('tenant') !== access.tenantId ||
+        query.size !== 3 || query.get('familyRequests') !== '1') return reply({}, 403)
+    if (write && (request.headers.get('origin') !== url.origin ||
+        request.headers.get('content-type')?.split(';')[0] !== 'application/json')) return reply({}, 403)
+    const body = write ? await request.json().catch(() => null) : null
+    if (write && (!body || Object.keys(body).length !== 2 || typeof body.id !== 'string' ||
+        !UUID_PATTERN.test(body.id) || !['reviewed', 'declined'].includes(body.status))) return reply({}, 400)
+    const result = await supabaseAdmin.rpc('review_family_billing', {
+      p_tenant: access.tenantId, p_account: account, p_actor: actor.membershipId,
+      p_id: body?.id ?? null, p_status: body?.status ?? null,
+    })
+    return result.error ? reply({}, result.error.code === '42501' ? 403 : 503) : reply(result.data)
+  }
   const rate = query.has('subscriptionRate')
   const list = query.get('subscriptionRate') === 'options'
   const estimate = query.get('subscriptionRate') === 'estimate'
