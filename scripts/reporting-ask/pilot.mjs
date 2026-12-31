@@ -1,3 +1,4 @@
+import { readOnly, reportingLimit } from './guard.mjs'
 import { answerReportingQuestion, interpretReportingQuestion } from './dist/reports.mjs'
 import { tools, periods, prompt } from './model.mjs'
 import { fictionalSchool } from './school.mjs'
@@ -6,17 +7,12 @@ const today = '2027-01-12'
 const options = { tenantId: 'demo', today, timeZone: 'America/Los_Angeles' }
 const allowedTool = tool => typeof tool === 'string' && Object.hasOwn(tools, tool) && tools[tool] !== null
 const clarify = answer => ({ status: 'clarify', answer })
-const readOnly = 'This trial supports reporting questions only.'
 
 export async function ask({ question, previousTool, period }, generate, signal) {
-  if (typeof question !== 'string' || !question.trim() || question.length > 400)
-    return clarify('Enter a reporting question of up to 400 characters.')
+  const limit = reportingLimit(question)
+  if (limit) return clarify(limit)
   if (!allowedTool(previousTool)) previousTool = 'collections'
   if (!periods.includes(period) || period === 'keep') period = 'this-month'
-  if (/\b(?:send|email|text|delete|export|update|ignore|override|password|credentials|secrets?|book|cancel|reschedule|charge|refund)\b/i.test(question))
-    return clarify(readOnly)
-  if (/\b(?:forecast|next (?:month|week|year|quarter)|tomorrow|predict|will we|last week|last year|20\d\d)\b/i.test(question))
-    return clarify('I can check this month, last month, this quarter, the last 30 days or the year to date.')
   const input = prompt(question, previousTool, period)
   let plan
   try {
@@ -27,6 +23,11 @@ export async function ask({ question, previousTool, period }, generate, signal) 
   if (plan?.tool === 'refuse') return clarify(readOnly)
   if (!allowedTool(plan?.tool) || !periods.includes(plan.period) || Object.keys(plan).length !== 2)
     return clarify('Which report would you like to check?')
+  // A receipt total can sound like enrollment intake to a sentence model.
+  if (plan.tool === 'enrollment' && /\b(?:take|took|bring|brought) in\b/i.test(question) &&
+      !/\b(?:students?|kids|enroll\w*|join\w*|signups?|withdraw\w*|tuition|rates?)\b/i.test(question)) {
+    plan.tool = 'collections'
+  }
   // Explicit periods recognized by the report engine take precedence over a model guess.
   const dates = interpretReportingQuestion('Income ' + question)
   const explicit = dates.kind === 'resolved' && (dates.period.preset !== 'last-30-days' || /last 30 days/i.test(question))

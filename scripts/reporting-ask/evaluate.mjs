@@ -1,4 +1,4 @@
-import { cases, holdout } from './cases.mjs'
+import { cases, regression, holdout } from './cases.mjs'
 import { ask } from './pilot.mjs'
 import { assets, prepare } from './semantic/assets.mjs'
 import { classify } from './semantic/encoder.mjs'
@@ -25,11 +25,13 @@ for (const [question, previousTool, period, expected, date] of cases) {
 console.log(hits, '/', cases.length)
 if (hits !== cases.length) process.exitCode = 1
 
-let freshHits = 0
-for (const [question, expected] of holdout) {
-  const result = await ask({question, previousTool: 'change', period: 'last-month'}, model)
-  const actual = result.tool || result.status
-  if (actual === expected) freshHits++
-  else console.log('Holdout miss', question, expected, actual)
+for (const [label, questions] of [['Regression', regression], ['Holdout', holdout]]) {
+  let freshHits = 0
+  for (const [question, expected] of questions) {
+    const result = await ask({question, previousTool: 'change', period: 'last-month'}, model)
+    const actual = result.tool || result.status
+    if (actual === expected) freshHits++
+    else console.log(label + ' miss', question, expected, actual)
+  }
+  console.log(label, freshHits, '/', questions.length)
 }
-console.log('Holdout', freshHits, '/', holdout.length)

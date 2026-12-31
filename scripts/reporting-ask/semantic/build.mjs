@@ -75,3 +75,19 @@ const html = readFileSync('../index.html', 'utf8')
   .replace('<script src="/ask.js"></script>', () =>
     '<script>' + (language + ';' + js).replaceAll(/<\/script/gi, '<\\/script') + '</script>')
 writeFileSync('../dist/Odeon-Ask.html', html)
+
+const adminOptions = {
+  absWorkingDir: process.cwd(), bundle: true, minify: true, jsx: 'automatic',
+  tsconfig: fileURLToPath(new URL('../../../tsconfig.json', import.meta.url)),
+  alias: { 'next/navigation': fileURLToPath(new URL('./navigation.mjs', import.meta.url)) },
+  define: { 'process.env.NODE_ENV': '"production"', 'process.env': '{}' },
+  outfile: '../dist/admin.js',
+}
+await build({ ...adminOptions, entryPoints: ['admin.jsx'] })
+const admin = await build({ ...adminOptions, entryPoints: ['offline-admin.jsx'], write: false })
+const script = admin.outputFiles.find(file => file.path.endsWith('.js')).text
+const styles = admin.outputFiles.find(file => file.path.endsWith('.css')).text
+writeFileSync('../dist/Odeon-Admin.html', readFileSync('../admin.html', 'utf8')
+  .replace('<link rel="stylesheet" href="/admin.css">', () => '<style>' + styles + '</style>')
+  .replace('<script src="/admin.js"></script>', () =>
+    '<script>' + (language + ';' + script).replaceAll(/<\/script/gi, '<\\/script') + '</script>'))

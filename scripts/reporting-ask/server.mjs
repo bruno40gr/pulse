@@ -1,17 +1,19 @@
 import { createServer } from 'node:http'
 import { readFileSync } from 'node:fs'
 import { ask } from './pilot.mjs'
-import { gateway } from './model.mjs'
+import { structuredCompletion as generate } from '../../lib/agent/openai-server.mjs'
 
 const origin = 'http://127.0.0.1:3251'
-const hosted = process.argv.includes('--gateway')
-if (hosted && !process.env.AI_GATEWAY_API_KEY) throw Error('Set AI_GATEWAY_API_KEY before starting hosted mode.')
-const generate = gateway
+const hosted = process.argv.includes('--openai')
+if (hosted && !process.env.OPENAI_API_KEY) throw Error('Set OPENAI_API_KEY before starting hosted mode.')
 let busy = false
 let remaining = 20
 const files = new Map([
   ['/', ['text/html', readFileSync(new URL('./index.html', import.meta.url), 'utf8')
-    .replace('MODEL_NAME', 'GPT-4.1 mini via Vercel AI Gateway')]],
+    .replace('MODEL_NAME', 'GPT-4.1 mini via OpenAI')]],
+  ['/agent', ['text/html', readFileSync(new URL('./admin.html', import.meta.url))]],
+  ['/admin.js', ['text/javascript', readFileSync(new URL('./dist/admin.js', import.meta.url))]],
+  ['/admin.css', ['text/css', readFileSync(new URL('./dist/admin.css', import.meta.url))]],
   ['/ask.css', ['text/css', readFileSync(new URL('./dist/ask.css', import.meta.url))]],
   ['/ask.js', ['text/javascript', readFileSync(new URL('./dist/ask.js', import.meta.url))]],
 ])
@@ -21,9 +23,9 @@ createServer(async (req, res) => {
   res.setHeader('Content-Security-Policy', "default-src 'self'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'")
   if (req.headers.host !== new URL(origin).host) return res.writeHead(403).end()
   if (!hosted) {
-    if (req.method !== 'GET' || req.url !== '/') return res.writeHead(404).end()
+    if (req.method !== 'GET' || !['/', '/agent'].includes(req.url)) return res.writeHead(404).end()
     res.setHeader('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline' 'wasm-unsafe-eval' blob:; worker-src blob:; connect-src blob:; frame-ancestors 'none'")
-    return res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }).end(readFileSync(new URL('./dist/Odeon-Ask.html', import.meta.url)))
+    return res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }).end(readFileSync(new URL(req.url === '/agent' ? './dist/Odeon-Admin.html' : './dist/Odeon-Ask.html', import.meta.url)))
   }
   if (req.method === 'GET' && files.has(req.url)) {
     const [type, body] = files.get(req.url)

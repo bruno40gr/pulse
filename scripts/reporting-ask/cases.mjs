@@ -25,7 +25,7 @@ cases.push(
   ['How about last month?', 'hours', 'this-month', 'hours', 'last-month'],
 )
 
-export const holdout = [
+export const regression = [
   ['Is our income slipping?', 'change'],
   ['How much was outstanding on overdue invoices?', 'overdue'],
   ['Separate that by the payment channel', 'method'],
@@ -36,4 +36,18 @@ export const holdout = [
   ['I want to see each teacher separately', 'teacher'],
   ['Show me the latest school lunch menu', 'clarify'],
   ['How much money came in?', 'collections'],
+]
+
+// Fresh questions after reviewing the first ten misses and successes.
+export const holdout = [
+  ['What did the school take in?', 'collections'],
+  ['What made our receipts go up?', 'change'],
+  ['Was the difference due to new students enrolling?', 'enrollment'],
+  ['Could I have the figures per instructor?', 'teacher'],
+  ['Can I get a card and cash breakdown?', 'method'],
+  ['What is the value of unpaid bills?', 'overdue'],
+  ['Which card transactions failed?', 'failed'],
+  ['How many makeup credits remain unused?', 'makeups'],
+  ['How many teaching hours were logged?', 'hours'],
+  ['Which room has a grand piano?', 'clarify'],
 ]

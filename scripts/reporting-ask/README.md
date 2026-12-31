@@ -26,8 +26,16 @@ npm test
 npm run evaluate
 ```
 
-The build and evaluation read the model assets under semantic/model or download them from Hugging Face and verify SHA-256. The 20 development checks include safety rules and date handling. The 10 held-out phrasings are reported separately. Run npm start to serve the local HTML on http://127.0.0.1:3251.
+The build and evaluation read the model assets under semantic/model or download them from Hugging Face and verify SHA-256. The 20 development checks include safety rules and date handling. Two batches of 10 questions are reported separately. The first scored 8/10 before example improvements. The second scored 9/10 before correcting confusion between receipts and enrollment intake. Both are now regression examples. Run npm start to serve the local HTML on http://127.0.0.1:3251.
 
-## Optional hosted trial
+## Admin Agent
 
-With a verified Vercel AI Gateway account and AI_GATEWAY_API_KEY in the server environment, run `npm start -- --gateway` and visit the loopback URL. The hosted mode sends each question, the prior tool and period to GPT-4.1 mini. Never enter school data. The model can select a report and date preset. The server validates the selection and runs the fictional calculators. Hosted calls use team credits. A process accepts up to 20 model calls. This count is not a spending cap. No credentials are bundled. The live hosted call needs account verification. Its adapter has been tested with simulated responses only.
+Open dist/Odeon-Admin.html or visit /agent on the same local server. Try “Move Sarah to Friday at 4”, then “4:45”, then the four reporting questions above. Switching to a report withdraws the pending move. To change the fictional calendar, request the move again and hold the confirmation button. A typed confirmation cannot apply it. Reload to check the saved lesson. Browser storage holds the fictional schedule and conversation history. Report fixtures are a separate fixed snapshot.
+
+The dashboard route /dashboard/agent and shortcut require development mode and NEXT_PUBLIC_ODEON_AGENT=1. The dashboard uses local rule-based interpretation. Both standalone HTML files include MiniLM for report selection. Scheduling uses the local move rules in every mode. This pilot supports one-time piano moves from January 12 through 15. Short-notice requests remain pending locally.
+
+## Optional direct OpenAI trial
+
+With OPENAI_API_KEY in the server environment, run `npm start -- --openai`. Both / and /agent share the loopback report endpoint and a limit of 20 model calls per process. Each call uses the OpenAI account's API billing. The limit controls call count only. The offline files never use this key.
+
+Only use fictional prompts. GPT-4.1 mini receives the report question, previous tool and period. It selects a report and date preset through a strict schema. The server validates the selection and calculates the answer from fixtures. The adapter has been tested with simulated responses. A live provider check and authenticated school integration remain pending.

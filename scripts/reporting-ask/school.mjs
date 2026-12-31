@@ -30,16 +30,16 @@ export function fictionalSchool() {
   const lesson = {
     tenantId: TENANT, accountId: 'family', accountName: 'Family', holders: [],
     occurrenceId: 'piano', enrollmentId: 'new', studentId: 'new', studentName: 'Student',
-    programName: 'Piano', instructorName: 'Alex', lessonDate: '2026-12-09', occurrenceStatus: 'confirmed',
+    programName: 'Piano', instructorName: 'Alex', lessonDate: '2026-12-09', occurrenceStatus: /** @type {const} */ ('confirmed'),
   }
   const payments = {
     ...account, transactions: [], charges: [
-      { id: 'past', cents: 12500, credit: 0, paid: 0, due: '2026-12-08', description: 'Tuition', draft: false },
+      { id: 'past', student: null, cents: 12500, credit: 0, paid: 0, due: '2026-12-08', description: 'Tuition', draft: false },
     ],
   }
   return {
     incomeAccounts: [account], tuitionSubscriptions, enrollmentLinks, paymentsAccounts: [payments],
-    makeupOccurrences: [{ ...lesson, attendanceStatus: 'Excused absence', credit: { id: 'm', status: 'available' } }],
+    makeupOccurrences: [{ ...lesson, attendanceStatus: /** @type {const} */ ('Excused absence'), credit: { id: 'm', status: 'available' } }],
     payrollOccurrences: [{ ...lesson, durationMinutes: 30, assignedTeacherId: 'alex', assignedTeacherName: 'Alex',
       actualTeacherId: 'alex', actualTeacherName: 'Alex' }],
   }

@@ -26,6 +26,8 @@ export type WebsiteViewKind = typeof websiteViews[number]['kind']
 export function workAreasForAccess(access: NavigationAccess): WorkArea[] {
   return [
     { id: 'operations', label: 'Operations', description: 'Run your day-to-day work', links: [
+      ...(process.env.NODE_ENV === 'development' && process.env.NEXT_PUBLIC_ODEON_AGENT === '1'
+        ? [{ group: 'Daily work', href: '/dashboard/agent', label: 'Agent' }] : []),
       // Daily work first: what everyone opens before anything else.
       { group: 'Daily work', href: '/dashboard/teacher', label: 'My day' },
       { group: 'Daily work', href: '/dashboard/notes', label: 'Notes' },

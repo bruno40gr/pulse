@@ -4,6 +4,7 @@ import { env, InferenceSession, Tensor } from 'onnxruntime-web/wasm'
 // Sentence-transformers mean pooling followed by unit normalization.
 export async function encoder({ model, vocabulary, config, wasm, runtime }) {
   env.wasm.numThreads = 1
+  env.wasm.initTimeout = 20000
   if (runtime)
     env.wasm.wasmPaths = {
       wasm: URL.createObjectURL(new Blob([wasm], { type: 'application/wasm' })),

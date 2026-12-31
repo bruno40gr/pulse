@@ -1,8 +1,8 @@
 export const examples = {
   collections: ['How much did we collect?', 'What was our revenue last month?', 'Give me the total money we received', 'Show net collections', 'How much did we bring in?'],
   change: ['How did revenue change?', 'Compare our receipts to the previous month', 'Was revenue higher or lower than before?', 'Why was income down?', 'Did we earn more this month than last?', 'What drove that change?', 'What changed?', 'What happened to our income since last quarter?', 'What happened to revenue over the past few weeks?'],
-  enrollment: ['How did enrollments affect revenue?', 'What did new students and withdrawals contribute?', 'What about enrollment changes?', 'Students who joined or left the school', 'Did pauses or rate adjustments affect collections?', 'How much did we lose to cancellations?'],
-  teacher: ['Show it by instructor', 'Can you break that out by teacher?', 'Compare the teachers'],
+  enrollment: ['How did enrollments affect revenue?', 'Do signups by new kids explain the increase?', 'What did new students and withdrawals contribute?', 'What about enrollment changes?', 'Students who joined or left the school', 'Did pauses or rate adjustments affect collections?', 'How much did we lose to cancellations?'],
+  teacher: ['Show it by instructor', 'Can you break that out by teacher?', 'Compare the teachers', 'Give separate totals for each teacher'],
   method: ['Group the money by payment method', 'Break that down by how families paid', 'How did people pay?', 'Cash versus cards', 'Split by how the customer paid', 'Show payments grouped by how they paid'],
   service: ['By service', 'Split the totals by offering', 'Show the breakdown by program'],
   tuition: ['What changed in recurring tuition this month?', 'How many active students do we have?', 'What is our monthly tuition?', 'Show me MRR'],

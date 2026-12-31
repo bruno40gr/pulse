@@ -50,27 +50,77 @@ test('invalid plans, instructions, invented amounts and outages never supply an 
 })
 
 test('hosted adapter sends a single bounded request without school data and rejects truncation', async t => {
-  const { gateway, prompt } = await import('./model.mjs')
-  const saved = process.env.AI_GATEWAY_API_KEY
-  process.env.AI_GATEWAY_API_KEY = 'test-only'
+  const { structuredCompletion } = await import('../../lib/agent/openai-server.mjs')
+  const { prompt } = await import('./model.mjs')
+  const saved = process.env.OPENAI_API_KEY
+  process.env.OPENAI_API_KEY = 'test-only'
   t.after(() => {
-    if (saved === undefined) delete process.env.AI_GATEWAY_API_KEY
-    else process.env.AI_GATEWAY_API_KEY = saved
+    if (saved === undefined) delete process.env.OPENAI_API_KEY
+    else process.env.OPENAI_API_KEY = saved
   })
   const input = prompt('What changed?', 'collections', 'last-month')
   let finish = 'stop'
   const text = '{"tool":"change","period":"keep"}'
   t.mock.method(globalThis, 'fetch', async (url, options) => {
-    assert.equal(url, 'https://ai-gateway.vercel.sh/v1/chat/completions')
+    assert.equal(url, 'https://api.openai.com/v1/chat/completions')
     const body = JSON.parse(options.body)
-    assert.equal(body.max_tokens, 64)
-    assert.equal(body.model, 'openai/gpt-4.1-mini')
+    assert.equal(body.store, false)
+    assert.equal(body.response_format.json_schema.strict, true)
+    assert.deepEqual(body.response_format.json_schema.schema.properties.tool.enum, Object.keys(tools))
+    assert.equal(body.max_completion_tokens, 64)
+    assert.equal(body.model, 'gpt-4.1-mini')
     assert.deepEqual(JSON.parse(body.messages[1].content), {
       previousTool: 'collections', period: 'last-month', question: 'What changed?',
     })
     return Response.json({ choices: [{ finish_reason: finish, message: { content: text } }] })
   })
-  assert.equal(await gateway(input), text)
+  assert.equal(await structuredCompletion(input), text)
   finish = 'length'
-  await assert.rejects(gateway(input), /Incomplete/)
+  await assert.rejects(structuredCompletion(input), /Incomplete/)
+})
+
+test('individual account questions stay out of the report model', async () => {
+  for (const question of ['How much does Sarah owe?', 'Check her invoice', 'Payments for a@b.example']) {
+    let called = false
+    const result = await ask({ question }, () => { called = true })
+    assert.equal(called, false)
+    assert.equal(result.status, 'clarify')
+  }
+})
+
+test('receipt totals are distinct from student intake', async () => {
+  const total = await run('enrollment', 'How much did we bring in last month?')
+  assert.equal(total.tool, 'collections')
+  assert.equal(total.metrics[0].value, '$110.00')
+  assert.equal((await run('enrollment', 'How much did new students bring in?')).tool, 'enrollment')
+})
+
+test('provider refusal or HTTP failure cannot supply numbers or retry', async t => {
+  const { structuredCompletion } = await import('../../lib/agent/openai-server.mjs')
+  const saved = process.env.OPENAI_API_KEY
+  process.env.OPENAI_API_KEY = 'test-only'
+  t.after(() => {
+    if (saved === undefined) delete process.env.OPENAI_API_KEY
+    else process.env.OPENAI_API_KEY = saved
+  })
+  const responses = [
+    Response.json({ choices: [{ finish_reason: 'stop', message: { refusal: 'denied', content: '{"tool":"collections","period":"keep"}' } }] }),
+    new Response('private response', { status: 429 }),
+  ]
+  const mock = t.mock.method(globalThis, 'fetch', async () => responses.shift())
+  for (let i = 1; i <= 2; i++) {
+    const result = await ask({ question: 'How much did we collect?' }, structuredCompletion)
+    assert.equal(mock.mock.calls.length, i)
+    assert.equal(result.status, 'clarify')
+    assert.equal(result.metrics, undefined)
+    assert.doesNotMatch(result.answer, /private|429|denied/)
+  }
+})
+
+test('receipt totals can run before the offline worker loads', async () => {
+  const { quickReport } = await import('./semantic/quick.mjs')
+  assert.equal(quickReport('How much did we collect last month?'), 'collections')
+  assert.equal(quickReport('Show total revenue this quarter'), 'collections')
+  for (const text of ['What changed?', 'How much did we collect by teacher?', 'How much did we collect from Sarah?', 'How much did we collect last year?'])
+    assert.equal(quickReport(text), null)
 })

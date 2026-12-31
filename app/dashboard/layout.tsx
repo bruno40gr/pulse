@@ -1,6 +1,7 @@
 'use client'
 
 
+import { AgentShortcut } from '@/components/agent/Agent'
 import SessionPause from '@/components/account/SessionPause'
 import { ControlButton } from '@/components/ui/ControlButton'
 import { useEffect, useRef, useState } from 'react'
@@ -98,6 +99,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
         <SessionPause />
         <DemoBanner />
         <DashboardFocusContext.Provider value={setFocusedEditor}>{children}</DashboardFocusContext.Provider>
+        {process.env.NODE_ENV === 'development' && process.env.NEXT_PUBLIC_ODEON_AGENT === '1' && <AgentShortcut />}
       </main>
       {!hideNavigation && <ClaimReminderModal />}
     </div>

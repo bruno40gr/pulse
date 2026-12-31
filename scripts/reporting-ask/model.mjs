@@ -1,4 +1,4 @@
-export const model = 'openai/gpt-4.1-mini'
+export const model = 'gpt-4.1-mini'
 export const system = `Choose one read-only Odeon school report to answer the user's latest question.
 Return only a JSON object with exactly two keys: "tool" and "period".
 Tools:
@@ -19,25 +19,17 @@ Period is one of keep, last-month, this-month, this-quarter, year-to-date, last-
 
 export function prompt(question, previousTool, period) {
   return { system, model, messages: [{ role: 'user', content: JSON.stringify({ previousTool, period, question }) }],
+    schema: {
+      name: 'select_report', strict: true,
+      schema: {
+        type: 'object', additionalProperties: false, required: ['tool', 'period'],
+        properties: {
+          tool: { type: 'string', enum: Object.keys(tools) },
+          period: { type: 'string', enum: periods },
+        },
+      },
+    },
     maxOutputTokens: 64, temperature: 0 }
-}
-
-export async function gateway(input, signal) {
-  const key = process.env.AI_GATEWAY_API_KEY
-  if (!key) throw Error('Missing AI_GATEWAY_API_KEY')
-  const response = await fetch('https://ai-gateway.vercel.sh/v1/chat/completions', {
-    method: 'POST',
-    headers: { Authorization: 'Bearer ' + key, 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      model, messages: [{ role: 'system', content: input.system }, ...input.messages],
-      max_tokens: input.maxOutputTokens, temperature: input.temperature,
-    }),
-    signal,
-  })
-  if (!response.ok) throw Error('Gateway status ' + response.status)
-  const result = await response.json()
-  if (result.choices?.[0]?.finish_reason !== 'stop') throw Error('Incomplete answer')
-  return result.choices[0].message.content
 }
 
 export const tools = {
