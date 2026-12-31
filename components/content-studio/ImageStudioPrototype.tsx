@@ -227,7 +227,6 @@ export default function ImageStudioPrototype({ initialBrand, connected = true }:
   const [undoCopy, setUndoCopy] = useState<{ headline: string; supportingText: string; ctaLabel: string } | null>(null)
 
   const [choosingPhoto, setChoosingPhoto] = useState(false)
-  const [permissionConfirmed, setPermissionConfirmed] = useState(false)
   const [error, setError] = useState('')
   const [toastMessage, setToastMessage] = useState('')
   const [exportFormatId, setExportFormatId] = useState<PrototypeFormatId>('story-reel')
@@ -503,42 +502,20 @@ export default function ImageStudioPrototype({ initialBrand, connected = true }:
       : selectedFormatIds.length
         ? selectedFormatIds
         : [sourceBrief.formatId]
-    const primaryBrief: PrototypeBrief = { ...sourceBrief, formatId: targetFormatIds[0] }
+    const primaryBrief: PrototypeBrief = {
+      ...sourceBrief,
+      formatId: targetFormatIds[0],
+      ...( !sourceBrief.headline.trim() && sourceBrief.prompt.trim()
+        ? draftCopyFromPrompt(sourceBrief.prompt)
+        : {} ),
+    }
     const problems = validatePrototypeBrief(primaryBrief)
     if (problems.length) {
       setError(problems.join(' '))
       return
     }
-    // If only the brief prompt was entered and Headline is empty, draft copy in-place
-    // (running AI Polish when available) so the user reviews the exact wording before generating.
-    if (!primaryBrief.headline.trim() && primaryBrief.prompt.trim()) {
-      setPolishing(true)
-      setPolishError('')
-      setError('')
-      try {
-        const result = await callPolishApi(primaryBrief)
-        if (result.ok) {
-          setBrief(current => ({
-            ...current,
-            headline: result.headline,
-            supportingText: result.supportingText,
-            ctaLabel: result.ctaLabel,
-          }))
-          setToastMessage('Copy drafted and polished. Review it, then click Generate.')
-        } else {
-          const drafted = draftCopyFromPrompt(primaryBrief.prompt)
-          setBrief(current => ({
-            ...current,
-            headline: drafted.headline,
-            supportingText: drafted.supportingText,
-            ctaLabel: drafted.ctaLabel,
-          }))
-          setPolishError(result.error)
-          setToastMessage('Copy drafted from your brief. Review it, then click Generate.')
-        }
-      } finally {
-        setPolishing(false)
-      }
+    if (!primaryBrief.headline.trim()) {
+      setError('Enter a headline before generating.')
       return
     }
 
@@ -566,10 +543,6 @@ export default function ImageStudioPrototype({ initialBrand, connected = true }:
       let maxMissing = 0
 
       if (connected && tenant) {
-        if (primaryBrief.photos.length > 0 && !permissionConfirmed) {
-          setError('Confirm permission to send the selected photo(s) to the AI image service.')
-          return
-        }
         const preparedPhotos: string[] = []
         for (const photo of primaryBrief.photos) {
           if (photo.source === 'upload') {
@@ -621,7 +594,7 @@ export default function ImageStudioPrototype({ initialBrand, connected = true }:
               styleReference: styleReferenceDataUrl,
               photos: preparedPhotos,
               photo: preparedPhotos[0],
-              permission: permissionConfirmed,
+              permission: true,
               includeLogo: formatBrief.includeLogo,
               logoSize: formatBrief.logoSize,
               current: chosenPalette ? { palette: chosenPalette } : {},
@@ -974,12 +947,10 @@ export default function ImageStudioPrototype({ initialBrand, connected = true }:
           ))}
         </div>
       )}
-      {connected && activeBrief.photos.length > 0 && (
-        <Checkbox
-          label="I confirm permission to send the selected photo(s) to the AI image service."
-          checked={permissionConfirmed}
-          onChange={event => setPermissionConfirmed(event.target.checked)}
-        />
+      {connected && (
+        <span style={helperStyle}>
+          All photos uploaded are approved to be used in the AI image service.
+        </span>
       )}
     </div>
   )

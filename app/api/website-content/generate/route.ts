@@ -144,14 +144,28 @@ Return only a JSON object with one string field: text (at most ${field === 'summ
         : 0
     const tooLong = (value: string, limit: number) => limit > 0 && value.length > limit
     let output = await askBoth(system, user)
+    const readCopy = (values: Record<string, unknown>) => {
+      const pickString = (...candidates: unknown[]) => {
+        for (const item of candidates) {
+          if (typeof item === 'string') return item.trim()
+        }
+        return ''
+      }
+      const headline = pickString(values?.headline, values?.title)
+      const supportingText = pickString(values?.supportingText, values?.supporting_text, values?.supporting, values?.body)
+      const ctaLabel = pickString(values?.cta, values?.ctaLabel, values?.callToAction)
+      return { headline, supportingText, ctaLabel }
+    }
     const hard = copy
       ? (values: Record<string, unknown>) => {
-          const headline = typeof values?.headline === 'string' ? values.headline.trim() : null
-          const supportingText = typeof values?.supportingText === 'string' ? values.supportingText.trim() : null
-          const rawCta = typeof values?.cta === 'string' ? values.cta : typeof values?.ctaLabel === 'string' ? values.ctaLabel : ''
-          const ctaLabel = rawCta.trim()
-          if (headline === null || supportingText === null || headline.length > 100 || supportingText.length > 240 ||
-            ctaLabel.length > 140 || (!headline && !supportingText) || (copy.ctaLabel && !ctaLabel)) throw Object.assign(new Error('Invalid polish'), { code: 'invalid_shape' })
+          const parsed = readCopy(values)
+          const headline = parsed.headline
+          const supportingText = parsed.supportingText
+          const ctaLabel = parsed.ctaLabel || copy.ctaLabel
+          if (headline.length > 100 || supportingText.length > 240 ||
+            ctaLabel.length > 140 || (!headline && !supportingText)) {
+            throw Object.assign(new Error('Invalid polish'), { code: 'invalid_shape' })
+          }
           return { headline, supportingText, ctaLabel }
         }
       : (values: Record<string, unknown>) => {
@@ -184,10 +198,11 @@ Return only a JSON object with one string field: text (at most ${field === 'summ
     }
     const over = () => {
       const parsed = parseReply()
-      const parsedCta = typeof parsed?.cta === 'string' ? parsed.cta : parsed?.ctaLabel
-      return copy
-        ? overLength(parsed?.headline, headlineLimit) || overLength(parsed?.supportingText, supportingLimit) || overLength(parsedCta, ctaLimit)
-        : overLength(parsed?.text, textLimit)
+      if (!copy) return overLength(parsed?.text, textLimit)
+      const normalized = readCopy(parsed)
+      return overLength(normalized.headline, headlineLimit) ||
+        overLength(normalized.supportingText, supportingLimit) ||
+        overLength(normalized.ctaLabel, ctaLimit)
     }
     if (over()) {
       const ceiling = copy
@@ -198,16 +213,17 @@ Return only a JSON object with one string field: text (at most ${field === 'summ
       if (over()) {
         console.warn('[polish]', JSON.stringify({ field, reason: 'still longer than the user wrote',
           limits: { headlineLimit, supportingLimit, ctaLimit, textLimit } }))
-        const parsed = hard(parseReply())
+        const rawParsed = parseReply()
         const keep = (value: unknown, original: string, limit: number) =>
           typeof value === 'string' && value.trim() && !tooLong(value.trim(), limit) ? value.trim() : original
         // Whatever came back longer keeps the owner's words, and the reply says so, so the
         // screen never presents an unchanged part as a rewrite.
         if (!copy) {
+          const parsed = hard(rawParsed)
           const kept = keep((parsed as { text: string }).text, text, textLimit)
           return contentJson({ text: kept, kept: kept === text.trim() ? ['text'] : [] }, 200, provenance())
         }
-        const first = parsed as { headline: string; supportingText: string; ctaLabel: string }
+        const first = readCopy(rawParsed)
         const headline = keep(first.headline, copy.headline, headlineLimit)
         const supportingText = keep(first.supportingText, copy.supportingText, supportingLimit)
         const ctaLabel = keep(first.ctaLabel, copy.ctaLabel, ctaLimit)
