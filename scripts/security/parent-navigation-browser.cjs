@@ -78,7 +78,8 @@ async function check(browser, width) {
   const button = name => page.getByRole('button', { name, exact: true })
   const portal = page.locator('[data-parent-portal]')
   await portal.waitFor()
-  let initial = reads
+  const beforeChanges = reads
+  const scheduleResponse = () => page.waitForResponse(res => new URL(res.url()).pathname === '/api/academy/parent-portal')
   await button('Lessons').click()
   await button('Cancel Alex Piano lesson 2028-02-03').click()
   await page.getByText('Cancelling returns a makeup credit.').waitFor()
@@ -90,13 +91,13 @@ async function check(browser, width) {
   await button('Review request').click()
   await page.getByText('Credits stay unchanged.').waitFor()
   assert.equal(lessonRequest, undefined)
-  await button('Submit request for approval').click()
+  await Promise.all([scheduleResponse(), button('Submit request for approval').click()])
   await page.getByText('CHG-ABC123').waitFor()
   await button('Back to lessons').last().click()
-  await button('Withdraw request').click()
+  await Promise.all([scheduleResponse(), button('Withdraw request').click()])
   await page.getByText('Request withdrawn.').waitFor()
-  await page.waitForLoadState('networkidle')
-  initial = reads
+  const initial = reads
+  assert.equal(initial, beforeChanges + 2)
   assert.equal(await page.getByText('View lesson').count(), 0)
   const selector = page.getByRole('combobox', { name: 'Student' })
   await selector.selectOption('sibling')

@@ -78,7 +78,17 @@ sql <<'SQL' &
 begin;
 insert into contact_tuition_coverage select period,t,a,inv,'2028-03-10','2028-03-20',gen_random_uuid() from fixture;
 select pg_advisory_xact_lock(81424);
-select pg_sleep(2);
+-- Hold the first transaction until the second is actually waiting for it.
+do $$
+begin
+  for attempt in 1..600 loop
+    if exists(select from pg_locks where not granted and pg_backend_pid() = any(pg_blocking_pids(pid))) then
+      return;
+    end if;
+    perform pg_sleep(0.05);
+  end loop;
+  raise exception 'Overlapping transaction never waited for the first invoice';
+end $$;
 commit;
 SQL
 first=$!
