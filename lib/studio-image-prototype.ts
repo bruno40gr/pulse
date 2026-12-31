@@ -445,10 +445,12 @@ export function imagePaletteSettings(choice?: ReturnType<typeof studioPaletteCho
   return { background: role('dominant', 0), secondary: role('secondary', 1), accent: role('accent', 2) }
 }
 
+const imageSchemeLimit = 6
+
 // Prefer different dominant colors in the school's order. Keep the full
 // library available to restore and regenerate existing drafts.
 export function imageSchemeShortlist(schemes: ReturnType<typeof studioPaletteChoices>, selectedKey?: string) {
-  if (schemes.length <= 4) return schemes
+  if (schemes.length <= imageSchemeLimit) return schemes
   const leads = new Set<string>()
   const distinct = schemes.filter(scheme => {
     const lead = (imagePaletteSettings(scheme).background ?? scheme.colors[0]).toUpperCase()
@@ -456,10 +458,10 @@ export function imageSchemeShortlist(schemes: ReturnType<typeof studioPaletteCho
     leads.add(lead)
     return true
   })
-  const shortlist = [...distinct, ...schemes.filter(item => !distinct.includes(item))].slice(0, 4)
+  const shortlist = [...distinct, ...schemes.filter(item => !distinct.includes(item))].slice(0, imageSchemeLimit)
   const selected = schemes.find(scheme => scheme.key === selectedKey)
   if (selected && !shortlist.includes(selected)) {
-    if (shortlist.length === 4) shortlist.pop()
+    shortlist.pop()
     shortlist.push(selected)
   }
   return shortlist
