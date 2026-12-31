@@ -11,13 +11,13 @@ import { SectionHeader, SectionHeading } from './SectionHeader'
 import type { workspaceOccurrences } from '@/lib/academy/academy-student-preview'
 type WorkspaceOccurrence = ReturnType<typeof workspaceOccurrences>[number]
 
-export function LessonPreview({ eligible, policy, readOnly, lesson, parent, absence, onCancel, onSchedule, onBack }: { onBack: () => void; eligible: boolean; policy?: boolean; readOnly?: boolean; lesson: Pick<WorkspaceOccurrence, 'date' | 'time' | 'teacher' | 'room' | 'status'> & { enrollment: { duration: number } }; parent: boolean; absence?: AbsenceRecord; onCancel: (grantLate: boolean) => string | null | Promise<string | null>; onSchedule: (id: string) => void }) {
+export function LessonPreview({ backLabel, eligible, policy, readOnly, lesson, parent, absence, onCancel, onSchedule, onBack }: { backLabel?: string; onBack: () => void; eligible: boolean; policy?: boolean; readOnly?: boolean; lesson: Pick<WorkspaceOccurrence, 'date' | 'time' | 'teacher' | 'room' | 'status'> & { enrollment: { duration: number } }; parent: boolean; absence?: AbsenceRecord; onCancel: (grantLate: boolean) => string | null | Promise<string | null>; onSchedule: (id: string) => void }) {
   const [grantLate, setGrantLate] = useState(false)
   const [error, setError] = useState('')
 
   const makeupId = absence?.makeupId
   return <div style={{ display: 'flex', flexDirection: 'column', gap: spacing.lg }}>
-    <SectionHeader onBack={onBack} backLabel="Back to lessons"><SectionHeading>{readOnly ? 'Lesson' : 'Cancel lesson'}</SectionHeading></SectionHeader>
+    <SectionHeader onBack={onBack} backLabel={backLabel || "Back to lessons"}><SectionHeading>{readOnly ? 'Lesson' : 'Cancel lesson'}</SectionHeading></SectionHeader>
     <DenseSectionPanel title="Lesson" actions={!readOnly && !absence && lesson.status === 'Scheduled' ? <ConfirmActionButton variant="destructive" onClick={async () => setError(await onCancel(grantLate) || '')}>Cancel lesson</ConfirmActionButton> : undefined}>
       {!readOnly && !absence && <p style={{ ...typography.body, marginTop: 0 }}>{eligible || grantLate ? 'Cancelling returns a makeup credit.' : policy ? 'Cancelling this lesson will not issue a makeup credit.' : 'Cancelling this lesson will forfeit the makeup credit because it is less than 24 hours away.'}</p>}
       <FieldGrid>

@@ -1,0 +1,192 @@
+/* eslint-disable @typescript-eslint/no-require-imports -- Local Chromium check against a portal build with fictional API responses. */
+const assert = require('node:assert/strict')
+const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright')
+const base = 'http://127.0.0.1:3217'
+const student = { id: 'child', firstName: 'Alex', lastName: 'Example', canEdit: true, notes: [] }
+const family = {
+  today: '2028-02-01', accountId: 'family', holderName: 'Sam Example', emailSession: true, familyOnly: true,
+  holder: { id: 'holder', firstName: 'Sam', lastName: 'Example', email: 'sam@example.invalid' },
+  credits: [], billingComplete: true, invoices: [{ id: 'lesson', accountId: 'family', date: '2028-01-01',
+    due: '2028-01-20', total: 15000, paid: 5000, recipient: 'Sam Example', description: 'Piano tuition' }],
+  subscriptions: [{ id: 'piano', studentId: student.id, program: 'Piano', rate: 15000, cadence: 'Monthly', starts: '2028-01-01', ends: null }], students: [student, { ...student, id: 'sibling', firstName: 'Casey', canEdit: false }],
+  lessons: [{ id: 'one', date: '2028-02-03', time: '15:30', duration: 30, studentId: student.id,
+    program: 'Piano', teacher: 'Teacher', room: 'Studio', makeup: false, timezone: 'America/Los_Angeles',
+    options: { move: true, timely: true, credit: true, cancel: true, notice: 24, version: 'd'.repeat(64) } }],
+}
+
+async function check(browser, width) {
+  const page = await browser.newPage({ viewport: { width, height: 950 } })
+  page.setDefaultTimeout(20000)
+  await page.clock.setFixedTime(new Date("2028-02-01T16:00:00Z"))
+  let reads = 0
+  let revoked = false
+  const requests = []
+  const invoices = [...family.invoices, ...Array.from({ length: 4 }, (_, n) => ({
+    ...family.invoices[0], id: 'past-' + n, date: '2027-12-01', paid: 15000,
+  }))]
+  const errors = []
+  page.on('pageerror', err => errors.push(err.message))
+  await page.route('**/*', route => {
+    const req = route.request()
+    const url = new URL(req.url())
+    if (url.origin !== base) return route.abort()
+    if (url.pathname === '/api/academy/parent-portal/makeups' && req.method() === 'POST' && req.postDataJSON().action === 'list') {
+      return route.fulfill({ json: { credits: [] } })
+    }
+    if (url.pathname === '/api/academy/parent-portal/billing' && req.method() === 'POST') {
+      const command = req.postDataJSON()
+      if (command.action === 'invoice' || command.action === 'payer') requests.push({
+        id: command.id, mine: true, kind: command.action, date: family.today, summary: 'Alex',
+        status: command.action === 'payer' ? 'awaiting' : 'pending', payer: 'Taylor Example',
+      })
+      if (command.action === 'withdraw') requests.find(row => row.id === command.id).status = 'withdrawn'
+      return route.fulfill({ json: { requests, payers: ['Sam Example'], holders: [{ id: 'other', name: 'Taylor Example' }],
+        transactions: Array.from({ length: 6 }, (_, n) => ({ id: 'payment-' + n, invoice: n ? 'past-0' : 'lesson', method: 'Cash', date: family.today, cents: n ? 3000 : 5000 })) } })
+    }
+    if (req.method() !== 'GET') return route.abort()
+    if (url.pathname === '/api/academy/parent-portal') {
+      assert.deepEqual([...url.searchParams.keys()], ['tenant'])
+      reads++
+      return route.fulfill(revoked ? { status: 403, json: {} } : { json: { ...family, invoices } })
+    }
+    return url.pathname.startsWith('/api/') ? route.abort() : route.continue()
+  })
+  await page.goto(base + '/parent-portal?tenant=11111111-1111-4111-8111-111111111111')
+  const button = name => page.getByRole('button', { name, exact: true })
+  const portal = page.locator('[data-parent-portal]')
+  await portal.waitFor()
+  const initial = reads
+  await button('Lessons').click()
+  await button('Cancel Alex Piano lesson 2028-02-03').click()
+  await page.getByText('Cancelling returns a makeup credit.').waitFor()
+  await button('Back to lessons').click()
+  await button('Reschedule Alex Piano lesson 2028-02-03').waitFor()
+  assert.equal(await page.getByText('View lesson').count(), 0)
+  const selector = page.getByRole('combobox', { name: 'Student' })
+  await selector.selectOption('sibling')
+  for (const tab of ['Lessons', 'Makeups', 'Notes']) {
+    await button(tab).click()
+    assert.equal(await button(tab).getAttribute('aria-pressed'), 'true')
+    const heading = page.getByRole('heading', { name: tab, level: 1, exact: true })
+    assert.ok(Math.abs((await selector.boundingBox()).x - (await heading.boundingBox()).x) < 2)
+    assert.equal(await selector.inputValue(), 'sibling')
+    if (tab === 'Makeups') await page.getByText('No available or upcoming private makeups.').waitFor()
+  }
+  assert.equal(await page.getByText(/Notes shared with your family/).count(), 0)
+  await button('Account').click()
+  const child = page.getByRole('region', { name: 'Alex Example contact details' })
+  await child.getByRole('button', { name: 'Edit contact' }).click()
+  const phone = child.getByLabel('Phone', { exact: true })
+  await phone.fill('202-555-0101')
+  await button('Billing').click()
+  await page.getByText('$100.00 overdue', { exact: true }).waitFor()
+  assert.equal(await page.getByRole('group', { name: 'Billing sections' }).count(), 0)
+  assert.equal(await page.getByRole('button', { name: /^View invoice / }).count(), 3)
+  const download = page.waitForEvent('download')
+  await button('Download invoice lesson').click()
+  assert.equal((await download).suggestedFilename(), 'invoice-lesson.pdf')
+  await button('Show more invoices').click()
+  assert.equal(await page.getByRole('button', { name: /^View invoice / }).count(), 5)
+  await page.getByLabel('Invoice status').selectOption('unpaid')
+  assert.equal(await page.getByRole('button', { name: /^View invoice / }).count(), 1)
+  await button('Show more transactions').click()
+  assert.equal(await page.getByRole('button', { name: /^Open invoice / }).count(), 6)
+  await button('Filter transactions').click()
+  await button('Open invoice lesson').click()
+  await button('Back to invoices').click()
+  assert.equal(await button('Clear and close').getAttribute('aria-expanded'), 'true')
+  await button('Invoice actions').click()
+  await page.getByRole('menuitem', { name: 'Request custom invoice' }).click()
+  await page.getByLabel('Service start').fill('2028-01-01')
+  await page.getByLabel('Service end').fill('2028-01-31')
+  await button('Send request').click()
+  await button('Withdraw request').click()
+  await page.getByText('Request withdrawn.').waitFor()
+  await button('Change payer').click()
+  await page.getByLabel('New payer').selectOption('other')
+  await button('Request payer change').click()
+  await page.getByText('Waiting for the proposed payer to accept.').waitFor()
+  assert.equal(await page.locator('input[autocomplete^="cc-"]').count(), 0)
+  assert.ok(await portal.evaluate(el => el.scrollWidth <= el.clientWidth + 1))
+  await button('Account').click()
+  assert.equal(await phone.inputValue(), '202-555-0101')
+  assert.equal(reads, initial)
+  assert.ok(await portal.evaluate(el => el.scrollWidth <= el.clientWidth + 1))
+  async function resume() {
+    await page.evaluate(() => {
+      Object.defineProperty(document, 'hidden', { configurable: true, value: true })
+      document.dispatchEvent(new Event('visibilitychange'))
+    })
+    await portal.waitFor({ state: 'hidden' })
+    await page.evaluate(() => {
+      delete document.hidden
+      document.dispatchEvent(new Event('visibilitychange'))
+    })
+  }
+  await resume()
+  await phone.waitFor()
+  assert.equal(reads, initial + 1)
+  assert.equal(await phone.inputValue(), '202-555-0101')
+  await button('Ask').click()
+  const drawer = page.getByRole('dialog', { name: 'Ask' })
+  await drawer.waitFor()
+  await drawer.getByLabel('Question', { exact: true }).fill('What is my balance?')
+  await button('Submit question').click()
+  await drawer.getByText('$100.00 due', { exact: true }).waitFor()
+  assert.equal(reads, initial + 2)
+  assert.equal(await drawer.locator('select, a, [role="link"]').count(), 0)
+  assert.equal(await drawer.getByRole('button', { name: /^View / }).count(), 0)
+  await drawer.getByText('$50.00 applied').waitFor()
+  await drawer.getByText('Piano tuition · $150.00').waitFor()
+  const beforeAsk = page.url()
+  const ask = async question => {
+    await drawer.getByLabel('Question', { exact: true }).fill(question)
+    await button('Submit question').click()
+  }
+  await ask('Let me see that invoice')
+  await drawer.getByRole('button', { name: 'View invoice' }).waitFor()
+  assert.equal(page.url(), beforeAsk)
+  await drawer.getByRole('button', { name: 'View invoice' }).click()
+  await button('Back to invoices').click()
+  await button('Ask').click()
+  await ask("Show me Alex’s account")
+  await button("Open Alex’s account").click()
+  await drawer.waitFor({ state: 'hidden' })
+  await page.locator('[data-dependent-id="child"]:focus').waitFor()
+  assert.equal(await phone.inputValue(), '202-555-0101')
+  assert.equal(page.url(), beforeAsk)
+  await button('Ask').click()
+  for (const question of ['Lessons this week', 'When is Alex’s next lesson?']) {
+    await drawer.getByLabel('Question', { exact: true }).fill(question)
+    await button('Submit question').click()
+    await drawer.getByText(/Alex Example.*Piano/).waitFor()
+    assert.equal(page.url(), beforeAsk)
+  }
+  await page.keyboard.press('Escape')
+  await drawer.waitFor({ state: 'hidden' })
+  assert.equal(await phone.inputValue(), '202-555-0101')
+  await button('Ask').click()
+  await button('When is my next lesson?').click()
+  await drawer.getByText(/Alex Example.*Piano/).waitFor()
+  await resume()
+  await drawer.waitFor({ state: 'hidden' })
+  await phone.waitFor()
+  await button('Ask').click()
+  await ask('Open invoice #lesson')
+  await drawer.getByRole('button', { name: 'View invoice' }).waitFor()
+  revoked = true
+  await drawer.getByRole('button', { name: 'View invoice' }).click()
+  await drawer.waitFor({ state: 'hidden' })
+  await page.getByLabel('Email address').waitFor()
+  assert.equal(await portal.count(), 0)
+  assert.deepEqual(errors, [])
+  await page.close()
+  console.log(width, 'lesson actions, navigation, drafts and revocation passed')
+}
+
+;(async () => {
+  const browser = await chromium.launch({ headless: true, executablePath: process.env.CHROMIUM_PATH })
+  try {
+    for (const width of [390, 1280]) await check(browser, width)
+  } finally { await browser.close() }
+})().catch(error => { console.error(error); process.exitCode = 1 })

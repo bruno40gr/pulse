@@ -54,6 +54,10 @@ FAMILY
   sed -e '/^begin;$/d' -e '/^commit;$/d' supabase/migrations/202612240010_private_makeup_times.sql
   sed -e '/^begin;$/d' -e '/^commit;$/d' supabase/pending/private-attendance-credits.sql
   sed -e '/^begin;$/d' -e '/^commit;$/d' supabase/pending/parent-makeups.sql
+  echo "alter table contact_cash_receipts add column method text, add column payer_person_id uuid, add column paid_on date;"
+  echo "create table service_invoice_payers(tenant_id uuid,account_id uuid,person_id uuid,verified_at timestamptz,revoked_at timestamptz);"
+  echo "create table contact_manual_returns(tenant_id uuid,account_id uuid,id uuid,receipt_id uuid,charge_id uuid,cents integer,returned_on date,recorded_at timestamptz);"
+  sed -e '/^begin;$/d' -e '/^commit;$/d' supabase/pending/parent-billing.sql
   cat scripts/security/parent-access.sql
   echo 'create table tenants(id uuid primary key);'
   cat scripts/security/draft-cron-stub.sql

@@ -64,7 +64,7 @@ function setup(roleKey, error, review = false, writesEnabled = true, env = {}, d
     '@/lib/account-data-review':{accountDataReviewEnabled:()=>review},
   }, writesEnabled, env)
   const url = 'https://school.test/api/contacts/billing?account='+id
-  return {calls, get:(suffix='')=>route.GET(new Request(url+suffix)),post:(body,origin='https://school.test')=>route.POST(new Request(url,{
+  return {calls, get:(suffix='')=>route.GET(new Request(url+suffix)),post:(body,origin='https://school.test',suffix='')=>route.POST(new Request(url+suffix,{
     method:'POST',headers:{origin,'content-type':'application/json'},body:JSON.stringify(body),
   }))}
 }
@@ -691,4 +691,24 @@ test('an explicit invoice recipient survives both creation and draft issue',asyn
     assert.equal((await api.post({...action,payerId})).status,200)
     assert.equal(api.calls.at(-1).p_action.payerId,payerId)
   }
+})
+
+test('family request review is owner-only, tenant-bound and separate from money writes', async () => {
+  const query='&tenant=school&familyRequests=1'
+  const review={id,status:'reviewed'}
+  const staff=setup('admin')
+  assert.equal((await staff.get(query)).status,403)
+  assert.equal((await staff.post(review,undefined,query)).status,403)
+  assert.equal(staff.calls.length,0)
+  const owner=setup('owner',null,false,false)
+  assert.equal((await owner.get(query.replace('school','other'))).status,403)
+  assert.equal((await owner.post(review,'https://other.invalid',query)).status,403)
+  assert.equal((await owner.post({...review,cents:100},undefined,query)).status,400)
+  assert.equal((await owner.post(charge)).status,403)
+  assert.equal(owner.calls.length,0)
+  assert.equal((await owner.get(query)).status,200)
+  assert.equal((await owner.post(review,undefined,query)).status,200)
+  assert.equal(owner.calls[1].p_actor,'staff')
+  assert.equal(owner.calls[1].p_account,id)
+  assert.equal(owner.calls[1].p_status,'reviewed')
 })
