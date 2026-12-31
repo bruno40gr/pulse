@@ -1,7 +1,7 @@
 'use client'
 
-import { useContext, useEffect, useLayoutEffect, useRef, useState, type ChangeEvent, type ClipboardEvent } from 'react'
-import { Sparkles } from 'lucide-react'
+import { useContext, useEffect, useLayoutEffect, useRef, useState, type ChangeEvent, type ClipboardEvent, type CSSProperties } from 'react'
+import { Copy, Download, Share2, Sparkle, Sparkles } from 'lucide-react'
 import { DashboardFocusContext } from '@/components/layout/DashboardFocusContext'
 import { Badge } from '@/components/ui/Badge'
 import { Button } from '@/components/ui/Button'
@@ -11,9 +11,10 @@ import { DenseSectionPanel } from '@/components/ui/DenseSectionPanel'
 import { FieldGrid } from '@/components/ui/FieldGrid'
 import { Input } from '@/components/ui/Input'
 import { LoadingButton } from '@/components/ui/LoadingButton'
-import { LoadingSkeleton } from '@/components/ui/LoadingSkeleton'
+import { LoadingSkeleton, SkeletonBlock } from '@/components/ui/LoadingSkeleton'
 import { Notice } from '@/components/ui/Notice'
 import { PageHeader } from '@/components/ui/PageHeader'
+import { SectionTitle } from '@/components/ui/SectionTitle'
 import { SurfacePanel } from '@/components/ui/SurfacePanel'
 import { Textarea } from '@/components/ui/Textarea'
 import { Toast } from '@/components/ui/Toast'
@@ -39,10 +40,10 @@ import {
   type PrototypeLayoutStyle,
   type PrototypePhoto,
 } from '@/lib/studio-image-prototype'
-import { studioPaletteChoices } from '@/lib/studio-refinement'
+import { brandSwatches, studioPaletteChoices } from '@/lib/studio-refinement'
 import { maxPhotoBytes, photoTypes, photoUses, type PhotoUse } from '@/lib/student-photos'
 import { getActiveTenantId } from '@/lib/tenant'
-import { colors, spacing, typography } from '@/lib/tokens'
+import { colors, interaction, radius, spacing, typography } from '@/lib/tokens'
 import { PalettePicker } from './RefinementComposer'
 import { useStudioBrand } from './StudioBrandReferences'
 import StudentPhotoPicker from './StudentPhotoPicker'
@@ -220,6 +221,9 @@ export default function ImageStudioPrototype({ initialBrand, connected = true }:
   const [recentDesigns, setRecentDesigns] = useState<PrototypeDesignRecord[]>([])
 
   const [generating, setGenerating] = useState(false)
+  const [generatingStatus, setGeneratingStatus] = useState('Creating your design…')
+  const [generatingRatio, setGeneratingRatio] = useState(4 / 5)
+  const [accentColor, setAccentColor] = useState<string | undefined>(undefined)
   const [polishing, setPolishing] = useState(false)
   const [polishError, setPolishError] = useState('')
   const [photoError, setPhotoError] = useState('')
@@ -536,11 +540,23 @@ export default function ImageStudioPrototype({ initialBrand, connected = true }:
       }
     }
 
+    const firstFormat = resolvePrototypeFormat(primaryBrief)
+    setGeneratingRatio(firstFormat ? firstFormat.width / Math.max(1, firstFormat.height) : 4 / 5)
+    setGeneratingStatus(
+      targetFormatIds.length > 1
+        ? `Creating ${targetFormatIds.length} sizes…`
+        : artwork
+          ? 'Refining your design…'
+          : 'Creating your design…',
+    )
     setError('')
     setGenerating(true)
+    setStage('review')
     try {
-      const renderedItems: GeneratedArtwork[] = []
       let maxMissing = 0
+      let completedCount = 0
+      let topEdgeWarning = false
+      const renderedItems: GeneratedArtwork[] = []
 
       if (connected && tenant) {
         const preparedPhotos: string[] = []
@@ -548,6 +564,7 @@ export default function ImageStudioPrototype({ initialBrand, connected = true }:
           if (photo.source === 'upload') {
             const encoded = await readUrlAsDataUrl(photo.url)
             if (!encoded) {
+              setStage('brief')
               setError(`Could not read “${photo.title}”. Try uploading it again.`)
               return
             }
@@ -563,13 +580,31 @@ export default function ImageStudioPrototype({ initialBrand, connected = true }:
         const chosenPalette = paletteChoices.find(option => option.key === primaryBrief.paletteKey)
         const currentDraftId = draftIdRef.current || crypto.randomUUID()
         draftIdRef.current = currentDraftId
+        const promptParts = [
+          primaryBrief.prompt.trim(),
+          chosenPalette
+            ? `Prefer the school color palette ${JSON.stringify(chosenPalette.name)} (${chosenPalette.colors.join(', ')}).`
+            : '',
+          accentColor
+            ? `Give the brand color ${accentColor} greater prominence while keeping strong contrast and legibility.`
+            : '',
+        ].filter(Boolean)
+        const combinedPrompt = promptParts.join('\n')
 
-        for (const fmtId of targetFormatIds) {
+        const bgHex = chosenPalette?.colors?.[0] && /^#[0-9A-Fa-f]{6}$/.test(chosenPalette.colors[0])
+          ? chosenPalette.colors[0]
+          : null
+        const accentHex = accentColor && /^#[0-9A-Fa-f]{6}$/.test(accentColor)
+          ? accentColor
+          : chosenPalette?.colors?.[2] && /^#[0-9A-Fa-f]{6}$/.test(chosenPalette.colors[2])
+            ? chosenPalette.colors[2]
+            : null
+
+        const results = await Promise.all(targetFormatIds.map(async fmtId => {
           const formatBrief: PrototypeBrief = { ...primaryBrief, formatId: fmtId }
           const resolvedFormat = resolvePrototypeFormat(formatBrief)
           if (!resolvedFormat) {
-            setError('Choose a valid size between 128 and 4,096 pixels per side.')
-            return
+            throw new Error('Choose a valid size between 128 and 4,096 pixels per side.')
           }
           const response = await fetch(`/api/website-content/flyer?tenant=${encodeURIComponent(tenant)}`, {
             method: 'POST',
@@ -589,7 +624,7 @@ export default function ImageStudioPrototype({ initialBrand, connected = true }:
               supportingText: formatBrief.supportingText.trim(),
               cta: formatBrief.ctaLabel.trim(),
               location: formatBrief.footerText.trim(),
-              prompt: formatBrief.prompt.trim(),
+              prompt: combinedPrompt,
               layoutStyle: directionMode === 'layout' ? formatBrief.layoutStyle : undefined,
               styleReference: styleReferenceDataUrl,
               photos: preparedPhotos,
@@ -597,16 +632,9 @@ export default function ImageStudioPrototype({ initialBrand, connected = true }:
               permission: true,
               includeLogo: formatBrief.includeLogo,
               logoSize: formatBrief.logoSize,
-              current:
-                chosenPalette?.colors?.[0] && /^#[0-9A-Fa-f]{6}$/.test(chosenPalette.colors[0])
-                  ? {
-                      flyerBackgroundColor: chosenPalette.colors[0],
-                      flyerAccentColor:
-                        chosenPalette.colors[2] && /^#[0-9A-Fa-f]{6}$/.test(chosenPalette.colors[2])
-                          ? chosenPalette.colors[2]
-                          : null,
-                    }
-                  : undefined,
+              current: bgHex || accentHex
+                ? { flyerBackgroundColor: bgHex, flyerAccentColor: accentHex }
+                : undefined,
             }),
           })
           const payload = (await response.json().catch(() => null)) as {
@@ -615,14 +643,18 @@ export default function ImageStudioPrototype({ initialBrand, connected = true }:
             reviewTopEdge?: unknown
           } | null
           if (!response.ok || typeof payload?.image !== 'string') {
-            setError(
+            throw new Error(
               typeof payload?.error === 'string' && payload.error.trim()
                 ? payload.error
                 : 'The AI artwork could not be generated. Please try again.',
             )
-            return
           }
-          renderedItems.push({
+          completedCount += 1
+          if (targetFormatIds.length > 1) {
+            setGeneratingStatus(`Creating ${targetFormatIds.length} sizes (${completedCount}/${targetFormatIds.length} ready)…`)
+          }
+          if (payload.reviewTopEdge) topEdgeWarning = true
+          return {
             dataUrl: payload.image,
             width: resolvedFormat.width,
             height: resolvedFormat.height,
@@ -630,11 +662,9 @@ export default function ImageStudioPrototype({ initialBrand, connected = true }:
             snapshotKey: briefSnapshotKey(formatBrief),
             brief: formatBrief,
             variant: nextVariant,
-          })
-          if (payload.reviewTopEdge) {
-            setToastMessage('Generated. Review the top edge around the logo before approving.')
-          }
-        }
+          } satisfies GeneratedArtwork
+        }))
+        renderedItems.push(...results)
       } else {
         for (const fmtId of targetFormatIds) {
           const formatBrief: PrototypeBrief = { ...primaryBrief, formatId: fmtId }
@@ -662,7 +692,9 @@ export default function ImageStudioPrototype({ initialBrand, connected = true }:
       setGeneratedSet(renderedItems)
       setArtwork(renderedItems[0])
       setStage('review')
-      if (maxMissing > 0) {
+      if (topEdgeWarning) {
+        setToastMessage('Generated. Review the top edge around the logo before approving.')
+      } else if (maxMissing > 0) {
         setToastMessage(
           maxMissing === 1
             ? 'One selected photo could not load in this preview.'
@@ -670,6 +702,7 @@ export default function ImageStudioPrototype({ initialBrand, connected = true }:
         )
       }
     } catch (failure) {
+      if (!artwork) setStage('brief')
       setError(failure instanceof Error ? failure.message : 'The image could not be generated.')
     } finally {
       setGenerating(false)
@@ -697,17 +730,67 @@ export default function ImageStudioPrototype({ initialBrand, connected = true }:
     setStage('export')
   }
 
-  const handleDownload = () => {
-    if (!artwork) return
-    const slug = (artwork.brief.headline.trim() || 'design')
+  const downloadItem = (item: GeneratedArtwork) => {
+    const ext = item.dataUrl.startsWith('data:image/jpeg') ? 'jpg' : 'png'
+    const slug = (item.brief.headline.trim() || 'design')
       .toLowerCase()
       .replace(/[^a-z0-9]+/g, '-')
       .replace(/^-|-$/g, '')
       .slice(0, 60) || 'design'
     const link = document.createElement('a')
-    link.href = artwork.dataUrl
-    link.download = `${slug}-${artwork.width}x${artwork.height}.png`
+    link.href = item.dataUrl
+    link.download = `${slug}-${item.width}x${item.height}.${ext}`
     link.click()
+  }
+
+  const handleDownload = () => {
+    if (!artwork) return
+    downloadItem(artwork)
+  }
+
+  const handleDownloadAll = () => {
+    generatedSet.forEach((item, index) => {
+      window.setTimeout(() => downloadItem(item), index * 180)
+    })
+    setToastMessage(`Downloading ${generatedSet.length} images.`)
+  }
+
+  const handleShare = async () => {
+    if (!artwork) return
+    try {
+      const response = await fetch(artwork.dataUrl)
+      const blob = await response.blob()
+      const ext = blob.type === 'image/jpeg' ? 'jpg' : 'png'
+      const file = new File([blob], `design-${artwork.width}x${artwork.height}.${ext}`, { type: blob.type || 'image/png' })
+      if (typeof navigator !== 'undefined' && typeof navigator.canShare === 'function' && navigator.canShare({ files: [file] })) {
+        await navigator.share({
+          files: [file],
+          title: artwork.brief.headline.trim() || 'New design',
+          text: [artwork.brief.headline, artwork.brief.supportingText, artwork.brief.ctaLabel].filter(Boolean).join('\n'),
+        })
+        return
+      }
+    } catch (failure) {
+      if (failure instanceof Error && failure.name === 'AbortError') return
+    }
+    downloadItem(artwork)
+    setToastMessage('Image downloaded — ready to post or share.')
+  }
+
+  const handleCopyCaption = async () => {
+    if (!artwork) return
+    const caption = [
+      artwork.brief.headline.trim(),
+      artwork.brief.supportingText.trim(),
+      artwork.brief.ctaLabel.trim(),
+      artwork.brief.footerText.trim(),
+    ].filter(Boolean).join('\n\n')
+    try {
+      await navigator.clipboard.writeText(caption)
+      setToastMessage('Caption copied — ready to paste into Instagram.')
+    } catch {
+      setError('Could not copy caption. Select and copy your text manually.')
+    }
   }
 
   const handleCreateAnotherSize = async () => {
@@ -966,6 +1049,28 @@ export default function ImageStudioPrototype({ initialBrand, connected = true }:
 
   const copyFields = (
     <div style={stack}>
+      <Select
+        label="Use a starter message (optional)"
+        value=""
+        onChange={event => {
+          const example = starterCopies.find(item => item.id === event.target.value)
+          if (!example) return
+          setPolishError('')
+          setUndoCopy(null)
+          updateBrief({
+            headline: example.headline,
+            supportingText: example.supportingText,
+            ctaLabel: example.ctaLabel,
+          })
+        }}
+      >
+        <option value="">Choose an option…</option>
+        {starterCopies.map(example => (
+          <option key={example.id} value={example.id}>
+            {example.label}
+          </option>
+        ))}
+      </Select>
       <Textarea
         label="Headline"
         rows={2}
@@ -1027,28 +1132,6 @@ export default function ImageStudioPrototype({ initialBrand, connected = true }:
         )}
       </div>
       {polishError && <Notice variant="error">{polishError}</Notice>}
-      <Select
-        label="Use a starter message (optional)"
-        value=""
-        onChange={event => {
-          const example = starterCopies.find(item => item.id === event.target.value)
-          if (!example) return
-          setPolishError('')
-          setUndoCopy(null)
-          updateBrief({
-            headline: example.headline,
-            supportingText: example.supportingText,
-            ctaLabel: example.ctaLabel,
-          })
-        }}
-      >
-        <option value="">Choose an option…</option>
-        {starterCopies.map(example => (
-          <option key={example.id} value={example.id}>
-            {example.label}
-          </option>
-        ))}
-      </Select>
     </div>
   )
 
@@ -1098,11 +1181,17 @@ export default function ImageStudioPrototype({ initialBrand, connected = true }:
           </div>
         ) : stage === 'brief' ? (
           <div className={styles.briefColumn}>
-            <DenseSectionPanel title="Copy" headingLevel="h2" contentStyle={sectionStack}>
+            <DenseSectionPanel
+              title={<SectionTitle as="h2" variant="section" style={{ marginBottom: 0 }}>Copy</SectionTitle>}
+              contentStyle={sectionStack}
+            >
               {copyFields}
             </DenseSectionPanel>
 
-            <DenseSectionPanel title="Visual direction" headingLevel="h2" contentStyle={sectionStack}>
+            <DenseSectionPanel
+              title={<SectionTitle as="h2" variant="section" style={{ marginBottom: 0 }}>Visual direction</SectionTitle>}
+              contentStyle={sectionStack}
+            >
               <div role="radiogroup" aria-label="Choose visual direction" className={styles.directionGrid}>
                 <div
                   className={`${styles.directionOption} ${directionMode === 'layout' ? styles.directionOptionSelected : styles.directionOptionDisabled}`}
@@ -1156,13 +1245,14 @@ export default function ImageStudioPrototype({ initialBrand, connected = true }:
             {showPhotos && (
               <DenseSectionPanel
                 title={
-                  requiredPhotos >= 2
-                    ? `Photos (required: ${requiredPhotos}–${maxCollagePhotos})`
-                    : requiredPhotos === 1
-                      ? 'Photos (required)'
-                      : 'Photos (optional)'
+                  <SectionTitle as="h2" variant="section" style={{ marginBottom: 0 }}>
+                    {requiredPhotos >= 2
+                      ? `Photos (required: ${requiredPhotos}–${maxCollagePhotos})`
+                      : requiredPhotos === 1
+                        ? 'Photos (required)'
+                        : 'Photos (optional)'}
+                  </SectionTitle>
                 }
-                headingLevel="h2"
                 contentStyle={sectionStack}
                 actions={
                   <div className={styles.actionRow}>
@@ -1192,8 +1282,7 @@ export default function ImageStudioPrototype({ initialBrand, connected = true }:
             )}
 
             <DenseSectionPanel
-              title="Size"
-              headingLevel="h2"
+              title={<SectionTitle as="h2" variant="section" style={{ marginBottom: 0 }}>Size</SectionTitle>}
               contentStyle={sectionStack}
               actions={
                 selectedFormatIds.length > 1 ? (
@@ -1276,13 +1365,50 @@ export default function ImageStudioPrototype({ initialBrand, connected = true }:
               )}
             </DenseSectionPanel>
 
-            <DenseSectionPanel title="Brand" headingLevel="h2" contentStyle={sectionStack}>
+            <DenseSectionPanel
+              title={<SectionTitle as="h2" variant="section" style={{ marginBottom: 0 }}>Brand</SectionTitle>}
+              contentStyle={sectionStack}
+            >
               {paletteChoices.length > 0 && (
                 <PalettePicker
                   brand={brand}
                   selectedKey={brief.paletteKey}
                   onSelect={paletteKey => updateBrief({ paletteKey })}
                 />
+              )}
+              {brandSwatches(brand).length > 0 && (
+                <div style={{ display: 'grid', gap: spacing.sm, minWidth: 0 }}>
+                  <span style={typography.label}>Focus brand color (optional)</span>
+                  <div role="group" aria-label="Focus brand color" className={styles.actionRow}>
+                    {brandSwatches(brand).map(swatch => {
+                      const selected = accentColor === swatch.hex
+                      return (
+                        <ControlButton
+                          key={swatch.hex}
+                          type="button"
+                          kind="toggle"
+                          selected={selected}
+                          aria-pressed={selected}
+                          aria-label={`${swatch.name} (${swatch.hex})`}
+                          onClick={() => setAccentColor(selected ? undefined : swatch.hex)}
+                        >
+                          <span
+                            aria-hidden="true"
+                            style={{
+                              width: 14,
+                              height: 14,
+                              borderRadius: radius.sm,
+                              background: swatch.hex,
+                              border: `1px solid ${colors.border}`,
+                              flexShrink: 0,
+                            }}
+                          />
+                          <span>{swatch.name}</span>
+                        </ControlButton>
+                      )
+                    })}
+                  </div>
+                </div>
               )}
               <Checkbox
                 label="Include school logo"
@@ -1295,12 +1421,39 @@ export default function ImageStudioPrototype({ initialBrand, connected = true }:
               <LoadingButton
                 size="lg"
                 loading={generating}
-                loadingLabel="Creating design…"
+                loadingLabel={generatingStatus}
                 onClick={() => void generateArtwork(brief, 0)}
               >
                 {selectedFormatIds.length > 1 ? `Generate ${selectedFormatIds.length} sizes` : 'Generate'}
               </LoadingButton>
             </div>
+          </div>
+        ) : stage === 'review' && generating ? (
+          <div className={styles.reviewCanvas}>
+            <div className={styles.artworkFrame} aria-busy="true">
+              <div
+                className={studioStyles.generationFrame}
+                style={{
+                  position: 'relative',
+                  width: `min(100%, calc(58dvh * ${generatingRatio}))`,
+                  maxWidth: '32rem',
+                  '--art-ratio': generatingRatio,
+                  '--glow': interaction.selected,
+                  '--shine': colors.surface,
+                } as CSSProperties}
+              >
+                <SkeletonBlock height="100%" />
+                <p className={studioStyles.generationLabel}>{generatingStatus}</p>
+                <div className={studioStyles.lightSweep} aria-hidden="true">
+                  <Sparkle size={20} fill="currentColor" />
+                  <Sparkle size={12} fill="currentColor" />
+                  <Sparkle size={16} fill="currentColor" />
+                </div>
+              </div>
+            </div>
+            <span style={helperStyle}>
+              Applying your school colors, typography, and logo. Usually takes about 30 seconds per size.
+            </span>
           </div>
         ) : stage === 'review' && artwork ? (
           <div className={styles.reviewCanvas}>
@@ -1324,13 +1477,9 @@ export default function ImageStudioPrototype({ initialBrand, connected = true }:
                 })}
               </div>
             )}
-            <div className={styles.artworkFrame} aria-busy={generating}>
-              {generating ? (
-                <LoadingSkeleton label="Updating design" variant="cards" rows={1} />
-              ) : (
-                // eslint-disable-next-line @next/next/no-img-element -- Locally rendered canvas data URL preview.
-                <img className={styles.artworkImage} src={artwork.dataUrl} alt={artwork.brief.headline || 'Generated design'} />
-              )}
+            <div className={styles.artworkFrame}>
+              {/* eslint-disable-next-line @next/next/no-img-element -- Locally rendered canvas or generated artwork preview. */}
+              <img className={styles.artworkImage} src={artwork.dataUrl} alt={artwork.brief.headline || 'Generated design'} />
             </div>
             <div className={styles.actionRow} style={{ justifyContent: 'center' }}>
               <span style={{ ...typography.helper, color: colors.textSecondary }}>
@@ -1339,6 +1488,26 @@ export default function ImageStudioPrototype({ initialBrand, connected = true }:
               <Badge size="sm">
                 {prototypeLayoutStyles.find(item => item.id === artwork.effectiveLayout)?.label ?? artwork.effectiveLayout}
               </Badge>
+            </div>
+            <div className={styles.actionRow} style={{ justifyContent: 'center' }}>
+              <Button variant="secondary" onClick={handleDownload}>
+                <Download size={16} aria-hidden="true" />
+                Download
+              </Button>
+              {generatedSet.length > 1 && (
+                <Button variant="secondary" onClick={handleDownloadAll}>
+                  <Download size={16} aria-hidden="true" />
+                  Download all ({generatedSet.length})
+                </Button>
+              )}
+              <Button variant="secondary" onClick={() => void handleShare()}>
+                <Share2 size={16} aria-hidden="true" />
+                Share
+              </Button>
+              <Button variant="ghost" onClick={() => void handleCopyCaption()}>
+                <Copy size={16} aria-hidden="true" />
+                Copy caption
+              </Button>
             </div>
             <div className={styles.feedbackRow}>
               <Input

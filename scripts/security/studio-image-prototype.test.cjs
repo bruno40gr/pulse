@@ -172,13 +172,13 @@ test('prototype brand palette resolves from any school configuration with zero h
   for (const file of [
     'lib/studio-image-prototype.ts',
     'components/content-studio/ImageStudioPrototype.tsx',
+    'app/dashboard/website-content/studio/image/page.tsx',
     'app/dashboard/website-content/studio/image-prototype/page.tsx',
   ]) {
     const source = read(file)
     assert.doesNotMatch(source, /headliner/i, `${file} must remain brand-agnostic`)
   }
-  // Existing Studio image route remains untouched.
-  assert.match(read('app/dashboard/website-content/studio/image/page.tsx'), /<ContentStudio connected contentKind="design" startNewImage \/>/)
+  assert.match(read('app/dashboard/website-content/studio/image/page.tsx'), /<ImageStudioPrototype connected \/>/)
 })
 
 test('Studio artwork payload helpers satisfy parseComposition and parseFlyerOutput contracts', () => {
