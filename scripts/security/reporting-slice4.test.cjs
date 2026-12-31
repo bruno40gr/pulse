@@ -365,14 +365,17 @@ test('ODE-113: preserve report-specific filters, custom dates and explicit overr
 
 test('ODE-113: contextual follow-ups recheck permissions before reading report data', async () => {
   const permissions = new Set(['billing'])
-  let reads = 0
+  const reads = []
   const { GET } = loadTs('app/api/reporting/ask/route.ts', {
     '@/lib/tenant-request': { authorizeTenantRequest: async () => ({
       ok: true, tenantId: TENANT, context: { roleKey: 'staff', permissions },
     }) },
     '@/lib/permissions': { PERMISSIONS: { contactsRead: 'contacts', billingRead: 'billing', staffManage: 'staff' } },
-    '@/lib/supabase/admin': { supabaseAdmin: { rpc: async () => {
-      reads++
+    '@/lib/supabase/admin': { supabaseAdmin: { rpc: async (name, args) => {
+      assert.equal(args.p_tenant, TENANT)
+      reads.push(name)
+      if (name === 'read_reporting_enrollment_links') return { error: { code: 'PGRST202' } }
+      if (name === 'read_reporting_tuition') return { data: { subscriptions: [] } }
       return { data: { accounts: [] } }
     } } },
     '@/lib/account-data-review': { accountDataReviewEnabled: () => false },
@@ -384,9 +387,15 @@ test('ODE-113: contextual follow-ups recheck permissions before reading report d
   assert.equal(first.status, 200)
   assert.equal((await first.json()).interpretedFilters.method, 'Cash')
   assert.equal((await ask('What about teaching hours?')).status, 403)
+  assert.deepEqual(reads, ['read_reporting_income'])
+  const impact = await ask('How did enrollments affect revenue last month?')
+  assert.equal(impact.status, 200)
+  assert.match((await impact.json()).answer, /Enrollment history is unavailable/)
+  assert.deepEqual(reads.slice(1), ['read_reporting_income', 'read_reporting_tuition', 'read_reporting_enrollment_links'])
   permissions.clear()
   assert.equal((await ask('And this month?')).status, 403)
-  assert.equal(reads, 1)
+  assert.equal((await ask('What about pauses?')).status, 403)
+  assert.equal(reads.length, 4)
 })
 
 test('ODE-113: explain net collection changes with signed, reconciling contributions', () => {
@@ -440,4 +449,61 @@ test('ODE-113: explain net collection changes with signed, reconciling contribut
   assert.equal(grouped.metrics.length, 4)
   assert.equal(grouped.metrics[3].value, '+$3.00')
   assert.match(grouped.answer, /fell by \$107.00/)
+})
+
+test('ODE-113: enrollment movements reconcile separately from verified changes in cash receipts', () => {
+  const { interpretReportingQuestion, answerReportingQuestion } = loadAsk()
+  const term = (rateCents, startsOn = '2026-01-01') => ({ rateCents, startsOn, cadence: 'Monthly' })
+  const sub = (id, extra) => ({
+    tenantId: TENANT, enrollmentId: id, studentId: id, accountId: 'family', accountName: 'Family',
+    studentName: 'Student', holders: [], programName: 'Piano', instructorName: 'Alex',
+    startsOn: '2026-01-01', terms: [term(10000)], historyComplete: true, ...extra,
+  })
+  const tuitionSubscriptions = [
+    sub('new', { startsOn: '2026-12-01', terms: [term(18000, '2026-12-01')] }),
+    sub('left', { endsOn: '2026-11-30' }),
+    sub('pause', { freezes: [{ startsOn: '2026-12-03', returnsOn: '2027-01-04' }] }),
+    sub('return', { freezes: [{ startsOn: '2026-11-10', returnsOn: '2026-12-04' }] }),
+    sub('price', { terms: [term(10000), term(12000, '2026-12-01')] }),
+    sub('gap', { terms: [{ ...term(50000), endsBefore: '2026-12-01' }] }),
+    sub('future', { startsOn: '2027-01-04' }),
+    sub('other', { tenantId: 'another', startsOn: '2026-12-01' }),
+  ]
+  const account = { tenantId: TENANT, accountId: 'family', accountName: 'Family', holders: [], students: [], charges: [], transactions: [] }
+  const enrollmentLinks = []
+  function payment(id, date, cents, category = 'tuition') {
+    account.charges.push({ id, cents, paid: cents, due: date, issuedAt: date, credit: 0, draft: false,
+      allocations: [{ id: 'claim-' + id, category, offeringName: 'Piano', cents }] })
+    account.transactions.push({ id: 'tx:' + id, charge: id, date, cents, method: 'Cash', recordedPayment: true, sourceStatus: 'Successful', receiptEligible: true })
+    enrollmentLinks.push({ tenantId: TENANT, accountId: 'family', invoiceId: id, claimId: 'claim-' + id, enrollmentId: id })
+  }
+  payment('new', '2026-12-08', 9000)
+  payment('left', '2026-11-05', 10000)
+  payment('retail', '2026-12-09', 2000, 'retail')
+  const ask = (question, overrides = {}, filters = '') => {
+    const interpreted = interpretReportingQuestion(question, new URLSearchParams('report=income&period=last-month&' + filters))
+    return answerReportingQuestion(question, { incomeAccounts: [account], tuitionSubscriptions, enrollmentLinks, ...overrides },
+      { tenantId: TENANT, today: '2027-01-03', timeZone: 'America/Los_Angeles', interpreted })
+  }
+  const result = ask('What did enrollment changes contribute?')
+  assert.match(result.answer, /rose by \$10.00/)
+  assert.match(result.answer, /monthly tuition rose by \$100.00/)
+  const values = Object.fromEntries(result.metrics.map(m => [m.label, m.value]))
+  assert.equal(values['New enrollments (1)'], '+$180.00/mo')
+  assert.equal(values['Withdrawals (1)'], '-$100.00/mo')
+  assert.equal(values['Pauses (1)'], '-$100.00/mo')
+  assert.equal(values['Returns (1)'], '+$100.00/mo')
+  assert.equal(values['Rate changes (1)'], '+$20.00/mo')
+  assert.equal(values['Collected · New enrollments'], '+$90.00')
+  assert.equal(values['Collected · Withdrawals'], '-$100.00')
+  assert.equal(values['Other collections'], '+$20.00')
+  assert.match(result.incompleteData.join(' '), /1 subscription with incomplete/)
+  for (const override of [{ tenantId: 'other' }, { accountId: 'other' }, { invoiceId: 'other' }, { claimId: 'unrelated' }]) {
+    const unlinked = ask('Why did revenue change?', { enrollmentLinks: enrollmentLinks.map(link => ({ ...link, ...override })) })
+    assert.match(unlinked.answer, /No matching invoice links/)
+    assert.ok(!unlinked.metrics.some(m => m.label.includes('Collected')))
+  }
+  assert.match(ask('Did withdrawals affect revenue?', { tuitionSubscriptions: [] }).answer, /unavailable/)
+  assert.match(ask('Did pauses affect revenue?', {}, 'category=retail').answer, /excludes tuition/)
+  assert.match(ask('What about enrollments?', {}, 'compare=custom&compareFrom=2026-12-01&compareTo=2026-12-20').answer, /non-overlapping/)
 })

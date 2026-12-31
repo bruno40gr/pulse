@@ -1,3 +1,4 @@
+import { enrollmentImpact, enrollmentReceipts, type EnrollmentLink } from './reporting-enrollment-impact'
 import { reportContext, reportTarget } from './reporting-ask-context'
 import {
   resolveReportPeriod,
@@ -198,9 +199,19 @@ const reportTerms: Record<ReportingAskTarget, string> = {
   payments: 'balance', income: 'income', tuition: 'tuition', makeups: 'makeups', payroll: 'payroll',
 }
 
+const enrollmentWords = /\b(?:enrollments?|enrolments?|new students?|students? leaving|rate adjustments?|tuition changes?|withdrawals?|withdrew|pauses?|paused|returns?|rate changes?|price changes?|tuition adjustments?)\b/i
+
+export function asksForEnrollmentImpact(question: string) {
+  return enrollmentWords.test(question) || /\b(?:why|what drove|what caused)\b/i.test(question)
+}
+
 export function interpretReportingQuestion(question: string, params?: URLSearchParams): InterpretedReportingQuestion {
-  const explicit = identifyReport(question)
   const id = reportTarget(params?.get('report') ?? null)
+  const base = identifyReport(question)
+  const enrollment = enrollmentWords.test(question)
+  const explicit = enrollment && (base.kind === 'clarify' || (id === 'income' && base.reportId === 'tuition'))
+    ? identifyReport((id === 'tuition' ? 'tuition ' : 'income ') + question)
+    : base
   if (!id || !params || (explicit.kind === 'resolved' && explicit.reportId !== id)) return explicit
 
   const lower = question.trim().toLowerCase().replace(/[?.!]+$/, '').trim()
@@ -239,6 +250,7 @@ export function interpretReportingQuestion(question: string, params?: URLSearchP
 export type ReportingAskSources = {
   paymentsAccounts?: readonly PaymentsSourceAccount[]
   incomeAccounts?: readonly IncomeSourceAccount[]
+  enrollmentLinks?: readonly EnrollmentLink[]
   tuitionSubscriptions?: readonly TuitionSourceSubscription[]
   makeupOccurrences?: readonly MakeupSourceOccurrence[]
   payrollOccurrences?: readonly PayrollSourceOccurrence[]
@@ -360,7 +372,8 @@ export function answerReportingQuestion(
         answer: 'Income data is unavailable for this school right now.',
       }
     }
-    const compare = /\b(?:why|compare|comparison|year over year|break (?:it|that) down|by (?:teacher|instructor|service|payment method)s?|change[ds]?|drove|drop(?:ped)?|fall|fell|rise|rose|up|down|grew|growth|increas(?:e|ed)|decreas(?:e|ed)|declin(?:e|ed)|versus|vs)\b/i.test(question)
+    const withEnrollment = asksForEnrollmentImpact(question)
+    const compare = withEnrollment || /\b(?:why|compare|comparison|year over year|break (?:it|that) down|by (?:teacher|instructor|service|payment method)s?|change[ds]?|drove|drop(?:ped)?|fall|fell|rise|rose|up|down|grew|growth|increas(?:e|ed)|decreas(?:e|ed)|declin(?:e|ed)|versus|vs)\b/i.test(question)
     const params = new URLSearchParams(interpreted.filters)
     if (/\b(?:same (?:period|month) last year|prior year|year over year)\b/i.test(question)) {
       params.set('compare', 'prior-year')
@@ -374,7 +387,9 @@ export function answerReportingQuestion(
         answer: 'error' in comparison ? comparison.error : 'Choose a comparison period in Income to see what changed.',
       }
     }
+    const receipts = enrollmentReceipts(options.tenantId, sources.enrollmentLinks)
     const report = buildIncomeReport(sources.incomeAccounts, {
+      onAllocation: withEnrollment ? receipts.record : undefined,
       comparison,
       tenantId: options.tenantId,
       period: interpreted.period,
@@ -383,6 +398,8 @@ export function answerReportingQuestion(
       filters: interpreted.filters,
     })
     if (compare) {
+      const change = collectionChanges(report)
+      const impact = withEnrollment ? enrollmentImpact(report, sources.tuitionSubscriptions, receipts.cents) : null
       return {
         status: 'answered', question,
         reportId: 'income',
@@ -390,8 +407,9 @@ export function answerReportingQuestion(
         reportHref: interpreted.reportHref,
         interpretedPeriod: report.period,
         interpretedFilters: Object.fromEntries(params),
-        ...collectionChanges(report),
-        incompleteData: report.incompleteData,
+        answer: impact ? change.answer + ' ' + impact.note : change.answer,
+        metrics: impact?.metrics?.length && enrollmentWords.test(question) ? impact.metrics : change.metrics,
+        incompleteData: [...report.incompleteData, ...(impact?.incompleteData ?? [])],
       }
     }
     return {

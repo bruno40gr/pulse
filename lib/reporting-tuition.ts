@@ -296,8 +296,14 @@ export function buildTuitionReport(
     const startsOn = sub.startsOn && isIsoDay(sub.startsOn) ? sub.startsOn : null
     const endsOn = sub.endsOn && isIsoDay(sub.endsOn) ? sub.endsOn : null
 
-    const historyIncomplete = sub.historyComplete === false || !startsOn || terms.length === 0
-    if (historyIncomplete) {
+    const openingStatus = startsOn && statusOnDate(startsOn, endsOn, freezes, period.from)
+    const closingStatus = startsOn && statusOnDate(startsOn, endsOn, freezes, period.to)
+
+    const openRate = openingStatus === 'active' ? effectiveMonthlyRateOnDate(terms, period.from) : null
+    const closeRate = closingStatus === 'active' ? effectiveMonthlyRateOnDate(terms, period.to) : null
+    const historyIncomplete = sub.historyComplete === false || !startsOn || terms.length === 0 ||
+      (openingStatus === 'active' && !openRate) || (closingStatus === 'active' && !closeRate)
+    if (historyIncomplete || !openingStatus || !closingStatus) {
       const meta = movementMeta('incomplete')
       allRows.push({
         enrollmentId: sub.enrollmentId,
@@ -326,11 +332,6 @@ export function buildTuitionReport(
       continue
     }
 
-    const openingStatus = statusOnDate(startsOn, endsOn, freezes, period.from)
-    const closingStatus = statusOnDate(startsOn, endsOn, freezes, period.to)
-
-    const openRate = openingStatus === 'active' ? effectiveMonthlyRateOnDate(terms, period.from) : null
-    const closeRate = closingStatus === 'active' ? effectiveMonthlyRateOnDate(terms, period.to) : null
     const openingMonthlyCents = openRate ? openRate.monthlyCents : 0
     const closingMonthlyCents = closeRate ? closeRate.monthlyCents : 0
 

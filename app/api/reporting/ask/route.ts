@@ -3,7 +3,8 @@ import { PERMISSIONS } from '@/lib/permissions'
 import { supabaseAdmin } from '@/lib/supabase/admin'
 import { accountDataReviewEnabled } from '@/lib/account-data-review'
 import { isIsoDay } from '@/lib/reporting-contract'
-import { answerReportingQuestion, interpretReportingQuestion } from '@/lib/reporting-ask'
+import type { EnrollmentLink } from '@/lib/reporting-enrollment-impact'
+import { answerReportingQuestion, interpretReportingQuestion, asksForEnrollmentImpact } from '@/lib/reporting-ask'
 import type { IncomeSourceAccount } from '@/lib/reporting-income'
 import type { MakeupSourceOccurrence } from '@/lib/reporting-makeups'
 import type { PaymentsSourceAccount } from '@/lib/reporting-payments'
@@ -113,7 +114,17 @@ export async function GET(request: Request) {
     const accounts = Array.isArray((data as { accounts?: unknown }).accounts)
       ? (data as { accounts: IncomeSourceAccount[] }).accounts
       : []
-    return reply(answerReportingQuestion(question, { incomeAccounts: accounts }, {
+    let tuitionSubscriptions: TuitionSourceSubscription[] | undefined
+    let enrollmentLinks: EnrollmentLink[] | undefined
+    if (asksForEnrollmentImpact(question)) {
+      const [tuition, links] = await Promise.all([
+        supabaseAdmin.rpc('read_reporting_tuition', { p_tenant: access.tenantId }),
+        useOpusSnapshot ? null : supabaseAdmin.rpc('read_reporting_enrollment_links', { p_tenant: access.tenantId }),
+      ])
+      if (!tuition.error && Array.isArray(tuition.data?.subscriptions)) tuitionSubscriptions = tuition.data.subscriptions
+      if (links && !links.error && Array.isArray(links.data)) enrollmentLinks = links.data
+    }
+    return reply(answerReportingQuestion(question, { incomeAccounts: accounts, tuitionSubscriptions, enrollmentLinks }, {
       interpreted, tenantId: access.tenantId,
       today: useOpusSnapshot ? sourceDate : undefined,
       timeZone,

@@ -573,6 +573,7 @@ export function buildIncomeReport(
     period?: ReportPeriodSpec
     comparison?: ReportComparisonSpec
     filters?: IncomeFilters
+    onAllocation?: (tx: IncomeTransactionRow, line: IncomeTransactionRow['allocations'][number], baseline: boolean) => void
     txSort?: { key: IncomeTxSortKey; direction: 'asc' | 'desc' }
     groupSort?: { key: IncomeGroupSortKey; direction: 'asc' | 'desc' }
     now?: Date
@@ -898,6 +899,9 @@ export function buildIncomeReport(
 
   const applyTxToGroups = (tx: IncomeTransactionRow, isBaseline: boolean) => {
     const allocations = matchingAllocations(tx)
+    if (options.onAllocation) {
+      for (const line of allocations) options.onAllocation(tx, line, isBaseline)
+    }
     if (groupMode === 'method') {
       if (!allocations.length) return
       const bucket = ensureGroup(`method:${tx.method.toLowerCase()}`, tx.method, null)
