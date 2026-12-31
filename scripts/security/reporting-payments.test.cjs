@@ -578,5 +578,35 @@ test('Payments customizable KPI cards evaluate over full filtered set and wire R
   const routeSrc = read('app/api/reporting/payments/route.ts')
   assert.match(routeSrc, /evaluatePaymentsKpiValue/)
   assert.match(routeSrc, /kpiValues/)
+
+  // Repeated card retries on the same account count as 1 failed-payment account (matching table rows 1-to-1)
+  const retryReport = buildPaymentsReport([
+    {
+      tenantId: TENANT,
+      accountId: 'acc-retries',
+      accountName: 'Hana Ko',
+      holders: [{ id: 'p-hana', name: 'Hana Ko', isPrimary: true }],
+      students: [],
+      charges: [
+        { id: 'inv-a', student: null, description: 'Nov tuition', cents: 16000, credit: 0, paid: 0, due: '2026-11-01', draft: false },
+        { id: 'inv-b', student: null, description: 'Dec tuition', cents: 16000, credit: 0, paid: 0, due: '2026-12-01', draft: false },
+      ],
+      transactions: [
+        { id: 'f1', charge: 'inv-a', date: '2026-11-02', method: 'Credit Card', sourceStatus: 'Failed', cents: 16000 },
+        { id: 'f2', charge: 'inv-a', date: '2026-11-04', method: 'Credit Card', sourceStatus: 'Failed', cents: 16000 },
+        { id: 'f3', charge: 'inv-b', date: '2026-12-02', method: 'Credit Card', sourceStatus: 'Failed', cents: 16000 },
+        { id: 'f4', charge: 'inv-b', date: '2026-12-04', method: 'Credit Card', sourceStatus: 'Failed', cents: 16000 },
+      ],
+    },
+  ], {
+    tenantId: TENANT,
+    today: '2026-12-30',
+    timeZone: 'America/Los_Angeles',
+    filters: { show: 'failed' },
+  })
+  assert.equal(retryReport.rows.length, 1)
+  assert.equal(retryReport.summary.failedAccountCount, 1)
+  assert.equal(retryReport.summary.failedInvoiceCount, 2)
+  assert.equal(evaluatePaymentsKpiValue(retryReport.rows, PAYMENTS_DEFAULT_KPI_CARDS[2]), 1)
 })
 

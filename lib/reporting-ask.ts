@@ -244,11 +244,11 @@ export function answerReportingQuestion(
       reportHref: interpreted.reportHref,
       interpretedPeriod: report.period,
       interpretedFilters: interpreted.filters,
-      answer: `${fmtMoney(report.summary.overdueCents)} is overdue across ${report.rows.length} matching account${report.rows.length === 1 ? '' : 's'}, with ${fmtMoney(report.summary.totalOutstandingCents)} total outstanding and ${report.summary.unresolvedFailedCount} unresolved failed payment${report.summary.unresolvedFailedCount === 1 ? '' : 's'}.`,
+      answer: `${fmtMoney(report.summary.overdueCents)} is overdue across ${report.rows.length} matching account${report.rows.length === 1 ? '' : 's'}, with ${fmtMoney(report.summary.totalOutstandingCents)} total outstanding and ${report.summary.failedAccountCount} account${report.summary.failedAccountCount === 1 ? '' : 's'} with failed payments.`,
       metrics: [
         { label: 'Overdue', value: fmtMoney(report.summary.overdueCents) },
         { label: 'Total outstanding', value: fmtMoney(report.summary.totalOutstandingCents) },
-        { label: 'Failed payments', value: String(report.summary.unresolvedFailedCount) },
+        { label: 'Failed payments', value: String(report.summary.failedAccountCount) },
       ],
       incompleteData: report.incompleteData,
     }

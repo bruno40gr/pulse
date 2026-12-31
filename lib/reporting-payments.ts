@@ -145,6 +145,8 @@ export type PaymentsReportSummary = {
   overdueCents: number
   totalOutstandingCents: number
   unresolvedFailedCount: number
+  failedAccountCount: number
+  failedInvoiceCount: number
   agingTotals: Record<AgingBucketKey, number>
   agingAccountCounts: Record<AgingBucketKey, number>
   unverifiedAccountCount: number
@@ -235,7 +237,7 @@ export function evaluatePaymentsKpiValue(
       return total
     }
     case 'failedPayments':
-      return scoped.reduce((sum, row) => sum + row.unresolvedFailedCount, 0)
+      return scoped.filter(row => row.unresolvedFailedCount > 0).length
     case 'notYetDue': {
       let total = 0
       for (const row of scoped) {
@@ -262,7 +264,7 @@ export function evaluatePaymentsKpiValue(
         row.autopayState === 'expired' || row.autopayState === 'invalid' || row.autopayState === 'missing-required',
       ).length
     case 'resolvedFailedPayments':
-      return scoped.reduce((sum, row) => sum + row.resolvedFailedCount, 0)
+      return scoped.filter(row => row.resolvedFailedCount > 0).length
     default:
       return null
   }
@@ -723,6 +725,8 @@ export function buildPaymentsReport(
   let overdueCents = 0
   let totalOutstandingCents = 0
   let unresolvedFailedCount = 0
+  let failedAccountCount = 0
+  const failedInvoiceIds = new Set<string>()
 
   for (const row of filteredRows) {
     if (!row.balanceUnavailable) {
@@ -736,6 +740,14 @@ export function buildPaymentsReport(
       }
     }
     unresolvedFailedCount += row.unresolvedFailedCount
+    if (row.unresolvedFailedCount > 0) {
+      failedAccountCount += 1
+      for (const attempt of row.failedAttempts) {
+        if (!attempt.resolved) {
+          failedInvoiceIds.add(attempt.invoiceId || `${row.accountId}:${attempt.transactionId}`)
+        }
+      }
+    }
   }
 
   if (unverifiedAccountCount > 0) {
@@ -753,6 +765,8 @@ export function buildPaymentsReport(
       overdueCents,
       totalOutstandingCents,
       unresolvedFailedCount,
+      failedAccountCount,
+      failedInvoiceCount: failedInvoiceIds.size,
       agingTotals,
       agingAccountCounts,
       unverifiedAccountCount,

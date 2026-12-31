@@ -523,11 +523,14 @@ export default function PaymentsReportView() {
       if (rawVal === null && !cfg.filterKey && summary) {
         if (cfg.metricId === 'overdue') rawVal = summary.overdueCents
         else if (cfg.metricId === 'totalOutstanding') rawVal = summary.totalOutstandingCents
-        else if (cfg.metricId === 'failedPayments') rawVal = summary.unresolvedFailedCount
+        else if (cfg.metricId === 'failedPayments') rawVal = summary.failedAccountCount
       }
-      const subtext = cfg.filterKey && cfg.filterValue
+      let subtext: string | null = cfg.filterKey && cfg.filterValue
         ? (labelMap.get(`${cfg.filterKey}:${cfg.filterValue}`) ?? cfg.filterValue)
         : null
+      if (!subtext && cfg.metricId === 'failedPayments' && summary && summary.failedInvoiceCount > 0) {
+        subtext = `${summary.failedInvoiceCount} unpaid ${summary.failedInvoiceCount === 1 ? 'invoice' : 'invoices'}`
+      }
       const emphasis = def?.emphasis === 'error'
         ? ((rawVal ?? 0) > 0 ? 'error' : 'default')
         : def?.emphasis
