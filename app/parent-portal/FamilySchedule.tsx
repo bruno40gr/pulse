@@ -169,5 +169,5 @@ export function FamilySchedule({ tenant, makeups: bookingEnabled, emailCodes = f
     setFamily({ ...current, familyOnly: data.familyOnly, emailSession: data.emailSession })
     return current
   }
-  return <div hidden={checkingAccess}><ParentPortal key={JSON.stringify([family.account.id, family.account.holderId, family.emailSession])} live={{ ...family, askRead: checkingAccess ? undefined : { tenant, read: readForAsk }, billingTenant: family.emailSession ? tenant : undefined, session, booking, saveDependent: family.emailSession ? saveDependent : undefined, changes: family.emailSession && bookingEnabled ? { tenant, refresh } : undefined, saveContact: family.emailSession ? saveContact : undefined, canWriteNotes: !!family.emailSession }} onSaveNote={saveNote} /></div>
+  return <div hidden={checkingAccess}><ParentPortal key={JSON.stringify([family.account.id, family.account.holderId, family.emailSession])} live={{ ...family, askRead: checkingAccess ? undefined : readForAsk, billingTenant: family.emailSession ? tenant : undefined, session, booking, saveDependent: family.emailSession ? saveDependent : undefined, changes: family.emailSession && bookingEnabled ? { tenant, refresh } : undefined, saveContact: family.emailSession ? saveContact : undefined, canWriteNotes: !!family.emailSession }} onSaveNote={saveNote} /></div>
 }

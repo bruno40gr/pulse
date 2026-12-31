@@ -3,12 +3,10 @@ import { formatScheduleDate, formatScheduleTime, shiftDate, weekStart } from './
 import { previewMoney, previewStudentName } from './academy-student-preview'
 import type { PortalRecords } from './parent-portal-records'
 
-export type FamilySource = { section: 'billing' | 'lessons' | 'makeups' | 'home'; student?: string; invoice?: string }
 export type FamilyAnswer = {
   title: string
   scope?: string
-  lines?: { text: string; source?: FamilySource }[]
-  source?: FamilySource
+  lines?: { text: string; details?: string[] }[]
 }
 
 const money = (n: number) => previewMoney(n, 'USD')
@@ -18,7 +16,7 @@ function zoneLabel(zone: string | undefined, now: Date) {
   return new Intl.DateTimeFormat('en-US', { timeZone: zone, timeZoneName: 'longGeneric' })
     .formatToParts(now).find(part => part.type === 'timeZoneName')?.value || zone
 }
-const normalize = (s: string) => s.toLowerCase().replace(/[’']/g, '').replace(/[?!.]+$/g, '').trim().replace(/\s+/g, ' ')
+const normalize = (s: string) => s.toLowerCase().replace(/[\u2019']/g, '').replace(/[?!.]+$/g, '').trim().replace(/\s+/g, ' ')
 
 export function familyBalance(family: PortalRecords) {
   const open = family.data.invoices.filter(i => i.status === 'Open').sort((a,b) => a.due.localeCompare(b.due))
@@ -27,24 +25,27 @@ export function familyBalance(family: PortalRecords) {
   return { open, late, due: sum(open), overdue: sum(late) }
 }
 
+function invoiceEvidence(invoice: PortalRecords['data']['invoices'][number]) {
+  const details = invoice.lines.map(line =>
+    [line.program, line.quantity > 1 && line.quantity + ' × ' + money(line.unitMinor),
+      money(line.quantity * line.unitMinor)].filter(Boolean).join(' · '))
+  if (invoice.paidMinor) details.push(money(invoice.paidMinor) + ' applied')
+  if (invoiceOutstanding(invoice)) details.push(money(invoiceOutstanding(invoice)) + ' due ' + date(invoice.due))
+  return { text: 'Invoice issued ' + date(invoice.date) + ' · ' + money(invoiceTotal(invoice)), details }
+}
+
 function billingReport(family: PortalRecords, overdue: boolean): FamilyAnswer {
-  const source: FamilySource = { section: 'billing' }
-  if (!family.billingComplete) return { title: 'The balance is unavailable because some invoices have no verified recipient.', source }
+  if (!family.billingComplete) return { title: 'The balance is unavailable because some invoices have no verified recipient.' }
   const balance = familyBalance(family)
   const rows = overdue ? balance.late : balance.open
   return {
     title: money(overdue ? balance.overdue : balance.due) + (overdue ? ' overdue' : ' due'),
     scope: ['Account · ' + family.account.holderName, overdue ? 'Past due invoices' : 'All unpaid invoices', date(family.today)].join(' · '),
-    lines: rows.map(i => ({
-      text: [date(i.date), money(invoiceTotal(i)) + ' invoiced', i.paidMinor ? money(i.paidMinor) + ' applied' : '',
-        money(invoiceOutstanding(i)) + ' due ' + date(i.due)].filter(Boolean).join(' · '),
-      source: { section: 'billing', invoice: i.id },
-    })), source,
+    lines: rows.map(invoiceEvidence),
   }
 }
 
 function issuedReport(family: PortalRecords, period: string): FamilyAnswer {
-  const source: FamilySource = { section: 'billing' }
   const months = 'january february march april may june july august september october november december'.split(' ')
   let prefix: string
   if (period === 'this month' || period === 'last month') {
@@ -58,25 +59,23 @@ function issuedReport(family: PortalRecords, period: string): FamilyAnswer {
   const scope = family.account.holderName + ' · Issued ' + formatScheduleDate(prefix + '-01', { month: 'long', year: 'numeric' })
   const invoices = family.data.invoices.filter(i => i.date.startsWith(prefix + '-'))
   if (!family.billingComplete || !invoices.length) {
-    return { title: 'I can’t verify a total for that month.', scope, source }
+    return { title: 'I can’t verify a total for that month.', scope }
   }
   return {
     title: money(invoices.reduce((n, i) => n + invoiceTotal(i), 0)) + ' invoiced',
-    scope, source,
-    lines: invoices.map(i => ({ text: date(i.date) + ' · ' + money(invoiceTotal(i)),
-      source: { section: 'billing', invoice: i.id } })),
+    scope,
+    lines: invoices.map(invoiceEvidence),
   }
 }
 
 function lessonReport(family: PortalRecords, student: string, period: string, now: Date): FamilyAnswer {
   const rows = family.lessons.filter(l => !student || l.student.id === student)
-  const source: FamilySource = { section: 'lessons', student }
   const name = family.children.find(c => c.id === student)?.name || 'All students'
   const zones = new Set((rows.length ? rows : family.lessons).map(l => l.timezone))
   let start = '', end = ''
   if (period) {
     const zone = [...zones][0]
-    if (!zone || zones.size !== 1) return { title: 'I can’t verify one school time zone for this period.', source }
+    if (!zone || zones.size !== 1) return { title: 'I can’t verify one school time zone for this period.' }
     const today = new Intl.DateTimeFormat('sv-SE', { timeZone: zone }).format(now)
     if (period.endsWith('week')) {
       start = shiftDate(weekStart(today), period === 'next week' ? 7 : 0)
@@ -98,13 +97,13 @@ function lessonReport(family: PortalRecords, student: string, period: string, no
     scope: [name, start ? (start === end ? date(start) : date(start) + ' – ' + date(end)) : period || 'Next scheduled time',
       zones.size === 1 ? zoneLabel([...zones][0], now) : ''].filter(Boolean).join(' · '),
     lines: visible.map(l => ({ text: [previewStudentName(l.student).trim(), l.program, date(l.date), formatScheduleTime(l.time),
-      zones.size > 1 && zoneLabel(l.timezone, now), l.teacher, l.room].filter(Boolean).join(' · ') })), source,
+      zones.size > 1 && zoneLabel(l.timezone, now), l.teacher, l.room].filter(Boolean).join(' · ') })),
   }
 }
 
 // Only a complete, supported question can select a report. Never infer a different
 // student, discard an unknown qualifier or interpret a command as permission.
-export function answerFamilyQuestion(family: PortalRecords, question: string, selected = '', now = new Date()): FamilyAnswer {
+export function answerFamilyQuestion(family: PortalRecords, question: string, now = new Date()): FamilyAnswer {
   let q = normalize(question.trim()).replace(/^(?:please )?(?:(?:can|could) you )?(?:please )?/, '')
     .replace(/^(?:show me |show |list |tell me )/, '')
   const clarify = { title: 'Try asking about a balance, upcoming lessons, makeup credits or subscriptions. I can only look up records.' }
@@ -122,17 +121,15 @@ export function answerFamilyQuestion(family: PortalRecords, question: string, se
   if (/^(?:(?:whats|what is|how much is|which invoices are) )?(?:my |our )?(?:overdue|past due)(?: invoices| balance)?$/.test(q)) return billingReport(family, true)
   const period = q.match(/ (today|tomorrow|(?:this|next) (?:week|month))$/)?.[1] || ''
   if (period) q = q.slice(0, -period.length - 1)
-  let student = selected
-  if (student && !family.children.some(c => c.id === student)) return { title: 'Select a current student and ask again.' }
+  let student = ''
   if (/\b(?:all students|all children|everyone)\b/.test(q)) {
-    student = ''
     q = q.replace(/(?: for )?\b(?:all students|all children|everyone)\b/, '').trim()
   }
   const matches = family.children.filter(c => [c.name,c.firstName].some(n => {
     const key = normalize(n || '')
     return key && ((' ' + q + ' ').includes(' ' + key + 's ') || q.endsWith(' for ' + key) || q.includes('does ' + key + ' have'))
   }))
-  if (matches.length > 1) return { title: 'Which student? Select one and ask without a name.' }
+  if (matches.length > 1) return { title: 'Which student? Include their full name in the question.' }
   if (matches.length) {
     const child = matches[0]
     student = child.id
@@ -157,16 +154,15 @@ export function answerFamilyQuestion(family: PortalRecords, question: string, se
     return { title: credits.length + ' available makeup credit' + (credits.length === 1 ? '' : 's'), scope,
       lines: credits.map(c => ({ text: [children.find(child => child.id === c.studentId)?.name, c.program,
         c.duration + ' min', c.expires ? 'Expires ' + date(c.expires) : 'No expiry listed'].join(' · ') })),
-      source: { section: 'makeups', student } }
+    }
   }
   if (/^(?:(?:what are )?(?:my |our )?(?:current )?subscriptions|what (?:am i|are we) subscribed to)$/.test(q)) {
     const lines = children.flatMap(c => c.subscriptions.map(p => ({ text: [c.name, p.program, money(p.rate),
       p.perLesson ? 'Per scheduled lesson' : p.cadence, 'From ' + date(p.starts), p.ends && 'Through ' + date(p.ends)].filter(Boolean).join(' · ') })))
-    return { title: lines.length ? 'Current and upcoming subscriptions' : 'No subscriptions listed', scope, lines, source: { section: 'home' } }
+    return { title: lines.length ? 'Current and upcoming subscriptions' : 'No subscriptions listed', scope, lines }
   }
   if (/\b(pay|paid|refunds?|payments?|transactions?)\b/.test(q)) return {
-    title: 'I can’t verify a complete payment history. Billing shows the payments and refunds linked to your verified invoices.',
-    source: { section: 'billing' },
+    title: 'I can’t verify a complete payment history. Only transactions linked to verified invoices are available.',
   }
   return clarify
 }
