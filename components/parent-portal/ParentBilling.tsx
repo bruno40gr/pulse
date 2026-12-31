@@ -1,19 +1,20 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { Receipt } from 'lucide-react'
-import { Button, DenseSectionPanel, EmptyState, FieldGrid, Input, Select } from '@/components/academy/ui'
-import { spacing } from '@/lib/academy/tokens'
+import { Download, ListFilter, X } from 'lucide-react'
+import { Button, DenseSectionPanel, FieldGrid, Input, Select } from '@/components/academy/ui'
+import { ControlButton } from '@/components/ui/ControlButton'
+import { OverflowMenu } from '@/components/ui/OverflowMenu'
 import { NotificationCard } from '@/components/ui/NotificationCard'
 import { ResponsiveDataTable } from '@/components/ui/DataGridTable'
 import type { PortalRecords } from '@/lib/academy/parent-portal-records'
 import { useIsMobile } from '@/lib/useMediaQuery'
 import { SectionHeader, SectionHeading } from './SectionHeader'
-import { invoiceOutstanding } from '@/lib/academy/academy-family-preview'
+import { invoiceOutstanding, invoiceTotal } from '@/lib/academy/academy-family-preview'
 import { previewMoney } from '@/lib/academy/academy-student-preview'
 import { formatScheduleDate } from '@/lib/academy/academy-enrollment-schedule'
 import { filterInvoiceHistory, type InvoiceHistoryView } from './InvoiceHistoryFilter'
-import { InvoiceCard, InvoicePreview } from './InvoicePreview'
+import { downloadInvoice, InvoiceState, InvoicePreview } from './InvoicePreview'
 import { PortalHeading } from './ParentPortalSections'
 import styles from './ParentPortal.module.css'
 
@@ -95,20 +96,26 @@ export function ParentBilling({ family, tenant }: { family: PortalRecords; tenan
   return <>
     {invoice && <InvoicePreview invoice={invoice} onBack={() => select('')} />}
     <div hidden={!!invoice} className={styles.accountSection}>
-      <PortalHeading title="Billing" right={activity && children.length > 0 && !form &&
-        <Button size="sm" onClick={() => edit('invoice')}>Request custom invoice</Button>} />
+      <PortalHeading title="Billing" />
       {!tenant ? <p className={styles.muted}>Sign in with your family email code to see transactions and manage billing requests.</p> :
         error ? <div role="alert">{error} <Button variant="secondary" size="sm" onClick={() => reload(n => n + 1)}>Refresh requests</Button></div> :
         !activity ? <div role="status">Loading billing activity…</div> : null}
       {notice && <div role="status">{notice}</div>}
       <div className={styles.accountGrid}>
         <div className={styles.stack}>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: spacing.sm }}>
-            <NotificationCard fullWidth label="Amount due" value={billingComplete ? money(due) : 'Unavailable'}
-              caption={billingComplete ? open.length + ' unpaid' : undefined} />
-            <NotificationCard fullWidth label="Overdue" caption={billingComplete ? late.length + ' overdue' : undefined}
-              tone={overdue ? 'danger' : 'neutral'} value={billingComplete ? money(overdue) : 'Unavailable'} />
-          </div>
+          <NotificationCard fullWidth label="Amount due" value={billingComplete ? money(due) : 'Unavailable'}
+            tone={overdue ? 'danger' : 'neutral'}
+            caption={!billingComplete ? undefined : overdue ? money(overdue) + ' overdue' :
+              open.length ? 'Next due · ' + formatScheduleDate(open[0].due, { dateStyle: 'medium' }) : 'No outstanding invoices'} />
+          <SectionHeader compactActions actions={<><Select aria-label="Invoice status" controlSize="toolbar" fullWidth={false} value={view}
+            onChange={event => { setView(event.target.value as InvoiceHistoryView); showInvoices(3) }}>
+            <option value="all">All invoices</option><option value="unpaid">Unpaid</option><option value="past">Past invoices</option>
+          </Select>
+            {activity && children.length > 0 && !form && <OverflowMenu label="Invoice actions"
+              items={[{ label: 'Request custom invoice', onSelect: () => edit('invoice') }]} />}
+          </>}>
+            <SectionHeading>Invoices</SectionHeading>
+          </SectionHeader>
           {form === 'invoice' && <DenseSectionPanel title="Custom invoice" headingLevel="h2">
             <form className={styles.stack} onSubmit={event => {
               event.preventDefault()
@@ -125,20 +132,35 @@ export function ParentBilling({ family, tenant }: { family: PortalRecords; tenan
               <div><Button type="submit" disabled={busy}>Send request</Button> <Button type="button" variant="secondary" onClick={() => edit('')}>Cancel</Button></div>
             </form>
           </DenseSectionPanel>}
-          <SectionHeader compactActions actions={<Select aria-label="Invoice status" controlSize="toolbar" fullWidth={false} value={view}
-            onChange={event => { setView(event.target.value as InvoiceHistoryView); showInvoices(3) }}>
-            <option value="all">All invoices</option><option value="unpaid">Unpaid</option><option value="past">Past invoices</option>
-          </Select>}>
-            <SectionHeading>Invoices</SectionHeading>
-          </SectionHeader>
-          {history.slice(0, invoiceLimit).map(i => <InvoiceCard key={i.id} invoice={i} onView={() => select(i.id)} />)}
-          {!history.length && <EmptyState icon={<Receipt />} title="No matching invoices" />}
+          <ResponsiveDataTable ariaLabel="Invoices" stickyHeader={false} minDesktopWidth="100%"
+            rows={history.slice(0, invoiceLimit)} getRowKey={i => i.id} onRowClick={i => select(i.id)}
+            emptyContent={invoices.length ? 'No matching invoices' : 'No invoices yet'}
+            columns={[
+              { id: 'invoice', header: 'Issued', width: '1.2fr', render: i => <div>
+                <ControlButton kind="link" aria-label={'View invoice ' + i.id} onClick={() => select(i.id)}>
+                  {formatScheduleDate(i.date, { dateStyle: 'medium' })}
+                </ControlButton>
+                {compact && <div><InvoiceState invoice={i} /></div>}
+              </div> },
+              ...compact ? [] : [
+                { id: 'due', header: 'Due', width: '1fr', render: (i: typeof invoices[number]) => formatScheduleDate(i.due, { dateStyle: 'medium' }) },
+                { id: 'status', header: 'Status', width: '1fr', render: (i: typeof invoices[number]) => <InvoiceState invoice={i} /> },
+              ],
+              { id: 'total', header: 'Total', width: '1fr', render: i => <div>{money(invoiceTotal(i))}
+                {!!i.paidMinor && i.status === 'Open' && <div className={styles.muted}>{money(invoiceOutstanding(i))} due</div>}
+              </div> },
+              { id: 'pdf', header: 'PDF', width: '3.5rem', render: i =>
+                <ControlButton kind="icon" title="Download PDF" aria-label={'Download invoice ' + i.id} onClick={() => downloadInvoice(i)}>
+                  <Download size={16} aria-hidden="true" />
+                </ControlButton> },
+            ]} />
           {history.length > invoiceLimit && <Button variant="secondary" onClick={() => showInvoices(n => n + 10)}>Show more invoices</Button>}
           {activity && <DenseSectionPanel title="Transactions" headingLevel="h2" contentStyle={{ display: 'grid', gap: 16, gridTemplateColumns: 'minmax(0, 1fr)' }}
-            actions={<Button size="sm" variant="secondary" aria-expanded={filtersOpen} onClick={() => {
+            actions={<ControlButton kind="icon" title={filtersOpen ? 'Clear and close' : 'Filter transactions'}
+              aria-label={filtersOpen ? 'Clear and close' : 'Filter transactions'} aria-expanded={filtersOpen} onClick={() => {
               toggleFilters(!filtersOpen)
               if (filtersOpen) { setFrom(''); setTo(''); filterBy('all') }
-            }}>{filtersOpen ? 'Clear and close' : 'Filter transactions'}</Button>}>
+            }}>{filtersOpen ? <X size={16} /> : <ListFilter size={16} />}</ControlButton>}>
             {filtersOpen && <FieldGrid columns={3}>
               <Select label="Type" value={filter} onChange={e => filterBy(e.target.value)}><option value="all">All transactions</option><option value="payments">Payments</option><option value="returns">Refunds</option></Select>
               <Input type="date" label="From" value={from} onChange={e => setFrom(e.target.value)} />
@@ -165,11 +187,12 @@ export function ParentBilling({ family, tenant }: { family: PortalRecords; tenan
           </DenseSectionPanel>}
         </div>
         <aside className={styles.stack} aria-label="Payers and requests">
-          <DenseSectionPanel title="Payers" headingLevel="h2" contentStyle={{ display: 'grid', gap: 16 }}
+          <DenseSectionPanel title="Payers & payment methods" headingLevel="h2" contentStyle={{ display: 'grid', gap: 16 }}
             actions={activity && plans.length > 0 && <Button variant="secondary" size="sm" aria-expanded={payerOpen}
               onClick={() => togglePayer(!payerOpen)}>{payerOpen ? 'Cancel' : 'Change payer'}</Button>}>
             <div><div className={styles.muted}>Billed to</div>{account.holderName}</div>
             {activity && <div><div className={styles.muted}>Verified payers</div>{activity.payers.join(', ') || 'None verified'}</div>}
+            <div className={styles.muted}>Online card management is unavailable.</div>
             {activity && payerOpen && (!activity.holders.length ? 'Contact the school to add another eligible account holder.' :
               <form className={styles.stack} onSubmit={event => {
                 event.preventDefault()
@@ -198,9 +221,6 @@ export function ParentBilling({ family, tenant }: { family: PortalRecords; tenan
               </div>}
             </div>)}
           </DenseSectionPanel>}
-          <DenseSectionPanel title="Payment methods" headingLevel="h2">
-            <span className={styles.muted}>Adding or replacing a card will be available when online payments are connected.</span>
-          </DenseSectionPanel>
         </aside>
       </div>
     </div>
