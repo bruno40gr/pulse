@@ -25,6 +25,7 @@ import { pastedImage } from '@/lib/clipboard-image'
 import { maxFlyerEdge, minFlyerEdge } from '@/lib/flyer-formats'
 import {
   imagePaletteSettings,
+  imageSchemeShortlist,
   briefSnapshotKey,
   draftCopyFromPrompt,
   maxCollagePhotos,
@@ -296,6 +297,7 @@ export default function ImageStudioPrototype({ initialBrand, connected = true }:
     (activeBrief.layoutStyle !== 'solid-type' && activeBrief.layoutStyle !== 'graphic-vector')
   const layoutMeta = prototypeLayoutStyles.find(item => item.id === activeBrief.layoutStyle) ?? prototypeLayoutStyles[0]
   const schemes = studioPaletteChoices(brand)
+  const visibleSchemes = imageSchemeShortlist(schemes, brief.paletteKey)
   const selectedScheme = schemes.find(item => item.key === brief.paletteKey)
 
   const updateBrief = (changes: Partial<PrototypeBrief>) => {
@@ -1381,7 +1383,7 @@ export default function ImageStudioPrototype({ initialBrand, connected = true }:
                     onClick={() => { updateBrief({ paletteKey: undefined }); setPaletteOpen(false) }}>
                     Automatic
                   </ControlButton>
-                  {schemes.map(choice => {
+                  {visibleSchemes.map(choice => {
                     const selected = selectedScheme?.key === choice.key
                     return <ControlButton kind="toggle" key={choice.key} selected={selected} aria-pressed={selected}
                       aria-label={choice.name} style={{ display: 'grid', width: '100%', textAlign: 'left', gap: spacing.sm, justifyContent: 'stretch' }}

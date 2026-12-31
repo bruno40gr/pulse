@@ -217,3 +217,16 @@ test('saved program schemes preserve the accent after a second secondary color a
   assert.equal(resolveBrandPalette(school, choices[0].key).accent, colors[3])
   assert.equal(resolveBrandPalette({ design: { primaryColor: '#003355' } }, choices[0].key).dominant, '#003355')
 })
+
+test('the picker keeps four distinct leads and reopens any saved scheme without changing the library', () => {
+  const { imageSchemeShortlist } = load()
+  const { studioPaletteChoices } = createHarness().load('lib/studio-refinement.ts')
+  const palettes = ['#227744', '#FAFAFA', '#227744', '#7844AA', '#DD9944', '#110022'].map((lead, i) =>
+    ({ name: 'Scheme ' + i, program: '', colors: [lead, '#EEEEEE', '#124578'] }))
+  const choices = studioPaletteChoices({ design: { palettes } })
+  const indices = list => Array.from(list, item => choices.indexOf(item))
+  assert.deepEqual(indices(imageSchemeShortlist(choices)), [0, 1, 3, 4])
+  assert.deepEqual(indices(imageSchemeShortlist(choices, choices[5].key)), [0, 1, 3, 5])
+  assert.deepEqual(indices(imageSchemeShortlist(choices.slice(0, 3))), [0, 1, 2])
+  assert.equal(choices.length, 6)
+})

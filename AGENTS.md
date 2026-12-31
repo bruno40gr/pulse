@@ -4,6 +4,14 @@
 This version has breaking changes — APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` before writing any code. Heed deprecation notices.
 <!-- END:nextjs-agent-rules -->
 
+## Communicating with the owner
+
+The owner is a product designer specializing in UX and UI who cares deeply about craft. Write every response, handoff and prompt for another LLM with that audience in mind.
+
+- Lead with what people will see, what they can do, and what still feels unresolved. Use plain product language and assume design expertise without assuming backend development experience.
+- When asking for a design decision, show the relevant state or interaction, explain the tradeoff and recommend a direction. Pay attention to hierarchy, spacing, typography, motion, accessibility and consistency with existing components.
+- Distinguish a prototype, a review branch and a live change. Keep technical evidence brief and secondary unless the owner asks for implementation details. Explain technical risks through their impact on people and their data.
+
 ## Ownership: brand colour, typography and palettes
 
 Three owners, in this order of authority. A change belongs to exactly one of them.

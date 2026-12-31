@@ -445,6 +445,26 @@ export function imagePaletteSettings(choice?: ReturnType<typeof studioPaletteCho
   return { background: role('dominant', 0), secondary: role('secondary', 1), accent: role('accent', 2) }
 }
 
+// Prefer different dominant colors in the school's order. Keep the full
+// library available to restore and regenerate existing drafts.
+export function imageSchemeShortlist(schemes: ReturnType<typeof studioPaletteChoices>, selectedKey?: string) {
+  if (schemes.length <= 4) return schemes
+  const leads = new Set<string>()
+  const distinct = schemes.filter(scheme => {
+    const lead = (imagePaletteSettings(scheme).background ?? scheme.colors[0]).toUpperCase()
+    if (leads.has(lead)) return false
+    leads.add(lead)
+    return true
+  })
+  const shortlist = [...distinct, ...schemes.filter(item => !distinct.includes(item))].slice(0, 4)
+  const selected = schemes.find(scheme => scheme.key === selectedKey)
+  if (selected && !shortlist.includes(selected)) {
+    if (shortlist.length === 4) shortlist.pop()
+    shortlist.push(selected)
+  }
+  return shortlist
+}
+
 export function resolveBrandPalette(brand?: BrandContext, paletteKey?: string): ResolvedBrandPalette {
   const choices = studioPaletteChoices(brand)
   const chosen = paletteKey ? choices.find(option => option.key === paletteKey) : undefined
