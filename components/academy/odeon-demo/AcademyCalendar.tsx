@@ -196,9 +196,8 @@ export default function AcademyCalendar({ onCancelBooking, onInvoiceBooking, dat
   // Where the reschedule was opened from, read after mount so the header does not diverge on hydration.
   const [backLabel, setBackLabel] = useState('Calendar')
   const [done, setDone] = useState<{ title: string; when: string; teacher: string; room?: string }[] | null>(null)
-  // A reschedule is two round trips (review, then apply); without this the hold-to-confirm
-  // button is the only sign of life and the screen looks frozen.
-  const [working, setWorking] = useState('')
+  // Keep the action busy across preview and confirmation.
+  const [working, setWorking] = useState(false)
   useEffect(() => { if (new URLSearchParams(window.location.search).get('backTo') === 'record') setBackLabel('Family') }, [])
   // A cancellation records why it happened, because billing, make-ups and the family
   // message all follow from that answer, not from the status string alone.
@@ -771,8 +770,7 @@ export default function AcademyCalendar({ onCancelBooking, onInvoiceBooking, dat
 return (
     <PageContainer><div style={{ position: 'relative', minWidth: 0, background: colors.background, color: colors.text, display: 'flex', flexDirection: 'column', fontFamily: typography.fontSans }}>
       <PageHeader density="compact" singleLine
-        onBack={rescheduling ? leaveReschedule : undefined}
-        backLabel={backLabel}
+        breadcrumbs={rescheduling ? [{ label: familyPlanning ? backLabel : 'Calendar', onClick: leaveReschedule }] : undefined}
         title={familyPlanning ? 'Reschedule together' : rescheduleLesson ? `Rescheduling ${rescheduleLesson.student.firstName}'s lesson` : 'Academy calendar'}
         subtitle={rescheduling ? `${familyPlanning ? familyBlocks.size : candidateBlocks.length} available times this week` : `${dayMode ? dayName(focusDate) : `${dayName(dates[0])} – ${dayName(dates[dates.length - 1])}`} · ${visible.filter(item => dates.includes(item.date)).length} scheduled`}
         right={familyPlanning ? <div style={{ display: 'flex', gap: spacing.sm, flexWrap: 'wrap' }}>
@@ -780,16 +778,17 @@ return (
             <Button variant="secondary" onClick={leaveReschedule}>Cancel</Button>
           </div> : reschedule && rescheduleLesson
           ? <div style={{ display: 'flex', gap: spacing.sm, alignItems: 'center' }}>
-            <Button disabled={!pick || Boolean(working) || !availableMove(pick)} onClick={async () => {
+            <Button aria-busy={working} disabled={!pick || working || !availableMove(pick)} onClick={async () => {
               if (!pick || working) return
-              setWorking('Rescheduling lesson…')
+              setNotice('')
+              setWorking(true)
               try {
                 const message = await applyReschedule(pick)
                 if (message === undefined) return
                 if (message) { setNotice(message); return }
                 setDone([{ title: lessonTitle(rescheduleLesson), when: `${dayShort(pick.date)} · ${timeShort(pick.time)}`, teacher: pick.teacher }])
               } finally {
-                setWorking('')
+                setWorking(false)
               }
             }}>{working ? 'Rescheduling lesson…' : 'Confirm changes'}</Button>
             <Button variant="secondary" onClick={leaveReschedule}>Cancel</Button>
@@ -800,7 +799,6 @@ return (
       {rescheduling && reschedule && dates.reduce((total, date) => total + replacementSlots(date).length, 0) === 0 && <Notice variant="error">{rescheduleRejection(dates.find(date => date >= today) || dates[0])}</Notice>}
       {/* A failed confirm used to report at the foot of the page, below the grid and past the
           fold, which read as nothing happening. While rescheduling it belongs under the button. */}
-      {working && <Notice variant="info">{working}</Notice>}
       {rescheduling && notice && <Notice variant="error" onDismiss={() => setNotice('')}>{notice}</Notice>}
       <div>
       <div style={{ display: rescheduling ? 'none' : 'flex', alignItems: 'center', gap: spacing.md, padding: '0 0 10px', flexWrap: 'wrap' }}>
