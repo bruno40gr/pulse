@@ -207,16 +207,16 @@ export const INCOME_KPI_CATALOG: readonly ReportKpiMetricDefinition[] = [
 export const INCOME_DEFAULT_KPI_CARDS: CustomKpiCardConfig[] = [
   { id: 'income-slot-1', metricId: 'netCollected', label: 'Net collected' },
   { id: 'income-slot-2', metricId: 'invoiced', label: 'Invoiced' },
-  { id: 'income-slot-3', metricId: 'fundedToBank', label: 'Funded to bank' },
+  { id: 'income-slot-3', metricId: 'paymentCount', label: 'Payments' },
 ]
 
 export const INCOME_KPI_PRESETS: readonly ReportKpiPreset[] = [
   { id: 'income-slot-1', metricId: 'netCollected', label: 'Net collected', description: 'Receipts less refunds and reversals' },
   { id: 'income-slot-2', metricId: 'invoiced', label: 'Invoiced', description: 'Total billed in the selected period' },
-  { id: 'income-slot-3', metricId: 'fundedToBank', label: 'Funded to bank', description: 'Verified card deposits funded to bank' },
+  { id: 'income-slot-3', metricId: 'paymentCount', label: 'Payments', description: 'Completed payments collected in this period' },
+  { id: 'income-preset-funded', metricId: 'fundedToBank', label: 'Funded to bank', description: 'Verified card deposits funded to bank' },
   { id: 'income-preset-cash-check', metricId: 'recordedCashCheck', label: 'Recorded cash & check', description: 'Cash and check payments recorded manually' },
   { id: 'income-preset-refunds', metricId: 'refundsAndReversals', label: 'Refunds & reversals', description: 'Total refunded or reversed in this period' },
-  { id: 'income-preset-fees', metricId: 'processorFees', label: 'Processing fees', description: 'Card processing fees absorbed by the school' },
 ]
 
 /**
@@ -383,9 +383,58 @@ function depositStatusMeta(status: DepositStatus): {
   }
 }
 
+function inferCategoryFromDescription(raw: string): IncomeCategory {
+  const lower = raw.toLowerCase()
+  if (/\b(book|merch|shirt|hoodie|retail|material|strings|sticks|reed|capo)\b/.test(lower)) return 'retail'
+  if (/\b(studio|rehearsal|recording|room rental|booking)\b/.test(lower)) return 'booking'
+  if (/\b(repair|setup|tuning|service order|event|workshop|camp|glee|recital)\b/.test(lower)) return 'service_order'
+  return 'tuition'
+}
+
+export function formatServiceNameFromDescription(raw: string): string {
+  let text = raw.trim()
+  if (!text) return 'Unallocated'
+
+  // Strip trailing month-year suffixes (e.g. "- Dec 2026")
+  text = text.replace(/\s*[-–]\s*(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)\s+\d{4}\s*$/i, '').trim()
+  // Strip trailing payment / visit / session / billing cadence suffixes
+  text = text.replace(/\s*[-–]\s*(Payment|Single Visit\s*\(Credit Only\)|Single Visit|A la carte.*|Monthly.*|\d+\s+Sessions?.*)$/i, '').trim()
+
+  // Extract instrument/program from leading "Monthly - ..." plans (e.g. "Monthly - 30 Min Private Piano")
+  const monthlyLead = text.match(/^Monthly\s*[-–]\s*(.+)$/i)
+  if (monthlyLead) {
+    text = monthlyLead[1].trim()
+  }
+
+  // Strip leading/embedded "- Level N" and duration / Private / Group boilerplate
+  text = text.replace(/\s*[-–]\s*Level\s+\d+\b/gi, ' ')
+  text = text.replace(/\(\s*\d+\s*[- ]?min\s*\)/gi, ' ')
+  text = text.replace(/\(\s*(Group|Private|Ages?\s+[^)]+)\s*\)/gi, ' ')
+  text = text.replace(/\b\d+\s*[- ]?min\b/gi, ' ')
+  text = text.replace(/\bPrivate(?=[A-Z])/g, '')
+  text = text.replace(/\b(Private|Group Class|Group|Lessons?|Sessions?)\b/gi, ' ')
+  text = text.replace(/\s*[-–]\s*$/g, '').replace(/^\s*[-–]\s*/g, '')
+  text = text.replace(/\s{2,}/g, ' ').trim()
+
+  // Deduplicate repeated segments like "Band - Band" or "Semi-Private - Semi-Private"
+  const parts = text.split(/\s*[-–]\s*/).map(p => p.trim()).filter(Boolean)
+  if (parts.length > 0) {
+    const unique: string[] = []
+    for (const part of parts) {
+      if (!unique.some(u => u.toLowerCase() === part.toLowerCase())) {
+        unique.push(part)
+      }
+    }
+    text = unique[0] ?? text
+  }
+
+  if (/^semi$/i.test(text) || /^semi-private/i.test(raw.trim())) return 'Semi-Private'
+  return text || raw.trim()
+}
+
 /**
  * Splits a receipt across verified invoice line allocations without inventing attribution.
- * Any remainder not covered by verified lines stays explicitly under Unallocated.
+ * When an invoice has no split line items, uses the invoice's real description for Service attribution.
  */
 function allocateTransactionToLines(
   tx: BillingTransaction,
@@ -405,6 +454,24 @@ function allocateTransactionToLines(
 } {
   const lines = charge?.allocations?.filter(line => Number.isSafeInteger(line.cents) && line.cents > 0) ?? []
   if (!charge || lines.length === 0) {
+    const rawDesc = (charge?.description ?? '').trim()
+    if (rawDesc) {
+      const category = inferCategoryFromDescription(rawDesc)
+      const offeringName = formatServiceNameFromDescription(rawDesc)
+      return {
+        allocations: [{
+          id: `${tx.id}:charge`,
+          category,
+          offeringName,
+          instructorName: null,
+          amountCents: tx.cents,
+        }],
+        primaryCategory: category,
+        primaryOffering: offeringName,
+        primaryInstructor: null,
+        tags: [],
+      }
+    }
     return {
       allocations: [{
         id: `${tx.id}:unallocated`,

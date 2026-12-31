@@ -464,17 +464,10 @@ export default function TuitionReportView({ embedded = false, viewSwitcher }: Tu
     {
       id: 'program',
       header: 'Program',
-      width: 'minmax(160px, 1.2fr)',
+      width: 'minmax(150px, 1.1fr)',
       sortable: true,
       sortKey: 'program',
-      render: row => (
-        <div>
-          <div>{row.programName}</div>
-          {row.instrument && row.instrument !== row.programName && (
-            <div style={{ fontSize: typography.sizeSm, color: colors.textSecondary }}>{row.instrument}</div>
-          )}
-        </div>
-      ),
+      render: row => <span>{row.programName}</span>,
     },
     {
       id: 'instructor',
@@ -484,8 +477,8 @@ export default function TuitionReportView({ embedded = false, viewSwitcher }: Tu
     },
     {
       id: 'movement',
-      header: 'Change',
-      width: '135px',
+      header: 'Status',
+      width: '125px',
       render: row => <Badge size="sm" variant={row.movementTone}>{row.movementLabel}</Badge>,
     },
     {
@@ -602,12 +595,6 @@ export default function TuitionReportView({ embedded = false, viewSwitcher }: Tu
             presets={TUITION_KPI_PRESETS}
             onSaveConfigs={handleSaveKpis}
           />
-
-          {payload?.incompleteData && payload.incompleteData.length > 0 && (
-            <Notice variant="warning">
-              Incomplete history: {payload.incompleteData.join(' · ')}
-            </Notice>
-          )}
 
           <div style={{ minWidth: 0 }}>
             <RichDataTable<TuitionReportRow, TuitionSortKey>

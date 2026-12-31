@@ -224,7 +224,7 @@ export default function IncomeReportView({ initialView = 'transactions' }: Incom
       .then(account => {
         if (cancelled || getActiveTenantId() !== tenantId) return
         const key = savedReportViewsStorageKey(tenantId, account.membershipId, REPORT_ID)
-        const cardsKey = reportKpiStorageKey(tenantId, account.membershipId, REPORT_ID)
+        const cardsKey = `${reportKpiStorageKey(tenantId, account.membershipId, REPORT_ID)}:v2`
         setSavedStorageKey(key)
         setKpiStorageKey(cardsKey)
         try {
@@ -1106,12 +1106,6 @@ export default function IncomeReportView({ initialView = 'transactions' }: Incom
             presets={INCOME_KPI_PRESETS}
             onSaveConfigs={handleSaveKpis}
           />
-
-          {payload?.incompleteData && payload.incompleteData.length > 0 && (
-            <Notice variant="warning">
-              Incomplete data: {payload.incompleteData.join(' · ')}
-            </Notice>
-          )}
 
           <div style={{ minWidth: 0 }}>
             {viewMode === 'transactions' ? (

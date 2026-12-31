@@ -498,7 +498,14 @@ export default function PayrollReportView() {
                     {selectedTeacher.occurrences.map(occ => (
                       <div key={occ.occurrenceId} className={styles.listRow}>
                         <div style={{ minWidth: 0 }}>
-                          <div style={{ fontWeight: typography.weightSemibold }}>{occ.programName}</div>
+                          <div style={{ fontWeight: typography.weightSemibold }}>
+                            {occ.programName}
+                            {occ.rosterSize > 1
+                              ? ` · ${occ.rosterSize} students`
+                              : occ.studentName
+                                ? ` · ${occ.studentName}`
+                                : ''}
+                          </div>
                           <div style={{ fontSize: typography.sizeSm, color: colors.textSecondary }}>
                             {formatDateOnly(occ.lessonDate)}
                             {occ.isCover ? ` · Cover for ${occ.assignedTeacherName || 'assigned teacher'}` : ''}

@@ -421,7 +421,7 @@ test('Income API enforces read-only GET, billing.read auth, comparison/sort vali
   assert.equal(json.summary.fundedToBank.cents, 19400)
   assert.equal(json.kpiValues['income-slot-1'], 20000)
   assert.equal(json.kpiValues['income-slot-2'], 20000)
-  assert.equal(json.kpiValues['income-slot-3'], 19400)
+  assert.equal(json.kpiValues['income-slot-3'], 1)
   assert.equal(json.transactions.length, 1)
 
   const resCsv = await liveRoute.GET(new Request(`https://app.example/api/reporting/income?tenant=${TENANT}&period=this-month&format=csv&export=summary`))
@@ -462,14 +462,21 @@ test('Income customizable KPI cards respect allocation splits, unavailable fundi
   const {
     buildIncomeReport,
     evaluateIncomeKpiValue,
+    formatServiceNameFromDescription,
     INCOME_DEFAULT_KPI_CARDS,
     INCOME_KPI_CATALOG,
   } = loadIncome()
 
+  assert.equal(formatServiceNameFromDescription('Monthly - 30 Min Private Piano - Dec 2026'), 'Piano')
+  assert.equal(formatServiceNameFromDescription('Monthly - 30 Min Private Drums - Nov 2026'), 'Drums')
+  assert.equal(formatServiceNameFromDescription('Band - Monthly - Dec 2026'), 'Band')
+  assert.equal(formatServiceNameFromDescription('Monthly - Tiny Keys Group Class - Dec 2026'), 'Tiny Keys')
+  assert.equal(formatServiceNameFromDescription('Holiday Glee Club (Ages 7-13) - 3 Sessions - Payment'), 'Holiday Glee Club')
+
   assert.equal(INCOME_DEFAULT_KPI_CARDS.length, 3)
   assert.deepEqual(
     Array.from(INCOME_DEFAULT_KPI_CARDS, c => c.label),
-    ['Net collected', 'Invoiced', 'Funded to bank'],
+    ['Net collected', 'Invoiced', 'Payments'],
   )
   assert.ok(INCOME_KPI_CATALOG.length >= 8)
 
@@ -526,7 +533,11 @@ test('Income customizable KPI cards respect allocation splits, unavailable fundi
   // Defaults match summary identically
   assert.equal(evaluateIncomeKpiValue(report, INCOME_DEFAULT_KPI_CARDS[0]), 45000)
   assert.equal(evaluateIncomeKpiValue(report, INCOME_DEFAULT_KPI_CARDS[1]), 45000)
-  assert.equal(evaluateIncomeKpiValue(report, INCOME_DEFAULT_KPI_CARDS[2]), 29100)
+  assert.equal(evaluateIncomeKpiValue(report, INCOME_DEFAULT_KPI_CARDS[2]), 2)
+  assert.equal(
+    evaluateIncomeKpiValue(report, { id: 'custom-funded', metricId: 'fundedToBank', label: 'Funded to bank' }),
+    29100,
+  )
 
   // Custom filtered KPI cards use exact allocations without double counting
   assert.equal(

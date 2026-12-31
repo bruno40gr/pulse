@@ -27,6 +27,7 @@ export type PayrollSourceOccurrence = {
   lessonDate: string
   durationMinutes: number
   programName: string
+  studentName?: string | null
   instrument?: string | null
   assignedTeacherId: string | null
   assignedTeacherName: string | null
@@ -73,6 +74,7 @@ export type PayrollOccurrenceTrace = {
   occurrenceId: string
   lessonDate: string
   programName: string
+  studentName: string | null
   instrument: string | null
   durationMinutes: number
   rosterSize: number
@@ -313,6 +315,7 @@ export function buildPayrollReport(
       occurrenceId: occ.occurrenceId,
       lessonDate: lessonDay,
       programName: occ.programName.trim() || 'Lesson',
+      studentName: occ.studentName?.trim() || null,
       instrument: occ.instrument?.trim() || null,
       durationMinutes: occ.durationMinutes,
       rosterSize: Math.max(1, occ.rosterSize ?? 1),

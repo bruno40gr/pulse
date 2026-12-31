@@ -396,13 +396,13 @@ export function answerReportingQuestion(
     reportHref: interpreted.reportHref,
     interpretedPeriod: report.period,
     interpretedFilters: interpreted.filters,
-    answer: `${report.summary.confirmedHours} confirmed teaching hours across ${report.summary.confirmedLessonCount} lesson${report.summary.confirmedLessonCount === 1 ? '' : 's'}, with ${report.summary.exceptionCount} item${report.summary.exceptionCount === 1 ? '' : 's'} needing review.`,
+    answer: `${report.summary.totalHours} total hours (${report.summary.confirmedHours}h teaching across ${report.summary.confirmedLessonCount} lesson${report.summary.confirmedLessonCount === 1 ? '' : 's'} and ${report.summary.adminHours}h admin).`,
     metrics: [
-      { label: 'Confirmed hours', value: String(report.summary.confirmedHours) },
-      { label: 'Confirmed pay', value: report.summary.compensationVisible ? fmtMoney(report.summary.confirmedPayCents) : 'Restricted' },
-      { label: 'Needs review', value: String(report.summary.exceptionCount) },
+      { label: 'Total hours', value: `${report.summary.totalHours}h` },
+      { label: 'Teaching hours', value: `${report.summary.confirmedHours}h` },
+      { label: 'Admin hours', value: `${report.summary.adminHours}h` },
     ],
-    incompleteData: report.incompleteData,
+    incompleteData: [],
   }
 }
 
