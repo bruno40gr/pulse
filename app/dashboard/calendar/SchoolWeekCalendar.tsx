@@ -22,7 +22,8 @@ import type { ChangeInitiator, SchedulingConsequencePreview } from '@/lib/schedu
 const emptyMakeups: MakeupPreviewState = { items: [], absences: [] }
 
 /** The school's own week. No sample rows; nothing is fabricated when data is absent. */
-export default function SchoolWeekCalendar({ financialReview = false }: { financialReview?: boolean }) {
+export default function SchoolWeekCalendar() {
+  const [financialReview, setFinancialReview] = useState(false)
   const router = useRouter()
   const params = useSearchParams()
   const requestedBooking = params.get('add_booking')
@@ -75,6 +76,7 @@ export default function SchoolWeekCalendar({ financialReview = false }: { financ
           .catch(() => ({ occurrences: [] }))
         if (!cancelled) {
           tenant.current = typeof calendar.tenant === 'string' ? calendar.tenant : ''
+          setFinancialReview(calendar.financialReview === true)
           setCanManageMakeups(calendar.canManageMakeups === true)
           setExternalOccurrences(Array.isArray(calendar.occurrences) ? calendar.occurrences : [])
           setEventAccess({ manage: calendar.canManageEvents === true, unavailable: calendar.eventsUnavailable === true })
@@ -111,6 +113,7 @@ export default function SchoolWeekCalendar({ financialReview = false }: { financ
       return
     }
     setRefreshError('')
+    setFinancialReview(calendar.financialReview === true)
     setCanManageMakeups(calendar.canManageMakeups === true)
     setExternalOccurrences(calendar.occurrences)
     setEventAccess({ manage: calendar.canManageEvents === true, unavailable: calendar.eventsUnavailable === true })
