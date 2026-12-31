@@ -1,0 +1,7 @@
+{
+  "name":"odeon-reporting-ask",
+  "private":true,
+  "type":"module",
+  "scripts":{"build":"node build.cjs && node semantic/build.mjs","test":"node --test pilot.test.mjs","start":"node server.mjs","evaluate":"node evaluate.mjs"},
+  "dependencies":{"@huggingface/tokenizers":"0.1.2","onnxruntime-web":"1.22.0","esbuild":"0.25.12"}
+}

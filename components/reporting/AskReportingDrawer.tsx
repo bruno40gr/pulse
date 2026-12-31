@@ -51,21 +51,29 @@ function buildReportLink(answer: ReportingAskAnswer): string | null {
   return qs ? `${answer.reportHref}?${qs}` : answer.reportHref
 }
 
-export function AskReportingDrawer({ report, params }: { report: ReportingAskTarget; params: URLSearchParams }) {
+type AskTransport = (question: string, previous: ReportingAskAnswer | null, signal: AbortSignal) => Promise<Response>
+
+export function AskReportingDrawer({ report, params, transport }: {
+  report: ReportingAskTarget
+  params: URLSearchParams
+  transport?: AskTransport
+}) {
   const context = reportContext(report, params).toString()
   const tenant = params.get('tenant')
-  return <ReportQuestions key={JSON.stringify([tenant, context])} context={context} />
+  return <ReportQuestions key={JSON.stringify([tenant, context])} context={context} transport={transport} />
 }
 
-function ReportQuestions({ context }: { context: string }) {
+function ReportQuestions({ context, transport }: { context: string; transport?: AskTransport }) {
   const [open, setOpen] = useState(false)
   const [question, setQuestion] = useState('')
   const [loading, setLoading] = useState(false)
   const [answer, setAnswer] = useState<ReportingAskAnswer | null>(null)
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
+  const lastReport = useRef<ReportingAskAnswer | null>(null)
   const abortRef = useRef<AbortController | null>(null)
 
   function close() {
+    lastReport.current = null
     abortRef.current?.abort()
     setLoading(false)
     setAnswer(null)
@@ -90,10 +98,12 @@ function ReportQuestions({ context }: { context: string }) {
         : new URLSearchParams(context)
       params.set('tenant', tenantId)
       params.set('q', trimmed)
-      const response = await fetch(`/api/reporting/ask?${params.toString()}`, {
-        cache: 'no-store',
-        signal: controller.signal,
-      })
+      const response = transport
+        ? await transport(trimmed, lastReport.current, controller.signal)
+        : await fetch(`/api/reporting/ask?${params.toString()}`, {
+            cache: 'no-store',
+            signal: controller.signal,
+          })
       const body = await response.json().catch(() => ({})) as ReportingAskAnswer & { error?: string }
       if (controller.signal.aborted) return
       if (!response.ok) {
@@ -101,6 +111,7 @@ function ReportQuestions({ context }: { context: string }) {
         setErrorMessage(body.error || 'Could not answer that reporting question.')
         return
       }
+      if (transport && body.status === 'answered') lastReport.current = body
       setAnswer(body)
     } catch (err) {
       if (err instanceof Error && err.name === 'AbortError') return
@@ -109,9 +120,9 @@ function ReportQuestions({ context }: { context: string }) {
     } finally {
       if (!controller.signal.aborted) setLoading(false)
     }
-  }, [answer, context])
+  }, [answer, context, transport])
 
-  const reportLink = answer ? buildReportLink(answer) : null
+  const reportLink = answer && !transport ? buildReportLink(answer) : null
   const filterEntries = answer?.interpretedFilters
     ? Object.entries(answer.interpretedFilters).filter(([key, value]) => Boolean(value) && !['compare', 'compareFrom', 'compareTo'].includes(key))
     : []
