@@ -73,8 +73,16 @@ import {
   REPORTING_INCOME_TX_TABLE_SCHEMA,
 } from '@/lib/reporting-income-preferences'
 import { AskReportingDrawer } from './AskReportingDrawer'
+import { ProgramContributionSection } from './ProgramContributionSection'
 import { ReportKpiStrip } from './ReportKpiStrip'
+import TuitionReportView from './TuitionReportView'
 import styles from './PaymentsReportView.module.css'
+
+type IncomeScreenView = IncomeViewMode | 'tuition' | 'contribution'
+
+type IncomeReportViewProps = {
+  initialView?: IncomeScreenView
+}
 
 type SavedIncomeFilters = {
   view: IncomeViewMode
@@ -141,12 +149,15 @@ function formatDeltaSummary(metric: IncomeComparisonMetric | undefined, comparis
   return `${amount} vs ${comparisonLabel.toLowerCase()}`
 }
 
-export default function IncomeReportView() {
+export default function IncomeReportView({ initialView = 'transactions' }: IncomeReportViewProps = {}) {
   const txPrefState = useTablePreferences(REPORTING_INCOME_TX_TABLE_SCHEMA)
   const groupPrefState = useTablePreferences(REPORTING_INCOME_GROUP_TABLE_SCHEMA)
 
-  // Default view on open: Payments & deposits (owner decision, 30 December 2026).
-  const [viewMode, setViewMode] = useState<IncomeViewMode>('transactions')
+  const [screenView, setScreenView] = useState<IncomeScreenView>(initialView)
+  const viewMode: IncomeViewMode = screenView === 'tuition' || screenView === 'contribution'
+    ? 'transactions'
+    : screenView
+  const setViewMode = (next: IncomeViewMode) => setScreenView(next)
   const [periodPreset, setPeriodPreset] = useState<ReportPeriodPreset>('last-30-days')
   const [customFrom, setCustomFrom] = useState('')
   const [customTo, setCustomTo] = useState('')
@@ -315,6 +326,22 @@ export default function IncomeReportView() {
   ])
 
   useEffect(() => {
+    if (typeof window === 'undefined') return
+    const qView = new URLSearchParams(window.location.search).get('view')
+    if (
+      qView === 'transactions'
+      || qView === 'service'
+      || qView === 'instructor'
+      || qView === 'method'
+      || qView === 'tuition'
+      || qView === 'contribution'
+    ) {
+      setScreenView(qView)
+    }
+  }, [])
+
+  useEffect(() => {
+    if (screenView === 'tuition' || screenView === 'contribution') return
     if (periodPreset === 'custom' && (!customFrom || !customTo || customFrom > customTo)) return
     if (compareMode === 'custom' && (!compareFrom || !compareTo || compareFrom > compareTo)) return
     let cancelled = false
@@ -350,7 +377,7 @@ export default function IncomeReportView() {
       cancelled = true
       controller.abort()
     }
-  }, [buildQueryParams, periodPreset, customFrom, customTo, compareMode, compareFrom, compareTo])
+  }, [buildQueryParams, screenView, periodPreset, customFrom, customTo, compareMode, compareFrom, compareTo])
 
   const appliedFilterCount =
     (compareMode !== 'previous-period' ? 1 : 0) +
@@ -493,28 +520,18 @@ export default function IncomeReportView() {
       ),
     },
     {
+      id: 'offering',
+      header: 'Service',
+      width: 'minmax(160px, 1.1fr)',
+      render: row => <span style={{ color: colors.text }}>{row.offeringName}</span>,
+    },
+    {
       id: 'postedDate',
       header: 'Posted',
       width: '125px',
       sortable: true,
       sortKey: 'postedDate',
       render: row => <span className={styles.tabular}>{formatDateOnly(row.postedDate)}</span>,
-    },
-    {
-      id: 'fundedDate',
-      header: 'Funded',
-      width: '125px',
-      sortable: true,
-      sortKey: 'fundedDate',
-      render: row => (
-        <span className={styles.tabular} style={{ color: row.fundedDate ? colors.text : colors.textSecondary }}>
-          {row.fundedDate
-            ? formatDateOnly(row.fundedDate)
-            : row.depositStatus === 'unconfirmed'
-              ? 'Unavailable'
-              : '—'}
-        </span>
-      ),
     },
     {
       id: 'method',
@@ -548,6 +565,22 @@ export default function IncomeReportView() {
       render: row => <Badge size="sm" variant={row.depositStatusTone}>{row.depositStatusLabel}</Badge>,
     },
     {
+      id: 'fundedDate',
+      header: 'Funded',
+      width: '125px',
+      sortable: true,
+      sortKey: 'fundedDate',
+      render: row => (
+        <span className={styles.tabular} style={{ color: row.fundedDate ? colors.text : colors.textSecondary }}>
+          {row.fundedDate
+            ? formatDateOnly(row.fundedDate)
+            : row.depositStatus === 'unconfirmed'
+              ? 'Unavailable'
+              : '—'}
+        </span>
+      ),
+    },
+    {
       id: 'processingFee',
       header: 'Processing fee',
       width: '125px',
@@ -557,12 +590,6 @@ export default function IncomeReportView() {
           {row.processingFeeCents !== null ? formatMoney(row.processingFeeCents) : '—'}
         </span>
       ),
-    },
-    {
-      id: 'offering',
-      header: 'Offering',
-      width: 'minmax(150px, 1fr)',
-      render: row => <span style={{ color: colors.textSecondary }}>{row.offeringName}</span>,
     },
     {
       id: 'invoice',
@@ -849,24 +876,30 @@ export default function IncomeReportView() {
     depositStatusFilter,
   ])
 
+  const incomeViewSelect = (
+    <Select
+      controlSize="toolbar"
+      aria-label="View"
+      fullWidth={false}
+      value={screenView}
+      onChange={event => {
+        setScreenView(event.target.value as IncomeScreenView)
+        setPage(1)
+        setActiveSavedId(null)
+      }}
+    >
+      <option value="transactions">Payments &amp; deposits</option>
+      <option value="service">By service</option>
+      <option value="instructor">By instructor</option>
+      <option value="method">By payment method</option>
+      <option value="tuition">Recurring tuition</option>
+      <option value="contribution">Estimated contribution</option>
+    </Select>
+  )
+
   const sharedToolbar = (
     <div style={{ display: 'flex', alignItems: 'center', gap: spacing.sm, flexWrap: 'wrap' }}>
-      <Select
-        controlSize="toolbar"
-        aria-label="View"
-        fullWidth={false}
-        value={viewMode}
-        onChange={event => {
-          setViewMode(event.target.value as IncomeViewMode)
-          setPage(1)
-          setActiveSavedId(null)
-        }}
-      >
-        <option value="transactions">Payments &amp; deposits</option>
-        <option value="service">By service</option>
-        <option value="instructor">By instructor</option>
-        <option value="method">By payment method</option>
-      </Select>
+      {incomeViewSelect}
       <Select
         controlSize="toolbar"
         aria-label="Date range"
@@ -949,61 +982,63 @@ export default function IncomeReportView() {
         right={(
           <div style={{ display: 'flex', alignItems: 'center', gap: spacing.sm }}>
             <AskReportingDrawer />
-            <div ref={savedMenuRef} style={{ position: 'relative' }}>
-              <Button
-                type="button"
-                variant="secondary"
-                size="toolbar"
-                aria-expanded={savedMenuOpen}
-                onClick={() => setSavedMenuOpen(open => !open)}
-              >
-                <Bookmark size={15} aria-hidden="true" />
-                <span>{activeSavedView ? activeSavedView.name : 'Saved views'}</span>
-                <ChevronDown size={14} aria-hidden="true" />
-              </Button>
-              {savedMenuOpen && (
-                <div className={styles.savedMenu} role="group" aria-label="Saved views">
-                  {savedViews.length > 0 ? savedViews.map(view => (
-                    <div key={view.id} style={{ display: 'flex', alignItems: 'center', gap: spacing.xs }}>
-                      <ButtonBase
-                        type="button"
-                        className={styles.savedOption}
-                        aria-pressed={activeSavedId === view.id}
-                        onClick={() => handleApplySavedView(view)}
-                      >
-                        <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{view.name}</span>
-                      </ButtonBase>
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="sm"
-                        aria-label={`Delete ${view.name}`}
-                        onClick={() => handleDeleteSavedView(view.id)}
-                      >
-                        <Trash2 size={14} aria-hidden="true" />
-                      </Button>
-                    </div>
-                  )) : (
-                    <div style={{ padding: spacing.sm, fontSize: typography.sizeSm, color: colors.textSecondary }}>
-                      No saved views
-                    </div>
-                  )}
-                  <div style={{ height: 1, background: colors.border, margin: `${spacing.xs} 0` }} />
-                  <ButtonBase
-                    type="button"
-                    className={styles.savedOption}
-                    style={{ color: colors.link, fontWeight: typography.weightMedium }}
-                    onClick={() => {
-                      setSavedMenuOpen(false)
-                      setSaveViewName('')
-                      setSaveModalOpen(true)
-                    }}
-                  >
-                    Save current view
-                  </ButtonBase>
-                </div>
-              )}
-            </div>
+            {screenView !== 'tuition' && screenView !== 'contribution' && (
+              <div ref={savedMenuRef} style={{ position: 'relative' }}>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="toolbar"
+                  aria-expanded={savedMenuOpen}
+                  onClick={() => setSavedMenuOpen(open => !open)}
+                >
+                  <Bookmark size={15} aria-hidden="true" />
+                  <span>{activeSavedView ? activeSavedView.name : 'Saved views'}</span>
+                  <ChevronDown size={14} aria-hidden="true" />
+                </Button>
+                {savedMenuOpen && (
+                  <div className={styles.savedMenu} role="group" aria-label="Saved views">
+                    {savedViews.length > 0 ? savedViews.map(view => (
+                      <div key={view.id} style={{ display: 'flex', alignItems: 'center', gap: spacing.xs }}>
+                        <ButtonBase
+                          type="button"
+                          className={styles.savedOption}
+                          aria-pressed={activeSavedId === view.id}
+                          onClick={() => handleApplySavedView(view)}
+                        >
+                          <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{view.name}</span>
+                        </ButtonBase>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          aria-label={`Delete ${view.name}`}
+                          onClick={() => handleDeleteSavedView(view.id)}
+                        >
+                          <Trash2 size={14} aria-hidden="true" />
+                        </Button>
+                      </div>
+                    )) : (
+                      <div style={{ padding: spacing.sm, fontSize: typography.sizeSm, color: colors.textSecondary }}>
+                        No saved views
+                      </div>
+                    )}
+                    <div style={{ height: 1, background: colors.border, margin: `${spacing.xs} 0` }} />
+                    <ButtonBase
+                      type="button"
+                      className={styles.savedOption}
+                      style={{ color: colors.link, fontWeight: typography.weightMedium }}
+                      onClick={() => {
+                        setSavedMenuOpen(false)
+                        setSaveViewName('')
+                        setSaveModalOpen(true)
+                      }}
+                    >
+                      Save current view
+                    </ButtonBase>
+                  </div>
+                )}
+              </div>
+            )}
           </div>
         )}
       />
@@ -1014,7 +1049,23 @@ export default function IncomeReportView() {
         </div>
       )}
 
-      {loading && !payload ? (
+      {screenView === 'tuition' ? (
+        <TuitionReportView embedded viewSwitcher={incomeViewSelect} />
+      ) : screenView === 'contribution' ? (
+        <ProgramContributionSection
+          periodPreset={periodPreset}
+          customFrom={customFrom}
+          customTo={customTo}
+          onPeriodPresetChange={next => {
+            setPeriodPreset(next)
+            setPage(1)
+            setActiveSavedId(null)
+          }}
+          onSwitchToTuition={() => setScreenView('tuition')}
+          onOpenCustomDates={openFilterDrawer}
+          viewSwitcher={incomeViewSelect}
+        />
+      ) : loading && !payload ? (
         <LoadingSkeleton label="Loading income report">
           <div style={{ display: 'grid', gap: spacing.lg }}>
             <DenseSectionPanel>

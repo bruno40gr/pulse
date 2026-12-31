@@ -417,7 +417,6 @@ test('Navigation places Reporting under Management separate from Insights and UI
   assert.deepEqual(Array.from(reporting.children, c => [c.href, c.label]), [
     ['/dashboard/reporting/payments', 'Payments'],
     ['/dashboard/reporting/income', 'Income'],
-    ['/dashboard/reporting/tuition', 'Tuition'],
     ['/dashboard/reporting/makeups', 'Makeups'],
     ['/dashboard/reporting/payroll', 'Payroll'],
   ])

@@ -1,23 +1,20 @@
 import type { TablePreferenceSchema } from './table-preferences'
 
 export const REPORTING_MAKEUPS_TABLE_SCHEMA: TablePreferenceSchema = {
-  storagePrefix: 'odeon:reporting-makeups-table:v1',
+  storagePrefix: 'odeon:reporting-makeups-table:v2',
   columnIds: [
     'account',
-    'lessonDate',
     'instructor',
     'attendance',
-    'makeupStatus',
     'bookedOrExpiry',
     'instrument',
+    'lessonDate',
     'policyNote',
   ],
   defaultColumns: [
     'account',
-    'lessonDate',
     'instructor',
     'attendance',
-    'makeupStatus',
     'bookedOrExpiry',
   ],
   requiredColumns: ['account'],

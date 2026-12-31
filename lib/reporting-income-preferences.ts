@@ -1,23 +1,23 @@
 import type { TablePreferenceSchema } from './table-preferences'
 
 export const REPORTING_INCOME_TX_TABLE_SCHEMA: TablePreferenceSchema = {
-  storagePrefix: 'odeon:reporting-income-tx-table:v1',
+  storagePrefix: 'odeon:reporting-income-tx-table:v2',
   columnIds: [
     'account',
+    'offering',
     'postedDate',
-    'fundedDate',
     'method',
     'amount',
     'depositStatus',
+    'fundedDate',
     'processingFee',
-    'offering',
     'invoice',
     'sourceId',
   ],
   defaultColumns: [
     'account',
+    'offering',
     'postedDate',
-    'fundedDate',
     'method',
     'amount',
     'depositStatus',

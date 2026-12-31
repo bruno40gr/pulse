@@ -1,25 +1,26 @@
 import type { TablePreferenceSchema } from './table-preferences'
 
 export const REPORTING_PAYROLL_TABLE_SCHEMA: TablePreferenceSchema = {
-  storagePrefix: 'odeon:reporting-payroll-table:v1',
+  storagePrefix: 'odeon:reporting-payroll-table:v2',
   columnIds: [
     'teacher',
     'confirmedHours',
+    'adminHours',
+    'totalHours',
     'confirmedLessons',
-    'confirmedPay',
-    'exceptions',
+    'adminShifts',
     'coveredLessons',
   ],
   defaultColumns: [
     'teacher',
     'confirmedHours',
+    'adminHours',
+    'totalHours',
     'confirmedLessons',
-    'confirmedPay',
-    'exceptions',
   ],
   requiredColumns: ['teacher'],
-  sortKeys: ['teacherName', 'confirmedMinutes', 'confirmedPay', 'exceptions'],
-  defaultSort: { key: 'confirmedMinutes', direction: 'desc' },
+  sortKeys: ['teacherName', 'totalMinutes', 'confirmedMinutes', 'adminMinutes'],
+  defaultSort: { key: 'totalMinutes', direction: 'desc' },
   pageSizes: [25, 50, 100, 250],
   defaultPageSize: 50,
 }

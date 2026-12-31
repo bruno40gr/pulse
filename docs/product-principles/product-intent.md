@@ -308,17 +308,22 @@ implementation gaps live in `docs/odeon-delivery-control.md`.
 - **Reporting is a dedicated Management destination with calm, unified tables.**
   On 30 December 2026 the owner approved placing Reporting under Operations ›
   Management while keeping Insights separate, opening directly into Payments,
-  Income, Tuition, Makeups and Payroll. Cap top summary cards at three figures
+  Income, Makeups and Payroll. Cap top summary cards at three figures
   maximum and tuck Customize cards behind a quiet 3-dot menu on the summary
   strip, offering up to six pre-configured KPI choices to toggle on or off.
-  Payments leads with total Overdue, Total
-  outstanding and Failed payments. Keep Failed payments as a filter inside the
-  single Payments table alongside aging ranges in Filters. Use the Contacts
-  account-holder hierarchy (primary account holder semibold, co-holders
-  labelled Account holder, students unindented in normal weight below; omit
-  `[Lastname] Household` and `Family` suffixes). Show Oldest due as a date
-  alone, and place Failure reason once in its own column. Income leads with Net
-  collected, Invoiced and Funded to bank, opening on Payments & deposits with a
-  Group by selector for Service, Instructor and Payment method. Tuition and
-  Makeups live as separate destinations under Reporting.
+  Payments leads with total Overdue, Total outstanding and Failed payments.
+  Keep Failed payments as a filter inside the single Payments table alongside
+  aging ranges in Filters. Use the Contacts account-holder hierarchy (primary
+  account holder semibold, co-holders labelled Account holder, students
+  unindented in normal weight below; omit `[Lastname] Household` and `Family`
+  suffixes). Show Oldest due as a date alone, and place Failure reason once in
+  its own column. Income leads with Net collected, Invoiced and Funded to bank,
+  opening on Payments & deposits with Service right beside Account (Funded
+  optional in the column picker) and a View selector covering Payments &
+  deposits, By service, By instructor, By payment method, Recurring tuition and
+  Estimated contribution. Makeups omits the original missed-lesson date and
+  redundant makeup-status badge from its default columns, showing Account,
+  Instructor, Attendance and Booked / Expires. Payroll combines teaching hours
+  and paid admin duty hours per staff member (Teaching hours, Admin hours, Total
+  hours, Lessons) without read-only Needs review alerts.
 

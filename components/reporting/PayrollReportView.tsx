@@ -3,7 +3,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Clock } from 'lucide-react'
 import {
-  Badge,
   DenseSectionPanel,
   EmptyState,
   Notice,
@@ -67,12 +66,6 @@ type PayrollApiPayload = {
 }
 
 const REPORT_ID = 'payroll'
-const usd = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' })
-
-function formatMoney(cents: number | null): string {
-  if (cents === null || !Number.isFinite(cents)) return 'Unavailable'
-  return usd.format(cents / 100)
-}
 
 function formatDateOnly(isoDay: string): string {
   const parsed = new Date(`${isoDay}T12:00:00Z`)
@@ -85,7 +78,6 @@ export default function PayrollReportView() {
   const { preferences, updatePreferences } = preferenceState
 
   const [periodPreset, setPeriodPreset] = useState<ReportPeriodPreset>('last-30-days')
-  const [onlyExceptions, setOnlyExceptions] = useState(false)
   const [onlyCovers, setOnlyCovers] = useState(false)
   const [searchInput, setSearchInput] = useState('')
   const [appliedSearch, setAppliedSearch] = useState('')
@@ -101,7 +93,7 @@ export default function PayrollReportView() {
   const [exporting, setExporting] = useState(false)
 
   const pageSize = preferences.pageSize ?? 50
-  const sortKey = (preferences.sort?.key as PayrollSortKey) || 'confirmedMinutes'
+  const sortKey = (preferences.sort?.key as PayrollSortKey) || 'totalMinutes'
   const sortDir = preferences.sort?.direction || 'desc'
   const sort: DataTableSort<PayrollSortKey> = { key: sortKey, direction: sortDir }
   const kpiParamString = useMemo(() => JSON.stringify(kpiConfigs), [kpiConfigs])
@@ -112,7 +104,7 @@ export default function PayrollReportView() {
     void loadAccountContext(tenantId)
       .then(account => {
         if (cancelled || getActiveTenantId() !== tenantId) return
-        const key = reportKpiStorageKey(tenantId, account.membershipId, REPORT_ID)
+        const key = `${reportKpiStorageKey(tenantId, account.membershipId, REPORT_ID)}:v2`
         setKpiStorageKey(key)
         try {
           const raw = window.localStorage.getItem(key)
@@ -134,14 +126,13 @@ export default function PayrollReportView() {
       sortDir,
       kpis: kpiParamString,
     })
-    if (onlyExceptions) params.set('onlyExceptions', 'true')
     if (onlyCovers) params.set('onlyCovers', 'true')
     if (appliedSearch) params.set('search', appliedSearch)
     if (extra) {
       for (const [k, v] of Object.entries(extra)) params.set(k, v)
     }
     return params
-  }, [periodPreset, onlyExceptions, onlyCovers, appliedSearch, page, pageSize, sortKey, sortDir, kpiParamString])
+  }, [periodPreset, onlyCovers, appliedSearch, page, pageSize, sortKey, sortDir, kpiParamString])
 
   useEffect(() => {
     let cancelled = false
@@ -182,7 +173,6 @@ export default function PayrollReportView() {
   const rows = useMemo(() => payload?.rows ?? [], [payload?.rows])
   const summary = payload?.summary
   const kpiValues = payload?.kpiValues
-  const compensationVisible = summary?.compensationVisible === true
 
   const handleSaveKpis = (next: CustomKpiCardConfig[]) => {
     const normalized = normalizeCustomKpiCards(next, PAYROLL_KPI_CATALOG, PAYROLL_DEFAULT_KPI_CARDS)
@@ -224,32 +214,37 @@ export default function PayrollReportView() {
     return kpiConfigs.map(cfg => {
       const def = PAYROLL_KPI_CATALOG.find(m => m.id === cfg.metricId)
       const rawVal = kpiValues ? (kpiValues[cfg.id] ?? null) : null
-      const displayValue = cfg.metricId === 'confirmedPay' && !compensationVisible
-        ? 'Restricted'
-        : cfg.metricId === 'confirmedHours' && rawVal !== null
-          ? `${rawVal}h`
-          : formatKpiValue(rawVal, def?.format ?? 'count')
+      const isHoursMetric = cfg.metricId === 'totalHours'
+        || cfg.metricId === 'confirmedHours'
+        || cfg.metricId === 'adminHours'
+      const displayValue = isHoursMetric && rawVal !== null
+        ? `${rawVal}h`
+        : formatKpiValue(rawVal, def?.format ?? 'count')
+      let subtext: string | null = null
+      if (cfg.metricId === 'confirmedHours' && summary) {
+        subtext = `${summary.confirmedLessonCount} ${summary.confirmedLessonCount === 1 ? 'lesson' : 'lessons'}`
+      } else if (cfg.metricId === 'adminHours' && summary) {
+        subtext = `${summary.adminShiftCount} ${summary.adminShiftCount === 1 ? 'shift' : 'shifts'}`
+      }
       return {
         id: cfg.id,
         metricId: cfg.metricId,
         label: cfg.label,
         displayValue,
+        subtext,
         emphasis: def?.emphasis,
-        onClick: cfg.metricId === 'exceptions' || cfg.metricId === 'missingRates'
-          ? () => { setOnlyExceptions(v => !v); setOnlyCovers(false); setPage(1) }
-          : cfg.metricId === 'coveredLessons'
-            ? () => { setOnlyCovers(v => !v); setOnlyExceptions(false); setPage(1) }
-            : undefined,
-        active: ((cfg.metricId === 'exceptions' || cfg.metricId === 'missingRates') && onlyExceptions)
-          || (cfg.metricId === 'coveredLessons' && onlyCovers),
+        onClick: cfg.metricId === 'coveredLessons'
+          ? () => { setOnlyCovers(v => !v); setPage(1) }
+          : undefined,
+        active: cfg.metricId === 'coveredLessons' && onlyCovers,
       }
     })
-  }, [kpiConfigs, kpiValues, compensationVisible, onlyExceptions, onlyCovers])
+  }, [kpiConfigs, kpiValues, summary, onlyCovers])
 
   const columns: DataTableColumn<PayrollTeacherRow, PayrollSortKey>[] = [
     {
       id: 'teacher',
-      header: 'Instructor',
+      header: 'Staff',
       width: 'minmax(180px, 1.4fr)',
       sortable: true,
       sortKey: 'teacherName',
@@ -257,49 +252,75 @@ export default function PayrollReportView() {
     },
     {
       id: 'confirmedHours',
-      header: 'Confirmed hours',
-      width: '140px',
+      header: 'Teaching hours',
+      width: '135px',
       align: 'right',
       sortable: true,
       sortKey: 'confirmedMinutes',
-      render: row => <span className={styles.tabular}>{row.confirmedHours}h</span>,
+      render: row => (
+        <span className={styles.tabular} style={{ color: row.confirmedMinutes > 0 ? colors.text : colors.textSecondary }}>
+          {row.confirmedMinutes > 0 ? `${row.confirmedHours}h` : '—'}
+        </span>
+      ),
+    },
+    {
+      id: 'adminHours',
+      header: 'Admin hours',
+      width: '125px',
+      align: 'right',
+      sortable: true,
+      sortKey: 'adminMinutes',
+      render: row => (
+        <span className={styles.tabular} style={{ color: row.adminMinutes > 0 ? colors.text : colors.textSecondary }}>
+          {row.adminMinutes > 0 ? `${row.adminHours}h` : '—'}
+        </span>
+      ),
+    },
+    {
+      id: 'totalHours',
+      header: 'Total hours',
+      width: '125px',
+      align: 'right',
+      sortable: true,
+      sortKey: 'totalMinutes',
+      render: row => (
+        <span className={styles.tabular} style={{ fontWeight: typography.weightSemibold }}>
+          {row.totalHours}h
+        </span>
+      ),
     },
     {
       id: 'confirmedLessons',
       header: 'Lessons',
       width: '100px',
       align: 'right',
-      render: row => <span className={styles.tabular}>{row.confirmedLessonCount}</span>,
-    },
-    {
-      id: 'confirmedPay',
-      header: 'Confirmed pay',
-      width: '140px',
-      align: 'right',
-      sortable: true,
-      sortKey: 'confirmedPay',
       render: row => (
-        <span className={styles.tabular} style={{ fontWeight: typography.weightMedium }}>
-          {compensationVisible ? formatMoney(row.confirmedPayCents) : 'Restricted'}
+        <span className={styles.tabular} style={{ color: row.confirmedLessonCount > 0 ? colors.text : colors.textSecondary }}>
+          {row.confirmedLessonCount > 0 ? row.confirmedLessonCount : '—'}
         </span>
       ),
     },
     {
-      id: 'exceptions',
-      header: 'Needs review',
-      width: '140px',
-      sortable: true,
-      sortKey: 'exceptions',
-      render: row => row.exceptionCount > 0
-        ? <Badge size="sm" variant="warning">{row.exceptionCount} {row.exceptionCount === 1 ? 'item' : 'items'}</Badge>
-        : <Badge size="sm" variant="success">Clear</Badge>,
+      id: 'adminShifts',
+      header: 'Admin shifts',
+      width: '115px',
+      align: 'right',
+      render: row => (
+        <span className={styles.tabular} style={{ color: row.adminShiftCount > 0 ? colors.text : colors.textSecondary }}>
+          {row.adminShiftCount > 0 ? row.adminShiftCount : '—'}
+        </span>
+      ),
     },
     {
       id: 'coveredLessons',
       header: 'Covered',
       width: '100px',
       align: 'right',
-      render: row => <span className={styles.tabular}>{row.coveredLessonCount}</span>,
+      render: row => (
+        <span className={styles.tabular} style={{ color: row.coveredLessonCount > 0 ? colors.text : colors.textSecondary }}>
+          {row.coveredLessonCount > 0 ? row.coveredLessonCount : '—'}
+        </span>
+      ),
     },
   ]
 
@@ -342,7 +363,7 @@ export default function PayrollReportView() {
           <EmptyState
             icon={<Clock />}
             title="Payroll reporting is unavailable"
-            description="Teaching schedules and pay terms for this school are currently under review."
+            description="Teaching and admin schedules for this school are currently under review."
           />
         </DenseSectionPanel>
       ) : (
@@ -355,15 +376,9 @@ export default function PayrollReportView() {
             onSaveConfigs={handleSaveKpis}
           />
 
-          {payload?.incompleteData && payload.incompleteData.length > 0 && (
-            <Notice variant="warning">
-              Needs review: {payload.incompleteData.join(' · ')}
-            </Notice>
-          )}
-
           <div style={{ minWidth: 0 }}>
             <RichDataTable<PayrollTeacherRow, PayrollSortKey>
-              ariaLabel="Payroll teaching hours"
+              ariaLabel="Payroll hours"
               preferenceSchema={REPORTING_PAYROLL_TABLE_SCHEMA}
               preferenceState={preferenceState}
               rows={rows}
@@ -377,11 +392,11 @@ export default function PayrollReportView() {
               }}
               onRowClick={row => setSelectedTeacher(row)}
               activeRowKey={selectedTeacher?.teacherId}
-              emptyContent="No teaching records in this period"
+              emptyContent="No teaching or admin hours in this period"
               search={(
                 <TableSearchControl
                   label="Search payroll"
-                  placeholder="Search instructors or programs"
+                  placeholder="Search staff, programs, or admin duties"
                   value={searchInput}
                   onChange={setSearchInput}
                   onSearch={() => { setAppliedSearch(searchInput.trim()); setPage(1) }}
@@ -419,7 +434,7 @@ export default function PayrollReportView() {
                 <div style={{ marginBottom: spacing.sm }}>
                   <TableResultCount>
                     {pagination?.totalRows ?? rows.length}{' '}
-                    {(pagination?.totalRows ?? rows.length) === 1 ? 'instructor' : 'instructors'}
+                    {(pagination?.totalRows ?? rows.length) === 1 ? 'staff member' : 'staff members'}
                   </TableResultCount>
                 </div>
               )}
@@ -433,7 +448,7 @@ export default function PayrollReportView() {
                 onPageChange={nextPage => setPage(nextPage)}
                 pageSize={pageSize}
                 pageSizeOptions={[...REPORT_PAGE_SIZES]}
-                itemLabel="instructors"
+                itemLabel="staff members"
                 onPageSizeChange={nextSize => {
                   updatePreferences({ ...preferences, pageSize: nextSize })
                   setPage(1)
@@ -448,40 +463,79 @@ export default function PayrollReportView() {
         isOpen={Boolean(selectedTeacher)}
         onClose={() => setSelectedTeacher(null)}
         width="min(520px, 100vw)"
-        ariaLabel={selectedTeacher ? selectedTeacher.teacherName : 'Instructor hours'}
+        ariaLabel={selectedTeacher ? selectedTeacher.teacherName : 'Staff hours'}
       >
         {selectedTeacher && (
           <>
             <SlidePanelHeader title={selectedTeacher.teacherName} onClose={() => setSelectedTeacher(null)} />
             <div className={styles.drawerBody}>
-              <DenseSectionPanel title="Lessons taught" headingLevel="h3">
-                {selectedTeacher.occurrences.length === 0 ? (
-                  <div style={{ color: colors.textSecondary }}>No lessons in this period</div>
-                ) : (
+              <DenseSectionPanel title="Hours summary" headingLevel="h3">
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: spacing.md }}>
+                  <div>
+                    <div style={{ ...typography.metadataLabel, color: colors.textSecondary }}>Teaching</div>
+                    <div className={styles.tabular} style={{ fontWeight: typography.weightSemibold }}>
+                      {selectedTeacher.confirmedHours}h
+                    </div>
+                  </div>
+                  <div>
+                    <div style={{ ...typography.metadataLabel, color: colors.textSecondary }}>Admin</div>
+                    <div className={styles.tabular} style={{ fontWeight: typography.weightSemibold }}>
+                      {selectedTeacher.adminHours}h
+                    </div>
+                  </div>
+                  <div>
+                    <div style={{ ...typography.metadataLabel, color: colors.textSecondary }}>Total</div>
+                    <div className={styles.tabular} style={{ fontWeight: typography.weightSemibold }}>
+                      {selectedTeacher.totalHours}h
+                    </div>
+                  </div>
+                </div>
+              </DenseSectionPanel>
+
+              {selectedTeacher.occurrences.length > 0 && (
+                <DenseSectionPanel title="Lessons taught" headingLevel="h3">
                   <div>
                     {selectedTeacher.occurrences.map(occ => (
                       <div key={occ.occurrenceId} className={styles.listRow}>
                         <div style={{ minWidth: 0 }}>
                           <div style={{ fontWeight: typography.weightSemibold }}>{occ.programName}</div>
                           <div style={{ fontSize: typography.sizeSm, color: colors.textSecondary }}>
-                            {formatDateOnly(occ.lessonDate)} · {occ.durationMinutes} min
+                            {formatDateOnly(occ.lessonDate)}
                             {occ.isCover ? ` · Cover for ${occ.assignedTeacherName || 'assigned teacher'}` : ''}
                           </div>
                         </div>
                         <div style={{ textAlign: 'right', flexShrink: 0 }}>
-                          {occ.exceptionLabel ? (
-                            <Badge size="sm" variant="warning">{occ.exceptionLabel}</Badge>
-                          ) : (
-                            <span className={styles.tabular} style={{ fontWeight: typography.weightSemibold }}>
-                              {compensationVisible ? formatMoney(occ.confirmedPayCents) : `${occ.durationMinutes}m`}
-                            </span>
-                          )}
+                          <span className={styles.tabular} style={{ fontWeight: typography.weightMedium }}>
+                            {occ.durationMinutes} min
+                          </span>
                         </div>
                       </div>
                     ))}
                   </div>
-                )}
-              </DenseSectionPanel>
+                </DenseSectionPanel>
+              )}
+
+              {selectedTeacher.adminShifts.length > 0 && (
+                <DenseSectionPanel title="Admin shifts" headingLevel="h3">
+                  <div>
+                    {selectedTeacher.adminShifts.map(shift => (
+                      <div key={shift.occurrenceId} className={styles.listRow}>
+                        <div style={{ minWidth: 0 }}>
+                          <div style={{ fontWeight: typography.weightSemibold }}>{shift.responsibilityName}</div>
+                          <div style={{ fontSize: typography.sizeSm, color: colors.textSecondary }}>
+                            {formatDateOnly(shift.shiftDate)}
+                          </div>
+                        </div>
+                        <div style={{ textAlign: 'right', flexShrink: 0 }}>
+                          <span className={styles.tabular} style={{ fontWeight: typography.weightMedium }}>
+                            {shift.durationMinutes} min
+                          </span>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </DenseSectionPanel>
+              )}
             </div>
           </>
         )}

@@ -1,5 +1,5 @@
-import TuitionReportView from '@/components/reporting/TuitionReportView'
+import IncomeReportView from '@/components/reporting/IncomeReportView'
 
 export default function ReportingTuitionPage() {
-  return <TuitionReportView />
+  return <IncomeReportView initialView="tuition" />
 }

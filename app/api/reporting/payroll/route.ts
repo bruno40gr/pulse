@@ -13,6 +13,7 @@ import {
   exportPayrollReportCsv,
   PAYROLL_DEFAULT_KPI_CARDS,
   PAYROLL_KPI_CATALOG,
+  type PayrollAdminOccurrence,
   type PayrollSortKey,
   type PayrollSourceOccurrence,
   type TeacherPayTerm,
@@ -26,7 +27,14 @@ const reply = (body: unknown, status = 200) => Response.json(body, {
   },
 })
 
-const VALID_SORT_KEYS = new Set<PayrollSortKey>(['teacherName', 'confirmedMinutes', 'confirmedPay', 'exceptions'])
+const VALID_SORT_KEYS = new Set<PayrollSortKey>([
+  'teacherName',
+  'totalMinutes',
+  'confirmedMinutes',
+  'adminMinutes',
+  'confirmedPay',
+  'exceptions',
+])
 
 function parsePositiveInt(raw: string | null, fallback: number): number {
   if (!raw || !/^[1-9]\d{0,4}$/.test(raw)) return fallback
@@ -105,14 +113,16 @@ export async function GET(request: Request) {
     return reply({ error: 'Payroll report is unavailable. Try again.' }, 503)
   }
 
-  const payload = data as { occurrences?: unknown; payTerms?: unknown }
+  const payload = data as { occurrences?: unknown; adminOccurrences?: unknown; payTerms?: unknown }
   const rawOccurrences = Array.isArray(payload.occurrences) ? payload.occurrences as PayrollSourceOccurrence[] : []
+  const rawAdminOccurrences = Array.isArray(payload.adminOccurrences) ? payload.adminOccurrences as PayrollAdminOccurrence[] : []
   const rawPayTerms = includeCompensation && Array.isArray(payload.payTerms) ? payload.payTerms as TeacherPayTerm[] : []
   const timeZone = await resolveSchoolTimeZone(access.tenantId)
 
   const report = buildPayrollReport(rawOccurrences, rawPayTerms, {
     tenantId: access.tenantId,
     includeCompensation,
+    adminOccurrences: rawAdminOccurrences,
     period: periodSpec,
     timeZone,
     sort: rawSortBy ? { key: rawSortBy as PayrollSortKey, direction: sortDir } : undefined,

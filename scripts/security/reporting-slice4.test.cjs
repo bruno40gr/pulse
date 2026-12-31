@@ -126,6 +126,68 @@ test('ODE-108: multi-student class never multiplies hours, covers require approv
   assert.doesNotMatch(restrictedCsv, /Confirmed Pay/)
 })
 
+test('ODE-108 admin hours: merges paid admin duty shifts, includes admin-only staff, ignores cancelled shifts, and keeps Payroll UI free of Needs review noise', () => {
+  const { buildPayrollReport, evaluatePayrollKpiValue, exportPayrollReportCsv } = loadPayroll()
+
+  const teaching = [
+    { tenantId: TENANT, occurrenceId: 'occ-1', lessonDate: '2026-12-10', durationMinutes: 60, programName: 'Guitar', assignedTeacherId: 't-isaias', assignedTeacherName: 'Isaias Pallib', actualTeacherId: 't-isaias', actualTeacherName: 'Isaias Pallib', occurrenceStatus: 'confirmed' },
+  ]
+  const adminShifts = [
+    // Admin-only staff member (Cohen)
+    { tenantId: TENANT, occurrenceId: 'admin:a1:2026-12-10', shiftDate: '2026-12-10', durationMinutes: 210, responsibilityName: 'Front desk', staffPersonId: 't-cohen', staffName: 'Cohen Roden', occurrenceStatus: 'confirmed' },
+    // Duplicate occurrence ID -> counted once
+    { tenantId: TENANT, occurrenceId: 'admin:a1:2026-12-10', shiftDate: '2026-12-10', durationMinutes: 210, responsibilityName: 'Front desk', staffPersonId: 't-cohen', staffName: 'Cohen Roden', occurrenceStatus: 'confirmed' },
+    // Cancelled shift -> excluded
+    { tenantId: TENANT, occurrenceId: 'admin:a2:2026-12-11', shiftDate: '2026-12-11', durationMinutes: 120, responsibilityName: 'Meetings', staffPersonId: 't-cohen', staffName: 'Cohen Roden', occurrenceStatus: 'cancelled' },
+    // Teacher with both teaching and admin hours (Isaias)
+    { tenantId: TENANT, occurrenceId: 'admin:a3:2026-12-12', shiftDate: '2026-12-12', durationMinutes: 90, responsibilityName: 'Closing', staffPersonId: 't-isaias', staffName: 'Isaias Pallib', occurrenceStatus: 'confirmed' },
+  ]
+
+  const report = buildPayrollReport(teaching, [], {
+    tenantId: TENANT,
+    includeCompensation: false,
+    adminOccurrences: adminShifts,
+    period: { preset: 'this-month' },
+    today: '2026-12-30',
+    timeZone: 'America/Los_Angeles',
+  })
+
+  assert.equal(report.rows.length, 2)
+  assert.equal(report.rows[0].teacherName, 'Cohen Roden', 'Default sorts by total hours descending')
+  assert.equal(report.rows[0].confirmedHours, 0)
+  assert.equal(report.rows[0].adminHours, 3.5)
+  assert.equal(report.rows[0].totalHours, 3.5)
+  assert.equal(report.rows[0].adminShiftCount, 1)
+
+  const isaias = report.rows.find(r => r.teacherId === 't-isaias')
+  assert.equal(isaias.confirmedHours, 1)
+  assert.equal(isaias.adminHours, 1.5)
+  assert.equal(isaias.totalHours, 2.5)
+
+  assert.equal(evaluatePayrollKpiValue(report, { id: 'k1', metricId: 'totalHours', label: 'Total hours' }), 6)
+  assert.equal(evaluatePayrollKpiValue(report, { id: 'k2', metricId: 'confirmedHours', label: 'Teaching hours' }), 1)
+  assert.equal(evaluatePayrollKpiValue(report, { id: 'k3', metricId: 'adminHours', label: 'Admin hours' }), 5)
+
+  const detailCsv = exportPayrollReportCsv(report, 'detail')
+  assert.match(detailCsv, /Admin,2026-12-10,Cohen Roden,,Front desk,210/)
+  assert.match(detailCsv, /Lesson,2026-12-10,Isaias Pallib,Isaias Pallib,Guitar,60/)
+
+  const sql = read('supabase/migrations/202612300006_reporting_payroll_admin_hours.sql')
+  assert.match(sql, /operational_admin_assignments/i)
+  assert.match(sql, /operational_admin_occurrences/i)
+  assert.match(sql, /security definer/i)
+  assert.match(sql, /set search_path = ''/i)
+  assert.match(sql, /revoke all on function public\.read_reporting_payroll\(uuid\) from public, anon, authenticated;/i)
+
+  const payrollView = read('components/reporting/PayrollReportView.tsx')
+  assert.doesNotMatch(payrollView, /Needs review/, 'Payroll UI omits red Needs review noise')
+  assert.match(payrollView, /header: 'Admin hours'/)
+  assert.match(payrollView, /header: 'Total hours'/)
+
+  const makeupsPrefs = read('lib/reporting-makeups-preferences.ts')
+  assert.doesNotMatch(makeupsPrefs, /'makeupStatus'/, 'Makeups omits redundant makeupStatus column')
+})
+
 test('ODE-112: estimates contribution separately from actual collections, counts shared class cost once, and refuses definitive margin when cost is missing', () => {
   const { buildProgramMarginReport, exportProgramMarginCsv } = loadMargin()
 

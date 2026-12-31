@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { BarChart3, Download } from 'lucide-react'
 import {
   Badge,
@@ -53,6 +53,7 @@ type ProgramContributionSectionProps = {
   onPeriodPresetChange: (next: ReportPeriodPreset) => void
   onSwitchToTuition: () => void
   onOpenCustomDates: () => void
+  viewSwitcher?: ReactNode
 }
 
 const usd = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' })
@@ -69,6 +70,7 @@ export function ProgramContributionSection({
   onPeriodPresetChange,
   onSwitchToTuition,
   onOpenCustomDates,
+  viewSwitcher,
 }: ProgramContributionSectionProps) {
   const [loading, setLoading] = useState(true)
   const [payload, setPayload] = useState<MarginApiPayload | null>(null)
@@ -293,18 +295,20 @@ export function ProgramContributionSection({
         />
       </div>
       <div style={{ display: 'flex', alignItems: 'center', gap: spacing.sm, flexWrap: 'wrap' }}>
-        <Select
-          controlSize="toolbar"
-          aria-label="View"
-          fullWidth={false}
-          value="contribution"
-          onChange={event => {
-            if (event.target.value === 'tuition') onSwitchToTuition()
-          }}
-        >
-          <option value="tuition">Recurring tuition</option>
-          <option value="contribution">Estimated contribution</option>
-        </Select>
+        {viewSwitcher ?? (
+          <Select
+            controlSize="toolbar"
+            aria-label="View"
+            fullWidth={false}
+            value="contribution"
+            onChange={event => {
+              if (event.target.value === 'tuition') onSwitchToTuition()
+            }}
+          >
+            <option value="tuition">Recurring tuition</option>
+            <option value="contribution">Estimated contribution</option>
+          </Select>
+        )}
         <Select
           controlSize="toolbar"
           aria-label="Forecast window"
@@ -384,7 +388,7 @@ export function ProgramContributionSection({
         </>
       ) : (
         <>
-          <DenseSectionPanel title="Summary" headingLevel="h2">
+          <DenseSectionPanel>
             <div className={styles.kpiGrid}>
               <div className={styles.kpiButton}>
                 <div style={{ ...typography.metadataLabel, color: colors.textSecondary }}>Projected tuition</div>

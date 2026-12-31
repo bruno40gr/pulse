@@ -45,6 +45,24 @@ export type PayrollSourceOccurrence = {
   claimId?: string | null
 }
 
+export type PayrollAdminOccurrence = {
+  tenantId: string
+  occurrenceId: string
+  shiftDate: string
+  durationMinutes: number
+  responsibilityName: string
+  staffPersonId: string | null
+  staffName: string | null
+  occurrenceStatus: 'confirmed' | 'cancelled' | string
+}
+
+export type PayrollAdminTrace = {
+  occurrenceId: string
+  shiftDate: string
+  responsibilityName: string
+  durationMinutes: number
+}
+
 export type PayrollExceptionKind =
   | 'missing_rate'
   | 'unconfirmed_coverage'
@@ -77,6 +95,11 @@ export type PayrollTeacherRow = {
   teacherName: string
   confirmedMinutes: number
   confirmedHours: number
+  adminMinutes: number
+  adminHours: number
+  adminShiftCount: number
+  totalMinutes: number
+  totalHours: number
   confirmedLessonCount: number
   coveredLessonCount: number
   /** Null when compensation permission is absent or any lesson is missing a rate. */
@@ -87,6 +110,7 @@ export type PayrollTeacherRow = {
   duplicateClaimCount: number
   exceptionCount: number
   occurrences: PayrollOccurrenceTrace[]
+  adminShifts: PayrollAdminTrace[]
 }
 
 export type PayrollFilters = {
@@ -96,11 +120,22 @@ export type PayrollFilters = {
   search?: string
 }
 
-export type PayrollSortKey = 'teacherName' | 'confirmedMinutes' | 'confirmedPay' | 'exceptions'
+export type PayrollSortKey =
+  | 'teacherName'
+  | 'totalMinutes'
+  | 'confirmedMinutes'
+  | 'adminMinutes'
+  | 'confirmedPay'
+  | 'exceptions'
 
 export type PayrollReportSummary = {
   confirmedMinutes: number
   confirmedHours: number
+  adminMinutes: number
+  adminHours: number
+  adminShiftCount: number
+  totalMinutes: number
+  totalHours: number
   confirmedLessonCount: number
   /** Null when compensation is hidden or missing rates prevent a confirmed total. */
   confirmedPayCents: number | null
@@ -124,25 +159,30 @@ export type PayrollReportResult = {
 }
 
 export const PAYROLL_KPI_CATALOG: readonly ReportKpiMetricDefinition[] = [
-  { id: 'confirmedHours', defaultLabel: 'Confirmed hours', format: 'count' },
+  { id: 'totalHours', defaultLabel: 'Total hours', format: 'count' },
+  { id: 'confirmedHours', defaultLabel: 'Teaching hours', format: 'count' },
+  { id: 'adminHours', defaultLabel: 'Admin hours', format: 'count' },
+  { id: 'confirmedLessons', defaultLabel: 'Lessons taught', format: 'count' },
+  { id: 'adminShifts', defaultLabel: 'Admin shifts', format: 'count' },
+  { id: 'coveredLessons', defaultLabel: 'Covered lessons', format: 'count' },
   { id: 'confirmedPay', defaultLabel: 'Confirmed pay', format: 'currency' },
   { id: 'exceptions', defaultLabel: 'Needs review', format: 'count', emphasis: 'error' },
-  { id: 'coveredLessons', defaultLabel: 'Covered lessons', format: 'count' },
   { id: 'missingRates', defaultLabel: 'Missing pay rates', format: 'count', emphasis: 'error' },
 ]
 
 export const PAYROLL_DEFAULT_KPI_CARDS: CustomKpiCardConfig[] = [
-  { id: 'payroll-slot-1', metricId: 'confirmedHours', label: 'Confirmed hours' },
-  { id: 'payroll-slot-2', metricId: 'confirmedPay', label: 'Confirmed pay' },
-  { id: 'payroll-slot-3', metricId: 'exceptions', label: 'Needs review' },
+  { id: 'payroll-slot-1', metricId: 'totalHours', label: 'Total hours' },
+  { id: 'payroll-slot-2', metricId: 'confirmedHours', label: 'Teaching hours' },
+  { id: 'payroll-slot-3', metricId: 'adminHours', label: 'Admin hours' },
 ]
 
 export const PAYROLL_KPI_PRESETS: readonly ReportKpiPreset[] = [
-  { id: 'payroll-slot-1', metricId: 'confirmedHours', label: 'Confirmed hours', description: 'Verified teaching hours ready for payroll' },
-  { id: 'payroll-slot-2', metricId: 'confirmedPay', label: 'Confirmed pay', description: 'Verified teacher pay for confirmed lessons' },
-  { id: 'payroll-slot-3', metricId: 'exceptions', label: 'Needs review', description: 'Missing rates, pending covers, or conflicts' },
-  { id: 'payroll-preset-covers', metricId: 'coveredLessons', label: 'Covered lessons', description: 'Approved substitute lessons taught' },
-  { id: 'payroll-preset-missing-rates', metricId: 'missingRates', label: 'Missing pay rates', description: 'Scheduled lessons missing an effective rate' },
+  { id: 'payroll-slot-1', metricId: 'totalHours', label: 'Total hours', description: 'Combined teaching and admin hours worked' },
+  { id: 'payroll-slot-2', metricId: 'confirmedHours', label: 'Teaching hours', description: 'Confirmed lesson hours taught in this period' },
+  { id: 'payroll-slot-3', metricId: 'adminHours', label: 'Admin hours', description: 'Paid admin and duty shift hours worked' },
+  { id: 'payroll-preset-lessons', metricId: 'confirmedLessons', label: 'Lessons taught', description: 'Confirmed lessons taught across all staff' },
+  { id: 'payroll-preset-admin-shifts', metricId: 'adminShifts', label: 'Admin shifts', description: 'Completed admin and front-desk duty blocks' },
+  { id: 'payroll-preset-covers', metricId: 'coveredLessons', label: 'Covered lessons', description: 'Substitute lessons taught by covering staff' },
 ]
 
 function exceptionLabel(kind: PayrollExceptionKind | null): string | null {
@@ -196,6 +236,7 @@ export function buildPayrollReport(
   options: {
     tenantId: string
     includeCompensation: boolean
+    adminOccurrences?: readonly PayrollAdminOccurrence[]
     period?: ReportPeriodSpec
     filters?: PayrollFilters
     sort?: { key: PayrollSortKey; direction: 'asc' | 'desc' }
@@ -219,7 +260,12 @@ export function buildPayrollReport(
   // Deduplicate occurrences so multi-student classes or duplicate claims never multiply hours.
   const seenOccurrenceTeacher = new Map<string, string>()
   const duplicateOccurrenceIds = new Set<string>()
-  const tracesByTeacher = new Map<string, { teacherId: string; teacherName: string; traces: PayrollOccurrenceTrace[] }>()
+  const tracesByTeacher = new Map<string, {
+    teacherId: string
+    teacherName: string
+    traces: PayrollOccurrenceTrace[]
+    adminShifts: PayrollAdminTrace[]
+  }>()
   const availableTeachers = new Set<string>()
 
   for (const occ of occurrences) {
@@ -230,7 +276,7 @@ export function buildPayrollReport(
     if (!Number.isFinite(occ.durationMinutes) || occ.durationMinutes <= 0) continue
 
     const actualId = occ.actualTeacherId || occ.assignedTeacherId || 'unassigned'
-    const actualName = (occ.actualTeacherName || occ.assignedTeacherName || 'Unassigned teacher').trim()
+    const actualName = (occ.actualTeacherName || occ.assignedTeacherName || 'Unassigned staff').trim()
     availableTeachers.add(actualName)
 
     const priorTeacher = seenOccurrenceTeacher.get(occ.occurrenceId)
@@ -283,9 +329,45 @@ export function buildPayrollReport(
       appliedBasis: options.includeCompensation && term ? term.basis : null,
     }
 
-    const bucket = tracesByTeacher.get(actualId) ?? { teacherId: actualId, teacherName: actualName, traces: [] }
+    const bucket = tracesByTeacher.get(actualId) ?? {
+      teacherId: actualId,
+      teacherName: actualName,
+      traces: [],
+      adminShifts: [],
+    }
     bucket.traces.push(trace)
     tracesByTeacher.set(actualId, bucket)
+  }
+
+  // Merge paid admin duty shifts into the same staff rows (including admin-only staff).
+  const seenAdminOccurrenceIds = new Set<string>()
+  for (const adminOcc of options.adminOccurrences ?? []) {
+    if (adminOcc.tenantId !== options.tenantId) continue
+    if (adminOcc.occurrenceStatus === 'cancelled') continue
+    if (seenAdminOccurrenceIds.has(adminOcc.occurrenceId)) continue
+    seenAdminOccurrenceIds.add(adminOcc.occurrenceId)
+
+    const shiftDay = toSchoolLocalDay(adminOcc.shiftDate, period.timeZone)
+    if (!shiftDay || shiftDay < period.from || shiftDay > period.to) continue
+    if (!Number.isFinite(adminOcc.durationMinutes) || adminOcc.durationMinutes <= 0) continue
+
+    const staffId = adminOcc.staffPersonId || 'unassigned-admin'
+    const staffName = (adminOcc.staffName || 'Unassigned staff').trim()
+    availableTeachers.add(staffName)
+
+    const bucket = tracesByTeacher.get(staffId) ?? {
+      teacherId: staffId,
+      teacherName: staffName,
+      traces: [],
+      adminShifts: [],
+    }
+    bucket.adminShifts.push({
+      occurrenceId: adminOcc.occurrenceId,
+      shiftDate: shiftDay,
+      responsibilityName: (adminOcc.responsibilityName || 'Admin').trim(),
+      durationMinutes: adminOcc.durationMinutes,
+    })
+    tracesByTeacher.set(staffId, bucket)
   }
 
   // Also flag the first teacher's trace when a second teacher submitted a duplicate claim on the same occurrence.
@@ -331,6 +413,13 @@ export function buildPayrollReport(
       }
     }
 
+    let adminMinutes = 0
+    for (const shift of bucket.adminShifts) {
+      adminMinutes += shift.durationMinutes
+    }
+    const adminShiftCount = bucket.adminShifts.length
+    const totalMinutes = confirmedMinutes + adminMinutes
+
     const exceptionCount = missingRateCount + unconfirmedCoverageCount + conflictingCount + duplicateClaimCount
     const confirmedPayCents = !options.includeCompensation
       ? null
@@ -343,6 +432,11 @@ export function buildPayrollReport(
       teacherName: bucket.teacherName,
       confirmedMinutes,
       confirmedHours: Math.round((confirmedMinutes / 60) * 100) / 100,
+      adminMinutes,
+      adminHours: Math.round((adminMinutes / 60) * 100) / 100,
+      adminShiftCount,
+      totalMinutes,
+      totalHours: Math.round((totalMinutes / 60) * 100) / 100,
       confirmedLessonCount,
       coveredLessonCount,
       confirmedPayCents,
@@ -352,6 +446,7 @@ export function buildPayrollReport(
       duplicateClaimCount,
       exceptionCount,
       occurrences: bucket.traces.sort((a, b) => b.lessonDate.localeCompare(a.lessonDate)),
+      adminShifts: bucket.adminShifts.sort((a, b) => b.shiftDate.localeCompare(a.shiftDate)),
     }
   })
 
@@ -364,22 +459,27 @@ export function buildPayrollReport(
       const hay = [
         row.teacherName,
         ...row.occurrences.map(o => `${o.programName} ${o.exceptionLabel ?? ''}`),
+        ...row.adminShifts.map(s => s.responsibilityName),
       ].join(' ').toLowerCase()
       if (!hay.includes(q)) return false
     }
     return true
   })
 
-  const sortSpec = options.sort ?? { key: 'confirmedMinutes', direction: 'desc' }
+  const sortSpec = options.sort ?? { key: 'totalMinutes', direction: 'desc' }
   filteredRows.sort((a, b) => {
     const dir = sortSpec.direction === 'asc' ? 1 : -1
     if (sortSpec.key === 'teacherName') return a.teacherName.localeCompare(b.teacherName) * dir
+    if (sortSpec.key === 'adminMinutes') return (a.adminMinutes - b.adminMinutes) * dir
+    if (sortSpec.key === 'confirmedMinutes') return (a.confirmedMinutes - b.confirmedMinutes) * dir
     if (sortSpec.key === 'confirmedPay') return ((a.confirmedPayCents ?? -1) - (b.confirmedPayCents ?? -1)) * dir
     if (sortSpec.key === 'exceptions') return (a.exceptionCount - b.exceptionCount) * dir
-    return (a.confirmedMinutes - b.confirmedMinutes) * dir
+    return (a.totalMinutes - b.totalMinutes) * dir
   })
 
   let confirmedMinutes = 0
+  let adminMinutes = 0
+  let adminShiftCount = 0
   let confirmedLessonCount = 0
   let confirmedPaySum = 0
   let anyKnownPay = false
@@ -391,6 +491,8 @@ export function buildPayrollReport(
 
   for (const row of filteredRows) {
     confirmedMinutes += row.confirmedMinutes
+    adminMinutes += row.adminMinutes
+    adminShiftCount += row.adminShiftCount
     confirmedLessonCount += row.confirmedLessonCount
     coveredLessonCount += row.coveredLessonCount
     missingRateCount += row.missingRateCount
@@ -403,6 +505,7 @@ export function buildPayrollReport(
     }
   }
 
+  const totalMinutes = confirmedMinutes + adminMinutes
   const exceptionCount = missingRateCount + unconfirmedCoverageCount + conflictingCount + duplicateClaimCount
   const incompleteData: string[] = []
   if (missingRateCount > 0) incompleteData.push(`${missingRateCount} lesson${missingRateCount === 1 ? '' : 's'} missing verified pay rate`)
@@ -417,6 +520,11 @@ export function buildPayrollReport(
     summary: {
       confirmedMinutes,
       confirmedHours: Math.round((confirmedMinutes / 60) * 100) / 100,
+      adminMinutes,
+      adminHours: Math.round((adminMinutes / 60) * 100) / 100,
+      adminShiftCount,
+      totalMinutes,
+      totalHours: Math.round((totalMinutes / 60) * 100) / 100,
       confirmedLessonCount,
       confirmedPayCents: !options.includeCompensation ? null : (anyKnownPay ? confirmedPaySum : (confirmedLessonCount === 0 ? 0 : null)),
       compensationVisible: options.includeCompensation,
@@ -438,8 +546,16 @@ export function evaluatePayrollKpiValue(
   card: CustomKpiCardConfig,
 ): number | null {
   switch (card.metricId) {
+    case 'totalHours':
+      return result.summary.totalHours
     case 'confirmedHours':
       return result.summary.confirmedHours
+    case 'adminHours':
+      return result.summary.adminHours
+    case 'confirmedLessons':
+      return result.summary.confirmedLessonCount
+    case 'adminShifts':
+      return result.summary.adminShiftCount
     case 'confirmedPay':
       return result.summary.confirmedPayCents
     case 'exceptions':
@@ -469,15 +585,32 @@ export function exportPayrollReportCsv(result: PayrollReportResult, mode: 'summa
 
   if (mode === 'summary') {
     const headers = showPay
-      ? ['Teacher', 'Confirmed Hours', 'Lessons', 'Confirmed Pay (USD)', 'Covered', 'Exceptions']
-      : ['Teacher', 'Confirmed Hours', 'Lessons', 'Covered', 'Exceptions']
+      ? ['Staff', 'Teaching Hours', 'Admin Hours', 'Total Hours', 'Lessons', 'Admin Shifts', 'Confirmed Pay (USD)', 'Covered']
+      : ['Staff', 'Teaching Hours', 'Admin Hours', 'Total Hours', 'Lessons', 'Admin Shifts', 'Covered']
     const rows = result.rows.map(row => showPay
-      ? [row.teacherName, String(row.confirmedHours), String(row.confirmedLessonCount), centsToUsdPlain(row.confirmedPayCents), String(row.coveredLessonCount), String(row.exceptionCount)]
-      : [row.teacherName, String(row.confirmedHours), String(row.confirmedLessonCount), String(row.coveredLessonCount), String(row.exceptionCount)],
+      ? [
+          row.teacherName,
+          String(row.confirmedHours),
+          String(row.adminHours),
+          String(row.totalHours),
+          String(row.confirmedLessonCount),
+          String(row.adminShiftCount),
+          centsToUsdPlain(row.confirmedPayCents),
+          String(row.coveredLessonCount),
+        ]
+      : [
+          row.teacherName,
+          String(row.confirmedHours),
+          String(row.adminHours),
+          String(row.totalHours),
+          String(row.confirmedLessonCount),
+          String(row.adminShiftCount),
+          String(row.coveredLessonCount),
+        ],
     )
     return buildReportCsv(
       {
-        report: 'Payroll teaching hours',
+        report: 'Payroll hours',
         mode: 'summary',
         period: result.period,
         filters: filterMeta,
@@ -491,20 +624,26 @@ export function exportPayrollReportCsv(result: PayrollReportResult, mode: 'summa
   }
 
   const headers = showPay
-    ? ['Occurrence ID', 'Date', 'Actual Teacher', 'Assigned Teacher', 'Program', 'Minutes', 'Cover', 'Exception', 'Confirmed Pay (USD)']
-    : ['Occurrence ID', 'Date', 'Actual Teacher', 'Assigned Teacher', 'Program', 'Minutes', 'Cover', 'Exception']
+    ? ['Occurrence ID', 'Type', 'Date', 'Staff', 'Assigned Teacher', 'Program / Duty', 'Minutes', 'Cover', 'Confirmed Pay (USD)']
+    : ['Occurrence ID', 'Type', 'Date', 'Staff', 'Assigned Teacher', 'Program / Duty', 'Minutes', 'Cover']
   const rows: (string | number | null)[][] = []
   for (const teacher of result.rows) {
     for (const occ of teacher.occurrences) {
       rows.push(showPay
-        ? [occ.occurrenceId, occ.lessonDate, teacher.teacherName, occ.assignedTeacherName ?? '', occ.programName, String(occ.durationMinutes), occ.isCover ? 'Yes' : 'No', occ.exceptionLabel ?? '', centsToUsdPlain(occ.confirmedPayCents)]
-        : [occ.occurrenceId, occ.lessonDate, teacher.teacherName, occ.assignedTeacherName ?? '', occ.programName, String(occ.durationMinutes), occ.isCover ? 'Yes' : 'No', occ.exceptionLabel ?? ''],
+        ? [occ.occurrenceId, 'Lesson', occ.lessonDate, teacher.teacherName, occ.assignedTeacherName ?? '', occ.programName, String(occ.durationMinutes), occ.isCover ? 'Yes' : 'No', centsToUsdPlain(occ.confirmedPayCents)]
+        : [occ.occurrenceId, 'Lesson', occ.lessonDate, teacher.teacherName, occ.assignedTeacherName ?? '', occ.programName, String(occ.durationMinutes), occ.isCover ? 'Yes' : 'No'],
+      )
+    }
+    for (const shift of teacher.adminShifts) {
+      rows.push(showPay
+        ? [shift.occurrenceId, 'Admin', shift.shiftDate, teacher.teacherName, '', shift.responsibilityName, String(shift.durationMinutes), 'No', '']
+        : [shift.occurrenceId, 'Admin', shift.shiftDate, teacher.teacherName, '', shift.responsibilityName, String(shift.durationMinutes), 'No'],
       )
     }
   }
   return buildReportCsv(
     {
-      report: 'Payroll teaching hours',
+      report: 'Payroll hours',
       mode: 'detail',
       period: result.period,
       filters: filterMeta,

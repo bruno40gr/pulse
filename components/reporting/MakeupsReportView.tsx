@@ -447,14 +447,6 @@ export default function MakeupsReportView() {
       ),
     },
     {
-      id: 'lessonDate',
-      header: 'Lesson date',
-      width: '130px',
-      sortable: true,
-      sortKey: 'lessonDate',
-      render: row => <span className={styles.tabular}>{formatDateOnly(row.lessonDate)}</span>,
-    },
-    {
       id: 'instructor',
       header: 'Instructor',
       width: '145px',
@@ -469,32 +461,45 @@ export default function MakeupsReportView() {
       render: row => <Badge size="sm" variant={row.attendanceTone}>{row.attendanceLabel}</Badge>,
     },
     {
-      id: 'makeupStatus',
-      header: 'Makeup',
-      width: '125px',
-      render: row => <Badge size="sm" variant={row.makeupStatusTone}>{row.makeupStatusLabel}</Badge>,
-    },
-    {
       id: 'bookedOrExpiry',
       header: 'Booked / Expires',
-      width: '145px',
+      width: '185px',
       sortable: true,
       sortKey: 'expiresAt',
-      render: row => (
-        <span className={styles.tabular} style={{ color: colors.textSecondary }}>
-          {row.bookedLessonDate
-            ? `Booked ${formatDateOnly(row.bookedLessonDate)}`
-            : row.expiresDate
-              ? `Expires ${formatDateOnly(row.expiresDate)}`
-              : '—'}
-        </span>
-      ),
+      render: row => {
+        if (row.bookedLessonDate) {
+          return (
+            <span className={styles.tabular} style={{ color: colors.text }}>
+              Booked {formatDateOnly(row.bookedLessonDate)}
+            </span>
+          )
+        }
+        if (row.makeupStatus === 'owed') {
+          return (
+            <span className={styles.tabular} style={{ color: colors.text }}>
+              {row.expiresDate ? `Owed · expires ${formatDateOnly(row.expiresDate)}` : 'Owed'}
+            </span>
+          )
+        }
+        if (row.makeupStatus === 'used' || row.makeupStatus === 'expired' || row.makeupStatus === 'forfeited') {
+          return <span style={{ color: colors.textSecondary }}>{row.makeupStatusLabel}</span>
+        }
+        return <span style={{ color: colors.textSecondary }}>—</span>
+      },
     },
     {
       id: 'instrument',
       header: 'Instrument',
       width: '120px',
       render: row => <span style={{ color: colors.textSecondary }}>{row.instrument || '—'}</span>,
+    },
+    {
+      id: 'lessonDate',
+      header: 'Missed lesson',
+      width: '130px',
+      sortable: true,
+      sortKey: 'lessonDate',
+      render: row => <span className={styles.tabular}>{formatDateOnly(row.lessonDate)}</span>,
     },
     {
       id: 'policyNote',
