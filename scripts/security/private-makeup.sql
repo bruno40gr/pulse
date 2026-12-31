@@ -10,7 +10,13 @@ alter table operational_calendar_occurrences add column teacher_person_id uuid,
   add column source_evidence jsonb default '{}',add unique(series_id,original_date);
 create table operational_enrollment_lifecycles(tenant_id uuid,enrollment_id uuid,timezone text,starts_on date,ends_on date,holds tsmultirange,enrollment_sha256 text);
 create table operational_calendar_segments(id uuid);
-create table operational_calendar_changes(id uuid);
+alter table enrollments add column if not exists session_name text;
+create table operational_calendar_changes(id uuid default gen_random_uuid(), tenant_id uuid,series_id uuid,
+ actor_membership_id uuid,auth_source text,changed_at timestamptz,reason text,scope text,effective_from date,
+ occurrence_id uuid,before_revision bigint,after_revision bigint,before_image jsonb,after_image jsonb);
+create function operational_enrollment_member(uuid,uuid,text) returns void language sql as $$
+  select public.operational_onboarding_owner($1,$2,$3)
+$$;
 create table account_holders(tenant_id uuid,account_id uuid,person_id uuid);
 create table tenant_memberships(tenant_id uuid,id uuid,role_id uuid, person_id uuid,status text,auth_user_id uuid,legacy_access_enabled boolean);
 create table roles(id uuid,key text,tenant_id uuid);
@@ -206,6 +212,35 @@ begin
         'kind','reschedule_one_time','proposedWallStart','2028-02-17 15:00'));
       assert staff_quote->>'canConfirm'='true' and staff_quote#>>'{makeup,action}'='preserve';
       assert (staff_quote#>>'{financial,balanceDeltaCents}')::int=0;
+      -- Exercise the actual parent and staff gateways on the same lesson. Roll back each decision.
+      declare payload jsonb; quote jsonb; submitted jsonb; decision jsonb; outcome text;
+      begin
+        foreach outcome in array array['withdraw','decline','approve'] loop
+          begin
+            payload:=jsonb_build_object('lesson',target,'scope','recurring','changeType','move',
+              'proposedStart','2028-02-08T15:00','clientRequestId',gen_random_uuid());
+            quote:=parent_lesson_change_gateway(t,login,'preview',payload);
+            assert quote->>'executionMode'='staff_approval' and quote->>'feeCents'='0';
+            payload:=payload||jsonb_build_object('version',quote->>'version');
+            submitted:=parent_lesson_change_gateway(t,login,'submit',payload);
+            assert submitted#>>'{request,status}'='pending';
+            assert parent_lesson_change_gateway(t,login,'submit',payload)->>'duplicate'='true';
+            assert (select wall_start='2028-02-08' from operational_calendar_occurrences where id=target);
+            decision:=jsonb_build_object('requestId',submitted#>>'{request,id}','reason','Fictional staff decision');
+            if outcome='withdraw' then
+              perform parent_lesson_change_gateway(t,login,outcome,decision);
+            else
+              perform staff_lesson_change_gateway(t,t,'supabase',outcome,decision);
+            end if;
+            assert parent_lesson_change_gateway(t,login,'list')#>>'{requests,0,status}'=
+              case outcome when 'withdraw' then 'withdrawn' when 'approve' then 'approved' else 'declined' end;
+            assert (select wall_start=case when outcome='approve' then timestamp '2028-02-08 15:00'
+              else timestamp '2028-02-08' end from operational_calendar_occurrences where id=target);
+            raise exception using errcode='P0L04';
+          exception when sqlstate 'P0L04' then null; end;
+        end loop;
+        raise notice 'Parent submission, retry, withdrawal, staff decline and approval passed';
+      end;
       begin perform change_parent_lesson(t,other,target,token,'cancel',null); assert false; exception when insufficient_privilege then null; end;
       begin
         update academy_workspaces set state=jsonb_set(state,'{setup,policies}','[{"values":{"familyCancel":"off","familyReschedule":"off"}}]') where tenant_id=t;

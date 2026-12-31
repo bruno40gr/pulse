@@ -177,6 +177,7 @@ function OpeningClosingCard({
   onStage: (duty: CalendarDuty, staffId: string, window: Interval) => void
   busy?: boolean
 }) {
+  const coverWindow = summary.window
   const freeCount = summary.verdicts.filter(item => item.free).length
   const badgeVariant = summary.coveredBy.length > 0 ? 'success' : freeCount > 0 ? 'warning' : 'error'
   const badgeLabel = summary.coveredBy.length > 0
@@ -204,7 +205,7 @@ function OpeningClosingCard({
           verdicts={summary.verdicts}
           emptyMessage={`Nobody is free and qualified for ${title.toLowerCase()} (${formatInterval(summary.window)}).`}
           actionLabel={duty ? `Stage ${duty.name.toLowerCase()}` : undefined}
-          onAction={duty && summary.window ? entry => onStage(duty, entry.staffId, summary.window!) : undefined}
+          onAction={duty && coverWindow ? entry => onStage(duty, entry.staffId, coverWindow) : undefined}
           busy={busy}
         />
       )}

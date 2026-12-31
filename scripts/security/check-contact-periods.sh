@@ -58,6 +58,7 @@ FAMILY
   echo "create table service_invoice_payers(tenant_id uuid,account_id uuid,person_id uuid,verified_at timestamptz,revoked_at timestamptz);"
   echo "create table contact_manual_returns(tenant_id uuid,account_id uuid,id uuid,receipt_id uuid,charge_id uuid,cents integer,returned_on date,recorded_at timestamptz);"
   sed -e '/^begin;$/d' -e '/^commit;$/d' supabase/pending/parent-billing.sql
+  sed -e '/^BEGIN;$/d' -e '/^COMMIT;$/d' supabase/migrations/202612310003_duty_context_and_parent_lesson_change_requests.sql
   sed -e '/^BEGIN;$/d' -e '/^COMMIT;$/d' supabase/migrations/202612310004_scheduling_financial_consequences.sql
   cat scripts/security/parent-access.sql
   echo 'create table tenants(id uuid primary key);'

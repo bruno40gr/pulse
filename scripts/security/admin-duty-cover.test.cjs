@@ -28,7 +28,7 @@ test('opening and closing windows identify who can open and close without scanni
   assert.equal(openList.find(item => item.staffId === 's-close').qualified, false)
 
   const closeList = plain(windowShortlist(closingWindow(hours), roster, { dutyId: 'd-close' }))
-  assert.deepEqual(closeList.filter(item => item.free).map(item => item.staffId), ['s-close', 's-busy'].sort((a, b) => a === 's-close' ? -1 : 1))
+  assert.deepEqual(closeList.filter(item => item.free).map(item => item.staffId), ['s-close', 's-busy'])
 })
 
 test('same-day sick cover excludes the absent staff member, ranks free qualified cover first, and preserves contact details', () => {

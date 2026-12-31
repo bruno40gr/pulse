@@ -21,6 +21,10 @@ async function check(browser, width) {
   let reads = 0
   let revoked = false
   const requests = []
+  let lessonRequest
+  const quote = { originalStart: '2028-02-03T15:30', scope: 'recurring', executionMode: 'staff_approval',
+    feeCents: 0, creditEffect: 'Credits stay unchanged.', policySummary: 'Staff review required.',
+    changeType: 'move', version: 'd'.repeat(64), durationMinutes: 30, timezone: 'America/Los_Angeles' }
   const invoices = [...family.invoices, ...Array.from({ length: 4 }, (_, n) => ({
     ...family.invoices[0], id: 'past-' + n, date: '2027-12-01', paid: 15000,
   }))]
@@ -43,6 +47,25 @@ async function check(browser, width) {
       return route.fulfill({ json: { requests, payers: ['Sam Example'], holders: [{ id: 'other', name: 'Taylor Example' }],
         transactions: Array.from({ length: 6 }, (_, n) => ({ id: 'payment-' + n, invoice: n ? 'past-0' : 'lesson', method: 'Cash', date: family.today, cents: n ? 3000 : 5000 })) } })
     }
+    if (url.pathname === '/api/academy/parent-portal/lesson-changes') {
+      if (req.method() === 'GET') return route.fulfill({ json: { ok: true, requests: lessonRequest ? [lessonRequest] : [] } })
+      const command = req.postDataJSON()
+      if (command.action === 'withdraw') {
+        assert.equal(command.requestId, lessonRequest.id)
+        lessonRequest.status = 'withdrawn'
+        lessonRequest.outcomeSummary = 'Request withdrawn.'
+      } else {
+        assert.equal(command.scope, 'recurring')
+        assert.equal(command.proposedStart, '2028-02-10T15:30')
+        if (command.action === 'preview') return route.fulfill({ json: { ok: true, ...quote, proposedStart: command.proposedStart } })
+        assert.equal(command.action, 'submit')
+        assert.equal(command.version, quote.version)
+        assert.ok(command.clientRequestId)
+        lessonRequest = { ...quote, proposedStart: command.proposedStart, id: 'request', studentId: student.id,
+          program: 'Piano', studentName: 'Alex', referenceCode: 'CHG-ABC123', status: 'pending', outcomeSummary: 'Waiting for staff.' }
+      }
+      return route.fulfill({ json: { ok: true, request: lessonRequest } })
+    }
     if (req.method() !== 'GET') return route.abort()
     if (url.pathname === '/api/academy/parent-portal') {
       assert.deepEqual([...url.searchParams.keys()], ['tenant'])
@@ -55,12 +78,25 @@ async function check(browser, width) {
   const button = name => page.getByRole('button', { name, exact: true })
   const portal = page.locator('[data-parent-portal]')
   await portal.waitFor()
-  const initial = reads
+  let initial = reads
   await button('Lessons').click()
   await button('Cancel Alex Piano lesson 2028-02-03').click()
   await page.getByText('Cancelling returns a makeup credit.').waitFor()
   await button('Back to lessons').click()
   await button('Reschedule Alex Piano lesson 2028-02-03').waitFor()
+  await button('Reschedule Alex Piano lesson 2028-02-03').click()
+  await page.getByRole('radio', { name: /Every week going forward/ }).click()
+  await page.locator('input[type=date]:visible').fill('2028-02-10')
+  await button('Review request').click()
+  await page.getByText('Credits stay unchanged.').waitFor()
+  assert.equal(lessonRequest, undefined)
+  await button('Submit request for approval').click()
+  await page.getByText('CHG-ABC123').waitFor()
+  await button('Back to lessons').last().click()
+  await button('Withdraw request').click()
+  await page.getByText('Request withdrawn.').waitFor()
+  await page.waitForLoadState('networkidle')
+  initial = reads
   assert.equal(await page.getByText('View lesson').count(), 0)
   const selector = page.getByRole('combobox', { name: 'Student' })
   await selector.selectOption('sibling')
