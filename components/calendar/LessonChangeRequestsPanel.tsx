@@ -1,5 +1,6 @@
 'use client'
 
+import { CalendarClock } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { Badge } from '@/components/ui/Badge'
 import { Button } from '@/components/ui/Button'
@@ -106,7 +107,7 @@ export default function LessonChangeRequestsPanel({
         {loading ? (
           <p style={{ margin: 0, fontSize: typography.sizeBase, color: colors.textMuted }}>Loading requests…</p>
         ) : pending.length === 0 ? (
-          <EmptyState density="compact" title="No parent lesson change requests are waiting for review" />
+          <EmptyState variant="embedded" density="compact" icon={<CalendarClock />} title="No parent lesson change requests are waiting for review" />
         ) : (
           <div style={{ display: 'grid', gap: spacing.md }}>
             {pending.map(item => (

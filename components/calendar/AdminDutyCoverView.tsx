@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from 'react'
 import Link from 'next/link'
-import { Mail, Phone, UserRound } from 'lucide-react'
+import { CalendarDays, CalendarX, Mail, Phone, UserRound } from 'lucide-react'
 import { Badge } from '@/components/ui/Badge'
 import { Button } from '@/components/ui/Button'
 import { DenseSectionPanel } from '@/components/ui/DenseSectionPanel'
@@ -308,7 +308,7 @@ export default function AdminDutyCoverView({
         actions={<Badge variant={cancellations.some(item => item.late) ? 'warning' : 'neutral'} size="sm">{cancellations.length} {cancellations.length === 1 ? 'slot' : 'slots'}</Badge>}
       >
         {cancellations.length === 0 ? (
-          <EmptyState density="compact" title="No lessons were cancelled on this date." />
+          <EmptyState variant="embedded" density="compact" icon={<CalendarX />} title="No lessons were cancelled on this date" />
         ) : (
           <div style={{ display: 'grid', gap: spacing.sm }}>
             {cancellations.map(item => {
@@ -385,7 +385,7 @@ export default function AdminDutyCoverView({
         }
       >
         {!selectedSick ? (
-          <EmptyState density="compact" title="No staff are scheduled on this date." />
+          <EmptyState variant="embedded" density="compact" icon={<UserRound />} title="No staff are scheduled on this date" />
         ) : sickBlocks.length === 0 ? (
           selectedSick.windows.length > 0 ? (
             <div style={{ display: 'grid', gap: spacing.md }}>
@@ -398,7 +398,7 @@ export default function AdminDutyCoverView({
               />
             </div>
           ) : (
-            <EmptyState density="compact" title={`${selectedSick.name} has no shift or bookings on this date.`} />
+            <EmptyState variant="embedded" density="compact" icon={<UserRound />} title={`${selectedSick.name} has no shift or bookings on this date`} />
           )
         ) : (
           <div style={{ display: 'grid', gap: spacing.lg }}>
@@ -454,7 +454,7 @@ export default function AdminDutyCoverView({
         actions={<Badge variant="neutral" size="sm">{events.length} {events.length === 1 ? 'event' : 'events'}</Badge>}
       >
         {events.length === 0 ? (
-          <EmptyState density="compact" title={hours ? 'No events are scheduled on this date.' : 'Academy is closed and no events are scheduled.'} />
+          <EmptyState variant="embedded" density="compact" icon={<CalendarDays />} title={hours ? 'No events are scheduled on this date' : 'Academy is closed and no events are scheduled'} />
         ) : (
           <div style={{ display: 'grid', gap: spacing.lg }}>
             {events.map(event => {
