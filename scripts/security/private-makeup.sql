@@ -9,7 +9,8 @@ alter table operational_calendar_occurrences add column teacher_person_id uuid,
   add column location text,add column room text,add column is_exception boolean default false,
   add column source_evidence jsonb default '{}',add unique(series_id,original_date);
 create table operational_enrollment_lifecycles(tenant_id uuid,enrollment_id uuid,timezone text,starts_on date,ends_on date,holds tsmultirange,enrollment_sha256 text);
-create table operational_calendar_segments(id uuid);
+create table operational_calendar_segments(series_id uuid,effective_from date,weekday integer,lesson_time time,
+ duration_minutes integer,teacher_person_id uuid,location text,room text,primary key(series_id,effective_from));
 alter table enrollments add column if not exists session_name text;
 create table operational_calendar_changes(id uuid default gen_random_uuid(), tenant_id uuid,series_id uuid,
  actor_membership_id uuid,auth_source text,changed_at timestamptz,reason text,scope text,effective_from date,
@@ -202,6 +203,7 @@ begin
       select x->'options' into strict options from jsonb_array_elements(parent_login_schedule(t,login)->'lessons') x where x->>'id'=target::text;
       token:=options->>'version';
       assert options->>'move'='true' and options->>'credit'='true' and options->>'cancel'='true';
+      if to_regprocedure('public.compute_scheduling_financial_consequences(uuid,jsonb)') is not null then
       -- Compare the same occurrence and live policy across the two callers.
       proposal:=jsonb_build_object('accountId',a,'seriesId',series,'occurrenceId',target,
         'studentId',s,'enrollmentId',e,'initiator','family','scope','occurrence','kind','cancel_lesson');
@@ -212,6 +214,7 @@ begin
         'kind','reschedule_one_time','proposedWallStart','2028-02-17 15:00'));
       assert staff_quote->>'canConfirm'='true' and staff_quote#>>'{makeup,action}'='preserve';
       assert (staff_quote#>>'{financial,balanceDeltaCents}')::int=0;
+      end if;
       -- Exercise the actual parent and staff gateways on the same lesson. Roll back each decision.
       declare payload jsonb; quote jsonb; submitted jsonb; decision jsonb; outcome text;
       begin
@@ -222,9 +225,21 @@ begin
             quote:=parent_lesson_change_gateway(t,login,'preview',payload);
             assert quote->>'executionMode'='staff_approval' and quote->>'feeCents'='0';
             payload:=payload||jsonb_build_object('version',quote->>'version');
+            begin
+              perform parent_lesson_change_gateway(t,login,'submit',payload||jsonb_build_object('proposedStart','2028-02-08T16:00'));
+              assert false, 'Changed target accepted with prior review';
+            exception when sqlstate 'PT409' then null; end;
+            begin
+              perform parent_lesson_change_gateway(t,login,'submit',payload||jsonb_build_object('scope','one_time'));
+              assert false, 'Changed scope accepted with prior review';
+            exception when sqlstate 'PT409' then null; end;
             submitted:=parent_lesson_change_gateway(t,login,'submit',payload);
             assert submitted#>>'{request,status}'='pending';
             assert parent_lesson_change_gateway(t,login,'submit',payload)->>'duplicate'='true';
+            begin
+              perform parent_lesson_change_gateway(t,login,'submit',payload||jsonb_build_object('scope','one_time'));
+              assert false, 'Changed retry accepted';
+            exception when sqlstate 'PT409' then null; end;
             assert (select wall_start='2028-02-08' from operational_calendar_occurrences where id=target);
             decision:=jsonb_build_object('requestId',submitted#>>'{request,id}','reason','Fictional staff decision');
             if outcome='withdraw' then
@@ -236,6 +251,10 @@ begin
               case outcome when 'withdraw' then 'withdrawn' when 'approve' then 'approved' else 'declined' end;
             assert (select wall_start=case when outcome='approve' then timestamp '2028-02-08 15:00'
               else timestamp '2028-02-08' end from operational_calendar_occurrences where id=target);
+            if outcome='approve' then
+              assert exists(select from operational_calendar_segments where series_id=series
+                and effective_from='2028-02-08' and lesson_time='15:00');
+            end if;
             raise exception using errcode='P0L04';
           exception when sqlstate 'P0L04' then null; end;
         end loop;
@@ -252,11 +271,13 @@ begin
         update operational_calendar_occurrences set wall_start=date_trunc('minute',now() at time zone 'America/Los_Angeles')+interval '2 hours' where id=target;
         options:=parent_lesson_options(t,a,target);
         assert options->>'credit'='false' and options->>'notice'='48' and options->>'timely'='false';
+        if to_regprocedure('public.compute_scheduling_financial_consequences(uuid,jsonb)') is not null then
         staff_quote:=compute_scheduling_financial_consequences(t,proposal);
         assert staff_quote#>>'{makeup,noticeHours}'=options->>'notice';
         assert (staff_quote#>>'{makeup,delta}')::int=(options->>'credit')::boolean::int;
         assert (staff_quote#>>'{financial,balanceDeltaCents}')::int=0;
         raise notice 'Parent and staff private move, timely and late cancellation quotes agree';
+        end if;
         assert change_parent_lesson(t,login,target,options->>'version','cancel',null)->>'credit'='false';
         assert not exists(select from makeup_credits where source_occurrence_id=target);
         raise exception using errcode='P0L03';

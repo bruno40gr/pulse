@@ -59,7 +59,10 @@ FAMILY
   echo "create table contact_manual_returns(tenant_id uuid,account_id uuid,id uuid,receipt_id uuid,charge_id uuid,cents integer,returned_on date,recorded_at timestamptz);"
   sed -e '/^begin;$/d' -e '/^commit;$/d' supabase/pending/parent-billing.sql
   sed -e '/^BEGIN;$/d' -e '/^COMMIT;$/d' supabase/migrations/202612310003_duty_context_and_parent_lesson_change_requests.sql
-  sed -e '/^BEGIN;$/d' -e '/^COMMIT;$/d' supabase/migrations/202612310004_scheduling_financial_consequences.sql
+  sed -e '/^BEGIN;$/d' -e '/^COMMIT;$/d' supabase/migrations/202612310005_parent_review_confirmation.sql
+  if [[ ${PORTAL_ONLY:-0} != 1 ]]; then
+    sed -e '/^BEGIN;$/d' -e '/^COMMIT;$/d' supabase/migrations/202612310004_scheduling_financial_consequences.sql
+  fi
   cat scripts/security/parent-access.sql
   echo 'create table tenants(id uuid primary key);'
   cat scripts/security/draft-cron-stub.sql
