@@ -4,6 +4,8 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import { createPortal } from 'react-dom'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import AdminDutyCalendar, { DUTY_CARD_HEIGHT, DUTY_CARD_WIDTH, DutyChoices, type CalendarDuty, type DraftDuty } from '@/components/calendar/AdminDutyCalendar'
+import AdminDutyCoverView from '@/components/calendar/AdminDutyCoverView'
+import LessonChangeRequestsPanel from '@/components/calendar/LessonChangeRequestsPanel'
 import styles from '@/components/calendar/AdminDutyCalendar.module.css'
 import { Button } from '@/components/ui/Button'
 import { DetailField } from '@/components/ui/DetailField'
@@ -17,10 +19,21 @@ import { getActiveTenantId } from '@/lib/tenant'
 import { useAnchoredCard } from '@/lib/use-anchored-card'
 import { useLockPageScroll } from '@/lib/use-lock-page-scroll'
 import type { Interval } from '@/lib/admin-duty-coverage'
-import type { DayBlock, StaffDay } from '@/lib/admin-duty-day'
+import type { DayBlock, EventShortlist, FreedSlotNotice, OpeningClosingSummary, StaffDay } from '@/lib/admin-duty-day'
 import { draftDutySlot, dutyTimeChoices, fitDutyTimes, MAX_DUTY_MINUTES, minimumDutyMinutes } from '@/lib/admin-duty-day'
 
-type DutyResponse = { date: string; hours: Interval | null; duties: { id: string; name: string }[]; staff: StaffDay[]; dutiesReadable: boolean; error?: string }
+type DutyResponse = {
+  date: string
+  hours: Interval | null
+  duties: { id: string; name: string }[]
+  staff: StaffDay[]
+  dutiesReadable: boolean
+  opening?: OpeningClosingSummary
+  closing?: OpeningClosingSummary
+  cancellations?: FreedSlotNotice[]
+  events?: EventShortlist[]
+  error?: string
+}
 const toMinutes = (clock: string) => Number(clock.slice(0, 2)) * 60 + Number(clock.slice(3, 5))
 /** Step the board by whole days without drifting across a timezone. */
 const shiftDate = (value: string, days: number) => new Date(Date.parse(`${value}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10)
@@ -33,8 +46,9 @@ export default function AdminDutiesPage() {
   const [drafts, setDrafts] = useState<(DraftDuty & { date: string; startsAt: string; notes: string; scope: 'future' | 'occurrence' })[]>([])
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
-  /** The day read by person (who is working) or by duty (who is covering it). */
-  const [groupBy, setGroupBy] = useState<'person' | 'duty'>('person')
+  const [pendingRequestsCount, setPendingRequestsCount] = useState(0)
+  /** The day read by person, by duty, cover shortlists, or parent lesson change requests. */
+  const [groupBy, setGroupBy] = useState<'person' | 'duty' | 'cover' | 'requests'>('person')
   useEffect(() => { setTenant(getActiveTenantId()) }, [])
   const load = useCallback(async (signal?: AbortSignal) => {
     if (!tenant) return
@@ -305,19 +319,61 @@ export default function AdminDutiesPage() {
       {/* The same scroller as the main calendar: arrows for single days, the date itself, and Today as a
           jump back rather than a third step. */}
       <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 16 }}>
-        <Tabs<'person' | 'duty'> variant="prominent" controlSize="toolbar" ariaLabel="Group by" activeKey={groupBy} onChange={setGroupBy}
-          items={[{ key: 'person', label: 'Person' }, { key: 'duty', label: 'Duty' }]} />
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginLeft: 'auto' }}>
-          <Button type="button" variant="ghost" size="sm" aria-label="Previous day" onClick={() => setDate(shiftDate(date, -1))}><ChevronLeft size={18} /></Button>
-          <Button type="button" variant="ghost" size="sm" aria-label="Next day" onClick={() => setDate(shiftDate(date, 1))}><ChevronRight size={18} /></Button>
-          <div style={{ width: 132 }}>
-            <Input type="date" aria-label="Calendar date" value={date} onChange={event => { if (event.target.value) setDate(event.target.value) }} />
+        <Tabs<'person' | 'duty' | 'cover' | 'requests'> variant="prominent" controlSize="toolbar" ariaLabel="View" activeKey={groupBy} onChange={key => { closeCard(); setGroupBy(key) }}
+          items={[
+            { key: 'person', label: 'Person' },
+            { key: 'duty', label: 'Duty' },
+            { key: 'cover', label: 'Cover' },
+            { key: 'requests', label: pendingRequestsCount > 0 ? `Requests (${pendingRequestsCount})` : 'Requests' },
+          ]} />
+        {groupBy !== 'requests' && (
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginLeft: 'auto' }}>
+            <Button type="button" variant="ghost" size="sm" aria-label="Previous day" onClick={() => setDate(shiftDate(date, -1))}><ChevronLeft size={18} /></Button>
+            <Button type="button" variant="ghost" size="sm" aria-label="Next day" onClick={() => setDate(shiftDate(date, 1))}><ChevronRight size={18} /></Button>
+            <div style={{ width: 132 }}>
+              <Input type="date" aria-label="Calendar date" value={date} onChange={event => { if (event.target.value) setDate(event.target.value) }} />
+            </div>
+            <Button type="button" variant="secondary" size="sm" disabled={date === new Date().toISOString().slice(0, 10)} onClick={() => setDate(new Date().toISOString().slice(0, 10))}>Today</Button>
           </div>
-          <Button type="button" variant="secondary" size="sm" disabled={date === new Date().toISOString().slice(0, 10)} onClick={() => setDate(new Date().toISOString().slice(0, 10))}>Today</Button>
-        </div>
+        )}
       </div>
-      <AdminDutyCalendar hours={data.hours} staff={data.staff} duties={data.duties} groupBy={groupBy}
-        drafts={drafts.filter(item => item.date === date)} onAssign={assign} onRemoveDraft={removeDraft} onResizeDraft={resizeDraft} onMoveDraft={moveDraft} onEditDuty={openEditor} onEditDraft={openDraftCard} onChooseStart={closeCard} busy={busy} />
+      {groupBy === 'requests' ? (
+        <LessonChangeRequestsPanel tenant={tenant} onPendingCountChange={setPendingRequestsCount} onResolved={() => void load()} />
+      ) : groupBy === 'cover' ? (
+        <AdminDutyCoverView
+          hours={data.hours}
+          staff={data.staff}
+          duties={data.duties}
+          opening={data.opening ?? { dutyId: null, dutyName: 'Opening', window: null, coveredBy: [], verdicts: [] }}
+          closing={data.closing ?? { dutyId: null, dutyName: 'Closing', window: null, coveredBy: [], verdicts: [] }}
+          cancellations={data.cancellations ?? []}
+          events={data.events ?? []}
+          onStageCover={(duty, staffId, win, note) => {
+            setError('')
+            const key = crypto.randomUUID()
+            const startsAt = clockOf(win.from)
+            setDrafts(list => [...list, {
+              key,
+              date,
+              dutyId: duty.id,
+              dutyName: duty.name,
+              staffId,
+              startsAt,
+              from: win.from,
+              to: win.to,
+              notes: note || '',
+              slot: win,
+              scope: 'occurrence',
+            }])
+          }}
+          busy={busy}
+        />
+      ) : (
+        <AdminDutyCalendar hours={data.hours} staff={data.staff} duties={data.duties} groupBy={groupBy}
+          drafts={drafts.filter(item => item.date === date)} onAssign={assign} onRemoveDraft={removeDraft} onResizeDraft={resizeDraft} onMoveDraft={moveDraft} onEditDuty={openEditor} onEditDraft={openDraftCard} onChooseStart={closeCard} busy={busy} />
+      )}
     </>}
   </PageContainer>
 }
+
+

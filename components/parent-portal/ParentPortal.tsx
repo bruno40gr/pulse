@@ -1,5 +1,6 @@
 'use client'
 import { ParentMoveLesson, changeLesson } from './ParentMoveLesson'
+import { ParentLessonChangeRequests } from './ParentLessonChangeRequests'
 import type { PortalRecords } from '@/lib/academy/parent-portal-records'
 import type { MakeupPreviewState, MakeupSlotResolver, PreviewMakeup } from '@/lib/academy/academy-makeup-preview'
 import type { ComponentType, ReactNode } from 'react'
@@ -166,7 +167,7 @@ export function ParentPortal(props: Props) {
     if (live) {
       const options = changeable.find(item => item.id === id)?.options
       if (!options?.move) return
-      if (!options.timely) { setApprovalRequired(true); setMoveId(id); return }
+      setScheduleError('')
       setMoveId(id)
       return
     }
@@ -208,7 +209,7 @@ export function ParentPortal(props: Props) {
     </PortalHeader>
     <main ref={contentRef} className={styles.content} aria-label="Parent portal">
       {confirmation}
-      {live?.changes && moveLesson?.options?.timely ? <ParentMoveLesson {...live.changes} lesson={moveLesson} lessons={live.lessons} onBack={() => setMoveId(null)} /> : preview && moving ? <preview.MoveLesson availableSlots={date => preview.resolveSlots({ ...data, lessons: data.lessons.filter(item => item.id !== moving.id) }, { ...makeups, items: makeups.items.filter(item => item.id !== moving.id) }, { id: moving.id, lessonId: moving.id, studentId: moving.student.id, enrollmentId: moving.enrollmentId, date: moving.date, program: moving.program, duration: moving.duration, teacher: moving.teacher, service: moving.enrollment.service }, date, moving.program, false)} key={moving.id} item={moving} data={visible} state={makeups} initialDate={moving.date} accountName={previewStudentName(moving.student)} onBack={() => setMoveId(null)} onMove={booking => {
+      {live?.changes && moveLesson?.options?.move ? <ParentMoveLesson {...live.changes} lesson={moveLesson} lessons={live.lessons} onBack={() => setMoveId(null)} /> : preview && moving ? <preview.MoveLesson availableSlots={date => preview.resolveSlots({ ...data, lessons: data.lessons.filter(item => item.id !== moving.id) }, { ...makeups, items: makeups.items.filter(item => item.id !== moving.id) }, { id: moving.id, lessonId: moving.id, studentId: moving.student.id, enrollmentId: moving.enrollmentId, date: moving.date, program: moving.program, duration: moving.duration, teacher: moving.teacher, service: moving.enrollment.service }, date, moving.program, false)} key={moving.id} item={moving} data={visible} state={makeups} initialDate={moving.date} accountName={previewStudentName(moving.student)} onBack={() => setMoveId(null)} onMove={booking => {
         try { const next = preview.applyParentScheduleAction(data, makeups, account.id, { kind: 'move', id: moving.id, booking }, preview.resolveSlots); props.onData(next.data); props.onMakeups(next.state); setMoveId(null); confirm('I’ve rescheduled the lesson.'); return null } catch (error) { return error instanceof Error ? error.message : 'Unable to reschedule lesson.' }
       }} /> : preview && selectedMakeup ? <preview.MakeupWorkspace sidebar={makeupBlocks} availableSlots={date => preview.resolveSlots(data, makeups, selectedMakeup, date, selectedMakeup.program, false)} key={selectedMakeup.id} data={visible} state={makeups} makeup={selectedMakeup} accountName={selectedChild ? previewStudentName(selectedChild) : account.holderName} onBack={() => { setMakeupId(null); if (section === 'makeups') navigate('lessons') }} onBook={booking => {
         try { props.onMakeups(preview.applyParentScheduleAction(data, makeups, account.id, { kind: 'book', id: selectedMakeup.id, booking }, preview.resolveSlots).state); setMakeupId(null); if (section === 'makeups') navigate('lessons'); confirm('I’ve booked the makeup lesson.'); return null } catch (error) { return error instanceof Error ? error.message : 'Unable to book makeup.' }
@@ -228,6 +229,7 @@ export function ParentPortal(props: Props) {
         <LessonsIntro students={visible.students.map(student => ({ ...student, name: previewStudentName(student) }))} selected={studentId} onSelect={setStudentId} makeups />
         <div className={styles.lessonToolbar}><div role="group" aria-label="Lesson view">{(['list', 'calendar'] as const).map(value => <ControlButton key={value} kind="toggle" aria-pressed={view === value} selected={view === value} onClick={() => setView(value)}>{value === 'list' ? <List size={16} aria-hidden="true" /> : <Grid2X2 size={16} aria-hidden="true" />}{value === 'list' ? 'List' : 'Calendar'}</ControlButton>)}</div><Button onClick={openMakeups}>{live && !live.booking ? 'Makeup credits' : 'Schedule a makeup'} ({scopedCredits?.length ?? scopedUnused.length})</Button></div>
         {scheduleError && <p role="alert">{scheduleError}</p>}
+        {live?.changes && <ParentLessonChangeRequests tenant={live.changes.tenant} studentId={studentId} onChanged={live.changes.refresh} />}
         {view === 'calendar' ? calendar : <DenseSectionPanel title="Upcoming lessons" headingLevel="h2" actions={filteredLessons.length > lessonLimit ? <Button variant="secondary" size="sm" onClick={() => setLessonLimit(value => value + 16)}>Show more lessons</Button> : undefined}>{renderLessons()}</DenseSectionPanel>}
       </> : section === 'account' ? <>
         <div className={styles.intro}><h1>Account</h1></div>
