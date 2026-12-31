@@ -180,3 +180,26 @@ test('prototype brand palette resolves from any school configuration with zero h
   // Existing Studio image route remains untouched.
   assert.match(read('app/dashboard/website-content/studio/image/page.tsx'), /<ContentStudio connected contentKind="design" startNewImage \/>/)
 })
+
+test('Studio artwork payload helpers satisfy parseComposition and parseFlyerOutput contracts', () => {
+  const harness = createHarness()
+  const { emptyComposition, parseComposition } = harness.load('lib/studio-composition.ts')
+  const { parseFlyerOutput } = harness.load('lib/flyer-formats.ts')
+  const { prototypeFormatPresets } = load()
+
+  assert.doesNotThrow(() => parseComposition(emptyComposition()))
+  assert.doesNotThrow(() => parseComposition({
+    ...emptyComposition(),
+    flyerBackgroundColor: '#112233',
+    flyerAccentColor: '#AA5500',
+  }))
+
+  for (const preset of prototypeFormatPresets) {
+    assert.doesNotThrow(() => parseFlyerOutput({
+      platform: 'custom',
+      width: preset.width,
+      height: preset.height,
+      use: preset.use,
+    }))
+  }
+})

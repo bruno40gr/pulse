@@ -11,7 +11,7 @@ import type { StudioDraft } from './content-studio'
 import { assetPath, contentAssetId, privateAssetId, uuidPattern } from './website-content'
 import { contentJson, limitedBody } from './website-content-server'
 import { downloadContentImage, uploadContentImage } from './cloudinary-content'
-import { parseComposition } from './studio-composition'
+import { emptyComposition, parseComposition } from './studio-composition'
 import { providerCanvas } from './provider-canvas'
 import { logoArea, logoAreaOnCanvas } from './logo-area'
 import { logoAreaLimits, logoAreaStructure, strayMarks } from './artwork-composition'
@@ -116,7 +116,13 @@ export async function generateStudioArtwork(input: Record<string, unknown>, cont
     return contentJson({ error: 'Choose a valid JPG, PNG, or WebP style reference image up to 4 MB.' }, 400)
   }
   let current
-  try { current = parseComposition(input.current ?? {}) }
+  try {
+    const rawCurrent =
+      input.current && typeof input.current === 'object' && !Array.isArray(input.current)
+        ? (input.current as Record<string, unknown>)
+        : {}
+    current = parseComposition({ ...emptyComposition(), ...rawCurrent })
+  }
   catch { return contentJson({ error: 'Open a valid design before generating artwork.' }, 400) }
   const [selection, settings, design, references] = await Promise.all([
     cropIds.length

@@ -47,6 +47,10 @@ export function parseComposition(value: unknown): Record<string, string | number
   return result
 }
 
+export function emptyComposition(): Record<string, string | number | null> {
+  return Object.fromEntries(Object.keys(properties).map(key => [key, null]))
+}
+
 export function compositionState(draft: StudioDraft) {
   return Object.fromEntries(Object.keys(properties).map(key => [key,
     draft.flyerDirection?.[key as keyof NonNullable<StudioDraft['flyerDirection']>] ??

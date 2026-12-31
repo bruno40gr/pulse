@@ -597,7 +597,16 @@ export default function ImageStudioPrototype({ initialBrand, connected = true }:
               permission: true,
               includeLogo: formatBrief.includeLogo,
               logoSize: formatBrief.logoSize,
-              current: chosenPalette ? { palette: chosenPalette } : {},
+              current:
+                chosenPalette?.colors?.[0] && /^#[0-9A-Fa-f]{6}$/.test(chosenPalette.colors[0])
+                  ? {
+                      flyerBackgroundColor: chosenPalette.colors[0],
+                      flyerAccentColor:
+                        chosenPalette.colors[2] && /^#[0-9A-Fa-f]{6}$/.test(chosenPalette.colors[2])
+                          ? chosenPalette.colors[2]
+                          : null,
+                    }
+                  : undefined,
             }),
           })
           const payload = (await response.json().catch(() => null)) as {
