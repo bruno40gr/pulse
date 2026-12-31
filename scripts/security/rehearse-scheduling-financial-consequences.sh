@@ -32,6 +32,7 @@ create table public.tenant_memberships (
 );
 create table public.accounts (id uuid primary key, tenant_id uuid not null, name text);
 create table public.students (
+  person_id uuid not null,
   id uuid primary key,
   tenant_id uuid not null,
   account_id uuid not null references public.accounts(id),
@@ -62,8 +63,8 @@ create table public.operational_calendar_segments (
   teacher_person_id uuid,location text,room text,primary key(series_id,effective_from)
 );
 create table public.operational_calendar_series_students(tenant_id uuid,series_id uuid,student_id uuid,enrollment_id uuid,joined_on date,left_on date);
-create table public.contact_billing_terms(tenant_id uuid,account_id uuid,student_id uuid,enrollment_id uuid,starts_on date,ends_before date,basis text,plan_id text,rate_cents int);
-create table public.contact_billing_periods(id uuid,enrollment_id uuid,service_start date,service_end date);
+create table public.contact_billing_terms(tenant_id uuid,account_id uuid,student_id uuid,enrollment_id uuid,starts_on date,ends_before date,basis text,plan_id text,rate_cents int,verified_at timestamptz default now());
+create table public.contact_billing_periods(id uuid,enrollment_id uuid,service_start date,service_end date,verified_at timestamptz default now());
 create table public.contact_tuition_lines(tenant_id uuid,account_id uuid,invoice_id uuid,period_id uuid);
 create table public.booking_invoices(tenant_id uuid,account_id uuid,invoice_id uuid,booking_id text);
 create table public.service_invoice_payers(tenant_id uuid,account_id uuid,person_id uuid,verified_at timestamptz,revoked_at timestamptz);

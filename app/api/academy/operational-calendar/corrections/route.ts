@@ -1,3 +1,4 @@
+import { schedulingFinancialPilot } from '@/lib/scheduling-financial-pilot'
 import { NextResponse } from 'next/server'
 import { authorizeTenantRequest } from '@/lib/tenant-request'
 import { supabaseAdmin } from '@/lib/supabase/admin'
@@ -37,6 +38,11 @@ export async function POST(request: Request) {
     const body = JSON.parse(raw) as Record<string, unknown>
     const action = String(body?.action || '')
     if (!actions.includes(action as typeof actions[number])) return reply({ error: 'Choose preview or apply.' }, 400)
+
+    // A calendar fingerprint alone never authorizes a pilot write.
+    if (action !== 'preview' && schedulingFinancialPilot(access.identity.tenantId)) {
+      return reply({ error: 'Review the lesson and its financial consequences before confirming.' }, 409)
+    }
 
     const base = ['action', 'series_id', 'revision', 'reason', 'scope', 'patch']
     const expected = action === 'preview' ? base : [...base, 'preview_fingerprint']

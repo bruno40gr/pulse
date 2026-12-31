@@ -2,12 +2,13 @@
 -- Exercises real tables, locks, SHA-256 fingerprints, immutable ledgers, reversals, and reconciliation.
 DO $$
 DECLARE
-  v_tenant uuid := '11111111-1111-1111-1111-111111111111';
+  v_tenant uuid := '00000000-0000-0000-0000-000000000001';
   v_role_owner uuid := '11111111-1111-1111-1111-111111111101';
   v_role_instr uuid := '11111111-1111-1111-1111-111111111102';
   v_owner uuid := '22222222-2222-2222-2222-222222222201';
   v_instr uuid := '22222222-2222-2222-2222-222222222202';
   v_acct uuid := '33333333-3333-3333-3333-333333333301';
+  v_person uuid := gen_random_uuid();
   v_student uuid := '44444444-4444-4444-4444-444444444401';
   v_enroll uuid := '55555555-5555-5555-5555-555555555501';
   v_series uuid := '66666666-6666-6666-6666-666666666601';
@@ -45,7 +46,7 @@ BEGIN
     (v_owner, v_tenant, v_role_owner, 'active', false),
     (v_instr, v_tenant, v_role_instr, 'active', false);
   INSERT INTO public.accounts VALUES (v_acct, v_tenant, 'Elena Rivera');
-  INSERT INTO public.students VALUES (v_student, v_tenant, v_acct);
+  INSERT INTO public.students VALUES (v_person, v_student, v_tenant, v_acct);
   INSERT INTO public.enrollments VALUES (v_enroll, v_tenant, v_student, 'private');
   INSERT INTO public.academy_workspaces VALUES (
     v_tenant, 1,
@@ -79,8 +80,8 @@ BEGIN
     VALUES (v_tenant, v_acct, v_cash_booking, v_inv_booking, 3000);
 
   -- =========================================================================
-  INSERT INTO public.contact_billing_terms VALUES(v_tenant,v_acct,v_student,v_enroll,'2027-01-01',null,'Per scheduled lesson','monthly',5000);
-  INSERT INTO public.contact_billing_periods VALUES(v_enroll,v_enroll,'2027-01-01','2027-03-01');
+  INSERT INTO public.contact_billing_terms VALUES(v_tenant,v_acct,v_student,v_enroll,least(current_date-2,date '2027-01-01'),null,'Per scheduled lesson','monthly',5000);
+  INSERT INTO public.contact_billing_periods VALUES(v_enroll,v_enroll,least(current_date-2,date '2027-01-01'),greatest(current_date+2,date '2027-03-01'));
   INSERT INTO public.contact_tuition_lines VALUES(v_tenant,v_acct,v_inv_tuition,v_enroll);
   INSERT INTO public.booking_invoices VALUES(v_tenant,v_acct,v_inv_booking,'booking-room-b');
   INSERT INTO public.operational_calendar_segments VALUES(v_series,'2027-01-01',2,'15:00',30,v_owner,'Studio','A');
@@ -100,7 +101,83 @@ BEGIN
       'occurrenceId',v_occ_move,'originalWallStart','2027-01-12T15:00','proposedWallStart','2027-01-13T15:00');
     bad jsonb; failures text[] := '{}'; candidate jsonb; reviewed jsonb;
   BEGIN
+    DECLARE
+      roster jsonb:=(base-'studentId'-'accountId')||jsonb_build_object('studentPersonId',v_person);
+    BEGIN
+      BEGIN
+        PERFORM public.preview_scheduling_financial_consequences(v_tenant,v_owner,'supabase',
+          roster||jsonb_build_object('studentPersonId',v_student));
+        ASSERT false,'Wrong calendar identity accepted';
+      EXCEPTION WHEN SQLSTATE 'PT409' THEN NULL; END;
+      reviewed:=public.preview_scheduling_financial_consequences(v_tenant,v_owner,'supabase',roster);
+      ASSERT EXISTS(SELECT FROM public.scheduling_change_proposals WHERE id=(reviewed->>'proposalId')::uuid
+        AND student_id=v_student AND account_id=v_acct);
+      BEGIN
+        UPDATE public.students SET person_id=gen_random_uuid() WHERE id=v_student;
+        PERFORM public.commit_scheduling_financial_consequences(v_tenant,v_owner,'supabase',gen_random_uuid(),
+          (reviewed->>'proposalId')::uuid,reviewed->>'fingerprint','confirmed');
+        ASSERT false,'Stale roster accepted';
+      EXCEPTION WHEN SQLSTATE 'PT409' THEN NULL; END;
+      BEGIN
+        PERFORM public.commit_scheduling_financial_consequences(v_tenant,v_owner,'supabase',gen_random_uuid(),
+          (reviewed->>'proposalId')::uuid,reviewed->>'fingerprint','confirmed');
+        ASSERT (SELECT wall_start='2027-01-13 15:00' FROM public.operational_calendar_occurrences WHERE id=v_occ_move);
+        RAISE EXCEPTION USING ERRCODE='P0T01';
+      EXCEPTION WHEN SQLSTATE 'P0T01' THEN NULL; END;
+      RAISE NOTICE 'Calendar person to billing account and locked recheck passed';
+    END;
     reviewed := public.preview_scheduling_financial_consequences(v_tenant,v_owner,'supabase',base);
+    -- An otherwise authorized owner at a different school must not reach the pilot.
+    DECLARE
+      other_school uuid:=gen_random_uuid();
+      other_owner uuid:=gen_random_uuid();
+      other_role uuid:=gen_random_uuid();
+    BEGIN
+      INSERT INTO public.tenants VALUES(other_school,'other','Other School');
+      INSERT INTO public.roles VALUES(other_role,other_school,'owner');
+      INSERT INTO public.tenant_memberships VALUES(other_owner,other_school,other_role,'active',false);
+      INSERT INTO public.accounts VALUES(other_owner,other_school,'Fictional account');
+      INSERT INTO public.contact_charges(tenant_id,account_id,id,description,cents,credit,due,created_by,issued_at,issued_by)
+        VALUES(other_school,other_owner,other_owner,'Other school',100,99,current_date,other_owner,now(),other_owner);
+      BEGIN
+        UPDATE public.contact_charges SET credit=cents WHERE tenant_id=other_school;
+        ASSERT false,'Full waiver was available outside Headliner';
+      EXCEPTION WHEN check_violation THEN NULL; END;
+      PERFORM public.scheduling_financial_actor_check(other_school,other_owner,'supabase');
+      ASSERT false,'Pilot accepted another school';
+    EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+    BEGIN
+      DELETE FROM public.contact_billing_periods WHERE enrollment_id=v_enroll;
+      PERFORM public.preview_scheduling_financial_consequences(v_tenant,v_owner,'supabase',base);
+      ASSERT false,'Terms alone authorized a move';
+    EXCEPTION WHEN SQLSTATE 'PT409' THEN ASSERT SQLERRM='Review billing coverage for all affected dates'; END;
+    BEGIN
+      UPDATE public.contact_billing_terms SET verified_at=NULL WHERE enrollment_id=v_enroll;
+      PERFORM public.preview_scheduling_financial_consequences(v_tenant,v_owner,'supabase',base);
+      ASSERT false,'Unverified terms accepted';
+    EXCEPTION WHEN SQLSTATE 'PT409' THEN ASSERT SQLERRM='Verify billing terms for this lesson'; END;
+    BEGIN
+      UPDATE public.contact_billing_periods SET service_end='2027-01-13' WHERE enrollment_id=v_enroll;
+      INSERT INTO public.contact_billing_periods VALUES(gen_random_uuid(),v_enroll,'2027-01-13','2027-03-01');
+      PERFORM public.preview_scheduling_financial_consequences(v_tenant,v_owner,'supabase',base);
+      ASSERT false,'Move into a different billing period accepted';
+    EXCEPTION WHEN SQLSTATE 'PT409' THEN ASSERT SQLERRM='Review billing coverage for all affected dates'; END;
+    BEGIN
+      UPDATE public.contact_billing_periods SET service_end='2027-02-23' WHERE enrollment_id=v_enroll;
+      PERFORM public.preview_scheduling_financial_consequences(v_tenant,v_owner,'supabase',
+        (base-'proposedWallStart')||jsonb_build_object('kind','reschedule_recurring','scope','series_from_date',
+        'effectiveFrom','2027-01-12','proposedDeltaMinutes',30));
+      ASSERT false,'Weekly change included an uncovered future lesson';
+    EXCEPTION WHEN SQLSTATE 'PT409' THEN ASSERT SQLERRM='Review billing coverage for all affected dates'; END;
+    BEGIN
+      UPDATE public.contact_billing_periods SET id=gen_random_uuid() WHERE enrollment_id=v_enroll;
+      PERFORM public.commit_scheduling_financial_consequences(v_tenant,v_owner,'supabase',gen_random_uuid(),
+        (reviewed->>'proposalId')::uuid,reviewed->>'fingerprint','confirmed');
+      ASSERT false,'Replaced period accepted on confirmation';
+    EXCEPTION WHEN SQLSTATE 'PT409' THEN ASSERT SQLERRM LIKE 'Consequence preview changed%'; END;
+    ASSERT (SELECT wall_start='2027-01-12 15:00' FROM public.operational_calendar_occurrences WHERE id=v_occ_move);
+    ASSERT NOT EXISTS(SELECT FROM public.scheduling_financial_adjustments);
+    RAISE NOTICE 'Pilot isolation, verified terms, exclusive periods, series coverage and stale checks passed';
     candidate := public.preview_scheduling_financial_consequences(v_tenant,v_owner,'supabase',
       base||jsonb_build_object('proposedWallStart','2027-01-13T16:00'));
     IF reviewed->>'fingerprint' = candidate->>'fingerprint' THEN failures:=array_append(failures,'same fingerprint'); END IF;

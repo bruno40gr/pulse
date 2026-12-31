@@ -272,11 +272,23 @@ begin
         options:=parent_lesson_options(t,a,target);
         assert options->>'credit'='false' and options->>'notice'='48' and options->>'timely'='false';
         if to_regprocedure('public.compute_scheduling_financial_consequences(uuid,jsonb)') is not null then
-        staff_quote:=compute_scheduling_financial_consequences(t,proposal);
-        assert staff_quote#>>'{makeup,noticeHours}'=options->>'notice';
-        assert (staff_quote#>>'{makeup,delta}')::int=(options->>'credit')::boolean::int;
-        assert (staff_quote#>>'{financial,balanceDeltaCents}')::int=0;
-        raise notice 'Parent and staff private move, timely and late cancellation quotes agree';
+          -- The synthetic short-notice clock often moves a 2028 lesson outside
+          -- its verified period. Staff must then refuse even a zero-dollar quote.
+          if exists(select from contact_billing_periods bp join operational_calendar_occurrences o on o.id=target
+              where bp.id=period and o.wall_start::date>=bp.service_start and o.wall_start::date<bp.service_end) then
+            staff_quote:=compute_scheduling_financial_consequences(t,proposal);
+            assert staff_quote#>>'{makeup,noticeHours}'=options->>'notice';
+            assert (staff_quote#>>'{makeup,delta}')::int=(options->>'credit')::boolean::int;
+            assert (staff_quote#>>'{financial,balanceDeltaCents}')::int=0;
+          else
+            begin
+              perform compute_scheduling_financial_consequences(t,proposal);
+              assert false,'Out-of-period staff cancellation was accepted';
+            exception when sqlstate 'PT409' then
+              assert sqlerrm='Review billing coverage for all affected dates';
+            end;
+          end if;
+          raise notice 'Parent and staff move and cancellation coverage checks passed';
         end if;
         assert change_parent_lesson(t,login,target,options->>'version','cancel',null)->>'credit'='false';
         assert not exists(select from makeup_credits where source_occurrence_id=target);
