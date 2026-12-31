@@ -45,6 +45,7 @@ export async function middleware(request: NextRequest) {
         (pathname === '/parent-portal' && request.method === 'GET') ||
         (pathname === '/api/academy/parent-portal/email' && request.method === 'POST') ||
         (((pathname === '/api/academy/parent-portal' && request.method === 'GET') ||
+          (pathname === '/api/academy/parent-portal/lesson-changes' && (request.method === 'GET' || request.method === 'POST')) ||
           ((pathname === '/api/academy/parent-portal/makeups' || pathname === '/api/academy/parent-portal/notes' || pathname === '/api/academy/parent-portal/billing' || pathname === '/api/academy/parent-portal/contact' || pathname === '/api/academy/parent-portal/dependents' || pathname === '/api/academy/parent-portal/lessons') && request.method === 'POST')) &&
           request.cookies.getAll().some(c => /^odeon-parent(?:\.\d+)?$/.test(c.name)))
       )) {
