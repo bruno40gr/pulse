@@ -207,7 +207,7 @@
   width: 16px;
   height: 16px;
   margin: 0;
-  accent-color: var(--color-interaction, #111827);
+  accent-color: var(--interaction-selected);
   cursor: pointer;
   flex-shrink: 0;
 }

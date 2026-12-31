@@ -616,7 +616,8 @@ export default function ContentStudio({ connected = false, contentKind, startNew
     setErrors([])
     setStudioSection(destination)
   }
-  const newDesignAction = <Button disabled={!ready || busy} onClick={() => navigateStudio('newDesign')}>New Image</Button>
+  const newImageHref = tenant ? `/dashboard/website-content/studio/image?tenant=${encodeURIComponent(tenant)}` : '/dashboard/website-content/studio/image'
+  const newDesignAction = <Button disabled={!ready || busy} onClick={() => { window.location.href = newImageHref }}>New Image</Button>
   const designSetup = directEditor && !!draft && draft.kind === 'design' && !hasGeneratedDesign(draft) && !generatingDesign
 
   return <div className={focusedDesign ? `${styles.light} ${styles.focusDesign}` : styles.light}><fieldset disabled={busy || savingReference} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}><main className={styles.shell}>

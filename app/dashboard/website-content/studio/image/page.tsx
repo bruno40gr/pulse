@@ -1,7 +1,7 @@
-import ContentStudio from '@/components/content-studio/ContentStudio'
+import ImageStudioPrototype from '@/components/content-studio/ImageStudioPrototype'
 
-export const metadata = { title: 'Image Editor', robots: { index: false, follow: false } }
+export const metadata = { title: 'Creative Studio', robots: { index: false, follow: false } }
 
 export default function ImageEditorPage() {
-  return <ContentStudio connected contentKind="design" startNewImage />
+  return <ImageStudioPrototype connected />
 }

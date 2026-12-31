@@ -97,7 +97,8 @@ test('the Templates screen reads the workspace, not an open design', () => {
 test('New Image opens the template picker and offers template creation in the same workspace', () => {
   const studio = read('components/content-studio/ContentStudio.tsx')
   const action = studio.slice(studio.indexOf('const newDesignAction'), studio.indexOf('\n', studio.indexOf('const newDesignAction')))
-  assert.match(action, /onClick=\{\(\) => navigateStudio\('newDesign'\)\}/)
+  assert.match(action, /window\.location\.href = newImageHref/)
+  assert.match(studio, /const newImageHref = .*\/dashboard\/website-content\/studio\/image/)
   assert.doesNotMatch(action, /setStudioSection\('(templates|createTemplate)'\)/)
   // The picker selects a saved template and opens the editor; it offers no create or edit action.
   const picker = studio.slice(studio.indexOf("studioSection === 'newDesign' && (savedTemplates.length"),

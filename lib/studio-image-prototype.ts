@@ -440,16 +440,44 @@ export function contrastInk(hex: string) {
   return hexLuminance(hex) > 0.42 ? '#111827' : '#FFFFFF'
 }
 
+export function imagePaletteSettings(choice?: ReturnType<typeof studioPaletteChoices>[number]) {
+  const role = (key: string, fallback: number) => choice?.roles?.find(item => item.key === key)?.color ?? choice?.colors[fallback]
+  return { background: role('dominant', 0), secondary: role('secondary', 1), accent: role('accent', 2) }
+}
+
+const imageSchemeLimit = 6
+
+// Prefer different dominant colors in the school's order. Keep the full
+// library available to restore and regenerate existing drafts.
+export function imageSchemeShortlist(schemes: ReturnType<typeof studioPaletteChoices>, selectedKey?: string) {
+  if (schemes.length <= imageSchemeLimit) return schemes
+  const leads = new Set<string>()
+  const distinct = schemes.filter(scheme => {
+    const lead = (imagePaletteSettings(scheme).background ?? scheme.colors[0]).toUpperCase()
+    if (leads.has(lead)) return false
+    leads.add(lead)
+    return true
+  })
+  const shortlist = [...distinct, ...schemes.filter(item => !distinct.includes(item))].slice(0, imageSchemeLimit)
+  const selected = schemes.find(scheme => scheme.key === selectedKey)
+  if (selected && !shortlist.includes(selected)) {
+    shortlist.pop()
+    shortlist.push(selected)
+  }
+  return shortlist
+}
+
 export function resolveBrandPalette(brand?: BrandContext, paletteKey?: string): ResolvedBrandPalette {
   const choices = studioPaletteChoices(brand)
   const chosen = paletteKey ? choices.find(option => option.key === paletteKey) : undefined
+  const scheme = imagePaletteSettings(chosen)
   const faces = brand ? brandTypographyFaces(brand.design) : { expressive: '', serious: '', body: '' }
 
   const valid = (value?: string) => (value && brandColorPattern.test(value) ? value.toUpperCase() : '')
 
-  const dominant = valid(chosen?.colors[0]) || valid(brand?.design.primaryColor) || neutralFallbackPalette.primary
-  let secondary = valid(chosen?.colors[1]) || valid(brand?.design.secondaryColor) || neutralFallbackPalette.secondary
-  let accent = valid(chosen?.colors[2]) || valid(brand?.design.accentColor) || neutralFallbackPalette.accent
+  const dominant = valid(scheme.background) || valid(brand?.design.primaryColor) || neutralFallbackPalette.primary
+  let secondary = valid(scheme.secondary) || valid(brand?.design.secondaryColor) || neutralFallbackPalette.secondary
+  let accent = valid(scheme.accent) || valid(brand?.design.accentColor) || neutralFallbackPalette.accent
 
   if (dominant === secondary) {
     secondary = hexLuminance(dominant) > 0.5 ? '#111827' : '#F8FAFC'

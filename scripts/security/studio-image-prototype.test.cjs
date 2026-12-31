@@ -172,13 +172,13 @@ test('prototype brand palette resolves from any school configuration with zero h
   for (const file of [
     'lib/studio-image-prototype.ts',
     'components/content-studio/ImageStudioPrototype.tsx',
+    'app/dashboard/website-content/studio/image/page.tsx',
     'app/dashboard/website-content/studio/image-prototype/page.tsx',
   ]) {
     const source = read(file)
     assert.doesNotMatch(source, /headliner/i, `${file} must remain brand-agnostic`)
   }
-  // Existing Studio image route remains untouched.
-  assert.match(read('app/dashboard/website-content/studio/image/page.tsx'), /<ContentStudio connected contentKind="design" startNewImage \/>/)
+  assert.match(read('app/dashboard/website-content/studio/image/page.tsx'), /<ImageStudioPrototype connected \/>/)
 })
 
 test('Studio artwork payload helpers satisfy parseComposition and parseFlyerOutput contracts', () => {
@@ -202,4 +202,32 @@ test('Studio artwork payload helpers satisfy parseComposition and parseFlyerOutp
       use: preset.use,
     }))
   }
+})
+
+test('saved program schemes preserve the accent after a second secondary color and stay school-specific', () => {
+  const { imagePaletteSettings, resolveBrandPalette } = load()
+  const { studioPaletteChoices } = createHarness().load('lib/studio-refinement.ts')
+  const colors = ['#FFEEDD', '#FAFAFA', '#EDCB00', '#BA6262', '#006655']
+  const roles = ['dominant', 'secondary', 'secondary2', 'accent', 'accent2'].map((key, i) =>
+    ({ key, color: colors[i], pct: [40, 25, 20, 10, 5][i], application: '' }))
+  const school = { design: { palettes: [{ name: 'Buds', program: 'Junior', colors, roles }] } }
+  const choices = studioPaletteChoices(school)
+  assert.equal(choices.length, 1)
+  assert.equal(imagePaletteSettings(choices[0]).accent, colors[3])
+  assert.equal(resolveBrandPalette(school, choices[0].key).accent, colors[3])
+  assert.equal(resolveBrandPalette({ design: { primaryColor: '#003355' } }, choices[0].key).dominant, '#003355')
+})
+
+test('the picker keeps six distinct leads and reopens any saved scheme without changing the library', () => {
+  const { imageSchemeShortlist } = load()
+  const { studioPaletteChoices } = createHarness().load('lib/studio-refinement.ts')
+  const palettes = ['#227744', '#FAFAFA', '#227744', '#7844AA', '#DD9944', '#110022', '#BBAAFF', '#FF5555'].map((lead, i) =>
+    ({ name: 'Scheme ' + i, program: '', colors: [lead, '#EEEEEE', '#124578'] }))
+  const choices = studioPaletteChoices({ design: { palettes } })
+  const indices = list => Array.from(list, item => choices.indexOf(item))
+  assert.deepEqual(indices(imageSchemeShortlist(choices)), [0, 1, 3, 4, 5, 6])
+  assert.deepEqual(indices(imageSchemeShortlist(choices, choices[7].key)), [0, 1, 3, 4, 5, 7])
+  assert.deepEqual(indices(imageSchemeShortlist(choices.slice(0, 3))), [0, 1, 2])
+  assert.deepEqual(indices(imageSchemeShortlist(choices.slice(0, 6))), [0, 1, 2, 3, 4, 5])
+  assert.equal(choices.length, 8)
 })
