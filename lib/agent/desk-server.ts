@@ -34,6 +34,32 @@ export async function readDesk(
       !Array.isArray(data.occurrences)
     )
       return unavailable
+    if (tool === 'attendanceHistory') {
+      const { computeAttendanceSignals } = await import('../attendance-signals')
+      const { isNonStudentBooking } = await import('../contact-kind')
+      const result = await supabaseAdmin.from('enrollments')
+        .select('instrument,service_type,plan_name,session_name,lesson_day,lesson_time,custom_fields,students!inner(client_status,people!inner(first_name,last_name,opted_out))',{count:'exact'})
+        .eq('tenant_id',tenant).eq('students.tenant_id',tenant).eq('students.people.tenant_id',tenant)
+        .eq('students.people.opted_out',false).in('students.client_status',['active','member'])
+      if (result.error || !result.data || result.count !== result.data.length) return unavailable
+      const lines: string[] = []
+      let latest = ''
+      for (const row of result.data) {
+        if (isNonStudentBooking(row)) continue
+        const signals = computeAttendanceSignals(row.custom_fields?.attendance)
+        if (!signals.latest_session) continue
+        if (signals.latest_session > latest) latest = signals.latest_session
+        if (signals.consecutive_missed < 2) continue
+        const student = Array.isArray(row.students) ? row.students[0] : row.students
+        const person = Array.isArray(student?.people) ? student.people[0] : student?.people
+        if (!person) return unavailable
+        lines.push([person.first_name,person.last_name].filter(Boolean).join(' ') + ' · ' + (row.instrument || 'Lesson') + ' · ' + signals.consecutive_missed + ' no-shows through ' + signals.latest_session)
+      }
+      if (!latest) return { ...unavailable, answer:'No attendance history is available for current members.' }
+      return {status:'answered',question,answer:['Insights · Enrollment history through ' + latest,
+        lines.length + ' enrollments end with at least two consecutive no-shows.',...lines.sort(),
+        'Check recent attendance and prior outreach before contacting families.'].join('\n')}
+    }
     return await deskAnswer(question, tool, prior, data.occurrences, state.setup, {
       bookings: (dates) => betaCalendarOccurrences(state.snapshot.data, [], [], dates),
       async members(ids) {

@@ -74,7 +74,7 @@ export async function deskAnswer(
           ? today
           : date
   const saved = prior?.kind === 'desk' && isIsoDay(prior.day) ? prior.day : undefined
-  const day = explicit || (weekday >= 0 ? shift(today, (weekday - index(today) + 7) % 7) : week ? today : saved)
+  const day = explicit || (weekday >= 0 ? shift(today, (weekday - index(today) + 7) % 7) : week ? today : tool === 'absent' ? (prior?.tool === 'absent' ? saved : undefined) || today : saved)
   const number = q.match(/(?:mon|tues|wednes|thurs|fri|satur|sun)day\s+(\d{1,2})\b/)
   if (
     !isIsoDay(day) ||
@@ -221,32 +221,42 @@ export async function deskAnswer(
     )
   }
   if (tool === 'absent') {
-    if (!scheduled.length) return reply(label + ' · No lessons scheduled.')
-    const marks = await read.marks(scheduled.map((o) => o.id))
-    const names: string[] = []
-    let unknown = 0
-    for (const o of scheduled) {
+    const clock = new Intl.DateTimeFormat('en-GB', {timeZone:zone,hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(now)
+    if (day > today) return reply(label + ' · Attendance is available after lessons end.')
+    const ended = scheduled.filter(o => day < today || o.end <= clock)
+    if (!ended.length) return reply(label + (scheduled.length ? ' · No lessons have ended yet.' : ' · No lessons scheduled.'))
+    const marks = await read.marks(ended.map(o => o.id))
+    const teachers = new Map<string,{name:string; count:number}>()
+    const absent: string[] = []
+    let excused = 0, missingLessons = 0, missingEntries = 0
+    for (const o of ended) {
       if (!o.studentIds.length) return missing('A lesson roster is incomplete.')
-      o.studentIds.forEach((id, i) => {
-        const status = marks.find((m) => m.occurrence_id === o.id && m.student_person_id === id)?.status
-        if (status === 'No-show' || status === 'Excused absence')
-          names.push(o.studentNames[i] || 'Unnamed student')
-        else if (status !== 'Present') unknown++
-      })
+      let unmarked = false
+      for (const [i,id] of o.studentIds.entries()) {
+        const mark = marks.find(m => m.occurrence_id === o.id && m.student_person_id === id)
+        if (mark?.status === 'No-show') absent.push(o.studentNames[i] || 'Unnamed student')
+        else if (mark?.status === 'Excused absence') excused++
+        else if (mark?.status !== 'Present') { unmarked = true; missingEntries++ }
+      }
+      if (unmarked) {
+        missingLessons++
+        const key = o.teacherId || o.teacherName || 'unassigned'
+        const teacher = teachers.get(key) ?? {name:o.teacherName || 'Unassigned',count:0}
+        teacher.count++
+        teachers.set(key,teacher)
+      }
     }
-    if (!marks.length)
-      return missing(
-        label +
-          ' · Attendance is unmarked for all ' +
-          scheduled.length +
-          ' lessons. I can’t verify who missed class.',
-      )
-    return reply(
-      label +
-        ' · ' +
-        (names.length ? 'Recorded absences include ' + list(names) + '.' : 'No recorded absences.') +
-        (unknown ? ' ' + unknown + ' attendance entries are unmarked.' : ''),
-    )
+    const lines = [label + ' · Attendance']
+    if (missingLessons) {
+      lines.push(missingEntries + (missingEntries === 1 ? ' unmarked entry across ' : ' unmarked entries across ') + missingLessons + (missingLessons === 1 ? ' lesson.' : ' lessons.'))
+      lines.push('Check with ' + [...teachers.values()].sort((a,b)=>b.count-a.count).map(t=>t.name+' ('+t.count+')').join(', ') + '.')
+      if (/draft a reminder/.test(q)) lines.push('Draft reminder — Please finish marking attendance for ' + label + ' so we can follow up with families. Thank you!')
+    } else lines.push('Attendance is complete for all finished lessons.')
+    if (absent.length) lines.push('Recorded no-shows include ' + list(absent) + '. Review previous outreach before contacting families.')
+    else if (missingEntries) lines.push('No confirmed no-shows so far.')
+    else lines.push('No recorded no-shows.')
+    if (excused) lines.push('Excused absences · ' + excused)
+    return reply(lines.join('\n'))
   }
   const active = rows.filter((o) => o.status === 'Scheduled')
   if (tool === 'reduction') {
