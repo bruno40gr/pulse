@@ -19,3 +19,9 @@ The staff page uses Odeon’s rule-based report interpreter and calculators. Que
 The staff route sends only a normalized question made of allowed reporting words, a previous report category and an allowed period. It sends no report rows, account identifiers, search values or chat history. Avoid entering personal information. Vocabulary checks cannot distinguish every name from a common word. A ten-call limit per membership per minute applies within each server instance. Set provider budget limits before a wider rollout.
 
 Test “How much did we bring in last month?” and “And this month?” with fictional records. Verify both answers against Income. Try a restricted staff-hours request and a refund request. A missing key, rejected plan or unavailable provider should lead to clarification without a fabricated total. Disable ODEON_AGENT_OPENAI to return to local matching only. Production activation and a real provider check remain separate.
+
+## Staff calendar lookup
+
+ODEON_AGENT_CALENDAR=1 enables one-off teacher and room checks within the staff page. It requires native enrollment, operational calendar corrections, operational events and complete duty and workspace reads. Admins also need staff read and scheduling management permissions. The public demo session remains excluded.
+
+Try “Find Alex’s piano availability on Friday” followed by “Looking at 4pm ideally” and “60 minutes”. The first search uses the shortest offered private lesson length unless specified. Every follow-up reloads the school schedule. Dates and times use school time. Weekdays mean the next matching day including today. Use an ISO date for a specific week. No student is selected. These are advisory teacher and room openings only. Student conflicts, credit eligibility, tuition and recurring moves require separate checks. Calendar requests run locally on the server without a model call.

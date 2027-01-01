@@ -509,14 +509,21 @@ test('ODE-113: enrollment movements reconcile separately from verified changes i
 })
 
 test('ODE-27: Agent requires its flag, current membership and report permissions on each turn', async t => {
+  const calendarFlag = process.env.ODEON_AGENT_CALENDAR
   const old = process.env.NEXT_PUBLIC_ODEON_AGENT
   t.after(() => {
+    if (calendarFlag === undefined) delete process.env.ODEON_AGENT_CALENDAR
+    else process.env.ODEON_AGENT_CALENDAR = calendarFlag
     if (old === undefined) delete process.env.NEXT_PUBLIC_ODEON_AGENT
     else process.env.NEXT_PUBLIC_ODEON_AGENT = old
   })
   const context = { roleKey: 'admin', permissions: new Set(['billing']), membershipId: 'current' }
   const reads = []
   const { POST } = loadTs('app/api/reporting/ask/route.ts', {
+    '@/lib/agent/calendar-server': { checkCalendar: async (_request, tenant, question, previous) => {
+      assert.equal(tenant, TENANT)
+      return { status: 'answered', question, answer: previous ? 'follow-up' : 'first' }
+    } },
     '@/lib/tenant-request': { authorizeTenantRequest: async () => ({ ok: true, tenantId: TENANT, context }) },
     '@/lib/permissions': { PERMISSIONS: { contactsRead: 'contacts', billingRead: 'billing', staffManage: 'staff' } },
     '@/lib/supabase/admin': { supabaseAdmin: { rpc: async (name, args) => {
@@ -528,12 +535,22 @@ test('ODE-27: Agent requires its flag, current membership and report permissions
     '@/lib/reporting-contract': loadTs('lib/reporting-contract.ts'),
     '@/lib/reporting-ask': loadAsk(),
   })
-  const ask = (q, membershipId = 'current') => POST(new Request('https://example.org/api/reporting/ask?report=income', {
-    method: 'POST', body: JSON.stringify({ q, membershipId }),
+  const ask = (q, membershipId = 'current', schedule) => POST(new Request('https://example.org/api/reporting/ask?report=income', {
+    method: 'POST', body: JSON.stringify({ q, membershipId, schedule }),
   }))
   delete process.env.NEXT_PUBLIC_ODEON_AGENT
   assert.equal((await ask('And last month?')).status, 404)
   process.env.NEXT_PUBLIC_ODEON_AGENT = '1'
+  const lookup = 'Is Alex free for piano on Friday?'
+  process.env.ODEON_AGENT_CALENDAR = '0'
+  assert.equal((await (await ask(lookup)).json()).status, 'unavailable')
+  process.env.ODEON_AGENT_CALENDAR = '1'
+  assert.equal((await ask(lookup)).status, 403)
+  context.roleKey = 'owner'
+  assert.equal((await (await ask(lookup)).json()).answer, 'first')
+  assert.equal((await (await ask('Looking at 4pm ideally', 'current', { day: '2027-01-15' })).json()).answer, 'follow-up')
+  context.roleKey = 'admin'
+  assert.equal((await ask('4pm', 'current', { day: '2027-01-15' })).status, 403)
   assert.equal((await ask('And last month?', 'previous')).status, 403)
   assert.equal((await ask('')).status, 400)
   assert.equal((await ask('x'.repeat(401))).status, 400)

@@ -110,7 +110,7 @@ export function ReportingAgent() {
       const response = account.tenantId === getActiveTenantId() ? await fetch('/api/reporting/ask?' + params, {
         method: 'POST', cache: 'no-store', signal: controller.signal,
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ q, membershipId: account.membershipId }),
+        body: JSON.stringify({ q, membershipId: account.membershipId, schedule: previous?.schedule }),
       }) : null
       if (request.current !== controller) return
       if (!response || account.tenantId !== getActiveTenantId() || [401, 403].includes(response.status)) {

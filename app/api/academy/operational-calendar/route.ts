@@ -145,6 +145,8 @@ export async function GET(request: Request) {
     }
     const canManageEvents = eventsEnabled && (context.roleKey === 'owner' || context.permissions.has(PERMISSIONS.schedulingManage))
     return NextResponse.json({
+      availabilityComplete: calendarEnabled && Array.isArray(data) && !workspace.error && !!workspace.data?.state?.setup &&
+        Array.isArray(duties.data?.assignments) && !('error' in duties && duties.error) && eventsEnabled && !eventsUnavailable,
       revision: null, tenant: access.tenantId, occurrences, eventsUnavailable, canManageEvents, canManageMakeups,
       ...(schedulingFinancialPilot(access.tenantId) ? { financialReview: true } : {}),
     }, { headers })

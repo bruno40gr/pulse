@@ -37,6 +37,7 @@ export type InterpretedReportingQuestion =
     }
 
 export type ReportingAskAnswer = {
+  schedule?: import('./agent/availability').SlotContext
   status: 'answered' | 'clarify' | 'unavailable'
   question: string
   reportId?: ReportingAskTarget
