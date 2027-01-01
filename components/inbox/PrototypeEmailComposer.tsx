@@ -1,7 +1,7 @@
 'use client'
 
 import { useContext, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
-import { ProfileComposerCancelContext, ProfileComposerToolbar } from './ProfileComposerToolbar'
+import { ContactComposerContext, ProfileComposerCancelContext, ProfileComposerToolbar } from './ProfileComposerToolbar'
 import { Bold, Italic, Underline, List, ListOrdered, Send } from 'lucide-react'
 import { ComposerFooter } from '@/components/ui/ComposerFooter'
 import { Button, Notice, Modal, ModalHeader, ModalBody, ModalFooter, PageHeader } from '@/components/ui'
@@ -39,6 +39,7 @@ export default function PrototypeEmailComposer({ name, email, student, draft, on
   allowBccOnly?: boolean
   onCollapse: () => void; onDiscard: () => void; replying: boolean; people: MockRecipient[]; templates: MockTemplate[]; onCreateTemplate: (template: MockTemplate) => void
 }) {
+  const mobileContact = useContext(ContactComposerContext)?.mobile
   const cancelProfileCompose = useContext(ProfileComposerCancelContext)
   const [managingRecipients, setManagingRecipients] = useState(false)
   const [mode, setMode] = useState<'write' | 'preview'>('write')
@@ -87,11 +88,11 @@ export default function PrototypeEmailComposer({ name, email, student, draft, on
         : ''
 
   const sendAction = !hideSendAction && <div aria-label="Email actions" style={{ ...line, justifyContent: 'flex-end', flexWrap: 'nowrap', flexShrink: 0 }}>
-      <Button style={{ whiteSpace: 'nowrap' }} disabled={disabled || placeholders.length > 0 || !!draft.recipients && !validMockEmailRecipients(draft.recipients, people, allowBccOnly) || !draft.subject.trim() || !prototypeHtmlText(draft.html).trim()} onClick={() => { if (placeholders.length) return; const content = messageHtml(); onSend(prototypeHtmlText(content, trustedImages), content) }}><Send size={14} />{cancelProfileCompose ? 'Send' : sendLabel}</Button>
+      <Button size={mobileContact ? 'toolbar' : 'md'} style={{ whiteSpace: 'nowrap' }} disabled={disabled || placeholders.length > 0 || !!draft.recipients && !validMockEmailRecipients(draft.recipients, people, allowBccOnly) || !draft.subject.trim() || !prototypeHtmlText(draft.html).trim()} onClick={() => { if (placeholders.length) return; const content = messageHtml(); onSend(prototypeHtmlText(content, trustedImages), content) }}><Send size={14} />{cancelProfileCompose ? 'Send' : sendLabel}</Button>
     </div>
 
   return <section aria-label="Email composer" style={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0, width: '100%', minWidth: 0, maxWidth: '100%', overflowWrap: 'anywhere' }}>
-    {cancelProfileCompose ? <ProfileComposerToolbar channel="email" onCancel={cancelProfileCompose}>{sendAction}</ProfileComposerToolbar> : title ? <PageHeader title={title} onBack={onBack} backLabel="Back to Communications" right={sendAction} singleLine /> : !hideSendAction && !footerLeadingAction && <div style={{ padding: `${spacing.lg} ${spacing.xl}` }}>{sendAction}</div>}
+    {mobileContact ? null : cancelProfileCompose ? <ProfileComposerToolbar channel="email" onCancel={cancelProfileCompose}>{sendAction}</ProfileComposerToolbar> : title ? <PageHeader title={title} onBack={onBack} backLabel="Back to Communications" right={sendAction} singleLine /> : !hideSendAction && !footerLeadingAction && <div style={{ padding: `${spacing.lg} ${spacing.xl}` }}>{sendAction}</div>}
     <div data-email-composer-body style={{ flex: 1, minHeight: 0, overflowY: 'auto', padding: `${spacing.lg} ${spacing.xl} ${spacing.xl}` }}>
       {sendBlockedReason && <p role="status" style={{ margin: `0 0 ${spacing.md}`, fontSize: typography.sizeSm, color: colors.textSecondary }}>{sendBlockedReason}</p>}
       <EmailComposerFields from={fromControl || <>{senderName} &lt;{senderEmail}&gt;</>} recipients={recipientSummary ? [{ label: 'To', content: recipientSummary }] : draft.recipients && !draft.contactOnly
@@ -139,12 +140,15 @@ export default function PrototypeEmailComposer({ name, email, student, draft, on
             selection.removeAllRanges(); selection.addRange(range)
             onChange({ ...draft, html: editor.current.innerHTML })
           }} />
-        {footer.html && <div aria-label="Your email signature" className={styles.signature} dangerouslySetInnerHTML={{ __html: sanitizePrototypeHtml(footer.html, trustedImages) }} />}
+        {footer.html && <div aria-label="Your email signature" className={styles.signature}>
+          {mobileContact && <div style={{ ...typography.bodySmall, color: colors.textSecondary }}>Signature</div>}
+          <div dangerouslySetInnerHTML={{ __html: sanitizePrototypeHtml(footer.html, trustedImages) }} />
+        </div>}
       </div>}
       {mode === 'preview' && <iframe title="Email preview" sandbox="" referrerPolicy="no-referrer" srcDoc={prototypePreviewDocument(messageHtml(), trustedImages)} style={{ border: 0, width: '100%', height: 390 }} />}
       </div>
     </div>
-    {footerLeadingAction && <ComposerFooter sticky leading={footerLeadingAction}>{sendAction}</ComposerFooter>}
+    {(mobileContact || footerLeadingAction) && <ComposerFooter sticky leading={footerLeadingAction}>{sendAction}</ComposerFooter>}
     {draft.recipients && <Modal isOpen={managingRecipients} onClose={() => setManagingRecipients(false)} ariaLabel="Manage recipients" size="lg">
       <ModalHeader title="Select email recipients" onClose={() => setManagingRecipients(false)} compact />
       <ModalBody style={{ display: 'flex', flexDirection: 'column' }}><PrototypeEmailRecipients people={people} recipients={draft.recipients} onChange={recipients => onChange({ ...draft, recipients })} fill /></ModalBody>

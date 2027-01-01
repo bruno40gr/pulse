@@ -6,14 +6,14 @@ const path = require('node:path')
 const root = path.resolve(__dirname, '../..')
 const source = file => fs.readFileSync(path.join(root, file), 'utf8')
 
-test('profile, billing and lead tabs share one fixed bar directly below the header', () => {
+test('profile, billing and lead tabs share one fixed bar', () => {
   const bar = source('components/ui/SlidePanelTabBar.tsx')
   assert.match(bar, /SLIDE_PANEL_TAB_BAR_HEIGHT = 54/)
   assert.match(bar, /height: SLIDE_PANEL_TAB_BAR_HEIGHT/)
   assert.match(bar, /minHeight: SLIDE_PANEL_TAB_BAR_HEIGHT/)
 
   const contact = source('components/contacts/LiveContactPanel.tsx')
-  assert.ok(contact.indexOf('<SlidePanelTabBar') < contact.indexOf('<AccountProfileToolbar'), 'Contact tabs precede the action bar')
+  assert.ok(contact.indexOf('<SlidePanelTabBar') > contact.indexOf('<AccountProfileToolbar'), 'Contact actions precede the tabs')
   assert.match(contact, /ariaLabel="Contact sections"/)
 
   const billing = source('components/contacts/ContactBilling.tsx')
@@ -66,7 +66,7 @@ test('custom panel headings use the same card title as string sections', () => {
 
 test('composer close returns to the profile at its final width instead of squeezing a split layout', () => {
   const layout = source('components/inbox/ProfileComposerLayout.tsx')
-  assert.match(layout, /SlidePanelCloseContext.Provider value=\{open \? onCancel : closePanel\}/)
+  assert.match(layout, /SlidePanelCloseContext.Provider value=\{open \? onCloseWorkspace \?\? onCancel : closePanel\}/)
   assert.match(layout, /setWidth\?\.\(mobile \|\| open \? '100dvw' : profileWidth, \{ animate: !closingComposer \}\)/)
   const panel = source('components/ui/SlidePanel.tsx')
   assert.match(panel, /options\?: \{ animate\?: boolean \}/)

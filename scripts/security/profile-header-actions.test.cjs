@@ -12,8 +12,10 @@ test('contact header owns secondary actions without changing existing gates or d
   assert.match(panel, /label: 'Delete contact'[^\n]+destructive: true, separator: true[^\n]+setDeleteOpen\(true\)/)
   assert.match(panel, /label: `View as \$\{name\}`[^\n]+setComingSoonFeature\('Impersonate'\)/)
   assert.match(panel, /!fundingOnly && !teacherScoped \? <ProfileEntryActions><OverflowMenu/)
-  assert.match(panel, /disabled=\{invalidEmail \|\| simulated \|\| saving/)
-  assert.match(panel, /disabled=\{invalidPhone \|\| saving/)
+  assert.ok(panel.includes('const canEmail = !invalidEmail && !simulated'))
+  assert.ok(panel.includes('disabled={!canEmail || saving}'))
+  assert.ok(panel.includes('const canSms = !invalidPhone'))
+  assert.ok(panel.includes('disabled={!canSms || saving}'))
   assert.match(panel, /badge=\{person \? <><ContactRelationshipBadges/)
 })
 

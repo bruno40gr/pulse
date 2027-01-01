@@ -18,6 +18,7 @@ interface SlidePanelProps {
   width?: string
   children: React.ReactNode
   overlayOpacity?: number
+  instantReturn?: boolean
   fullScreen?: boolean
   ariaLabel?: string
   closeOnBackdrop?: boolean
@@ -25,7 +26,9 @@ interface SlidePanelProps {
 }
 
 /** Presentation changes never change the portal or the children's React identity. */
-export function SlidePanel({ viewportWidthOnly = false, isOpen, onClose, width = 'min(75vw, 900px)', children, overlayOpacity = 0.3, fullScreen = false, ariaLabel, closeOnBackdrop = true, closeOnEscape = true }: SlidePanelProps) {
+export function SlidePanel({ instantReturn = false, viewportWidthOnly = false, isOpen, onClose, width = 'min(75vw, 900px)', children, overlayOpacity = 0.3, fullScreen = false, ariaLabel, closeOnBackdrop = true, closeOnEscape = true }: SlidePanelProps) {
+  const returning = useRef(false)
+  useLayoutEffect(() => { returning.current = instantReturn }, [instantReturn])
   const [workspaceWidth, setWorkspaceWidth] = useState<string>()
   const [animateWidth, setAnimateWidth] = useState(true)
   const updateWorkspaceWidth = useCallback<SlidePanelWidthSetter>((next, options) => {
@@ -39,7 +42,7 @@ export function SlidePanel({ viewportWidthOnly = false, isOpen, onClose, width =
   useEffect(() => () => { if (timer.current) clearTimeout(timer.current) }, [])
   const requestClose = () => {
     if (closing) return
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) { close.current(); return }
+    if (instantReturn || window.matchMedia('(prefers-reduced-motion: reduce)').matches) { close.current(); return }
     setClosing(true)
     timer.current = setTimeout(() => { timer.current = null; setClosing(false); close.current() }, 220)
   }
@@ -58,7 +61,7 @@ export function SlidePanel({ viewportWidthOnly = false, isOpen, onClose, width =
         if (event.target === event.currentTarget && closeOnBackdrop && isTop()) requestClose()
       }} className={closing ? styles.backdropExit : styles.backdropEnter} style={{ position: 'absolute', inset: 0, pointerEvents: 'auto', background: fullScreen ? colors.background : `rgba(0,0,0,${overlayOpacity})` }} />
       <div ref={dialogRef} role="dialog" aria-modal="true" aria-label={ariaLabel} aria-labelledby={ariaLabel ? undefined : titleId} tabIndex={-1}
-        className={`slide-panel slide-panel--${fullScreen ? 'fullscreen' : 'drawer'} ${styles.panel} ${animateWidth ? '' : styles.instantWidth} ${closing ? styles.exit : styles.enter}`}
+        className={`slide-panel slide-panel--${fullScreen ? 'fullscreen' : 'drawer'} ${styles.panel} ${animateWidth && !returning.current ? '' : styles.instantWidth} ${closing ? styles.exit : styles.enter}`}
         style={{ position: 'absolute', top: 0, right: 0, width: fullScreen ? '100%' : viewportWidthOnly ? workspaceWidth || width : `var(--slide-panel-width, ${workspaceWidth || width})`, maxWidth: '100%', minWidth: 0, height: '100%', maxHeight: '100%', boxSizing: 'border-box', pointerEvents: 'auto', background: fullScreen ? colors.background : colors.surface, boxShadow: fullScreen ? undefined : shadows.panel, display: 'flex', flexDirection: 'column', overflow: 'clip', overscrollBehavior: 'contain', outline: 'none' }}>
         <SlidePanelWidthContext.Provider value={updateWorkspaceWidth}><DialogTitleContext.Provider value={titleId}><SlidePanelCloseContext.Provider value={requestClose}>{children}</SlidePanelCloseContext.Provider></DialogTitleContext.Provider></SlidePanelWidthContext.Provider>
       </div>

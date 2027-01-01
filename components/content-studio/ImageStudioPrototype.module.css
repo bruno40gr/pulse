@@ -276,3 +276,51 @@
     max-height: 52dvh;
   }
 }
+
+.editHost { container-type: inline-size; }
+.editWorkspace {
+  --panel-width: clamp(350px, 32cqw, 410px);
+  --art-height: min(76dvh, calc(100dvh - 190px));
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) var(--panel-width);
+  transition: grid-template-columns 220ms ease;
+  outline: none;
+}
+.editWorkspace[data-closing="true"] { grid-template-columns: minmax(0, 1fr) 0px; }
+@starting-style {
+  .editWorkspace { grid-template-columns: minmax(0, 1fr) 0px; }
+}
+.editStage {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  place-items: center;
+  padding: 12px 24px;
+  min-width: 0;
+}
+.editStage canvas { border-radius: 8px; }
+.editRail { min-width: 0; overflow: clip; }
+.editPanel {
+  display: flex;
+  flex-direction: column;
+  width: var(--panel-width);
+  height: max(480px, calc(100dvh - 164px));
+  max-height: 960px;
+  border-radius: 12px;
+  overflow: hidden;
+  box-sizing: border-box;
+}
+@container (max-width: 790px) {
+  .editWorkspace {
+    --art-height: 40dvh;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    transition: none;
+  }
+  .editStage { padding: 4px; }
+  .editPanel { width: 100%; height: auto; max-height: none; }
+  .editPanel > div { flex-shrink: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .editWorkspace { transition: none; }
+}

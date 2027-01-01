@@ -43,6 +43,7 @@ import {
   type PrototypeLayoutStyle,
   type PrototypePhoto,
 } from '@/lib/studio-image-prototype'
+import type { Artwork as GeneratedArtwork } from '@/lib/studio-edit-session'
 import { studioPaletteChoices } from '@/lib/studio-refinement'
 import { maxPhotoBytes, photoTypes, photoUses, type PhotoUse } from '@/lib/student-photos'
 import { getActiveTenantId } from '@/lib/tenant'
@@ -51,21 +52,12 @@ import { SlidePanel } from '@/components/ui/SlidePanel'
 import { SlidePanelHeader } from '@/components/ui/SlidePanelHeader'
 import { SlidePanelContent } from '@/components/ui/SlidePanelContent'
 import { useStudioBrand } from './StudioBrandReferences'
+import SelectiveEditor from './SelectiveEditor'
 import StudentPhotoPicker from './StudentPhotoPicker'
 import studioStyles from './studio.module.css'
 import styles from './ImageStudioPrototype.module.css'
 
 type PrototypeStage = 'brief' | 'review' | 'export'
-
-type GeneratedArtwork = {
-  dataUrl: string
-  width: number
-  height: number
-  effectiveLayout: Exclude<PrototypeLayoutStyle, 'auto'>
-  snapshotKey: string
-  brief: PrototypeBrief
-  variant: number
-}
 
 const stack = { display: 'grid', gap: spacing.md, minWidth: 0 } as const
 function SchemeStrip({ choice }: { choice: BrandPalette }) {
@@ -228,11 +220,14 @@ export default function ImageStudioPrototype({ initialBrand, connected = true }:
   const [selectedFormatIds, setSelectedFormatIds] = useState<PrototypeFormatId[]>(['ig-feed'])
   const [directionMode, setDirectionMode] = useState<'layout' | 'reference'>('layout')
   const [retryFeedback, setRetryFeedback] = useState('')
+  const [editing, setEditing] = useState(false)
   const [artwork, setArtwork] = useState<GeneratedArtwork | null>(null)
   const [generatedSet, setGeneratedSet] = useState<GeneratedArtwork[]>([])
   const [previousArtwork, setPreviousArtwork] = useState<GeneratedArtwork | null>(null)
   const [recentDesigns, setRecentDesigns] = useState<PrototypeDesignRecord[]>([])
 
+  const [storedReferences, setStoredReferences] = useState<Pick<PrototypeDesignRecord, 'id' | 'title' | 'dataUrl' | 'effectiveLayout'>[]>([])
+  const references = [...recentDesigns, ...storedReferences].slice(0, 6)
   const [generating, setGenerating] = useState(false)
   const [generatingStatus, setGeneratingStatus] = useState('Creating your design…')
   const [generatingRatio, setGeneratingRatio] = useState(4 / 5)
@@ -284,6 +279,23 @@ export default function ImageStudioPrototype({ initialBrand, connected = true }:
     return () => window.clearTimeout(timer)
   }, [toastMessage])
 
+  useEffect(() => {
+    if (!connected || !tenant) return
+    const controller = new AbortController()
+    void fetch(`/api/website-content/assets?tenant=${encodeURIComponent(tenant)}&recent=designs`, { signal: controller.signal, cache: 'no-store' })
+      .then(async response => {
+        if (!response.ok) throw new Error()
+        const { designs } = await response.json() as { designs: { id: string; layout: PrototypeDesignRecord['effectiveLayout']; createdAt: string; url: string }[] }
+        if (controller.signal.aborted) return
+        setStoredReferences(designs.map(item => ({
+          id: item.id, dataUrl: item.url, effectiveLayout: item.layout,
+          title: new Date(item.createdAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }),
+        })))
+      })
+      .catch(() => { if (!controller.signal.aborted) setReferenceError('Could not load recent designs.') })
+    return () => controller.abort()
+  }, [connected, tenant])
+
   const fetchedBrand = useStudioBrand(connected ? tenant : '', connected ? 'design' : undefined, 'prototype')
   const brandLoading = connected && !initialBrand && !!tenant && !fetchedBrand.context && !fetchedBrand.error
   const brand = initialBrand ?? fetchedBrand.context
@@ -297,7 +309,7 @@ export default function ImageStudioPrototype({ initialBrand, connected = true }:
     (activeBrief.layoutStyle !== 'solid-type' && activeBrief.layoutStyle !== 'graphic-vector')
   const layoutMeta = prototypeLayoutStyles.find(item => item.id === activeBrief.layoutStyle) ?? prototypeLayoutStyles[0]
   const schemes = studioPaletteChoices(brand)
-  const visibleSchemes = imageSchemeShortlist(schemes, brief.paletteKey)
+  const visibleSchemes = imageSchemeShortlist(schemes)
   const selectedScheme = schemes.find(item => item.key === brief.paletteKey)
 
   const updateBrief = (changes: Partial<PrototypeBrief>) => {
@@ -515,6 +527,7 @@ export default function ImageStudioPrototype({ initialBrand, connected = true }:
     sourceBrief: PrototypeBrief,
     nextVariant = 0,
     formatIdsOverride?: PrototypeFormatId[],
+    variation?: GeneratedArtwork,
   ) => {
     const targetFormatIds = formatIdsOverride?.length
       ? formatIdsOverride
@@ -588,10 +601,13 @@ export default function ImageStudioPrototype({ initialBrand, connected = true }:
             preparedPhotos.push(photo.url)
           }
         }
-        const styleReferenceDataUrl =
+        const styleReferenceDataUrl = variation ? variation.dataUrl :
           directionMode === 'reference' && primaryBrief.reference
             ? await readUrlAsDataUrl(primaryBrief.reference.url)
             : undefined
+        if (!variation && directionMode === 'reference' && primaryBrief.reference && !styleReferenceDataUrl) {
+          throw new Error('Could not load the selected reference. Choose another design.')
+        }
         const scheme = schemes.find(item => item.key === primaryBrief.paletteKey)
         if (primaryBrief.paletteKey && !scheme) throw new Error('This color scheme has changed. Choose a scheme again.')
         const { background: bgHex, accent: accentHex } = imagePaletteSettings(scheme)
@@ -654,6 +670,7 @@ export default function ImageStudioPrototype({ initialBrand, connected = true }:
             error?: unknown
             image?: unknown
             master?: unknown
+            logoReserve?: unknown
             reviewTopEdge?: unknown
           } | null
           if (!response.ok || typeof payload?.image !== 'string') {
@@ -673,6 +690,9 @@ export default function ImageStudioPrototype({ initialBrand, connected = true }:
           if (payload.reviewTopEdge) topEdgeWarning = true
           renderedItems.push({
             dataUrl: payload.image,
+            draftId: currentDraftId,
+            master: typeof payload.master === 'string' ? payload.master : undefined,
+            logoReserve: typeof payload.logoReserve === 'number' ? payload.logoReserve : undefined,
             width: resolvedFormat.width,
             height: resolvedFormat.height,
             effectiveLayout: formatBrief.layoutStyle === 'auto' ? 'solid-type' : formatBrief.layoutStyle,
@@ -705,7 +725,7 @@ export default function ImageStudioPrototype({ initialBrand, connected = true }:
       if (artwork) setPreviousArtwork(artwork)
       setBrief(primaryBrief)
       setUndoCopy(null)
-      setGeneratedSet(renderedItems)
+      setGeneratedSet(variation ? generatedSet.map(item => item === variation ? renderedItems[0] : item) : renderedItems)
       setArtwork(renderedItems[0])
       setStage('review')
       if (topEdgeWarning) {
@@ -725,6 +745,32 @@ export default function ImageStudioPrototype({ initialBrand, connected = true }:
     }
   }
 
+  const replaceVersion = (next: GeneratedArtwork, others: GeneratedArtwork[] = []) => {
+    setGeneratedSet(items => items.map(item => item === artwork ? next : others.find(other => other.brief.formatId === item.brief.formatId) ?? item))
+    setArtwork(next)
+    setBrief(next.brief)
+    setEditing(false)
+  }
+
+  async function saveReference(record: PrototypeDesignRecord) {
+    const image = new Image()
+    image.src = record.dataUrl
+    await image.decode()
+    const canvas = document.createElement('canvas')
+    const ratio = Math.min(1, 1200 / Math.max(image.width, image.height))
+    canvas.width = Math.round(image.width * ratio)
+    canvas.height = Math.round(image.height * ratio)
+    const ctx = canvas.getContext('2d')
+    if (!ctx) throw new Error()
+    ctx.drawImage(image, 0, 0, canvas.width, canvas.height)
+    const body = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, 'image/jpeg', 0.9))
+    if (!body) throw new Error()
+    const response = await fetch(`/api/website-content/assets?tenant=${encodeURIComponent(tenant)}`, {
+      method: 'POST', headers: { 'Content-Type': 'image/jpeg', 'x-studio-reference': record.effectiveLayout }, body,
+    })
+    if (!response.ok) throw new Error()
+  }
+
   const handleApprove = () => {
     if (!artwork) return
     const resolvedFormat = resolvePrototypeFormat(artwork.brief)
@@ -741,6 +787,12 @@ export default function ImageStudioPrototype({ initialBrand, connected = true }:
       createdAt: new Date().toISOString(),
     }
     setRecentDesigns(current => [record, ...current.filter(item => item.id !== record.id)].slice(0, 6))
+    if (connected && tenant) {
+      const usesLibrary = [artwork, artwork.original].some(item => item?.brief.photos.some(photo => photo.source === 'library')) ||
+        artwork.edits?.some(edit => edit.kind === 'photo' && edit.photo.source === 'library')
+      if (usesLibrary) setToastMessage('Designs with student library photos stay in this session.')
+      else void saveReference(record).catch(() => setToastMessage('Design approved. Its reference could only be kept for this session.'))
+    }
     const alternate = prototypeFormatPresets.find(preset => preset.id !== artwork.brief.formatId)
     if (alternate) setExportFormatId(alternate.id)
     setStage('export')
@@ -937,47 +989,9 @@ export default function ImageStudioPrototype({ initialBrand, connected = true }:
           </Button>
         </div>
       )}
-      {recentDesigns.length > 0 && (
-        <div style={{ display: 'grid', gap: spacing.xs }}>
-          <span style={typography.metadataLabel}>Or match a recent design</span>
-          <div className={styles.recentStrip}>
-            {recentDesigns.map(record => {
-              const selected = activeBrief.reference?.id === record.id
-              return (
-                <ControlButton
-                  key={record.id}
-                  type="button"
-                  kind="toggle"
-                  selected={selected}
-                  aria-pressed={selected}
-                  disabled={referenceDisabled}
-                  className={styles.recentCard}
-                  onClick={() =>
-                    updateBrief({
-                      reference: selected
-                        ? null
-                        : {
-                            id: record.id,
-                            url: record.dataUrl,
-                            title: record.title,
-                            source: 'past-design',
-                            layoutStyle: record.effectiveLayout,
-                          },
-                    })
-                  }
-                >
-                  {/* eslint-disable-next-line @next/next/no-img-element -- Session artwork thumbnail. */}
-                  <img className={styles.recentThumb} src={record.dataUrl} alt="" />
-                  <span className={styles.photoTitle}>{record.title}</span>
-                </ControlButton>
-              )
-            })}
-          </div>
-        </div>
-      )}
-      {recentDesigns.length === 0 && (
+      {references.length === 0 && (
         <span style={helperStyle}>
-          Approved designs from this session will also appear here to reuse as a style reference.
+          Approved designs appear here for reuse as style references.
         </span>
       )}
       {referenceError && <Notice variant="error">{referenceError}</Notice>}
@@ -1147,7 +1161,7 @@ export default function ImageStudioPrototype({ initialBrand, connected = true }:
 
   const breadcrumbs = [
     { label: 'Studio', href: `/dashboard/website-content/studio${tenant ? `?tenant=${encodeURIComponent(tenant)}` : ''}` },
-    ...(stage === 'brief' ? [] : [{ label: 'New Image', onClick: () => setStage('brief') }]),
+    ...(stage === 'brief' ? [] : [{ label: 'New Image', onClick: () => { setEditing(false); setStage('brief') } }]),
     ...(stage === 'export' ? [{ label: artwork?.brief.headline.trim() || 'Image Editor', onClick: () => setStage('review') }] : []),
   ]
 
@@ -1192,6 +1206,45 @@ export default function ImageStudioPrototype({ initialBrand, connected = true }:
               title={<SectionTitle as="h2" variant="section" style={{ marginBottom: 0 }}>Visual direction</SectionTitle>}
               contentStyle={sectionStack}
             >
+      {references.length > 0 && (
+        <div style={{ display: 'grid', gap: spacing.xs }}>
+          <span style={typography.metadataLabel}>Recent designs · Use as reference</span>
+          <div className={styles.recentStrip}>
+            {references.map(record => {
+              const selected = activeBrief.reference?.id === record.id
+              return (
+                <ControlButton
+                  key={record.id}
+                  type="button"
+                  kind="toggle"
+                  selected={selected}
+                  aria-pressed={selected}
+
+                  className={styles.recentCard}
+                  onClick={() => {
+                    setDirectionMode('reference')
+                    updateBrief({
+                      reference: selected
+                        ? null
+                        : {
+                            id: record.id,
+                            url: record.dataUrl,
+                            title: record.title,
+                            source: 'past-design',
+                            layoutStyle: record.effectiveLayout,
+                          },
+                    })
+                  }}
+                >
+                  {/* eslint-disable-next-line @next/next/no-img-element -- Approved artwork thumbnail. */}
+                  <img className={styles.recentThumb} src={record.dataUrl} alt="" />
+                  <span className={styles.photoTitle}>{record.title}</span>
+                </ControlButton>
+              )
+            })}
+          </div>
+        </div>
+      )}
               <div role="radiogroup" aria-label="Choose visual direction" className={styles.directionGrid}>
                 <div
                   className={`${styles.directionOption} ${directionMode === 'layout' ? styles.directionOptionSelected : styles.directionOptionDisabled}`}
@@ -1439,6 +1492,14 @@ export default function ImageStudioPrototype({ initialBrand, connected = true }:
               Applying your school colors, typography, and logo. Usually takes about 30 seconds per size.
             </span>
           </div>
+        ) : stage === 'review' && editing && artwork ? (
+          <SelectiveEditor source={artwork} sizes={generatedSet} tenant={connected ? tenant : ''} brand={brand}
+            upload={file => {
+              const reason = describeInvalidImage(file, maxPhotoBytes, 'photo')
+              if (reason) throw new Error(reason)
+              return { id: crypto.randomUUID(), url: registerLocalUrl(file), title: file.name, source: 'upload' }
+            }}
+            onCancel={() => setEditing(false)} onSave={replaceVersion} />
         ) : stage === 'review' && artwork ? (
           <div className={styles.reviewCanvas}>
             {generatedSet.length > 1 && (
@@ -1474,6 +1535,7 @@ export default function ImageStudioPrototype({ initialBrand, connected = true }:
               </Badge>
             </div>
             <div className={styles.actionRow} style={{ justifyContent: 'center' }}>
+              <Button variant="secondary" onClick={() => setEditing(true)}>Edit design</Button>
               <Button variant="secondary" onClick={handleDownload}>
                 <Download size={16} aria-hidden="true" />
                 Download
@@ -1493,6 +1555,7 @@ export default function ImageStudioPrototype({ initialBrand, connected = true }:
                 Copy caption
               </Button>
             </div>
+            <p style={helperStyle}>Create one AI variation of this size using the current design as a reference. This uses one image generation.</p>
             <div className={styles.feedbackRow}>
               <Input
                 label="What should change?"
@@ -1508,11 +1571,11 @@ export default function ImageStudioPrototype({ initialBrand, connected = true }:
                   const updatedBrief = retryFeedback.trim()
                     ? { ...artwork.brief, prompt: `${artwork.brief.prompt.trim()}\nFeedback: ${retryFeedback.trim()}`.trim() }
                     : artwork.brief
-                  void generateArtwork(updatedBrief, artwork.variant + 1)
+                  void generateArtwork(updatedBrief, artwork.variant + 1, [artwork.brief.formatId], artwork)
                   setRetryFeedback('')
                 }}
               >
-                Try again
+                Create variation
               </LoadingButton>
             </div>
             <div className={styles.actionRow} style={{ justifyContent: 'center' }}>
@@ -1523,11 +1586,19 @@ export default function ImageStudioPrototype({ initialBrand, connected = true }:
                 Approve design
               </Button>
             </div>
+            {artwork.original && (
+              <Button variant="ghost" size="sm" onClick={() => { if (artwork.original) replaceVersion(artwork.original) }}>
+                Restore original
+              </Button>
+            )}
             {previousArtwork && (
               <Button
                 variant="ghost"
                 size="sm"
                 onClick={() => {
+                  setGeneratedSet(items => items.some(item => item.brief.formatId === previousArtwork.brief.formatId)
+                    ? items.map(item => item.brief.formatId === previousArtwork.brief.formatId ? previousArtwork : item)
+                    : [previousArtwork])
                   setArtwork(previousArtwork)
                   setBrief(previousArtwork.brief)
                   setPreviousArtwork(null)

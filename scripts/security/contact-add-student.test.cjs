@@ -57,7 +57,7 @@ test('editing replaces the profile chrome with header-owned save and cancel', ()
   assert.match(panel, /title=\{editing \? 'Edit Contact'/)
   assert.match(panel, /actions=\{editing \? /)
   assert.ok(panel.indexOf('!editing && <>') < panel.indexOf('<SlidePanelTabBar'))
-  assert.ok(panel.indexOf('<SlidePanelTabBar') < panel.indexOf('<ProfileEntryActions><AccountProfileToolbar'))
+  assert.ok(panel.indexOf('<SlidePanelTabBar') > panel.indexOf('<AccountProfileToolbar'))
   assert.match(panel, /<AccountEditorCanvas embedded formId=\{editorFormId\}/)
 })
 

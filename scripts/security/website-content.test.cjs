@@ -163,3 +163,23 @@ test('failed Studio design saves return a retryable plain-language error', async
   assert.equal(response.status, 503)
   assert.equal((await response.json()).error, "We couldn't save your design. Try again.")
 })
+
+test('recent Studio references stay private and scoped to the current academy and creator', async () => {
+  const h = createHarness()
+  const config = scenario()
+  const { privateAssetFolder, isPrivateAsset } = h.load('lib/website-content.ts')
+  const folder = privateAssetFolder + '/' + HEAD + '/approved-designs/'
+  const row = { id: ID, tenant_id: HEAD, created_by: 'membership', cloudinary_public_id: folder + 'solid-type/' + ID }
+  assert.equal(isPrivateAsset(row.cloudinary_public_id), true)
+  config.fixtures.website_content_assets = [row, { ...row, id: OTHER, created_by: 'another' }, { ...row, tenant_id: OTHER }]
+  h.setScenario(config)
+  const route = h.load('app/api/website-content/assets/route.ts')
+  const get = query => route.GET(new Request(request().url + '&' + query))
+  const { designs } = await (await get('recent=designs')).json()
+  assert.deepEqual(designs.map(item => item.id), [ID])
+  assert.equal(designs[0].layout, 'solid-type')
+  const query = h.getQueries().find(q => q.table === 'website_content_assets')
+  assert.ok(query.filters.some(([op, field, value]) => op === 'like' && field === 'cloudinary_public_id' && value === folder + '%'))
+  assert.ok(query.filters.some(([op, value]) => op === 'limit' && value === 6))
+  assert.equal((await get('id=' + OTHER)).status, 404)
+})
