@@ -24,9 +24,10 @@ test('one-off openings use school dates, teacher occupancy, room fit and duratio
   const first = ask()
   assert.match(first.answer, /4:00 PM is unavailable.*4:30 PM.*5:00 PM.*5:30 PM/)
   assert.equal(first.schedule.day, day)
+  assert.equal(first.answer.split('Main / A').length, 2)
   assert.doesNotMatch(first.answer, /another/)
   const longer = ask('60 minutes', first.schedule)
-  assert.match(longer.answer, /60-minute Piano.*4:30 PM.*5:00 PM/)
+  assert.match(longer.answer, /60-minute lesson.*4:30 PM.*5:00 PM/)
   assert.doesNotMatch(longer.answer, /5:30 PM/)
   assert.match(ask('4:45pm', first.schedule).answer, /half hour.*5:00 PM/)
   assert.match(ask('5pm', first.schedule).answer, /5:00 PM/)
@@ -37,7 +38,7 @@ test('duties, multi-teacher events, room conflicts and PTO remove options', () =
     assert.doesNotMatch(ask(question, null, [{ ...event, ...extra }]).answer, /4:30 PM/)
   }
   const absent = { ...teacher, values: { ...teacher.values, timeOff: JSON.stringify([{ start: day, end: day, allDay: true }]) } }
-  assert.match(ask(question, null, [], { teachers: [absent] }).answer, /No matching/)
+  assert.match(ask(question, null, [], { teachers: [absent] }).answer, /no matching/)
   assert.match(ask(question, null, [], { rooms: [] }).answer, /suitable room/)
 })
 test('ambiguous teachers, recurring moves and unreviewed dates produce no openings', () => {

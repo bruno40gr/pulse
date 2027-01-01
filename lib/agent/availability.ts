@@ -58,7 +58,7 @@ export function availabilityAnswer(school: NativeSchool, calendar: CalendarOccur
   const data = workspace.snapshot.data
   const local = betaCalendarOccurrences(data, [], [], [day])
   const entries = [...local, ...calendar].filter(o => o.date === day && o.status !== 'Cancelled')
-  const options: string[] = []
+  const options: { time: number; room: string }[] = []
   if (entries.some(o => !/^\d{2}:\d{2}$/.test(o.start) || !/^\d{2}:\d{2}$/.test(o.end) || o.end <= o.start))
     return ask('I couldn’t verify all bookings for that date. Check Calendar before offering a time.')
   for (let n = Math.ceil((after + (/\bafter\b/.test(q) ? 1 : 0)) / 30) * 30; n + duration < 1440 && options.length < 3; n += 30) {
@@ -76,13 +76,26 @@ export function availabilityAnswer(school: NativeSchool, calendar: CalendarOccur
         id: 'availability', instrument, serviceId: service.id, teacher: teacher.name, service: 'Private',
         day, time: start, start: day, duration: String(duration), frequency: 'À-la-carte',
       }).length === 1)
-    if (room) options.push(label(n) + ' (' + room.name + ')')
+    if (room) options.push({ time: n, room: room.name })
   }
   const when = new Date(day).toLocaleDateString('en-US', { timeZone: 'UTC', weekday: 'long', month: 'short', day: 'numeric', year: 'numeric' })
-  const subject = teacher.name + ' · ' + duration + '-minute ' + instrument + ' · ' + when
-  const prefix = /\bafter\b/.test(q) ? '' : after % 30 ? 'Lessons start on the hour or half hour. ' : after && !options[0]?.startsWith(label(after) + ' ') ? label(after) + ' is unavailable. ' : ''
+  const sameDay = prior?.day === day
+  const changingLength = sameDay && prior.duration !== duration
+  const prefix = /\bafter\b/.test(q) || changingLength ? '' : after % 30
+    ? 'Lessons start on the hour or half hour. '
+    : after && options[0]?.time !== after ? label(after) + ' is unavailable. ' : ''
+  const sameRoom = options.every(slot => slot.room === options[0].room)
+  const list = new Intl.ListFormat('en-US', { type: 'disjunction' }).format(
+    options.map(slot => label(slot.time) + (sameRoom ? '' : ' in ' + slot.room)),
+  )
+  const where = sameRoom && options.length ? ' in ' + options[0].room : ''
+  const subject = changingLength ? 'For a ' + duration + '-minute lesson, ' + teacher.name :
+    sameDay ? teacher.name : 'On ' + when + ', ' + teacher.name
+  const lesson = changingLength ? '' : ' for a ' + duration + '-minute ' + instrument + ' lesson'
+  const answer = options.length ? subject + ' has openings' + lesson + ' at ' + list + where + '.' :
+    subject + ' has no matching openings' + lesson + (after ? ' from ' + label(after) + ' onward.' : '.')
   return {
     status: 'answered', question, schedule: { teacher: teacher.id, service: service.id, day, duration, after },
-    answer: subject + '. ' + prefix + (options.length ? 'Open times with a room are ' + options.join(', ') + '.' : 'No matching openings for the rest of that day.'),
+    answer: prefix + answer,
   }
 }
