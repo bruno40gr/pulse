@@ -7,6 +7,8 @@ import { ColorSwatch } from '@/components/ui/ColorSwatch'
 import { ControlButton } from '@/components/ui/ControlButton'
 import { Input } from '@/components/ui/Input'
 import { Notice } from '@/components/ui/Notice'
+import { SlidePanelHeader } from '@/components/ui/SlidePanelHeader'
+import { SlidePanelContent } from '@/components/ui/SlidePanelContent'
 import { Select } from '@/components/ui/Select'
 import { Textarea } from '@/components/ui/Textarea'
 import { colors, interaction, spacing, typography } from '@/lib/tokens'
@@ -79,6 +81,7 @@ export default function SelectiveEditor({ source, tenant, brand, upload, onSave,
     const ctx = target.getContext('2d')
     if (!ctx) return
     ctx.drawImage(preview, 0, 0)
+    setPainted(true)
     if (tool === 'Photo' && photo && box && !drag.current) {
       ctx.drawImage(photoPatch(photo.image, box, crop.zoom / 100, crop.x, crop.y), box.x, box.y)
     }
@@ -127,25 +130,39 @@ export default function SelectiveEditor({ source, tenant, brand, upload, onSave,
   }
   const pending = (tool === 'Photo' && !!photo) || (tool === 'Copy' && text !== brief[field]) ||
     (tool === 'Color' && !!point && !!color)
+  const [painted, setPainted] = useState(false)
+  const [closing, setClosing] = useState(false)
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  const workspace = useRef<HTMLDivElement>(null)
+  const finishEdit = (result?: Artwork) => {
+    if (timer.current) return
+    const done = () => result ? onSave(result) : onCancel()
+    if (!workspace.current || getComputedStyle(workspace.current).transitionDuration === '0s') return done()
+    setClosing(true)
+    timer.current = setTimeout(done, 220)
+  }
+  useEffect(() => {
+    workspace.current?.focus({ preventScroll: true })
+    return () => clearTimeout(timer.current)
+  }, [])
   const save = () => void attempt('Saving…', async () => {
     if (!preview) return
     await checkPhotos(source, brief.photos)
-    onSave(applyEdits(source, edits, preview))
+    finishEdit(applyEdits(source, edits, preview))
   })
   const hint = tool === 'Copy' ? 'Drag around the words. AI receives only the selected area.' : tool === 'Photo'
     ? 'Drag over the photo. Everything inside the box will be replaced.'
     : tool === 'Color' ? 'Tap a solid area, then choose its new color.' : ''
-  return <div className={styles.reviewCanvas}>
-    <div style={row} role="group" aria-label="Edit design">
-      {tools.map(name => <ControlButton key={name} kind="toggle" selected={tool === name} aria-pressed={tool === name}
-        disabled={!!busy || (name === 'Logo' && !source.master)} onClick={() => { if (tool !== name) { reset(); setText(brief[field]); setTool(name) } }}>{name}</ControlButton>)}
-      <Button size="sm" variant="ghost" aria-label="Undo" disabled={!!busy || !edits.length}
-        onClick={() => update(edits.slice(0,-1), [...redo, edits[edits.length - 1]])}><Undo2 size={16} /></Button>
-      <Button size="sm" variant="ghost" aria-label="Redo" disabled={!!busy || !redo.length}
-        onClick={() => update([...edits, redo[redo.length - 1]], redo.slice(0,-1))}><Redo2 size={16} /></Button>
-    </div>
+  return <div className={styles.editHost}>
+    <div className={styles.editWorkspace} ref={workspace} data-closing={closing} tabIndex={-1} inert={closing}
+      onKeyDown={event => {
+        if (event.key === 'Escape' && !busy && !library && !event.defaultPrevented) finishEdit()
+      }}>
+    <div className={styles.editStage}>
     <div style={{ position: 'relative', maxWidth: '100%', lineHeight: 0 }}>
-      <canvas ref={canvas} aria-label="Design preview" style={{ display: 'block', maxHeight: '48dvh', maxWidth: '100%', touchAction: 'none', cursor: tool === 'Logo' ? 'default' : 'crosshair' }}
+      {/* eslint-disable-next-line @next/next/no-img-element -- Keep the current artwork visible until the canvas is ready. */}
+      {!painted && <img src={source.dataUrl} alt="" style={{ display: 'block', maxHeight: 'var(--art-height)', maxWidth: '100%' }} />}
+      <canvas ref={canvas} aria-label="Design preview" style={{ display: painted ? 'block' : 'none', maxHeight: 'var(--art-height)', maxWidth: '100%', touchAction: 'none', cursor: tool === 'Logo' ? 'default' : 'crosshair' }}
         onPointerDown={e => {
           if (disabled || !e.isPrimary || tool === 'Logo') return
           setError('')
@@ -162,9 +179,24 @@ export default function SelectiveEditor({ source, tenant, brand, upload, onSave,
       {point && preview && <span aria-hidden style={{ position:'absolute', pointerEvents:'none', width:12, height:12, borderRadius:'50%',
         border:'2px solid white', outline:'1px solid black', transform:'translate(-50%,-50%)', left:point.x / preview.width * 100 + '%', top:point.y / preview.height * 100 + '%' }} />}
     </div>
+    </div>
+    <div className={styles.editRail}>
+    <aside className={styles.editPanel} aria-label="Edit design" style={{ background: colors.surface, border: '1px solid ' + colors.borderLight }}>
+      <SlidePanelHeader title="Edit design" compact onClose={() => { if (!busy) finishEdit() }}
+        actions={<>
+      <Button size="sm" variant="ghost" aria-label="Undo" disabled={!!busy || !edits.length}
+        onClick={() => update(edits.slice(0,-1), [...redo, edits[edits.length - 1]])}><Undo2 size={16} /></Button>
+      <Button size="sm" variant="ghost" aria-label="Redo" disabled={!!busy || !redo.length}
+        onClick={() => update([...edits, redo[redo.length - 1]], redo.slice(0,-1))}><Redo2 size={16} /></Button>
+        </>} />
+      <SlidePanelContent tone="default" density="compact">
+    <div style={row} role="group" aria-label="Edit design">
+      {tools.map(name => <ControlButton key={name} kind="toggle" selected={tool === name} aria-pressed={tool === name}
+        disabled={!!busy || (name === 'Logo' && !source.master)} onClick={() => { if (tool !== name) { reset(); setText(brief[field]); setTool(name) } }}>{name}</ControlButton>)}
+    </div>
     {error && <Notice variant="error">{error}</Notice>}
     {(hint || busy) && <span role="status" style={{ ...typography.bodySmall, color:colors.textSecondary }}>{busy || hint}</span>}
-    <fieldset disabled={disabled} style={{ display:'grid', gap:spacing.md, border:0, padding:0, margin:0, width:'min(100%, 36rem)', minWidth:0 }}>
+    <fieldset disabled={disabled} style={{ display:'grid', gap:spacing.md, border:0, padding:0, margin:0, width:'100%', minWidth:0 }}>
       {tool === 'Copy' && <>
         <Select label="Copy" value={field} onChange={e => {
           const key = e.target.value as CopyField
@@ -226,9 +258,13 @@ export default function SelectiveEditor({ source, tenant, brand, upload, onSave,
         }}>Apply photo</Button></>}
       </>}
     </fieldset>
-    <div style={row}>
-      <Button variant="ghost" disabled={!!busy} onClick={onCancel}>Cancel</Button>
+      </SlidePanelContent>
+    <div style={{ ...row, justifyContent:'flex-end', padding:spacing.md, borderTop:'1px solid ' + colors.borderLight }}>
+      <Button variant="ghost" disabled={!!busy} onClick={() => finishEdit()}>Cancel</Button>
       <Button disabled={disabled || !dirty || pending} onClick={save}>Save changes</Button>
+    </div>
+    </aside>
+    </div>
     </div>
     {library && format && <StudentPhotoPicker tenant={tenant} requestedUse={format.use} portrait={!!box && box.height > box.width}
       keepFullFrame onClose={() => setLibrary(false)} onChoose={({url,title}) => {
