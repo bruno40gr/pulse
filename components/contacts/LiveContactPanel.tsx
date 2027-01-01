@@ -37,6 +37,7 @@ import type { FundingCase, FundingInvoice } from '@/components/funding/types'
 import { changedContactProfile, contactProfileDraft, validateContactProfile } from '@/lib/contact-profile'
 import { formatPhoneNumber } from '@/lib/phone'
 import { usesAccountHolder } from '@/lib/contact-presentation'
+import type { NoteAttachment } from '@/lib/note-links'
 import { colors, interaction, spacing, typography } from '@/lib/tokens'
 import { useMediaQuery } from '@/lib/useMediaQuery'
 import { CONTACT_PANEL_WIDTH } from '@/lib/conversation-display'
@@ -55,7 +56,7 @@ type Subject =
   | { kind: 'account-holder'; account: AccountContact; students: Contact[] }
 export type ContactCapabilities = { edit: boolean; readNotes: boolean; editNotes: boolean }
 type NoteKind = 'notes' | 'internal'
-export type LiveContactNote = { id?: string; text: string; timestamp: string; actor_name?: string | null; completed_at?: string | null }
+export type LiveContactNote = { id?: string; text: string; timestamp: string; actor_name?: string | null; completed_at?: string | null; audience?: 'family' | 'internal'; links?: NoteAttachment[]; reply_to?: string }
 type Section = 'account' | 'notes' | 'schedule' | 'billing' | 'makeups' | 'funding' | 'enrollments'
 const personName = (person: Contact) => `${person.first_name ?? ''} ${person.last_name ?? ''}`.trim()
 const message = (error: unknown, fallback: string) => error instanceof Error ? error.message : fallback
@@ -274,12 +275,12 @@ export default function LiveContactPanel({ subject, tenantId, capabilities, init
     finally { setSaving(false) }
   }
 
-  const mutateNote = async (method: 'POST' | 'PATCH', body: { text?: string; note_id?: string; timestamp?: string }) => {
+  const mutateNote = async (method: 'POST' | 'PATCH', body: { text?: string; note_id?: string; timestamp?: string; links?: NoteAttachment[]; reply_to?: string }) => {
     if (!person || !endpoint || !capabilities.editNotes || noteSaving) return false
     if (simulated) {
       const timestamp = new Date().toISOString()
       onNotesUpdated(person.id, notesField, method === 'POST'
-        ? [...notes, { id: crypto.randomUUID(), text: body.text || '', timestamp }]
+        ? [...notes, { id: crypto.randomUUID(), text: body.text || '', timestamp, ...(notesTab === 'notes' && person.is_student ? { audience: 'family' as const, links: body.links, reply_to: body.reply_to } : { links: body.links }) }]
         : notes.map(note => (body.note_id ? note.id === body.note_id : note.timestamp === body.timestamp)
           ? { ...note, completed_at: note.completed_at ? null : timestamp } : note))
       return true
@@ -496,7 +497,9 @@ export default function LiveContactPanel({ subject, tenantId, capabilities, init
             {notes.length === 0 && <div style={emptyTextStyle}>No notes yet.</div>}
             <NotesSection key={notesTab} title={notesTab === 'internal' ? 'Internal notes' : 'Notes'} notes={notes} showHeader={false} saving={noteSaving}
               avatarInitial={notesTab === 'internal' ? 'T' : 'S'} avatarBg={colors.textMuted} cardBg={colors.surface} mentionsEnabled={!simulated && notesTab === 'internal'} addLabel={notesTab === 'internal' ? 'Add internal note' : 'Add a note'}
-              onSave={capabilities.editNotes ? (text, mention_membership_ids) => mutateNote('POST', { text, ...(notesTab === 'internal' ? { mention_membership_ids } : {}) }) : undefined}
+              attachmentsEnabled={notesTab === 'internal' || person.is_student} curriculumEnabled={false}
+              repliesEnabled={notesTab === 'notes' && person.is_student && capabilities.editNotes}
+              onSave={capabilities.editNotes ? (text, mention_membership_ids, links, reply_to) => mutateNote('POST', { text, ...(notesTab === 'internal' ? { mention_membership_ids, links } : { links, reply_to }) }) : undefined}
               onToggleComplete={capabilities.editNotes ? async index => {
                 const note = notes[index]
                 if (note) await mutateNote('PATCH', { note_id: note.id, timestamp: note.timestamp })

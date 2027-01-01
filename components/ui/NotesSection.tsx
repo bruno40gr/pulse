@@ -28,6 +28,8 @@ interface NoteEntry {
   edited_at?: string | null
   completed_at?: string | null
   links?: NoteAttachment[]
+  audience?: 'family' | 'internal'
+  reply_to?: string
   /** Per-note card background (e.g. a sticky note keeps its own color). */
   background?: string
   /** Only task entries (sticky notes, or written notes that mention staff) show the completion toggle. */
@@ -63,7 +65,9 @@ interface NotesSectionProps {
   mentionMembers?: MentionMember[]
   /** Show the "attach link" controls (video / PDF / media previews). */
   attachmentsEnabled?: boolean
-  onSave?: (text: string, mentionMembershipIds: string[], links?: NoteAttachment[]) => boolean | void | Promise<boolean | void>
+  curriculumEnabled?: boolean
+  repliesEnabled?: boolean
+  onSave?: (text: string, mentionMembershipIds: string[], links?: NoteAttachment[], replyTo?: string) => boolean | void | Promise<boolean | void>
   onToggleComplete?: (index: number) => void | Promise<void>
   onEdit?: (entry: NoteEntry, text: string) => boolean | void | Promise<boolean | void>
 }
@@ -88,11 +92,14 @@ export function NotesSection({
   mentionsEnabled = false,
   mentionMembers,
   attachmentsEnabled = false,
+  curriculumEnabled = true,
+  repliesEnabled = false,
   onSave,
   onToggleComplete,
   onEdit,
 }: NotesSectionProps) {
   const [showInput, setShowInput] = useState(false)
+  const [replyTo, setReplyTo] = useState<NoteEntry | null>(null)
   const [input, setInput] = useState(draft || '')
   const [mentionMembershipIds, setMentionMembershipIds] = useState<string[]>([])
   const [links, setLinks] = useState<NoteAttachment[]>([])
@@ -136,7 +143,7 @@ export function NotesSection({
     savingRef.current = true
     const note = input.trim()
     try {
-      const saved = onSave ? await onSave(note, mentionMembershipIds, links) : false
+      const saved = onSave ? await (replyTo?.id ? onSave(note, mentionMembershipIds, links, replyTo.id) : onSave(note, mentionMembershipIds, links)) : false
       if (saved !== false) {
         updateInput('')
         setMentionMembershipIds([])
@@ -144,6 +151,7 @@ export function NotesSection({
         setLinkInput('')
         setShowLinkInput(false)
         setShowInput(false)
+        setReplyTo(null)
       }
     } finally {
       savingRef.current = false
@@ -243,6 +251,7 @@ export function NotesSection({
               </div>
               <div style={{ flex: 1, minWidth: 0 }}>
                 <FieldLabel style={{ display: 'inline-flex', alignItems: 'center', gap: spacing.xs, flexWrap: 'wrap' }}>
+                  {entry.reply_to && repliesEnabled && `Reply to ${notes.find(note => note.id === entry.reply_to)?.actor_name || 'note'} · `}
                   {entry.sticky && <><StickyNote size={12} aria-hidden="true" />Sticky note · </>}
                   {entry.actor_name ? `${entry.actor_name} · ${formatNoteTimestamp(entry.timestamp)}` : formatNoteTimestamp(entry.timestamp)}
                   {entry.edited_at ? ` · Edited ${formatNoteTimestamp(entry.edited_at)}` : ''}
@@ -256,6 +265,8 @@ export function NotesSection({
                   </div>
                 </div> : <div style={{ fontSize: typography.sizeBase, color: entry.completed_at ? colors.textSecondary : colors.text, lineHeight: 1.5, textDecoration: entry.completed_at ? 'line-through' : 'none', whiteSpace: 'pre-wrap' }}>{entry.text.replace(/\u00A0/g, ' ')}</div>}
                 {entry.links && entry.links.length > 0 && <div style={{ display: 'flex', flexDirection: 'column', gap: spacing.sm, marginTop: spacing.sm }}>{entry.links.map((link, linkIndex) => <NoteLinkPreview key={`${link.url}-${linkIndex}`} link={link} />)}</div>}
+                {repliesEnabled && entry.audience === 'family' && entry.id && !entry.reply_to && onSave && !showInput &&
+                  <Button type="button" variant="ghost" size="sm" onClick={() => { setReplyTo(entry); setShowInput(true) }}>Reply</Button>}
               </div>
               {onEdit && entry.id && entry.editable === true && editingId !== entry.id && <Button type="button" variant="ghost" size="sm" disabled={saving || editSaving || editingId !== null} onClick={() => { setEditingId(entry.id!); setEditText(entry.text); setEditError('') }}>Edit</Button>}
               {onToggleComplete && entry.task && (
@@ -295,14 +306,15 @@ export function NotesSection({
         </Button>
       ) : showInput ? (
         <div style={{ display: 'flex', flexDirection: 'column', gap: spacing.sm, ...(panel ? { order: -1, flexShrink: 0, marginBottom: spacing.md } : {}) }}>
+          {replyTo && <FieldLabel>Reply to {replyTo.actor_name || 'note'} · {replyTo.text.slice(0, 80)}</FieldLabel>}
           {mentionsEnabled ? (
             <MentionTextarea
               showMentionButton
               renderActions={mentionButton => <div style={{ display: 'flex', gap: spacing.sm, alignItems: 'center' }}>
                 {mentionButton}
                 <div style={{ display: 'flex', gap: spacing.sm, marginLeft: 'auto' }}>
-                  <Button variant="ghost" size="sm" onMouseDown={event => event.preventDefault()} onClick={() => { setShowInput(false); updateInput(''); setMentionMembershipIds([]); setLinks([]) }}>Cancel</Button>
-                  <Button variant="primary" size="sm" onClick={() => void handleSave()} disabled={saving}>{saving ? 'Saving...' : 'Save note'}</Button>
+                  <Button variant="ghost" size="sm" onMouseDown={event => event.preventDefault()} onClick={() => { setShowInput(false); setReplyTo(null); updateInput(''); setMentionMembershipIds([]); setLinks([]) }}>Cancel</Button>
+                  <Button variant="primary" size="sm" onClick={() => void handleSave()} disabled={saving}>{saving ? 'Saving...' : replyTo ? 'Send reply' : 'Save note'}</Button>
                 </div>
               </div>}
               value={input}
@@ -342,14 +354,14 @@ export function NotesSection({
               ) : (
                 <div style={{ display: 'flex', gap: spacing.sm, flexWrap: 'wrap' }}>
                   <Button type="button" variant="ghost" size="sm" onClick={() => setShowLinkInput(true)}><Link2 size={14} aria-hidden="true" />Attach link</Button>
-                  <Button type="button" variant="ghost" size="sm" onClick={addCurriculum}><GraduationCap size={14} aria-hidden="true" />Curriculum</Button>
+                  {curriculumEnabled && <Button type="button" variant="ghost" size="sm" onClick={addCurriculum}><GraduationCap size={14} aria-hidden="true" />Curriculum</Button>}
                 </div>
               )}
             </div>
           )}
           {!mentionsEnabled && <div style={{ display: 'flex', gap: spacing.sm, justifyContent: 'flex-end' }}>
-            <Button variant="ghost" size="sm" onMouseDown={(event) => event.preventDefault()} onClick={() => { setShowInput(false); updateInput(''); setMentionMembershipIds([]); setLinks([]); setLinkInput(''); setShowLinkInput(false) }}>Cancel</Button>
-            <Button variant="primary" size="sm" onClick={() => void handleSave()} disabled={saving}>{saving ? 'Saving...' : 'Save note'}</Button>
+            <Button variant="ghost" size="sm" onMouseDown={(event) => event.preventDefault()} onClick={() => { setShowInput(false); setReplyTo(null); updateInput(''); setMentionMembershipIds([]); setLinks([]); setLinkInput(''); setShowLinkInput(false) }}>Cancel</Button>
+            <Button variant="primary" size="sm" onClick={() => void handleSave()} disabled={saving}>{saving ? 'Saving...' : replyTo ? 'Send reply' : 'Save note'}</Button>
           </div>}
         </div>
       ) : null}

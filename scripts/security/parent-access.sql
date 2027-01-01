@@ -5,7 +5,7 @@ declare
  holder uuid:=gen_random_uuid(); member uuid:=gen_random_uuid(); login uuid:=gen_random_uuid();
  prior jsonb:='{"firstName":"","lastName":"","phone":"","birthday":""}';
  changed jsonb:='{"firstName":"Sam","lastName":"Smith","phone":"555-0100","birthday":"1990-01-01"}';
- child uuid:=gen_random_uuid(); other uuid:=gen_random_uuid(); item jsonb;
+ child uuid:=gen_random_uuid(); other uuid:=gen_random_uuid(); item jsonb; root_note uuid:=gen_random_uuid(); hidden_note uuid:=gen_random_uuid();
 begin
  begin
   insert into roles values(t,'admin',t);
@@ -158,6 +158,28 @@ begin
   assert not (item ? 'parent_login');
   perform save_parent_note(t,login,child,(item->>'id')::uuid,'updated','[]');
   assert parent_login_schedule(t,login)#>>'{students,0,notes,0,text}'='updated';
+  reset role;
+  -- Staff-shared notes now expose their attachments, but internal notes and
+  -- household-scoped content are never projected to this family.
+  update people set student_notes_history=student_notes_history||jsonb_build_array(
+    jsonb_build_object('id',root_note,'text','Practice','audience','family','family_account_id',a,'links','[{"url":"https://youtu.be/12345678901","kind":"youtube"}]'::jsonb),
+    jsonb_build_object('id',hidden_note,'text','Other household','audience','family','family_account_id',b))
+    where tenant_id=t and id=child;
+  assert not has_table_privilege('service_role','parent_note_reads','select');
+  assert not has_function_privilege('authenticated','mark_parent_note_read(uuid,uuid,uuid,uuid)','execute');
+  set local role service_role;
+  item:=parent_login_schedule(t,login);
+  assert item::text like '%12345678901%' and item::text not like '%Other household%';
+  begin perform save_parent_note(t,login,child,null,'bad reply','[]',hidden_note); assert false; exception when insufficient_privilege then null; end;
+  begin perform save_parent_note(t,login,other,null,'bad reply','[]',root_note); assert false; exception when insufficient_privilege then null; end;
+  item:=save_parent_note(t,login,child,null,'Thanks','[]',root_note);
+  assert item->>'reply_to'=root_note::text and not (item ? 'family_account_id');
+  begin perform mark_parent_note_read(t,login,child,hidden_note); assert false; exception when insufficient_privilege then null; end;
+  begin perform mark_parent_note_read(t,login,other,root_note); assert false; exception when insufficient_privilege then null; end;
+  assert mark_parent_note_read(t,login,child,root_note) is not null;
+  item:=parent_login_schedule(t,login);
+  assert exists(select from jsonb_array_elements(item#>'{students,0,notes}') n where n->>'id'=root_note::text and n->>'read_at' is not null);
+  assert exists(select from jsonb_array_elements(item#>'{students,0,notes}') n where n->>'reply_to'=root_note::text);
   begin perform parent_login_schedule(b,login); assert false; exception when insufficient_privilege then null; end;
   reset role;
   assert not exists(select from tenant_memberships where auth_user_id=login);

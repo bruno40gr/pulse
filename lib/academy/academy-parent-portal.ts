@@ -42,7 +42,7 @@ export function parentSharedNotes(data: FamilyPreviewData, account: PreviewAccou
   return student ? [...(notes[`${studentId}:notes`] || []).filter(note => note.audience === 'family'), ...student.notes] : []
 }
 
-export function applyParentNote(data: FamilyPreviewData, accountId: string, notes: Record<string, PreviewNote[]>, action: { studentId: string; text: string; id: string; edit?: boolean; links?: PreviewNote['links'] }): Record<string, PreviewNote[]> {
+export function applyParentNote(data: FamilyPreviewData, accountId: string, notes: Record<string, PreviewNote[]>, action: { studentId: string; text: string; id: string; edit?: boolean; links?: PreviewNote['links']; replyTo?: string }): Record<string, PreviewNote[]> {
   const account = data.accounts.find(item => item.id === accountId && (data.demoSchool || item.id === 'preview:kim'))
   if (!account || !parentPortalProjection(data, account).students.some(student => student.id === action.studentId)) throw new Error('Student notes unavailable.')
   if (!action.text.trim() || action.text.length > 12000) throw new Error('Enter a note of up to 12,000 characters.')
@@ -53,8 +53,9 @@ export function applyParentNote(data: FamilyPreviewData, accountId: string, note
     const edited = editPreviewNote(note, account.holderId, action.text)
     return { ...notes, [key]: entries.map(item => item.id === edited.id ? edited : item) }
   }
+  if (action.replyTo && !parentSharedNotes(data, account, notes, action.studentId).some(note => note.id === action.replyTo && note.audience === 'family' && !note.reply_to)) throw new Error('Note unavailable.')
   if (!action.id || Object.values(notes).some(entries => entries.some(note => note.id === action.id))) throw new Error('Note already exists.')
-  return { ...notes, [key]: [{ id: action.id, text: action.text.trim(), timestamp: new Date().toISOString(), actor_id: account.holderId, actor_name: account.holderName, audience: 'family', ...(action.links?.length ? { links: action.links } : {}) }, ...entries] }
+  return { ...notes, [key]: [{ id: action.id, text: action.text.trim(), timestamp: new Date().toISOString(), actor_id: account.holderId, actor_name: account.holderName, audience: 'family', from_family: true, ...(action.replyTo ? { reply_to: action.replyTo } : {}), ...(action.links?.length ? { links: action.links } : {}) }, ...entries] }
 }
 
 export function applyParentPortalAction(data: FamilyPreviewData, accountId: string, action: FamilyAction): FamilyPreviewData {

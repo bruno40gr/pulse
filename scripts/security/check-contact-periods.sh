@@ -53,6 +53,7 @@ FAMILY
   sed -e '/^begin;$/d' -e '/^commit;$/d' supabase/pending/parent-portal.sql
   sed -e '/^begin;$/d' -e '/^commit;$/d' supabase/pending/parent-lessons.sql
   sed -e '/^begin;$/d' -e '/^commit;$/d' supabase/pending/parent-access.sql
+  sed -e '/^begin;$/d' -e '/^commit;$/d' supabase/pending/parent-note-feed.sql
   sed -e '/^begin;$/d' -e '/^commit;$/d' supabase/migrations/202612240009_private_makeup_gateway.sql
   sed -e '/^begin;$/d' -e '/^commit;$/d' supabase/migrations/202612240010_private_makeup_times.sql
   sed -e '/^begin;$/d' -e '/^commit;$/d' supabase/pending/private-attendance-credits.sql

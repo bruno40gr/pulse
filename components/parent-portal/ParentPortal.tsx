@@ -29,6 +29,7 @@ import { previewContacts } from '@/lib/academy/academy-family-preview'
 import { WeeklySchedule } from './WeeklySchedule'
 import { ParentFamilyGroup } from './ParentFamilyGroup'
 import { ParentNotes } from './ParentNotes'
+import { parentNoteEntries, unreadParentNoteCount } from '@/lib/academy/parent-note-feed'
 import { ControlButton } from '@/components/academy/ui/ControlButton'
 import { StudentSelector, PortalHeading, NoLessons, PortalHeader, PortalHome, PortalLesson } from './ParentPortalSections'
 import type { NoteAttachment } from '@/lib/academy/note-links'
@@ -55,13 +56,13 @@ type Preview = Pick<Schedule, 'absenceEligible' | 'expandPreviewCalendar' | 'pre
     MoveLesson: ComponentType<BookingPanel & { item: ReturnType<Schedule['previewCalendarLessons']>[number]; initialDate: string; onMove: (booking: Booking) => string | null }>
     MakeupWorkspace: ComponentType<BookingPanel & { makeup: PreviewMakeup; sidebar: ReactNode; onBook: (booking: Booking) => string | null }>
   }
-type SaveNote = (studentId: string, text: string, id?: string, links?: NoteAttachment[]) => boolean | Promise<boolean>
+type SaveNote = (studentId: string, text: string, id?: string, links?: NoteAttachment[], replyTo?: string) => boolean | Promise<boolean>
 export type PreviewProps = {
   data: FamilyPreviewData; account: PreviewAccount; makeups: MakeupPreviewState; notes: Record<string, PreviewNote[]>
   onData: (data: FamilyPreviewData) => void; onMakeups: (state: MakeupPreviewState) => void; onExit: () => void
   embedded?: boolean; onSaveNote: SaveNote
 }
-type Live = PortalRecords & { askRead?: AskRead; billingTenant?: string; saveDependent?: (action: FamilyAction) => Promise<string | null>; changes?: { tenant: string; refresh: () => void }; session: ReactNode; booking: ((student: string) => ReactNode) | null; canWriteNotes: boolean; saveContact?: (action: FamilyAction) => Promise<string | null> }
+type Live = PortalRecords & { askRead?: AskRead; billingTenant?: string; saveDependent?: (action: FamilyAction) => Promise<string | null>; changes?: { tenant: string; refresh: () => void }; session: ReactNode; booking: ((student: string) => ReactNode) | null; canWriteNotes: boolean; markNoteRead?: (student: string, note: string) => Promise<boolean>; saveContact?: (action: FamilyAction) => Promise<string | null> }
 type Props = (PreviewProps & { preview: Preview; live?: never }) | { live: Live; preview?: never; onSaveNote: SaveNote }
 
 /** The main app owns the portal. Only a preview caller provides simulation commands. */
@@ -95,6 +96,7 @@ export function ParentPortal(props: Props) {
   const [scheduleError, setScheduleError] = useState('')
   const [approvalRequired, setApprovalRequired] = useState(false)
   const visible = live ? live.data : preview.parentPortalProjection(data, account)
+  const unreadNotes = live && !live.markNoteRead ? 0 : unreadParentNoteCount(parentNoteEntries(visible.students, notes, Boolean(live)), account.holderId)
   const payers = [{ id: account.holderId, name: account.holderName }]
   const location = { ...workspaceInitial, view: 'parent' as const, accountId: account.id }
   const previewLessons = live ? [] : preview.previewCalendarLessons(visible, makeups.items, location).filter(lesson => `${lesson.date}T${lesson.time}:00-08:00` >= preview.makeupPreviewNow)
@@ -169,9 +171,9 @@ export function ParentPortal(props: Props) {
     if (next === 'account') setOpenedAccount(true)
     const params = new URLSearchParams(window.location.search)
     params.set('portal', next)
-    params.delete('student'); params.delete('enrollment')
+    params.delete('student'); params.delete('enrollment'); params.delete('note')
     if (next !== section) window.history.pushState({ ...window.history.state }, '', `${window.location.pathname}?${params}`)
-    if (next === 'home') setStudentId('')
+    if (next === 'home' || next === 'notes') setStudentId('')
     setApprovalRequired(false); setCalendarId(''); setSection(next); setLessonId(null); setMakeupId(null); setInvoiceId(null); setPayment(null); setMoveId(null); setCancelMakeupId(null); setScheduleError('')
     document.querySelector('[data-parent-portal]')?.scrollTo({ top: 0 })
   }
@@ -253,7 +255,7 @@ export function ParentPortal(props: Props) {
     </PortalHeader>
     <nav className={styles.nav} aria-label="Parent portal navigation">
       <SlidePanelTabBar style={{ padding: 0, borderBottom: 'none' }}>
-        <Tabs<Section> items={[{ key: 'home', label: 'Home' }, { key: 'lessons', label: 'Lessons' }, { key: 'makeups', label: 'Makeups' }, { key: 'notes', label: 'Notes' }, { key: 'billing', label: 'Billing' }, { key: 'account', label: 'Account' }]}
+        <Tabs<Section> items={[{ key: 'home', label: 'Home' }, { key: 'lessons', label: 'Lessons' }, { key: 'makeups', label: 'Makeups' }, { key: 'notes', label: 'Notes', notificationCount: unreadNotes }, { key: 'billing', label: 'Billing' }, { key: 'account', label: 'Account' }]}
           activeKey={section === 'payment-methods' ? 'billing' : section}
           onChange={navigate} scrollable style={{ flex: 1, borderBottom: 'none', alignSelf: 'stretch' }} />
       </SlidePanelTabBar>
@@ -276,7 +278,7 @@ export function ParentPortal(props: Props) {
           <DenseSectionPanel title="Your balance" headingLevel="h2" actions={<Button variant={hasOverdueInvoices ? 'destructive' : 'secondary'} size="sm" onClick={() => navigate('billing')}>View billing</Button>}><p className={styles.amount}>{totalKnown ? previewMoney(balance, 'USD') : '—'}</p>{nextPayment && <p className={styles.muted}>Next payment · {formatScheduleDate(nextPayment)}</p>}<span className={styles.muted}>{!totalKnown ? 'Balance unavailable' : open.length ? `${open.length} unpaid invoice${open.length === 1 ? '' : 's'} billed to you` : 'You’re all paid up.'}</span></DenseSectionPanel>
           <DenseSectionPanel title="Makeup credits" headingLevel="h2" actions={<Button variant="secondary" size="sm" onClick={openMakeups}>View credits</Button>}><strong>{available} available</strong><p className={styles.muted}>Choose a time that works for you. Credits stay with the student they were issued to.</p></DenseSectionPanel>
         </PortalHome>
-      </> : section === 'notes' ? <ParentNotes selected={studentId} onSelect={setStudentId} readOnly={!!live && !live.canWriteNotes} operational={!!live} drafts={noteDrafts} onDraft={(id, text) => setNoteDrafts(current => ({ ...current, [id]: text }))} data={visible} account={account} notes={notes} onSave={onSaveNote} /> : section === 'lessons' ? <>
+      </> : section === 'notes' ? <ParentNotes selected={studentId} onSelect={setStudentId} readOnly={!!live && !live.canWriteNotes} operational={!!live} drafts={noteDrafts} onDraft={(id, text) => setNoteDrafts(current => ({ ...current, [id]: text }))} data={visible} account={account} notes={notes} onSave={onSaveNote} onRead={live?.markNoteRead} /> : section === 'lessons' ? <>
         <PortalHeading title="Lessons">
           <div className={styles.lessonToolbar}>{studentSelector}
             <div role="group" aria-label="Lesson view">{(['list', 'calendar'] as const).map(value => <ControlButton key={value} kind="toggle" aria-pressed={view === value} selected={view === value} onClick={() => setView(value)}>{value === 'list' ? <List size={16} aria-hidden="true" /> : <Grid2X2 size={16} aria-hidden="true" />}{value === 'list' ? 'List' : 'Calendar'}</ControlButton>)}</div>

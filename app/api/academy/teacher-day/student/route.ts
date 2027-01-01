@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { authorizeTenantRequest } from '@/lib/tenant-request'
 import { PERMISSIONS } from '@/lib/permissions'
+import { validatedNoteAttachments } from '@/lib/note-links'
 import { supabaseAdmin } from '@/lib/supabase/admin'
 import { createFamilyPreview } from '@/lib/academy/academy-family-preview'
 import type { FamilyPreviewData, PreviewAccount } from '@/lib/academy/academy-family-preview'
@@ -8,7 +9,7 @@ import type { FamilyPreviewData, PreviewAccount } from '@/lib/academy/academy-fa
 const headers = { 'Cache-Control': 'private, no-store', Vary: 'Cookie, Authorization' }
 
 type OccurrenceRow = { id?: string; teacher_person_id?: string | null; student_person_ids?: string[] }
-type NoteRow = { id?: string; text?: string; timestamp?: string; actor_name?: string; actor_id?: string; audience?: 'family' | 'internal'; completed_at?: string | null }
+type NoteRow = { id?: string; text?: string; timestamp?: string; actor_name?: string; actor_id?: string; audience?: 'family' | 'internal'; completed_at?: string | null; links?: unknown; reply_to?: string }
 
 function note(note: NoteRow, audience: 'family' | 'internal') {
   return {
@@ -17,7 +18,9 @@ function note(note: NoteRow, audience: 'family' | 'internal') {
     timestamp: String(note.timestamp || new Date().toISOString()),
     actor_name: String(note.actor_name || 'Staff'),
     ...(note.actor_id ? { actor_id: String(note.actor_id) } : {}),
-    audience,
+    audience: audience === 'internal' ? 'internal' as const : note.audience,
+    links: validatedNoteAttachments(note.links) || [],
+    ...(note.reply_to ? { reply_to: note.reply_to } : {}),
     ...(note.completed_at ? { completed_at: note.completed_at } : {}),
   }
 }

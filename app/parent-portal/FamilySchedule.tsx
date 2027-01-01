@@ -78,20 +78,39 @@ export function FamilySchedule({ tenant, makeups: bookingEnabled, emailCodes = f
   </>
   const booking = bookingEnabled && (family.emailSession || family.familyOnly === false)
     ? (student: string) => <PrivateMakeups filterStudent={student} tenant={tenant} view={family.emailSession ? 'parent' : 'self'} onChanged={refresh} /> : null
-  async function saveNote(student: string, text: string, note?: string, links: NoteAttachment[] = []) {
+  async function saveNote(student: string, text: string, note?: string, links: NoteAttachment[] = [], replyTo?: string) {
     if (!family?.emailSession) return false
     try {
       const response = await fetch('/api/academy/parent-portal/notes?tenant=' + encodeURIComponent(tenant), {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ student, text, note, links }),
+        body: JSON.stringify({ student, text, note, links, reply_to: replyTo }),
       })
       if (!response.ok) return false
       const saved = (await response.json()).note
       if (!saved?.id || saved.audience !== 'family') return false
       setFamily(current => {
-        if (!current || current.account !== family.account) return current
+        if (!current || current.account.id !== family.account.id || current.account.holderId !== family.account.holderId) return current
         const students = current.data.students.map(child => child.id === student
           ? { ...child, notes: [saved, ...child.notes.filter(item => item.id !== saved.id)] } : child)
+        return { ...current, data: { ...current.data, students } }
+      })
+      return true
+    } catch { return false }
+  }
+  async function markNoteRead(student: string, note: string) {
+    if (!family?.emailSession) return false
+    try {
+      const response = await fetch('/api/academy/parent-portal/notes?tenant=' + encodeURIComponent(tenant), {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'read', student, note }),
+      })
+      if (!response.ok) return false
+      const { read_at } = await response.json()
+      if (typeof read_at !== 'string') return false
+      setFamily(current => {
+        if (!current || current.account.id !== family.account.id || current.account.holderId !== family.account.holderId) return current
+        const students = current.data.students.map(child => child.id === student
+          ? { ...child, notes: child.notes.map(item => item.id === note ? { ...item, read_at } : item) } : child)
         return { ...current, data: { ...current.data, students } }
       })
       return true
@@ -169,5 +188,5 @@ export function FamilySchedule({ tenant, makeups: bookingEnabled, emailCodes = f
     setFamily({ ...current, familyOnly: data.familyOnly, emailSession: data.emailSession })
     return current
   }
-  return <div hidden={checkingAccess}><ParentPortal key={JSON.stringify([family.account.id, family.account.holderId, family.emailSession])} live={{ ...family, askRead: checkingAccess ? undefined : readForAsk, billingTenant: family.emailSession ? tenant : undefined, session, booking, saveDependent: family.emailSession ? saveDependent : undefined, changes: family.emailSession && bookingEnabled ? { tenant, refresh } : undefined, saveContact: family.emailSession ? saveContact : undefined, canWriteNotes: !!family.emailSession }} onSaveNote={saveNote} /></div>
+  return <div hidden={checkingAccess}><ParentPortal key={JSON.stringify([family.account.id, family.account.holderId, family.emailSession])} live={{ ...family, askRead: checkingAccess ? undefined : readForAsk, billingTenant: family.emailSession ? tenant : undefined, session, booking, saveDependent: family.emailSession ? saveDependent : undefined, changes: family.emailSession && bookingEnabled ? { tenant, refresh } : undefined, saveContact: family.emailSession ? saveContact : undefined, canWriteNotes: !!family.emailSession, markNoteRead: family.emailSession ? markNoteRead : undefined }} onSaveNote={saveNote} /></div>
 }

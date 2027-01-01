@@ -3,6 +3,7 @@ import { NextResponse } from 'next/server'
 import { appendContactNote, toggleContactNoteCompletion } from '@/lib/contact-note-history'
 import { persistMentions, validateMentionMembershipIds } from '@/lib/mentions'
 import { resolveRequestTenant } from '@/lib/tenant-access'
+import { validatedNoteAttachments } from '@/lib/note-links'
 import { PERMISSIONS } from '@/lib/permissions'
 
 const DEFAULT_TENANT_ID = '00000000-0000-0000-0000-000000000001'
@@ -15,7 +16,8 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     const { id } = await params
     const body = await request.json()
     const text = typeof body.text === 'string' ? body.text.trim() : ''
-    if (!text) return NextResponse.json({ error: 'Note cannot be empty.' }, { status: 400 })
+    const links = validatedNoteAttachments(body.links)
+    if (!text || text.length > 12000 || !links) return NextResponse.json({ error: 'Check the note and attachments.' }, { status: 400 })
     let mentionMembershipIds: string[] = []
     try {
       mentionMembershipIds = await validateMentionMembershipIds(tenantAccess.tenantId, body.mention_membership_ids)
@@ -30,6 +32,8 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       actor_name: tenantAccess.identity.displayName,
       actor_membership_id: tenantAccess.context.membershipId,
       completed_at: null,
+      audience: 'internal' as const,
+      ...(links.length ? { links } : {}),
     }
     const result = await appendContactNote({
       tenantId: tenantAccess.tenantId,
