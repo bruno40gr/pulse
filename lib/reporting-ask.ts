@@ -38,7 +38,7 @@ export type InterpretedReportingQuestion =
 
 export type ReportingAskAnswer = {
   openings?: {
-    teacher: string; instrument: string; duration: number; date: string; notice: string
+    teacher?: string; student?: string; instrument: string; duration: number; date: string; notice: string
     slots: { start: string; end: string; room: string }[]
   }
   financial?: { primary: number; caption: string }

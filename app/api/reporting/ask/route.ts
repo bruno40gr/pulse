@@ -76,7 +76,7 @@ async function answer(request: Request, agent: boolean) {
     const followUp = body.schedule && /^(?:(?:and|what about|how about|at|around|ideally|looking at|for)\s+)*(?:\d{1,2}(?::\d\d)?\s*(?:am|pm)|\d+[- ]?min(?:ute)?s?|tomorrow|today|(?:mon|tues|wednes|thurs|fri|satur|sun)day|\d{4}-\d\d-\d\d)(?:\s+ideally)?[?.!]*$/i.test(question)
     const studentFollowUp = body.schedule?.source && (followUp ||
       /^(?:(?:and|what about|how about|on)\s+)?(?:(?:mon|tues|wednes|thurs|fri|satur|sun)day|today|tomorrow|\d{4}-\d\d-\d\d) (?:at )?\d{1,2}(?::\d\d)?\s*(?:am|pm)[?.!]*$/i.test(question) ||
-      /^(?:when does (?:it|the makeup|the credit) expire|does (?:she|he|the student) have (?:a )?makeup(?: credit)?|what about a makeup)[?.!]*$/i.test(question))
+      /^(?:is (?:this|that) a (?:makeup or (?:a )?reschedule|reschedule or (?:a )?makeup)|when does (?:it|the makeup|the credit|her makeup|his makeup) expire|does (?:she|he|the student) have (?:a )?makeup(?: credit)?|what about a makeup)[?.!]*$/i.test(question))
     const student = Boolean(studentFollowUp || /\b(?:move|reschedule)\b.*\blesson\b/i.test(question) ||
       /\b(?:make[ -]?ups?|credits?)\b/i.test(question) && /['’]s\b|\b(?:does|for|extra|add|schedule|book|expir\w*)\b/i.test(question))
     if (student || followUp || (/\b(?:availability|available|openings?|free|slots?)\b/i.test(question) && !/\b(?:makeups?|credits?|balance|tuition|income|payment[s]?)\b/i.test(question))) {

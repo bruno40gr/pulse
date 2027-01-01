@@ -19,7 +19,8 @@ export async function studentLesson(school: NativeSchool, calendar: CalendarOccu
     return clarify('I can check one upcoming private lesson. Which lesson should I check?')
   const makeup = /\b(?:make[ -]?ups?|credits?|expir\w*)\b/i.test(question)
   const move = /\b(?:move|reschedule|moving|rescheduling)\b/i.test(question)
-  if (makeup && move) return clarify('Do you want to move the regular lesson or add a makeup?')
+  const explain = previous?.source && /^is (?:this|that) a /i.test(question)
+  if (!explain && makeup && move) return clarify('Do you want to move the regular lesson or add a makeup?')
   const query = ' ' + words(question) + ' '
   const includes = (s: string) => !!s && query.includes(' ' + words(s) + ' ')
   if (!school.timezone) return clarify('I couldn’t verify the school time zone.')
@@ -65,6 +66,12 @@ export async function studentLesson(school: NativeSchool, calendar: CalendarOccu
   }
   const destination = target.at(-1) ?? question
   const sourceLabel = student + ' · ' + lesson.program + ' · ' + showDay(lesson.date) + ' at ' + showTime(lesson.start)
+  if (explain) return {
+    status: 'answered', question, schedule: { ...context, makeup: !!previous?.makeup },
+    answer: previous?.makeup
+      ? 'These times are for an extra makeup. The regular lesson stays on ' + showDay(lesson.date) + '.'
+      : 'This is a one-time reschedule of the ' + showDay(lesson.date) + ' lesson. It doesn’t use a makeup credit.',
+  }
   if (makeup || previous?.makeup) {
     const { credits } = await read({ action: 'list', enrollment: lesson.enrollmentId })
     if (!Array.isArray(credits)) throw new Error('Makeups unavailable')
@@ -80,8 +87,10 @@ export async function studentLesson(school: NativeSchool, calendar: CalendarOccu
     const time = destination.match(/\b(\d{1,2})(?::(\d{2}))?\s*(am|pm)\b/i)
     if (/\b(?:next week|next month|yesterday|next (?:mon|tues|wednes|thurs|fri|satur|sun)day)\b/i.test(destination))
       return clarify('Which exact date should I check? Use YYYY-MM-DD.')
-    const requested = day?.[0]?.toLowerCase() || (previous?.makeup && time ? previous.day : '')
-    if (!requested) return { status: 'answered', question, schedule: { ...schedule, day: '' }, answer: summary + ' Give me a date and time to check an extra lesson.' }
+    const requested = day?.[0]?.toLowerCase() || context.day
+    if (/\bexpir\w*\b/i.test(question) && !day && !time)
+      return { status: 'answered', question, schedule, answer: summary }
+    if (!requested) return { status: 'answered', question, schedule: { ...schedule, day: '' }, answer: summary }
     if ((day?.length ?? 0) > 1 || available.length !== 1) return clarify(summary + ' Check the specific credit and time in Makeups.')
     const index = ['sunday','monday','tuesday','wednesday','thursday','friday','saturday'].indexOf(requested)
     const offset = index >= 0 ? (index - new Date(today).getUTCDay() + 7) % 7 : requested === 'tomorrow' ? 1 : 0
@@ -89,19 +98,32 @@ export async function studentLesson(school: NativeSchool, calendar: CalendarOccu
     if (!/^\d{4}-\d\d-\d\d$/.test(date) || !Number.isFinite(Date.parse(date)) || new Date(date).toISOString().slice(0,10) !== date || date < today)
       return clarify('Which upcoming date should I check?')
     schedule.day = date
-    if (!time || +time[1] < 1 || +time[1] > 12 || +(time[2] || 0) > 59)
+    if (time && (+time[1] < 1 || +time[1] > 12 || +(time[2] || 0) > 59))
+      return clarify('Which time should I check? Include AM or PM.')
+    const after = time ? ((+time[1] % 12) + (time[3].toLowerCase() === 'pm' ? 12 : 0)) * 60 + Number(time[2] || 0) : previous?.after
+    if (!after || !Number.isInteger(after) || after < 0 || after >= 1440)
       return { status: 'answered', question, schedule, answer: summary + ' What time on ' + showDay(date) + ' should I check?' }
-    const hour = (+time[1] % 12) + (time[3].toLowerCase() === 'pm' ? 12 : 0)
-    const start = date + 'T' + String(hour).padStart(2, '0') + ':' + (time[2] || '00')
+    schedule.after = after
+    const start = date + 'T' + String(Math.floor(after / 60)).padStart(2, '0') + ':' + String(after % 60).padStart(2, '0')
     if (date === today && start.slice(11) <= current) return clarify('Which upcoming time should I check?')
     if (credit.expires && date > schoolLocalToday(new Date(credit.expires), credit.timezone))
       return { status: 'answered', question, schedule, answer: summary + ' That date is past the credit’s expiration.' }
     const { times } = await read({ action: 'times', credit: credit.credit, start })
     if (!Array.isArray(times)) throw new Error('Times unavailable')
-    const offered = times.filter(t => t.startsWith(date + 'T') && t >= start).slice(0,3).map(t => showTime(t.slice(11)))
-    return { status: 'answered', question, schedule, answer: summary + ' ' + (offered.length
-      ? 'Extra ' + credit.minutes + '-minute lesson on ' + showDay(date) + ' at ' + offered.join(', ') + '.'
-      : 'No eligible times in the two-hour search window.') }
+    const slots = times.filter(t => t.startsWith(date + 'T') && t >= start).slice(0, 3).map(t => {
+      const end = new Date(Date.parse(t + ':00Z') + credit.minutes * 60000).toISOString()
+      return { start: showTime(t.slice(11)), end: showTime(end.slice(11)), room: '' }
+    })
+    return {
+      status: 'answered', question, schedule,
+      openings: slots.length ? {
+        student, instrument: lesson.program + ' makeup', duration: credit.minutes,
+        date: showDay(date), notice: summary, slots,
+      } : undefined,
+      answer: summary + ' ' + (slots.length
+        ? 'Extra ' + credit.minutes + '-minute lesson on ' + showDay(date) + ' at ' + slots.map(s => s.start).join(', ') + '.'
+        : 'No eligible times in the two-hour search window.'),
+    }
   }
 
   if (/\b(?:with|instead|different teacher)\b/i.test(question) || /\d+[- ]?min/i.test(question))

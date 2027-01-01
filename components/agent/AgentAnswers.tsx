@@ -12,22 +12,23 @@ export function AvailabilityAnswer({ openings, latest }: {
   openings: NonNullable<ReportingAskAnswer['openings']>
   latest: boolean
 }) {
-  const { teacher, instrument, duration, date, notice, slots } = openings
+  const { instrument, duration, date, notice, slots } = openings
+  const title = openings.teacher || openings.student + ' · Makeup'
   if (!slots.length) return null
   const sharedRoom = slots.every(slot => slot.room === slots[0].room) ? slots[0].room : null
   const table = <ResponsiveDataTable
-    ariaLabel={teacher + ' openings on ' + date}
+    ariaLabel={title + ' openings on ' + date}
     minDesktopWidth={0} stickyHeader={false} density="compact" style={{ border: 0 }}
     rows={slots} getRowKey={slot => slot.start} emptyContent={null}
     columns={[
       { id: 'start', header: 'Start', width: '1fr', render: slot => <strong>{slot.start}</strong> },
       { id: 'end', header: 'End', width: '1fr', render: slot => slot.end },
-      ...(!sharedRoom ? [{ id: 'room', header: 'Room', width: '1.5fr', render: (slot: typeof slots[number]) => slot.room }] : []),
+      ...(sharedRoom === null ? [{ id: 'room', header: 'Room', width: '1.5fr', render: (slot: typeof slots[number]) => slot.room }] : []),
     ]}
   />
   if (!latest) return <details style={stack}>
     <summary style={{ cursor: 'pointer', ...secondary }}>
-      {teacher} · {date} · {duration} min
+      {title} · {date} · {duration} min
     </summary>
     <div><LessonSummary instrument={instrument} duration={duration} /></div>
     {notice && <div>{notice}</div>}
@@ -38,7 +39,7 @@ export function AvailabilityAnswer({ openings, latest }: {
   return <div style={stack}>
     {notice && <div>{notice}</div>}
     <div>
-      <FieldValue><strong>{teacher}</strong> · {date}</FieldValue>
+      <FieldValue><strong>{title}</strong> · {date}</FieldValue>
       <div style={secondary}><LessonSummary instrument={instrument} duration={duration} />{sharedRoom && ' · ' + sharedRoom}</div>
     </div>
     {table}

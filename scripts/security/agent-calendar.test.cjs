@@ -102,11 +102,17 @@ test('extra makeups check unused credit expiry and use the credit-specific times
     return { times: [day + 'T16:45'] }
   }
   const first = await studentAsk(move)
+  assert.match((await studentAsk('Is this a makeup or reschedule?', first.schedule)).answer, /one-time reschedule/)
   const info = await studentAsk('Does she have a makeup credit?', first.schedule, [original], read)
   assert.match(info.answer, /1 unused.*Jan 19, 2027/)
+  assert.equal(info.openings.slots[0].start, '4:45 PM')
+  assert.equal(info.openings.slots[0].end, '5:15 PM')
+  assert.equal(info.openings.duration, 30)
+  assert.match((await studentAsk('Is this a makeup or reschedule?', info.schedule)).answer, /extra makeup/)
+  assert.equal(info.openings.student, 'Sarah Moore')
   const times = await studentAsk('Friday at 4pm', info.schedule, [original], read)
   assert.match(times.answer, /Extra 30-minute.*4:45 PM/)
-  assert.deepEqual(calls, ['list', 'list', 'times'])
+  assert.deepEqual(calls, ['list', 'times', 'list', 'times'])
   const friday = await studentAsk('Friday', info.schedule, [original], read)
   assert.match((await studentAsk('4pm', friday.schedule, [original], read)).answer, /4:45 PM/)
   assert.match((await studentAsk('2027-01-22 at 4pm', info.schedule, [original], read)).answer, /past the credit/)
