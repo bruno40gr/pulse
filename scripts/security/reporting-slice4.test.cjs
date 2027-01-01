@@ -689,3 +689,52 @@ test('ODE-27: conversational routing accepts only verified plans and uses school
   assert.equal((await ask(q)).status, 403)
   assert.equal(input.length, 7)
 })
+
+test('private desk checks owner and school before model use and forwards only a bounded plan',async t=>{
+  const saved = { ...process.env }
+  const before = global.fetch
+  const flags = {NEXT_PUBLIC_ODEON_AGENT:'pilot', ODEON_AGENT_CALENDAR:'1', ODEON_AGENT_DESK:'1', ODEON_AGENT_PILOT_TENANT:TENANT, OPENAI_API_KEY:'test-only'}
+  Object.assign(process.env,flags)
+  t.after(()=>{
+    global.fetch=before
+    for (const key of Object.keys(flags)) {
+      if(saved[key]===undefined) delete process.env[key]
+      else process.env[key]=saved[key]
+    }
+  })
+  const actor={roleKey:'admin',permissions:new Set(['billing']),membershipId:'sensitive-member'}
+  const plans=[]
+  global.fetch=async(url,options)=>{
+    assert.equal(url,'https://api.openai.com/v1/chat/completions')
+    const input=JSON.parse(options.body)
+    plans.push(input)
+    return Response.json({choices:[{finish_reason:'stop',message:{content:'{"tool":"students"}'}}]})
+  }
+  const {POST}=loadTs('app/api/reporting/ask/route.ts',{
+    '@/lib/agent/desk-plan.mjs':await import('../../lib/agent/desk-plan.mjs'),
+    '@/lib/agent/desk-server':{readDesk:async(_req,tenant,q,tool,prior)=>({tenant,q,tool,day:prior?.day})},
+    '@/lib/tenant-request':{authorizeTenantRequest:async()=>({ok:true,tenantId:TENANT,context:actor})},
+    '@/lib/permissions':{PERMISSIONS:{billingRead:'billing'}},
+    '@/lib/supabase/admin':{supabaseAdmin:{}},
+    '@/lib/account-data-review':{accountDataReviewEnabled:()=>false},
+    '@/lib/reporting-contract':loadTs('lib/reporting-contract.ts'),
+    '@/lib/reporting-ask':loadAsk(),
+  })
+  const ask=q=>POST(new Request('https://example.org/api/reporting/ask?search=private',{
+    method:'POST',body:JSON.stringify({membershipId:actor.membershipId,q,schedule:{kind:'desk',tool:'students',day:'2027-01-02',secret:'private'}})
+  }))
+  assert.equal((await ask('How many are in groups?')).status,403)
+  actor.roleKey='owner'
+  process.env.ODEON_AGENT_PILOT_TENANT='other'
+  assert.equal((await ask('How many are in groups?')).status,403)
+  assert.equal(plans.length,0)
+  process.env.ODEON_AGENT_PILOT_TENANT=TENANT
+  const result=await (await ask('How many are in groups?')).json()
+  assert.equal(result.tool,'students')
+  assert.equal(result.day,'2027-01-02')
+  assert.equal(plans.length,1)
+  assert.equal(plans[0].store,false)
+  assert.doesNotMatch(JSON.stringify(plans),/sensitive-member|private"|2027-01-02|11111111|test-only/)
+  await ask('How many students with Jane Doe?')
+  assert.equal(plans.length,1)
+})

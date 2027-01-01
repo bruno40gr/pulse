@@ -41,3 +41,11 @@ Ask “Does she have a makeup credit?” followed by “Friday at 4pm.” The ex
 Build with NEXT_PUBLIC_ODEON_AGENT=pilot and set ODEON_AGENT_PILOT_TENANT on the server to the approved school ID. Keep ODEON_AGENT_CALENDAR=1 for schedule checks. The pilot checks owner membership and tenant on every Agent POST, skips hosted interpretation and uses native billing only. An empty income or payments source yields an unavailable answer. The separate Reporting drawer retains its existing access and source settings.
 
 Before opening access, verify the school owner, a denied admin, a different school and revocation. Compare the next lesson and teacher with Calendar, then check an occupied time. Compare makeup answers with the enrollment ledger. Verify billing coverage before accepting totals. Remove the public flag and rebuild to close the pilot.
+
+## Owner front desk questions
+
+ODEON_AGENT_DESK=1 enables a constrained GPT-4.1 mini tool selector only in the single-school owner pilot with Calendar enabled. Removing it and rebuilding restores the prior pilot. The previous report selector remains disabled for this audience. Calendar responses come from Odeon. A server-approved vocabulary, one previous tool name and a strict single-enum response keep rows, unrecognized names, membership IDs and chat history out of prompts. A name that is also an ordinary approved word cannot always be distinguished. The owner can ask up to 30 model questions per minute per instance before local routing takes over.
+
+The optional ODEON_DESK_CHECK_SHA must equal the exact production Git SHA to run the fixed 25-question model check at build time. It records tool labels only. Leave it unset after testing. There is no database connection in the build check.
+
+Counts cover scheduled lessons. Week means Monday to Sunday in school time. The Performance Room comparison covers booked lesson minutes. Duty reductions are upper bounds based on overlapping assignments for the same duty and location. The Agent cannot certify band readiness or change staffing. A complete weekly rehearsal roster, confirmed trials and a family-wide waitlist need dedicated sources. Time off checks identify conflicts with scheduled lessons.

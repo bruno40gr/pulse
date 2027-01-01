@@ -1,0 +1,52 @@
+/* eslint-disable @typescript-eslint/no-require-imports */
+const { test }=require('node:test')
+const assert=require('node:assert/strict')
+const {createHarness}=require('./synthetic-harness.cjs')
+const {deskAnswer}=createHarness().load('lib/agent/desk.ts')
+const now=new Date('2027-01-02T02:00:00Z')
+const setup={
+  school:[{values:{timezone:'America/Los_Angeles'}}],
+  calendarPolicy:[{values:{policy:JSON.stringify({commitments_reviewed_from:'2026-12-01',commitments_reviewed_through:'2027-05-01'})}}],
+  locations:[{values:{hours:JSON.stringify([{day:5,open:'08:00',close:'15:00'}])},rooms:[{id:'blue',name:'Blue'}]}],
+  teachers:[{id:'t',values:{timeOff:'[]'}}],
+}
+const row={kind:'lesson',id:'a',date:'2027-01-02',start:'10:00',end:'11:00',teacherId:'t',teacherName:'Sam',serviceType:'private',program:'Piano',studentIds:['a'],studentNames:['A'],room:'Performance Room',roomId:'blue',status:'Scheduled'}
+const rows=[row,{...row,id:'b',serviceType:'group',program:'Band',studentIds:['a','b'],studentNames:['A','B']},
+  {...row,id:'c',program:'Bass',studentIds:['c'],studentNames:['C']},{...row,id:'d',date:'2026-12-31'},
+  {...row,id:'e',date:'2027-01-04'},{...row,id:'f',date:'2027-01-01',status:'Cancelled'},
+  {...row,id:'g',kind:'admin',title:'Closing',date:'2027-01-05'},
+  {...row,id:'h',kind:'front-desk',title:'Front desk'}]
+const reads={bookings:()=>[],marks:async()=>[],members:async()=>[]}
+const run=(q,tool,prior,records=rows,read=reads)=>deskAnswer(q,tool,prior,records,setup,read,now)
+
+test('desk keeps filters, dates and school scope across the 25 generic prompts',async()=>{
+  const {cases}=await import('../reporting-ask/desk-cases.mjs')
+  const {deskPlan}=await import('../../lib/agent/desk-plan.mjs')
+  const expected=[/3 students/,/2 students/,/10:00 AM/,/Sam/,/outside/,/1 cancelled/,/unmarked/,/trial bookings/,/No scheduled lessons overlap/,/3:00 PM/,/1 student is/,/waitlist/,/3 students/,/1 student is/,/1 student is scheduled for piano on Monday/,/Sam/,/No lessons/,/outside/,/outside/,/11:00 AM/,/C has bass/,/1 Band/,/Saturday.*1h/,/Sam/,/coverage gaps/]
+  let prior
+  for(const [i,[q,tool]] of cases.entries()){
+    const plan=await deskPlan(q,prior?.tool,'synthetic',undefined,async()=>JSON.stringify({tool}))
+    assert.equal(plan?.via,'model',q)
+    assert.equal(plan.tool,tool,q)
+    const answer=await run(q,plan.tool,prior)
+    assert.match(answer.answer,expected[i],q)
+    if(answer.schedule)prior=answer.schedule
+  }
+})
+
+test('desk rejects private input, bad model output, partial records and unsafe follow-ups',async()=>{
+  const {deskPlan}=await import('../../lib/agent/desk-plan.mjs')
+  let calls=0
+  const model=async()=>{calls++;return '{"tool":"absent","sql":"unexpected"}'}
+  const blocked=await deskPlan('How many students with Sam tomorrow?',null,'scope',undefined,model)
+  assert.equal(blocked.tool,'clarify')
+  assert.equal(calls,0)
+  assert.equal((await deskPlan('Who is teaching tomorrow?',null,'scope',undefined,model)).via,'local')
+  assert.equal((await run('How many students tomorrow Monday?','students')).status,'clarify')
+  assert.equal((await run('Students tomorrow','students',null,[{...row,studentIds:[]}])).status,'unavailable')
+  assert.equal((await run('Who is teaching 2031-01-01?','teachers')).status,'unavailable')
+  assert.match((await run('Who missed lessons yesterday?','absent',null,rows,{...reads,marks:async()=>[{occurrence_id:'d',student_person_id:'a',status:'No-show'}]})).answer,/include A/)
+  assert.match((await run('Which rooms are empty at 10am Saturday?','rooms')).answer,/All rooms have bookings/)
+  assert.match((await run('Which rooms are empty at 11am Saturday?','rooms')).answer,/Blue/)
+  assert.match((await run('Find bass players for a band','players',null,rows,{...reads,members:async()=>['c']})).answer,/No bass students/)
+})

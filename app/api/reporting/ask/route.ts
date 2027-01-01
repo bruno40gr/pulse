@@ -83,6 +83,18 @@ async function answer(request: Request, agent: boolean) {
       /^(?:is (?:this|that) a (?:makeup or (?:a )?reschedule|reschedule or (?:a )?makeup)|when does (?:it|the makeup|the credit|her makeup|his makeup) expire|does (?:she|he|the student) have (?:a )?makeup(?: credit)?|what about a makeup)[?.!]*$/i.test(question))
     const student = Boolean(studentFollowUp || /\b(?:move|reschedule)\b.*\blesson\b/i.test(question) ||
       /\b(?:make[ -]?ups?|credits?)\b/i.test(question) && /['’]s\b|\b(?:does|for|extra|add|schedule|book|expir\w*)\b/i.test(question))
+    // The existing owner and tenant gate above runs before interpretation or data access.
+    if (pilot && process.env.ODEON_AGENT_DESK === '1' && process.env.ODEON_AGENT_CALENDAR === '1' &&
+        !accountDataReviewEnabled() && !student && !(followUp && body.schedule?.teacher) &&
+        !/\b(?:available|availability|slots?|openings?)\b/i.test(question.replace(/rooms? (?:are )?available/i, ''))) {
+      const { deskPlan } = await import('@/lib/agent/desk-plan.mjs')
+      const prior = body.schedule?.kind === 'desk' ? body.schedule : undefined
+      const plan = await deskPlan(question, prior?.tool, actor.membershipId, request.signal)
+      if (plan) {
+        const { readDesk } = await import('@/lib/agent/desk-server')
+        return reply(await readDesk(request, access.tenantId, question, plan.tool, prior))
+      }
+    }
     const priorRoster = body.schedule?.kind === 'roster'
     const roster = !student && (
       (/\b(students?|studnets|kids|people)\b/i.test(question) && /\b(how many|coming|scheduled|expected|headcount|count|roster|number of)\b/i.test(question) &&
