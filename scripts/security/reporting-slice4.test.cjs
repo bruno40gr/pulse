@@ -711,6 +711,7 @@ test('private desk checks owner and school before model use and forwards only a 
     return Response.json({choices:[{finish_reason:'stop',message:{content:'{"tool":"students"}'}}]})
   }
   const {POST}=loadTs('app/api/reporting/ask/route.ts',{
+    '@/lib/agent/inquiry-plan.mjs':await import('../../lib/agent/inquiry-plan.mjs'),
     '@/lib/agent/desk-plan.mjs':await import('../../lib/agent/desk-plan.mjs'),
     '@/lib/agent/desk-server':{readDesk:async(_req,tenant,q,tool,prior)=>({tenant,q,tool,day:prior?.day})},
     '@/lib/tenant-request':{authorizeTenantRequest:async()=>({ok:true,tenantId:TENANT,context:actor})},

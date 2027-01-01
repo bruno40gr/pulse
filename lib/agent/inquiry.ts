@@ -3,12 +3,12 @@ import { availabilityAnswer } from './availability'
 import { lessonRatesFor, offeredLengths, serviceHasOwnPrice } from '@/lib/school-setup-content'
 
 type Inputs = Parameters<typeof availabilityAnswer>
-type Context = { kind: 'inquiry'; service: string; weekday: string; time: string; duration: number; semi: boolean; after: boolean; level?: string }
+type Context = { kind: 'inquiry'; service: string; weekday: string; time: string; duration: number; semi: boolean; after: boolean; level?: string; starter?: boolean; afternoon?: boolean }
 const days = ['sunday','monday','tuesday','wednesday','thursday','friday','saturday']
 
 export function inquiry(school: Inputs[0], calendar: Inputs[1], workspace: Inputs[2], question: string, prior?: Context, now = new Date()) {
   const ask = (answer: string) => ({ status: 'clarify', question, answer })
-  const q = question.toLowerCase()
+  const q = question.toLowerCase().replace(/\bhalf (?:an )?hour\b/g,'30 minutes').replace(/\b(?:one|an) hour\b/g,'60 minutes').replace(/\bshared lessons?\b/g,'semi-private lessons')
   const previous = prior?.kind === 'inquiry' ? prior : undefined
   const words = q.split(/[^a-z]+/)
   const subjects = school.services.filter(s => (' ' + words.join(' ') + ' ').includes(' ' + s.values.name.toLowerCase() + ' '))
@@ -17,23 +17,23 @@ export function inquiry(school: Inputs[0], calendar: Inputs[1], workspace: Input
   const weekdays = days.filter(day => words.includes(day) || words.includes(day+'s'))
   const weekday = weekdays[0] ?? previous?.weekday
   const times = q.match(/\b(?:1[0-2]|0?[1-9])(?::[0-5]\d)?\s*(?:am|pm)\b/g) ?? []
-  const time = times[0] ?? previous?.time
-  if (!weekday || !days.includes(weekday) || weekdays.length > 1 || times.length > 1 ||
-      typeof time !== 'string' || !/^(?:1[0-2]|0?[1-9])(?::[0-5]\d)?\s*(am|pm)$/.test(time) ||
-      /\b(before|between|until|today|tomorrow|group|trial|once|send|book|enroll|confirm)\b|\d[-/]\d/.test(q))
+  const afternoon = !times.length && (/after[ -]school/.test(q) || previous?.afternoon === true)
+  const time = times[0] ?? (afternoon ? '3pm' : previous?.time)
+  const starter = /never played|first time|beginner|from scratch|no experience/.test(q) || previous?.starter === true
+  if (weekdays.length > 1 || times.length > 1 || /\b(before|between|until|today|tomorrow|group|trial|once|send|book|enroll|confirm|except|earlier|later|not)\b|\d[-/]\d/.test(q))
     return ask('Which weekday and start time should I check for weekly lessons? Include AM or PM.')
   const semi = /semi[ -]?private/.test(q) || (!words.includes('private') && previous?.semi === true)
   const format = semi ? 'semi' : 'private'
   const lengths = offeredLengths(service.values, format)
   const duration = Number(q.match(/\b(\d+)\s*-?\s*min(?:ute)?s?\b/)?.[1] ?? previous?.duration ?? lengths[0])
   if (!lengths.includes(duration)) return ask('Which lesson length should I check? Options are ' + lengths.join(' or ') + ' minutes.')
-  const after = times.length ? words.includes('after') : previous?.after === true
+  const after = afternoon ? false : times.length ? words.includes('after') : previous?.after === true
   const requests = [...q.matchAll(/\blevel\s*(\d+)\b/g)]
-  const unclear = requests.length > 1 || /\b(?:beginner|intermediate|advanced|novice)\b/.test(q) ||
+  const unclear = requests.length > 1 || /\b(?:intermediate|advanced|novice)\b/.test(q) ||
     (/\blevels?\b/.test(q) && !requests.length)
   const level = unclear ? 'unknown' : requests.length ? 'level' + requests[0][1] :
     previous?.service === service.id ? previous.level : undefined
-  const schedule = { kind: 'inquiry', service: service.id, weekday, time, after, semi, duration, level }
+  const schedule = { kind: 'inquiry', service: service.id, weekday, time, after, semi, duration, level, starter, afternoon }
   const candidates = school.teachers.filter(t => t.instruments.includes(service.values.name))
   const offered = JSON.parse(service.values.levelIds || '[]')
   const allowed = (school.levels ?? []).filter(l => Array.isArray(offered) && offered.includes(l.id))
@@ -50,6 +50,11 @@ export function inquiry(school: Inputs[0], calendar: Inputs[1], workspace: Input
   const subject = duration + '-minute ' + (semi ? 'semi-private ' : 'private ') + service.values.name
   const price = rates.length === 1 && /^\d+(\.\d{1,2})?$/.test(rates[0].price) ?
     '$' + rates[0].price + ' per scheduled lesson, billed monthly.' : ''
+  if (!weekday || !days.includes(weekday) || typeof time !== 'string' || !/^(?:1[0-2]|0?[1-9])(?::[0-5]\d)?\s*(am|pm)$/.test(time)) {
+    const missing = !weekday && !time ? 'weekday and start time' : !weekday ? 'weekday' : 'start time'
+    return { status:'answered', question, schedule, answer: subject + ' · ' + (price || 'Verify pricing in school setup.') +
+      '\n\nDraft reply\nThanks for asking about ' + subject + ' lessons! ' + (price ? 'The rate is ' + price + ' ' : '') + 'What ' + missing + ' would work for you?' }
+  }
   const matches: { start: string; line: string }[] = []
   const minutes = (label: string) => Number(label.split(':')[0]) % 12 * 60 + Number(label.split(':')[1].slice(0,2)) + (label.endsWith('PM') ? 720 : 0)
   let through = ''
@@ -77,7 +82,7 @@ export function inquiry(school: Inputs[0], calendar: Inputs[1], workspace: Input
     'No consistent time found among the first three openings per teacher. Try a different start time.'
   const draft = 'Thanks for asking about ' + subject + ' lessons! ' + (price ? 'The rate is ' + price + ' ' : '') +
     (matches.length ? 'Would ' + day + ' at ' + new Intl.ListFormat('en-US', {type:'disjunction'}).format([...possible].sort((a,b) => minutes(a) - minutes(b)).slice(0,3)) + ' work for you? I’ll confirm availability once we check the fit. ' : 'Could another day work for you? ') +
-    (selected ? '' : 'Has your child played before?')
-  return { status: 'answered', question, schedule, answer: subject + ' · ' + (price || 'Verify pricing in school setup.') + '\n' + result +
+    (selected || starter ? '' : 'Has your child played before?')
+  return { status: 'answered', question, schedule, answer: subject + ' · ' + (price || 'Verify pricing in school setup.') + '\n' + (afternoon ? 'Searching from 3 PM for after-school options.\n' : '') + result +
     (selected ? '\n' + selected.name + ' teacher qualifications verified.' + (semi ? ' Check partner fit.' : '') : '\nCheck student level' + (semi ? ' and partner fit' : '') + ' before offering a time.') + '\n\nDraft reply\n' + draft }
 }

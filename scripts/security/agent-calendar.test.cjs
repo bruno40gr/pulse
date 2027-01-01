@@ -157,3 +157,32 @@ test('inquiry filters by service-specific level and keeps an unsupported request
   assert.doesNotMatch(check('Draft a reply',unsupported.schedule).answer,/Draft reply|Alex/)
   assert.match(check('Level 1',unsupported.schedule).answer,/Alex/)
 })
+
+test('inquiry uses a bounded model decision without forwarding personal details', async () => {
+  const { interpretInquiry } = await import('../../lib/agent/inquiry-plan.mjs')
+  const q = 'My daughter Julie, age 8, never played piano. We are interested in lessons after school Fridays. Contact julie@example.org'
+  let input
+  const run = output => interpretInquiry(q,false,'member',undefined,async data => {input=data;return JSON.stringify(output)})
+  assert.equal(await run({action:'clarify'}),'clarify')
+  assert.doesNotMatch(JSON.stringify(input.messages),/julie|example|8|@/i)
+  assert.equal(await run({action:'inquiry',price:999}),'inquiry')
+  const { inquiry } = createHarness().load('lib/agent/inquiry.ts')
+  const check = (question,prior) => inquiry({...school,through_date:'2027-04-30'},[],workspace,question,prior,now)
+  const first = check(q)
+  assert.match(first.answer,/3:00 PM/)
+  assert.doesNotMatch(first.answer,/played before|Julie/)
+  const partial = check('What is the price of piano lessons?')
+  assert.match(partial.answer,/weekday and start time/)
+  assert.match(check('Friday at 4pm',partial.schedule).answer,/4:30 PM/)
+})
+
+test('existing enrollment and makeup mail stay outside inquiry interpretation', async () => {
+  const { interpretInquiry } = await import('../../lib/agent/inquiry-plan.mjs')
+  let calls = 0
+  const attempt = q => interpretInquiry(q,false,'member',undefined,async()=>{calls++; return '{"action":"inquiry"}'})
+  assert.equal(await attempt('My daughter is enrolled in voice lessons. Can we discuss pricing?'),'other')
+  assert.equal(await attempt('Can we move a makeup to Thursday or Friday?'),'other')
+  assert.equal(calls,0)
+  assert.equal(await attempt('Looking for pricing and schedule options on Tuesday or Wednesday'),'inquiry')
+  assert.equal(calls,1)
+})

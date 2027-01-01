@@ -158,7 +158,7 @@ export function ReportingAgent() {
           {!started && <h1>What would you like to check?</h1>}
           {error && <p role="alert">{error}</p>}
           <form className={styles.composer} onSubmit={e => { e.preventDefault(); void ask(draft) }}>
-            <Textarea ref={input} aria-label="Ask about reports" rows={started ? 2 : 3} maxLength={400}
+            <Textarea ref={input} aria-label="Ask about reports" rows={started ? 2 : 3} maxLength={process.env.NEXT_PUBLIC_ODEON_AGENT === 'pilot' ? 6000 : 400}
               placeholder={started ? 'Ask a follow-up…' : 'Ask about payments, income, tuition, makeups or staff hours…'}
               style={{ padding: '14px 58px 14px 16px', resize: 'none', fontSize: 16, display: 'block' }}
               value={draft} readOnly={!!pending} onChange={e => setDraft(e.target.value)}
