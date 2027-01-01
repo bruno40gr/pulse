@@ -205,6 +205,11 @@ export default function SelectiveEditor({ source, sizes, tenant, brand, upload, 
       <Button size="sm" variant="ghost" aria-label="Redo" disabled={!!busy || !redo.length}
         onClick={() => update([...edits, redo[redo.length - 1]], redo.slice(0,-1))}><Redo2 size={16} /></Button>
         </>} />
+      {sizes.length > 1 && <div style={{ display: 'grid', gap: spacing.xs, padding: spacing.lg, flexShrink: 0, borderBottom: `1px solid ${colors.borderLight}` }}>
+        <Checkbox label="Apply to all sizes" disabled={!!busy || (dirty && !transferable && !allSizes)} checked={allSizes}
+          onChange={event => { setAllSizes(event.target.checked); setReview(undefined) }} />
+        {dirty && !transferable && <span style={typography.bodySmall}>AI lettering and undoing previous saves apply to this size only.</span>}
+      </div>}
       <SlidePanelContent tone="default" density="compact">
     <div style={row} role="group" aria-label="Edit design">
       {tools.map(name => <ControlButton key={name} kind="toggle" selected={tool === name} aria-pressed={tool === name}
@@ -231,13 +236,13 @@ export default function SelectiveEditor({ source, sizes, tenant, brand, upload, 
               append(edit)
             })
           }}>Apply text</Button>
-          {source.master && <Button variant="secondary" disabled={!box || text === brief[field] || (!text.trim() && field === 'headline')}
+          {source.master && <Button variant="secondary" disabled={allSizes || !box || text === brief[field] || (!text.trim() && field === 'headline')}
             onClick={() => void attempt('Editing with AI…', async () => {
               if (box && preview) append(await letteringEdit({ ...source, original, brief }, tenant, preview, box, field, text))
             })}>Edit with AI</Button>}
         </div>
         <span style={{ ...typography.bodySmall, color: colors.textSecondary }}>
-          Apply text works on plain backgrounds.{source.master && ' Edit with AI sends the selected area and uses your AI allowance.'}
+          Apply text works on plain backgrounds.{source.master && (allSizes ? ' Edit with AI is available for one size at a time.' : ' Edit with AI sends the selected area and uses your AI allowance.')}
         </span>
       </>}
       {tool === 'Color' && <>
@@ -277,9 +282,6 @@ export default function SelectiveEditor({ source, sizes, tenant, brand, upload, 
         }}>Apply photo</Button></div></>}
       </>}
     </fieldset>
-    {sizes.length > 1 && <Checkbox label="Apply to all sizes" disabled={!!busy || !transferable} checked={allSizes && transferable}
-      onChange={event => { setAllSizes(event.target.checked); setReview(undefined) }} />}
-    {sizes.length > 1 && dirty && !transferable && <span style={typography.bodySmall}>AI lettering and undoing previous saves apply to this size only.</span>}
     {review && <>
       <span role="status" style={typography.bodySmall}>Check placement in each size before saving.</span>
       {review.map(item => <div key={item.brief.formatId}>
@@ -291,7 +293,7 @@ export default function SelectiveEditor({ source, sizes, tenant, brand, upload, 
       </SlidePanelContent>
     <div style={{ ...row, justifyContent:'flex-end', padding:spacing.md, borderTop:'1px solid ' + colors.borderLight }}>
       <Button variant="ghost" disabled={!!busy} onClick={() => finishEdit()}>Cancel</Button>
-      <Button disabled={disabled || !dirty || pending} onClick={save}>{review ? 'Save all sizes' : allSizes && transferable ? 'Preview all sizes' : 'Save changes'}</Button>
+      <Button disabled={disabled || !dirty || pending || (allSizes && !transferable)} onClick={save}>{review ? 'Save all sizes' : allSizes && transferable ? 'Preview all sizes' : 'Save changes'}</Button>
     </div>
     </aside>
     </div>

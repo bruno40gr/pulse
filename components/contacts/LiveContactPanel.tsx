@@ -356,7 +356,10 @@ export default function LiveContactPanel({ subject, tenantId, capabilities, init
         contactName={name} back={() => setPlanTarget(undefined)} /> : workspace ? <ContactBilling {...workspace} contactName={name} back={() => setBillingOpen(false)}
         onViewFunding={() => { setBillingOpen(false); setSection('funding'); if (!fundingLoaded) void loadFunding() }}
         initialTab={initialSection === 'funding' ? 'arrangements' : 'overview'} /> : <ProfileComposerLayout profileWidth={profileWidth} mobileLayout={mobile} open={!!compose} onCloseWorkspace={() => leaveEditor('panel')} onCancel={() => setCompose(null)} header={
-      <SlidePanelHeader profileHeight compact={mobile} title={editing ? 'Edit Contact' : name.replace(/\s*\(account\)\s*$/i, '')} subtitle={editing ? name : isInstructor ? 'Instructor profile' : subject.kind === 'student' ? 'Student profile' : 'Account holder'} titleSize={mobile ? typography.sizeLg : typography.size2xl}
+      <SlidePanelHeader profileHeight compact={mobile}
+        onBack={mobile && compose ? () => compose === 'email' && !reading ? setReading(true) : setCompose(null) : undefined}
+        backLabel={compose === 'email' && !reading ? 'Back to email history' : 'Back to contact'}
+        title={editing ? 'Edit Contact' : name.replace(/\s*\(account\)\s*$/i, '')} subtitle={mobile && compose ? (compose === 'sms' ? 'SMS' : 'Email') : editing ? name : isInstructor ? 'Instructor profile' : subject.kind === 'student' ? 'Student profile' : 'Account holder'} titleSize={mobile ? typography.sizeLg : typography.size2xl}
         actions={editing ? <><Button variant="secondary" disabled={saving} onClick={() => leaveEditor('editor')}>Cancel</Button><Button type="submit" form={editorFormId} disabled={saving}>{saving ? 'Saving…' : 'Save changes'}</Button></> : !fundingOnly && !teacherScoped ? <ProfileEntryActions><OverflowMenu label="Contact actions" items={[
           { label: 'Edit contact', icon: <Pencil size={16} aria-hidden="true" />, disabled: !capabilities.edit || saving, onSelect: () => { setSection('account'); setEditing(true); setStatus('') } },
           { label: `View as ${name}`, icon: <UserRound size={16} aria-hidden="true" />, onSelect: () => setComingSoonFeature('Impersonate') },
@@ -507,13 +510,13 @@ export default function LiveContactPanel({ subject, tenantId, capabilities, init
           ? <PrivateMakeups view="staff" tenant={tenantId} account={billingAccount} student={person?.student_id || undefined} />
           : fundingBilling ?? <EmptyState icon={comingSoon.icon} title={comingSoon.title} description="Coming soon" />}
       </div>
-      </>} composer={<ContactComposerContext.Provider value={{ back: () => setReading(true) }}>
+      </>} composer={<ContactComposerContext.Provider value={{ mobile, back: () => setReading(true) }}>
         {compose === 'email' && reading && <>
-          <div style={{ display: 'flex', alignItems: 'center', gap: spacing.sm, minHeight: CONTACT_TOOLBAR_HEIGHT, flexShrink: 0, boxSizing: 'border-box', padding: `${spacing.sm} ${spacing.xl}`, borderBottom: `1px solid ${colors.borderLight}` }}>
-            <SectionTitle style={{ margin: 0, marginRight: 'auto' }}>Email</SectionTitle>
+          <div style={{ display: 'flex', alignItems: 'center', gap: spacing.sm, ...(mobile && { order: 1, justifyContent: 'flex-end', borderTop: `1px solid ${colors.borderLight}` }), minHeight: CONTACT_TOOLBAR_HEIGHT, flexShrink: 0, boxSizing: 'border-box', padding: `${spacing.sm} ${spacing.xl}`, borderBottom: `1px solid ${colors.borderLight}` }}>
+            {!mobile && <SectionTitle style={{ margin: 0, marginRight: 'auto' }}>Email</SectionTitle>}
             {reply && <Button variant="secondary" onClick={() => setReading(false)}>Resume reply</Button>}
             <Button onClick={() => { setReply(undefined); setReading(false) }}>New email</Button>
-            <CollapseConversation onClick={() => setCompose(null)} />
+            {!mobile && <CollapseConversation onClick={() => setCompose(null)} />}
           </div>
           <div style={{ overflowY: 'auto', padding: spacing.xl, flex: 1 }}>
           <LiveContactCommunication tenantId={tenantId} channel="email" contactIds={account ? accountRecipients.map(student => student.id) : person ? [person.id] : []}

@@ -8,7 +8,7 @@ import { Button, SectionTitle } from '@/components/ui'
 import { colors, spacing } from '@/lib/tokens'
 
 export const ProfileComposerCancelContext = createContext<(() => void) | null>(null)
-export const ContactComposerContext = createContext<{ back: () => void } | null>(null)
+export const ContactComposerContext = createContext<{ mobile: boolean; back: () => void } | null>(null)
 
 export function CollapseConversation({ onClick }: { onClick: () => void }) {
   return <ControlButton kind="icon" style={{ width: 48, marginRight: 6 }} aria-label="Collapse conversation" title="Collapse conversation" onClick={onClick}><PanelRightClose size={18} /></ControlButton>
