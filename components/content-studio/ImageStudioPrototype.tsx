@@ -226,6 +226,8 @@ export default function ImageStudioPrototype({ initialBrand, connected = true }:
   const [previousArtwork, setPreviousArtwork] = useState<GeneratedArtwork | null>(null)
   const [recentDesigns, setRecentDesigns] = useState<PrototypeDesignRecord[]>([])
 
+  const [storedReferences, setStoredReferences] = useState<Pick<PrototypeDesignRecord, 'id' | 'title' | 'dataUrl' | 'effectiveLayout'>[]>([])
+  const references = [...recentDesigns, ...storedReferences].slice(0, 6)
   const [generating, setGenerating] = useState(false)
   const [generatingStatus, setGeneratingStatus] = useState('Creating your design…')
   const [generatingRatio, setGeneratingRatio] = useState(4 / 5)
@@ -276,6 +278,23 @@ export default function ImageStudioPrototype({ initialBrand, connected = true }:
     const timer = window.setTimeout(() => setToastMessage(''), 3600)
     return () => window.clearTimeout(timer)
   }, [toastMessage])
+
+  useEffect(() => {
+    if (!connected || !tenant) return
+    const controller = new AbortController()
+    void fetch(`/api/website-content/assets?tenant=${encodeURIComponent(tenant)}&recent=designs`, { signal: controller.signal, cache: 'no-store' })
+      .then(async response => {
+        if (!response.ok) throw new Error()
+        const { designs } = await response.json() as { designs: { id: string; layout: PrototypeDesignRecord['effectiveLayout']; createdAt: string; url: string }[] }
+        if (controller.signal.aborted) return
+        setStoredReferences(designs.map(item => ({
+          id: item.id, dataUrl: item.url, effectiveLayout: item.layout,
+          title: new Date(item.createdAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }),
+        })))
+      })
+      .catch(() => { if (!controller.signal.aborted) setReferenceError('Could not load recent designs.') })
+    return () => controller.abort()
+  }, [connected, tenant])
 
   const fetchedBrand = useStudioBrand(connected ? tenant : '', connected ? 'design' : undefined, 'prototype')
   const brandLoading = connected && !initialBrand && !!tenant && !fetchedBrand.context && !fetchedBrand.error
@@ -586,6 +605,9 @@ export default function ImageStudioPrototype({ initialBrand, connected = true }:
           directionMode === 'reference' && primaryBrief.reference
             ? await readUrlAsDataUrl(primaryBrief.reference.url)
             : undefined
+        if (!variation && directionMode === 'reference' && primaryBrief.reference && !styleReferenceDataUrl) {
+          throw new Error('Could not load the selected reference. Choose another design.')
+        }
         const scheme = schemes.find(item => item.key === primaryBrief.paletteKey)
         if (primaryBrief.paletteKey && !scheme) throw new Error('This color scheme has changed. Choose a scheme again.')
         const { background: bgHex, accent: accentHex } = imagePaletteSettings(scheme)
@@ -730,6 +752,25 @@ export default function ImageStudioPrototype({ initialBrand, connected = true }:
     setEditing(false)
   }
 
+  async function saveReference(record: PrototypeDesignRecord) {
+    const image = new Image()
+    image.src = record.dataUrl
+    await image.decode()
+    const canvas = document.createElement('canvas')
+    const ratio = Math.min(1, 1200 / Math.max(image.width, image.height))
+    canvas.width = Math.round(image.width * ratio)
+    canvas.height = Math.round(image.height * ratio)
+    const ctx = canvas.getContext('2d')
+    if (!ctx) throw new Error()
+    ctx.drawImage(image, 0, 0, canvas.width, canvas.height)
+    const body = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, 'image/jpeg', 0.9))
+    if (!body) throw new Error()
+    const response = await fetch(`/api/website-content/assets?tenant=${encodeURIComponent(tenant)}`, {
+      method: 'POST', headers: { 'Content-Type': 'image/jpeg', 'x-studio-reference': record.effectiveLayout }, body,
+    })
+    if (!response.ok) throw new Error()
+  }
+
   const handleApprove = () => {
     if (!artwork) return
     const resolvedFormat = resolvePrototypeFormat(artwork.brief)
@@ -746,6 +787,12 @@ export default function ImageStudioPrototype({ initialBrand, connected = true }:
       createdAt: new Date().toISOString(),
     }
     setRecentDesigns(current => [record, ...current.filter(item => item.id !== record.id)].slice(0, 6))
+    if (connected && tenant) {
+      const usesLibrary = [artwork, artwork.original].some(item => item?.brief.photos.some(photo => photo.source === 'library')) ||
+        artwork.edits?.some(edit => edit.kind === 'photo' && edit.photo.source === 'library')
+      if (usesLibrary) setToastMessage('Designs with student library photos stay in this session.')
+      else void saveReference(record).catch(() => setToastMessage('Design approved. Its reference could only be kept for this session.'))
+    }
     const alternate = prototypeFormatPresets.find(preset => preset.id !== artwork.brief.formatId)
     if (alternate) setExportFormatId(alternate.id)
     setStage('export')
@@ -942,9 +989,9 @@ export default function ImageStudioPrototype({ initialBrand, connected = true }:
           </Button>
         </div>
       )}
-      {recentDesigns.length === 0 && (
+      {references.length === 0 && (
         <span style={helperStyle}>
-          Approved designs from this session will also appear here to reuse as a style reference.
+          Approved designs appear here for reuse as style references.
         </span>
       )}
       {referenceError && <Notice variant="error">{referenceError}</Notice>}
@@ -1159,11 +1206,11 @@ export default function ImageStudioPrototype({ initialBrand, connected = true }:
               title={<SectionTitle as="h2" variant="section" style={{ marginBottom: 0 }}>Visual direction</SectionTitle>}
               contentStyle={sectionStack}
             >
-      {recentDesigns.length > 0 && (
+      {references.length > 0 && (
         <div style={{ display: 'grid', gap: spacing.xs }}>
           <span style={typography.metadataLabel}>Recent designs · Use as reference</span>
           <div className={styles.recentStrip}>
-            {recentDesigns.map(record => {
+            {references.map(record => {
               const selected = activeBrief.reference?.id === record.id
               return (
                 <ControlButton
@@ -1189,7 +1236,7 @@ export default function ImageStudioPrototype({ initialBrand, connected = true }:
                     })
                   }}
                 >
-                  {/* eslint-disable-next-line @next/next/no-img-element -- Session artwork thumbnail. */}
+                  {/* eslint-disable-next-line @next/next/no-img-element -- Approved artwork thumbnail. */}
                   <img className={styles.recentThumb} src={record.dataUrl} alt="" />
                   <span className={styles.photoTitle}>{record.title}</span>
                 </ControlButton>

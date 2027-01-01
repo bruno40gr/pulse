@@ -220,9 +220,10 @@ export default function LiveContactPanel({ subject, tenantId, capabilities, init
   const notesField = notesTab === 'internal' ? 'notes_history' : 'student_notes_history'
   const notes = person?.[notesField] ?? []
   const canLeave = () => !saving && !noteSaving && (!editing || !editorDirty)
+  const hasMessageDraft = Object.values(messageDrafts).some(value => value.trim().length > 0)
   const leaveEditor = (target: 'editor' | 'panel') => {
     if (saving || noteSaving) return
-    if (editing && editorDirty) { setDiscardTarget(target); return }
+    if ((editing && editorDirty) || (target === 'panel' && hasMessageDraft)) { setDiscardTarget(target); return }
     setEditing(false)
     setEditorDirty(false)
     if (target === 'panel') onClose()
@@ -367,9 +368,9 @@ export default function LiveContactPanel({ subject, tenantId, capabilities, init
 
       {!editing && <>
       {!fundingOnly && !teacherScoped && <AccountProfileToolbar mobile={mobile} singleRow communication={<>
-          <Button aria-label="Call" variant="secondary" style={{ flexShrink: 0, whiteSpace: 'nowrap' }} disabled={invalidPhone || simulated || !person || !callPhone || calling} onClick={() => void placeCall()}><Phone size={16} />{calling ? 'Calling…' : 'Call'} {displayedPhone}</Button>
-          <Button aria-label="Send SMS" aria-pressed={compose === 'sms'} style={{ ...(compose === 'sms' && selectedChannel), flexShrink: 0, whiteSpace: 'nowrap' }} variant="secondary" disabled={!canSms || saving} onClick={() => openComposer('sms')}><MessageSquare size={16} />SMS {displayedPhone}</Button>
-          <Button aria-label="Send email" aria-pressed={compose === 'email'} style={{ ...(compose === 'email' && selectedChannel), minWidth: 0, flex: '0 1 auto', overflow: 'hidden', whiteSpace: 'nowrap' }} title={displayedEmail || undefined} variant="secondary" disabled={!canEmail || saving} onClick={() => openComposer('email')}><Mail size={16} style={{ flexShrink: 0 }} />Email{displayedEmail && <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0 }}>{displayedEmail}</span>}</Button>
+          <Button aria-label="Call" variant="secondary" style={{ flexShrink: 0, whiteSpace: 'nowrap' }} disabled={invalidPhone || simulated || !person || !callPhone || calling} onClick={() => void placeCall()}><Phone size={16} />{calling ? 'Calling…' : 'Call'} {!mobile && displayedPhone}</Button>
+          <Button aria-label="Send SMS" aria-pressed={compose === 'sms'} style={{ ...(compose === 'sms' && selectedChannel), flexShrink: 0, whiteSpace: 'nowrap' }} variant="secondary" disabled={!canSms || saving} onClick={() => openComposer('sms')}><MessageSquare size={16} />SMS {!mobile && displayedPhone}</Button>
+          <Button aria-label="Send email" aria-pressed={compose === 'email'} style={{ ...(compose === 'email' && selectedChannel), minWidth: 0, flex: '0 1 auto', overflow: 'hidden', whiteSpace: 'nowrap' }} title={displayedEmail || undefined} variant="secondary" disabled={!canEmail || saving} onClick={() => openComposer('email')}><Mail size={16} style={{ flexShrink: 0 }} />Email{!mobile && displayedEmail && <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0 }}>{displayedEmail}</span>}</Button>
         </>} />}
       {!fundingOnly && !teacherScoped && (invalidEmail || invalidPhone) && <div role="status" style={{ display: 'flex', alignItems: 'center', gap: spacing.sm, padding: `${spacing.xs} ${spacing.lg}`, color: colors.warning, ...typography.bodySmall }}><CircleAlert size={16} aria-hidden="true" />{invalidEmail && invalidPhone ? 'Phone number and email address are invalid.' : invalidEmail ? 'Email address is invalid.' : 'Phone number is invalid.'} {capabilities.edit ? 'Fix in Edit contact.' : ''}</div>}
       <SlidePanelTabBar isMobile={mobile}>
@@ -529,7 +530,10 @@ export default function LiveContactPanel({ subject, tenantId, capabilities, init
       </ContactComposerContext.Provider>} />}
     <Modal isOpen={discardTarget !== null} onClose={() => setDiscardTarget(null)} size="sm" layout="content" ariaLabel="Discard contact changes">
       <ModalHeader title="Discard unsaved changes?" onClose={() => setDiscardTarget(null)} />
-      <ModalBody>Your unsaved contact edits will be lost. Family changes already saved are not affected.</ModalBody>
+      <ModalBody>
+        {discardTarget === 'panel' && hasMessageDraft && <p>Closing this contact will discard unsent email and SMS drafts.</p>}
+        {editing && editorDirty && <p>Your unsaved contact edits will be lost. Family changes already saved are not affected.</p>}
+      </ModalBody>
       <ModalFooter><Button variant="secondary" onClick={() => setDiscardTarget(null)}>Keep editing</Button><Button variant="destructive" onClick={() => {
         const target = discardTarget
         setDiscardTarget(null)
