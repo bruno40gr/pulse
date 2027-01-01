@@ -1,8 +1,9 @@
+import { teachingMatch } from '@/lib/contact-subscription-rate'
 import { availabilityAnswer } from './availability'
 import { lessonRatesFor, offeredLengths, serviceHasOwnPrice } from '@/lib/school-setup-content'
 
 type Inputs = Parameters<typeof availabilityAnswer>
-type Context = { kind: 'inquiry'; service: string; weekday: string; time: string; duration: number; semi: boolean; after: boolean }
+type Context = { kind: 'inquiry'; service: string; weekday: string; time: string; duration: number; semi: boolean; after: boolean; level?: string }
 const days = ['sunday','monday','tuesday','wednesday','thursday','friday','saturday']
 
 export function inquiry(school: Inputs[0], calendar: Inputs[1], workspace: Inputs[2], question: string, prior?: Context, now = new Date()) {
@@ -27,7 +28,21 @@ export function inquiry(school: Inputs[0], calendar: Inputs[1], workspace: Input
   const duration = Number(q.match(/\b(\d+)\s*-?\s*min(?:ute)?s?\b/)?.[1] ?? previous?.duration ?? lengths[0])
   if (!lengths.includes(duration)) return ask('Which lesson length should I check? Options are ' + lengths.join(' or ') + ' minutes.')
   const after = times.length ? words.includes('after') : previous?.after === true
-  const schedule = { kind: 'inquiry', service: service.id, weekday, time, after, semi, duration }
+  const requests = [...q.matchAll(/\blevel\s*(\d+)\b/g)]
+  const unclear = requests.length > 1 || /\b(?:beginner|intermediate|advanced|novice)\b/.test(q) ||
+    (/\blevels?\b/.test(q) && !requests.length)
+  const level = unclear ? 'unknown' : requests.length ? 'level' + requests[0][1] :
+    previous?.service === service.id ? previous.level : undefined
+  const schedule = { kind: 'inquiry', service: service.id, weekday, time, after, semi, duration, level }
+  const candidates = school.teachers.filter(t => t.instruments.includes(service.values.name))
+  const offered = JSON.parse(service.values.levelIds || '[]')
+  const allowed = (school.levels ?? []).filter(l => Array.isArray(offered) && offered.includes(l.id))
+  const selected = allowed.find(l => l.id === level)
+  if (level !== undefined && !selected)
+    return { status: 'answered', question, schedule, answer: 'I need a school level offered for ' + service.values.name + '. ' + allowed.map(l => l.name).join(', ') }
+  const qualified = selected ? candidates.filter(t => teachingMatch(workspace.setup, t.id,
+    { service: service.id, level: selected.id, minutes: duration, plan: '' }) === true) : candidates
+  if (!qualified.length) return { status: 'answered', question, schedule, answer: 'I couldn’t verify a teacher for ' + service.values.name + (selected ? ' at ' + selected.name : '') + '. Check staff assignments.' }
   const ids = JSON.parse(service.values.planIds || '[]')
   const plans = (workspace.setup.plans ?? []).filter(p => Array.isArray(ids) && ids.includes(p.id) &&
     p.values.kind === 'Subscription' && p.values.basis === 'Per scheduled lesson' && p.values.cadence === 'Monthly')
@@ -39,7 +54,7 @@ export function inquiry(school: Inputs[0], calendar: Inputs[1], workspace: Input
   const minutes = (label: string) => Number(label.split(':')[0]) % 12 * 60 + Number(label.split(':')[1].slice(0,2)) + (label.endsWith('PM') ? 720 : 0)
   let through = ''
   const possible = new Set<string>()
-  for (const teacher of school.teachers.filter(t => t.instruments.includes(service.values.name))) {
+  for (const teacher of qualified) {
     const probe = (day: string) => availabilityAnswer(school, calendar, workspace,
       day + ' ' + (after ? 'after ' : 'at ') + time,
       { teacher: teacher.id, service: service.id, day: '', duration, after: 0 }, now, undefined, semi)
@@ -62,7 +77,7 @@ export function inquiry(school: Inputs[0], calendar: Inputs[1], workspace: Input
     'No consistent time found among the first three openings per teacher. Try a different start time.'
   const draft = 'Thanks for asking about ' + subject + ' lessons! ' + (price ? 'The rate is ' + price + ' ' : '') +
     (matches.length ? 'Would ' + day + ' at ' + new Intl.ListFormat('en-US', {type:'disjunction'}).format([...possible].sort((a,b) => minutes(a) - minutes(b)).slice(0,3)) + ' work for you? I’ll confirm availability once we check the fit. ' : 'Could another day work for you? ') +
-    'Has your child played before?'
+    (selected ? '' : 'Has your child played before?')
   return { status: 'answered', question, schedule, answer: subject + ' · ' + (price || 'Verify pricing in school setup.') + '\n' + result +
-    '\nCheck student level' + (semi ? ' and partner fit' : '') + ' before offering a time.\n\nDraft reply\n' + draft }
+    (selected ? '\n' + selected.name + ' teacher qualifications verified.' + (semi ? ' Check partner fit.' : '') : '\nCheck student level' + (semi ? ' and partner fit' : '') + ' before offering a time.') + '\n\nDraft reply\n' + draft }
 }

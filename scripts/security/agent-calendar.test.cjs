@@ -138,3 +138,22 @@ test('inquiry carries format and prices through a draft and rejects a final-week
   assert.match(check('Draft a reply',semi.schedule,busy).answer,/No consistent time/)
   assert.doesNotMatch(check('Draft a reply',semi.schedule,[],[]).answer,/\$/)
 })
+
+test('inquiry filters by service-specific level and keeps an unsupported request blocked', () => {
+  const { inquiry } = createHarness().load('lib/agent/inquiry.ts')
+  const levels = [1,2].map(n => ({id:'level'+n,name:'Level '+n}))
+  const services = [{...service,values:{...service.values,levelIds:'["level1","level2"]'}}]
+  const teachers = [{...teacher,values:{...teacher.values,serviceIds:'["piano"]',assignments:'[{"serviceId":"piano","maxLevel":1}]'}}]
+  const catalogueSettings = JSON.stringify({version:1,enabledLevels:['level1','level2'],materials:[],discounts:[],
+    discountPolicy:{combination:'best',order:'fixed-first'}})
+  const setup = {...workspace.setup,services,teachers,school:[{values:{catalogueSettings}}]}
+  const check = (q,previous) => inquiry({...school,levels,services,teachers,through_date:'2027-04-01'},[],{...workspace,setup},q,previous,now)
+  const first = check('Which piano teachers are available Friday at 4pm for level 1?')
+  assert.match(first.answer,/Level 1 teacher qualifications verified/)
+  assert.doesNotMatch(first.answer,/played before/)
+  const high = check('Level 2',first.schedule)
+  assert.match(high.answer,/couldn’t verify a teacher/)
+  const unsupported = check('Level 4',high.schedule)
+  assert.doesNotMatch(check('Draft a reply',unsupported.schedule).answer,/Draft reply|Alex/)
+  assert.match(check('Level 1',unsupported.schedule).answer,/Alex/)
+})

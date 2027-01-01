@@ -79,7 +79,7 @@ async function answer(request: Request, agent: boolean) {
     if (!question || question.length > 400) return reply({ error: 'Enter a question up to 400 characters.' }, 400)
     if (pilot && process.env.ODEON_AGENT_DESK === "1" && process.env.ODEON_AGENT_CALENDAR === "1" && !accountDataReviewEnabled() &&
         (/\b(inquiry|inquiries|semi[ -]?private|which teachers?|teachers|instructors)\b/i.test(question) && /\b(available|availability|openings?|inquiry|inquiries|slots?|thursdays?|mondays?|tuesdays?|wednesdays?|fridays?|saturdays?|sundays?)\b/i.test(question) ||
-         body.schedule?.kind === "inquiry" && /\b(price|cost|much|minutes?|draft|reply|private|semiprivate|instead|monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b|\d\s*(am|pm)/i.test(question)) &&
+         body.schedule?.kind === "inquiry" && /\b(levels?|beginner|intermediate|advanced|novice|price|cost|much|minutes?|draft|reply|private|semiprivate|instead|monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b|\d\s*(am|pm)/i.test(question)) &&
         !/\b(enroll|move|reschedule|makeup|book|send|confirm|working|teaching|how many)\b/i.test(question)) {
       const { checkCalendar } = await import("@/lib/agent/calendar-server")
       return reply(await checkCalendar(request, access.tenantId, question, body.schedule, false, undefined, true))
