@@ -52,3 +52,64 @@ test('ambiguous teachers, recurring moves and unreviewed dates produce no openin
   assert.equal(ask(question + ' every week').status, 'clarify')
   assert.equal(ask(question, null, [], { through_date: '2027-01-14' }).status, 'clarify')
 })
+
+const { studentLesson } = createHarness().load('lib/agent/student-lesson.ts')
+const sarah = { id: 'sarah', firstName: 'Sarah', lastName: 'Moore' }
+const original = {
+  id: 'o1', seriesRevision: 2, status: 'Scheduled', date: '2027-01-14', start: '16:00', end: '16:45',
+  kind: 'lesson', serviceType: 'private', privateMakeup: false, serviceId: 'piano', program: 'Piano',
+  studentIds: ['sarah'], teacherId: 'alex', enrollmentId: 'enroll',
+}
+const move = "Move Sarah's next piano lesson to Friday at 4pm"
+const studentAsk = (q, prior, rows = [original], read = () => { throw Error('unexpected credit read') }, patch = {}) =>
+  studentLesson({ ...school, people: [sarah], ...patch }, rows, workspace, q, prior, read, now)
+
+test('a move keeps the actual duration, checks the student and revalidates the source on follow-up', async () => {
+  const other = { ...original, id: 'busy', date: day, start: '16:30', end: '17:00', serviceId: 'voice', teacherId: 'different' }
+  const first = await studentAsk(move, null, [original, other])
+  assert.equal(first.openings.duration, 45)
+  assert.equal(first.openings.slots[0].start, '5:00 PM')
+  assert.match(first.openings.notice, /Sarah Moore.*Jan 14.*4:00 PM/)
+  const second = await studentAsk('4:30 PM', first.schedule)
+  assert.equal(second.openings.slots[0].start, '4:30 PM')
+  const changed = await studentAsk('5pm', second.schedule, [{ ...original, seriesRevision: 3 }])
+  assert.equal(changed.status, 'clarify')
+  assert.equal((await studentAsk('60 minutes', first.schedule)).status, 'clarify')
+  assert.equal((await studentAsk(move, null, [original], undefined, { occurrences: [...school.occurrences,
+    { person_id: 'sarah', teacher_id: 'different', wall_start: day + 'T16:30:00', duration: 30 }] })).openings.slots[0].start, '5:00 PM')
+})
+
+test('ambiguous names, weekly moves, booked makeups and wrong dates never produce student options', async () => {
+  const duplicate = { ...sarah, id: 'sarah2', lastName: 'Lane' }
+  assert.equal((await studentAsk(move, null, [original], undefined, { people: [sarah, duplicate] })).status, 'clarify')
+  assert.equal((await studentAsk("Move Sarah Lane's piano lesson to Friday")).status, 'clarify')
+  assert.equal((await studentAsk(move + ' every week')).status, 'clarify')
+  assert.equal((await studentAsk(move, null, [{ ...original, privateMakeup: true }])).status, 'clarify')
+  assert.equal((await studentAsk("Move Sarah’s Tuesday piano lesson to Friday at 4pm")).status, 'clarify')
+})
+
+test('extra makeups check unused credit expiry and use the credit-specific times endpoint only', async () => {
+  const credit = { credit: 'c', minutes: 30, timezone: school.timezone, expires: '2027-01-20T02:00:00Z', booking: null, scheduled: null }
+  const calls = []
+  const read = async args => {
+    calls.push(args.action)
+    if (args.action === 'list') {
+      assert.equal(args.enrollment, 'enroll')
+      return { credits: [credit, { ...credit, booking: 'b' }, { ...credit, expires: '2026-12-31T00:00:00Z' }] }
+    }
+    assert.equal(args.credit, 'c')
+    assert.equal(args.start, day + 'T16:00')
+    return { times: [day + 'T16:45'] }
+  }
+  const first = await studentAsk(move)
+  const info = await studentAsk('Does she have a makeup credit?', first.schedule, [original], read)
+  assert.match(info.answer, /1 unused.*Jan 19, 2027/)
+  const times = await studentAsk('Friday at 4pm', info.schedule, [original], read)
+  assert.match(times.answer, /Extra 30-minute.*4:45 PM/)
+  assert.deepEqual(calls, ['list', 'list', 'times'])
+  const friday = await studentAsk('Friday', info.schedule, [original], read)
+  assert.match((await studentAsk('4pm', friday.schedule, [original], read)).answer, /4:45 PM/)
+  assert.match((await studentAsk('2027-01-22 at 4pm', info.schedule, [original], read)).answer, /past the credit/)
+  assert.equal(calls.at(-1), 'list')
+  assert.equal((await studentAsk('Does Sarah have a makeup credit?', null, [original], async () => ({ credits: [] }))).answer.includes('no unused'), true)
+})

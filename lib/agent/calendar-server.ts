@@ -2,9 +2,11 @@ import { supabaseAdmin } from '@/lib/supabase/admin'
 import { validAcademyWorkspace } from '@/lib/academy/academy-workspace-storage'
 import { GET as readSchool } from '@/app/api/academy/enrollments/route'
 import { GET as readCalendar } from '@/app/api/academy/operational-calendar/route'
+import { POST as makeupLookup } from '@/app/api/academy/operational-calendar/makeups/route'
+import { studentLesson } from './student-lesson'
 import { availabilityAnswer, type SlotContext } from './availability'
 
-export async function checkCalendar(request: Request, tenant: string, question: string, previous?: SlotContext) {
+export async function checkCalendar(request: Request, tenant: string, question: string, previous?: SlotContext, student = false) {
   const unavailable = { status: 'unavailable', question, answer: 'I couldn’t verify the full schedule. Check Calendar before offering a time.' }
   if (process.env.ENABLE_OPERATIONAL_EVENTS !== 'true') return unavailable
   try {
@@ -22,6 +24,20 @@ export async function checkCalendar(request: Request, tenant: string, question: 
     if (!school.ok || !calendar.ok) return unavailable
     const data = await calendar.json()
     if (data.tenant !== tenant || data.eventsUnavailable || !data.availabilityComplete) return unavailable
+    if (student) {
+      if (!data.canManageMakeups) return unavailable
+      return await studentLesson(await school.json(), data.occurrences, state, question, previous, async input => {
+        const lookup = get('operational-calendar/makeups')
+        const headers = new Headers(lookup.headers)
+        headers.set('content-type', 'application/json')
+        headers.delete('content-length')
+        const response = await makeupLookup(new Request(lookup.url, {
+          method: 'POST', headers, signal: request.signal, body: JSON.stringify({ view: 'staff', ...input }),
+        }))
+        if (!response.ok) throw new Error('Credit lookup unavailable')
+        return response.json()
+      })
+    }
     return availabilityAnswer(await school.json(), data.occurrences, state, question, previous)
   } catch {
     return unavailable

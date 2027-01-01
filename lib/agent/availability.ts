@@ -5,14 +5,14 @@ import { bookingReason } from '@/lib/academy/academy-calendar-booking'
 import type { AcademyWorkspaceState } from '@/lib/academy/academy-workspace-storage'
 import { betaCalendarOccurrences, type CalendarOccurrence } from '@/lib/academy/beta-academy-calendar'
 
-export type SlotContext = { teacher: string; service: string; day: string; duration: number; after: number }
+export type SlotContext = { source?: string; makeup?: boolean; teacher: string; service: string; day: string; duration: number; after: number }
 const weekdays = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday']
 const clock = (n: number) => String(Math.floor(n / 60)).padStart(2, '0') + ':' + String(n % 60).padStart(2, '0')
 const label = (n: number) => (Math.floor(n / 60) % 12 || 12) + clock(n).slice(2) + (n >= 720 ? ' PM' : ' AM')
 const clean = (s: string) => s.toLowerCase().replace(/['’]s\b/g, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
 const shift = (day: string, n: number) => new Date(Date.parse(day) + 86400000 * n).toISOString().slice(0, 10)
 
-export function availabilityAnswer(school: NativeSchool, calendar: CalendarOccurrence[], workspace: AcademyWorkspaceState, question: string, prior?: SlotContext, now = new Date()) {
+export function availabilityAnswer(school: NativeSchool, calendar: CalendarOccurrence[], workspace: AcademyWorkspaceState, question: string, prior?: SlotContext, now = new Date(), source?: CalendarOccurrence) {
   const ask = (answer: string) => ({ status: 'clarify', question, answer })
   const q = question.toLowerCase()
   if (/\b(weekly|permanent|recurring|every|series|transfer|back.to.back|hold|book|move|cancel|reschedule)\b/.test(q))
@@ -22,8 +22,8 @@ export function availabilityAnswer(school: NativeSchool, calendar: CalendarOccur
   const exact = school.teachers.filter(t => mentions(t.name))
   const teachers = exact.length ? exact : school.teachers.filter(t => mentions(t.name.split(' ')[0]))
   const services = school.services.filter(s => mentions(s.values.name))
-  const teacher = teachers.length ? teachers[0] : school.teachers.find(t => t.id === prior?.teacher)
-  const service = services.length ? services[0] : school.services.find(s => s.id === prior?.service)
+  const teacher = !source && teachers.length ? teachers[0] : school.teachers.find(t => t.id === prior?.teacher)
+  const service = !source && services.length ? services[0] : school.services.find(s => s.id === prior?.service)
   if (!teacher || teachers.length > 1) return ask('Which teacher should I check? Use their full name.')
   if (!service || services.length > 1) return ask('Which instrument should I check?')
   const instrument = service.values.name
@@ -57,14 +57,19 @@ export function availabilityAnswer(school: NativeSchool, calendar: CalendarOccur
   if (!rooms.length) return ask('I couldn’t verify a suitable room for ' + instrument + '.')
   const data = workspace.snapshot.data
   const local = betaCalendarOccurrences(data, [], [], [day])
-  const entries = [...local, ...calendar].filter(o => o.date === day && o.status !== 'Cancelled')
+  const student = source?.studentIds[0]
+  const sourceRows = source && school.occurrences.filter(o => o.person_id === student && o.teacher_id === source.teacherId &&
+    o.wall_start.slice(0, 16) === source.date + 'T' + source.start && o.duration === duration)
+  const occurrences = sourceRows?.length === 1 ? school.occurrences.filter(o => o !== sourceRows[0]) : school.occurrences
+  const entries = [...local, ...calendar.filter(o => o !== source)].filter(o => o.date === day && o.status !== 'Cancelled')
   const options: { time: number; room: string }[] = []
   if (entries.some(o => !/^\d{2}:\d{2}$/.test(o.start) || !/^\d{2}:\d{2}$/.test(o.end) || o.end <= o.start))
     return ask('I couldn’t verify all bookings for that date. Check Calendar before offering a time.')
   for (let n = Math.ceil((after + (/\bafter\b/.test(q) ? 1 : 0)) / 30) * 30; n + duration < 1440 && options.length < 3; n += 30) {
     const start = clock(n)
-    if (day === today && start <= current) continue
+    if ((day === today && start <= current) || (source?.date === day && source.start === start)) continue
     const busy = entries.filter(o => o.start < clock(n + duration) && o.end > start)
+    if (student && busy.some(o => o.studentIds.includes(student))) continue
     if (busy.some(o => o.teacherId === teacher.id || o.teacherIds?.includes(teacher.id) || o.teacherName === teacher.name)) continue
     const room = rooms.find(r => !busy.some(o => o.roomId === r.room_id || (!o.roomId && o.room && r.name.endsWith(' / ' + o.room))) &&
       !bookingReason({ data, setup: workspace.setup, groups: [], occurrences: entries }, {
@@ -72,8 +77,8 @@ export function availabilityAnswer(school: NativeSchool, calendar: CalendarOccur
         serviceId: service.id, teacherId: teacher.id, roomId: r.room_id, studentIds: [], groupId: '',
         repeat: 'once', until: day, publicOnly: false, status: 'Scheduled', requiredCapacity: 2,
       }, false) &&
-      nativeAvailability({ ...school, rooms: [r], teachers: [teacher] }, day, start, {
-        id: 'availability', instrument, serviceId: service.id, teacher: teacher.name, service: 'Private',
+      nativeAvailability({ ...school, occurrences, rooms: [r], teachers: [teacher] }, day, start, {
+        id: 'availability', studentId: student, instrument, serviceId: service.id, teacher: teacher.name, service: 'Private',
         day, time: start, start: day, duration: String(duration), frequency: 'À-la-carte',
       }).length === 1)
     if (room) options.push({ time: n, room: room.name })

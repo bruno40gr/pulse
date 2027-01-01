@@ -520,12 +520,12 @@ test('ODE-27: Agent requires its flag, current membership and report permissions
   const context = { roleKey: 'admin', permissions: new Set(['billing']), membershipId: 'current' }
   const reads = []
   const { POST } = loadTs('app/api/reporting/ask/route.ts', {
-    '@/lib/agent/calendar-server': { checkCalendar: async (_request, tenant, question, previous) => {
+    '@/lib/agent/calendar-server': { checkCalendar: async (_request, tenant, question, previous, student) => {
       assert.equal(tenant, TENANT)
-      return { status: 'answered', question, answer: previous ? 'follow-up' : 'first' }
+      return { status: 'answered', question, answer: student ? 'lesson lookup' : previous ? 'follow-up' : 'first' }
     } },
     '@/lib/tenant-request': { authorizeTenantRequest: async () => ({ ok: true, tenantId: TENANT, context }) },
-    '@/lib/permissions': { PERMISSIONS: { contactsRead: 'contacts', billingRead: 'billing', staffManage: 'staff' } },
+    '@/lib/permissions': { PERMISSIONS: { contactsRead: 'contacts', billingRead: 'billing', staffManage: 'staff', staffRead: 'staff.read', schedulingManage: 'scheduling.manage' } },
     '@/lib/supabase/admin': { supabaseAdmin: { rpc: async (name, args) => {
       assert.equal(args.p_tenant, TENANT)
       reads.push(name)
@@ -551,6 +551,15 @@ test('ODE-27: Agent requires its flag, current membership and report permissions
   assert.equal((await (await ask('Looking at 4pm ideally', 'current', { day: '2027-01-15' })).json()).answer, 'follow-up')
   context.roleKey = 'admin'
   assert.equal((await ask('4pm', 'current', { day: '2027-01-15' })).status, 403)
+  context.permissions.add('staff.read')
+  context.permissions.add('scheduling.manage')
+  assert.equal((await ask("Move Sarah's piano lesson to Friday")).status, 403)
+  assert.equal((await ask('4pm', 'current', { source: 'lesson' })).status, 403)
+  context.permissions.add('calendar.correct')
+  for (const q of ["Move Sarah's piano lesson to Friday", 'Does Sarah have a makeup credit?']) {
+    assert.equal((await (await ask(q)).json()).answer, 'lesson lookup')
+  }
+  assert.equal((await (await ask('Does she have a makeup credit?', 'current', { source: 'lesson' })).json()).answer, 'lesson lookup')
   assert.equal((await ask('And last month?', 'previous')).status, 403)
   assert.equal((await ask('')).status, 400)
   assert.equal((await ask('x'.repeat(401))).status, 400)

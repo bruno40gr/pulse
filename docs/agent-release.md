@@ -29,3 +29,9 @@ Try “Find Alex’s piano availability on Friday” followed by “Looking at 4
 ## Response layout
 
 Use structured values from Odeon for dates, times, rooms and financial amounts. Keep plain text for simple answers, missing data and explanations. The conversation uses the shared compact table for start and end times with the room listed once when all options share it. Older availability results collapse and remain accessible. Financial summaries lead with the relevant figure and retain the period, supporting values, source link and incomplete-data notices. The separate rescheduling pilot uses Current and Proposed detail fields with common details shown once. It does not enable changes to staff records.
+
+## Student lesson checks
+
+Ask “Move Sarah’s next piano lesson to Friday at 4pm.” The staff lookup uses the next scheduled private lesson, checks the teacher, room and student together, and preserves its length. It requires a unique student and enrollment, staff calendar correction permission and enabled private makeups so booked replacements can be excluded. A change to the source schedule invalidates time follow-ups.
+
+Ask “Does she have a makeup credit?” followed by “Friday at 4pm.” The extra lesson leaves the regular booking in place. Only the enrollment-scoped list and time checks run. No confirmation, reservation, money movement or messaging is available. The time search covers the next two hours for one unused credit. Multiple available credits require review in Makeups. A move remains advisory until staff complete Calendar review, including policy and billing.
