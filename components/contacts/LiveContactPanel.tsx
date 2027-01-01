@@ -25,7 +25,7 @@ import { SubscriptionCard } from '@/components/academy/content-studio-prototype/
 import { AccountProfileToolbar } from '@/components/academy/content-studio-prototype/students/AccountProfileToolbar'
 import layoutStyles from '@/components/academy/content-studio-prototype/students/StudentWorkspace.module.css'
 import { SectionTitle } from '@/components/ui/SectionTitle'
-import { ContactComposerContext } from '@/components/inbox/ProfileComposerToolbar'
+import { CollapseConversation, ContactComposerContext } from '@/components/inbox/ProfileComposerToolbar'
 import type { EmailReply } from './LiveContactCommunication'
 import LiveContactCommunication from './LiveContactCommunication'
 import { ProfileComposerLayout, ProfileEntryActions } from '@/components/inbox/ProfileComposerLayout'
@@ -36,7 +36,7 @@ import type { FundingCase, FundingInvoice } from '@/components/funding/types'
 import { changedContactProfile, contactProfileDraft, validateContactProfile } from '@/lib/contact-profile'
 import { formatPhoneNumber } from '@/lib/phone'
 import { usesAccountHolder } from '@/lib/contact-presentation'
-import { colors, spacing, typography } from '@/lib/tokens'
+import { colors, interaction, spacing, typography } from '@/lib/tokens'
 import { useMediaQuery } from '@/lib/useMediaQuery'
 import { CONTACT_PANEL_WIDTH } from '@/lib/conversation-display'
 import { LiveFamilyManagement, type SavedFamilyMember } from './LiveFamilyManagement'
@@ -207,6 +207,7 @@ export default function LiveContactPanel({ subject, tenantId, capabilities, init
   const blockedHolder = holderRouting && !canComposeToHolder
   const canEmail = !invalidEmail && !simulated && (person ? !!displayedEmail && !blockedHolder : canMessageAccountEmail)
   const canSms = !invalidPhone && (person ? !!callPhone && !blockedHolder : canMessageAccountSms)
+  const selectedChannel = { background: interaction.selectedSurface, borderColor: interaction.selected, color: interaction.selectedText }
   const openComposer = (channel: 'sms' | 'email', thread?: EmailReply) => {
     if (!canLeave() || (channel === 'email' ? !canEmail : !canSms)) return
     if (onCompose) return onCompose(channel)
@@ -352,7 +353,7 @@ export default function LiveContactPanel({ subject, tenantId, capabilities, init
       {workspace && profilePlan ? <ContactBilling {...workspace} profilePlan={profilePlan} student={profilePlan.student}
         contactName={name} back={() => setPlanTarget(undefined)} /> : workspace ? <ContactBilling {...workspace} contactName={name} back={() => setBillingOpen(false)}
         onViewFunding={() => { setBillingOpen(false); setSection('funding'); if (!fundingLoaded) void loadFunding() }}
-        initialTab={initialSection === 'funding' ? 'arrangements' : 'overview'} /> : <ProfileComposerLayout profileWidth={profileWidth} mobileLayout={mobile} open={!!compose} onCancel={() => setCompose(null)} header={
+        initialTab={initialSection === 'funding' ? 'arrangements' : 'overview'} /> : <ProfileComposerLayout profileWidth={profileWidth} mobileLayout={mobile} open={!!compose} onCloseWorkspace={() => leaveEditor('panel')} onCancel={() => setCompose(null)} header={
       <SlidePanelHeader profileHeight compact={mobile} title={editing ? 'Edit Contact' : name.replace(/\s*\(account\)\s*$/i, '')} subtitle={editing ? name : isInstructor ? 'Instructor profile' : subject.kind === 'student' ? 'Student profile' : 'Account holder'} titleSize={mobile ? typography.sizeLg : typography.size2xl}
         actions={editing ? <><Button variant="secondary" disabled={saving} onClick={() => leaveEditor('editor')}>Cancel</Button><Button type="submit" form={editorFormId} disabled={saving}>{saving ? 'Saving…' : 'Save changes'}</Button></> : !fundingOnly && !teacherScoped ? <ProfileEntryActions><OverflowMenu label="Contact actions" items={[
           { label: 'Edit contact', icon: <Pencil size={16} aria-hidden="true" />, disabled: !capabilities.edit || saving, onSelect: () => { setSection('account'); setEditing(true); setStatus('') } },
@@ -364,6 +365,12 @@ export default function LiveContactPanel({ subject, tenantId, capabilities, init
         toast={status || undefined} onClose={close} />} profile={<>
 
       {!editing && <>
+      {!fundingOnly && !teacherScoped && <AccountProfileToolbar mobile={mobile} singleRow communication={<>
+          <Button aria-label="Call" variant="secondary" style={{ flexShrink: 0, whiteSpace: 'nowrap' }} disabled={invalidPhone || simulated || !person || !callPhone || calling} onClick={() => void placeCall()}><Phone size={16} />{calling ? 'Calling…' : 'Call'} {displayedPhone}</Button>
+          <Button aria-label="Send SMS" aria-pressed={compose === 'sms'} style={{ ...(compose === 'sms' && selectedChannel), flexShrink: 0, whiteSpace: 'nowrap' }} variant="secondary" disabled={!canSms || saving} onClick={() => openComposer('sms')}><MessageSquare size={16} />SMS {displayedPhone}</Button>
+          <Button aria-label="Send email" aria-pressed={compose === 'email'} style={{ ...(compose === 'email' && selectedChannel), minWidth: 0, flex: '0 1 auto', overflow: 'hidden', whiteSpace: 'nowrap' }} title={displayedEmail || undefined} variant="secondary" disabled={!canEmail || saving} onClick={() => openComposer('email')}><Mail size={16} style={{ flexShrink: 0 }} />Email{displayedEmail && <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0 }}>{displayedEmail}</span>}</Button>
+        </>} />}
+      {!fundingOnly && !teacherScoped && (invalidEmail || invalidPhone) && <div role="status" style={{ display: 'flex', alignItems: 'center', gap: spacing.sm, padding: `${spacing.xs} ${spacing.lg}`, color: colors.warning, ...typography.bodySmall }}><CircleAlert size={16} aria-hidden="true" />{invalidEmail && invalidPhone ? 'Phone number and email address are invalid.' : invalidEmail ? 'Email address is invalid.' : 'Phone number is invalid.'} {capabilities.edit ? 'Fix in Edit contact.' : ''}</div>}
       <SlidePanelTabBar isMobile={mobile} style={compose && !mobile ? { height: 'var(--profile-toolbar-height, 64px)' } : undefined}>
         <Tabs<Section> ariaLabel="Contact sections" compact={mobile || !!compose} scrollable={mobile || !!compose} style={{ width: 'max-content', minWidth: '100%', flex: 1, borderBottom: 'none', boxSizing: 'border-box', alignItems: 'stretch' }} activeKey={section} onChange={next => {
           if (next === section || !canLeave()) return
@@ -379,12 +386,6 @@ export default function LiveContactPanel({ subject, tenantId, capabilities, init
           ...(bandEnrollments && person ? [{ key: 'enrollments' as const, label: 'Enrollments' }] : []),
         ]} />
       </SlidePanelTabBar>
-      {!fundingOnly && !teacherScoped && <ProfileEntryActions><AccountProfileToolbar mobile={mobile} singleRow communication={<>
-          <Button aria-label="Call" variant="secondary" style={{ flexShrink: 0, whiteSpace: 'nowrap' }} disabled={invalidPhone || simulated || !person || !callPhone || calling} onClick={() => void placeCall()}><Phone size={16} />{calling ? 'Calling…' : 'Call'} {displayedPhone}</Button>
-          <Button aria-label="Send SMS" style={{ flexShrink: 0, whiteSpace: 'nowrap' }} variant="secondary" disabled={!canSms || saving} onClick={() => openComposer('sms')}><MessageSquare size={16} />SMS {displayedPhone}</Button>
-          <Button aria-label="Send email" style={{ minWidth: 0, flex: '0 1 auto', overflow: 'hidden', whiteSpace: 'nowrap' }} title={displayedEmail || undefined} variant="secondary" disabled={!canEmail || saving} onClick={() => openComposer('email')}><Mail size={16} style={{ flexShrink: 0 }} />Email{displayedEmail && <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0 }}>{displayedEmail}</span>}</Button>
-        </>} /></ProfileEntryActions>}
-      {!fundingOnly && !teacherScoped && (invalidEmail || invalidPhone) && <div role="status" style={{ display: 'flex', alignItems: 'center', gap: spacing.sm, padding: `${spacing.xs} ${spacing.lg}`, color: colors.warning, ...typography.bodySmall }}><CircleAlert size={16} aria-hidden="true" />{invalidEmail && invalidPhone ? 'Phone number and email address are invalid.' : invalidEmail ? 'Email address is invalid.' : 'Phone number is invalid.'} {capabilities.edit ? 'Fix in Edit contact.' : ''}</div>}
       </>}
       <div className={layoutStyles.panelContent} style={{ background: colors.surfaceMuted }}>
         {navigationError && <p role="alert" style={{ color: colors.error }}>{navigationError}</p>}
@@ -504,20 +505,19 @@ export default function LiveContactPanel({ subject, tenantId, capabilities, init
           ? <PrivateMakeups view="staff" tenant={tenantId} account={billingAccount} student={person?.student_id || undefined} />
           : fundingBilling ?? <EmptyState icon={comingSoon.icon} title={comingSoon.title} description="Coming soon" />}
       </div>
-      </>} composer={<ContactComposerContext.Provider value={true}>
-        {compose && <div style={{ display: 'flex', alignItems: 'center', gap: spacing.sm, padding: spacing.md, borderBottom: `1px solid ${colors.border}` }}>
-          {(['sms', 'email'] as const).map(channel => (channel === 'sms' ? canSms : canEmail) &&
-            <ControlButton key={channel} kind="toggle" selected={compose === channel} aria-pressed={compose === channel} onClick={() => openComposer(channel)}>{channel === 'sms' ? 'SMS' : 'Email'}</ControlButton>)}
-          {compose === 'email' && (reading ? <>
-            <Button variant="secondary" onClick={() => { setReply(undefined); setReading(false) }}>New email</Button>
+      </>} composer={<ContactComposerContext.Provider value={{ back: () => setReading(true) }}>
+        {compose === 'email' && reading && <>
+          <div style={{ display: 'flex', alignItems: 'center', gap: spacing.sm, minHeight: 64, padding: `${spacing.sm} ${spacing.xl}`, borderBottom: `1px solid ${colors.border}` }}>
+            <SectionTitle style={{ margin: 0, marginRight: 'auto' }}>Email</SectionTitle>
             {reply && <Button variant="secondary" onClick={() => setReading(false)}>Resume reply</Button>}
-          </> : <Button variant="secondary" onClick={() => setReading(true)}>History</Button>)}
-          <ControlButton kind="close" aria-label="Close composer" style={{ marginLeft: 'auto' }} onClick={() => setCompose(null)} />
-        </div>}
-        {compose === 'email' && reading && <div style={{ overflowY: 'auto', padding: spacing.xl, flex: 1 }}>
+            <Button onClick={() => { setReply(undefined); setReading(false) }}>New email</Button>
+            <CollapseConversation onClick={() => setCompose(null)} />
+          </div>
+          <div style={{ overflowY: 'auto', padding: spacing.xl, flex: 1 }}>
           <LiveContactCommunication tenantId={tenantId} channel="email" contactIds={account ? accountRecipients.map(student => student.id) : person ? [person.id] : []}
             destination={displayedEmail || ''} name={name} drafts={messageDrafts} onDraft={() => {}} historyOnly onReply={thread => openComposer('email', thread)} />
-        </div>}
+          </div>
+        </>}
         {(['email', 'sms'] as const).map(channel => visitedChannels[channel] && !(channel === 'email' && reading) && <div key={channel} hidden={compose !== channel} className={layoutStyles.communicationContent} style={{ display: compose === channel ? 'flex' : 'none', flex: 1, minHeight: 0, minWidth: 0, background: colors.surface }}>
           {simulated ? person && channel === 'sms' && <PrototypeContactSms subject={person}
             recipientId={primaryHolder?.person_id || person.id} recipientName={primaryHolder?.name || name} phone={callPhone || null}
