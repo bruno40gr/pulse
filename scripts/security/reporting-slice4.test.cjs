@@ -547,3 +547,69 @@ test('ODE-27: Agent requires its flag, current membership and report permissions
   assert.equal((await ask('And this month?')).status, 403)
   assert.deepEqual(reads, ['read_reporting_income'])
 })
+
+test('ODE-27: conversational routing accepts only verified plans and uses school calculations', async t => {
+  const original = { ...process.env }
+  const oldFetch = global.fetch
+  t.after(() => {
+    global.fetch = oldFetch
+    for (const key of ['NEXT_PUBLIC_ODEON_AGENT', 'ODEON_AGENT_OPENAI', 'OPENAI_API_KEY']) {
+      if (original[key] === undefined) delete process.env[key]
+      else process.env[key] = original[key]
+    }
+  })
+  process.env.NEXT_PUBLIC_ODEON_AGENT = '1'
+  process.env.OPENAI_API_KEY = 'test-only'
+  process.env.ODEON_AGENT_OPENAI = '0'
+  const input = []
+  let result = { tool: 'collections', period: 'this-month' }
+  global.fetch = async (url, options) => {
+    assert.equal(url, 'https://api.openai.com/v1/chat/completions')
+    input.push(JSON.parse(options.body))
+    if (!result) throw new Error('offline')
+    return Response.json({ choices: [{ finish_reason: 'stop', message: { content: JSON.stringify(result) } }] })
+  }
+  const reads = []
+  const actor = { roleKey: 'admin', membershipId: 'example-member', permissions: new Set(['billing']) }
+  const { POST } = loadTs('app/api/reporting/ask/route.ts', {
+    '@/lib/agent/report-plan.mjs': await import('../../lib/agent/report-plan.mjs'),
+    '@/lib/tenant-request': { authorizeTenantRequest: async () => ({ ok: true, tenantId: TENANT, context: actor }) },
+    '@/lib/permissions': { PERMISSIONS: { contactsRead: 'contacts', billingRead: 'billing', staffManage: 'staff' } },
+    '@/lib/supabase/admin': { supabaseAdmin: { rpc: async name => {
+      reads.push(name)
+      return { data: { accounts: [] } }
+    } } },
+    '@/lib/account-data-review': { accountDataReviewEnabled: () => false },
+    '@/lib/reporting-contract': loadTs('lib/reporting-contract.ts'),
+    '@/lib/reporting-ask': loadAsk(),
+  })
+  const ask = q => POST(new Request('https://example.org/api/reporting/ask?report=income&method=Cash&search=PrivateName', {
+    method: 'POST', body: JSON.stringify({ q, membershipId: actor.membershipId }),
+  }))
+  const q = 'How much did we bring in last month?'
+  assert.equal((await (await ask(q)).json()).status, 'clarify')
+  process.env.ODEON_AGENT_OPENAI = '1'
+  await ask('How much did we bring in for Jamie?')
+  await ask('Refund this payment')
+  assert.equal(input.length, 0)
+  const data = await (await ask(q)).json()
+  assert.equal(data.question, q)
+  assert.equal(data.reportId, 'income')
+  assert.equal(data.interpretedPeriod.preset, 'last-month')
+  assert.equal(data.interpretedFilters.method, 'Cash')
+  assert.equal(data.metrics[0].value, '$0.00')
+  assert.equal(input.length, 1)
+  assert.equal(input[0].store, false)
+  assert.doesNotMatch(JSON.stringify(input), /PrivateName|example-member|test-only/)
+  assert.equal(JSON.parse(input[0].messages[1].content).previousTool, 'collections')
+  result = { tool: 'hours', period: 'keep' }
+  assert.equal((await ask('How much did staff work?')).status, 403)
+  for (result of [{ tool: 'collections', period: 'keep', amount: 10 }, { tool: 'constructor', period: 'keep' },
+    { tool: 'collections', period: 'yesterday' }, { tool: 'refuse', period: 'keep' }, null]) {
+    assert.equal((await (await ask(q)).json()).status, 'clarify')
+  }
+  assert.deepEqual(reads, ['read_reporting_income'])
+  actor.permissions.clear()
+  assert.equal((await ask(q)).status, 403)
+  assert.equal(input.length, 7)
+})

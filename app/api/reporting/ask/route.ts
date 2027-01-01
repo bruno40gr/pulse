@@ -77,13 +77,41 @@ async function answer(request: Request, agent: boolean) {
       return reply({ status: 'clarify', question, answer: 'Agent can look up reports. Use the relevant workspace to make changes.' })
     }
   }
-  const interpreted = interpretReportingQuestion(question, url.searchParams)
+  const original = question
+  let interpreted = interpretReportingQuestion(question, url.searchParams)
+  if (agent && interpreted.kind === 'clarify' && interpreted.suggestions.length > 0 &&
+      !accountDataReviewEnabled() && process.env.ODEON_AGENT_OPENAI === '1' && process.env.OPENAI_API_KEY) {
+    const { planReport } = await import('@/lib/agent/report-plan.mjs')
+    const plan = await planReport(question, url.searchParams, actor.membershipId, request.signal)
+    if (plan) {
+      const context = new URLSearchParams(url.searchParams)
+      const dates = interpretReportingQuestion('Income ' + question)
+      const explicit = dates.kind === 'resolved' && (dates.period.preset !== 'last-30-days' || /last 30 days/i.test(question))
+      const selected = explicit ? dates.period.preset : plan.period === 'keep' ? context.get('period') : plan.period
+      const target = interpretReportingQuestion(plan.query)
+      if (target.kind === 'resolved') {
+        if (target.reportId !== context.get('report')) {
+          for (const key of [...context.keys()]) if (!['from', 'to', 'period'].includes(key)) context.delete(key)
+          context.set('report', target.reportId)
+        }
+        if (selected) context.set('period', selected)
+        if (plan.view) context.set('view', plan.view)
+        question = plan.query
+        interpreted = interpretReportingQuestion(question, context)
+      }
+    }
+  }
+  const calculate = (...args: Parameters<typeof answerReportingQuestion>) => ({
+    ...answerReportingQuestion(...args), question: original,
+  })
 
   if (interpreted.kind === 'clarify') {
     return reply({
       status: 'clarify',
-      question,
-      answer: interpreted.prompt,
+      question: original,
+      answer: agent && interpreted.suggestions.length
+        ? 'Which report should I check? I can look up payments, income, tuition, makeups or staff hours.'
+        : interpreted.prompt,
       suggestions: interpreted.suggestions,
     })
   }
@@ -96,7 +124,7 @@ async function answer(request: Request, agent: boolean) {
   }
 
   if (accountDataReviewEnabled()) {
-    return reply(answerReportingQuestion(question, {}, { interpreted, tenantId: access.tenantId }))
+    return reply(calculate(question, {}, { interpreted, tenantId: access.tenantId }))
   }
 
   const timeZone = await resolveSchoolTimeZone(access.tenantId)
@@ -110,13 +138,13 @@ async function answer(request: Request, agent: boolean) {
       p_as_of: useOpusSnapshot ? sourceDate : null,
     })
     if (error?.code === 'PGRST202') {
-      return reply(answerReportingQuestion(question, {}, { interpreted, tenantId: access.tenantId, timeZone }))
+      return reply(calculate(question, {}, { interpreted, tenantId: access.tenantId, timeZone }))
     }
     if (error || !data) return reply({ error: 'Payments report is unavailable. Try again.' }, 503)
     const accounts = Array.isArray((data as { accounts?: unknown }).accounts)
       ? (data as { accounts: PaymentsSourceAccount[] }).accounts
       : []
-    return reply(answerReportingQuestion(question, { paymentsAccounts: accounts }, {
+    return reply(calculate(question, { paymentsAccounts: accounts }, {
       interpreted, tenantId: access.tenantId,
       today: useOpusSnapshot ? sourceDate : undefined,
       timeZone,
@@ -129,7 +157,7 @@ async function answer(request: Request, agent: boolean) {
       p_as_of: useOpusSnapshot ? sourceDate : null,
     })
     if (error?.code === 'PGRST202') {
-      return reply(answerReportingQuestion(question, {}, { interpreted, tenantId: access.tenantId, timeZone }))
+      return reply(calculate(question, {}, { interpreted, tenantId: access.tenantId, timeZone }))
     }
     if (error || !data) return reply({ error: 'Income report is unavailable. Try again.' }, 503)
     const accounts = Array.isArray((data as { accounts?: unknown }).accounts)
@@ -145,7 +173,7 @@ async function answer(request: Request, agent: boolean) {
       if (!tuition.error && Array.isArray(tuition.data?.subscriptions)) tuitionSubscriptions = tuition.data.subscriptions
       if (links && !links.error && Array.isArray(links.data)) enrollmentLinks = links.data
     }
-    return reply(answerReportingQuestion(question, { incomeAccounts: accounts, tuitionSubscriptions, enrollmentLinks }, {
+    return reply(calculate(question, { incomeAccounts: accounts, tuitionSubscriptions, enrollmentLinks }, {
       interpreted, tenantId: access.tenantId,
       today: useOpusSnapshot ? sourceDate : undefined,
       timeZone,
@@ -155,13 +183,13 @@ async function answer(request: Request, agent: boolean) {
   if (interpreted.reportId === 'tuition') {
     const { data, error } = await supabaseAdmin.rpc('read_reporting_tuition', { p_tenant: access.tenantId })
     if (error?.code === 'PGRST202') {
-      return reply(answerReportingQuestion(question, {}, { interpreted, tenantId: access.tenantId, timeZone }))
+      return reply(calculate(question, {}, { interpreted, tenantId: access.tenantId, timeZone }))
     }
     if (error || !data) return reply({ error: 'Tuition report is unavailable. Try again.' }, 503)
     const subs = Array.isArray((data as { subscriptions?: unknown }).subscriptions)
       ? (data as { subscriptions: TuitionSourceSubscription[] }).subscriptions
       : []
-    return reply(answerReportingQuestion(question, { tuitionSubscriptions: subs }, {
+    return reply(calculate(question, { tuitionSubscriptions: subs }, {
       interpreted, tenantId: access.tenantId,
       timeZone,
     }))
@@ -170,13 +198,13 @@ async function answer(request: Request, agent: boolean) {
   if (interpreted.reportId === 'makeups') {
     const { data, error } = await supabaseAdmin.rpc('read_reporting_makeups', { p_tenant: access.tenantId })
     if (error?.code === 'PGRST202') {
-      return reply(answerReportingQuestion(question, {}, { interpreted, tenantId: access.tenantId, timeZone }))
+      return reply(calculate(question, {}, { interpreted, tenantId: access.tenantId, timeZone }))
     }
     if (error || !data) return reply({ error: 'Makeups report is unavailable. Try again.' }, 503)
     const occs = Array.isArray((data as { occurrences?: unknown }).occurrences)
       ? (data as { occurrences: MakeupSourceOccurrence[] }).occurrences
       : []
-    return reply(answerReportingQuestion(question, { makeupOccurrences: occs }, {
+    return reply(calculate(question, { makeupOccurrences: occs }, {
       interpreted, tenantId: access.tenantId,
       timeZone,
     }))
@@ -184,13 +212,13 @@ async function answer(request: Request, agent: boolean) {
 
   const { data, error } = await supabaseAdmin.rpc('read_reporting_payroll', { p_tenant: access.tenantId })
   if (error?.code === 'PGRST202') {
-    return reply(answerReportingQuestion(question, {}, { interpreted, tenantId: access.tenantId, timeZone }))
+    return reply(calculate(question, {}, { interpreted, tenantId: access.tenantId, timeZone }))
   }
   if (error || !data) return reply({ error: 'Payroll report is unavailable. Try again.' }, 503)
   const payload = data as { occurrences?: unknown; payTerms?: unknown }
   const occs = Array.isArray(payload.occurrences) ? payload.occurrences as PayrollSourceOccurrence[] : []
   const payTerms = includePayrollCompensation && Array.isArray(payload.payTerms) ? payload.payTerms as TeacherPayTerm[] : []
-  return reply(answerReportingQuestion(question, {
+  return reply(calculate(question, {
     payrollOccurrences: occs,
     payrollTerms: payTerms,
     includePayrollCompensation,

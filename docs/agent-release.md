@@ -4,7 +4,7 @@ Integrations › ODE-27 and Reporting › ODE-113
 
 The dedicated Agent page opens under Operations → Daily work. Owners and admins with reporting access can ask about income, payments, tuition, makeups and staff hours. Each question checks membership and report permissions. Compensation has additional access rules. Show work opens the source details. Following the report link is optional. New chat clears the conversation.
 
-The staff page uses Odeon’s rule-based report interpreter and calculators. Questions travel in the POST body. The existing reporting drawer uses GET and keeps its report context. Neither path uses a hosted model. The parent experience stays on its existing release. Fictional scheduling, browser storage, offline model experiments and action simulations remain outside the dashboard route.
+The staff page uses Odeon’s rule-based report interpreter and calculators. Questions travel in the POST body. The existing reporting drawer uses GET and keeps its report context. Direct matches use local calculations. With ODEON_AGENT_OPENAI=1 and OPENAI_API_KEY configured on the server, unresolved staff questions can use GPT-4.1 mini to select a report. Reporting drawer and family requests remain local. The parent experience stays on its existing release. Fictional scheduling, browser storage, offline model experiments and action simulations remain outside the dashboard route.
 
 ## Before release
 
@@ -13,3 +13,9 @@ The staff page uses Odeon’s rule-based report interpreter and calculators. Que
 - Verify source report parity before making enrollment attribution available. The optional read_reporting_enrollment_links function needs separate database review. Missing history must remain visible.
 - Confirm parent Ask stays family-scoped. No booking, cancellation, payment, refund, message, credential change or migration is part of this release.
 - Obtain release approval before merging. To withdraw the page, unset the flag and rebuild. To withdraw the reporting changes as well, revert the integration merge against its first parent and rebuild.
+
+## Model verification
+
+The staff route sends only a normalized question made of allowed reporting words, a previous report category and an allowed period. It sends no report rows, account identifiers, search values or chat history. Avoid entering personal information. Vocabulary checks cannot distinguish every name from a common word. A ten-call limit per membership per minute applies within each server instance. Set provider budget limits before a wider rollout.
+
+Test “How much did we bring in last month?” and “And this month?” with fictional records. Verify both answers against Income. Try a restricted staff-hours request and a refund request. A missing key, rejected plan or unavailable provider should lead to clarification without a fabricated total. Disable ODEON_AGENT_OPENAI to return to local matching only. Production activation and a real provider check remain separate.

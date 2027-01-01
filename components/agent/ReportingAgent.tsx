@@ -19,6 +19,12 @@ const theme = {
   '--line': colors.border, '--soft': colors.surfaceMuted, '--font': typography.fontSans,
 } as CSSProperties
 
+function displayDate(day: string) {
+  return new Date(day + 'T00:00:00Z').toLocaleDateString('en-US', {
+    month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC',
+  })
+}
+
 function Answer({ result }: { result: ReportingAskAnswer }) {
   const link = buildReportLink(result)
   const period = result.interpretedPeriod
@@ -28,10 +34,10 @@ function Answer({ result }: { result: ReportingAskAnswer }) {
     {result.incompleteData?.map(line => <div key={line}>{line}</div>)}
     {result.status === 'answered' && link && <details>
       <summary style={{ cursor: 'pointer' }}>Show work</summary>
-      <Link href={link} style={{ color: colors.text }}>Open {result.reportLabel}</Link>
-      {period && <div>{period.from} – {period.to}</div>}
+      <Link href={link} style={{ color: colors.text, textDecoration: 'underline' }}>Open {result.reportLabel}</Link>
+      {period && <div>{displayDate(period.from)} – {displayDate(period.to)}</div>}
       {Object.entries(result.interpretedFilters ?? {}).map(([key, value]) =>
-        <div key={key}>{key.replace(/[A-Z]/g, c => ' ' + c.toLowerCase())} · {value}</div>)}
+        <div key={key}>{key[0].toUpperCase() + key.slice(1).replace(/[A-Z]/g, c => ' ' + c.toLowerCase())} · {value}</div>)}
       {result.metrics?.map(metric => <div key={metric.label}>{metric.label} · {metric.value}</div>)}
     </details>}
   </article>
