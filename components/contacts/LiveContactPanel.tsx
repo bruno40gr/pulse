@@ -25,6 +25,8 @@ import { SubscriptionCard } from '@/components/academy/content-studio-prototype/
 import { AccountProfileToolbar } from '@/components/academy/content-studio-prototype/students/AccountProfileToolbar'
 import layoutStyles from '@/components/academy/content-studio-prototype/students/StudentWorkspace.module.css'
 import { SectionTitle } from '@/components/ui/SectionTitle'
+import { ContactComposerContext } from '@/components/inbox/ProfileComposerToolbar'
+import type { EmailReply } from './LiveContactCommunication'
 import LiveContactCommunication from './LiveContactCommunication'
 import { ProfileComposerLayout, ProfileEntryActions } from '@/components/inbox/ProfileComposerLayout'
 import { AccountEditorCanvas, type AccountEditorContact } from '@/components/academy/content-studio-prototype/students/AccountEditor'
@@ -53,7 +55,7 @@ type Subject =
 export type ContactCapabilities = { edit: boolean; readNotes: boolean; editNotes: boolean }
 type NoteKind = 'notes' | 'internal'
 export type LiveContactNote = { id?: string; text: string; timestamp: string; actor_name?: string | null; completed_at?: string | null }
-type Section = 'account' | 'notes' | 'schedule' | 'billing' | 'makeups' | 'funding' | 'enrollments'
+type Section = 'comms' | 'account' | 'notes' | 'schedule' | 'billing' | 'makeups' | 'funding' | 'enrollments'
 const personName = (person: Contact) => `${person.first_name ?? ''} ${person.last_name ?? ''}`.trim()
 const message = (error: unknown, fallback: string) => error instanceof Error ? error.message : fallback
 const jsonHeaders = { 'Content-Type': 'application/json' }
@@ -158,7 +160,7 @@ export default function LiveContactPanel({ subject, tenantId, capabilities, init
   const planScope = JSON.stringify([tenantId, billingAccount, billingProps?.student])
   const profilePlan = planTarget?.scope === planScope ? planTarget : undefined
   const workspace = (billingOpen || !!profilePlan) && billingProps
-  const openBilling = () => { setCompose(null); setBillingOpen(true) }
+  const openBilling = () => setBillingOpen(true)
   const [section, setSection] = useState<Section>(fundingOnly ? 'funding' : startOnNotes ? 'notes' : initialSection === 'billing' || (initialSection === 'funding' && billingProps) ? 'account' : initialSection || 'account')
   const [notesTab, setNotesTab] = useState(initialNotesTab)
   const [editing, setEditing] = useState(false)
@@ -171,6 +173,7 @@ export default function LiveContactPanel({ subject, tenantId, capabilities, init
   const [noteError, setNoteError] = useState('')
   const [noteSaving, setNoteSaving] = useState(false)
   const [calling, setCalling] = useState(false)
+  const [reply, setReply] = useState<EmailReply>()
   const [visitedChannels, setVisitedChannels] = useState({ email: false, sms: false })
   const [compose, setCompose] = useState<'sms' | 'email' | null>(null)
   const [status, setStatus] = useState('')
@@ -200,6 +203,17 @@ export default function LiveContactPanel({ subject, tenantId, capabilities, init
     && (student.is_minor === true || student.message_routing === 'account_holder')) : []
   const canMessageAccountSms = Boolean(account) && accountRecipients.length > 0 && Boolean(phone)
   const canMessageAccountEmail = Boolean(account) && accountRecipients.length > 0 && Boolean(email)
+  const blockedHolder = holderRouting && !canComposeToHolder
+  const canEmail = !invalidEmail && !simulated && (person ? !!displayedEmail && !blockedHolder : canMessageAccountEmail)
+  const canSms = !invalidPhone && (person ? !!callPhone && !blockedHolder : canMessageAccountSms)
+  const openComposer = (channel: 'sms' | 'email', thread?: EmailReply) => {
+    if (!canLeave() || (channel === 'email' ? !canEmail : !canSms)) return
+    if (onCompose) return onCompose(channel)
+    setEditing(false)
+    if (channel === 'email') setReply(thread)
+    setVisitedChannels(current => ({ ...current, [channel]: true }))
+    setCompose(channel)
+  }
   const notesField = notesTab === 'internal' ? 'notes_history' : 'student_notes_history'
   const notes = person?.[notesField] ?? []
   const canLeave = () => !saving && !noteSaving && (!editing || !editorDirty)
@@ -350,7 +364,7 @@ export default function LiveContactPanel({ subject, tenantId, capabilities, init
 
       {!editing && <>
       <SlidePanelTabBar isMobile={mobile} style={compose && !mobile ? { height: 'var(--profile-toolbar-height, 64px)' } : undefined}>
-        <Tabs<Section> ariaLabel="Contact sections" compact={mobile} scrollable={mobile} style={{ width: 'max-content', minWidth: '100%', flex: 1, borderBottom: 'none', boxSizing: 'border-box', alignItems: 'stretch' }} activeKey={section} onChange={next => {
+        <Tabs<Section> ariaLabel="Contact sections" compact={mobile || !!compose} scrollable={mobile || !!compose} style={{ width: 'max-content', minWidth: '100%', flex: 1, borderBottom: 'none', boxSizing: 'border-box', alignItems: 'stretch' }} activeKey={section} onChange={next => {
           if (next === section || !canLeave()) return
           setEditing(false)
           if (next === 'billing' && billingProps) return openBilling()
@@ -359,6 +373,7 @@ export default function LiveContactPanel({ subject, tenantId, capabilities, init
         }} items={teacherScoped ? [{ key: 'account', label: 'Account' }, { key: 'notes', label: 'Notes' }] : fundingOnly ? [{ key: 'funding', label: 'Funding Program' }, { key: 'billing', label: 'Billing' }] : [
           { key: 'account', label: 'Account' }, { key: 'notes', label: 'Notes' }, { key: 'schedule', label: 'Schedule & lessons' },
           { key: 'makeups', label: 'Makeups' },
+          ...(!simulated && !onCompose ? [{ key: 'comms' as const, label: 'Comms' }] : []),
           ...(billingProps ? [{ key: 'billing' as const, label: 'Billing' }] : []),
           ...(fundingAvailable ? [{ key: 'funding' as const, label: 'Funding Program' }] : []),
           ...(bandEnrollments && person ? [{ key: 'enrollments' as const, label: 'Enrollments' }] : []),
@@ -366,8 +381,8 @@ export default function LiveContactPanel({ subject, tenantId, capabilities, init
       </SlidePanelTabBar>
       {!fundingOnly && !teacherScoped && <ProfileEntryActions><AccountProfileToolbar mobile={mobile} singleRow communication={<>
           <Button aria-label="Call" variant="secondary" style={{ flexShrink: 0, whiteSpace: 'nowrap' }} disabled={invalidPhone || simulated || !person || !callPhone || calling} onClick={() => void placeCall()}><Phone size={16} />{calling ? 'Calling…' : 'Call'} {displayedPhone}</Button>
-          <Button aria-label="Send SMS" style={{ flexShrink: 0, whiteSpace: 'nowrap' }} variant="secondary" disabled={invalidPhone || saving || (person ? (!callPhone || (holderRouting && !canComposeToHolder)) : !canMessageAccountSms)} onClick={() => { if (canLeave()) { if (onCompose) { onCompose('sms'); return } setEditing(false); setVisitedChannels(current => ({ ...current, sms: true })); setCompose('sms') } }}><MessageSquare size={16} />SMS {displayedPhone}</Button>
-          <Button aria-label="Send email" style={{ minWidth: 0, flex: '0 1 auto', overflow: 'hidden', whiteSpace: 'nowrap' }} title={displayedEmail || undefined} variant="secondary" disabled={invalidEmail || simulated || saving || (person ? (!displayedEmail || (holderRouting && !canComposeToHolder)) : !canMessageAccountEmail)} onClick={() => { if (canLeave()) { if (onCompose) { onCompose('email'); return } setEditing(false); setVisitedChannels(current => ({ ...current, email: true })); setCompose('email') } }}><Mail size={16} style={{ flexShrink: 0 }} />Email{displayedEmail && <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0 }}>{displayedEmail}</span>}</Button>
+          <Button aria-label="Send SMS" style={{ flexShrink: 0, whiteSpace: 'nowrap' }} variant="secondary" disabled={!canSms || saving} onClick={() => openComposer('sms')}><MessageSquare size={16} />SMS {displayedPhone}</Button>
+          <Button aria-label="Send email" style={{ minWidth: 0, flex: '0 1 auto', overflow: 'hidden', whiteSpace: 'nowrap' }} title={displayedEmail || undefined} variant="secondary" disabled={!canEmail || saving} onClick={() => openComposer('email')}><Mail size={16} style={{ flexShrink: 0 }} />Email{displayedEmail && <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0 }}>{displayedEmail}</span>}</Button>
         </>} /></ProfileEntryActions>}
       {!fundingOnly && !teacherScoped && (invalidEmail || invalidPhone) && <div role="status" style={{ display: 'flex', alignItems: 'center', gap: spacing.sm, padding: `${spacing.xs} ${spacing.lg}`, color: colors.warning, ...typography.bodySmall }}><CircleAlert size={16} aria-hidden="true" />{invalidEmail && invalidPhone ? 'Phone number and email address are invalid.' : invalidEmail ? 'Email address is invalid.' : 'Phone number is invalid.'} {capabilities.edit ? 'Fix in Edit contact.' : ''}</div>}
       </>}
@@ -376,7 +391,15 @@ export default function LiveContactPanel({ subject, tenantId, capabilities, init
         {/* No skeleton above the panel: the content below either renders or shows its own
             empty state, and a full-width loading strip that flickers on every open reads
             as a defect rather than as progress. */}
-        {editing && section === 'account' ? <InlineWorkspaceContext.Provider value={true}>
+        {section === 'comms' && !editing ? <>
+          {!canEmail && !canSms && <Notice variant="info">No message destination available.</Notice>}
+          {(['email', 'sms'] as const).map(channel => (channel === 'email' ? canEmail : canSms) &&
+            <DenseSectionPanel key={channel} title={channel === 'email' ? 'Recent email' : 'SMS'}>
+              <LiveContactCommunication tenantId={tenantId} channel={channel} contactIds={account ? accountRecipients.map(student => student.id) : person ? [person.id] : []}
+                destination={(channel === 'sms' ? callPhone : displayedEmail) || ''} name={name} drafts={messageDrafts}
+                onDraft={() => {}} historyOnly onReply={thread => openComposer(channel, thread)} />
+            </DenseSectionPanel>)}
+        </> : editing && section === 'account' ? <InlineWorkspaceContext.Provider value={true}>
           <AccountEditorCanvas embedded formId={editorFormId} contacts={editorContacts} holderId={showsAccount ? editorContacts[0]?.id : undefined} accountName={name} studentOnly={!showsAccount} onSave={save} onDirtyChange={setEditorDirty} onBack={() => { setEditorDirty(false); setEditing(false) }}
             family={!simulated && capabilities.edit && <LiveFamilyManagement tenantId={tenantId} accountId={familyId}
               personId={subject.kind === 'student' ? person?.id : undefined} onChanged={onFamilyChanged}
@@ -489,15 +512,15 @@ export default function LiveContactPanel({ subject, tenantId, capabilities, init
           ? <PrivateMakeups view="staff" tenant={tenantId} account={billingAccount} student={person?.student_id || undefined} />
           : fundingBilling ?? <EmptyState icon={comingSoon.icon} title={comingSoon.title} description="Coming soon" />}
       </div>
-      </>} composer={<>
+      </>} composer={<ContactComposerContext.Provider value={!mobile}>
         {(['email', 'sms'] as const).map(channel => visitedChannels[channel] && <div key={channel} hidden={compose !== channel} className={layoutStyles.communicationContent} style={{ display: compose === channel ? 'flex' : 'none', flex: 1, minHeight: 0, minWidth: 0, background: colors.surface }}>
           {simulated ? person && channel === 'sms' && <PrototypeContactSms subject={person}
             recipientId={primaryHolder?.person_id || person.id} recipientName={primaryHolder?.name || name} phone={callPhone || null}
             holders={holderRouting ? (person.account_holders ?? []).flatMap(holder => holder.person_id ? [{ ...holder, person_id: holder.person_id, name: holder.name || 'Account holder' }] : []) : []} onBack={() => setCompose(null)} onClose={close} />
-            : <LiveContactCommunication active={compose === channel} tenantId={tenantId} channel={channel} contactIds={account ? accountRecipients.map(student => student.id) : person ? [person.id] : []}
+            : <LiveContactCommunication key={channel === 'email' ? reply?.id : undefined} reply={channel === 'email' ? reply : undefined} active={compose === channel} tenantId={tenantId} channel={channel} contactIds={account ? accountRecipients.map(student => student.id) : person ? [person.id] : []}
               destination={(channel === 'sms' ? callPhone : displayedEmail) || ''} name={name} drafts={messageDrafts} onDraft={(key, value) => setMessageDrafts(current => ({ ...current, [key]: value }))} />}
         </div>)}
-      </>} />}
+      </ContactComposerContext.Provider>} />}
     <Modal isOpen={discardTarget !== null} onClose={() => setDiscardTarget(null)} size="sm" layout="content" ariaLabel="Discard contact changes">
       <ModalHeader title="Discard unsaved changes?" onClose={() => setDiscardTarget(null)} />
       <ModalBody>Your unsaved contact edits will be lost. Family changes already saved are not affected.</ModalBody>

@@ -5,14 +5,16 @@ import { useEffect, useRef, useState } from 'react'
 import { useSmsConversationHistory } from '@/lib/useSmsConversationHistory'
 import { CommunicationCanvas } from '@/components/academy/content-studio-prototype/students/StudentCommunication'
 import PrototypeEmailComposer from '@/components/inbox/PrototypeEmailComposer'
-import { Notice, Select } from '@/components/ui'
-import { personThread, type ConversationPerson } from '@/lib/conversations-live'
+import { colors, spacing, typography } from '@/lib/tokens'
+import { Button, Notice, Select } from '@/components/ui'
+import { personThread, type LiveThread, type ConversationPerson } from '@/lib/conversations-live'
 import { smsDestination, type RecipientResolution } from '@/lib/communication-recipients'
 import { formatPhoneNumber } from '@/lib/phone'
 import { conversationSignatureHtml, type ConversationSignature } from '@/lib/conversation-signature'
 import type { OrganisationSender } from '@/lib/organisation-email-policy'
 import type { MockTemplate } from '@/lib/prototype-messaging'
 
+export type EmailReply = { id: string; subject: string; mailboxId: string; personId: string }
 type Target = { id: string; address: string; name: string; canSend: boolean }
 type Mailbox = { id: string; email: string; canSend: boolean }
 
@@ -24,8 +26,9 @@ async function json<T>(url: string, init?: RequestInit): Promise<T> {
 }
 const post = (body: object): RequestInit => ({ method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
 
-export default function LiveContactCommunication({ tenantId, channel, contactIds, destination, name, drafts, onDraft, active = true }: {
+export default function LiveContactCommunication({ tenantId, channel, contactIds, destination, name, drafts, onDraft, historyOnly, onReply, reply, active = true }: {
   tenantId: string; channel: 'sms' | 'email'; contactIds: string[]; destination: string; name: string
+  historyOnly?: boolean; onReply?: (thread?: EmailReply) => void; reply?: EmailReply
   drafts: Record<string, string>; onDraft: (key: string, value: string) => void; active?: boolean
 }) {
   const tenant = `tenant=${encodeURIComponent(tenantId)}`
@@ -48,7 +51,7 @@ export default function LiveContactCommunication({ tenantId, channel, contactIds
   const normalize = channel === 'sms' ? smsDestination : normalizeEmail
   const mailbox = mailboxes.find(item => item.canSend)
   const sender = senders.find(item => item.email === senderId) ?? senders[0]
-  const prefix = `${tenantId}:${channel}:${ids}:${channel === 'sms' ? target?.address || destination : destination}`
+  const prefix = `${tenantId}:${channel}:${ids}:${channel === 'sms' ? target?.address || destination : destination}${reply ? ':reply:' + reply.id : ''}`
 
   useEffect(() => {
     if (channel !== 'email') return
@@ -57,9 +60,11 @@ export default function LiveContactCommunication({ tenantId, channel, contactIds
     setSetupLoading(true); setSetupError('')
     void Promise.allSettled([
       json<{ mailboxes: Mailbox[] }>(`/api/conversations/email?${tenant}`, { signal }).then(data => { if (!signal.aborted) setMailboxes(data.mailboxes) }),
-      json<{ senders: OrganisationSender[] }>(`/api/communications/senders?${tenant}`, { signal }).then(data => { if (!signal.aborted) setSenders(data.senders) }),
-      json<{ templates: MockTemplate[] }>(`/api/conversations/templates?${tenant}`, { signal }).then(data => { if (!signal.aborted) setTemplates(data.templates) }),
-      json<ConversationSignature>(`/api/conversations/signature?${tenant}`, { signal }).then(data => { if (!signal.aborted) setSignature(data) }),
+      ...historyOnly ? [] : [
+        json<{ senders: OrganisationSender[] }>(`/api/communications/senders?${tenant}`, { signal }).then(data => { if (!signal.aborted) setSenders(data.senders) }),
+        json<{ templates: MockTemplate[] }>(`/api/conversations/templates?${tenant}`, { signal }).then(data => { if (!signal.aborted) setTemplates(data.templates) }),
+        json<ConversationSignature>(`/api/conversations/signature?${tenant}`, { signal }).then(data => { if (!signal.aborted) setSignature(data) }),
+      ],
     ]).then(results => {
       if (signal.aborted) return
       const failure = results.find(result => result.status === 'rejected')
@@ -67,7 +72,7 @@ export default function LiveContactCommunication({ tenantId, channel, contactIds
       setSetupLoading(false)
     })
     return () => controller.abort()
-  }, [channel, tenant])
+  }, [channel, tenant, historyOnly])
 
   useEffect(() => {
     const controller = new AbortController()
@@ -88,7 +93,7 @@ export default function LiveContactCommunication({ tenantId, channel, contactIds
           const person = directory.people.find(item => recipient.contactIds.some(id => item.id === `person:${id}`))
           return person ? [{ id: person.id, address: recipient.destination, name: recipient.name, canSend: true }] : []
         })
-        if (!targets.length) throw new Error('The recipient could not be verified. Check the contact’s saved routing.')
+        if (!targets.length || (historyOnly && !targets.some(item => item.address === address))) throw new Error('The recipient could not be verified. Check the contact’s saved routing.')
         if (signal.aborted) return
         setSmsTargets(targets)
         setTarget(targets.find(item => item.address === address) || targets[0])
@@ -102,7 +107,7 @@ export default function LiveContactCommunication({ tenantId, channel, contactIds
 
     })().catch(error => { if (!signal.aborted) setError(error.message) }).finally(() => { if (!signal.aborted) setLoading(false) })
     return () => controller.abort()
-  }, [channel, destination, ids, normalize, tenant])
+  }, [channel, destination, ids, normalize, tenant, historyOnly])
 
   async function send(url: string, payload: object, done: () => void) {
     if (locked.current) return
@@ -115,9 +120,39 @@ export default function LiveContactCommunication({ tenantId, channel, contactIds
   const history = useSmsConversationHistory(tenantId, channel === 'sms' ? target?.address || '' : '', active && channel === 'sms', refresh)
   const contact = { name: target?.name || name, phone: channel === 'sms' ? formatPhoneNumber(target?.address || destination) : '', email: channel === 'email' ? destination : '' }
   const smsThread = { ...personThread({ ...contact, id: prefix, student: '', stage: '', profileType: null, profileId: null, smsContactId: null }), messages: history.messages }
+  const [emails, setEmails] = useState<LiveThread[]>()
+  const historyMailbox = mailbox ?? mailboxes[0]
+  useEffect(() => {
+    if (!historyOnly || channel !== 'email' || !target || !historyMailbox) return
+    const controller = new AbortController()
+    const params = new URLSearchParams({ tenant: tenantId, mailbox: historyMailbox.id, person: target.id })
+    void json<{ threads: LiveThread[] }>(`/api/conversations/email?${params}`, { signal: controller.signal })
+      .then(data => { if (!controller.signal.aborted) setEmails(data.threads) })
+      .catch(err => { if (!controller.signal.aborted) setError(err.message) })
+    return () => controller.abort()
+  }, [channel, historyOnly, tenantId, historyMailbox, target])
   if (loading || setupLoading) return <LoadingSkeleton label="Loading composer" />
   if (error || setupError) return <Notice variant="error">{error || setupError}</Notice>
-  return <CommunicationCanvas composeInPlace person={contact} channel={channel} smsThread={smsThread} threads={[]} draftPrefix={prefix} drafts={drafts} onDraft={onDraft}
+  if (reply && (reply.personId !== target?.id || reply.mailboxId !== mailbox?.id)) return <Notice variant="error">The recipient or mailbox changed. Reopen the conversation.</Notice>
+  if (historyOnly) {
+    const sms = channel === 'sms'
+    if (!sms && !historyMailbox) return <Notice>No connected mailbox.</Notice>
+    if (sms && history.error) return <Notice variant="error">{history.error}</Notice>
+    if (sms ? history.loading : !emails) return <LoadingSkeleton label="Loading history" />
+    const threads = sms ? (history.messages.length ? [smsThread] : []) : emails ?? []
+    if (!threads.length) return <span style={typography.bodySmall}>{sms ? 'No text messages.' : 'No email this month.'}</span>
+    return <>{threads.map(thread => <div key={thread.id} style={{ display: 'grid', gap: spacing.sm, paddingBlock: spacing.sm, overflowWrap: 'anywhere' }}>
+      {!sms && <strong>{thread.subject || 'No subject'}</strong>}
+      {thread.messages.map(message => <div key={message.id}>
+        <div style={{ ...typography.bodySmall, color: colors.textSecondary }}>{message.direction === 'inbound' ? contact.name : 'You'} · {message.timestamp ? new Date(message.timestamp).toLocaleString() : message.time}</div>
+        <div style={{ whiteSpace: 'pre-wrap' }}>{message.body}</div>
+      </div>)}
+      {target?.canSend && (sms || (mailbox && thread.providerThreadId)) && <div>
+        <Button variant="secondary" onClick={() => { if (sms) onReply?.(); else if (thread.providerThreadId && mailbox) onReply?.({ id: thread.providerThreadId, subject: thread.subject || '', mailboxId: mailbox.id, personId: target.id }) }}>Reply</Button>
+      </div>}
+    </div>)}</>
+  }
+  return <CommunicationCanvas composeInPlace person={contact} channel={channel} smsThread={smsThread} threads={[]} draftPrefix={prefix} drafts={reply ? { [`${prefix}:subject`]: 'Re: ' + reply.subject.replace(/^re:\s*/i, ''), ...drafts } : drafts} onDraft={onDraft}
     smsHistoryPending={history.loading} smsHistoryError={history.error}
     smsRecipientControl={smsTargets.length > 1 ? <Select aria-label="SMS account holder" controlSize="compact" fullWidth={false} value={target?.address || ''} disabled={sending} onChange={event => { const next = smsTargets.find(item => item.address === event.target.value); if (next) { setTarget(next); setSendError('') } }}>
       {smsTargets.map(item => <option key={item.address} value={item.address}>{item.name} — {formatPhoneNumber(item.address)}</option>)}
@@ -135,7 +170,7 @@ export default function LiveContactCommunication({ tenantId, channel, contactIds
         <PrototypeEmailComposer sharedTemplateTenantId={tenantId} name={contact.name} email={contact.email} student="" draft={draft} onChange={onChange}
           onSend={(body, html) => {
             if (!target?.canSend || !mailbox || !sender) return
-            void send(`/api/conversations/email?${tenant}`, { mailboxId: mailbox.id, senderEmail: sender.email, to: [target.id], cc: [], bcc: [], subject: draft.subject, body, html, expectedContactEmail: target.address }, () => { onChange({ subject: '', html: '' }); onBack() })
+            void send(`/api/conversations/email?${tenant}`, { mailboxId: mailbox.id, senderEmail: sender.email, to: [target.id], cc: [], bcc: [], subject: draft.subject, body, html, expectedContactEmail: target.address, threadId: reply?.id }, () => { onChange({ subject: '', html: '' }); onBack() })
           }} disabled={!target?.canSend || !mailbox || !sender || sending}
           senderName={sender?.name || ''} senderEmail={sender?.email || ''}
           fromControl={<Select aria-label="Send email from" value={sender?.email || ''} onChange={event => setSenderId(event.target.value)} disabled={sending || !senders.length}>

@@ -1,16 +1,19 @@
 'use client'
 
-import { createContext, useEffect, useRef, type ReactNode } from 'react'
+import { createContext, useContext, useEffect, useRef, type ReactNode } from 'react'
+import { ControlButton } from '@/components/ui/ControlButton'
 import { Button, SectionTitle } from '@/components/ui'
 import { colors, spacing } from '@/lib/tokens'
 
 export const ProfileComposerCancelContext = createContext<(() => void) | null>(null)
+export const ContactComposerContext = createContext(false)
 export const ProfileComposerActiveContext = createContext(true)
 
 /** Content heading and actions, never a second drawer header. */
 export function ProfileComposerToolbar({ channel, onCancel, children, recipientName, recipientControl }: {
   channel: 'email' | 'sms'; onCancel: () => void; children: ReactNode; recipientName?: string; recipientControl?: ReactNode
 }) {
+  const contact = useContext(ContactComposerContext)
   const toolbar = useRef<HTMLDivElement>(null)
   useEffect(() => {
     const element = toolbar.current
@@ -32,8 +35,9 @@ export function ProfileComposerToolbar({ channel, onCancel, children, recipientN
       {channel === 'sms' && recipientControl}
     </div>
     <div style={{ display: 'flex', alignItems: 'center', gap: spacing.sm, marginLeft: 'auto' }}>
-      <Button variant="secondary" onClick={onCancel}>Cancel</Button>
+      {!contact && <Button variant="secondary" onClick={onCancel}>Cancel</Button>}
       {children}
+      {contact && <ControlButton kind="close" aria-label="Close composer" title="Close composer" onClick={onCancel} />}
     </div>
   </div>
 }
