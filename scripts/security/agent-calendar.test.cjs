@@ -186,3 +186,25 @@ test('existing enrollment and makeup mail stay outside inquiry interpretation', 
   assert.equal(await attempt('Looking for pricing and schedule options on Tuesday or Wednesday'),'inquiry')
   assert.equal(calls,1)
 })
+
+test('Calendar handoff rechecks the source and only reads credits for an extra lesson', async () => {
+  const prior = (await studentAsk(move)).schedule
+  const calls = []
+  const check = (q, rows, credits = []) => studentLesson({...school,people:[sarah]},rows,workspace,q,prior,async input=>{
+    calls.push(input.action)
+    return {credits}
+  },now,true)
+  const regular = await check('Confirm the move',[original])
+  assert.match(regular.answer,/Jan 14, 2027.*Reschedule lesson/)
+  assert.equal(regular.schedule.makeup,false)
+  assert.equal((await check('Proceed',[{...original,seriesRevision:3}])).status,'clarify')
+  assert.deepEqual(calls,[])
+  const credit = { credit:'c',minutes:30,timezone:school.timezone,expires:'2027-01-20T02:00:00Z',booking:null,scheduled:null }
+  const empty = await check('Book a makeup',[original],[{...credit,booking:'b'},{...credit,expires:'2026-12-31T00:00:00Z'}])
+  assert.match(empty.answer,/no unused/)
+  assert.equal(empty.schedule,undefined)
+  const extra = await check('Book a makeup',[original],[credit])
+  assert.match(extra.answer,/choose Makeups/)
+  assert.equal(extra.schedule.makeup,true)
+  assert.deepEqual(calls,['list','list'])
+})

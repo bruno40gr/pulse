@@ -102,7 +102,10 @@ async function answer(request: Request, agent: boolean) {
         return reply({ status: 'clarify', question, answer: 'Which lesson and weekly schedule should I check?' })
     }
     const followUp = body.schedule && /^(?:(?:and|what about|how about|at|around|ideally|looking at|for)\s+)*(?:\d{1,2}(?::\d\d)?\s*(?:am|pm)|\d+[- ]?min(?:ute)?s?|tomorrow|today|(?:mon|tues|wednes|thurs|fri|satur|sun)day|\d{4}-\d\d-\d\d)(?:\s+ideally)?[?.!]*$/i.test(question)
-    const studentFollowUp = body.schedule?.source && (followUp ||
+    const calendarRequest = pilot && /^(?:please )?(?:go ahead|proceed|open calendar|(?:confirm|book|schedule|reschedule|move)(?: (?:the |this |that |a )?(?:it|one|lesson|change|move|reschedule|make[ -]?up|booking|slot))?(?: (?:at |for |to )?\d{1,2}(?::\d\d)?\s*(?:am|pm))?)[.!?]*$/i.test(question)
+    if (calendarRequest && !body.schedule?.source && /\b(?:make[ -]?up|reschedule|lesson|move)\b/i.test(question))
+      return reply({ status: 'clarify', question, answer: 'Which student and lesson should I check?' })
+    const studentFollowUp = body.schedule?.source && (calendarRequest || followUp ||
       /^(?:(?:and|what about|how about|on)\s+)?(?:(?:mon|tues|wednes|thurs|fri|satur|sun)day|today|tomorrow|\d{4}-\d\d-\d\d) (?:at )?\d{1,2}(?::\d\d)?\s*(?:am|pm)[?.!]*$/i.test(question) ||
       /^(?:is (?:this|that) a (?:makeup or (?:a )?reschedule|reschedule or (?:a )?makeup)|when does (?:it|the makeup|the credit|her makeup|his makeup) expire|does (?:she|he|the student) have (?:a )?makeup(?: credit)?|what about a makeup)[?.!]*$/i.test(question))
     const student = Boolean(studentFollowUp || /\b(?:move|reschedule)\b.*\blesson\b/i.test(question) ||
@@ -133,7 +136,7 @@ async function answer(request: Request, agent: boolean) {
       if (student && !owner && !actor.permissions.has('calendar.correct')) return reply({ error: 'Calendar access required.' }, 403)
       const { checkCalendar } = await import('@/lib/agent/calendar-server')
       return reply(await checkCalendar(request, access.tenantId, question, !priorRoster && (studentFollowUp || followUp) ? body.schedule : undefined, student,
-        roster ? { day: priorRoster ? body.schedule.day : undefined } : undefined))
+        roster ? { day: priorRoster ? body.schedule.day : undefined } : undefined, false, calendarRequest))
     }
     if (/^(?:(?:please|can you|could you|would you)\s+)*(?:charge|refund|send|cancel|move|reschedule|book|create|delete|apply|update|change|issue|pay|add)\b/i.test(question)) {
       return reply({ status: 'clarify', question, answer: 'Agent can look up reports. Use the relevant workspace to make changes.' })

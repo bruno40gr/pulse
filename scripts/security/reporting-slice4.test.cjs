@@ -711,6 +711,13 @@ test('private desk checks owner and school before model use and forwards only a 
     return Response.json({choices:[{finish_reason:'stop',message:{content:'{"tool":"students"}'}}]})
   }
   const {POST}=loadTs('app/api/reporting/ask/route.ts',{
+    '@/lib/agent/calendar-server':{checkCalendar:async(_request,tenant,question,prior,student,_roster,_inquiry,handoff)=>{
+      assert.equal(tenant,TENANT)
+      assert.equal(student,true)
+      assert.equal(prior.source,'original')
+      assert.equal(handoff,true)
+      return {status:'answered',question,answer:'Calendar review'}
+    }},
     '@/lib/agent/inquiry-plan.mjs':await import('../../lib/agent/inquiry-plan.mjs'),
     '@/lib/agent/desk-plan.mjs':await import('../../lib/agent/desk-plan.mjs'),
     '@/lib/agent/desk-server':{readDesk:async(_req,tenant,q,tool,prior)=>({tenant,q,tool,day:prior?.day})},
@@ -736,6 +743,13 @@ test('private desk checks owner and school before model use and forwards only a 
   assert.equal(plans.length,1)
   assert.equal(plans[0].store,false)
   assert.doesNotMatch(JSON.stringify(plans),/sensitive-member|private"|2027-01-02|11111111|test-only/)
+  assert.equal((await (await ask('Book a makeup')).json()).status,'clarify')
+  for (const q of ['Book a makeup','Confirm the move','Go ahead','Book it at 4:30pm']) {
+    const response = await POST(new Request('https://example.org/api/reporting/ask',{
+      method:'POST',body:JSON.stringify({q,membershipId:actor.membershipId,schedule:{source:'original'}})
+    }))
+    assert.equal((await response.json()).answer,'Calendar review')
+  }
   for (const q of ['Confirm enrollment', 'Enroll this student for piano on Thursdays - semiprivate', 'Open enrollment']) {
     const handoff = await (await ask(q)).json()
     assert.equal(handoff.openEnrollment,true)
