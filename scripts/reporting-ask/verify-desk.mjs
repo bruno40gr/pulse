@@ -38,8 +38,8 @@ if (
         let previous = null
         for (const index of turns) {
           const plan = await deskPlan(cases[index][0], previous, 'build')
-          if (plan?.via !== 'model') break
-          results[index] = plan.tool
+          if (!plan || plan.via === 'blocked') break
+          results[index] = plan.via === 'model' ? plan.tool : 'local-' + plan.tool
           previous = plan.tool
         }
       }),

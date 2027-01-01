@@ -86,7 +86,7 @@ test('desk keeps filters, dates and school scope across the 25 generic prompts',
   let prior
   for (const [i, [q, tool]] of cases.entries()) {
     const plan = await deskPlan(q, prior?.tool, 'synthetic', undefined, async () => JSON.stringify({ tool }))
-    assert.equal(plan?.via, 'model', q)
+    assert.equal(plan?.via, ['hours', 'closing'].includes(tool) ? 'local' : 'model', q)
     assert.equal(plan.tool, tool, q)
     const answer = await run(q, plan.tool, prior)
     assert.match(answer.answer, expected[i], q)
@@ -140,4 +140,26 @@ test('school language and follow-ups reach the model without addresses or names'
     assert.ok(deskPrompt(q), q)
   for (const q of ['Find Sarah Smith', 'Send to staff@example.org', 'call 555-555-0101'])
     assert.equal(deskPrompt(q), null)
+})
+
+test('school hours and closing duties stay separate when the model confuses them', async () => {
+  const { deskPlan } = await import('../../lib/agent/desk-plan.mjs')
+  let calls = 0
+  const model = async () => {
+    calls++
+    return '{"tool":"clarify"}'
+  }
+  for (const [q, expected] of [
+    ['What time do we close Saturday?', 'hours'],
+    ['When does the school open Saturday?', 'hours'],
+    ['Who is closing Tuesday?', 'closing'],
+    ["Who's on closing duty Tuesday?", 'closing'],
+    ['Who closes Tuesday?', 'closing'],
+  ]) {
+    const plan = await deskPlan(q, null, 'test', undefined, model)
+    assert.equal(plan.tool, expected)
+    const result = await run(q, plan.tool)
+    assert.match(result.answer, expected === 'hours' ? /8:00 AM to 3:00 PM/ : /Closing duty.*Sam/)
+  }
+  assert.equal(calls, 0)
 })
