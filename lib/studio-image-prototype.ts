@@ -449,7 +449,7 @@ const imageSchemeLimit = 6
 
 // Prefer different dominant colors in the school's order. Keep the full
 // library available to restore and regenerate existing drafts.
-export function imageSchemeShortlist(schemes: ReturnType<typeof studioPaletteChoices>, selectedKey?: string) {
+export function imageSchemeShortlist(schemes: ReturnType<typeof studioPaletteChoices>) {
   if (schemes.length <= imageSchemeLimit) return schemes
   const leads = new Set<string>()
   const distinct = schemes.filter(scheme => {
@@ -458,13 +458,8 @@ export function imageSchemeShortlist(schemes: ReturnType<typeof studioPaletteCho
     leads.add(lead)
     return true
   })
-  const shortlist = [...distinct, ...schemes.filter(item => !distinct.includes(item))].slice(0, imageSchemeLimit)
-  const selected = schemes.find(scheme => scheme.key === selectedKey)
-  if (selected && !shortlist.includes(selected)) {
-    shortlist.pop()
-    shortlist.push(selected)
-  }
-  return shortlist
+  // An older draft keeps its scheme in the brief without displacing a visible choice.
+  return [...distinct, ...schemes.filter(item => !distinct.includes(item))].slice(0, imageSchemeLimit)
 }
 
 export function resolveBrandPalette(brand?: BrandContext, paletteKey?: string): ResolvedBrandPalette {
