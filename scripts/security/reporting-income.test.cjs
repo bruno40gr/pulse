@@ -37,7 +37,11 @@ function loadTs(rel, deps = {}) {
     Response,
     Headers,
     Intl,
-    Date,
+    // The income API fixtures use this-month with December 2026 transactions.
+    Date: class extends Date {
+      constructor(...args) { super(...(args.length ? args : ['2026-12-20T18:00:00Z'])) }
+      static now() { return Date.parse('2026-12-20T18:00:00Z') }
+    },
     Math,
     Number,
     String,
