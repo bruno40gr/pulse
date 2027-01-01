@@ -55,7 +55,7 @@ type Subject =
 export type ContactCapabilities = { edit: boolean; readNotes: boolean; editNotes: boolean }
 type NoteKind = 'notes' | 'internal'
 export type LiveContactNote = { id?: string; text: string; timestamp: string; actor_name?: string | null; completed_at?: string | null }
-type Section = 'comms' | 'account' | 'notes' | 'schedule' | 'billing' | 'makeups' | 'funding' | 'enrollments'
+type Section = 'account' | 'notes' | 'schedule' | 'billing' | 'makeups' | 'funding' | 'enrollments'
 const personName = (person: Contact) => `${person.first_name ?? ''} ${person.last_name ?? ''}`.trim()
 const message = (error: unknown, fallback: string) => error instanceof Error ? error.message : fallback
 const jsonHeaders = { 'Content-Type': 'application/json' }
@@ -173,6 +173,7 @@ export default function LiveContactPanel({ subject, tenantId, capabilities, init
   const [noteError, setNoteError] = useState('')
   const [noteSaving, setNoteSaving] = useState(false)
   const [calling, setCalling] = useState(false)
+  const [reading, setReading] = useState(true)
   const [reply, setReply] = useState<EmailReply>()
   const [visitedChannels, setVisitedChannels] = useState({ email: false, sms: false })
   const [compose, setCompose] = useState<'sms' | 'email' | null>(null)
@@ -210,7 +211,7 @@ export default function LiveContactPanel({ subject, tenantId, capabilities, init
     if (!canLeave() || (channel === 'email' ? !canEmail : !canSms)) return
     if (onCompose) return onCompose(channel)
     setEditing(false)
-    if (channel === 'email') setReply(thread)
+    if (thread) { setReply(thread); setReading(false) }
     setVisitedChannels(current => ({ ...current, [channel]: true }))
     setCompose(channel)
   }
@@ -347,7 +348,7 @@ export default function LiveContactPanel({ subject, tenantId, capabilities, init
   const comingSoon = section === 'schedule' ? { icon: <CalendarDays />, title: 'Schedule & lessons' }
     : section === 'billing' ? { icon: <CreditCard />, title: 'Billing' } : { icon: <RotateCcw />, title: 'Makeups' }
 
-  return <SlidePanel isOpen onClose={close} closeOnBackdrop={!editing} closeOnEscape={!editing} fullScreen={mobile || !!workspace} width={profileWidth} viewportWidthOnly>
+  return <SlidePanel isOpen onClose={close} closeOnBackdrop={!editing} closeOnEscape={!editing} instantReturn={!!workspace} fullScreen={mobile || !!workspace} width={compose ? '100dvw' : profileWidth} viewportWidthOnly>
       {workspace && profilePlan ? <ContactBilling {...workspace} profilePlan={profilePlan} student={profilePlan.student}
         contactName={name} back={() => setPlanTarget(undefined)} /> : workspace ? <ContactBilling {...workspace} contactName={name} back={() => setBillingOpen(false)}
         onViewFunding={() => { setBillingOpen(false); setSection('funding'); if (!fundingLoaded) void loadFunding() }}
@@ -373,7 +374,6 @@ export default function LiveContactPanel({ subject, tenantId, capabilities, init
         }} items={teacherScoped ? [{ key: 'account', label: 'Account' }, { key: 'notes', label: 'Notes' }] : fundingOnly ? [{ key: 'funding', label: 'Funding Program' }, { key: 'billing', label: 'Billing' }] : [
           { key: 'account', label: 'Account' }, { key: 'notes', label: 'Notes' }, { key: 'schedule', label: 'Schedule & lessons' },
           { key: 'makeups', label: 'Makeups' },
-          ...(!simulated && !onCompose ? [{ key: 'comms' as const, label: 'Comms' }] : []),
           ...(billingProps ? [{ key: 'billing' as const, label: 'Billing' }] : []),
           ...(fundingAvailable ? [{ key: 'funding' as const, label: 'Funding Program' }] : []),
           ...(bandEnrollments && person ? [{ key: 'enrollments' as const, label: 'Enrollments' }] : []),
@@ -391,15 +391,7 @@ export default function LiveContactPanel({ subject, tenantId, capabilities, init
         {/* No skeleton above the panel: the content below either renders or shows its own
             empty state, and a full-width loading strip that flickers on every open reads
             as a defect rather than as progress. */}
-        {section === 'comms' && !editing ? <>
-          {!canEmail && !canSms && <Notice variant="info">No message destination available.</Notice>}
-          {(['email', 'sms'] as const).map(channel => (channel === 'email' ? canEmail : canSms) &&
-            <DenseSectionPanel key={channel} title={channel === 'email' ? 'Recent email' : 'SMS'}>
-              <LiveContactCommunication tenantId={tenantId} channel={channel} contactIds={account ? accountRecipients.map(student => student.id) : person ? [person.id] : []}
-                destination={(channel === 'sms' ? callPhone : displayedEmail) || ''} name={name} drafts={messageDrafts}
-                onDraft={() => {}} historyOnly onReply={thread => openComposer(channel, thread)} />
-            </DenseSectionPanel>)}
-        </> : editing && section === 'account' ? <InlineWorkspaceContext.Provider value={true}>
+        {editing && section === 'account' ? <InlineWorkspaceContext.Provider value={true}>
           <AccountEditorCanvas embedded formId={editorFormId} contacts={editorContacts} holderId={showsAccount ? editorContacts[0]?.id : undefined} accountName={name} studentOnly={!showsAccount} onSave={save} onDirtyChange={setEditorDirty} onBack={() => { setEditorDirty(false); setEditing(false) }}
             family={!simulated && capabilities.edit && <LiveFamilyManagement tenantId={tenantId} accountId={familyId}
               personId={subject.kind === 'student' ? person?.id : undefined} onChanged={onFamilyChanged}
@@ -512,8 +504,21 @@ export default function LiveContactPanel({ subject, tenantId, capabilities, init
           ? <PrivateMakeups view="staff" tenant={tenantId} account={billingAccount} student={person?.student_id || undefined} />
           : fundingBilling ?? <EmptyState icon={comingSoon.icon} title={comingSoon.title} description="Coming soon" />}
       </div>
-      </>} composer={<ContactComposerContext.Provider value={!mobile}>
-        {(['email', 'sms'] as const).map(channel => visitedChannels[channel] && <div key={channel} hidden={compose !== channel} className={layoutStyles.communicationContent} style={{ display: compose === channel ? 'flex' : 'none', flex: 1, minHeight: 0, minWidth: 0, background: colors.surface }}>
+      </>} composer={<ContactComposerContext.Provider value={true}>
+        {compose && <div style={{ display: 'flex', alignItems: 'center', gap: spacing.sm, padding: spacing.md, borderBottom: `1px solid ${colors.border}` }}>
+          {(['sms', 'email'] as const).map(channel => (channel === 'sms' ? canSms : canEmail) &&
+            <ControlButton key={channel} kind="toggle" selected={compose === channel} aria-pressed={compose === channel} onClick={() => openComposer(channel)}>{channel === 'sms' ? 'SMS' : 'Email'}</ControlButton>)}
+          {compose === 'email' && (reading ? <>
+            <Button variant="secondary" onClick={() => { setReply(undefined); setReading(false) }}>New email</Button>
+            {reply && <Button variant="secondary" onClick={() => setReading(false)}>Resume reply</Button>}
+          </> : <Button variant="secondary" onClick={() => setReading(true)}>History</Button>)}
+          <ControlButton kind="close" aria-label="Close composer" style={{ marginLeft: 'auto' }} onClick={() => setCompose(null)} />
+        </div>}
+        {compose === 'email' && reading && <div style={{ overflowY: 'auto', padding: spacing.xl, flex: 1 }}>
+          <LiveContactCommunication tenantId={tenantId} channel="email" contactIds={account ? accountRecipients.map(student => student.id) : person ? [person.id] : []}
+            destination={displayedEmail || ''} name={name} drafts={messageDrafts} onDraft={() => {}} historyOnly onReply={thread => openComposer('email', thread)} />
+        </div>}
+        {(['email', 'sms'] as const).map(channel => visitedChannels[channel] && !(channel === 'email' && reading) && <div key={channel} hidden={compose !== channel} className={layoutStyles.communicationContent} style={{ display: compose === channel ? 'flex' : 'none', flex: 1, minHeight: 0, minWidth: 0, background: colors.surface }}>
           {simulated ? person && channel === 'sms' && <PrototypeContactSms subject={person}
             recipientId={primaryHolder?.person_id || person.id} recipientName={primaryHolder?.name || name} phone={callPhone || null}
             holders={holderRouting ? (person.account_holders ?? []).flatMap(holder => holder.person_id ? [{ ...holder, person_id: holder.person_id, name: holder.name || 'Account holder' }] : []) : []} onBack={() => setCompose(null)} onClose={close} />

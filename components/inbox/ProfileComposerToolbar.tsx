@@ -1,7 +1,6 @@
 'use client'
 
 import { createContext, useContext, useEffect, useRef, type ReactNode } from 'react'
-import { ControlButton } from '@/components/ui/ControlButton'
 import { Button, SectionTitle } from '@/components/ui'
 import { colors, spacing } from '@/lib/tokens'
 
@@ -37,7 +36,6 @@ export function ProfileComposerToolbar({ channel, onCancel, children, recipientN
     <div style={{ display: 'flex', alignItems: 'center', gap: spacing.sm, marginLeft: 'auto' }}>
       {!contact && <Button variant="secondary" onClick={onCancel}>Cancel</Button>}
       {children}
-      {contact && <ControlButton kind="close" aria-label="Close composer" title="Close composer" onClick={onCancel} />}
     </div>
   </div>
 }

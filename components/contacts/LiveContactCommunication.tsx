@@ -7,6 +7,8 @@ import { CommunicationCanvas } from '@/components/academy/content-studio-prototy
 import PrototypeEmailComposer from '@/components/inbox/PrototypeEmailComposer'
 import { colors, spacing, typography } from '@/lib/tokens'
 import { Button, Notice, Select } from '@/components/ui'
+import { mergeEmailPages } from '@/lib/conversation-email-merge'
+import { currentEmailMonth } from '@/lib/conversation-email-range'
 import { personThread, type LiveThread, type ConversationPerson } from '@/lib/conversations-live'
 import { smsDestination, type RecipientResolution } from '@/lib/communication-recipients'
 import { formatPhoneNumber } from '@/lib/phone'
@@ -121,36 +123,51 @@ export default function LiveContactCommunication({ tenantId, channel, contactIds
   const contact = { name: target?.name || name, phone: channel === 'sms' ? formatPhoneNumber(target?.address || destination) : '', email: channel === 'email' ? destination : '' }
   const smsThread = { ...personThread({ ...contact, id: prefix, student: '', stage: '', profileType: null, profileId: null, smsContactId: null }), messages: history.messages }
   const [emails, setEmails] = useState<LiveThread[]>()
+  const [page, setPage] = useState({ month: 0, cursor: '' })
+  const [nextCursor, setNextCursor] = useState('')
+  const [fetching, setFetching] = useState(false)
   const historyMailbox = mailbox ?? mailboxes[0]
   useEffect(() => {
     if (!historyOnly || channel !== 'email' || !target || !historyMailbox) return
     const controller = new AbortController()
-    const params = new URLSearchParams({ tenant: tenantId, mailbox: historyMailbox.id, person: target.id })
-    void json<{ threads: LiveThread[] }>(`/api/conversations/email?${params}`, { signal: controller.signal })
-      .then(data => { if (!controller.signal.aborted) setEmails(data.threads) })
+    const now = new Date()
+    const range = currentEmailMonth(new Date(now.getFullYear(), now.getMonth() - page.month, 1))
+    const params = new URLSearchParams({ tenant: tenantId, mailbox: historyMailbox.id, person: target.id, ...range })
+    if (page.cursor) params.set('cursor', page.cursor)
+    setFetching(true)
+    void json<{ threads: LiveThread[]; nextCursor?: string }>(`/api/conversations/email?${params}`, { signal: controller.signal })
+      .then(data => {
+        if (controller.signal.aborted) return
+        setEmails(previous => mergeEmailPages(previous ?? [], data.threads))
+        setNextCursor(data.nextCursor || '')
+        setFetching(false)
+      })
       .catch(err => { if (!controller.signal.aborted) setError(err.message) })
     return () => controller.abort()
-  }, [channel, historyOnly, tenantId, historyMailbox, target])
+  }, [channel, historyOnly, tenantId, historyMailbox, target, page])
   if (loading || setupLoading) return <LoadingSkeleton label="Loading composer" />
   if (error || setupError) return <Notice variant="error">{error || setupError}</Notice>
   if (reply && (reply.personId !== target?.id || reply.mailboxId !== mailbox?.id)) return <Notice variant="error">The recipient or mailbox changed. Reopen the conversation.</Notice>
   if (historyOnly) {
-    const sms = channel === 'sms'
-    if (!sms && !historyMailbox) return <Notice>No connected mailbox.</Notice>
-    if (sms && history.error) return <Notice variant="error">{history.error}</Notice>
-    if (sms ? history.loading : !emails) return <LoadingSkeleton label="Loading history" />
-    const threads = sms ? (history.messages.length ? [smsThread] : []) : emails ?? []
-    if (!threads.length) return <span style={typography.bodySmall}>{sms ? 'No text messages.' : 'No email this month.'}</span>
-    return <>{threads.map(thread => <div key={thread.id} style={{ display: 'grid', gap: spacing.sm, paddingBlock: spacing.sm, overflowWrap: 'anywhere' }}>
-      {!sms && <strong>{thread.subject || 'No subject'}</strong>}
-      {thread.messages.map(message => <div key={message.id}>
-        <div style={{ ...typography.bodySmall, color: colors.textSecondary }}>{message.direction === 'inbound' ? contact.name : 'You'} · {message.timestamp ? new Date(message.timestamp).toLocaleString() : message.time}</div>
-        <div style={{ whiteSpace: 'pre-wrap' }}>{message.body}</div>
-      </div>)}
-      {target?.canSend && (sms || (mailbox && thread.providerThreadId)) && <div>
-        <Button variant="secondary" onClick={() => { if (sms) onReply?.(); else if (thread.providerThreadId && mailbox) onReply?.({ id: thread.providerThreadId, subject: thread.subject || '', mailboxId: mailbox.id, personId: target.id }) }}>Reply</Button>
-      </div>}
-    </div>)}</>
+    if (!historyMailbox) return <Notice>No connected mailbox.</Notice>
+    if (!emails) return <LoadingSkeleton label="Loading history" />
+    const threads = [...emails].sort((a, b) => (b.messages.at(-1)?.timestamp || '').localeCompare(a.messages.at(-1)?.timestamp || ''))
+    return <>
+      {!threads.length && <p>No email in this period.</p>}
+      {threads.map(thread => <details key={thread.id} style={{ borderBottom: `1px solid ${colors.border}`, paddingBlock: spacing.md, overflowWrap: 'anywhere' }}>
+        <summary style={{ cursor: 'pointer' }}><strong>{thread.subject || 'No subject'}</strong>
+          <div style={{ ...typography.bodySmall, color: colors.textSecondary, overflow: 'hidden', whiteSpace: 'nowrap', textOverflow: 'ellipsis' }}>{thread.messages.at(-1)?.body}</div>
+        </summary>
+        {thread.messages.map(message => <div key={message.id} style={{ marginBlock: spacing.md }}>
+          <div style={{ ...typography.bodySmall, color: colors.textSecondary }}>{message.direction === 'inbound' ? contact.name : 'You'} · {message.timestamp ? new Date(message.timestamp).toLocaleString() : message.time}</div>
+          <div style={{ whiteSpace: 'pre-wrap' }}>{message.body}</div>
+        </div>)}
+        {target?.canSend && mailbox && thread.providerThreadId && <Button variant="secondary" onClick={() => {
+          if (thread.providerThreadId) onReply?.({ id: thread.providerThreadId, subject: thread.subject || '', mailboxId: mailbox.id, personId: target.id })
+        }}>Reply</Button>}
+      </details>)}
+      <Button style={{ marginTop: spacing.md }} variant="secondary" disabled={fetching} onClick={() => setPage({ month: page.month + (nextCursor ? 0 : 1), cursor: nextCursor })}>{fetching ? 'Loading…' : 'Load older email'}</Button>
+    </>
   }
   return <CommunicationCanvas composeInPlace person={contact} channel={channel} smsThread={smsThread} threads={[]} draftPrefix={prefix} drafts={reply ? { [`${prefix}:subject`]: 'Re: ' + reply.subject.replace(/^re:\s*/i, ''), ...drafts } : drafts} onDraft={onDraft}
     smsHistoryPending={history.loading} smsHistoryError={history.error}

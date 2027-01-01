@@ -1,7 +1,7 @@
 'use client'
 
 import { useContext, useEffect, useRef, useState } from 'react'
-import { ProfileComposerCancelContext, ProfileComposerToolbar } from '@/components/inbox/ProfileComposerToolbar'
+import { ContactComposerContext, ProfileComposerCancelContext, ProfileComposerToolbar } from '@/components/inbox/ProfileComposerToolbar'
 import { Sparkles } from 'lucide-react'
 import { Button, Textarea, Notice, emptyTextStyle } from '@/components/academy/ui'
 import { colors, spacing, typography } from '@/lib/academy/tokens'
@@ -19,6 +19,7 @@ export default function PrototypeSmsConversation({ thread, mobile, draft, onChan
   thread: PrototypeThread; mobile: boolean; draft: string; onChange: (value: string) => void; onSend: () => void; recipients?: MockRecipient[]
   disabled?: boolean; sendDisabled?: boolean; panelLayout?: boolean; live?: boolean; onDraft?: () => Promise<string>; compact?: boolean; recipientControl?: import('react').ReactNode; historyPending?: boolean; historyError?: string
 }) {
+  const contact = useContext(ContactComposerContext)
   const cancelProfileCompose = useContext(ProfileComposerCancelContext)
   const wide = useMediaQuery('(min-width: 1000px)')
   const desktop = wide && !compact
@@ -44,7 +45,7 @@ export default function PrototypeSmsConversation({ thread, mobile, draft, onChan
   useEffect(() => { end.current?.scrollIntoView({ block: 'nearest' }) }, [thread.id, thread.messages.length])
   return <section aria-label="Text message composer" style={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0, minWidth: 0, overflow: 'hidden' }}>
     {cancelProfileCompose && <ProfileComposerToolbar channel="sms" recipientName={previewName} recipientControl={recipientControl} onCancel={cancelProfileCompose}><Button disabled={disabled || sendDisabled || !draft.trim()} onClick={onSend}>Send</Button></ProfileComposerToolbar>}
-    <div aria-label="SMS workspace" className={profileCompose ? styles.profileLayout : panelLayout ? styles.panelLayout : undefined} style={{ display: 'grid', gridTemplateColumns: profileCompose ? undefined : panelLayout ? undefined : desktop ? 'minmax(0, 3fr) minmax(0, 7fr)' : 'minmax(0, 1fr)', flex: 1, minWidth: 0, minHeight: 0, overflow: profileCompose ? 'auto' : 'hidden' }}>
+    <div aria-label="SMS workspace" className={contact ? undefined : profileCompose ? styles.profileLayout : panelLayout ? styles.panelLayout : undefined} style={{ display: 'grid', gridTemplateColumns: contact ? 'minmax(0, 1fr)' : profileCompose ? undefined : panelLayout ? undefined : desktop ? 'minmax(0, 3fr) minmax(0, 7fr)' : 'minmax(0, 1fr)', flex: 1, minWidth: 0, minHeight: 0, overflow: profileCompose ? 'auto' : 'hidden' }}>
     <div style={{ display: 'flex', flexDirection: 'column', minWidth: 0, minHeight: 0, overflow: 'hidden' }}>
     {missingPhone.length > 0 && <Notice variant="warning" title="Excluded from sending" style={{ margin: spacing.md }}>{missingPhone.map(person => `${person.name} — No phone number`).join(', ')}</Notice>}
     {showHistory && <div role="region" aria-label="SMS history" style={{ flex: 1, minHeight: 180, maxHeight: recipients ? 320 : undefined, overflowY: 'auto', padding: mobile || profileCompose ? spacing.md : `${spacing['2xl']} ${spacing['3xl']}`, display: 'flex', flexDirection: 'column', gap: spacing.md }}>
@@ -74,7 +75,7 @@ export default function PrototypeSmsConversation({ thread, mobile, draft, onChan
       {draft.trim() && <span style={{ fontSize: typography.sizeSm, color: panelLayout ? colors.textSecondary : colors.textMuted }}>SMS · {Math.ceil(draft.length / 160)} {live ? 'estimated' : 'sample'} segment{draft.length > 160 ? 's' : ''}</span>}
     </div>
     </div>
-    {(profileCompose || desktop || panelLayout) && <aside className={panelLayout ? styles.preview : undefined} aria-label="SMS preview pane" style={{ minWidth: 0, minHeight: 0, overflowY: 'auto', borderLeft: `1px solid ${colors.border}`, background: colors.backgroundSecondary, padding: spacing.xl, display: 'flex', flexDirection: 'column', justifyContent: 'safe center' }}><PrototypeSmsPreview name={previewName} body={previewBody} highContrast={panelLayout} /></aside>}
+    {!contact && (profileCompose || desktop || panelLayout) && <aside className={panelLayout ? styles.preview : undefined} aria-label="SMS preview pane" style={{ minWidth: 0, minHeight: 0, overflowY: 'auto', borderLeft: `1px solid ${colors.border}`, background: colors.backgroundSecondary, padding: spacing.xl, display: 'flex', flexDirection: 'column', justifyContent: 'safe center' }}><PrototypeSmsPreview name={previewName} body={previewBody} highContrast={panelLayout} /></aside>}
   </div>
   </section>
 }
