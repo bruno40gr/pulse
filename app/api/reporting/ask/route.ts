@@ -43,7 +43,7 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
-  if (process.env.NEXT_PUBLIC_ODEON_AGENT !== '1') return reply({ error: 'Agent is unavailable.' }, 404)
+  if (process.env.NEXT_PUBLIC_ODEON_AGENT !== '1' && process.env.NEXT_PUBLIC_ODEON_AGENT !== 'pilot') return reply({ error: 'Agent is unavailable.' }, 404)
   return answer(request, true)
 }
 
@@ -58,6 +58,10 @@ async function answer(request: Request, agent: boolean) {
   const actor = access.context
   if (!actor) return reply({ error: 'Reporting access required.' }, 403)
   const owner = actor.roleKey === 'owner'
+  const pilot = agent && process.env.NEXT_PUBLIC_ODEON_AGENT === 'pilot'
+  if (pilot && (!owner || !process.env.ODEON_AGENT_PILOT_TENANT || access.tenantId !== process.env.ODEON_AGENT_PILOT_TENANT)) {
+    return reply({ error: 'Agent is unavailable.' }, 403)
+  }
   const canReadBilling = owner || actor.permissions.has(PERMISSIONS.billingRead)
   const canReadPayroll = owner || actor.permissions.has(PERMISSIONS.staffManage)
   const includePayrollCompensation = owner
@@ -94,7 +98,7 @@ async function answer(request: Request, agent: boolean) {
   }
   const original = question
   let interpreted = interpretReportingQuestion(question, url.searchParams)
-  if (agent && interpreted.kind === 'clarify' && interpreted.suggestions.length > 0 &&
+  if (agent && !pilot && interpreted.kind === 'clarify' && interpreted.suggestions.length > 0 &&
       !accountDataReviewEnabled() && process.env.ODEON_AGENT_OPENAI === '1' && process.env.OPENAI_API_KEY) {
     const { planReport } = await import('@/lib/agent/report-plan.mjs')
     const plan = await planReport(question, url.searchParams, actor.membershipId, request.signal)
@@ -145,7 +149,7 @@ async function answer(request: Request, agent: boolean) {
   const timeZone = await resolveSchoolTimeZone(access.tenantId)
   const sourceTenant = process.env.OPUS_BILLING_READ_TENANT
   const sourceDate = process.env.OPUS_BILLING_READ_AS_OF
-  const useOpusSnapshot = sourceTenant === access.tenantId && isIsoDay(sourceDate)
+  const useOpusSnapshot = !pilot && sourceTenant === access.tenantId && isIsoDay(sourceDate)
 
   if (interpreted.reportId === 'payments') {
     const { data, error } = await supabaseAdmin.rpc('read_reporting_payments', {
@@ -159,6 +163,9 @@ async function answer(request: Request, agent: boolean) {
     const accounts = Array.isArray((data as { accounts?: unknown }).accounts)
       ? (data as { accounts: PaymentsSourceAccount[] }).accounts
       : []
+    if (agent && !accounts.length) {
+      return reply(calculate(question, {}, { interpreted, tenantId: access.tenantId, timeZone }))
+    }
     return reply(calculate(question, { paymentsAccounts: accounts }, {
       interpreted, tenantId: access.tenantId,
       today: useOpusSnapshot ? sourceDate : undefined,
@@ -178,6 +185,9 @@ async function answer(request: Request, agent: boolean) {
     const accounts = Array.isArray((data as { accounts?: unknown }).accounts)
       ? (data as { accounts: IncomeSourceAccount[] }).accounts
       : []
+    if (agent && !accounts.length) {
+      return reply(calculate(question, {}, { interpreted, tenantId: access.tenantId, timeZone }))
+    }
     let tuitionSubscriptions: TuitionSourceSubscription[] | undefined
     let enrollmentLinks: EnrollmentLink[] | undefined
     if (asksForEnrollmentImpact(question)) {

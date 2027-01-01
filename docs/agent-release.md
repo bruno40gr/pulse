@@ -35,3 +35,9 @@ Use structured values from Odeon for dates, times, rooms and financial amounts. 
 Ask “Move Sarah’s next piano lesson to Friday at 4pm.” The staff lookup uses the next scheduled private lesson, checks the teacher, room and student together, and preserves its length. It requires a unique student and enrollment, staff calendar correction permission and enabled private makeups so booked replacements can be excluded. A change to the source schedule invalidates time follow-ups.
 
 Ask “Does she have a makeup credit?” followed by “Friday at 4pm.” The extra lesson leaves the regular booking in place. Only the enrollment-scoped list and time checks run. No confirmation, reservation, money movement or messaging is available. The time search covers the next two hours for one unused credit. Multiple available credits require review in Makeups. A move remains advisory until staff complete Calendar review, including policy and billing.
+
+## Private school pilot
+
+Build with NEXT_PUBLIC_ODEON_AGENT=pilot and set ODEON_AGENT_PILOT_TENANT on the server to the approved school ID. Keep ODEON_AGENT_CALENDAR=1 for schedule checks. The pilot checks owner membership and tenant on every Agent POST, skips hosted interpretation and uses native billing only. An empty income or payments source yields an unavailable answer. The separate Reporting drawer retains its existing access and source settings.
+
+Before opening access, verify the school owner, a denied admin, a different school and revocation. Compare the next lesson and teacher with Calendar, then check an occupied time. Compare makeup answers with the enrollment ledger. Verify billing coverage before accepting totals. Remove the public flag and rebuild to close the pilot.

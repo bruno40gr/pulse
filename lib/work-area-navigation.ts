@@ -24,13 +24,14 @@ export const websiteViews = [
 export type WebsiteViewKind = typeof websiteViews[number]['kind']
 
 export function canUseAgent(access: NavigationAccess) {
+  if (process.env.NEXT_PUBLIC_ODEON_AGENT === 'pilot') return access.roleKey === 'owner'
   return access.roleKey === 'owner' || (access.roleKey === 'admin' && access.canReadReporting === true)
 }
 
 export function workAreasForAccess(access: NavigationAccess): WorkArea[] {
   return [
     { id: 'operations', label: 'Operations', description: 'Run your day-to-day work', links: [
-      ...(process.env.NEXT_PUBLIC_ODEON_AGENT === '1' && canUseAgent(access)
+      ...((process.env.NEXT_PUBLIC_ODEON_AGENT === '1' || process.env.NEXT_PUBLIC_ODEON_AGENT === 'pilot') && canUseAgent(access)
         ? [{ group: 'Daily work', href: '/dashboard/agent', label: 'Agent' }] : []),
       // Daily work first: what everyone opens before anything else.
       { group: 'Daily work', href: '/dashboard/teacher', label: 'My day' },

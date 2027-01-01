@@ -509,6 +509,11 @@ test('ODE-113: enrollment movements reconcile separately from verified changes i
 })
 
 test('ODE-27: Agent requires its flag, current membership and report permissions on each turn', async t => {
+  const tenantFlag = process.env.ODEON_AGENT_PILOT_TENANT
+  t.after(() => {
+    if (tenantFlag === undefined) delete process.env.ODEON_AGENT_PILOT_TENANT
+    else process.env.ODEON_AGENT_PILOT_TENANT = tenantFlag
+  })
   const calendarFlag = process.env.ODEON_AGENT_CALENDAR
   const old = process.env.NEXT_PUBLIC_ODEON_AGENT
   t.after(() => {
@@ -572,6 +577,23 @@ test('ODE-27: Agent requires its flag, current membership and report permissions
   context.permissions.clear()
   assert.equal((await ask('And this month?')).status, 403)
   assert.deepEqual(reads, ['read_reporting_income'])
+  process.env.NEXT_PUBLIC_ODEON_AGENT = 'pilot'
+  context.permissions.add('billing')
+  process.env.ODEON_AGENT_PILOT_TENANT = TENANT
+  assert.equal((await ask(lookup)).status, 403)
+  context.roleKey = 'owner'
+  delete process.env.ODEON_AGENT_PILOT_TENANT
+  assert.equal((await ask(lookup)).status, 403)
+  process.env.ODEON_AGENT_PILOT_TENANT = 'another'
+  assert.equal((await ask(lookup)).status, 403)
+  process.env.ODEON_AGENT_PILOT_TENANT = TENANT
+  assert.equal((await ask(lookup)).status, 200)
+  for (const q of ['How much is overdue?', 'Income last month']) {
+    const result = await (await ask(q)).json()
+    assert.equal(result.status, 'unavailable')
+    assert.equal(result.metrics, undefined)
+  }
+  assert.deepEqual(reads, ['read_reporting_income', 'read_reporting_payments', 'read_reporting_income'])
 })
 
 test('ODE-27: conversational routing accepts only verified plans and uses school calculations', async t => {
@@ -603,7 +625,7 @@ test('ODE-27: conversational routing accepts only verified plans and uses school
     '@/lib/permissions': { PERMISSIONS: { contactsRead: 'contacts', billingRead: 'billing', staffManage: 'staff' } },
     '@/lib/supabase/admin': { supabaseAdmin: { rpc: async name => {
       reads.push(name)
-      return { data: { accounts: [] } }
+      return { data: { accounts: [{ tenantId: TENANT, accountId: 'a', accountName: 'A', holders: [], students: [], charges: [], transactions: [] }] } }
     } } },
     '@/lib/account-data-review': { accountDataReviewEnabled: () => false },
     '@/lib/reporting-contract': loadTs('lib/reporting-contract.ts'),
