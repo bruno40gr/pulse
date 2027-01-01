@@ -508,6 +508,7 @@ export default function ImageStudioPrototype({ initialBrand, connected = true }:
     sourceBrief: PrototypeBrief,
     nextVariant = 0,
     formatIdsOverride?: PrototypeFormatId[],
+    variation?: GeneratedArtwork,
   ) => {
     const targetFormatIds = formatIdsOverride?.length
       ? formatIdsOverride
@@ -581,7 +582,7 @@ export default function ImageStudioPrototype({ initialBrand, connected = true }:
             preparedPhotos.push(photo.url)
           }
         }
-        const styleReferenceDataUrl =
+        const styleReferenceDataUrl = variation ? variation.dataUrl :
           directionMode === 'reference' && primaryBrief.reference
             ? await readUrlAsDataUrl(primaryBrief.reference.url)
             : undefined
@@ -702,7 +703,7 @@ export default function ImageStudioPrototype({ initialBrand, connected = true }:
       if (artwork) setPreviousArtwork(artwork)
       setBrief(primaryBrief)
       setUndoCopy(null)
-      setGeneratedSet(renderedItems)
+      setGeneratedSet(variation ? generatedSet.map(item => item === variation ? renderedItems[0] : item) : renderedItems)
       setArtwork(renderedItems[0])
       setStage('review')
       if (topEdgeWarning) {
@@ -722,8 +723,8 @@ export default function ImageStudioPrototype({ initialBrand, connected = true }:
     }
   }
 
-  const replaceVersion = (next: GeneratedArtwork) => {
-    setGeneratedSet(items => items.map(item => item === artwork ? next : item))
+  const replaceVersion = (next: GeneratedArtwork, others: GeneratedArtwork[] = []) => {
+    setGeneratedSet(items => items.map(item => item === artwork ? next : others.find(other => other.brief.formatId === item.brief.formatId) ?? item))
     setArtwork(next)
     setBrief(next.brief)
     setEditing(false)
@@ -939,44 +940,6 @@ export default function ImageStudioPrototype({ initialBrand, connected = true }:
           <Button size="sm" variant="secondary" disabled={referenceDisabled} onClick={() => referenceInputRef.current?.click()}>
             Upload reference
           </Button>
-        </div>
-      )}
-      {recentDesigns.length > 0 && (
-        <div style={{ display: 'grid', gap: spacing.xs }}>
-          <span style={typography.metadataLabel}>Or match a recent design</span>
-          <div className={styles.recentStrip}>
-            {recentDesigns.map(record => {
-              const selected = activeBrief.reference?.id === record.id
-              return (
-                <ControlButton
-                  key={record.id}
-                  type="button"
-                  kind="toggle"
-                  selected={selected}
-                  aria-pressed={selected}
-                  disabled={referenceDisabled}
-                  className={styles.recentCard}
-                  onClick={() =>
-                    updateBrief({
-                      reference: selected
-                        ? null
-                        : {
-                            id: record.id,
-                            url: record.dataUrl,
-                            title: record.title,
-                            source: 'past-design',
-                            layoutStyle: record.effectiveLayout,
-                          },
-                    })
-                  }
-                >
-                  {/* eslint-disable-next-line @next/next/no-img-element -- Session artwork thumbnail. */}
-                  <img className={styles.recentThumb} src={record.dataUrl} alt="" />
-                  <span className={styles.photoTitle}>{record.title}</span>
-                </ControlButton>
-              )
-            })}
-          </div>
         </div>
       )}
       {recentDesigns.length === 0 && (
@@ -1196,6 +1159,45 @@ export default function ImageStudioPrototype({ initialBrand, connected = true }:
               title={<SectionTitle as="h2" variant="section" style={{ marginBottom: 0 }}>Visual direction</SectionTitle>}
               contentStyle={sectionStack}
             >
+      {recentDesigns.length > 0 && (
+        <div style={{ display: 'grid', gap: spacing.xs }}>
+          <span style={typography.metadataLabel}>Recent designs · Use as reference</span>
+          <div className={styles.recentStrip}>
+            {recentDesigns.map(record => {
+              const selected = activeBrief.reference?.id === record.id
+              return (
+                <ControlButton
+                  key={record.id}
+                  type="button"
+                  kind="toggle"
+                  selected={selected}
+                  aria-pressed={selected}
+
+                  className={styles.recentCard}
+                  onClick={() => {
+                    setDirectionMode('reference')
+                    updateBrief({
+                      reference: selected
+                        ? null
+                        : {
+                            id: record.id,
+                            url: record.dataUrl,
+                            title: record.title,
+                            source: 'past-design',
+                            layoutStyle: record.effectiveLayout,
+                          },
+                    })
+                  }}
+                >
+                  {/* eslint-disable-next-line @next/next/no-img-element -- Session artwork thumbnail. */}
+                  <img className={styles.recentThumb} src={record.dataUrl} alt="" />
+                  <span className={styles.photoTitle}>{record.title}</span>
+                </ControlButton>
+              )
+            })}
+          </div>
+        </div>
+      )}
               <div role="radiogroup" aria-label="Choose visual direction" className={styles.directionGrid}>
                 <div
                   className={`${styles.directionOption} ${directionMode === 'layout' ? styles.directionOptionSelected : styles.directionOptionDisabled}`}
@@ -1444,7 +1446,7 @@ export default function ImageStudioPrototype({ initialBrand, connected = true }:
             </span>
           </div>
         ) : stage === 'review' && editing && artwork ? (
-          <SelectiveEditor source={artwork} tenant={connected ? tenant : ''} brand={brand}
+          <SelectiveEditor source={artwork} sizes={generatedSet} tenant={connected ? tenant : ''} brand={brand}
             upload={file => {
               const reason = describeInvalidImage(file, maxPhotoBytes, 'photo')
               if (reason) throw new Error(reason)
@@ -1506,6 +1508,7 @@ export default function ImageStudioPrototype({ initialBrand, connected = true }:
                 Copy caption
               </Button>
             </div>
+            <p style={helperStyle}>Create one AI variation of this size using the current design as a reference. This uses one image generation.</p>
             <div className={styles.feedbackRow}>
               <Input
                 label="What should change?"
@@ -1521,11 +1524,11 @@ export default function ImageStudioPrototype({ initialBrand, connected = true }:
                   const updatedBrief = retryFeedback.trim()
                     ? { ...artwork.brief, prompt: `${artwork.brief.prompt.trim()}\nFeedback: ${retryFeedback.trim()}`.trim() }
                     : artwork.brief
-                  void generateArtwork(updatedBrief, artwork.variant + 1)
+                  void generateArtwork(updatedBrief, artwork.variant + 1, [artwork.brief.formatId], artwork)
                   setRetryFeedback('')
                 }}
               >
-                Try again
+                Create variation
               </LoadingButton>
             </div>
             <div className={styles.actionRow} style={{ justifyContent: 'center' }}>

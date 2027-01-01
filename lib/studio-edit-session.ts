@@ -20,7 +20,7 @@ export type Artwork = {
 export type Edit =
   | { kind: 'copy'; field: CopyField; box: Box; text: string; font: string; align: 'left' | 'center' | 'right'; ink?: string }
   | { kind: 'lettering'; field: CopyField; text: string; box: Box; patch: string }
-  | { kind: 'photo'; box: Box; photo: PrototypePhoto; index: number; patch: string }
+  | { kind: 'photo'; crop?: { zoom: number; x: number; y: number }; box: Box; photo: PrototypePhoto; index: number; patch: string }
   | { kind: 'color'; point: Point; color: string; tolerance: number }
   | { kind: 'logo'; size: PrototypeLogoSize | 'off'; patch: string; box: Box }
 
@@ -161,4 +161,37 @@ export async function letteringEdit(source: Artwork, tenant: string, canvas: HTM
   const result = await response.json()
   if (!response.ok || typeof result.image !== 'string') throw new Error(result.error || 'The edit failed. Your design is unchanged.')
   return { kind: 'lettering', field, text, box, patch: result.image }
+}
+
+// Transfer only this session's new edits. Each rendition keeps its own base and prior edits.
+export async function adaptEdits(source: Artwork, target: Artwork, changes: Edit[], tenant: string) {
+  const base = target.original ?? target
+  const sx = target.width / source.width, sy = target.height / source.height
+  const mapPoint = (p: Point) => ({
+    x: Math.min(target.width - 1, Math.round(p.x * sx)),
+    y: Math.min(target.height - 1, Math.round(p.y * sy)),
+  })
+  const edits = [...(target.edits ?? [])]
+  await checkPhotos(target, editedBrief(target.brief, changes).photos)
+  for (const change of changes) {
+    if (change.kind === 'lettering') throw new Error('AI lettering needs a separate edit for each size.')
+    if (change.kind === 'logo') {
+      edits.push(await logoEdit(base, tenant, change.size))
+    } else if (change.kind === 'color') {
+      edits.push({ ...change, point: mapPoint(change.point) })
+    } else {
+      const start = mapPoint(change.box)
+      const box = { ...start,
+        width: Math.min(target.width - start.x, Math.max(1, Math.round(change.box.width * sx))),
+        height: Math.min(target.height - start.y, Math.max(1, Math.round(change.box.height * sy))),
+      }
+      if (change.kind === 'copy') edits.push({ ...change, box })
+      else {
+        const { zoom, x, y } = change.crop ?? { zoom: 100, x: 50, y: 50 }
+        const patch = photoPatch(await decode(change.photo.url), box, zoom / 100, x, y).toDataURL()
+        edits.push({ ...change, box, patch })
+      }
+    }
+  }
+  return applyEdits(target, edits, await drawEdits(await decode(base.dataUrl), edits))
 }

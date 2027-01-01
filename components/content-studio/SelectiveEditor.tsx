@@ -16,7 +16,8 @@ import type { BrandContext } from '@/lib/brand-portal'
 import { brandSwatches, logoSizes, studioPaletteChoices } from '@/lib/studio-refinement'
 import { resolveBrandPalette, resolvePrototypeFormat, type PrototypePhoto } from '@/lib/studio-image-prototype'
 import { selection, type Box, type CopyField, type Point } from '@/lib/studio-selective-edits'
-import { applyEdits, checkPhotos, decode, drawEdits, editedBrief, letteringEdit, logoEdit, photoPatch,
+import { Checkbox } from '@/components/ui/Checkbox'
+import { adaptEdits, applyEdits, checkPhotos, decode, drawEdits, editedBrief, letteringEdit, logoEdit, photoPatch,
   type Artwork, type Edit } from '@/lib/studio-edit-session'
 import StudentPhotoPicker from './StudentPhotoPicker'
 import styles from './ImageStudioPrototype.module.css'
@@ -26,13 +27,18 @@ const fields = { headline: 'Headline', supportingText: 'Supporting text', ctaLab
 const row = { display: 'flex', alignItems: 'center', justifyContent: 'flex-start', flexWrap: 'wrap', gap: spacing.sm } as const
 const initialCrop = { x: 50, y: 50, zoom: 100 }
 
-export default function SelectiveEditor({ source, tenant, brand, upload, onSave, onCancel }: {
-  source: Artwork; tenant: string; brand?: BrandContext; upload: (file: File) => PrototypePhoto
-  onSave: (result: Artwork) => void; onCancel: () => void
+export default function SelectiveEditor({ source, sizes, tenant, brand, upload, onSave, onCancel }: {
+  sizes: Artwork[]; source: Artwork; tenant: string; brand?: BrandContext; upload: (file: File) => PrototypePhoto
+  onSave: (result: Artwork, others: Artwork[]) => void; onCancel: () => void
 }) {
   const original = source.original ?? source
   const [tool, setTool] = useState<typeof tools[number]>('Copy')
   const [edits, setEdits] = useState<Edit[]>(source.edits ?? [])
+  const [allSizes, setAllSizes] = useState(false)
+  const [review, setReview] = useState<Artwork[]>()
+  const prior = source.edits ?? []
+  const changes = edits.slice(prior.length)
+  const transferable = changes.length > 0 && prior.every((edit, i) => edits[i] === edit) && !changes.some(edit => edit.kind === 'lettering')
   const [redo, setRedo] = useState<Edit[]>([])
   const [error, setError] = useState('')
   const [busy, setBusy] = useState('')
@@ -93,6 +99,7 @@ export default function SelectiveEditor({ source, tenant, brand, upload, onSave,
   const update = (list: Edit[], future: Edit[] = []) => {
     reset()
     setPreview(undefined)
+    setReview(undefined)
     setEdits(list)
     setDirty(true)
     setRedo(future)
@@ -136,7 +143,7 @@ export default function SelectiveEditor({ source, tenant, brand, upload, onSave,
   const workspace = useRef<HTMLDivElement>(null)
   const finishEdit = (result?: Artwork) => {
     if (timer.current) return
-    const done = () => result ? onSave(result) : onCancel()
+    const done = () => result ? onSave(result, review ?? []) : onCancel()
     if (!workspace.current || getComputedStyle(workspace.current).transitionDuration === '0s') return done()
     setClosing(true)
     timer.current = setTimeout(done, 220)
@@ -148,6 +155,15 @@ export default function SelectiveEditor({ source, tenant, brand, upload, onSave,
   const save = () => void attempt('Saving…', async () => {
     if (!preview) return
     await checkPhotos(source, brief.photos)
+    if (allSizes && transferable && !review) {
+      const others: Artwork[] = []
+      for (const item of sizes) {
+        if (item !== source) others.push(await adaptEdits(source, item, changes, tenant))
+      }
+      setReview(others)
+      return
+    }
+    if (review) for (const item of review) await checkPhotos(item, item.brief.photos)
     finishEdit(applyEdits(source, edits, preview))
   })
   const hint = tool === 'Copy' ? 'Drag around the words you want to replace.' : tool === 'Photo'
@@ -257,14 +273,25 @@ export default function SelectiveEditor({ source, tenant, brand, upload, onSave,
         <div style={row}><Button disabled={!box} variant="secondary" onClick={() => {
           if (!box) return
           const patch = photoPatch(photo.image, box, crop.zoom / 100, crop.x, crop.y).toDataURL()
-          append({kind:'photo',photo:photo.entry,box,patch,index:photoIndex})
+          append({kind:'photo',crop,photo:photo.entry,box,patch,index:photoIndex})
         }}>Apply photo</Button></div></>}
       </>}
     </fieldset>
+    {sizes.length > 1 && <Checkbox label="Apply to all sizes" disabled={!!busy || !transferable} checked={allSizes && transferable}
+      onChange={event => { setAllSizes(event.target.checked); setReview(undefined) }} />}
+    {sizes.length > 1 && dirty && !transferable && <span style={typography.bodySmall}>AI lettering and undoing previous saves apply to this size only.</span>}
+    {review && <>
+      <span role="status" style={typography.bodySmall}>Check placement in each size before saving.</span>
+      {review.map(item => <div key={item.brief.formatId}>
+        <span style={typography.bodySmall}>{item.width} × {item.height}</span>
+        {/* eslint-disable-next-line @next/next/no-img-element -- Local canvas preview. */}
+        <img src={item.dataUrl} alt={item.width + ' × ' + item.height + ' preview'} style={{ display: 'block', width: '100%', maxHeight: 320, objectFit: 'contain' }} />
+      </div>)}
+    </>}
       </SlidePanelContent>
     <div style={{ ...row, justifyContent:'flex-end', padding:spacing.md, borderTop:'1px solid ' + colors.borderLight }}>
       <Button variant="ghost" disabled={!!busy} onClick={() => finishEdit()}>Cancel</Button>
-      <Button disabled={disabled || !dirty || pending} onClick={save}>Save changes</Button>
+      <Button disabled={disabled || !dirty || pending} onClick={save}>{review ? 'Save all sizes' : allSizes && transferable ? 'Preview all sizes' : 'Save changes'}</Button>
     </div>
     </aside>
     </div>
