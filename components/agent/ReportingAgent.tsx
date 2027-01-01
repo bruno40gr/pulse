@@ -34,8 +34,8 @@ function Answer({ result, latest }: { result: ReportingAskAnswer; latest: boolea
     <div className={styles.prompt}>{result.question}</div>
     {result.openings ? <AvailabilityAnswer openings={result.openings} latest={latest} /> :
       <FinancialAnswer result={result} />}
-    {latest && result.status === 'answered' && result.openEnrollment && (
-      <Link href={enrollmentListPath} prefetch={false} style={{ color: colors.text, textDecoration: 'underline' }}>Open enrollment</Link>
+    {latest && result.status === 'answered' && (result.openCalendar || result.openEnrollment) && (
+      <Link href={result.openCalendar ? '/dashboard/calendar' : enrollmentListPath} prefetch={false} style={{ color: colors.text, textDecoration: 'underline' }}>{result.openCalendar ? 'Open Calendar' : 'Open enrollment'}</Link>
     )}
     {result.incompleteData?.map(line => <div key={line}>{line}</div>)}
     {result.status === 'answered' && link && <details>

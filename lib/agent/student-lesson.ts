@@ -75,7 +75,7 @@ export async function studentLesson(school: NativeSchool, calendar: CalendarOccu
       if (!credits.some(c => !c.booking && !c.scheduled && (!c.expires || Date.parse(c.expires) > now.getTime())))
         return {status:'answered',question,answer:student + ' has no unused makeup credits for this enrollment.'}
     }
-    return {status:'answered',question,schedule:{...context,makeup:extra},
+    return {status:'answered',question,openCalendar:true,schedule:{...context,makeup:extra},
       answer:sourceLabel + '. ' + (extra
         ? 'Open the lesson in Calendar and choose Makeups to review the credit and book an extra lesson.'
         : 'Open the lesson in Calendar and choose Reschedule lesson. Select the new time and review the change before confirming.')}
