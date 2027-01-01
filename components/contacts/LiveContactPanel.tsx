@@ -24,6 +24,7 @@ import { MetadataRow } from '@/components/parent-portal/MetadataRow'
 import { SubscriptionCard } from '@/components/academy/content-studio-prototype/students/SubscriptionCard'
 import { AccountProfileToolbar } from '@/components/academy/content-studio-prototype/students/AccountProfileToolbar'
 import layoutStyles from '@/components/academy/content-studio-prototype/students/StudentWorkspace.module.css'
+import { CONTACT_TOOLBAR_HEIGHT } from '@/components/ui/SlidePanelActionBar'
 import { SectionTitle } from '@/components/ui/SectionTitle'
 import { CollapseConversation, ContactComposerContext } from '@/components/inbox/ProfileComposerToolbar'
 import type { EmailReply } from './LiveContactCommunication'
@@ -207,7 +208,7 @@ export default function LiveContactPanel({ subject, tenantId, capabilities, init
   const blockedHolder = holderRouting && !canComposeToHolder
   const canEmail = !invalidEmail && !simulated && (person ? !!displayedEmail && !blockedHolder : canMessageAccountEmail)
   const canSms = !invalidPhone && (person ? !!callPhone && !blockedHolder : canMessageAccountSms)
-  const selectedChannel = { background: interaction.selectedSurface, borderColor: interaction.selected, color: interaction.selectedText }
+  const selectedChannel = { background: interaction.selectedSurface, border: `1px solid ${interaction.selected}`, color: interaction.selectedText }
   const openComposer = (channel: 'sms' | 'email', thread?: EmailReply) => {
     if (!canLeave() || (channel === 'email' ? !canEmail : !canSms)) return
     if (onCompose) return onCompose(channel)
@@ -371,7 +372,7 @@ export default function LiveContactPanel({ subject, tenantId, capabilities, init
           <Button aria-label="Send email" aria-pressed={compose === 'email'} style={{ ...(compose === 'email' && selectedChannel), minWidth: 0, flex: '0 1 auto', overflow: 'hidden', whiteSpace: 'nowrap' }} title={displayedEmail || undefined} variant="secondary" disabled={!canEmail || saving} onClick={() => openComposer('email')}><Mail size={16} style={{ flexShrink: 0 }} />Email{displayedEmail && <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0 }}>{displayedEmail}</span>}</Button>
         </>} />}
       {!fundingOnly && !teacherScoped && (invalidEmail || invalidPhone) && <div role="status" style={{ display: 'flex', alignItems: 'center', gap: spacing.sm, padding: `${spacing.xs} ${spacing.lg}`, color: colors.warning, ...typography.bodySmall }}><CircleAlert size={16} aria-hidden="true" />{invalidEmail && invalidPhone ? 'Phone number and email address are invalid.' : invalidEmail ? 'Email address is invalid.' : 'Phone number is invalid.'} {capabilities.edit ? 'Fix in Edit contact.' : ''}</div>}
-      <SlidePanelTabBar isMobile={mobile} style={compose && !mobile ? { height: 'var(--profile-toolbar-height, 64px)' } : undefined}>
+      <SlidePanelTabBar isMobile={mobile}>
         <Tabs<Section> ariaLabel="Contact sections" compact={mobile || !!compose} scrollable={mobile || !!compose} style={{ width: 'max-content', minWidth: '100%', flex: 1, borderBottom: 'none', boxSizing: 'border-box', alignItems: 'stretch' }} activeKey={section} onChange={next => {
           if (next === section || !canLeave()) return
           setEditing(false)
@@ -507,7 +508,7 @@ export default function LiveContactPanel({ subject, tenantId, capabilities, init
       </div>
       </>} composer={<ContactComposerContext.Provider value={{ back: () => setReading(true) }}>
         {compose === 'email' && reading && <>
-          <div style={{ display: 'flex', alignItems: 'center', gap: spacing.sm, minHeight: 64, padding: `${spacing.sm} ${spacing.xl}`, borderBottom: `1px solid ${colors.border}` }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: spacing.sm, minHeight: CONTACT_TOOLBAR_HEIGHT, flexShrink: 0, boxSizing: 'border-box', padding: `${spacing.sm} ${spacing.xl}`, borderBottom: `1px solid ${colors.borderLight}` }}>
             <SectionTitle style={{ margin: 0, marginRight: 'auto' }}>Email</SectionTitle>
             {reply && <Button variant="secondary" onClick={() => setReading(false)}>Resume reply</Button>}
             <Button onClick={() => { setReply(undefined); setReading(false) }}>New email</Button>

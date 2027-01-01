@@ -2,6 +2,7 @@
 
 import { createContext, useContext, useEffect, useRef, type ReactNode } from 'react'
 import { ArrowLeft, PanelRightClose } from 'lucide-react'
+import { CONTACT_TOOLBAR_HEIGHT } from '@/components/ui/SlidePanelActionBar'
 import { ControlButton } from '@/components/ui/ControlButton'
 import { Button, SectionTitle } from '@/components/ui'
 import { colors, spacing } from '@/lib/tokens'
@@ -10,7 +11,7 @@ export const ProfileComposerCancelContext = createContext<(() => void) | null>(n
 export const ContactComposerContext = createContext<{ back: () => void } | null>(null)
 
 export function CollapseConversation({ onClick }: { onClick: () => void }) {
-  return <ControlButton kind="icon" aria-label="Collapse conversation" title="Collapse conversation" onClick={onClick}><PanelRightClose size={18} /></ControlButton>
+  return <ControlButton kind="icon" style={{ width: 48, marginRight: 6 }} aria-label="Collapse conversation" title="Collapse conversation" onClick={onClick}><PanelRightClose size={18} /></ControlButton>
 }
 export const ProfileComposerActiveContext = createContext(true)
 
@@ -34,7 +35,7 @@ export function ProfileComposerToolbar({ channel, onCancel, children, recipientN
     measure()
     return () => observer.disconnect()
   }, [])
-  return <div ref={toolbar} data-profile-composer-toolbar style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: spacing.md, flexWrap: 'wrap', flexShrink: 0, minHeight: 64, boxSizing: 'border-box', borderBottom: `1px solid ${colors.border}`, padding: `${spacing.sm} ${spacing.xl}` }}>
+  return <div ref={toolbar} data-profile-composer-toolbar style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: spacing.md, flexWrap: 'wrap', flexShrink: 0, minHeight: CONTACT_TOOLBAR_HEIGHT, boxSizing: 'border-box', borderBottom: `1px solid ${contact ? colors.borderLight : colors.border}`, padding: `${spacing.sm} ${spacing.xl}` }}>
     <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: spacing.sm, minWidth: 0 }}>
       {contact && channel === 'email' && <ControlButton kind="icon" aria-label="Back to email history" title="Back to email history" onClick={contact.back}><ArrowLeft size={18} /></ControlButton>}
       <SectionTitle style={{ marginBottom: 0 }}>{channel === 'email' ? 'Write email' : `Messaging ${recipientName || 'recipient'}`}</SectionTitle>
