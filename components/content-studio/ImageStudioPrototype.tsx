@@ -297,7 +297,7 @@ export default function ImageStudioPrototype({ initialBrand, connected = true }:
     (activeBrief.layoutStyle !== 'solid-type' && activeBrief.layoutStyle !== 'graphic-vector')
   const layoutMeta = prototypeLayoutStyles.find(item => item.id === activeBrief.layoutStyle) ?? prototypeLayoutStyles[0]
   const schemes = studioPaletteChoices(brand)
-  const visibleSchemes = imageSchemeShortlist(schemes, brief.paletteKey)
+  const visibleSchemes = imageSchemeShortlist(schemes)
   const selectedScheme = schemes.find(item => item.key === brief.paletteKey)
 
   const updateBrief = (changes: Partial<PrototypeBrief>) => {
