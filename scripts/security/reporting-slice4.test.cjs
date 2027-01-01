@@ -524,8 +524,16 @@ test('ODE-27: Agent requires its flag, current membership and report permissions
   })
   const context = { roleKey: 'admin', permissions: new Set(['billing']), membershipId: 'current' }
   const reads = []
+  const { rosterAnswer } = loadTs('lib/agent/roster.ts')
+  const day = '2027-01-02'
+  const school = { timezone: 'America/Los_Angeles', starts_on: '2026-12-01', through_date: '2027-05-01' }
+  const lesson = { kind: 'lesson', serviceType: 'private', date: day, status: 'Scheduled', studentIds: ['a'], studentNames: [] }
+  const calendar = [lesson, { ...lesson, serviceType: 'group', studentIds: ['a', 'b'] },
+    { ...lesson, status: 'Cancelled', studentIds: ['c'] }, { ...lesson, kind: 'admin', studentIds: [] }]
+  const now = new Date('2027-01-02T02:00:00Z') // Friday evening at school
   const { POST } = loadTs('app/api/reporting/ask/route.ts', {
-    '@/lib/agent/calendar-server': { checkCalendar: async (_request, tenant, question, previous, student) => {
+    '@/lib/agent/calendar-server': { checkCalendar: async (_request, tenant, question, previous, student, roster) => {
+      if (roster) return rosterAnswer(school, calendar, question, roster.day, now)
       assert.equal(tenant, TENANT)
       return { status: 'answered', question, answer: student ? 'lesson lookup' : previous ? 'follow-up' : 'first' }
     } },
@@ -588,6 +596,24 @@ test('ODE-27: Agent requires its flag, current membership and report permissions
   assert.equal((await ask(lookup)).status, 403)
   process.env.ODEON_AGENT_PILOT_TENANT = TENANT
   assert.equal((await ask(lookup)).status, 200)
+  const query = 'how many studnets do we have on saturday 02'
+  const headcount = await (await ask(query)).json()
+  assert.equal(headcount.answer, '2 students are scheduled for Saturday, January 2 across 1 private lesson and 1 group class.')
+  assert.deepEqual(headcount.schedule, { kind: 'roster', day })
+  const follow = async q => (await ask(q, 'current', headcount.schedule)).json()
+  assert.equal((await follow('attendance')).answer, headcount.answer)
+  assert.equal((await follow('im asking for students coming in tomorrow saturday')).answer, headcount.answer)
+  assert.equal((await (await ask('attendance')).json()).status, 'clarify')
+  assert.equal((await follow('what about Sunday?')).schedule.day, '2027-01-03')
+  for (const q of ['students coming tomorrow Monday', 'how many students Saturday 09', 'how many students Monday at 4pm']) {
+    assert.equal((await follow(q)).status, 'clarify')
+  }
+  assert.equal((await follow('2028-01-01')).status, 'unavailable')
+  calendar.push({ ...lesson, studentIds: [] })
+  assert.equal((await follow('attendance')).status, 'unavailable')
+  context.roleKey = 'admin'
+  assert.equal((await ask(query)).status, 403)
+  context.roleKey = 'owner'
   for (const q of ['How much is overdue?', 'Income last month']) {
     const result = await (await ask(q)).json()
     assert.equal(result.status, 'unavailable')

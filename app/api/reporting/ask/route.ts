@@ -83,14 +83,21 @@ async function answer(request: Request, agent: boolean) {
       /^(?:is (?:this|that) a (?:makeup or (?:a )?reschedule|reschedule or (?:a )?makeup)|when does (?:it|the makeup|the credit|her makeup|his makeup) expire|does (?:she|he|the student) have (?:a )?makeup(?: credit)?|what about a makeup)[?.!]*$/i.test(question))
     const student = Boolean(studentFollowUp || /\b(?:move|reschedule)\b.*\blesson\b/i.test(question) ||
       /\b(?:make[ -]?ups?|credits?)\b/i.test(question) && /['’]s\b|\b(?:does|for|extra|add|schedule|book|expir\w*)\b/i.test(question))
-    if (student || followUp || (/\b(?:availability|available|openings?|free|slots?)\b/i.test(question) && !/\b(?:makeups?|credits?|balance|tuition|income|payment[s]?)\b/i.test(question))) {
+    const priorRoster = body.schedule?.kind === 'roster'
+    const roster = !student && (
+      (/\b(students?|studnets|kids|people)\b/i.test(question) && /\b(how many|coming|scheduled|expected|headcount|count|roster|number of)\b/i.test(question) &&
+        !/\b(balance|payments?|tuition|overdue|enrolled|withdrawn|missed|absent|attended)\b/i.test(question)) ||
+      /^(?:(?:what is|what's|show me|expected) )?(?:the )?(?:attendance|headcount|roster)\b(?!.*\b(?:missed|unmarked|last month|makeups?)\b)/i.test(question) ||
+      (priorRoster && (followUp || /^(?:and |what about |how about )?(?:today|tomorrow|(?:mon|tues|wednes|thurs|fri|satur|sun)day)\b/i.test(question))))
+    if (student || roster || followUp || (/\b(?:availability|available|openings?|free|slots?)\b/i.test(question) && !/\b(?:makeups?|credits?|balance|tuition|income|payment[s]?)\b/i.test(question))) {
       if (process.env.ODEON_AGENT_CALENDAR !== '1' || accountDataReviewEnabled())
         return reply({ status: 'unavailable', question, answer: 'Calendar lookup is unavailable here.' })
       if (!owner && (!actor.permissions.has(PERMISSIONS.staffRead) || !actor.permissions.has(PERMISSIONS.schedulingManage)))
         return reply({ error: 'Scheduling access required.' }, 403)
       if (student && !owner && !actor.permissions.has('calendar.correct')) return reply({ error: 'Calendar access required.' }, 403)
       const { checkCalendar } = await import('@/lib/agent/calendar-server')
-      return reply(await checkCalendar(request, access.tenantId, question, studentFollowUp || followUp ? body.schedule : undefined, student))
+      return reply(await checkCalendar(request, access.tenantId, question, !priorRoster && (studentFollowUp || followUp) ? body.schedule : undefined, student,
+        roster ? { day: priorRoster ? body.schedule.day : undefined } : undefined))
     }
     if (/^(?:(?:please|can you|could you|would you)\s+)*(?:charge|refund|send|cancel|move|reschedule|book|create|delete|apply|update|change|issue|pay|add)\b/i.test(question)) {
       return reply({ status: 'clarify', question, answer: 'Agent can look up reports. Use the relevant workspace to make changes.' })
