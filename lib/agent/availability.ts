@@ -53,7 +53,7 @@ export function availabilityAnswer(school: NativeSchool, calendar: CalendarOccur
   const after = time ? (+time[1] % 12 + (time[3] === 'pm' ? 12 : 0)) * 60 + Number(time[2] || 0) : prior?.after ?? 0
   if (!Number.isInteger(after) || after < 0 || after >= 1440) return ask('Which start time should I check?')
   const current = new Intl.DateTimeFormat('en-GB', { timeZone: school.timezone, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(now)
-  const rooms = school.rooms.filter(r => r.service_ids.includes(service.id) && r.capacity >= 2)
+  const rooms = school.rooms.filter(r => r.service_ids.includes(service.id) && r.capacity >= (semi ? 3 : 2))
   if (!rooms.length) return ask('I couldn’t verify a suitable room for ' + instrument + '.')
   const data = workspace.snapshot.data
   const local = betaCalendarOccurrences(data, [], [], [day])
@@ -75,7 +75,7 @@ export function availabilityAnswer(school: NativeSchool, calendar: CalendarOccur
       !bookingReason({ data, setup: workspace.setup, groups: [], occurrences: entries }, {
         id: 'agent-probe', kind: 'lesson', title: instrument, date: day, time: start, duration,
         serviceId: service.id, teacherId: teacher.id, roomId: r.room_id, studentIds: [], groupId: '',
-        repeat: 'once', until: day, publicOnly: false, status: 'Scheduled', requiredCapacity: 2,
+        repeat: 'once', until: day, publicOnly: false, status: 'Scheduled', requiredCapacity: semi ? 3 : 2,
       }, false) &&
       nativeAvailability({ ...school, occurrences, rooms: [r], teachers: [teacher] }, day, start, {
         id: 'availability', studentId: student, instrument, serviceId: service.id, teacher: teacher.name, service: semi ? 'Semi-private' : 'Private',

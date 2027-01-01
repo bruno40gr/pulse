@@ -125,11 +125,12 @@ test('inquiry carries format and prices through a draft and rejects a final-week
   const services = [{id:'piano',values:{name:'Piano',formats:'["private","semi"]',durations:'30',planIds:'["p"]'}}]
   const plans = [{id:'p',values:{kind:'Subscription',basis:'Per scheduled lesson',cadence:'Monthly',
     durationPrices:'[{"minutes":30,"price":"42"}]',formatDurationPrices:'[{"format":"semi","minutes":30,"price":"33"}]'}}]
-  const check = (q,prior,calendar=[],rates=plans) => inquiry({...school,services,occurrences:[],through_date:'2027-04-01'},
-    calendar,{...workspace,setup:{...workspace.setup,services,plans:rates}},q,prior,now)
+  const check = (q,prior,calendar=[],rates=plans,capacity=3) => inquiry({...school,rooms:school.rooms.map(r=>({...r,capacity})),services,occurrences:[],through_date:'2027-04-01'},
+    calendar,{...workspace,setup:{...workspace.setup,locations:[{id:"main",rooms:[{id:"a",name:"A",capacity:String(capacity),allServices:true}]}],services,plans:rates}},q,prior,now)
   const first = check('Which piano teachers are available Friday at 4pm?')
   assert.match(first.answer,/\$42/)
   const semi = check('How much for 30 minutes semi-private?',first.schedule)
+  assert.match(check("Draft a reply",semi.schedule,[],plans,2).answer,/suitable room/)
   const draft = check('Draft a reply',semi.schedule).answer.split('Draft reply')[1]
   assert.match(draft,/\$33.*Friday at 4:00 PM/)
   assert.doesNotMatch(draft,/Alex|booked|confirmed/)

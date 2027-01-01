@@ -35,7 +35,8 @@ export function inquiry(school: Inputs[0], calendar: Inputs[1], workspace: Input
   const subject = duration + '-minute ' + (semi ? 'semi-private ' : 'private ') + service.values.name
   const price = rates.length === 1 && /^\d+(\.\d{1,2})?$/.test(rates[0].price) ?
     '$' + rates[0].price + ' per scheduled lesson, billed monthly.' : ''
-  const matches: string[] = []
+  const matches: { start: string; line: string }[] = []
+  const minutes = (label: string) => Number(label.split(':')[0]) % 12 * 60 + Number(label.split(':')[1].slice(0,2)) + (label.endsWith('PM') ? 720 : 0)
   let through = ''
   const possible = new Set<string>()
   for (const teacher of school.teachers.filter(t => t.instruments.includes(service.values.name))) {
@@ -54,13 +55,13 @@ export function inquiry(school: Inputs[0], calendar: Inputs[1], workspace: Input
     }
     if (slots.length) through = new Date(start + 7 * 604800000).toISOString().slice(0,10)
     slots.forEach(slot => possible.add(slot.start))
-    if (slots.length) matches.push(teacher.name + ' · ' + slots.map(s => s.start).join(', '))
+    if (slots.length) matches.push({ start: slots[0].start, line: teacher.name + ' · ' + slots.map(s => s.start).join(', ') })
   }
   const day = weekday[0].toUpperCase() + weekday.slice(1)
-  const result = matches.length ? 'Possible ' + day + ' times across eight weeks through ' + through + '\n' + matches.join('\n') :
+  const result = matches.length ? 'Possible ' + day + ' times across eight weeks through ' + through + '\n' + matches.sort((a,b) => minutes(a.start) - minutes(b.start)).map(m => m.line).join('\n') :
     'No consistent time found among the first three openings per teacher. Try a different start time.'
   const draft = 'Thanks for asking about ' + subject + ' lessons! ' + (price ? 'The rate is ' + price + ' ' : '') +
-    (matches.length ? 'Would ' + day + ' at ' + new Intl.ListFormat('en-US', {type:'disjunction'}).format([...possible].slice(0,3)) + ' work for you? I’ll confirm availability once we check the fit. ' : 'Could another day work for you? ') +
+    (matches.length ? 'Would ' + day + ' at ' + new Intl.ListFormat('en-US', {type:'disjunction'}).format([...possible].sort((a,b) => minutes(a) - minutes(b)).slice(0,3)) + ' work for you? I’ll confirm availability once we check the fit. ' : 'Could another day work for you? ') +
     'Has your child played before?'
   return { status: 'answered', question, schedule, answer: subject + ' · ' + (price || 'Verify pricing in school setup.') + '\n' + result +
     '\nCheck student level' + (semi ? ' and partner fit' : '') + ' before offering a time.\n\nDraft reply\n' + draft }
