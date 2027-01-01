@@ -119,3 +119,21 @@ test('extra makeups check unused credit expiry and use the credit-specific times
   assert.equal(calls.at(-1), 'list')
   assert.equal((await studentAsk('Does Sarah have a makeup credit?', null, [original], async () => ({ credits: [] }))).answer.includes('no unused'), true)
 })
+
+test('inquiry carries format and prices through a draft and rejects a final-week conflict', () => {
+  const { inquiry } = createHarness().load('lib/agent/inquiry.ts')
+  const services = [{id:'piano',values:{name:'Piano',formats:'["private","semi"]',durations:'30',planIds:'["p"]'}}]
+  const plans = [{id:'p',values:{kind:'Subscription',basis:'Per scheduled lesson',cadence:'Monthly',
+    durationPrices:'[{"minutes":30,"price":"42"}]',formatDurationPrices:'[{"format":"semi","minutes":30,"price":"33"}]'}}]
+  const check = (q,prior,calendar=[],rates=plans) => inquiry({...school,services,occurrences:[],through_date:'2027-04-01'},
+    calendar,{...workspace,setup:{...workspace.setup,services,plans:rates}},q,prior,now)
+  const first = check('Which piano teachers are available Friday at 4pm?')
+  assert.match(first.answer,/\$42/)
+  const semi = check('How much for 30 minutes semi-private?',first.schedule)
+  const draft = check('Draft a reply',semi.schedule).answer.split('Draft reply')[1]
+  assert.match(draft,/\$33.*Friday at 4:00 PM/)
+  assert.doesNotMatch(draft,/Alex|booked|confirmed/)
+  const busy = [{kind:'admin',date:'2027-03-05',start:'16:00',end:'18:00',teacherId:'alex',studentIds:[]}]
+  assert.match(check('Draft a reply',semi.schedule,busy).answer,/No consistent time/)
+  assert.doesNotMatch(check('Draft a reply',semi.schedule,[],[]).answer,/\$/)
+})

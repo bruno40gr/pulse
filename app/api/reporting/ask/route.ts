@@ -77,6 +77,13 @@ async function answer(request: Request, agent: boolean) {
     }
     question = typeof body.q === 'string' ? body.q.trim() : ''
     if (!question || question.length > 400) return reply({ error: 'Enter a question up to 400 characters.' }, 400)
+    if (pilot && process.env.ODEON_AGENT_DESK === "1" && process.env.ODEON_AGENT_CALENDAR === "1" && !accountDataReviewEnabled() &&
+        (/\b(inquiry|inquiries|semi[ -]?private|which teachers?|teachers|instructors)\b/i.test(question) && /\b(available|availability|openings?|inquiry|inquiries|slots?|thursdays?|mondays?|tuesdays?|wednesdays?|fridays?|saturdays?|sundays?)\b/i.test(question) ||
+         body.schedule?.kind === "inquiry" && /\b(price|cost|much|minutes?|draft|reply|private|semiprivate|instead|monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b|\d\s*(am|pm)/i.test(question)) &&
+        !/\b(enroll|move|reschedule|makeup|book|send|confirm|working|teaching|how many)\b/i.test(question)) {
+      const { checkCalendar } = await import("@/lib/agent/calendar-server")
+      return reply(await checkCalendar(request, access.tenantId, question, body.schedule, false, undefined, true))
+    }
     const followUp = body.schedule && /^(?:(?:and|what about|how about|at|around|ideally|looking at|for)\s+)*(?:\d{1,2}(?::\d\d)?\s*(?:am|pm)|\d+[- ]?min(?:ute)?s?|tomorrow|today|(?:mon|tues|wednes|thurs|fri|satur|sun)day|\d{4}-\d\d-\d\d)(?:\s+ideally)?[?.!]*$/i.test(question)
     const studentFollowUp = body.schedule?.source && (followUp ||
       /^(?:(?:and|what about|how about|on)\s+)?(?:(?:mon|tues|wednes|thurs|fri|satur|sun)day|today|tomorrow|\d{4}-\d\d-\d\d) (?:at )?\d{1,2}(?::\d\d)?\s*(?:am|pm)[?.!]*$/i.test(question) ||
