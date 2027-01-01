@@ -37,6 +37,7 @@ export type InterpretedReportingQuestion =
     }
 
 export type ReportingAskAnswer = {
+  openEnrollment?: boolean
   openings?: {
     teacher?: string; student?: string; instrument: string; duration: number; date: string; notice: string
     slots: { start: string; end: string; room: string }[]

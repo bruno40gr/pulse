@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import Link from 'next/link'
+import { enrollmentListPath } from '@/lib/enrollment/enrollment-routes'
 import { ArrowUp } from 'lucide-react'
 import { Button } from '@/components/ui/Button'
 import { PageHeader } from '@/components/ui/PageHeader'
@@ -33,6 +34,9 @@ function Answer({ result, latest }: { result: ReportingAskAnswer; latest: boolea
     <div className={styles.prompt}>{result.question}</div>
     {result.openings ? <AvailabilityAnswer openings={result.openings} latest={latest} /> :
       <FinancialAnswer result={result} />}
+    {latest && result.status === 'answered' && result.openEnrollment && (
+      <Link href={enrollmentListPath} prefetch={false} style={{ color: colors.text, textDecoration: 'underline' }}>Open enrollment</Link>
+    )}
     {result.incompleteData?.map(line => <div key={line}>{line}</div>)}
     {result.status === 'answered' && link && <details>
       <summary style={{ cursor: 'pointer' }}>Show work</summary>
@@ -101,7 +105,7 @@ export function ReportingAgent() {
     if (!q || request.current || !account) return
     const controller = new AbortController()
     request.current = controller
-    const previous = answers.findLast(a => a.status === 'answered')
+    const previous = answers.findLast(a => a.status === 'answered' && !a.openEnrollment)
     const params = previous?.reportId ? reportContext(previous.reportId, answerParams(previous)) : new URLSearchParams()
     params.set('tenant', account.tenantId)
     setError('')

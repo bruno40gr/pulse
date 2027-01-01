@@ -78,6 +78,19 @@ async function answer(request: Request, agent: boolean) {
     question = typeof body.q === 'string' ? body.q.trim() : ''
     const limit = pilot ? 6000 : 400
     if (!question || question.length > limit) return reply({ error: 'Enter a question up to ' + limit + ' characters.' }, 400)
+    // Enrollment owns student and payer selection, final checks and confirmation.
+    const enrollmentRequest = /^(?:(?:please|can you|could you|let['’]s|i want to|how do i)\s+)*(?:enroll(?:ing)?\b|(?:open|start|prepare|confirm|finish|continue|review|complete|create)\s+(?:(?:the|an?|this|their|her|his|new|with)\s+)*enroll?ment\b)/i
+    if (pilot && enrollmentRequest.test(question)) {
+      if (process.env.NEXT_PUBLIC_ENABLE_NATIVE_ENROLLMENT !== 'true' || accountDataReviewEnabled())
+        return reply({ status: 'unavailable', question, answer: 'Enrollment is unavailable in this workspace.' })
+      const fromInquiry = body.schedule?.kind === 'inquiry'
+      return reply({
+        status: 'answered', question, openEnrollment: true,
+        answer: fromInquiry
+          ? 'Use the options above as a starting point. Choose the student and payer in Enrollment, then verify the full schedule and tuition before confirming.'
+          : 'In Enrollment, open an existing draft or choose Add booking. Review the student, payer, schedule and tuition there before confirming.',
+      })
+    }
     if (pilot && process.env.ODEON_AGENT_DESK === '1' && process.env.ODEON_AGENT_CALENDAR === '1' && !accountDataReviewEnabled()) {
       const { interpretInquiry } = await import('@/lib/agent/inquiry-plan.mjs')
       const intent = await interpretInquiry(question, body.schedule?.kind === 'inquiry', actor.membershipId, request.signal)
