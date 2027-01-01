@@ -44,7 +44,7 @@ export type ReportingAskAnswer = {
     slots: { start: string; end: string; room: string }[]
   }
   financial?: { primary: number; caption: string }
-  schedule?: import('./agent/desk').DeskState | import('./agent/availability').SlotContext | { kind: 'roster'; day: string }
+  schedule?: import('./agent/billing').BillingContext | import('./agent/desk').DeskState | import('./agent/availability').SlotContext | { kind: 'roster'; day: string }
   status: 'answered' | 'clarify' | 'unavailable'
   question: string
   reportId?: ReportingAskTarget

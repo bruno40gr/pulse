@@ -92,6 +92,25 @@ async function answer(request: Request, agent: boolean) {
       })
     }
     if (pilot && process.env.ODEON_AGENT_DESK === '1' && process.env.ODEON_AGENT_CALENDAR === '1' && !accountDataReviewEnabled()) {
+      if (body.schedule?.kind === 'billing' || /\b(?:balance|invoices?|credits?|tuition|owe|pay next month)\b/i.test(question)) {
+        const { billingRequest, billingAnswer } = await import('@/lib/agent/billing')
+        const lookup = billingRequest(question, body.schedule)
+        if (lookup) {
+          const unavailable = () => reply({status:'unavailable', question, answer:'I couldn’t verify the billing records for this request.'})
+          try {
+            const [payments, tuition, workspace] = await Promise.all([
+              supabaseAdmin.rpc('read_reporting_payments', {p_tenant:access.tenantId,p_as_of:null}),
+              supabaseAdmin.rpc('read_reporting_tuition', {p_tenant:access.tenantId}),
+              supabaseAdmin.from('academy_workspaces').select('state').eq('tenant_id',access.tenantId).maybeSingle(),
+            ])
+            const zone = workspace.data?.state?.setup?.school?.[0]?.values?.timezone
+            if (payments.error || tuition.error || workspace.error || !zone || !Array.isArray(payments.data?.accounts) ||
+                !Array.isArray(tuition.data?.subscriptions)) return unavailable()
+            const today = new Intl.DateTimeFormat('sv-SE',{timeZone:zone}).format(new Date())
+            return reply(billingAnswer(question,lookup,access.tenantId,today,payments.data.accounts,tuition.data.subscriptions))
+          } catch { return unavailable() }
+        }
+      }
       const { interpretInquiry } = await import('@/lib/agent/inquiry-plan.mjs')
       const intent = await interpretInquiry(question, body.schedule?.kind === 'inquiry', actor.membershipId, request.signal)
       if (intent === 'inquiry' || intent === 'continue') {

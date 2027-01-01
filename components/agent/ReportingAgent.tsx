@@ -107,7 +107,7 @@ export function ReportingAgent() {
     request.current = controller
     const previous = answers.findLast(a => a.status === 'answered')
     // A new workflow or a failed turn must not revive an older student's lesson.
-    const schedule = previous?.schedule && 'source' in previous.schedule && previous !== answers.at(-1) ? undefined : previous?.schedule
+    const schedule = previous?.schedule && ('source' in previous.schedule || 'account' in previous.schedule) && previous !== answers.at(-1) ? undefined : previous?.schedule
     const params = previous?.reportId ? reportContext(previous.reportId, answerParams(previous)) : new URLSearchParams()
     params.set('tenant', account.tenantId)
     setError('')

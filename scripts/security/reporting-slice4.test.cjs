@@ -765,3 +765,29 @@ test('private desk checks owner and school before model use and forwards only a 
   await ask('How many students with Jane Doe?')
   assert.equal(plans.length,1)
 })
+
+test('billing lookup rechecks owner, tenant, membership and never sends the family name to the model', async t => {
+  const flags={NEXT_PUBLIC_ODEON_AGENT:'pilot',ODEON_AGENT_PILOT_TENANT:TENANT,ODEON_AGENT_CALENDAR:'1',ODEON_AGENT_DESK:'1'}
+  const saved={...process.env}
+  Object.assign(process.env,flags)
+  t.after(()=>{for(const key of Object.keys(flags)) if(saved[key]===undefined) delete process.env[key]; else process.env[key]=saved[key]})
+  const actor={roleKey:'admin',membershipId:'m',permissions:new Set()}
+  const reads=[]
+  const {POST}=loadTs('app/api/reporting/ask/route.ts',{
+    '@/lib/tenant-request':{authorizeTenantRequest:async()=>({ok:true,tenantId:TENANT,context:actor})},
+    '@/lib/permissions':{PERMISSIONS:{}},'@/lib/account-data-review':{accountDataReviewEnabled:()=>false},
+    '@/lib/reporting-contract':loadTs('lib/reporting-contract.ts'),'@/lib/reporting-ask':loadAsk(),
+    '@/lib/agent/billing':loadTs('lib/agent/billing.ts'),
+    '@/lib/supabase/admin':{supabaseAdmin:{
+      rpc:async(name,args)=>{reads.push([name,args.p_tenant]);return {data:{accounts:[],subscriptions:[]}}},
+      from:()=>({select:()=>({eq:()=>({maybeSingle:async()=>({data:{state:{setup:{school:[{values:{timezone:'America/Los_Angeles'}}]}}}})})})})
+    }}
+  })
+  const ask=(membershipId='m')=>POST(new Request('https://example.org/api/reporting/ask',{method:'POST',body:JSON.stringify({membershipId,q:'Balance for Alex Lane'})}))
+  assert.equal((await ask()).status,403)
+  actor.roleKey='owner'
+  assert.equal((await ask('stale')).status,403)
+  assert.equal(reads.length,0)
+  assert.equal((await (await ask()).json()).status,'clarify')
+  assert.deepEqual(reads,[['read_reporting_payments',TENANT],['read_reporting_tuition',TENANT]])
+})
