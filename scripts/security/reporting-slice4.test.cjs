@@ -744,6 +744,7 @@ test('private desk checks owner and school before model use and forwards only a 
   assert.equal(plans[0].store,false)
   assert.doesNotMatch(JSON.stringify(plans),/sensitive-member|private"|2027-01-02|11111111|test-only/)
   assert.equal((await (await ask('Book a makeup')).json()).status,'clarify')
+  assert.equal((await (await ask('Go ahead')).json()).status,'clarify')
   for (const q of ['Book a makeup','Confirm the move','Go ahead','Book it at 4:30pm']) {
     const response = await POST(new Request('https://example.org/api/reporting/ask',{
       method:'POST',body:JSON.stringify({q,membershipId:actor.membershipId,schedule:{source:'original'}})

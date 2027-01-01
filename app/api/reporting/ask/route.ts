@@ -103,7 +103,7 @@ async function answer(request: Request, agent: boolean) {
     }
     const followUp = body.schedule && /^(?:(?:and|what about|how about|at|around|ideally|looking at|for)\s+)*(?:\d{1,2}(?::\d\d)?\s*(?:am|pm)|\d+[- ]?min(?:ute)?s?|tomorrow|today|(?:mon|tues|wednes|thurs|fri|satur|sun)day|\d{4}-\d\d-\d\d)(?:\s+ideally)?[?.!]*$/i.test(question)
     const calendarRequest = pilot && /^(?:please )?(?:go ahead|proceed|open calendar|(?:confirm|book|schedule|reschedule|move)(?: (?:the |this |that |a )?(?:it|one|lesson|change|move|reschedule|make[ -]?up|booking|slot))?(?: (?:at |for |to )?\d{1,2}(?::\d\d)?\s*(?:am|pm))?)[.!?]*$/i.test(question)
-    if (calendarRequest && !body.schedule?.source && /\b(?:make[ -]?up|reschedule|lesson|move)\b/i.test(question))
+    if (calendarRequest && !body.schedule?.source)
       return reply({ status: 'clarify', question, answer: 'Which student and lesson should I check?' })
     const studentFollowUp = body.schedule?.source && (calendarRequest || followUp ||
       /^(?:(?:and|what about|how about|on)\s+)?(?:(?:mon|tues|wednes|thurs|fri|satur|sun)day|today|tomorrow|\d{4}-\d\d-\d\d) (?:at )?\d{1,2}(?::\d\d)?\s*(?:am|pm)[?.!]*$/i.test(question) ||

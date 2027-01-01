@@ -213,3 +213,12 @@ test('Calendar handoff rechecks the source and only reads credits for an extra l
   assert.equal(extra.openCalendar,true)
   assert.deepEqual(calls,['list','list'])
 })
+
+test('a weekday in an attendance or closing question does not continue an inquiry', async () => {
+  const {interpretInquiry} = await import('../../lib/agent/inquiry-plan.mjs')
+  let calls = 0
+  for (const q of ['Who missed lessons Friday?', 'Who closes on Thursday?', 'Which teachers have unmarked attendance Friday?']) {
+    assert.equal(await interpretInquiry(q,true,'owner',undefined,async()=>{calls++;return '{"action":"continue"}'}),'other')
+  }
+  assert.equal(calls,0)
+})

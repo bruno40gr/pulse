@@ -105,7 +105,9 @@ export function ReportingAgent() {
     if (!q || request.current || !account) return
     const controller = new AbortController()
     request.current = controller
-    const previous = answers.findLast(a => a.status === 'answered' && !a.openEnrollment)
+    const previous = answers.findLast(a => a.status === 'answered')
+    // A new workflow or a failed turn must not revive an older student's lesson.
+    const schedule = previous?.schedule && 'source' in previous.schedule && previous !== answers.at(-1) ? undefined : previous?.schedule
     const params = previous?.reportId ? reportContext(previous.reportId, answerParams(previous)) : new URLSearchParams()
     params.set('tenant', account.tenantId)
     setError('')
@@ -116,7 +118,7 @@ export function ReportingAgent() {
       const response = account.tenantId === getActiveTenantId() ? await fetch('/api/reporting/ask?' + params, {
         method: 'POST', cache: 'no-store', signal: controller.signal,
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ q, membershipId: account.membershipId, schedule: previous?.schedule }),
+        body: JSON.stringify({ q, membershipId: account.membershipId, schedule }),
       }) : null
       if (request.current !== controller) return
       if (!response || account.tenantId !== getActiveTenantId() || [401, 403].includes(response.status)) {
