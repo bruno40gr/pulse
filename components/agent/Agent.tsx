@@ -6,7 +6,7 @@ import { ArrowUp, CalendarDays, Expand, History, Plus, X } from 'lucide-react'
 import { ConfirmActionButton } from '@/components/ui/ConfirmActionButton'
 import { ControlButton } from '@/components/ui/ControlButton'
 import { DenseSectionPanel } from '@/components/ui/DenseSectionPanel'
-import { ResponsiveDataTable } from '@/components/ui/DataGridTable'
+import { LessonComparison } from './AgentAnswers'
 import { DetailField } from '@/components/ui/DetailField'
 import { LessonSummary } from '@/components/ui/LessonSummary'
 import { SectionTitle } from '@/components/ui/SectionTitle'
@@ -110,24 +110,7 @@ function MoveReview({
       }
       contentStyle={{ display: 'grid', gap: 12 }}
     >
-      <ResponsiveDataTable
-        ariaLabel="Lesson comparison"
-        rows={rows}
-        getRowKey={(row) => row.label}
-        emptyContent={null}
-        minDesktopWidth={0}
-        stickyHeader={false}
-        columns={[
-          { id: 'label', header: '', width: '4em', render: (row) => row.label },
-          { id: 'current', header: 'Current', width: '1fr', render: (row) => row.current },
-          {
-            id: 'proposed',
-            header: 'Proposed',
-            width: '1fr',
-            render: (row) => (row.current === row.proposed ? row.proposed : <strong>{row.proposed}</strong>),
-          },
-        ]}
-      />
+      <LessonComparison rows={rows} />
       <p>Only this lesson moves.</p>
       {review && (
         <p>

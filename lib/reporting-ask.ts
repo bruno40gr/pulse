@@ -37,6 +37,11 @@ export type InterpretedReportingQuestion =
     }
 
 export type ReportingAskAnswer = {
+  openings?: {
+    teacher: string; instrument: string; duration: number; date: string; notice: string
+    slots: { start: string; end: string; room: string }[]
+  }
+  financial?: { primary: number; caption: string }
   schedule?: import('./agent/availability').SlotContext
   status: 'answered' | 'clarify' | 'unavailable'
   question: string
@@ -353,11 +358,15 @@ export function answerReportingQuestion(
       reportHref: interpreted.reportHref,
       interpretedPeriod: report.period,
       interpretedFilters: interpreted.filters,
+      financial: {
+        primary: interpreted.filters.show === 'failed' ? 2 : interpreted.filters.show === 'overdue' ? 0 : 1,
+        caption: `${report.rows.length} matching account${report.rows.length === 1 ? '' : 's'} · As of ${reportDate(report.period.today)}`,
+      },
       answer: `As of ${report.period.today}, ${fmtMoney(report.summary.overdueCents)} is overdue across ${report.rows.length} matching account${report.rows.length === 1 ? '' : 's'}, with ${fmtMoney(report.summary.totalOutstandingCents)} total outstanding and ${report.summary.failedAccountCount} account${report.summary.failedAccountCount === 1 ? '' : 's'} with failed payments.`,
       metrics: [
         { label: 'Overdue', value: fmtMoney(report.summary.overdueCents) },
         { label: 'Total outstanding', value: fmtMoney(report.summary.totalOutstandingCents) },
-        { label: 'Failed payments', value: String(report.summary.failedAccountCount) },
+        { label: 'Accounts with failed payments', value: String(report.summary.failedAccountCount) },
       ],
       incompleteData: report.incompleteData,
     }
@@ -424,6 +433,7 @@ export function answerReportingQuestion(
       reportHref: interpreted.reportHref,
       interpretedPeriod: report.period,
       interpretedFilters: interpreted.filters,
+      financial: { primary: 0, caption: reportDate(report.period.from) + ' – ' + reportDate(report.period.to) },
       answer: `Net collections totaled ${fmtMoney(report.summary.netCollected.currentCents)} from ${reportDate(report.period.from)} to ${reportDate(report.period.to)}. Invoices totaled ${fmtMoney(report.summary.invoiced.currentCents)}.`,
       metrics: [
         { label: 'Net collected', value: fmtMoney(report.summary.netCollected.currentCents) },
@@ -464,6 +474,10 @@ export function answerReportingQuestion(
       reportHref: interpreted.reportHref,
       interpretedPeriod: report.period,
       interpretedFilters: interpreted.filters,
+      financial: {
+        primary: 0,
+        caption: `${rec.closingSubscriptions} subscription${rec.closingSubscriptions === 1 ? '' : 's'} · As of ${reportDate(report.period.to)}`,
+      },
       answer: `Closing monthly recurring tuition is ${fmtMoney(rec.closingMonthlyCents)} (net change ${fmtMoney(rec.netMonthlyChangeCents)}) across ${cohort.closingUniqueStudents} active unique student${cohort.closingUniqueStudents === 1 ? '' : 's'} (${rec.closingSubscriptions} subscriptions).`,
       metrics: [
         { label: 'Monthly recurring tuition', value: fmtMoney(rec.closingMonthlyCents) },

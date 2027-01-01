@@ -96,6 +96,10 @@ export function availabilityAnswer(school: NativeSchool, calendar: CalendarOccur
     subject + ' has no matching openings' + lesson + (after ? ' from ' + label(after) + ' onward.' : '.')
   return {
     status: 'answered', question, schedule: { teacher: teacher.id, service: service.id, day, duration, after },
+    openings: options.length ? {
+      teacher: teacher.name, instrument, duration, date: when, notice: prefix.trim(),
+      slots: options.map(slot => ({ start: label(slot.time), end: label(slot.time + duration), room: slot.room })),
+    } : undefined,
     answer: prefix + answer,
   }
 }

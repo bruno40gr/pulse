@@ -12,6 +12,7 @@ import { answerParams, buildReportLink, reportContext } from '@/lib/reporting-as
 import { getActiveTenantId } from '@/lib/tenant'
 import { colors, typography } from '@/lib/tokens'
 import { canUseAgent } from '@/lib/work-area-navigation'
+import { AvailabilityAnswer, FinancialAnswer } from './AgentAnswers'
 import styles from './Agent.module.css'
 
 const theme = {
@@ -25,20 +26,21 @@ function displayDate(day: string) {
   })
 }
 
-function Answer({ result }: { result: ReportingAskAnswer }) {
+function Answer({ result, latest }: { result: ReportingAskAnswer; latest: boolean }) {
   const link = buildReportLink(result)
   const period = result.interpretedPeriod
   return <article className={styles.turn}>
     <div className={styles.prompt}>{result.question}</div>
-    <div>{result.answer}</div>
+    {result.openings ? <AvailabilityAnswer openings={result.openings} latest={latest} /> :
+      <FinancialAnswer result={result} />}
     {result.incompleteData?.map(line => <div key={line}>{line}</div>)}
     {result.status === 'answered' && link && <details>
       <summary style={{ cursor: 'pointer' }}>Show work</summary>
       <Link href={link} style={{ color: colors.text, textDecoration: 'underline' }}>Open {result.reportLabel}</Link>
-      {period && <div>{displayDate(period.from)} – {displayDate(period.to)}</div>}
+      {period && !result.financial && <div>{displayDate(period.from)} – {displayDate(period.to)}</div>}
       {Object.entries(result.interpretedFilters ?? {}).map(([key, value]) =>
         <div key={key}>{key[0].toUpperCase() + key.slice(1).replace(/[A-Z]/g, c => ' ' + c.toLowerCase())} · {value}</div>)}
-      {result.metrics?.map(metric => <div key={metric.label}>{metric.label} · {metric.value}</div>)}
+      {!result.financial && result.metrics?.map(metric => <div key={metric.label}>{metric.label} · {metric.value}</div>)}
     </details>}
   </article>
 }
@@ -146,7 +148,7 @@ export function ReportingAgent() {
     {!account ? <div className={styles.welcome} role="status">{error || 'Checking access…'}</div> : <>
       {started && <div className={styles.scroll} role="log">
         <div className={styles.column}>
-          {answers.map((result, index) => <Answer key={index} result={result} />)}
+          {answers.map((result, index) => <Answer key={index} result={result} latest={index === answers.length - 1} />)}
           {pending && <div className={styles.turn}><div className={styles.prompt}>{pending}</div></div>}
           <div ref={bottom} />
         </div>
