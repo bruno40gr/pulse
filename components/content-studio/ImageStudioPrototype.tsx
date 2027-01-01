@@ -43,6 +43,7 @@ import {
   type PrototypeLayoutStyle,
   type PrototypePhoto,
 } from '@/lib/studio-image-prototype'
+import type { Artwork as GeneratedArtwork } from '@/lib/studio-edit-session'
 import { studioPaletteChoices } from '@/lib/studio-refinement'
 import { maxPhotoBytes, photoTypes, photoUses, type PhotoUse } from '@/lib/student-photos'
 import { getActiveTenantId } from '@/lib/tenant'
@@ -51,21 +52,12 @@ import { SlidePanel } from '@/components/ui/SlidePanel'
 import { SlidePanelHeader } from '@/components/ui/SlidePanelHeader'
 import { SlidePanelContent } from '@/components/ui/SlidePanelContent'
 import { useStudioBrand } from './StudioBrandReferences'
+import SelectiveEditor from './SelectiveEditor'
 import StudentPhotoPicker from './StudentPhotoPicker'
 import studioStyles from './studio.module.css'
 import styles from './ImageStudioPrototype.module.css'
 
 type PrototypeStage = 'brief' | 'review' | 'export'
-
-type GeneratedArtwork = {
-  dataUrl: string
-  width: number
-  height: number
-  effectiveLayout: Exclude<PrototypeLayoutStyle, 'auto'>
-  snapshotKey: string
-  brief: PrototypeBrief
-  variant: number
-}
 
 const stack = { display: 'grid', gap: spacing.md, minWidth: 0 } as const
 function SchemeStrip({ choice }: { choice: BrandPalette }) {
@@ -228,6 +220,7 @@ export default function ImageStudioPrototype({ initialBrand, connected = true }:
   const [selectedFormatIds, setSelectedFormatIds] = useState<PrototypeFormatId[]>(['ig-feed'])
   const [directionMode, setDirectionMode] = useState<'layout' | 'reference'>('layout')
   const [retryFeedback, setRetryFeedback] = useState('')
+  const [editing, setEditing] = useState(false)
   const [artwork, setArtwork] = useState<GeneratedArtwork | null>(null)
   const [generatedSet, setGeneratedSet] = useState<GeneratedArtwork[]>([])
   const [previousArtwork, setPreviousArtwork] = useState<GeneratedArtwork | null>(null)
@@ -654,6 +647,7 @@ export default function ImageStudioPrototype({ initialBrand, connected = true }:
             error?: unknown
             image?: unknown
             master?: unknown
+            logoReserve?: unknown
             reviewTopEdge?: unknown
           } | null
           if (!response.ok || typeof payload?.image !== 'string') {
@@ -673,6 +667,9 @@ export default function ImageStudioPrototype({ initialBrand, connected = true }:
           if (payload.reviewTopEdge) topEdgeWarning = true
           renderedItems.push({
             dataUrl: payload.image,
+            draftId: currentDraftId,
+            master: typeof payload.master === 'string' ? payload.master : undefined,
+            logoReserve: typeof payload.logoReserve === 'number' ? payload.logoReserve : undefined,
             width: resolvedFormat.width,
             height: resolvedFormat.height,
             effectiveLayout: formatBrief.layoutStyle === 'auto' ? 'solid-type' : formatBrief.layoutStyle,
@@ -723,6 +720,13 @@ export default function ImageStudioPrototype({ initialBrand, connected = true }:
     } finally {
       setGenerating(false)
     }
+  }
+
+  const replaceVersion = (next: GeneratedArtwork) => {
+    setGeneratedSet(items => items.map(item => item === artwork ? next : item))
+    setArtwork(next)
+    setBrief(next.brief)
+    setEditing(false)
   }
 
   const handleApprove = () => {
@@ -1147,7 +1151,7 @@ export default function ImageStudioPrototype({ initialBrand, connected = true }:
 
   const breadcrumbs = [
     { label: 'Studio', href: `/dashboard/website-content/studio${tenant ? `?tenant=${encodeURIComponent(tenant)}` : ''}` },
-    ...(stage === 'brief' ? [] : [{ label: 'New Image', onClick: () => setStage('brief') }]),
+    ...(stage === 'brief' ? [] : [{ label: 'New Image', onClick: () => { setEditing(false); setStage('brief') } }]),
     ...(stage === 'export' ? [{ label: artwork?.brief.headline.trim() || 'Image Editor', onClick: () => setStage('review') }] : []),
   ]
 
@@ -1439,6 +1443,14 @@ export default function ImageStudioPrototype({ initialBrand, connected = true }:
               Applying your school colors, typography, and logo. Usually takes about 30 seconds per size.
             </span>
           </div>
+        ) : stage === 'review' && editing && artwork ? (
+          <SelectiveEditor source={artwork} tenant={connected ? tenant : ''} brand={brand}
+            upload={file => {
+              const reason = describeInvalidImage(file, maxPhotoBytes, 'photo')
+              if (reason) throw new Error(reason)
+              return { id: crypto.randomUUID(), url: registerLocalUrl(file), title: file.name, source: 'upload' }
+            }}
+            onCancel={() => setEditing(false)} onSave={replaceVersion} />
         ) : stage === 'review' && artwork ? (
           <div className={styles.reviewCanvas}>
             {generatedSet.length > 1 && (
@@ -1474,6 +1486,7 @@ export default function ImageStudioPrototype({ initialBrand, connected = true }:
               </Badge>
             </div>
             <div className={styles.actionRow} style={{ justifyContent: 'center' }}>
+              <Button variant="secondary" onClick={() => setEditing(true)}>Edit design</Button>
               <Button variant="secondary" onClick={handleDownload}>
                 <Download size={16} aria-hidden="true" />
                 Download
@@ -1523,11 +1536,19 @@ export default function ImageStudioPrototype({ initialBrand, connected = true }:
                 Approve design
               </Button>
             </div>
+            {artwork.original && (
+              <Button variant="ghost" size="sm" onClick={() => { if (artwork.original) replaceVersion(artwork.original) }}>
+                Restore original
+              </Button>
+            )}
             {previousArtwork && (
               <Button
                 variant="ghost"
                 size="sm"
                 onClick={() => {
+                  setGeneratedSet(items => items.some(item => item.brief.formatId === previousArtwork.brief.formatId)
+                    ? items.map(item => item.brief.formatId === previousArtwork.brief.formatId ? previousArtwork : item)
+                    : [previousArtwork])
                   setArtwork(previousArtwork)
                   setBrief(previousArtwork.brief)
                   setPreviousArtwork(null)

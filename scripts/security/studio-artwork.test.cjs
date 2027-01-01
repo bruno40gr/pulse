@@ -784,3 +784,29 @@ test('primary and adapted artwork use just the selected school scheme and reject
     assert.doesNotMatch(prompt, /Unrelated|#884400/)
   }
 })
+
+test('copy edits send only the selected area, recheck photo approval and return a cropped patch', async () => {
+  const master = '/api/website-content/assets?tenant=' + HEAD + '&id=' + ids.attempt
+  const assets = [{ id: ids.attempt, tenant_id: HEAD, source_photo_crop_id: ids.crop }]
+  const area = await sharp({ create: { width: 300, height: 100, channels: 3, background: '#225544' } }).png().toBuffer()
+  const input = { master, copyArea: 'data:image/png;base64,' + area.toString('base64'), oldText: 'Original',
+    replacement: 'Final', layoutStyle: 'auto', templateId: undefined }
+  let calls = 0
+  const fetch = async (url, options) => {
+    calls++
+    assert.deepEqual(options.body.getAll('image[]').map(file => file.name), ['lettering.png'])
+    assert.match(options.body.get('prompt'), /Final/)
+    const image = Buffer.from(await options.body.get('image[]').arrayBuffer())
+    return new Response(JSON.stringify({ data: [{ b64_json: image.toString('base64') }] }))
+  }
+  const fixture = await setup({ fixtures: { website_content_assets: assets }, fetch })
+  assert.equal((await fixture.post({ ...input, master: master.replace(HEAD, DEMO) })).status, 400)
+  const stale = await setup({ fixtures: { website_content_assets: assets, tenant_student_photos_eligible: [] }, fetch })
+  assert.equal((await stale.post(input)).status, 409)
+  assert.equal(calls, 0)
+  const result = await fixture.post(input)
+  assert.equal(result.status, 200)
+  const meta = await sharp(Buffer.from((await result.json()).image.split(',')[1], 'base64')).metadata()
+  assert.equal(meta.width, 3 * meta.height)
+  assert.equal(calls, 1)
+})
