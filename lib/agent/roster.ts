@@ -23,7 +23,7 @@ export function rosterAnswer(school: Pick<NativeSchool, 'timezone' | 'starts_on'
   const rest = q.replace(/\b\d{4}-\d\d-\d\d\b/g, '').replace(/\b(?:mon|tues|wednes|thurs|fri|satur|sun)day\b(?:\s+\d{1,2}(?:st|nd|rd|th)?\b)?/g, '')
     .replace(/\b(?:how|many|students?|kids|people|are|is|we|have|do|does|our|there|coming|in|on|for|the|this|at|school|academy|tomorrow|today|scheduled|expected|attendance|roster|headcount|count|total|what|about|and|im|i|m|asking|can|you|tell|me|show|please|will|be|lessons?|s|of|number)\b/g, '')
   if (/[\p{L}\d]/u.test(rest)) return clarify('I can count everyone scheduled for lessons on one date. Which day should I check?')
-  const weekday = weekdays.indexOf(days[0])
+  const weekday = weekdays.indexOf(days[0] ?? '')
   const offset = (weekday - new Date(today).getUTCDay() + 7) % 7
   const named = relative.length ? shift(today, relative[0] === 'tomorrow' ? 1 : 0) : undefined
   const day = iso[0] || named || (weekday >= 0 ? shift(today, offset) : previous)
