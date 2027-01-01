@@ -43,8 +43,9 @@ test('card shortcuts open same-width drawers or return to the contextual compose
   }
   const contact = fs.readFileSync(path.join(root, 'components/contacts/LiveContactPanel.tsx'), 'utf8')
   assert.match(contact, /<LiveContactCommunication/)
-  assert.match(contact, /setCompose\('sms'\)/)
-  assert.match(contact, /setCompose\('email'\)/)
+  assert.match(contact, /openComposer\('sms'\)/)
+  assert.match(contact, /openComposer\('email'\)/)
+  assert.match(contact, /setCompose\(channel\)/)
 })
 
 test('card SMS restores the production composer as an inner view with explicit back navigation', () => {

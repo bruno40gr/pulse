@@ -154,7 +154,7 @@ test('profile drawers share width; only unresolved profiles need a skeleton', ()
     const source = fs.readFileSync(path.join(root, file), 'utf8')
     if (file === 'components/contacts/LiveContactPanel.tsx') {
       assert.ok(source.includes('const profileWidth = CONTACT_PANEL_WIDTH'))
-      assert.ok(source.includes('width={profileWidth}'))
+      assert.ok(source.includes("width={compose ? '100dvw' : profileWidth}"))
       assert.ok(source.includes('profileWidth={profileWidth} mobileLayout={mobile}'))
       assert.ok(source.includes("useMediaQuery('(max-width: 960px)')"))
       assert.doesNotMatch(source, /ProfilePanelSkeleton/)
