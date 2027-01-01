@@ -23,7 +23,7 @@ import styles from './ImageStudioPrototype.module.css'
 
 const tools = ['Copy', 'Photo', 'Color', 'Logo'] as const
 const fields = { headline: 'Headline', supportingText: 'Supporting text', ctaLabel: 'Button', footerText: 'Footer' }
-const row = { display: 'flex', alignItems: 'center', justifyContent: 'center', flexWrap: 'wrap', gap: spacing.sm } as const
+const row = { display: 'flex', alignItems: 'center', justifyContent: 'flex-start', flexWrap: 'wrap', gap: spacing.sm } as const
 const initialCrop = { x: 50, y: 50, zoom: 100 }
 
 export default function SelectiveEditor({ source, tenant, brand, upload, onSave, onCancel }: {
@@ -150,7 +150,7 @@ export default function SelectiveEditor({ source, tenant, brand, upload, onSave,
     await checkPhotos(source, brief.photos)
     finishEdit(applyEdits(source, edits, preview))
   })
-  const hint = tool === 'Copy' ? 'Drag around the words. AI receives only the selected area.' : tool === 'Photo'
+  const hint = tool === 'Copy' ? 'Drag around the words you want to replace.' : tool === 'Photo'
     ? 'Drag over the photo. Everything inside the box will be replaced.'
     : tool === 'Color' ? 'Tap a solid area, then choose its new color.' : ''
   return <div className={styles.editHost}>
@@ -198,7 +198,7 @@ export default function SelectiveEditor({ source, tenant, brand, upload, onSave,
     {(hint || busy) && <span role="status" style={{ ...typography.bodySmall, color:colors.textSecondary }}>{busy || hint}</span>}
     <fieldset disabled={disabled} style={{ display:'grid', gap:spacing.md, border:0, padding:0, margin:0, width:'100%', minWidth:0 }}>
       {tool === 'Copy' && <>
-        <Select label="Copy" value={field} onChange={e => {
+        <Select label="Text to edit" value={field} onChange={e => {
           const key = e.target.value as CopyField
           setField(key); setText(brief[key])
         }}>{Object.entries(fields).map(([key, name]) => <option key={key} value={key}>{name}</option>)}</Select>
@@ -214,19 +214,22 @@ export default function SelectiveEditor({ source, tenant, brand, upload, onSave,
               await drawEdits(base, [...edits, edit])
               append(edit)
             })
-          }}>Fit on plain background</Button>
+          }}>Apply text</Button>
           {source.master && <Button variant="secondary" disabled={!box || text === brief[field] || (!text.trim() && field === 'headline')}
             onClick={() => void attempt('Editing with AI…', async () => {
               if (box && preview) append(await letteringEdit({ ...source, original, brief }, tenant, preview, box, field, text))
-            })}>Edit with AI · uses allowance</Button>}
+            })}>Edit with AI</Button>}
         </div>
+        <span style={{ ...typography.bodySmall, color: colors.textSecondary }}>
+          Apply text works on plain backgrounds.{source.master && ' Edit with AI sends the selected area and uses your AI allowance.'}
+        </span>
       </>}
       {tool === 'Color' && <>
         <div style={row}>{swatches.map(hex => <ColorSwatch key={hex} color={hex} label={hex} selected={color === hex} onClick={() => setColor(hex)} />)}
           <input type="color" aria-label="Custom color" value={color || '#000000'} onChange={e => setColor(e.target.value)} />
         </div>
         <Input label="Color range" style={{accentColor:interaction.selected}} type="range" min={0} max={70} value={tolerance} onChange={e => setTolerance(Number(e.target.value))} />
-        <Button variant="secondary" disabled={!point || !color} onClick={() => { if (point) append({kind:'color',point,color,tolerance}) }}>Apply color</Button>
+        <div style={row}><Button variant="secondary" disabled={!point || !color} onClick={() => { if (point) append({kind:'color',point,color,tolerance}) }}>Apply color</Button></div>
       </>}
       {tool === 'Logo' && <div style={row}>{[...logoSizes, {key:'off' as const,label:'Hide logo'}].map(({key,label}) => {
         const active = (brief.includeLogo ? brief.logoSize : 'off') === key
@@ -238,7 +241,7 @@ export default function SelectiveEditor({ source, tenant, brand, upload, onSave,
           {brief.photos.map((item, i) => <option key={item.id} value={i}>{item.title}</option>)}
         </Select>}
         <div style={row}>
-          {tenant && format && <Button variant="secondary" onClick={() => setLibrary(true)}>Choose approved photo</Button>}
+          {tenant && format && <Button variant="secondary" onClick={() => setLibrary(true)}>Photo library</Button>}
           <Button variant="secondary" onClick={() => input.current?.click()}>Upload photo</Button>
           <input hidden ref={input} type="file" accept="image/jpeg,image/png,image/webp" onChange={e => {
             const file = e.target.files?.[0]
@@ -251,11 +254,11 @@ export default function SelectiveEditor({ source, tenant, brand, upload, onSave,
           {(['zoom','x','y'] as const).map(k => <Input key={k} type="range" style={{accentColor:interaction.selected}} label={{zoom:'Zoom',x:'Horizontal',y:'Vertical'}[k]}
             min={k==='zoom'?100:0} max={k==='zoom'?300:100} value={crop[k]} onChange={e => setCrop({...crop,[k]:Number(e.target.value)})} />)}
         </div>
-        <Button disabled={!box} variant="secondary" onClick={() => {
+        <div style={row}><Button disabled={!box} variant="secondary" onClick={() => {
           if (!box) return
           const patch = photoPatch(photo.image, box, crop.zoom / 100, crop.x, crop.y).toDataURL()
           append({kind:'photo',photo:photo.entry,box,patch,index:photoIndex})
-        }}>Apply photo</Button></>}
+        }}>Apply photo</Button></div></>}
       </>}
     </fieldset>
       </SlidePanelContent>
