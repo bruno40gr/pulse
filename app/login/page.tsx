@@ -12,7 +12,10 @@ function Login() {
   const router = useRouter()
   const searchParams = useSearchParams()
   return <LoginForm linkError={searchParams.get('error')} onSuccess={() => {
-    router.push(safeNext(searchParams.get('next')))
+    const next=safeNext(searchParams.get('next'))
+    // OAuth consent is a route handler, not a React page. Use a full navigation.
+    if(next.startsWith('/api/mcp-oauth/authorize?')) { window.location.assign(next); return }
+    router.push(next)
     router.refresh()
   }} />
 }

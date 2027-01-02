@@ -1,4 +1,5 @@
 import { resolveVerifiedMcpMembership } from '@/lib/request-context'
+import { stagingIssuerEnabled, stageClaims } from './staging-oauth'
 import { createHash } from 'node:crypto'
 
 const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/
@@ -7,20 +8,23 @@ export function configuration(tenant: string) {
   try {
     const base = new URL(process.env.ODEON_MCP_ORIGIN || '')
     const issuer = new URL(process.env.ODEON_MCP_ISSUER || '')
-    const introspection = new URL(process.env.ODEON_MCP_INTROSPECTION_URL || '')
+    const staging = stagingIssuerEnabled()
+    if(process.env.ENABLE_ODEON_MCP_STAGING_ISSUER==='true' && !staging) return null
+    const introspection = new URL(staging ? base.origin+'/api/mcp-oauth/token' : process.env.ODEON_MCP_INTROSPECTION_URL || '')
     if ([base,issuer,introspection].some(url=>url.protocol!=='https:' || url.username || url.password || url.search || url.hash) ||
         base.pathname!=='/' || issuer.origin!==introspection.origin) return null
     // Dedicated authorization server only. A normal Supabase access token grants
     // much broader access to the Data API and must never be handed to an MCP client.
     if (issuer.origin===new URL(process.env.NEXT_PUBLIC_SUPABASE_URL || '').origin) return null
-    const introspectionId=process.env.ODEON_MCP_INTROSPECTION_ID
-    const introspectionSecret=process.env.ODEON_MCP_INTROSPECTION_SECRET
+    if(staging && issuer.href!==base.href) return null
+    const introspectionId=staging?'internal':process.env.ODEON_MCP_INTROSPECTION_ID
+    const introspectionSecret=staging?'internal':process.env.ODEON_MCP_INTROSPECTION_SECRET
     if(!introspectionId || !introspectionSecret || introspectionId.includes(':')) return null
     const clients = JSON.parse(process.env.ODEON_MCP_CLIENTS || '{}') as Record<string,string>
     const clientId = Object.hasOwn(clients,tenant) ? clients[tenant] : null
     if (typeof clientId !== 'string' || !clientId.trim() || Object.values(clients).filter(id=>id===clientId).length!==1) return null
     const path = '/api/mcp/' + tenant
-    return { resource:base.origin+path, metadata:base.origin+'/.well-known/oauth-protected-resource'+path, issuer:issuer.href.replace(/\/$/,''), introspection:introspection.href, introspectionId,introspectionSecret,clientId,tenant }
+    return { resource:base.origin+path, metadata:base.origin+'/.well-known/oauth-protected-resource'+path, issuer:issuer.href.replace(/\/$/,''), introspection:introspection.href, introspectionId,introspectionSecret,clientId,tenant,staging }
   } catch { return null }
 }
 export type Config = NonNullable<ReturnType<typeof configuration>>
@@ -41,6 +45,9 @@ export async function authenticate(request: Request, config: Config) {
   if (!token) return null
   // Introspect every request: the authorization server can revoke the grant,
   // and a fresh membership/role lookup enforces Odeon permissions independently.
+  let claims:unknown
+  if(config.staging) claims=await stageClaims(token,config)
+  else {
   const response=await fetch(config.introspection,{
     method:'POST',redirect:'error',cache:'no-store',signal:AbortSignal.timeout(5000),
     headers:{'Content-Type':'application/x-www-form-urlencoded',Accept:'application/json',
@@ -50,7 +57,8 @@ export async function authenticate(request: Request, config: Config) {
   if(!response.ok) throw Error('Authorization server unavailable')
   const text=await response.text()
   if(text.length>16000) throw Error('Invalid token introspection')
-  const claims:unknown=JSON.parse(text)
+  claims=JSON.parse(text)
+  }
   if(!claims || typeof claims!=='object' || Array.isArray(claims)) return null
   const subject=verifiedSubject(claims as Record<string,unknown>,config)
   if(!subject) return null

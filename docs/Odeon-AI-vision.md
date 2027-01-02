@@ -218,3 +218,14 @@ human confirmation, current policy and revision checks, idempotency, and a
 verified outcome. No autonomous actions or changes to production are authorized
 by this direction. The integration contract and release gates live in
 [odeon-mcp-read-only.md](odeon-mcp-read-only.md).
+
+### MCP staging connection gate
+
+The first external assistant transport remains ChatGPT, with the native Agent
+on hold. The isolated OAuth rehearsal uses fictional schools, preconfigured
+academy-bound clients, explicit user consent, short-lived opaque tokens,
+fresh membership/role checks, grant revocation, durable audit and rate
+limits. It is intentionally pinned to the staging database. A public
+staging-only endpoint and two claimed synthetic identities are prerequisites
+for a signed-in ChatGPT acceptance test. Production OAuth/provider review and
+real-school access require separate approval.

@@ -133,3 +133,42 @@ constraints immediately before committing with existing business gateways;
 verify persisted outcome and audit it. An explicit user utterance alone
 is insufficient when financial, message or record consequences require
 review. No write or confirm tool is exposed by this candidate.
+
+## Isolated staging issuer (approved staging rehearsal)
+
+The staging-only issuer uses the existing Odeon Supabase Auth login and an
+explicit consent page. It is pinned to the fictional staging database and
+requires both MCP flags. It does not expose Supabase access tokens. The OAuth
+client is preconfigured per academy, with the exact ChatGPT callback, S256
+PKCE, issuer identification, one-time two-minute codes, ten-minute opaque
+bearers and a 24-hour absolute grant lifetime. Refresh rotates both tokens;
+reuse of a consumed refresh revokes the grant. The server stores only hashes
+and rechecks live academy membership on every MCP request. Rate counters and
+tool audit rows are durable in the isolated database. These controls are not a
+production OAuth-provider approval.
+
+Apply `supabase/pending/mcp-staging-oauth.sql` **only** to the approved
+fictional staging database. The pending SQL is intentionally outside the
+normal production migration sequence. Configure only the staging deployment:
+
+```
+ENABLE_ODEON_MCP=true
+ENABLE_ODEON_MCP_STAGING_ISSUER=true
+ODEON_MCP_ORIGIN=https://<staging-host>
+ODEON_MCP_ISSUER=https://<staging-host>
+ODEON_MCP_CLIENTS={"<fictional-academy-uuid>":"<unique-public-client-id>"}
+```
+
+Use a predefined public OAuth client, not a Supabase JWT or API key. The
+staging OAuth issuer does not offer dynamic client registration or accept
+arbitrary callbacks. ChatGPT must use the exact stable callback advertised in
+its connection settings. The authorization server documents issuer
+identification; the resource metadata and returned authorization response
+include that same issuer. Disable both flags to stop access. Before any
+external acceptance test, require a public HTTPS staging-only hostname and
+active fictional Auth memberships in both test academies. Do not remove
+deployment protection from an existing project or share an automation-bypass
+secret with ChatGPT. After acceptance, review rate limits (currently 60 calls
+per member per minute), consent, audit access/retention and cleanup of expired
+grants and counters before any separate production approval. No real data is
+authorized for this staging issuer.
