@@ -2,7 +2,7 @@ import { crmSupabaseAdmin as db } from '@/lib/supabase/crm-admin'
 import { supabaseAdmin } from '@/lib/supabase/admin'
 import { PERMISSIONS } from '@/lib/permissions'
 import { conversationDirectory } from '@/lib/conversations-directory'
-import { isInboxEmailContact } from '@/lib/conversation-email-range'
+import { inboxEmailPeople } from '@/lib/conversation-email-range'
 import { conversationEmailQuery } from '@/lib/conversation-email-query'
 import { decryptToken } from './security'
 import { gmailGet, googleToken, GmailReadError, GoogleTokenError } from './google'
@@ -55,7 +55,7 @@ export async function runConversationEmailJob(deadline = Date.now() + 20000) {
     checkDeadline()
     const token = await googleToken({ grant_type: 'refresh_token', refresh_token: decryptToken(connection.data.refresh_token_ciphertext) }, deadline - 3000)
     const read = <T>(path: string) => gmailGet<T>(token.access_token, path, deadline - 3000)
-    const people = (await conversationDirectory(job.tenant_id, access.contacts, true)).filter(isInboxEmailContact)
+    const people = inboxEmailPeople(await conversationDirectory(job.tenant_id, access.contacts, true))
     const addresses = new Set(people.map(person => person.email.trim().toLowerCase()).filter(validEmail))
     let checkpoint: Checkpoint = {}, complete = false, history: string | null = null
     let ids: string[] = [], deleted: string[] = []

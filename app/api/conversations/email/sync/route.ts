@@ -25,6 +25,9 @@ export async function POST(request: Request) {
     for (let batch = 0; batch < 12 && Date.now() < deadline; batch++) {
       const result = await runConversationEmailJob(Math.min(deadline, Date.now() + 20000))
       if ('idle' in result) { idle = true; break }
+      // Gmail is throttling or refused this batch; stop instead of spending the
+      // whole request on the same provider delay.
+      if ('delayed' in result) break
       if ('processed' in result) stored += result.processed ?? 0
     }
   } catch { return NextResponse.json({ error: 'Email sync is unavailable. Try again shortly.' }, { status: 503, headers }) }

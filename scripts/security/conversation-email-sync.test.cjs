@@ -75,3 +75,17 @@ test('a tenant without a connected mailbox does not start the shared worker', as
   assert.deepEqual(await (await post()).json(), { stored: 0, idle: true })
   assert.equal(calls.length, 0)
 })
+
+test('a throttled provider batch ends the request instead of spending the whole budget', async () => {
+  const { post, calls } = route({ steps: [{ processed: 4, complete: false }, { delayed: true }, { processed: 9, complete: false }] })
+  const response = await post()
+  assert.deepEqual(await response.json(), { stored: 4, idle: false })
+  assert.equal(calls.length, 2)
+})
+
+test('Sync now sits in the page header beside the messaging actions, not in the table toolbar', () => {
+  const source = fs.readFileSync(path.join(root, 'components/inbox/Conversations.tsx'), 'utf8')
+  assert.match(source, /right=\{!openBroadcast && location\.view === 'contacts' \? <div role="group" aria-label="Communications actions"[\s\S]{0,400}\{channelFilter === 'email' && <Button type="button" variant="secondary" size="md" disabled=\{emailSyncing\} onClick=\{\(\) => void syncEmail\(\)\}>\{emailSyncing \? 'Syncing…' : 'Sync now'\}<\/Button>\}[\s\S]{0,200}<MessageActions/)
+  const toolbar = source.slice(source.indexOf('displayToolbar='), source.indexOf('getRowKey='))
+  assert.ok(!toolbar.includes('syncEmail'), 'the table toolbar keeps only the channel toggles')
+})

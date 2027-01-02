@@ -28,6 +28,9 @@ export function conversationContact(row: DirectoryContact): ConversationPerson {
   return {
     id: `person:${row.id}`, name: (account?.name?.replace(/\s*\(account\)\s*$/i, '').trim() || studentName) || row.email || row.phone || 'Contact',
     email: student ? account?.email || '' : row.email || '', phone: student ? account?.phone || '' : row.phone || '',
+    // A routed student row shows the account's name, email and phone; the inbox
+    // email list keeps one row per address, so it never repeats the holder's.
+    accountRouted: !!student,
     student: student ? studentName : '', stage: '', profileType: 'contact', profileId: row.id, smsContactId: row.id,
     // R2: a member row shows only that person's own number. The household number
     // belongs to the family row; it is never copied onto a member.

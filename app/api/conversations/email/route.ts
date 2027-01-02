@@ -11,7 +11,7 @@ import { personThread, type LiveThread } from '@/lib/conversations-live'
 import { writeAccountAuditEvent } from '@/lib/account-audit'
 import { isConversationEmailPreview } from '@/lib/conversations-preview'
 import { GmailReadError } from '@/lib/gmail/google'
-import { emailDateRange, isInboxEmailContact } from '@/lib/conversation-email-range'
+import { emailDateRange, inboxEmailPeople, isInboxEmailContact } from '@/lib/conversation-email-range'
 import { conversationEmailQuery } from '@/lib/conversation-email-query'
 import { readStoredEmail, storedMailbox, InvalidStoredEmailCursor } from '@/lib/gmail/conversation-store'
 import { formatCommunicationTimestamp } from '@/lib/communication-time'
@@ -47,7 +47,10 @@ export async function GET(request: Request) {
     }
     const summary = params.get('summary') === '1'
     stage = 'directory'
-    const people = (await directory(access)).filter(person => !summary || isInboxEmailContact(person))
+    // The summary is one row per address: a student routed to the account holder
+    // never repeats the holder's conversation with the same email.
+    const directoryPeople = await directory(access)
+    const people = summary ? inboxEmailPeople(directoryPeople) : directoryPeople
     const person = people.find(person => person.id === params.get('person'))
     if (!summary && (!person || !validEmail(person.email))) return NextResponse.json({ error: 'Email contact not found.' }, { status: 404, headers })
     let range: ReturnType<typeof emailDateRange>

@@ -31,3 +31,25 @@ export function emailDateRange(from: string | null, to: string | null, now = new
 export function isInboxEmailContact(person: { profileType?: string | null; aliases?: string[]; currentMember?: boolean }) {
   return (person.profileType === 'contact' && person.currentMember === true) || person.profileType === 'lead' || !!person.aliases?.some(alias => alias.startsWith('lead:'))
 }
+
+type EmailAudiencePerson = { profileType?: string | null; aliases?: string[]; currentMember?: boolean; accountRouted?: boolean; email?: string | null }
+
+const audienceAddress = (person: EmailAudiencePerson) => (person.email || '').trim().toLowerCase()
+
+/**
+ * The inbox email audience: one row per address. A student row routed to the
+ * account holder carries that account's email, so it must not repeat the holder's row.
+ */
+export function inboxEmailPeople<Person extends EmailAudiencePerson>(people: Person[]): Person[] {
+  const audience = people.filter(isInboxEmailContact)
+  const owned = new Set(audience.filter(person => !person.accountRouted).map(audienceAddress).filter(Boolean))
+  const borrowed = new Set<string>()
+  return audience.filter(person => {
+    if (!person.accountRouted) return true
+    const address = audienceAddress(person)
+    if (!address) return true
+    if (owned.has(address) || borrowed.has(address)) return false
+    borrowed.add(address)
+    return true
+  })
+}

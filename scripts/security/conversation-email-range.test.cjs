@@ -2,7 +2,7 @@
 const test = require('node:test')
 const assert = require('node:assert/strict')
 const { createHarness } = require('./synthetic-harness.cjs')
-const { emailDateRange, recentConversationDates, isInboxEmailContact } = createHarness().load('lib/conversation-email-range.ts')
+const { emailDateRange, recentConversationDates, isInboxEmailContact, inboxEmailPeople } = createHarness().load('lib/conversation-email-range.ts')
 
 test('email defaults to 30 days through today and accepts inclusive explicit dates', () => {
   const now = new Date(2026, 9, 28)
@@ -50,4 +50,31 @@ test('current students and their enabled family holders qualify, former and unre
   assert.deepEqual(Array.from(contacts.filter(isInboxEmailContact), p => p.profileId).sort(), ['adult', 'child', 'holder'])
   assert.equal(contacts.find(p => p.profileId === 'child').email, 'parent@example.org')
   assert.equal((await conversationDirectory('school', false, false)).length, 0)
+})
+
+// Communications showed the same family two and three times: her own row and one
+// row per student routed to her account, all three carrying her email address.
+test('a student row routed to the account email never repeats the holder in the inbox', async () => {
+  const h = createHarness()
+  const family = (id, withHolder) => ({
+    id, tenant_id: 'school', first_name: 'Rose', last_name: 'Lopez', email: withHolder ? 'parent@example.org' : null,
+    ...(withHolder ? { account_holders: [{ account_id: 'a', is_primary: true }] } : {}),
+    students: withHolder ? [] : [{ client_status: 'member', account_id: 'a', is_minor: true, accounts: { name: 'Rose Lopez', email: 'parent@example.org', phone: '555-0100' } }],
+  })
+  h.setScenario({ fixtures: { people: [family('holder', true), family('child', false), family('child-two', false)] } })
+  const { conversationDirectory } = h.load('lib/conversations-directory.ts')
+  const contacts = await conversationDirectory('school', true, false)
+  assert.equal(contacts.length, 3)
+  assert.equal(contacts.filter(isInboxEmailContact).length, 3)
+  assert.equal(contacts.find(p => p.profileId === 'holder').accountRouted, false)
+  assert.equal(contacts.find(p => p.profileId === 'child').accountRouted, true)
+  assert.deepEqual(Array.from(inboxEmailPeople(contacts), p => p.profileId), ['holder'])
+})
+
+test('one inbox row per address when only routed members carry the account email', () => {
+  const routed = (id, email) => ({ id, profileType: 'contact', currentMember: true, accountRouted: true, email })
+  const rows = [routed('first', 'family@example.org'), routed('second', 'family@example.org'), routed('no-email', '')]
+  assert.deepEqual(Array.from(inboxEmailPeople(rows), p => p.id), ['first', 'no-email'])
+  const holder = { id: 'holder', profileType: 'contact', currentMember: true, email: ' Family@Example.org ' }
+  assert.deepEqual(Array.from(inboxEmailPeople([...rows, holder]), p => p.id), ['no-email', 'holder'])
 })

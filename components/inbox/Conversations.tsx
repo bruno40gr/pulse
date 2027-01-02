@@ -398,11 +398,14 @@ export default function Conversations({ emailPreview: previewEnabled = false, em
     if (embedded || !tenantId || !mailboxId || location.view !== 'contacts') return
     let cancelled = false
     let running = false
+    let pending = false
     let stored = false
     let lastRefresh = 0
     const controller = new AbortController()
     const refresh = async () => {
-      if (running || cancelled || document.visibilityState === 'hidden') return
+      if (cancelled || document.visibilityState === 'hidden') return
+      // A sync that finishes while the previous read is still open must still re-read.
+      if (running) { pending = true; return }
       running = true
       lastRefresh = Date.now()
       setSummaryLoading(true)
@@ -423,7 +426,11 @@ export default function Conversations({ emailPreview: previewEnabled = false, em
           setSummaryError('')
         }
       } catch (error) { if (!cancelled) setSummaryError(error instanceof Error ? error.message : 'Email history could not be loaded.') }
-      finally { running = false; if (!cancelled) setSummaryLoading(false) }
+      finally {
+        running = false
+        if (!cancelled) setSummaryLoading(false)
+        if (pending && !cancelled) { pending = false; void refresh() }
+      }
     }
     refreshEmailSummaries.current = refresh
     void refresh()
@@ -858,7 +865,10 @@ export default function Conversations({ emailPreview: previewEnabled = false, em
         breadcrumbs={!openBroadcast && !standalone && location.view !== 'contacts' && !location.fromBroadcastId ? [{ label: 'Communications', onClick: goBackToConversations }] : undefined}
         titleContent={!openBroadcast && location.view !== 'contacts' && location.view !== 'sms-compose' && location.view !== 'broadcast' && !standalone ? <ContactProfileLink name={contact.name} disabled={!selectedPerson?.profileId || sending} onClick={() => selectedPerson && setProfile(personal || selectedPerson)} /> : undefined}
         onBack={openBroadcast ? () => location.recipientId ? history.backTo(1) : history.back() : location.view === 'contacts' ? undefined : goBackToConversations} backLabel={openBroadcast && location.recipientId ? 'Back to message' : location.view === 'contact' && location.fromBroadcastId ? 'Back to message' : 'Back to Communications'}
-        right={!openBroadcast && location.view === 'contacts' ? <MessageActions onSms={() => { setNewMessageChannel('sms'); setNewMessageOpen(true) }} onEmail={() => { setNewMessageChannel('email'); setNewMessageOpen(true) }} /> : undefined} />
+        right={!openBroadcast && location.view === 'contacts' ? <div role="group" aria-label="Communications actions" style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: spacing.sm }}>
+          {channelFilter === 'email' && <Button type="button" variant="secondary" size="md" disabled={emailSyncing} onClick={() => void syncEmail()}>{emailSyncing ? 'Syncing…' : 'Sync now'}</Button>}
+          <MessageActions onSms={() => { setNewMessageChannel('sms'); setNewMessageOpen(true) }} onEmail={() => { setNewMessageChannel('email'); setNewMessageOpen(true) }} />
+        </div> : undefined} />
     </div>}
 
     <fieldset disabled={sending} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
@@ -887,7 +897,7 @@ export default function Conversations({ emailPreview: previewEnabled = false, em
       <RichDataTable preferenceSchema={CONVERSATION_TABLE_SCHEMA} preferenceState={tablePreferences} rows={tableRows}
         displayToolbar={<><div role="group" aria-label="Filter conversation channel" style={{ display: 'flex', gap: spacing.sm, flexShrink: 0 }}>
           {(['all', 'sms', 'email'] as const).map(channel => <ControlButton key={channel} kind="toggle" selected={channelFilter === channel} aria-pressed={channelFilter === channel} onClick={() => setChannelFilter(channel)}>{channel === 'all' ? 'All' : channel === 'sms' ? 'SMS' : 'Email'}</ControlButton>)}
-        </div>{channelFilter === 'email' && <Button type="button" variant="secondary" size="sm" disabled={emailSyncing} onClick={() => void syncEmail()}>{emailSyncing ? 'Syncing…' : 'Sync now'}</Button>}</>} getRowKey={row => row.draft ? `draft:${row.draft.id}` : row.broadcast ? broadcastRowId(row.broadcast.campaignId) : row.person!.id} ariaLabel="Communications" alignToSelectionInset stickyHeaderOffset={0}
+        </div></>} getRowKey={row => row.draft ? `draft:${row.draft.id}` : row.broadcast ? broadcastRowId(row.broadcast.campaignId) : row.person!.id} ariaLabel="Communications" alignToSelectionInset stickyHeaderOffset={0}
         loading={tableRows.length === 0 && (summaryLoading || broadcastsLoading)} skeletonRows={8}
         getRowStyle={row => row.person && conversationAttention(row.person.threads).unread ? { background: '#F0F8FA' } : undefined}
         sort={{ key: sort, direction: sortDirection }} onSortChange={next => { setSort(next.key); setSortDirection(next.direction); tablePreferences.updatePreferences({ ...tablePreferences.preferences, sort: next }) }}
