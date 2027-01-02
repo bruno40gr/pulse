@@ -1,1 +1,7 @@
-{}
+{
+  "git": {
+    "deploymentEnabled": {
+      "feature/odeon-mcp-read-only": false
+    }
+  }
+}

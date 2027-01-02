@@ -273,3 +273,16 @@ export async function requireOwnerActor(
   if (result.context.roleKey === 'owner') return result
   return { ok: false, status: 403, error: 'Owner access required.' }
 }
+/** MCP-only bridge: caller has already verified an OAuth grant and resource audience.
+ * Never derive this identity from a request body, header or legacy session. */
+export async function resolveVerifiedMcpMembership(authUserId: string, tenantId: string): Promise<RequestContextResult> {
+  return loadMembershipContext({ tenantId, authUserId, authSource: 'supabase', legacyActor: null })
+}
+
+/** Bind a private, newly constructed Request to a verified context for shared read handlers.
+ * The WeakMap is process-private and keyed by object identity; HTTP callers cannot set it. */
+export function bindMcpReadContext(request: Request, context: MembershipRequestContext) {
+  if (request.method !== 'GET' || context.authSource !== 'supabase' || context.membershipStatus !== 'active' || !context.authUserId ||
+    new URL(request.url).searchParams.get('tenant') !== context.tenantId) throw Error('Invalid MCP read context')
+  requestContexts.set(request,new Map([[context.tenantId,Promise.resolve({ok:true,context})]]))
+}

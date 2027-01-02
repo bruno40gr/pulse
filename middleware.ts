@@ -53,6 +53,8 @@ export async function middleware(request: NextRequest) {
     response.headers.set('Cache-Control', 'private, no-store')
     return response
   }
+  // MCP independently verifies an OAuth bearer and fresh tenant membership.
+  if (/^\/api\/mcp\/[0-9a-f-]{36}$/.test(pathname) || /^\/\.well-known\/oauth-protected-resource\/api\/mcp\/[0-9a-f-]{36}$/.test(pathname)) return NextResponse.next({ request })
   // Import routes authenticate themselves: runner Bearer tokens for upload/status,
   // and an Owner/Admin membership for review/approval.
   if (pathname === '/api/imports/opus' || pathname.startsWith('/api/imports/opus/')) return NextResponse.next({ request })

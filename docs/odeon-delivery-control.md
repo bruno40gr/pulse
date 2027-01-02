@@ -1,3 +1,20 @@
+### Integrations › ODE-27 · ChatGPT read-only MCP review — 2 January 2027
+
+The native Agent is held; do not expand its interface or orchestration.
+The first external MCP resource server is on `feature/odeon-mcp-read-only`.
+Eight structured reads reuse the existing calendar, enrollment and native
+report calculations. The server is off by default, with explicit academy
+grants and current role checks. A dedicated OAuth issuer/consent flow, live
+ChatGPT connection, durable audit retention and deployment approval remain
+release gates. No production configuration or records changed. See
+[the integration contract](odeon-mcp-read-only.md).
+
+The focused HTTP and security fixtures exercise two populated fictional
+academies. A separate de-identified, read-only Headliner calendar replay
+through the actual adapter matched the independent aggregate; private
+source counts remain in Linear. Native attendance and payment/income source
+coverage is limited. This is not authenticated live endpoint acceptance.
+
 ### Contacts › ODE-120 · Parent Portal migration under review
 
 The main app owns the shared portal. Beta supplies its fictional actions and data to that composition. The earlier two-tab schedule and staff approval workflow are superseded. See [the portal review](parent-portal.md) for verified boundaries and remaining connections. Keep Beta available during migration. Local implementation, release and owner acceptance are separate.

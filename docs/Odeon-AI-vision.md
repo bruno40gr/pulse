@@ -195,3 +195,26 @@ We are not SOC 2 certified and must not be described as such. A security
 questionnaire will ask, and the honest answer is the one above: physical
 separation per school, encryption in transit and at rest, membership-checked
 access, and a named subprocessor list.
+
+## Immediate AI integration direction — January 2, 2027
+
+The native Agent's conversational interface and orchestration are on hold.
+Preserve its existing work. The immediate milestone is an authenticated
+ChatGPT connection to Odeon's real operational data, capable of unfamiliar
+questions without a new question-specific handler. ChatGPT interprets natural
+language and composes reusable read tools; Odeon remains the authority on
+records, business rules and calculations.
+
+Build the MCP capability boundary for multiple academies from day one:
+explicit resource/academy grants, fresh active membership and role permissions,
+tenant-scoped readers, attributable calls, and no default academy. Begin with
+scheduling, attendance, staffing, enrollment and billing. Distinguish missing
+data from zero; never blend historical Opus evidence into native figures.
+Keep the existing physical-isolation release rule for other real schools until
+database-wide tenant isolation has been proven.
+
+Future actions require separate approval, a structured proposal, consequences,
+human confirmation, current policy and revision checks, idempotency, and a
+verified outcome. No autonomous actions or changes to production are authorized
+by this direction. The integration contract and release gates live in
+[odeon-mcp-read-only.md](odeon-mcp-read-only.md).

@@ -358,3 +358,12 @@ implementation gaps live in `docs/odeon-delivery-control.md`.
   in Parent Portal › Lessons with status and Withdraw support, and surface in
   Admin calendar › Requests for staff approval or decline with a plain-language
   reason shown back to the family.
+
+- **ChatGPT is the immediate AI client.** Preserve the native Agent on hold.
+  Expose composable, authorized read capabilities for scheduling, attendance,
+  staffing, enrollment and billing; let the external model reason across them.
+  No question-specific routing or hardcoded conversational answers. Academy
+  selection, active membership, role permissions, source coverage and existing
+  business calculations are enforced by Odeon. Unknown data is not zero.
+  Assisted writes require separate approval and explicit confirmation of
+  checked consequences; no production deployment is implied.
