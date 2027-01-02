@@ -11,7 +11,7 @@ type Lesson = {
 export type FamilyRecords = {
   emailSession?: boolean; familyOnly: boolean; holderName: string; accountId: string | null; today: string; holder: Contact
   students: (Contact & { self: boolean; canEdit?: boolean; notes: PreviewNote[] })[]
-  subscriptions: { id: string; studentId: string; program: string; starts: string; ends: string | null; cadence: string; rate: number; perLesson: boolean }[]
+  subscriptions: { id: string; studentId: string; program: string; starts: string; ends: string | null; cadence: string; rate: number; perLesson: boolean; format?: string; status?: { key: string; label: string } }[]
   lessons: Lesson[]
   credits: { id: string; studentId: string; date: string; program: string; duration: number; expires: string | null }[]
   billingComplete: boolean

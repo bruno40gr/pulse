@@ -21,9 +21,9 @@ const seed: FamilyRecords = {
     ] },
   ],
   subscriptions: [
-    { id: 'review-piano', studentId: 'review-student-1', program: 'Piano', starts: '2026-09-01', ends: null, cadence: 'Monthly', rate: 16800, perLesson: false },
-    { id: 'review-band', studentId: 'review-student-2', program: 'Band', starts: '2026-09-01', ends: null, cadence: 'Monthly', rate: 12000, perLesson: false },
-    { id: 'review-guitar', studentId: 'review-student-2', program: 'Guitar', starts: '2026-11-01', ends: null, cadence: 'Monthly', rate: 16800, perLesson: false },
+    { id: 'review-piano', studentId: 'review-student-1', program: 'Piano', format: 'Private lesson', status: { key: 'active', label: 'Active' }, starts: '2026-09-01', ends: null, cadence: 'Monthly', rate: 16800, perLesson: false },
+    { id: 'review-band', studentId: 'review-student-2', program: 'Band', format: 'Group lesson', status: { key: 'active', label: 'Active' }, starts: '2026-09-01', ends: null, cadence: 'Monthly', rate: 12000, perLesson: false },
+    { id: 'review-guitar', studentId: 'review-student-2', program: 'Guitar', format: 'Private lesson', status: { key: 'active', label: 'Active' }, starts: '2026-11-01', ends: null, cadence: 'Monthly', rate: 16800, perLesson: false },
   ],
   lessons: [
     { id: 'review-lesson-1', studentId: 'review-student-1', enrollmentId: 'review-piano', program: 'Piano', date: '2027-01-04', time: '16:00', timezone: 'America/Los_Angeles', duration: 30, teacher: 'Ms. Taylor', room: 'Studio 2', makeup: false },

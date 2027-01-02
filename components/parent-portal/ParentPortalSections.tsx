@@ -5,17 +5,18 @@ import { previewMoney } from '@/lib/academy/academy-student-preview'
 import type { ReactNode } from 'react'
 import { CalendarDays } from 'lucide-react'
 import HeadlinerLogo from '@/components/academy/layout/HeadlinerLogo'
-import { Button, DetailField, EmptyState, FieldGrid, Select } from '@/components/academy/ui'
+import { Avatar, Button, DenseSectionPanel, FieldRow, FieldValue, EmptyState, Select } from '@/components/academy/ui'
 import { formatScheduleDate, formatScheduleTime } from '@/lib/academy/academy-enrollment-schedule'
 import { spacing, typography } from '@/lib/academy/tokens'
+import { SubscriptionCard } from '@/components/ui/SubscriptionCard'
 import styles from './ParentPortal.module.css'
 
 export type PortalChild = { id: string; firstName: string; name: string }
 type Lesson = { date: string; time: string; duration: number; program: string; teacher: string; room?: string | null; makeup: boolean; status: string }
 
-export function PortalHeader({ holderName, children }: { holderName: string; children: ReactNode }) {
+export function PortalHeader({ children }: { children: ReactNode }) {
   return <header className={styles.topbar}><div className={styles.topbarInner}>
-    <div className={styles.brand}><HeadlinerLogo height={28} /><div className={styles.identity}>Parent portal · {holderName}</div></div>
+    <div className={styles.brand}><HeadlinerLogo height={36} /></div>
     {children}
   </div></header>
 }
@@ -62,36 +63,36 @@ function planDate(date: string) {
 
 export type PortalStudent = PortalChild & { subscriptions?: FamilyRecords['subscriptions']; programs: { id: string; enrollmentId?: string; program: string; duration: number; day: string; time: string; teacher: string }[] }
 
+function Instructor({ name }: { name: string }) {
+  const [firstName, ...rest] = name.split(' ')
+  return <div style={{ display: 'flex', alignItems: 'center', gap: spacing.sm }}><Avatar firstName={firstName} lastName={rest.join(' ')} size={28} />{name}</div>
+}
+
 export function PortalStudentPrograms({ student }: { student: PortalStudent }) {
   return <>
     {student.subscriptions?.map(plan => {
       const next = student.programs.find(item => item.enrollmentId === plan.id)
-      return <div className={styles.rowText} key={plan.id} style={{ marginTop: spacing.md }}>
-        <strong>{plan.program}{next && ` · ${next.duration} min`}</strong>
-        <FieldGrid>
-          <DetailField label="Tuition" value={`${previewMoney(plan.rate, 'USD')}${plan.perLesson ? ' per lesson' : ''} · ${plan.cadence}`} />
-          <DetailField label="Enrollment" value={plan.ends ? `${planDate(plan.starts)} – ${planDate(plan.ends)}` : `From ${planDate(plan.starts)}`} />
-          {next && <DetailField label="Next lesson" value={`${next.day} · ${formatScheduleTime(next.time)}`} />}
-          {next && <DetailField label="Teacher" value={next.teacher} />}
-        </FieldGrid>
-      </div>
+      return <SubscriptionCard key={plan.id} title={plan.program}
+        status={plan.status}
+        detail={[plan.format, next && `${next.duration} min`].filter(Boolean).join(' · ') || undefined}
+        schedule={next && `${next.day} · ${formatScheduleTime(next.time)}`}
+        instructor={next?.teacher && <Instructor name={next.teacher} />}
+        payment={<>{previewMoney(plan.rate, 'USD')}{plan.perLesson ? ' per lesson' : ''} · {plan.cadence}<div className={styles.muted}>{plan.ends ? `${planDate(plan.starts)} – ${planDate(plan.ends)}` : `From ${planDate(plan.starts)}`}</div></>}
+      />
     })}
-    {student.programs.filter(item => !student.subscriptions?.some(plan => plan.id === item.enrollmentId)).map(item => <div className={styles.rowText} key={item.id} style={{ marginTop: spacing.md }}>
-      <strong>{item.program} · {item.duration} min</strong>
-      <FieldGrid>
-        <DetailField label="Next lesson" value={`${item.day} · ${formatScheduleTime(item.time)}`} />
-        <DetailField label="Teacher" value={item.teacher} />
-      </FieldGrid>
-    </div>)}
+    {student.programs.filter(item => !student.subscriptions?.some(plan => plan.id === item.enrollmentId)).map(item => <DenseSectionPanel key={item.id} title={item.program}>
+      <FieldRow label="Next lesson"><FieldValue>{item.day} · {formatScheduleTime(item.time)} · {item.duration} min</FieldValue></FieldRow>
+      {item.teacher && <FieldRow label="Teacher"><FieldValue>{item.teacher}</FieldValue></FieldRow>}
+    </DenseSectionPanel>)}
   </>
 }
 
-export function PortalHome({ holderName, upcoming, onLessons, children }: {
-  holderName: string; upcoming: ReactNode; onLessons: () => void; children?: ReactNode
+export function PortalHome({ profile, upcoming, onLessons, children }: {
+  profile?: ReactNode; upcoming: ReactNode; onLessons: () => void; children?: ReactNode
 }) {
-  const panel = <section className={styles.stack}><div className={styles.lessonToolbar}><h2 style={{ ...typography.h2, margin: 0 }}>Upcoming lessons</h2><Button variant="secondary" size="sm" onClick={onLessons}>View all lessons</Button></div>{upcoming}</section>
+  const panel = <section className={styles.stack} aria-label="Upcoming lessons"><div className={styles.lessonToolbar}><h2 style={{ ...typography.h2, margin: 0 }}>Upcoming lessons</h2><Button variant="secondary" size="sm" onClick={onLessons}>View all lessons</Button></div>{upcoming}</section>
   return <>
-    <PortalHeading title={`Hi, ${holderName.split(' ')[0]}.`} />
-    {children ? <div className={styles.grid}>{panel}<div className={styles.stack}>{children}</div></div> : panel}
+    <PortalHeading title="Member Portal" />
+    <div className={styles.grid}>{panel}<div className={`${styles.stack} ${styles.homeAside}`}>{profile && <div className={styles.homeProfile}>{profile}</div>}{children}</div></div>
   </>
 }
