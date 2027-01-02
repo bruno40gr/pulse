@@ -120,6 +120,7 @@ export default function Conversations({ emailPreview: previewEnabled = false, em
   const [emailSummaries, setEmailSummaries] = useState<LiveThread[]>([])
   const [summaryLoading, setSummaryLoading] = useState(false)
   const [emailSyncState, setEmailSyncState] = useState('')
+  const [emailSyncing, setEmailSyncing] = useState(false)
   const refreshEmailSummaries = useRef<(() => Promise<void>) | null>(null)
   const [summaryError, setSummaryError] = useState('')
   const [readEmailIds, setReadEmailIds] = useState<Set<string>>(() => new Set())
@@ -440,6 +441,15 @@ export default function Conversations({ emailPreview: previewEnabled = false, em
       refreshEmailSummaries.current = null
     }
   }, [embedded, tenantId, mailboxId, location.view, dateFrom, dateTo])
+  const syncEmail = useCallback(async () => {
+    if (emailSyncing) return
+    setEmailSyncing(true); setSummaryError('')
+    try {
+      await requestJson(`/api/conversations/email/sync?tenant=${tenantId}`, { method: 'POST' })
+      await refreshEmailSummaries.current?.()
+    } catch (error) { setSummaryError(error instanceof Error ? error.message : 'Email sync could not start.') }
+    finally { setEmailSyncing(false) }
+  }, [emailSyncing, tenantId])
   useEffect(() => {
     if (!previewHistory) return
     const sampleThreads = createConversationEmailPreview(people)
@@ -875,9 +885,9 @@ export default function Conversations({ emailPreview: previewEnabled = false, em
       </section>
       <section aria-label="Communications list">
       <RichDataTable preferenceSchema={CONVERSATION_TABLE_SCHEMA} preferenceState={tablePreferences} rows={tableRows}
-        displayToolbar={<div role="group" aria-label="Filter conversation channel" style={{ display: 'flex', gap: spacing.sm, flexShrink: 0 }}>
+        displayToolbar={<><div role="group" aria-label="Filter conversation channel" style={{ display: 'flex', gap: spacing.sm, flexShrink: 0 }}>
           {(['all', 'sms', 'email'] as const).map(channel => <ControlButton key={channel} kind="toggle" selected={channelFilter === channel} aria-pressed={channelFilter === channel} onClick={() => setChannelFilter(channel)}>{channel === 'all' ? 'All' : channel === 'sms' ? 'SMS' : 'Email'}</ControlButton>)}
-        </div>} getRowKey={row => row.draft ? `draft:${row.draft.id}` : row.broadcast ? broadcastRowId(row.broadcast.campaignId) : row.person!.id} ariaLabel="Communications" alignToSelectionInset stickyHeaderOffset={0}
+        </div>{channelFilter === 'email' && <Button type="button" variant="secondary" size="sm" disabled={emailSyncing} onClick={() => void syncEmail()}>{emailSyncing ? 'Syncing…' : 'Sync now'}</Button>}</>} getRowKey={row => row.draft ? `draft:${row.draft.id}` : row.broadcast ? broadcastRowId(row.broadcast.campaignId) : row.person!.id} ariaLabel="Communications" alignToSelectionInset stickyHeaderOffset={0}
         loading={tableRows.length === 0 && (summaryLoading || broadcastsLoading)} skeletonRows={8}
         getRowStyle={row => row.person && conversationAttention(row.person.threads).unread ? { background: '#F0F8FA' } : undefined}
         sort={{ key: sort, direction: sortDirection }} onSortChange={next => { setSort(next.key); setSortDirection(next.direction); tablePreferences.updatePreferences({ ...tablePreferences.preferences, sort: next }) }}
