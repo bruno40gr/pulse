@@ -7,7 +7,10 @@ import type { LessonChangePreview, LessonChangeRequestRecord } from '@/lib/acade
 import { ParentPortal } from '@/components/parent-portal/ParentPortal'
 import { LoadingSkeleton } from '@/components/ui/LoadingSkeleton'
 import { portalRecords, type FamilyRecords } from '@/lib/academy/parent-portal-records'
-import type { FamilyAction } from '@/lib/academy/academy-family-preview'
+import type { FamilyAction, PreviewCard } from '@/lib/academy/academy-family-preview'
+import type { ReviewBilling } from '@/components/parent-portal/ParentBilling'
+import { applyParentPortalAction } from '@/lib/academy/academy-parent-portal'
+import { Cards, PayInvoiceForm } from '@/components/academy/content-studio-prototype/students/WorkspaceManagement'
 import type { PreviewNote } from '@/lib/academy/academy-student-preview'
 import { CURRICULUM_LINK, type NoteAttachment } from '@/lib/note-links'
 
@@ -37,6 +40,15 @@ const seed: FamilyRecords = {
     { id: 'review-lesson-5', studentId: 'review-student-1', enrollmentId: 'review-piano', program: 'Piano', date: '2027-01-11', time: '16:00', timezone: 'America/Los_Angeles', duration: 30, teacher: 'Ms. Taylor', room: 'Studio 2', makeup: false, options: eligible },
     { id: 'review-lesson-6', studentId: 'review-student-2', enrollmentId: 'review-guitar', program: 'Guitar', date: '2027-01-12', time: '17:00', timezone: 'America/Los_Angeles', duration: 30, teacher: 'Mr. Jordan', room: 'Studio 3', makeup: false, options: eligible },
     { id: 'review-lesson-7', studentId: 'review-student-2', enrollmentId: 'review-band', program: 'Band', date: '2027-01-14', time: '17:30', timezone: 'America/Los_Angeles', duration: 60, teacher: 'Mr. Jordan', room: 'Band room', makeup: false },
+  ],
+  lessonHistory: [
+    { id: 'history-1', studentId: 'review-student-1', program: 'Piano', date: '2026-12-28', time: '16:00', duration: 30, teacher: 'Ms. Taylor', makeup: false, status: 'Present' },
+    { id: 'history-2', studentId: 'review-student-2', program: 'Band', date: '2026-12-24', time: '17:30', duration: 60, teacher: 'Mr. Jordan', makeup: false, status: 'Present' },
+    { id: 'history-3', studentId: 'review-student-2', program: 'Guitar', date: '2026-12-22', time: '17:00', duration: 30, teacher: 'Mr. Jordan', makeup: false, status: 'Excused absence' },
+    { id: 'history-4', studentId: 'review-student-1', program: 'Piano', date: '2026-12-21', time: '16:00', duration: 30, teacher: 'Ms. Taylor', makeup: false, status: 'Cancelled' },
+    { id: 'history-5', studentId: 'review-student-1', program: 'Piano', date: '2026-12-19', time: '10:30', duration: 30, teacher: 'Ms. Taylor', makeup: true, status: 'Present' },
+    { id: 'history-6', studentId: 'review-student-2', program: 'Band', date: '2026-12-17', time: '17:30', duration: 60, teacher: 'Mr. Jordan', makeup: false, status: 'No-show' },
+    { id: 'history-7', studentId: 'review-student-2', program: 'Guitar', date: '2026-12-15', time: '17:00', duration: 30, teacher: 'Mr. Jordan', makeup: false, status: 'Present' },
   ],
   credits: [
     { id: 'review-credit-1', studentId: 'review-student-1', date: '2026-12-21', program: 'Piano', duration: 30, expires: '2027-01-31' },
@@ -72,6 +84,14 @@ const bookedSeed: MakeupCredit = { ...demoCredit(seed, { id: 'review-credit-book
 
 export function NotesReview() {
   const [records, setRecords] = useState(seed)
+  const [cards, setCards] = useState<PreviewCard[]>([
+    { id: 'review-visa', accountId: 'review-family', payerId: holder.id, cardholderName: 'Alex Adams', label: 'Visa ···· 4242', expires: '12/2030', isDefault: true },
+    { id: 'review-mastercard', accountId: 'review-family', payerId: holder.id, cardholderName: 'Alex Adams', label: 'Mastercard ···· 4444', expires: '08/2029', isDefault: false },
+  ])
+  const [transactions, setTransactions] = useState<ReviewBilling['activity']['transactions']>([
+    { id: 'review-payment-1', invoice: 'review-invoice-1', date: '2027-01-01', method: 'Visa ···· 4242', cents: 28800 },
+    { id: 'review-payment-2', invoice: 'review-invoice-2', date: '2026-12-05', method: 'Visa ···· 4242', cents: 45600 },
+  ])
   const recordRef = useRef(records)
   recordRef.current = records
   const booked = useRef<MakeupCredit[]>([bookedSeed])
@@ -210,5 +230,26 @@ export function NotesReview() {
     }
     return 'Contact not available.'
   }
-  return <ParentPortal live={{ ...portalRecords(records), session: null, changes: { tenant: 'review', refresh: () => {}, transport: lessonTransport, todayOverride: records.today }, booking: student => <PrivateMakeups tenant="review" view="parent" filterStudent={student} transport={makeupTransport} todayOverride={records.today} />, canWriteNotes: true, markNoteRead, saveContact, saveDependent }} onSaveNote={saveNote} />
+  const family = portalRecords(records)
+  const billingData = { ...family.data, demoSchool: true, cards }
+  const payers = [{ id: family.account.holderId, name: family.account.holderName }]
+  function billingAction(action: FamilyAction) {
+    if (!['add-card', 'default-card', 'remove-card', 'pay-invoice', 'pay-invoices'].includes(action.kind)) return 'Action unavailable in this demo.'
+    try {
+      const next = applyParentPortalAction(billingData, family.account.id, action)
+      setCards(next.cards)
+      if (next.paymentAttempts?.length) {
+        setTransactions(current => [...(next.paymentAttempts || []).map(attempt => ({ id: attempt.id, invoice: attempt.invoiceId, date: records.today, method: attempt.method, cents: attempt.amountMinor })), ...current])
+        storeRecords({ ...recordRef.current, invoices: recordRef.current.invoices.map(invoice => ({ ...invoice, paid: next.invoices.find(row => row.id === invoice.id)?.paidMinor ?? invoice.paid })) })
+      }
+      return null
+    } catch (error) { return error instanceof Error ? error.message : 'Unable to complete demo action.' }
+  }
+  const reviewBilling: ReviewBilling = {
+    activity: { payers: [family.account.holderName], holders: [], requests: [], transactions },
+    defaultCard: cards.find(card => card.isDefault)?.label,
+    renderCards: back => <Cards data={billingData} account={family.account} payerOptions={payers} intent={{ kind: 'cards' }} onApply={billingAction} onClose={back} />,
+    renderPayment: (ids, back, manage) => <PayInvoiceForm data={billingData} account={family.account} payerOptions={payers} intent={ids.length === 1 ? { kind: 'pay', invoiceId: ids[0] } : { kind: 'pay-all', invoiceIds: ids }} onApply={billingAction} onClose={back} onOpenBillingAccount={manage} />,
+  }
+  return <ParentPortal live={{ ...family, reviewBilling, session: null, changes: { tenant: 'review', refresh: () => {}, transport: lessonTransport, todayOverride: records.today }, booking: student => <PrivateMakeups tenant="review" view="parent" filterStudent={student} transport={makeupTransport} todayOverride={records.today} />, canWriteNotes: true, markNoteRead, saveContact, saveDependent }} onSaveNote={saveNote} />
 }

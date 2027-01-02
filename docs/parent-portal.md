@@ -39,3 +39,9 @@ The approved family sign-in method is an emailed one-time code. In addition to t
 - The portal accepts requests only for the matched school and holder address. Each grant allows one request per minute and at most five verification attempts in ten minutes. The provider verifies and consumes the code. No code goes into a URL or school table. The initial response does not disclose whether the address has access.
 - The portal session uses an HTTP-only cookie scoped to `/api/academy/parent-portal`. Signing out clears that session. A separate staff session remains independent. A denied or expired family session returns the parent to sign-in.
 - Local checks use fictional records and a simulated mail provider. Before production, test first-time and returning delivery, invalid and expired codes, sign-out and revoked access with a controlled mailbox. No live delivery is part of the local test suite.
+
+### Attendance and billing review (January 2027)
+
+Home retains the shared actionable lesson cards. The existing list and six/seven-day calendar remain in Lessons; Past lessons uses the shared responsive table with the student and date filters and no scheduling actions. The read-only attendance RPC in `supabase/pending/parent-attendance.sql` uses the exact student scope already resolved by the authenticated schedule. Rehearse and install the pending SQL before enabling live attendance; if missing, the UI reports unavailable rather than implying no attendance.
+
+The populated notes-review route supplies fictional attendance, invoices, transactions and saved-card metadata. Its payment and card actions reuse the Beta forms and local ledger; they never contact payment endpoints. The live Billing surface preserves verified invoices, transactions and payer requests. A production provider, tokenized card setup, consent, collection and reconciliation are separate work; sample-card forms must never be mounted on a real family session.

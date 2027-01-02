@@ -7,6 +7,15 @@ import { supabaseAdmin } from '@/lib/supabase/admin'
 const headers = { 'Cache-Control': 'private, no-store', Vary: 'Cookie, Authorization' }
 const fail = (status: number) => NextResponse.json({ error: 'Parent portal unavailable.' }, { status, headers })
 
+// The authenticated schedule RPC is the authority for the exact student scope.
+// Never accept a student identifier from a query parameter.
+async function attendance(tenant: string, students: { id: string }[]) {
+  const ids = students.map(student => student.id)
+  if (!ids.length) return []
+  const { data, error } = await supabaseAdmin.rpc('parent_attendance_for_students', { p_tenant: tenant, p_students: ids })
+  return error || !Array.isArray(data) ? null : data
+}
+
 export async function GET(request: Request) {
   if (process.env.ENABLE_PARENT_PORTAL !== 'true') return fail(404)
   const url = new URL(request.url)
@@ -24,7 +33,7 @@ export async function GET(request: Request) {
       })
       if (error?.code === '42501') return session.apply(fail(403), true)
       if (error || !Array.isArray(data?.students) || !Array.isArray(data?.lessons)) return fail(503)
-      return session.apply(NextResponse.json({ ...data, familyOnly: true, emailSession: true }, { headers }))
+      return session.apply(NextResponse.json({ ...data, lessonHistory: await attendance(tenant, data.students), familyOnly: true, emailSession: true }, { headers }))
     }
     const access = await authorizeTenantRequest(request, { allowDemo: false })
     const actor = access.ok ? access.context : null
@@ -40,6 +49,6 @@ export async function GET(request: Request) {
       : await supabaseAdmin.rpc('parent_login_schedule', { p_tenant: tenant, p_login: login })
     if (error?.code === '42501') return fail(403)
     if (error || !data || !Array.isArray(data.students) || !Array.isArray(data.lessons)) return fail(503)
-    return NextResponse.json({ ...data, familyOnly: !actor }, { headers })
+    return NextResponse.json({ ...data, lessonHistory: await attendance(tenant, data.students), familyOnly: !actor }, { headers })
   } catch { return fail(503) }
 }
