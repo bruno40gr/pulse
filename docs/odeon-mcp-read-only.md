@@ -179,3 +179,38 @@ Auth identity provider but accepts a verified email/password for the requested
 academy; it never uses the existing legacy school password or assumes the
 original academy. A distinct staging alias must receive a URL-scoped deployment
 protection exception, never a project-wide exception or production credential.
+
+## Hosted staging acceptance — January 2, 2027
+
+An isolated rehearsal used the staging Auth Admin API to create three brand-new
+fictional identities (an owner in each of two academies and a restricted staff
+member). It executed the actual hosted OAuth login and consent page, callback,
+PKCE token exchange and MCP HTTP requests. No real user was used or queried.
+
+- All three completed sign-in, consent, token exchange, MCP initialization,
+  tool discovery, and refresh.
+- Incorrect PKCE verifiers, code replay, cross-academy code and bearer use,
+  and arbitrary tenant tool arguments were denied. Rotating refresh credentials
+  invalidated the old bearer; replay of the old refresh revoked the grant.
+- Both owners discovered eight tools; restricted staff discovered four.
+  Restricted staff billing was absent from discovery and a direct call was
+  denied. Both owner enrollment reads returned a verified result.
+- The other reads failed closed with source unavailable. The first staging
+  workspace has no saved timezone or calendar coverage policy; the second is a
+  demo snapshot with no reviewed coverage. Staging also lacks the native
+  billing/lifecycle tables and the three reporting readers. Do not misrepresent
+  these gaps as zero activity, substitute snapshot data for native records, or
+  assert a commitments review that did not occur.
+- Temporary grants and identities were removed after rehearsal. The one-time
+  staging provisioning function is now a JWT-protected inert 410 response;
+  its temporary ticket table and networking extension were removed. No legacy
+  account, production schema, real contact, or production deployment changed.
+
+This verifies the hosted OAuth and MCP authorization protocol end to end
+against the real staging service, not the ChatGPT app's own connection flow.
+A persistent fictional operator identity for that flow requires explicit
+approval. A dedicated native-data staging rehearsal with reviewed coverage,
+billing schema, and fabricated-but-persisted native business records (or a
+separately authorized isolated test database) remains necessary for full domain
+acceptance. Keep the native Agent on hold. Production issuer review, durable
+audit retention review and separate production activation approval remain gates.

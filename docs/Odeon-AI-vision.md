@@ -229,3 +229,11 @@ limits. It is intentionally pinned to the staging database. A public
 staging-only endpoint and two claimed synthetic identities are prerequisites
 for a signed-in ChatGPT acceptance test. Production OAuth/provider review and
 real-school access require separate approval.
+
+The hosted staging OAuth rehearsal subsequently passed actual login, consent,
+PKCE, refresh/revocation, cross-academy rejection, role discovery and direct
+permission denial with temporary fictional identities. Enrollment reads returned
+verified results. Calendar/attendance/staffing and billing correctly reported
+unavailable because the staging source is incomplete; do not fake native data
+or production readiness. ChatGPT app registration and full native-data
+acceptance remain outstanding. All temporary identities and grants were removed.
