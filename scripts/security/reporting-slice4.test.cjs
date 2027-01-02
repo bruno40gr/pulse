@@ -693,7 +693,7 @@ test('ODE-27: conversational routing accepts only verified plans and uses school
 test('private desk checks owner and school before model use and forwards only a bounded plan',async t=>{
   const saved = { ...process.env }
   const before = global.fetch
-  const flags = {NEXT_PUBLIC_ODEON_AGENT:'pilot', ODEON_AGENT_CALENDAR:'1', ODEON_AGENT_DESK:'1', ODEON_AGENT_PILOT_TENANT:TENANT, OPENAI_API_KEY:'test-only'}
+  const flags = {NEXT_PUBLIC_ENABLE_NATIVE_ENROLLMENT:'true', NEXT_PUBLIC_ODEON_AGENT:'pilot', ODEON_AGENT_CALENDAR:'1', ODEON_AGENT_DESK:'1', ODEON_AGENT_PILOT_TENANT:TENANT, OPENAI_API_KEY:'test-only'}
   Object.assign(process.env,flags)
   t.after(()=>{
     global.fetch=before
@@ -711,6 +711,14 @@ test('private desk checks owner and school before model use and forwards only a 
     return Response.json({choices:[{finish_reason:'stop',message:{content:'{"tool":"students"}'}}]})
   }
   const {POST}=loadTs('app/api/reporting/ask/route.ts',{
+    '@/lib/agent/calendar-server':{checkCalendar:async(_request,tenant,question,prior,student,_roster,_inquiry,handoff)=>{
+      assert.equal(tenant,TENANT)
+      assert.equal(student,true)
+      assert.equal(prior.source,'original')
+      assert.equal(handoff,true)
+      return {status:'answered',question,answer:'Calendar review'}
+    }},
+    '@/lib/agent/inquiry-plan.mjs':await import('../../lib/agent/inquiry-plan.mjs'),
     '@/lib/agent/desk-plan.mjs':await import('../../lib/agent/desk-plan.mjs'),
     '@/lib/agent/desk-server':{readDesk:async(_req,tenant,q,tool,prior)=>({tenant,q,tool,day:prior?.day})},
     '@/lib/tenant-request':{authorizeTenantRequest:async()=>({ok:true,tenantId:TENANT,context:actor})},
@@ -731,10 +739,60 @@ test('private desk checks owner and school before model use and forwards only a 
   process.env.ODEON_AGENT_PILOT_TENANT=TENANT
   const result=await (await ask('How many are in groups?')).json()
   assert.equal(result.tool,'students')
+  for (const q of ['Who is the busiest teacher', 'Who is our busiest teacher meaning who has more lessons']) {
+    const routed=await (await ask(q)).json()
+    assert.equal(routed.tool,'analysis')
+    assert.equal(routed.tenant,TENANT)
+  }
   assert.equal(result.day,'2027-01-02')
   assert.equal(plans.length,1)
   assert.equal(plans[0].store,false)
   assert.doesNotMatch(JSON.stringify(plans),/sensitive-member|private"|2027-01-02|11111111|test-only/)
+  assert.equal((await (await ask('Book a makeup')).json()).status,'clarify')
+  assert.equal((await (await ask('Go ahead')).json()).status,'clarify')
+  for (const q of ['Book a makeup','Confirm the move','Go ahead','Book it at 4:30pm']) {
+    const response = await POST(new Request('https://example.org/api/reporting/ask',{
+      method:'POST',body:JSON.stringify({q,membershipId:actor.membershipId,schedule:{source:'original'}})
+    }))
+    assert.equal((await response.json()).answer,'Calendar review')
+  }
+  for (const q of ['Confirm enrollment', 'Enroll this student for piano on Thursdays - semiprivate', 'Open enrollment']) {
+    const handoff = await (await ask(q)).json()
+    assert.equal(handoff.openEnrollment,true)
+    assert.equal(handoff.reportId,undefined)
+    assert.equal(handoff.schedule,undefined)
+  }
+  actor.roleKey='admin'
+  assert.equal((await ask('Open enrollment')).status,403)
+  actor.roleKey='owner'
+  process.env.NEXT_PUBLIC_ENABLE_NATIVE_ENROLLMENT='false'
+  assert.equal((await (await ask('Confirm enrollment')).json()).status,'unavailable')
   await ask('How many students with Jane Doe?')
   assert.equal(plans.length,1)
+})
+
+test('billing lookup rechecks owner, tenant, membership and never sends the family name to the model', async t => {
+  const flags={NEXT_PUBLIC_ODEON_AGENT:'pilot',ODEON_AGENT_PILOT_TENANT:TENANT,ODEON_AGENT_CALENDAR:'1',ODEON_AGENT_DESK:'1'}
+  const saved={...process.env}
+  Object.assign(process.env,flags)
+  t.after(()=>{for(const key of Object.keys(flags)) if(saved[key]===undefined) delete process.env[key]; else process.env[key]=saved[key]})
+  const actor={roleKey:'admin',membershipId:'m',permissions:new Set()}
+  const reads=[]
+  const {POST}=loadTs('app/api/reporting/ask/route.ts',{
+    '@/lib/tenant-request':{authorizeTenantRequest:async()=>({ok:true,tenantId:TENANT,context:actor})},
+    '@/lib/permissions':{PERMISSIONS:{}},'@/lib/account-data-review':{accountDataReviewEnabled:()=>false},
+    '@/lib/reporting-contract':loadTs('lib/reporting-contract.ts'),'@/lib/reporting-ask':loadAsk(),
+    '@/lib/agent/billing':loadTs('lib/agent/billing.ts'),
+    '@/lib/supabase/admin':{supabaseAdmin:{
+      rpc:async(name,args)=>{reads.push([name,args.p_tenant]);return {data:{accounts:[],subscriptions:[]}}},
+      from:()=>({select:()=>({eq:()=>({maybeSingle:async()=>({data:{state:{setup:{school:[{values:{timezone:'America/Los_Angeles'}}]}}}})})})})
+    }}
+  })
+  const ask=(membershipId='m')=>POST(new Request('https://example.org/api/reporting/ask',{method:'POST',body:JSON.stringify({membershipId,q:'Balance for Alex Lane'})}))
+  assert.equal((await ask()).status,403)
+  actor.roleKey='owner'
+  assert.equal((await ask('stale')).status,403)
+  assert.equal(reads.length,0)
+  assert.equal((await (await ask()).json()).status,'clarify')
+  assert.deepEqual(reads,[['read_reporting_payments',TENANT],['read_reporting_tuition',TENANT]])
 })

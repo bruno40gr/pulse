@@ -59,15 +59,31 @@ export function storedEmailThreads(rows: StoredEmail[], people: ConversationPers
   return [...threads.values()]
 }
 
+type ImportJob = { job_key: string; status: string; addresses: string[] }
+
 /** Both scheduled preloading and selected-range reads use the same durable job. */
 export async function queueStoredEmailImport(tenant: string, connection: string, addresses: string[], range: { start: number; end: number }) {
-  const audience = createHash('sha256').update(addresses.join('\n')).digest('hex')
-  const key = `import:${range.start}:${range.end}:${audience}`
-  const jobs = [
-    { tenant_id: tenant, connection_id: connection, kind: 'import', job_key: key, range_start: new Date(range.start).toISOString(), range_end: new Date(range.end).toISOString(), addresses },
+  const audience = [...new Set(addresses.map(address => address.trim().toLowerCase()))].sort()
+  const keyFor = (list: string[]) => `import:${range.start}:${range.end}:${createHash('sha256').update(list.join('\n')).digest('hex')}`
+  const rangeStart = new Date(range.start).toISOString(), rangeEnd = new Date(range.end).toISOString()
+  const existing = await db.from('conversation_email_jobs').select('job_key,status,addresses')
+    .eq('tenant_id', tenant).eq('connection_id', connection).eq('kind', 'import')
+    .eq('range_start', rangeStart).eq('range_end', rangeEnd).order('updated_at', { ascending: false }).limit(200)
+  if (existing.error) throw new Error('Email storage is not ready. Your draft has not changed.')
+  const jobs = (existing.data || []) as ImportJob[]
+  // Every import for this range already covers the addresses it was queued for,
+  // finished or not. A lead or member added later therefore scans only their own
+  // address instead of restarting the range and reporting it as still importing.
+  const covered = new Set(jobs.flatMap(job => job.addresses.map(address => address.toLowerCase())))
+  const missing = audience.filter(address => !covered.has(address))
+  const running = jobs.find(job => job.status !== 'complete')
+  const complete = jobs.find(job => job.status === 'complete')
+  const key = missing.length ? keyFor(missing) : running?.job_key || complete?.job_key || keyFor([])
+  const queue = [
+    ...(missing.length ? [{ tenant_id: tenant, connection_id: connection, kind: 'import', job_key: keyFor(missing), range_start: rangeStart, range_end: rangeEnd, addresses: missing }] : []),
     { tenant_id: tenant, connection_id: connection, kind: 'history', job_key: 'history', addresses: [] },
   ]
-  const queued = await db.from('conversation_email_jobs').upsert(jobs, { onConflict: 'tenant_id,connection_id,job_key', ignoreDuplicates: true })
+  const queued = await db.from('conversation_email_jobs').upsert(queue, { onConflict: 'tenant_id,connection_id,job_key', ignoreDuplicates: true })
   if (queued.error) throw new Error('Email storage is not ready. Your draft has not changed.')
   return key
 }

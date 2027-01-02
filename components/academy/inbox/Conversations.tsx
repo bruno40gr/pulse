@@ -40,7 +40,8 @@ import { compareConversations, conversationAttention, CONVERSATIONS_HOME_EVENT, 
 import { ProfilePanelSkeleton } from '@/components/academy/ui/ProfilePanelSkeleton'
 import { CommunicationsSkeleton } from './CommunicationsSkeleton'
 import type { ConversationChannel } from '@/lib/academy/conversation-links'
-import { currentEmailMonth, emailDateRange, isLeadEmailContact } from '@/lib/academy/conversation-email-range'
+import { useConversationDates } from '@/lib/useConversationDates'
+import { localEmailBounds, localMessageDay, emailDateRange, isInboxEmailContact } from '@/lib/academy/conversation-email-range'
 import { loadConversationEmailPages } from '@/lib/academy/conversation-email-pages'
 import { mergeEmailPages } from '@/lib/academy/conversation-email-merge'
 import { startStoredEmailRefresh } from '@/lib/academy/conversation-email-refresh'
@@ -149,8 +150,7 @@ export default function Conversations({ emailPreview: previewEnabled = false, em
   const [templateError, setTemplateError] = useState('')
   const [search, setSearch] = useState('')
   const [channelFilter, setChannelFilter] = useState<ConversationFilter>('all')
-  const [dateFrom, setDateFrom] = useState(() => currentEmailMonth().from)
-  const [dateTo, setDateTo] = useState(() => currentEmailMonth().to)
+  const { fields: dateFields, dateFrom, dateTo, changeDate, resetDates } = useConversationDates()
   const [sort, setSort] = useState<ConversationSort>('time')
   const [sortDirection, setSortDirection] = useState<'asc' | 'desc'>('desc')
   const workspace = useRef<HTMLDivElement>(null)
@@ -207,7 +207,7 @@ export default function Conversations({ emailPreview: previewEnabled = false, em
       setLocation(initialLocation)
       setProfile(null)
       setNewMessageOpen(false)
-      setSearch(''); setDateFrom(''); setDateTo('')
+      setSearch(''); resetDates()
       remembered.current = {}
       // Remove recipient-compose parameters so another click cannot reopen a draft.
       window.history.replaceState({ ...window.history.state, odeonWorkspace: undefined }, '', window.location.pathname)
@@ -215,7 +215,7 @@ export default function Conversations({ emailPreview: previewEnabled = false, em
     }
     window.addEventListener(CONVERSATIONS_HOME_EVENT, reset)
     return () => window.removeEventListener(CONVERSATIONS_HOME_EVENT, reset)
-  }, [refreshSms, embedded])
+  }, [resetDates, refreshSms, embedded])
   useEffect(() => {
     const resize = () => {
       if (workspace.current) setWorkspaceHeight(Math.max(360, window.innerHeight - workspace.current.getBoundingClientRect().top - (mobile ? 12 : 28)))
@@ -275,7 +275,7 @@ export default function Conversations({ emailPreview: previewEnabled = false, em
       try {
         let summaries: LiveThread[] = []
         await loadConversationEmailPages<LiveThread>(async cursor => {
-          const params = new URLSearchParams({ tenant: tenantId, mailbox: mailboxId, summary: '1', from: dateFrom, to: dateTo })
+          const params = new URLSearchParams({ tenant: tenantId, mailbox: mailboxId, summary: '1', from: dateFrom, to: dateTo, ...localEmailBounds(dateFrom, dateTo) })
           if (cursor) params.set('cursor', cursor)
           const data = await requestJson(`/api/conversations/email?${params}`, { signal: controller.signal })
           stored = !!data.sync
@@ -304,14 +304,14 @@ export default function Conversations({ emailPreview: previewEnabled = false, em
   }, [previewHistory, people])
   const emailRequest = useRef(0)
   const loadEmails = useCallback(async (personId: string, quiet = false) => {
-    if (!mailboxId || !personId || !tenantId || !people.some(person => person.id === personId && person.email.trim() && isLeadEmailContact(person))) return
+    if (!mailboxId || !personId || !tenantId || !people.some(person => person.id === personId && person.email.trim() && isInboxEmailContact(person))) return
     const request = ++emailRequest.current
     if (!quiet) { setEmailLoading(true); setEmailError('') }
     try {
       let history: LiveThread[] = []
       let stored = false
       await loadConversationEmailPages<LiveThread>(async cursor => {
-        const params = new URLSearchParams({ tenant: tenantId, mailbox: mailboxId, person: personId, from: dateFrom, to: dateTo })
+        const params = new URLSearchParams({ tenant: tenantId, mailbox: mailboxId, person: personId, from: dateFrom, to: dateTo, ...localEmailBounds(dateFrom, dateTo) })
         if (cursor) params.set('cursor', cursor)
         const data = await requestJson(`/api/conversations/email?${params}`)
         stored = !!data.sync
@@ -358,9 +358,9 @@ export default function Conversations({ emailPreview: previewEnabled = false, em
   const scopeEmail = (thread: LiveThread): LiveThread => {
     if (thread.channel !== 'email' || emailDrafts[thread.id]) return thread
     const person = people.find(person => person.id === thread.contactId)
-    if (!person || !isLeadEmailContact(person)) return { ...thread, messages: [] }
+    if (!person || !isInboxEmailContact(person)) return { ...thread, messages: [] }
     try {
-      const range = emailDateRange(dateFrom, dateTo)
+      const range = emailDateRange(dateFrom, dateTo, new Date(), localEmailBounds(dateFrom, dateTo))
       return { ...thread, messages: thread.messages.filter(message => {
         const timestamp = Date.parse(message.timestamp || '')
         return timestamp >= range.start && timestamp < range.end
@@ -432,7 +432,7 @@ export default function Conversations({ emailPreview: previewEnabled = false, em
   const visibleContacts = filterConversationChannels(contacts, channelFilter).filter(person => {
     if (channelFilter === 'email' && !person.threads.some(thread => thread.channel === 'email' && thread.messages.length)) return false
     const matches = `${person.name} ${person.student} ${person.email} ${person.phone} ${person.threads.flatMap(thread => thread.messages.map(message => message.body)).join(' ')}`.toLowerCase().includes(search.trim().toLowerCase())
-    const date = latestMessage(person)?.timestamp?.slice(0, 10) || ''
+    const date = localMessageDay(latestMessage(person)?.timestamp)
     return matches && (!dateFrom || date >= dateFrom) && (!dateTo || date <= dateTo)
   }).sort((a, b) => compareConversations(a, b, sort, sortDirection))
   const showEmailList = desktop || (location.screen === 'list' && emails.length > 0)
@@ -574,8 +574,8 @@ export default function Conversations({ emailPreview: previewEnabled = false, em
     {location.view === 'contacts' ? <div style={{ width: '100%', minWidth: 0 }}>
       <section aria-label="Communication filters" style={{ display: 'grid', gridTemplateColumns: mobile ? 'minmax(0, 1fr)' : 'minmax(0, 2fr) repeat(2, minmax(0, 1fr))', alignItems: 'end', gap: spacing.md, marginBottom: spacing.lg }}>
         <Input type="search" aria-label="Search communications" placeholder="Search communications…" value={search} onChange={event => setSearch(event.target.value)} />
-        <Input type="date" aria-label="From date" label="From date" value={dateFrom} max={dateTo || undefined} onChange={event => setDateFrom(event.target.value)} />
-        <Input type="date" aria-label="To date" label="To date" value={dateTo} min={dateFrom || undefined} onChange={event => setDateTo(event.target.value)} />
+        <Input type="date" aria-label="From date" label="From date" value={dateFields.from} max={dateFields.to || undefined} onChange={event => changeDate('from', event.target.value)} />
+        <Input type="date" aria-label="To date" label="To date" value={dateFields.to} min={dateFields.from || undefined} onChange={event => changeDate('to', event.target.value)} />
       </section>
       {newSms?.body.trim() && <Notice title="You have a message in draft" style={{ marginBottom: spacing.md }}><p style={{ ...meta, ...draftPreviewStyle }}>{draftPreview(newSms.body)}</p><div style={row}><Button variant="secondary" onClick={() => setNewSms(null)}>Discard draft</Button><Button onClick={() => navigate({ view: 'sms-compose', activeId: newSms.id, channel: 'sms' })}>Continue draft</Button></div></Notice>}
       {Object.entries(smsDrafts).filter(([, body]) => body.trim()).map(([id]) => { const thread = threads.find(item => item.id === id); return thread ? <Notice key={id} title="You have a message in draft" style={{ marginBottom: spacing.md }}><p style={{ ...meta, ...draftPreviewStyle }}>{draftPreview(smsDrafts[id])}</p><div style={row}><Button variant="secondary" onClick={() => setSmsDrafts(current => { const next = { ...current }; delete next[id]; return next })}>Discard draft</Button><Button onClick={() => navigate({ view: 'contact', contactId: thread.contactId, channel: 'sms', activeId: thread.id, screen: 'reader' })}>Continue draft</Button></div></Notice> : null })}

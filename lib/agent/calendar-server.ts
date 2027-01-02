@@ -7,7 +7,7 @@ import { rosterAnswer } from './roster'
 import { studentLesson } from './student-lesson'
 import { availabilityAnswer, type SlotContext } from './availability'
 
-export async function checkCalendar(request: Request, tenant: string, question: string, previous?: SlotContext, student = false, roster?: { day?: unknown }) {
+export async function checkCalendar(request: Request, tenant: string, question: string, previous?: SlotContext, student = false, roster?: { day?: unknown }, inquiryMode = false, handoff = false) {
   const unavailable = { status: 'unavailable', question, answer: 'I couldn’t verify the full schedule. Check Calendar before offering a time.' }
   if (process.env.ENABLE_OPERATIONAL_EVENTS !== 'true') return unavailable
   try {
@@ -25,9 +25,13 @@ export async function checkCalendar(request: Request, tenant: string, question: 
     if (!school.ok || !calendar.ok) return unavailable
     const data = await calendar.json()
     if (data.tenant !== tenant || data.eventsUnavailable || !data.availabilityComplete) return unavailable
+    if (inquiryMode) {
+      const { inquiry } = await import("./inquiry")
+      return inquiry(await school.json(), data.occurrences, state, question, previous as unknown as Parameters<typeof inquiry>[4])
+    }
     if (roster) return rosterAnswer(await school.json(), data.occurrences, question, roster.day)
     if (student) {
-      if (!data.canManageMakeups) return unavailable
+      if (!data.canManageMakeups) return { ...unavailable, answer: 'I couldn’t verify whether this is a regular lesson or a makeup. Check the original lesson in Calendar.' }
       return await studentLesson(await school.json(), data.occurrences, state, question, previous, async input => {
         const lookup = get('operational-calendar/makeups')
         const headers = new Headers(lookup.headers)
@@ -38,7 +42,7 @@ export async function checkCalendar(request: Request, tenant: string, question: 
         }))
         if (!response.ok) throw new Error('Credit lookup unavailable')
         return response.json()
-      })
+      }, new Date(), handoff)
     }
     return availabilityAnswer(await school.json(), data.occurrences, state, question, previous)
   } catch {

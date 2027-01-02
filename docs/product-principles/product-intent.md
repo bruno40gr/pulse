@@ -358,4 +358,8 @@ implementation gaps live in `docs/odeon-delivery-control.md`.
   retries by confirmation token. Pending requests issue a reference code, appear
   in Parent Portal › Lessons with status and Withdraw support, and surface in
   Admin calendar › Requests for staff approval or decline with a plain-language
-  reason shown back to the family.
+  reason shown back to the family. Member Portal retains the shared Beta lesson
+  selection experience and credit cards. Families can plan up to four eligible
+  one-time moves together and select eligible cancellations together; each real
+  change retains its own server review, idempotent confirmation and result.
+  The makeup calendar opens only after selecting a credit.

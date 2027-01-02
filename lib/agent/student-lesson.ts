@@ -13,9 +13,9 @@ const showTime = (time: string) => (Number(time.slice(0, 2)) % 12 || 12) + time.
 const sameSource = (o: CalendarOccurrence) => JSON.stringify([o.id, o.seriesRevision, o.date, o.start, o.end, o.teacherId, o.studentIds, o.serviceId, o.enrollmentId])
 
 export async function studentLesson(school: NativeSchool, calendar: CalendarOccurrence[], workspace: AcademyWorkspaceState,
-  question: string, previous: SlotContext | undefined, read: ReadMakeups, now = new Date()) {
+  question: string, previous: SlotContext | undefined, read: ReadMakeups, now = new Date(), handoff = false) {
   const clarify = (answer: string) => ({ status: 'clarify', question, answer })
-  if (/\b(?:weekly|recurring|series|permanent\w*|every|cancel|hold|transfer|confirm)\b/i.test(question))
+  if (!handoff && /\b(?:weekly|recurring|series|permanent\w*|every|cancel|hold|transfer|confirm)\b/i.test(question))
     return clarify('I can check one upcoming private lesson. Which lesson should I check?')
   const makeup = /\b(?:make[ -]?ups?|credits?|expir\w*)\b/i.test(question)
   const move = /\b(?:move|reschedule|moving|rescheduling)\b/i.test(question)
@@ -66,6 +66,20 @@ export async function studentLesson(school: NativeSchool, calendar: CalendarOccu
   }
   const destination = target.at(-1) ?? question
   const sourceLabel = student + ' · ' + lesson.program + ' · ' + showDay(lesson.date) + ' at ' + showTime(lesson.start)
+  if (handoff) {
+    if (!previous?.source) return clarify('Which student and lesson should I check?')
+    const extra = makeup || (!move && previous.makeup === true)
+    if (extra) {
+      const { credits } = await read({action:'list',enrollment:lesson.enrollmentId})
+      if (!Array.isArray(credits)) throw new Error('Makeups unavailable')
+      if (!credits.some(c => !c.booking && !c.scheduled && (!c.expires || Date.parse(c.expires) > now.getTime())))
+        return {status:'answered',question,answer:student + ' has no unused makeup credits for this enrollment.'}
+    }
+    return {status:'answered',question,openCalendar:true,schedule:{...context,makeup:extra},
+      answer:sourceLabel + '. ' + (extra
+        ? 'Open the lesson in Calendar and choose Makeups to review the credit and book an extra lesson.'
+        : 'Open the lesson in Calendar and choose Reschedule lesson. Select the new time and review the change before confirming.')}
+  }
   if (explain) return {
     status: 'answered', question, schedule: { ...context, makeup: !!previous?.makeup },
     answer: previous?.makeup

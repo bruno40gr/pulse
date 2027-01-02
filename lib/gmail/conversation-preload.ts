@@ -1,6 +1,6 @@
 import { crmSupabaseAdmin as db } from '@/lib/supabase/crm-admin'
 import { conversationDirectory } from '@/lib/conversations-directory'
-import { emailDateRange, isLeadEmailContact } from '@/lib/conversation-email-range'
+import { emailDateRange, isInboxEmailContact } from '@/lib/conversation-email-range'
 import { validEmail } from './conversations'
 import { queueStoredEmailImport } from './conversation-store'
 
@@ -19,8 +19,8 @@ export async function preloadConversationEmail(deadline: number) {
       if (Date.now() + 3000 >= deadline) return queued
       let addresses = audiences.get(mailbox.tenant_id)
       if (!addresses) {
-        const people = await conversationDirectory(mailbox.tenant_id, false, true)
-        addresses = [...new Set(people.filter(isLeadEmailContact).map(person => person.email.trim().toLowerCase()).filter(validEmail))].sort()
+        const people = await conversationDirectory(mailbox.tenant_id, true, true)
+        addresses = [...new Set(people.filter(isInboxEmailContact).map(person => person.email.trim().toLowerCase()).filter(validEmail))].sort()
         audiences.set(mailbox.tenant_id, addresses)
       }
       if (!addresses.length || Date.now() + 3000 >= deadline) continue

@@ -11,7 +11,7 @@ import { personThread, type LiveThread } from '@/lib/conversations-live'
 import { writeAccountAuditEvent } from '@/lib/account-audit'
 import { isConversationEmailPreview } from '@/lib/conversations-preview'
 import { GmailReadError } from '@/lib/gmail/google'
-import { emailDateRange, isLeadEmailContact } from '@/lib/conversation-email-range'
+import { emailDateRange, inboxEmailPeople, isInboxEmailContact } from '@/lib/conversation-email-range'
 import { conversationEmailQuery } from '@/lib/conversation-email-query'
 import { readStoredEmail, storedMailbox, InvalidStoredEmailCursor } from '@/lib/gmail/conversation-store'
 import { formatCommunicationTimestamp } from '@/lib/communication-time'
@@ -47,15 +47,18 @@ export async function GET(request: Request) {
     }
     const summary = params.get('summary') === '1'
     stage = 'directory'
-    const people = (await directory(access)).filter(person => !summary || isLeadEmailContact(person))
+    // The summary is one row per address: a student routed to the account holder
+    // never repeats the holder's conversation with the same email.
+    const directoryPeople = await directory(access)
+    const people = summary ? inboxEmailPeople(directoryPeople) : directoryPeople
     const person = people.find(person => person.id === params.get('person'))
     if (!summary && (!person || !validEmail(person.email))) return NextResponse.json({ error: 'Email contact not found.' }, { status: 404, headers })
     let range: ReturnType<typeof emailDateRange>
-    try { range = emailDateRange(params.get('from'), params.get('to')) }
+    try { range = emailDateRange(params.get('from'), params.get('to'), undefined, { startOffset: params.get('startOffset') || '0', endOffset: params.get('endOffset') || '0' }) }
     catch { return NextResponse.json({ error: 'Choose a valid email date range.' }, { status: 400, headers }) }
-    // The durable cache is lead-scoped. Use the existing authorized Gmail path
+    // The durable cache covers leads and current members. Use the existing authorized Gmail path
     // for one contact rather than changing the shared cache or worker audience.
-    if (process.env.CONVERSATION_EMAIL_STORE === '1' && (summary || (person && isLeadEmailContact(person)))) {
+    if (process.env.CONVERSATION_EMAIL_STORE === '1' && (summary || (person && isInboxEmailContact(person)))) {
       const mailbox = await storedMailbox(access.tenantId, mailboxId, access.context.membershipId)
       return NextResponse.json(await readStoredEmail(access.tenantId, mailbox, summary ? people : [person!], range, summary, params.get('cursor')), { headers })
     }

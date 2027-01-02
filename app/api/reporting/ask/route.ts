@@ -76,9 +76,63 @@ async function answer(request: Request, agent: boolean) {
       return reply({ error: 'Check your school and account access.' }, 403)
     }
     question = typeof body.q === 'string' ? body.q.trim() : ''
-    if (!question || question.length > 400) return reply({ error: 'Enter a question up to 400 characters.' }, 400)
+    const limit = pilot ? 6000 : 400
+    if (!question || question.length > limit) return reply({ error: 'Enter a question up to ' + limit + ' characters.' }, 400)
+    // Enrollment owns student and payer selection, final checks and confirmation.
+    const enrollmentRequest = /^(?:(?:please|can you|could you|let['’]s|i want to|how do i)\s+)*(?:enroll(?:ing)?\b|(?:open|start|prepare|confirm|finish|continue|review|complete|create)\s+(?:(?:the|an?|this|their|her|his|new|with)\s+)*enroll?ment\b)/i
+    if (pilot && enrollmentRequest.test(question)) {
+      if (process.env.NEXT_PUBLIC_ENABLE_NATIVE_ENROLLMENT !== 'true' || accountDataReviewEnabled())
+        return reply({ status: 'unavailable', question, answer: 'Enrollment is unavailable in this workspace.' })
+      const fromInquiry = body.schedule?.kind === 'inquiry'
+      return reply({
+        status: 'answered', question, openEnrollment: true,
+        answer: fromInquiry
+          ? 'Use the options above as a starting point. Choose the student and payer in Enrollment, then verify the full schedule and tuition before confirming.'
+          : 'In Enrollment, open an existing draft or choose Add booking. Review the student, payer, schedule and tuition there before confirming.',
+      })
+    }
+    if (pilot && process.env.ODEON_AGENT_DESK === '1' && process.env.ODEON_AGENT_CALENDAR === '1' && !accountDataReviewEnabled()) {
+      if (body.schedule?.kind === 'billing' || /\b(?:balance|invoices?|credits?|tuition|owe|pay next month)\b/i.test(question)) {
+        const { billingRequest, billingAnswer } = await import('@/lib/agent/billing')
+        const lookup = billingRequest(question, body.schedule)
+        if (lookup) {
+          const unavailable = () => reply({status:'unavailable', question, answer:'I couldn’t verify the billing records for this request.'})
+          try {
+            const [payments, tuition, workspace] = await Promise.all([
+              supabaseAdmin.rpc('read_reporting_payments', {p_tenant:access.tenantId,p_as_of:null}),
+              supabaseAdmin.rpc('read_reporting_tuition', {p_tenant:access.tenantId}),
+              supabaseAdmin.from('academy_workspaces').select('state').eq('tenant_id',access.tenantId).maybeSingle(),
+            ])
+            const zone = workspace.data?.state?.setup?.school?.[0]?.values?.timezone
+            if (payments.error || tuition.error || workspace.error || !zone || !Array.isArray(payments.data?.accounts) ||
+                !Array.isArray(tuition.data?.subscriptions)) return unavailable()
+            const today = new Intl.DateTimeFormat('sv-SE',{timeZone:zone}).format(new Date())
+            return reply(billingAnswer(question,lookup,access.tenantId,today,payments.data.accounts,tuition.data.subscriptions))
+          } catch { return unavailable() }
+        }
+      }
+      const { shouldAnalyzeLessons } = await import('@/lib/agent/desk-plan.mjs')
+      if (shouldAnalyzeLessons(question, body.analysis, body.schedule)) {
+        const { readDesk } = await import('@/lib/agent/desk-server')
+        const result = await readDesk(request, access.tenantId, question, 'analysis', undefined, {
+          member: actor.membershipId, previous: body.analysis, history: body.history,
+        })
+        if (result.status !== 'specialist') return reply(result)
+      }
+      const { interpretInquiry } = await import('@/lib/agent/inquiry-plan.mjs')
+      const intent = await interpretInquiry(question, body.schedule?.kind === 'inquiry', actor.membershipId, request.signal)
+      if (intent === 'inquiry' || intent === 'continue') {
+        const { checkCalendar } = await import('@/lib/agent/calendar-server')
+        return reply(await checkCalendar(request, access.tenantId, question, intent === 'continue' ? body.schedule : undefined, false, undefined, true))
+      }
+      if (intent === 'clarify' || question.length > 400)
+        return reply({ status: 'clarify', question, answer: 'Which lesson and weekly schedule should I check?' })
+    }
     const followUp = body.schedule && /^(?:(?:and|what about|how about|at|around|ideally|looking at|for)\s+)*(?:\d{1,2}(?::\d\d)?\s*(?:am|pm)|\d+[- ]?min(?:ute)?s?|tomorrow|today|(?:mon|tues|wednes|thurs|fri|satur|sun)day|\d{4}-\d\d-\d\d)(?:\s+ideally)?[?.!]*$/i.test(question)
-    const studentFollowUp = body.schedule?.source && (followUp ||
+    const calendarRequest = pilot && /^(?:please )?(?:go ahead|proceed|open calendar|(?:confirm|book|schedule|reschedule|move)(?: (?:the |this |that |a )?(?:it|one|lesson|change|move|reschedule|make[ -]?up|booking|slot))?(?: (?:at |for |to )?\d{1,2}(?::\d\d)?\s*(?:am|pm))?)[.!?]*$/i.test(question)
+    if (calendarRequest && !body.schedule?.source)
+      return reply({ status: 'clarify', question, answer: 'Which student and lesson should I check?' })
+    const studentFollowUp = body.schedule?.source && (calendarRequest || followUp ||
       /^(?:(?:and|what about|how about|on)\s+)?(?:(?:mon|tues|wednes|thurs|fri|satur|sun)day|today|tomorrow|\d{4}-\d\d-\d\d) (?:at )?\d{1,2}(?::\d\d)?\s*(?:am|pm)[?.!]*$/i.test(question) ||
       /^(?:is (?:this|that) a (?:makeup or (?:a )?reschedule|reschedule or (?:a )?makeup)|when does (?:it|the makeup|the credit|her makeup|his makeup) expire|does (?:she|he|the student) have (?:a )?makeup(?: credit)?|what about a makeup)[?.!]*$/i.test(question))
     const student = Boolean(studentFollowUp || /\b(?:move|reschedule)\b.*\blesson\b/i.test(question) ||
@@ -109,7 +163,7 @@ async function answer(request: Request, agent: boolean) {
       if (student && !owner && !actor.permissions.has('calendar.correct')) return reply({ error: 'Calendar access required.' }, 403)
       const { checkCalendar } = await import('@/lib/agent/calendar-server')
       return reply(await checkCalendar(request, access.tenantId, question, !priorRoster && (studentFollowUp || followUp) ? body.schedule : undefined, student,
-        roster ? { day: priorRoster ? body.schedule.day : undefined } : undefined))
+        roster ? { day: priorRoster ? body.schedule.day : undefined } : undefined, false, calendarRequest))
     }
     if (/^(?:(?:please|can you|could you|would you)\s+)*(?:charge|refund|send|cancel|move|reschedule|book|create|delete|apply|update|change|issue|pay|add)\b/i.test(question)) {
       return reply({ status: 'clarify', question, answer: 'Agent can look up reports. Use the relevant workspace to make changes.' })

@@ -51,7 +51,10 @@ test('legacy detail never polls Gmail after the initial load', async () => {
 
 test('email summaries refresh on focus and visibility without a one-minute timer', () => {
   const source = fs.readFileSync(path.resolve(__dirname, '../../components/inbox/Conversations.tsx'), 'utf8')
-  assert.match(source, /if \(running \|\| cancelled \|\| document.visibilityState === 'hidden'\) return/)
+  assert.match(source, /if \(cancelled \|\| document.visibilityState === 'hidden'\) return/)
+  // A sync that finishes during an open read must still re-read once that read settles.
+  assert.match(source, /if \(running\) \{ pending = true; return \}/)
+  assert.match(source, /if \(pending && !cancelled\) \{ pending = false; void refresh\(\) \}/)
   assert.match(source, /if \(embedded \|\| !tenantId \|\| !mailboxId \|\| location.view !== 'contacts'\) return/)
   assert.match(source, /if \(stored \|\| Date.now\(\) - lastRefresh >= 300000\) void refresh\(\)/)
   assert.doesNotMatch(source, /setInterval/)

@@ -119,3 +119,106 @@ test('extra makeups check unused credit expiry and use the credit-specific times
   assert.equal(calls.at(-1), 'list')
   assert.equal((await studentAsk('Does Sarah have a makeup credit?', null, [original], async () => ({ credits: [] }))).answer.includes('no unused'), true)
 })
+
+test('inquiry carries format and prices through a draft and rejects a final-week conflict', () => {
+  const { inquiry } = createHarness().load('lib/agent/inquiry.ts')
+  const services = [{id:'piano',values:{name:'Piano',formats:'["private","semi"]',durations:'30',planIds:'["p"]'}}]
+  const plans = [{id:'p',values:{kind:'Subscription',basis:'Per scheduled lesson',cadence:'Monthly',
+    durationPrices:'[{"minutes":30,"price":"42"}]',formatDurationPrices:'[{"format":"semi","minutes":30,"price":"33"}]'}}]
+  const check = (q,prior,calendar=[],rates=plans,capacity=3) => inquiry({...school,rooms:school.rooms.map(r=>({...r,capacity})),services,occurrences:[],through_date:'2027-04-01'},
+    calendar,{...workspace,setup:{...workspace.setup,locations:[{id:"main",rooms:[{id:"a",name:"A",capacity:String(capacity),allServices:true}]}],services,plans:rates}},q,prior,now)
+  const first = check('Which piano teachers are available Friday at 4pm?')
+  assert.match(first.answer,/\$42/)
+  const semi = check('How much for 30 minutes semi-private?',first.schedule)
+  assert.match(check("Draft a reply",semi.schedule,[],plans,2).answer,/suitable room/)
+  const draft = check('Draft a reply',semi.schedule).answer.split('Draft reply')[1]
+  assert.match(draft,/\$33.*Friday at 4:00 PM/)
+  assert.doesNotMatch(draft,/Alex|booked|confirmed/)
+  const busy = [{kind:'admin',date:'2027-03-05',start:'16:00',end:'18:00',teacherId:'alex',studentIds:[]}]
+  assert.match(check('Draft a reply',semi.schedule,busy).answer,/No consistent time/)
+  assert.doesNotMatch(check('Draft a reply',semi.schedule,[],[]).answer,/\$/)
+})
+
+test('inquiry filters by service-specific level and keeps an unsupported request blocked', () => {
+  const { inquiry } = createHarness().load('lib/agent/inquiry.ts')
+  const levels = [1,2].map(n => ({id:'level'+n,name:'Level '+n}))
+  const services = [{...service,values:{...service.values,levelIds:'["level1","level2"]'}}]
+  const teachers = [{...teacher,values:{...teacher.values,serviceIds:'["piano"]',assignments:'[{"serviceId":"piano","maxLevel":1}]'}}]
+  const catalogueSettings = JSON.stringify({version:1,enabledLevels:['level1','level2'],materials:[],discounts:[],
+    discountPolicy:{combination:'best',order:'fixed-first'}})
+  const setup = {...workspace.setup,services,teachers,school:[{values:{catalogueSettings}}]}
+  const check = (q,previous) => inquiry({...school,levels,services,teachers,through_date:'2027-04-01'},[],{...workspace,setup},q,previous,now)
+  const first = check('Which piano teachers are available Friday at 4pm for level 1?')
+  assert.match(first.answer,/Level 1 teacher qualifications verified/)
+  assert.doesNotMatch(first.answer,/played before/)
+  const high = check('Level 2',first.schedule)
+  assert.match(high.answer,/couldn’t verify a teacher/)
+  const unsupported = check('Level 4',high.schedule)
+  assert.doesNotMatch(check('Draft a reply',unsupported.schedule).answer,/Draft reply|Alex/)
+  assert.match(check('Level 1',unsupported.schedule).answer,/Alex/)
+})
+
+test('inquiry uses a bounded model decision without forwarding personal details', async () => {
+  const { interpretInquiry } = await import('../../lib/agent/inquiry-plan.mjs')
+  const q = 'My daughter Julie, age 8, never played piano. We are interested in lessons after school Fridays. Contact julie@example.org'
+  let input
+  const run = output => interpretInquiry(q,false,'member',undefined,async data => {input=data;return JSON.stringify(output)})
+  assert.equal(await run({action:'clarify'}),'clarify')
+  assert.doesNotMatch(JSON.stringify(input.messages),/julie|example|8|@/i)
+  assert.equal(await run({action:'inquiry',price:999}),'inquiry')
+  const { inquiry } = createHarness().load('lib/agent/inquiry.ts')
+  const check = (question,prior) => inquiry({...school,through_date:'2027-04-30'},[],workspace,question,prior,now)
+  const first = check(q)
+  assert.match(first.answer,/3:00 PM/)
+  assert.doesNotMatch(first.answer,/played before|Julie/)
+  const partial = check('What is the price of piano lessons?')
+  assert.match(partial.answer,/weekday and start time/)
+  assert.match(check('Friday at 4pm',partial.schedule).answer,/4:30 PM/)
+})
+
+test('existing enrollment and makeup mail stay outside inquiry interpretation', async () => {
+  const { interpretInquiry } = await import('../../lib/agent/inquiry-plan.mjs')
+  let calls = 0
+  const attempt = q => interpretInquiry(q,false,'member',undefined,async()=>{calls++; return '{"action":"inquiry"}'})
+  assert.equal(await attempt('My daughter is enrolled in voice lessons. Can we discuss pricing?'),'other')
+  assert.equal(await attempt('Can we move a makeup to Thursday or Friday?'),'other')
+  assert.equal(calls,0)
+  assert.equal(await attempt('Looking for pricing and schedule options on Tuesday or Wednesday'),'inquiry')
+  assert.equal(calls,1)
+})
+
+test('Calendar handoff rechecks the source and only reads credits for an extra lesson', async () => {
+  const prior = (await studentAsk(move)).schedule
+  const calls = []
+  const check = (q, rows, credits = []) => studentLesson({...school,people:[sarah]},rows,workspace,q,prior,async input=>{
+    calls.push(input.action)
+    return {credits}
+  },now,true)
+  const regular = await check('Confirm the move',[original])
+  assert.match(regular.answer,/Jan 14, 2027.*Reschedule lesson/)
+  assert.equal(regular.schedule.makeup,false)
+  assert.equal(regular.openCalendar,true)
+  assert.equal((await check("Proceed",[])).openCalendar,undefined)
+  assert.equal((await studentAsk(move)).openCalendar,undefined)
+  assert.equal((await check('Proceed',[{...original,seriesRevision:3}])).status,'clarify')
+  assert.deepEqual(calls,[])
+  const credit = { credit:'c',minutes:30,timezone:school.timezone,expires:'2027-01-20T02:00:00Z',booking:null,scheduled:null }
+  const empty = await check('Book a makeup',[original],[{...credit,booking:'b'},{...credit,expires:'2026-12-31T00:00:00Z'}])
+  assert.match(empty.answer,/no unused/)
+  assert.equal(empty.schedule,undefined)
+  assert.equal(empty.openCalendar,undefined)
+  const extra = await check('Book a makeup',[original],[credit])
+  assert.match(extra.answer,/choose Makeups/)
+  assert.equal(extra.schedule.makeup,true)
+  assert.equal(extra.openCalendar,true)
+  assert.deepEqual(calls,['list','list'])
+})
+
+test('a weekday in an attendance or closing question does not continue an inquiry', async () => {
+  const {interpretInquiry} = await import('../../lib/agent/inquiry-plan.mjs')
+  let calls = 0
+  for (const q of ['Who missed lessons Friday?', 'Who closes on Thursday?', 'Which teachers have unmarked attendance Friday?']) {
+    assert.equal(await interpretInquiry(q,true,'owner',undefined,async()=>{calls++;return '{"action":"continue"}'}),'other')
+  }
+  assert.equal(calls,0)
+})

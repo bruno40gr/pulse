@@ -31,11 +31,12 @@ function harness(options = {}) {
   const messages = options.messages || [base]
   const db = { from(table) {
     const filters = [], sorting = []
-    let pageSize, before
+    let pageSize, before, jobList
     const result = () => {
       reads.push({ table, filters: [...filters], sorting: [...sorting], pageSize, before })
       if (options.failTable === table) return { data: null, error: { message: 'synthetic database error' } }
       if (table === 'conversation_email_mailboxes') return { data: { last_synced_at: options.lastSyncedAt === undefined ? new Date().toISOString() : options.lastSyncedAt }, error: null }
+      if (table === 'conversation_email_jobs' && jobList) return { data: options.jobs || [], error: null }
       if (table === 'conversation_email_jobs') return { data: { status: filters.some(([key, value]) => key === 'job_key' && value === 'history') ? (options.historyStatus || 'pending') : (options.importStatus || 'complete'), processed: 12 }, error: null }
       let data = (table === 'gmail_connections' ? connections : messages).filter(row => filters.every(([key, value, op]) => op === 'gte' ? row[key] >= value : op === 'lt' ? row[key] < value : op === 'overlaps' ? row[key].some(item => value.includes(item)) : row[key] === value))
       if (table === 'gmail_connections') return { data: data[0] ? { id: data[0].id, email: data[0].email } : null, error: null }
@@ -51,7 +52,7 @@ function harness(options = {}) {
       select() { return q }, eq(key, value) { filters.push([key, value]); return q },
       gte(key, value) { filters.push([key, value, 'gte']); return q }, lt(key, value) { filters.push([key, value, 'lt']); return q },
       overlaps(key, value) { filters.push([key, value, 'overlaps']); return q }, or(value) { before = value; return q },
-      order(key, value) { sorting.push([key, value]); return q }, limit(value) { pageSize = value; return Promise.resolve(result()) },
+      order(key, value) { sorting.push([key, value]); return q }, limit(value) { pageSize = value; jobList = table === 'conversation_email_jobs'; return Promise.resolve(result()) },
       maybeSingle: async () => result(), single: async () => result(),
       async upsert(rows, config) { writes.push({ table, rows, config }); return { error: options.failQueue ? {} : null } },
     }

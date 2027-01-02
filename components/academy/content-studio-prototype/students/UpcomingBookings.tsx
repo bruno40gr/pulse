@@ -7,9 +7,9 @@ import { useContext, useState } from 'react'
 import { InlineWorkspaceContext } from './AccountWorkspace'
 import { WeeklySchedule } from './WeeklySchedule'
 import { LessonSelectionToolbar } from './LessonSelectionToolbar'
-import { ConfirmActionButton } from './ConfirmActionButton'
+import { LessonCancellationDialog } from '@/components/ui/LessonCancellationDialog'
 import { SectionHeader, SectionHeading } from './SectionHeader'
-import { Avatar, Badge, Button, EmptyState, Modal, ModalHeader, ModalBody, ModalFooter, DenseSectionPanel } from '@/components/academy/ui'
+import { Avatar, Badge, Button, EmptyState } from '@/components/academy/ui'
 import { LessonCard } from './LessonCard'
 import { ControlButton } from '@/components/academy/ui/ControlButton'
 import { OverflowMenu } from '@/components/academy/ui/OverflowMenu'
@@ -36,7 +36,6 @@ export function UpcomingBookings({ data, makeups, location, onEnsure, onLesson, 
   const from = listView && dateView === 'all' ? makeupPreviewNow.slice(0, 10) : listView && dateView === 'range' ? rangeStart : week
   const to = listView && dateView === 'all' ? horizon : listView && dateView === 'range' ? rangeEnd : through
   const [cancelOpen, setCancelOpen] = useState(false)
-  const [cancelError, setCancelError] = useState('')
   const selectedLessons = previewCalendarLessons(data, makeups, { ...location, enrollmentId: '', teacher: '' }).filter(item => checked.includes(item.id))
   const tenantId = getActiveTenantId()
   const bookings = previewCalendarLessons(data, makeups, { ...location, enrollmentId: '', teacher: '' }).filter(item => item.date >= from && item.date <= to)
@@ -46,16 +45,10 @@ export function UpcomingBookings({ data, makeups, location, onEnsure, onLesson, 
       <SectionHeading>{inline ? 'Schedule & lessons' : <>Week of {formatScheduleDate(week)} – {formatScheduleDate(through)}</>}</SectionHeading>
       {!inline && <div role="group" aria-label="Browse lesson weeks" style={{ display: 'flex', alignItems: 'center', flexShrink: 0 }}><ControlButton kind="icon" aria-label="Previous lesson week" onClick={() => navigateWeek(-7)} style={{ width: 40, height: 40 }}><ChevronLeft size={20} aria-hidden="true" /></ControlButton><ControlButton kind="icon" aria-label="Next lesson week" onClick={() => navigateWeek(7)} style={{ width: 40, height: 40 }}><ChevronRight size={20} aria-hidden="true" /></ControlButton></div>}
     </SectionHeader>
-    {inline && <LessonSelectionToolbar mode={dateView} calendar={!listView} onMode={value => { setDateView(value); if (value !== 'week') onEnsure(value === 'all' ? horizon : rangeEnd) }} week={week} lastDate={shiftDate(week, bookings.some(item => item.date === through) ? 6 : 5)} onWeek={next => { onEnsure(shiftDate(next, 6)); setWeek(next); onLessonWeek?.(next); setSelectedId(null) }} horizon={horizon} from={rangeStart} through={rangeEnd} onFrom={setRangeStart} onThrough={value => { setRangeEnd(value); onEnsure(value > horizon ? horizon : value) }} count={checked.length} resultCount={bookings.length} onClear={() => setChecked([])} onReschedule={() => onRescheduleTogether?.(checked)} onCancel={onCancelTogether ? () => { setCancelError(''); setCancelOpen(true) } : undefined} />}
-    <Modal isOpen={cancelOpen} onClose={() => setCancelOpen(false)} size="md" layout="content" ariaLabel={checked.length > 1 ? 'Cancel selected lessons' : 'Cancel selected lesson'}>
-      <ModalHeader title={checked.length > 1 ? `Cancel ${checked.length} lessons?` : 'Cancel this lesson?'} onClose={() => setCancelOpen(false)} />
-      <ModalBody><div style={{ display: 'grid', gap: spacing.md }}>
-        <p style={{ ...typography.bodySmall, margin: 0 }}>Only these lesson occurrences will be cancelled. Recurring subscriptions stay unchanged.</p>
-        {selectedLessons.map(item => <DenseSectionPanel key={item.id} title={`${item.student.firstName} · ${item.program}`}><strong style={typography.bodySmall}>{formatScheduleDate(item.date)} · {formatScheduleTime(item.time)}</strong><p style={{ ...typography.bodySmall, color: colors.textSecondary }}>{item.teacher}</p><p style={typography.bodySmall}>{absenceEligible(item.date, item.time) ? item.makeup ? 'Makeup credit returns to the makeup bin.' : 'A makeup credit will be added.' : 'Less than 24 hours away: no makeup credit will be added or returned.'}</p></DenseSectionPanel>)}
-        {cancelError && <p role="alert">{cancelError}</p>}
-      </div></ModalBody>
-      <ModalFooter><Button variant="secondary" onClick={() => setCancelOpen(false)}>Keep lessons</Button><ConfirmActionButton variant="destructive" disabled={!checked.length || selectedLessons.length !== checked.length} loadingLabel="Cancelling lessons" onClick={() => { const error = onCancelTogether?.(checked); if (error) setCancelError(error); else { setCancelOpen(false); setChecked([]) } }}>Cancel</ConfirmActionButton></ModalFooter>
-    </Modal>
+    {inline && <LessonSelectionToolbar mode={dateView} calendar={!listView} onMode={value => { setDateView(value); if (value !== 'week') onEnsure(value === 'all' ? horizon : rangeEnd) }} week={week} lastDate={shiftDate(week, bookings.some(item => item.date === through) ? 6 : 5)} onWeek={next => { onEnsure(shiftDate(next, 6)); setWeek(next); onLessonWeek?.(next); setSelectedId(null) }} horizon={horizon} from={rangeStart} through={rangeEnd} onFrom={setRangeStart} onThrough={value => { setRangeEnd(value); onEnsure(value > horizon ? horizon : value) }} count={checked.length} resultCount={bookings.length} onClear={() => setChecked([])} onReschedule={() => onRescheduleTogether?.(checked)} onCancel={onCancelTogether ? () => setCancelOpen(true) : undefined} />}
+    {cancelOpen && <LessonCancellationDialog items={selectedLessons} count={checked.length} onClose={() => setCancelOpen(false)}
+      policy={item => absenceEligible(item.date, item.time) ? selectedLessons.find(row => row.id === item.id)?.makeup ? 'Makeup credit returns to the makeup bin.' : 'A makeup credit will be added.' : 'Less than 24 hours away: no makeup credit will be added or returned.'}
+      onConfirm={() => { const error = onCancelTogether?.(checked); if (!error) setChecked([]); return error || null }} />}
     {listView && dateView === 'range' && rangeStart > rangeEnd && <p role="alert">Choose an end date on or after the start date.</p>}
     {inline && lessonView === 'calendar' ? <WeeklySchedule data={data} makeups={makeups} location={location} onEnsure={onEnsure} onLesson={onLesson} onMove={onMove} taskLayout compact week={week} onWeek={onLessonWeek} /> : <>{bookings.map(item => {
       const [firstName, ...rest] = item.teacher.split(' ')

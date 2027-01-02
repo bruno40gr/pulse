@@ -33,6 +33,7 @@ import type { PreviewMakeup } from '@/lib/academy/academy-makeup-preview'
 import type { NoteAttachment } from '@/lib/academy/note-links'
 import { SectionTitle } from '@/components/academy/ui/SectionTitle'
 import { LessonStatus } from './LessonStatus'
+import { MakeupCreditCard } from '@/components/ui/MakeupCreditCard'
 import cardStyles from './LessonCards.module.css'
 import workspaceStyles from './StudentWorkspace.module.css'
 import { StudentCommunication } from './StudentCommunication'
@@ -143,10 +144,9 @@ function MakeupBins(props: WorkspaceSectionProps) {
   return <div style={stack}>{students.map(student => <section key={student.id} style={stack} aria-label={props.location.studentId ? 'Makeup classes' : `${student.firstName} makeup classes`}>
     {!props.location.studentId && <SectionHeader><SectionTitle as="h3" variant="card">{previewStudentName(student)}</SectionTitle></SectionHeader>}
     <div style={{ ...stack, gap: spacing.md }}>
-    {props.makeups.filter(item => item.studentId === student.id && !item.booking).map(item => <DenseSectionPanel key={item.id} title={`${item.program} • ${item.duration} min`} actions={<Button size="md" variant="secondary" aria-label={`Schedule ${student.firstName} makeup ${item.date}`} onClick={() => props.onMakeup(item.id)}>Schedule makeup</Button>} style={{ padding: spacing.lg, gap: spacing.sm }} contentStyle={{ display: 'flex', flexDirection: 'column', gap: spacing.sm }}>
+    {props.makeups.filter(item => item.studentId === student.id && !item.booking).map(item => <MakeupCreditCard key={item.id} title={`${item.program} • ${item.duration} min`} actions={<Button size="md" variant="secondary" aria-label={`Schedule ${student.firstName} makeup ${item.date}`} onClick={() => props.onMakeup(item.id)}>Schedule makeup</Button>} status="Awaiting scheduling">
         <div style={{ ...typography.bodySmall, color: colors.textSecondary }}>{item.service} · Credit from {formatScheduleDate(item.date, { month: 'short', day: 'numeric', year: 'numeric' })}</div>
-        <LessonStatus status="Awaiting scheduling" />
-    </DenseSectionPanel>)}
+    </MakeupCreditCard>)}
     </div>
     {!props.makeups.some(item => item.studentId === student.id && !item.booking) && <EmptyState icon={<CalendarPlus />} title="No unused makeups" />}
   </section>)}</div>

@@ -48,10 +48,19 @@ function executingWorker(kind, provider, options = {}) {
   const job = { id: 'job', tenant_id: 'tenant', connection_id: 'box', kind, range_start: '2026-10-01T00:00:00Z', range_end: '2026-11-01T00:00:00Z', addresses: [person.email], checkpoint: {}, lease_token: 'lease', attempts: 0 }
   if (options.checkpoint) job.checkpoint = options.checkpoint
   if (options.addresses) job.addresses = options.addresses
+  if (options.attempts !== undefined) job.attempts = options.attempts
   const db = {
     async rpc(name, args) { await options.onDatabase?.(name); if (name === 'conversation_email_claim') return { data: [job] }; commits.push(args); return { data: options.rejectCommit ? false : true } },
     from(table) {
       const q = { select() { return q }, eq(field, value) { reads.push([table, field, value]); return q }, update(value) { writes.push([table, value]); return q },
+        async in(field, values) {
+          reads.push([table, field, values])
+          if (table === 'conversation_email_messages') {
+            const existing = (options.existingIds || []).filter(id => values.includes(id))
+            return { data: existing.map(id => ({ provider_message_id: id })), error: null }
+          }
+          return { data: [], error: null }
+        },
         async single() { await options.onDatabase?.(table); return { data: { email: mailbox.email, refresh_token_ciphertext: 'encrypted', connected_by: 'member' } } },
         async maybeSingle() { await options.onDatabase?.(table); return { data: table === 'tenant_memberships' ? { status: options.revoked ? 'inactive' : 'active', role_id: 'role' } : table === 'roles' ? { key: 'owner' } : kind === 'history' && !options.noBaseline ? { history_id: 'old' } : null } },
         then(resolve, reject) { return Promise.resolve(options.onDatabase?.(`cleanup:${table}`)).then(() => ({ error: null })).then(resolve, reject) },
@@ -62,7 +71,7 @@ function executingWorker(kind, provider, options = {}) {
   const run = worker(db, {
     '@/lib/supabase/admin': { supabaseAdmin: db },
     '@/lib/conversations-directory': { conversationDirectory: async tenant => { assert.equal(tenant, 'tenant'); return options.people || [person] } },
-    '@/lib/conversation-email-range': { isLeadEmailContact: () => true },
+    '@/lib/conversation-email-range': { isInboxEmailContact: () => true, inboxEmailPeople: people => people },
     '@/lib/conversation-email-query': options.realQuery ? emailQuery : { conversationEmailQuery: () => ({ audience: person.email, empty: false, nextCursor: () => null }) },
     './security': { decryptToken: () => 'refresh' },
     './google': { googleToken: options.token || (async () => ({ access_token: 'access' })), GmailReadError: ProviderError, GoogleTokenError: TokenError, gmailGet: provider },
@@ -271,4 +280,111 @@ test('database pages of the same thread merge without dropping messages or dupli
   assert.equal(result[0].messages.length, 2)
   assert.equal(result[0].messages[0].id, 'older')
   assert.equal(result[0].unread, true)
+})
+function storeQueue(rows) {
+  const writes = []
+  const db = { from() {
+    const filters = []
+    const q = {
+      select() { return q }, eq(key, value) { filters.push([key, value]); return q },
+      order() { return q }, limit() { return Promise.resolve({ data: rows.filter(row => filters.every(([key, value]) => row[key] === value)), error: null }) },
+      async upsert(list) { writes.push(list); return { error: null } },
+    }
+    return q
+  } }
+  const { queueStoredEmailImport } = load('lib/gmail/conversation-store.ts', { '@/lib/supabase/crm-admin': { crmSupabaseAdmin: db }, '@/lib/organisation-email': {}, '@/lib/conversations-live': live, './conversations': conversations })
+  return { queueStoredEmailImport, writes }
+}
+const range = { start: Date.parse('2026-12-01T00:00:00Z'), end: Date.parse('2027-01-01T00:00:00Z') }
+const job = (status, addresses) => ({ job_key: `import:${range.start}:${range.end}:${status}`, status, addresses, tenant_id: 'tenant', connection_id: 'box', kind: 'import', range_start: new Date(range.start).toISOString(), range_end: new Date(range.end).toISOString() })
+
+test('a new range queues one import for its whole audience and the shared history job', async () => {
+  const { queueStoredEmailImport, writes } = storeQueue([])
+  const key = await queueStoredEmailImport('tenant', 'box', ['b@example.com', 'A@example.com'], range)
+  assert.match(key, /^import:1796083200000:1798761600000:[0-9a-f]{64}$/)
+  assert.equal(writes.length, 1)
+  assert.equal(writes[0][0].addresses.join(','), 'a@example.com,b@example.com')
+  assert.equal(writes[0][1].job_key, 'history')
+  assert.equal(writes[0][1].addresses.length, 0)
+})
+
+test('reopening a finished range queues no import, so the page stops reporting an import', async () => {
+  const finished = job('complete', ['a@example.com', 'b@example.com'])
+  const { queueStoredEmailImport, writes } = storeQueue([finished])
+  const key = await queueStoredEmailImport('tenant', 'box', ['a@example.com', 'b@example.com'], range)
+  assert.equal(key, finished.job_key)
+  assert.equal(writes.flat().some(row => row.kind === 'import'), false)
+})
+
+test('a member added later imports only their own address instead of restarting the range', async () => {
+  const finished = job('complete', ['a@example.com', 'b@example.com'])
+  const { queueStoredEmailImport, writes } = storeQueue([finished])
+  const key = await queueStoredEmailImport('tenant', 'box', ['a@example.com', 'b@example.com', 'c@example.com'], range)
+  const queued = writes.flat().filter(row => row.kind === 'import')
+  assert.equal(queued.length, 1)
+  assert.equal(queued[0].addresses.join(','), 'c@example.com')
+  assert.notEqual(key, finished.job_key)
+  assert.equal(queued[0].job_key, key)
+})
+
+test('a former member leaving the audience does not requeue anything', async () => {
+  const finished = job('complete', ['a@example.com', 'b@example.com', 'c@example.com'])
+  const { queueStoredEmailImport, writes } = storeQueue([finished])
+  const key = await queueStoredEmailImport('tenant', 'box', ['a@example.com', 'b@example.com'], range)
+  assert.equal(key, finished.job_key)
+  assert.equal(writes.flat().some(row => row.kind === 'import'), false)
+})
+
+test('an unfinished import is reported while it runs and is not queued again', async () => {
+  const running = job('pending', ['a@example.com', 'b@example.com'])
+  const { queueStoredEmailImport, writes } = storeQueue([running])
+  const key = await queueStoredEmailImport('tenant', 'box', ['a@example.com', 'b@example.com'], range)
+  assert.equal(key, running.job_key)
+  assert.equal(writes.flat().some(row => row.kind === 'import'), false)
+})
+
+test('import requests pages of 50, skips already-stored messages, and fetches new messages in parallel', async () => {
+  const fetched = []
+  let maxResults = ''
+  let active = 0
+  let peak = 0
+  const message = id => ({
+    id, threadId: `t-${id}`, internalDate: String(Date.parse('2026-10-20T12:00:00Z')),
+    payload: { headers: [{ name: 'From', value: person.email }, { name: 'To', value: mailbox.email }] },
+  })
+  const fixture = executingWorker('import', async (token, path) => {
+    if (path === 'profile') return { historyId: 'baseline' }
+    if (path.startsWith('messages?')) {
+      maxResults = new URLSearchParams(path.slice('messages?'.length)).get('maxResults')
+      return { messages: ['already', 'm1', 'm2', 'm3', 'm4', 'm5'].map(id => ({ id })) }
+    }
+    const id = path.slice('messages/'.length, path.indexOf('?'))
+    fetched.push(id)
+    active++
+    peak = Math.max(peak, active)
+    await new Promise(resolve => setTimeout(resolve, 10))
+    active--
+    return message(id)
+  }, { existingIds: ['already'] })
+  const result = await fixture.run.runConversationEmailJob()
+  assert.equal(maxResults, '50')
+  assert.equal(result.complete, true)
+  assert.equal(result.processed, 5)
+  assert.equal(fetched.includes('already'), false, 'already-stored message must not be re-downloaded')
+  assert.equal(fixture.commits[0].p_deleted.length, 0, 'skipped already-stored message must not be deleted')
+  assert.ok(peak > 1 && peak <= 5, `expected bounded parallel import fetches (2..5), got ${peak}`)
+})
+
+test('retry backoff caps at 10 minutes instead of stalling for an hour', async () => {
+  const now = Date.parse('2027-01-02T03:00:00Z')
+  class Clock extends Date { static now() { return now } }
+  const fixture = executingWorker('import', async () => { throw new ProviderError(429) }, {
+    attempts: 10,
+    globals: { Date: Clock },
+  })
+  const result = await fixture.run.runConversationEmailJob(now + 20000)
+  assert.equal(result.delayed, true)
+  const retryAt = Date.parse(fixture.writes[0][1].next_attempt_at)
+  const waitMs = retryAt - now
+  assert.ok(waitMs >= 600000 && waitMs < 605000, `expected 10m backoff cap with jitter, got ${waitMs}ms`)
 })

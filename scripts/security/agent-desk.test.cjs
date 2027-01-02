@@ -163,3 +163,26 @@ test('school hours and closing duties stay separate when the model confuses them
   }
   assert.equal(calls, 0)
 })
+
+test('Insights excludes cancellations and protects unknown attendance', () => {
+  const {computeAttendanceSignals} = createHarness().load('lib/attendance-signals.ts')
+  const history = ['attended','no_show','staff canceled','no_show'].map((status,i)=>({status,session_date:'2026-12-2'+i}))
+  const result = computeAttendanceSignals(history,now.getTime())
+  assert.equal(result.consecutive_missed,2)
+  assert.equal(result.last_4_weeks,'1/3')
+  assert.equal(computeAttendanceSignals([...history,{session_date:'2026-12-24',status:'unknown'}],now.getTime()).consecutive_missed,0)
+})
+
+test('attention includes only completed lessons and carries the date into a reminder', async () => {
+  const { deskPlan } = await import('../../lib/agent/desk-plan.mjs')
+  const q='Who needs my attention today?'
+  const plan=await deskPlan(q)
+  const records=[{...row,date:'2027-01-01',studentIds:['a','b'],studentNames:['A','B']},{...row,id:'later',date:'2027-01-01',start:'19:00',end:'20:00'}]
+  const read={...reads,marks:async ids=>{ assert.equal(ids.join(','),'a');return [{occurrence_id:'a',student_person_id:'a',status:'Excused absence'}] }}
+  const result=await run(q,plan.tool,null,records,read)
+  assert.match(result.answer,/Sam \(1\)/)
+  assert.match(result.answer,/Excused absences · 1/)
+  const remind=await deskPlan('Draft a reminder',result.schedule.tool)
+  assert.match((await run('Draft a reminder',remind.tool,result.schedule,records,read)).answer,/Please finish marking/)
+  assert.equal((await deskPlan('Who missed two lessons in a row?')).tool,'attendanceHistory')
+})

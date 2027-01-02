@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import Link from 'next/link'
+import { enrollmentListPath } from '@/lib/enrollment/enrollment-routes'
 import { ArrowUp } from 'lucide-react'
 import { Button } from '@/components/ui/Button'
 import { PageHeader } from '@/components/ui/PageHeader'
@@ -12,7 +13,7 @@ import { answerParams, buildReportLink, reportContext } from '@/lib/reporting-as
 import { getActiveTenantId } from '@/lib/tenant'
 import { colors, typography } from '@/lib/tokens'
 import { canUseAgent } from '@/lib/work-area-navigation'
-import { AvailabilityAnswer, FinancialAnswer } from './AgentAnswers'
+import { AvailabilityAnswer, EvidenceAnswer, FinancialAnswer } from './AgentAnswers'
 import styles from './Agent.module.css'
 
 const theme = {
@@ -31,8 +32,11 @@ function Answer({ result, latest }: { result: ReportingAskAnswer; latest: boolea
   const period = result.interpretedPeriod
   return <article className={styles.turn}>
     <div className={styles.prompt}>{result.question}</div>
-    {result.openings ? <AvailabilityAnswer openings={result.openings} latest={latest} /> :
+    {result.blocks?.length ? <EvidenceAnswer blocks={result.blocks} /> : result.openings ? <AvailabilityAnswer openings={result.openings} latest={latest} /> :
       <FinancialAnswer result={result} />}
+    {latest && result.status === 'answered' && (result.openCalendar || result.openEnrollment) && (
+      <Link href={result.openCalendar ? '/dashboard/calendar' : enrollmentListPath} prefetch={false} style={{ color: colors.text, textDecoration: 'underline' }}>{result.openCalendar ? 'Open Calendar' : 'Open enrollment'}</Link>
+    )}
     {result.incompleteData?.map(line => <div key={line}>{line}</div>)}
     {result.status === 'answered' && link && <details>
       <summary style={{ cursor: 'pointer' }}>Show work</summary>
@@ -102,6 +106,8 @@ export function ReportingAgent() {
     const controller = new AbortController()
     request.current = controller
     const previous = answers.findLast(a => a.status === 'answered')
+    // A new workflow or a failed turn must not revive an older student's lesson.
+    const schedule = previous?.schedule && ('source' in previous.schedule || 'account' in previous.schedule) && previous !== answers.at(-1) ? undefined : previous?.schedule
     const params = previous?.reportId ? reportContext(previous.reportId, answerParams(previous)) : new URLSearchParams()
     params.set('tenant', account.tenantId)
     setError('')
@@ -112,7 +118,8 @@ export function ReportingAgent() {
       const response = account.tenantId === getActiveTenantId() ? await fetch('/api/reporting/ask?' + params, {
         method: 'POST', cache: 'no-store', signal: controller.signal,
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ q, membershipId: account.membershipId, schedule: previous?.schedule }),
+        body: JSON.stringify({ q, membershipId: account.membershipId, schedule, analysis: previous?.analysis,
+          history: previous?.analysis ? answers.slice(-3).filter(a => a.analysis).map(a => a.question) : undefined }),
       }) : null
       if (request.current !== controller) return
       if (!response || account.tenantId !== getActiveTenantId() || [401, 403].includes(response.status)) {
@@ -158,7 +165,7 @@ export function ReportingAgent() {
           {!started && <h1>What would you like to check?</h1>}
           {error && <p role="alert">{error}</p>}
           <form className={styles.composer} onSubmit={e => { e.preventDefault(); void ask(draft) }}>
-            <Textarea ref={input} aria-label="Ask about reports" rows={started ? 2 : 3} maxLength={400}
+            <Textarea ref={input} aria-label="Ask about reports" rows={started ? 2 : 3} maxLength={process.env.NEXT_PUBLIC_ODEON_AGENT === 'pilot' ? 6000 : 400}
               placeholder={started ? 'Ask a follow-up…' : 'Ask about payments, income, tuition, makeups or staff hours…'}
               style={{ padding: '14px 58px 14px 16px', resize: 'none', fontSize: 16, display: 'block' }}
               value={draft} readOnly={!!pending} onChange={e => setDraft(e.target.value)}

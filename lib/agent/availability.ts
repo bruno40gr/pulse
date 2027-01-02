@@ -12,7 +12,7 @@ const label = (n: number) => (Math.floor(n / 60) % 12 || 12) + clock(n).slice(2)
 const clean = (s: string) => s.toLowerCase().replace(/['’]s\b/g, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
 const shift = (day: string, n: number) => new Date(Date.parse(day) + 86400000 * n).toISOString().slice(0, 10)
 
-export function availabilityAnswer(school: NativeSchool, calendar: CalendarOccurrence[], workspace: AcademyWorkspaceState, question: string, prior?: SlotContext, now = new Date(), source?: CalendarOccurrence) {
+export function availabilityAnswer(school: NativeSchool, calendar: CalendarOccurrence[], workspace: AcademyWorkspaceState, question: string, prior?: SlotContext, now = new Date(), source?: CalendarOccurrence, semi = false) {
   const ask = (answer: string) => ({ status: 'clarify', question, answer })
   const q = question.toLowerCase()
   if (/\b(weekly|permanent|recurring|every|series|transfer|back.to.back|hold|book|move|cancel|reschedule)\b/.test(q))
@@ -28,7 +28,7 @@ export function availabilityAnswer(school: NativeSchool, calendar: CalendarOccur
   if (!service || services.length > 1) return ask('Which instrument should I check?')
   const instrument = service.values.name
   if (!teacher.instruments.includes(instrument)) return ask(teacher.name + ' isn’t listed for ' + instrument + '.')
-  const lengths = offeredLengths(service.values, 'private')
+  const lengths = offeredLengths(service.values, semi ? 'semi' : 'private')
   const duration = Number(q.match(/\b(\d+)\s*[- ]?min(?:ute)?s?\b/)?.[1] ?? prior?.duration ?? lengths[0])
   if (!lengths.includes(duration)) return ask('I couldn’t verify that private lesson length for ' + instrument + '.')
   if (!school.timezone) return ask('I couldn’t verify the school time zone.')
@@ -53,7 +53,7 @@ export function availabilityAnswer(school: NativeSchool, calendar: CalendarOccur
   const after = time ? (+time[1] % 12 + (time[3] === 'pm' ? 12 : 0)) * 60 + Number(time[2] || 0) : prior?.after ?? 0
   if (!Number.isInteger(after) || after < 0 || after >= 1440) return ask('Which start time should I check?')
   const current = new Intl.DateTimeFormat('en-GB', { timeZone: school.timezone, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(now)
-  const rooms = school.rooms.filter(r => r.service_ids.includes(service.id) && r.capacity >= 2)
+  const rooms = school.rooms.filter(r => r.service_ids.includes(service.id) && r.capacity >= (semi ? 3 : 2))
   if (!rooms.length) return ask('I couldn’t verify a suitable room for ' + instrument + '.')
   const data = workspace.snapshot.data
   const local = betaCalendarOccurrences(data, [], [], [day])
@@ -75,10 +75,10 @@ export function availabilityAnswer(school: NativeSchool, calendar: CalendarOccur
       !bookingReason({ data, setup: workspace.setup, groups: [], occurrences: entries }, {
         id: 'agent-probe', kind: 'lesson', title: instrument, date: day, time: start, duration,
         serviceId: service.id, teacherId: teacher.id, roomId: r.room_id, studentIds: [], groupId: '',
-        repeat: 'once', until: day, publicOnly: false, status: 'Scheduled', requiredCapacity: 2,
+        repeat: 'once', until: day, publicOnly: false, status: 'Scheduled', requiredCapacity: semi ? 3 : 2,
       }, false) &&
       nativeAvailability({ ...school, occurrences, rooms: [r], teachers: [teacher] }, day, start, {
-        id: 'availability', studentId: student, instrument, serviceId: service.id, teacher: teacher.name, service: 'Private',
+        id: 'availability', studentId: student, instrument, serviceId: service.id, teacher: teacher.name, service: semi ? 'Semi-private' : 'Private',
         day, time: start, start: day, duration: String(duration), frequency: 'À-la-carte',
       }).length === 1)
     if (room) options.push({ time: n, room: room.name })

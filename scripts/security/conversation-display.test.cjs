@@ -47,7 +47,7 @@ test('list channel controls share contact header placement and opening respects 
   const list = source.slice(source.indexOf('<section aria-label="Communications list">'), source.indexOf('columns={['))
   // The channel toggles share the table's own control row with Table preferences,
   // so the list does not stack a second header above it.
-  assert.match(list, /displayToolbar=\{<div role="group" aria-label="Filter conversation channel"/)
+  assert.match(list, /displayToolbar=\{[\s\S]{0,8}?<div role="group" aria-label="Filter conversation channel"/)
   assert.doesNotMatch(list, /<header/)
   assert.doesNotMatch(list, /<SectionTitle|<SurfacePanel/)
   assert.match(list, /<ControlButton key=\{channel\} kind="toggle"/)

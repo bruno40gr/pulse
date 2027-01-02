@@ -8,6 +8,8 @@ import HeadlinerLogo from '@/components/academy/layout/HeadlinerLogo'
 import { Avatar, Button, DenseSectionPanel, FieldRow, FieldValue, EmptyState, Select } from '@/components/academy/ui'
 import { formatScheduleDate, formatScheduleTime } from '@/lib/academy/academy-enrollment-schedule'
 import { spacing, typography } from '@/lib/academy/tokens'
+import { LessonStatus } from '@/components/ui/LessonStatus'
+import { Badge } from '@/components/ui/Badge'
 import { SubscriptionCard } from '@/components/ui/SubscriptionCard'
 import styles from './ParentPortal.module.css'
 
@@ -21,13 +23,14 @@ export function PortalHeader({ children }: { children: ReactNode }) {
   </div></header>
 }
 
-export function PortalLesson({ name, lesson, children }: { name: string; lesson: Lesson; children?: ReactNode }) {
+export function PortalLesson({ name, lesson, children, selectable, selected, onSelect, leading, detailed = false }: { name: string; lesson: Lesson; children?: ReactNode; selectable?: boolean; selected?: boolean; onSelect?: () => void; leading?: ReactNode; detailed?: boolean }) {
   return <LessonCard
     title={name + ' · ' + lesson.program + (lesson.makeup ? ' · Makeup' : '')}
     subtitle={<span className={styles.lessonTime}>
       {formatScheduleDate(lesson.date, { weekday: 'short', month: 'short', day: 'numeric' })} · {formatScheduleTime(lesson.time)} · {lesson.duration} min
     </span>}
-    metadata={<span className={styles.muted}>{[lesson.teacher, lesson.room].filter(Boolean).join(' · ')}</span>}
+    metadata={detailed ? <><Instructor name={lesson.teacher} /><span className={styles.muted}>{lesson.room}</span><LessonStatus status={lesson.status} />{lesson.makeup && <Badge size="sm" variant="info">Makeup lesson</Badge>}</> : <span className={styles.muted}>{[lesson.teacher, lesson.room].filter(Boolean).join(' · ')}</span>}
+    leading={leading} selected={selected} onSelect={selectable ? onSelect : undefined} selectLabel={`Select ${name} ${lesson.program} lesson ${lesson.date}`}
     actions={children}
     cancelled={lesson.status === 'Cancelled'}
   />

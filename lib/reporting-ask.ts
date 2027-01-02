@@ -37,12 +37,20 @@ export type InterpretedReportingQuestion =
     }
 
 export type ReportingAskAnswer = {
+  openEnrollment?: boolean
+  openCalendar?: boolean
   openings?: {
     teacher?: string; student?: string; instrument: string; duration: number; date: string; notice: string
     slots: { start: string; end: string; room: string }[]
   }
   financial?: { primary: number; caption: string }
-  schedule?: import('./agent/desk').DeskState | import('./agent/availability').SlotContext | { kind: 'roster'; day: string }
+  analysis?: unknown[]
+  blocks?: {
+    prose?: {text: string; bold: boolean}[]
+    subject: string; phrase: string; summary: string; caption: string; title: string; label: string
+    items: { label: string; value: string }[]; notes: string[]
+  }[]
+  schedule?: import('./agent/billing').BillingContext | import('./agent/desk').DeskState | import('./agent/availability').SlotContext | { kind: 'roster'; day: string }
   status: 'answered' | 'clarify' | 'unavailable'
   question: string
   reportId?: ReportingAskTarget

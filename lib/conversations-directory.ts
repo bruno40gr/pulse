@@ -7,6 +7,7 @@ import { adultSmsContact, recipientAccounts, routesToAccountHolder, type Recipie
 type DirectoryContact = RecipientContact & {
   account_holders?: { account_id: string; is_primary: boolean }[]
   students?: (NonNullable<RecipientContact['students']>[number] & {
+    client_status?: string | null
     account_id?: string | null
     student_accounts?: { account_id?: string | null; communication_enabled?: boolean; accounts?: RecipientAccount | RecipientAccount[] | null }[] | null
   })[] | null
@@ -27,6 +28,9 @@ export function conversationContact(row: DirectoryContact): ConversationPerson {
   return {
     id: `person:${row.id}`, name: (account?.name?.replace(/\s*\(account\)\s*$/i, '').trim() || studentName) || row.email || row.phone || 'Contact',
     email: student ? account?.email || '' : row.email || '', phone: student ? account?.phone || '' : row.phone || '',
+    // A routed student row shows the account's name, email and phone; the inbox
+    // email list keeps one row per address, so it never repeats the holder's.
+    accountRouted: !!student,
     student: student ? studentName : '', stage: '', profileType: 'contact', profileId: row.id, smsContactId: row.id,
     // R2: a member row shows only that person's own number. The household number
     // belongs to the family row; it is never copied onto a member.
@@ -39,12 +43,28 @@ export function conversationContact(row: DirectoryContact): ConversationPerson {
 export async function conversationDirectory(tenantId: string, includeContacts: boolean, includeLeads: boolean) {
   const people: ConversationPerson[] = []
   if (includeContacts) {
+    const memberAccounts = new Set<string>()
     for (let offset = 0; ; offset += 1000) {
-      const { data, error } = await supabaseAdmin.from('people').select('id,first_name,last_name,email,phone,account_holders(account_id,is_primary),students(account_id,is_minor,message_routing,accounts(name,email,phone),student_accounts(account_id,communication_enabled,accounts(name,email,phone)))')
+      const { data, error } = await supabaseAdmin.from('people').select('id,first_name,last_name,email,phone,account_holders(account_id,is_primary),students(client_status,account_id,is_minor,message_routing,accounts(name,email,phone),student_accounts(account_id,communication_enabled,accounts(name,email,phone)))')
         .eq('tenant_id', tenantId).order('id').range(offset, offset + 999)
       if (error) throw new Error('Contacts could not be loaded.')
-      for (const row of data || []) people.push(conversationContact(row))
+      for (const row of data || []) {
+        const contact = conversationContact(row)
+        for (const student of row.students ?? []) {
+          if (!['active', 'member'].includes((student.client_status ?? '').trim().toLowerCase())) continue
+          contact.currentMember = true
+          if (student.account_id) memberAccounts.add(student.account_id)
+          for (const link of student.student_accounts ?? []) {
+            if (link.communication_enabled !== false && link.account_id) memberAccounts.add(link.account_id)
+          }
+        }
+        people.push(contact)
+      }
       if ((data || []).length < 1000) break
+    }
+    // Holders can occur before their students, even on a different page.
+    for (const person of people) {
+      if (person.smsPicker?.families.some(family => family.role !== 'student' && memberAccounts.has(family.id))) person.currentMember = true
     }
   }
   if (includeLeads) {

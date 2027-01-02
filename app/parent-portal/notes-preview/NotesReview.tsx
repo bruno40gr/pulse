@@ -1,6 +1,9 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { PrivateMakeups, type MakeupCredit, type MakeupTransport } from '@/components/academy/PrivateMakeups'
+import type { ParentLessonTransport } from '@/lib/academy/parent-lesson-client'
+import type { LessonChangePreview, LessonChangeRequestRecord } from '@/lib/academy/parent-lesson-changes'
 import { ParentPortal } from '@/components/parent-portal/ParentPortal'
 import { LoadingSkeleton } from '@/components/ui/LoadingSkeleton'
 import { portalRecords, type FamilyRecords } from '@/lib/academy/parent-portal-records'
@@ -9,6 +12,7 @@ import type { PreviewNote } from '@/lib/academy/academy-student-preview'
 import { CURRICULUM_LINK, type NoteAttachment } from '@/lib/note-links'
 
 const holder = { id: 'review-holder', firstName: 'Alex', lastName: 'Adams', email: 'alex.adams@example.com', phone: '(916) 555-0101', birthday: '1985-06-14' }
+const eligible = { version: 'a'.repeat(64), move: true, cancel: true, timely: true, credit: true, notice: 24 }
 const seed: FamilyRecords = {
   familyOnly: true, emailSession: true, holderName: 'Alex Adams', accountId: 'review-family', today: '2027-01-01', holder,
   students: [
@@ -26,12 +30,12 @@ const seed: FamilyRecords = {
     { id: 'review-guitar', studentId: 'review-student-2', program: 'Guitar', format: 'Private lesson', status: { key: 'active', label: 'Active' }, starts: '2026-11-01', ends: null, cadence: 'Monthly', rate: 16800, perLesson: false },
   ],
   lessons: [
-    { id: 'review-lesson-1', studentId: 'review-student-1', enrollmentId: 'review-piano', program: 'Piano', date: '2027-01-04', time: '16:00', timezone: 'America/Los_Angeles', duration: 30, teacher: 'Ms. Taylor', room: 'Studio 2', makeup: false },
-    { id: 'review-lesson-2', studentId: 'review-student-2', enrollmentId: 'review-guitar', program: 'Guitar', date: '2027-01-05', time: '17:00', timezone: 'America/Los_Angeles', duration: 30, teacher: 'Mr. Jordan', room: 'Studio 3', makeup: false },
+    { id: 'review-lesson-1', studentId: 'review-student-1', enrollmentId: 'review-piano', program: 'Piano', date: '2027-01-04', time: '16:00', timezone: 'America/Los_Angeles', duration: 30, teacher: 'Ms. Taylor', room: 'Studio 2', makeup: false, options: eligible },
+    { id: 'review-lesson-2', studentId: 'review-student-2', enrollmentId: 'review-guitar', program: 'Guitar', date: '2027-01-05', time: '17:00', timezone: 'America/Los_Angeles', duration: 30, teacher: 'Mr. Jordan', room: 'Studio 3', makeup: false, options: eligible },
     { id: 'review-lesson-3', studentId: 'review-student-2', enrollmentId: 'review-band', program: 'Band', date: '2027-01-07', time: '17:30', timezone: 'America/Los_Angeles', duration: 60, teacher: 'Mr. Jordan', room: 'Band room', makeup: false },
     { id: 'review-lesson-4', studentId: 'review-student-1', enrollmentId: 'review-piano', program: 'Piano', date: '2027-01-09', time: '10:30', timezone: 'America/Los_Angeles', duration: 30, teacher: 'Ms. Taylor', room: 'Studio 2', makeup: true },
-    { id: 'review-lesson-5', studentId: 'review-student-1', enrollmentId: 'review-piano', program: 'Piano', date: '2027-01-11', time: '16:00', timezone: 'America/Los_Angeles', duration: 30, teacher: 'Ms. Taylor', room: 'Studio 2', makeup: false },
-    { id: 'review-lesson-6', studentId: 'review-student-2', enrollmentId: 'review-guitar', program: 'Guitar', date: '2027-01-12', time: '17:00', timezone: 'America/Los_Angeles', duration: 30, teacher: 'Mr. Jordan', room: 'Studio 3', makeup: false },
+    { id: 'review-lesson-5', studentId: 'review-student-1', enrollmentId: 'review-piano', program: 'Piano', date: '2027-01-11', time: '16:00', timezone: 'America/Los_Angeles', duration: 30, teacher: 'Ms. Taylor', room: 'Studio 2', makeup: false, options: eligible },
+    { id: 'review-lesson-6', studentId: 'review-student-2', enrollmentId: 'review-guitar', program: 'Guitar', date: '2027-01-12', time: '17:00', timezone: 'America/Los_Angeles', duration: 30, teacher: 'Mr. Jordan', room: 'Studio 3', makeup: false, options: eligible },
     { id: 'review-lesson-7', studentId: 'review-student-2', enrollmentId: 'review-band', program: 'Band', date: '2027-01-14', time: '17:30', timezone: 'America/Los_Angeles', duration: 60, teacher: 'Mr. Jordan', room: 'Band room', makeup: false },
   ],
   credits: [
@@ -45,8 +49,124 @@ const seed: FamilyRecords = {
   ],
 }
 
+// Fictional scheduling commands are isolated from all operational endpoints.
+type ReviewLesson = FamilyRecords['lessons'][number]
+const zone = 'America/Los_Angeles'
+const slot = (lesson: ReviewLesson) => lesson.date + 'T' + lesson.time
+const validWall = (value: unknown): value is string => typeof value === 'string' && /^\d{4}-\d\d-\d\dT\d\d:\d\d$/.test(value) && Number.isFinite(Date.parse(value + ':00Z'))
+const overlaps = (a: string, am: number, b: string, bm: number) => Date.parse(a + ':00Z') < Date.parse(b + ':00Z') + bm * 60000 && Date.parse(b + ':00Z') < Date.parse(a + ':00Z') + am * 60000
+function available(records: FamilyRecords, studentId: string, teacher: string, duration: number, start: string, exclude?: string) {
+  return validWall(start) && start.slice(0, 10) >= records.today && start.slice(11) >= '09:00' && start.slice(11) <= '18:00' &&
+    !records.lessons.some(lesson => lesson.id !== exclude && (lesson.studentId === studentId || lesson.teacher === teacher) && overlaps(start, duration, slot(lesson), lesson.duration))
+}
+function times(records: FamilyRecords, studentId: string, teacher: string, duration: number, from: string, exclude?: string) {
+  if (!validWall(from)) return []
+  return Array.from({ length: 8 }, (_, i) => new Date(Date.parse(from + ':00Z') + i * 900000).toISOString().slice(0, 16))
+    .filter(time => available(records, studentId, teacher, duration, time, exclude))
+}
+function demoCredit(record: FamilyRecords, item: FamilyRecords['credits'][number]): MakeupCredit {
+  const student = record.students.find(row => row.id === item.studentId)
+  return { credit: item.id, studentId: item.studentId, student: [student?.firstName, student?.lastName].filter(Boolean).join(' '), subject: item.program, minutes: item.duration, missed: item.date + 'T16:00', expires: item.expires ? item.expires + 'T23:59:59Z' : null, booking: null, scheduled: null, timezone: zone, location: 'Headliner' }
+}
+const bookedSeed: MakeupCredit = { ...demoCredit(seed, { id: 'review-credit-booked', studentId: 'review-student-1', program: 'Piano', duration: 30, date: '2026-12-18', expires: '2027-01-31' }), booking: 'review-lesson-4', scheduled: '2027-01-09T10:30' }
+
 export function NotesReview() {
   const [records, setRecords] = useState(seed)
+  const recordRef = useRef(records)
+  recordRef.current = records
+  const booked = useRef<MakeupCredit[]>([bookedSeed])
+  const requests = useRef<LessonChangeRequestRecord[]>([])
+  const makeupReviews = useRef(new Map<string, { credit: string; start: string; outcome: 'booked' | 'available' }>())
+  const storeRecords = useCallback((next: FamilyRecords) => { recordRef.current = next; setRecords(next) }, [])
+  const lessonTransport: ParentLessonTransport = useCallback(async (endpoint, body) => {
+    const current = recordRef.current
+    const fail = (error: string, status = 409) => Response.json({ ok: false, error }, { status })
+    if (!body) return Response.json({ ok: true, requests: requests.current })
+    if (endpoint === 'lesson-changes' && body.action === 'withdraw') {
+      const item = requests.current.find(row => row.id === body.requestId && row.status === 'pending')
+      if (!item) return fail('Request unavailable.')
+      requests.current = requests.current.map(row => row.id === item.id ? { ...row, status: 'withdrawn', outcomeSummary: 'Request withdrawn.' } : row)
+      return Response.json({ ok: true })
+    }
+    if (body.action === 'submit') {
+      const existing = requests.current.find(row => row.clientRequestId === body.clientRequestId)
+      if (existing) return Response.json({ ok: true, request: existing })
+    }
+    const lesson = current.lessons.find(row => row.id === body.lesson)
+    if (!lesson?.options) return fail('Lesson unavailable.')
+    const options = lesson.options
+    if (endpoint === 'lessons' && body.action === 'times') {
+      return Response.json({ times: times(current, lesson.studentId, lesson.teacher, lesson.duration, String(body.start), lesson.id) })
+    }
+    function cancelLesson() {
+      if (!lesson) return
+      const extra = options.credit ? [{ id: crypto.randomUUID(), studentId: lesson.studentId, date: lesson.date, program: lesson.program || 'Lesson', duration: lesson.duration, expires: '2027-01-31' }] : []
+      storeRecords({ ...current, lessons: current.lessons.filter(row => row.id !== lesson.id), credits: [...current.credits, ...extra] })
+    }
+    if (endpoint === 'lessons' && body.action === 'cancel') {
+      if (!options.cancel || body.version !== options.version) return fail('Lesson changed.')
+      cancelLesson()
+      return Response.json({ action: 'cancel' })
+    }
+    if (endpoint !== 'lesson-changes' || !['preview', 'submit'].includes(String(body.action))) return fail('Unsupported command.', 400)
+    const changeType = body.changeType === 'cancel' ? 'cancel' : 'move'
+    const scope = body.scope === 'recurring' ? 'recurring' : 'one_time'
+    const proposedStart = changeType === 'move' ? body.proposedStart : null
+    if (changeType === 'move' && (!options.move || !validWall(proposedStart) || !available(current, lesson.studentId, lesson.teacher, lesson.duration, proposedStart, lesson.id))) return fail('Choose an available time.')
+    if (changeType === 'cancel' && !options.cancel) return fail('Cancellation unavailable.')
+    const immediate = scope === 'one_time' && (changeType === 'cancel' || options.timely)
+    const quote: LessonChangePreview = { lesson: lesson.id, seriesId: lesson.enrollmentId, studentId: lesson.studentId, scope, changeType, executionMode: immediate ? 'immediate' : 'staff_approval', originalStart: slot(lesson), proposedStart: typeof proposedStart === 'string' ? proposedStart : null, durationMinutes: lesson.duration, timezone: zone, policySummary: immediate ? 'This lesson changes under the academy policy. Other lessons stay unchanged.' : 'Staff approval is required; the current lesson stays booked.', feeCents: 0, creditEffect: changeType === 'cancel' ? options.credit ? 'Issues 1 makeup credit to this student.' : 'No makeup credit is issued.' : 'No makeup credit is used or lost.', uncertainty: null, version: options.version, noticeHours: options.notice, timely: options.timely }
+    if (body.action === 'preview') return Response.json({ ok: true, ...quote })
+    if (body.version !== quote.version || typeof body.clientRequestId !== 'string') return fail('Review again.')
+    const now = new Date().toISOString()
+    const student = current.students.find(row => row.id === lesson.studentId)
+    const request: LessonChangeRequestRecord = { ...quote, id: crypto.randomUUID(), referenceCode: 'CHG-' + crypto.randomUUID().slice(0, 6).toUpperCase(), clientRequestId: body.clientRequestId, accountId: current.accountId || '', holderId: holder.id, holderName: current.holderName, studentName: [student?.firstName, student?.lastName].filter(Boolean).join(' '), occurrenceId: lesson.id, program: lesson.program || 'Lesson', teacher: lesson.teacher, status: immediate ? 'completed' : 'pending', parentNote: String(body.note || ''), decisionBy: null, decisionAt: null, decisionReason: null, outcomeSummary: immediate ? changeType === 'cancel' ? 'Lesson cancelled.' : 'Lesson rescheduled.' : 'Waiting for staff approval.', createdAt: now, updatedAt: now, withdrawnAt: null, history: [] }
+    requests.current = [request, ...requests.current]
+    if (immediate && changeType === 'cancel') cancelLesson()
+    else if (immediate && quote.proposedStart) {
+      const next = quote.proposedStart
+      storeRecords({ ...current, lessons: current.lessons.map(row => row.id === lesson.id ? { ...row, date: next.slice(0, 10), time: next.slice(11), options: { ...options, version: crypto.randomUUID().replaceAll('-', '').repeat(2) } } : row).sort((a,b) => slot(a).localeCompare(slot(b))) })
+    }
+    return Response.json({ ok: true, request })
+  }, [storeRecords])
+  const makeupTransport: MakeupTransport = useCallback(async body => {
+    const current = recordRef.current
+    const all = [...current.credits.map(item => demoCredit(current, item)), ...booked.current]
+    if (body.action === 'list') return { credits: all }
+    const credit = all.find(row => row.credit === body.credit)
+    if (!credit) throw Error('Credit unavailable.')
+    const plan = current.subscriptions.find(row => row.studentId === credit.studentId && row.program === credit.subject)
+    const instructor = current.lessons.find(row => row.studentId === credit.studentId && row.program === credit.subject)
+    if (!plan || !instructor) throw Error('No booking reference available.')
+    if (body.action === 'week') return { lessons: current.lessons.map(row => ({ id: row.id, studentId: row.studentId, name: current.students.find(student => student.id === row.studentId)?.firstName || '', subject: row.program || 'Lesson', start: slot(row), minutes: row.duration, makeup: row.makeup })) }
+    if (body.action === 'times') return { times: times(current, credit.studentId, instructor.teacher, credit.minutes, String(body.start)) }
+    if (body.action === 'preview') {
+      if (typeof body.requestId !== 'string') throw Error('Missing request.')
+      const start = credit.booking ? credit.scheduled || '' : String(body.start)
+      if (!validWall(start) || (!credit.booking && !available(current, credit.studentId, instructor.teacher, credit.minutes, start))) throw Error('Choose an available time.')
+      const outcome = credit.booking ? 'available' : 'booked'
+      makeupReviews.current.set(body.requestId, { credit: credit.credit, start, outcome })
+      return { credit: credit.credit, request: body.requestId, outcome, start: new Date(start + ':00-08:00').toISOString(), timezone: zone }
+    }
+    if (body.action === 'confirm' && typeof body.requestId === 'string') {
+      const review = makeupReviews.current.get(body.requestId)
+      if (!review || review.credit !== credit.credit) throw Error('Review the credit again.')
+      if (review.outcome === 'available' && credit.booking) {
+        booked.current = booked.current.filter(row => row.credit !== credit.credit)
+        storeRecords({ ...current, lessons: current.lessons.filter(row => row.id !== credit.booking), credits: [...current.credits, { id: credit.credit, studentId: credit.studentId, date: credit.missed.slice(0, 10), program: credit.subject, duration: credit.minutes, expires: credit.expires?.slice(0, 10) || null }] })
+        makeupReviews.current.delete(body.requestId)
+        return { occurrence: credit.booking, outcome: review.outcome }
+      }
+      if (review.outcome !== 'booked' || credit.booking || !available(current, credit.studentId, instructor.teacher, credit.minutes, review.start)) throw Error('Time no longer available.')
+      const id = crypto.randomUUID()
+      booked.current = [...booked.current, { ...credit, booking: id, scheduled: review.start }]
+      const lesson: ReviewLesson = { id, studentId: credit.studentId, enrollmentId: plan.id, program: credit.subject, date: review.start.slice(0, 10), time: review.start.slice(11), timezone: zone, duration: credit.minutes, teacher: instructor.teacher, room: instructor.room, makeup: true }
+      storeRecords({ ...current, credits: current.credits.filter(row => row.id !== credit.credit), lessons: [...current.lessons, lesson].sort((a,b) => slot(a).localeCompare(slot(b))) })
+      makeupReviews.current.delete(body.requestId)
+      return { occurrence: id, outcome: review.outcome }
+    }
+    throw Error('Review the credit again.')
+  }, [storeRecords])
   const [mounted, setMounted] = useState(false)
   useEffect(() => {
     // The real portal reads the browser URL on its first render.
@@ -90,5 +210,5 @@ export function NotesReview() {
     }
     return 'Contact not available.'
   }
-  return <ParentPortal live={{ ...portalRecords(records), session: null, booking: null, canWriteNotes: true, markNoteRead, saveContact, saveDependent }} onSaveNote={saveNote} />
+  return <ParentPortal live={{ ...portalRecords(records), session: null, changes: { tenant: 'review', refresh: () => {}, transport: lessonTransport, todayOverride: records.today }, booking: student => <PrivateMakeups tenant="review" view="parent" filterStudent={student} transport={makeupTransport} todayOverride={records.today} />, canWriteNotes: true, markNoteRead, saveContact, saveDependent }} onSaveNote={saveNote} />
 }

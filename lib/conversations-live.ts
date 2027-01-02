@@ -2,6 +2,9 @@ import type { PrototypeThread } from '@/lib/conversations-prototype'
 
 export type ConversationPerson = {
   aliases?: string[]
+  currentMember?: boolean
+  /** Email and phone come from the routed account, not this person's own record. */
+  accountRouted?: boolean
   id: string
   name: string
   email: string
