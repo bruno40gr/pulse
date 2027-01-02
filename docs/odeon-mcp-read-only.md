@@ -172,3 +172,10 @@ secret with ChatGPT. After acceptance, review rate limits (currently 60 calls
 per member per minute), consent, audit access/retention and cleanup of expired
 grants and counters before any separate production approval. No real data is
 authorized for this staging issuer.
+
+The staging deployment is limited to MCP and OAuth routes, with no legacy login,
+dashboard or business mutation routes. The OAuth sign-in uses the same Supabase
+Auth identity provider but accepts a verified email/password for the requested
+academy; it never uses the existing legacy school password or assumes the
+original academy. A distinct staging alias must receive a URL-scoped deployment
+protection exception, never a project-wide exception or production credential.

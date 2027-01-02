@@ -53,9 +53,13 @@ export async function middleware(request: NextRequest) {
     response.headers.set('Cache-Control', 'private, no-store')
     return response
   }
-  if (pathname === '/.well-known/oauth-authorization-server' || /^\/api\/mcp-oauth\/(authorize|token|revoke)$/.test(pathname)) return NextResponse.next({request})
-  // MCP independently verifies an OAuth bearer and fresh tenant membership.
-  if (/^\/api\/mcp\/[0-9a-f-]{36}$/.test(pathname) || /^\/\.well-known\/oauth-protected-resource\/api\/mcp\/[0-9a-f-]{36}$/.test(pathname)) return NextResponse.next({ request })
+  // The staging-only deployment has no public application, legacy login or write routes.
+  const mcpPath = pathname === '/.well-known/oauth-authorization-server' ||
+    /^\/api\/mcp-oauth\/(authorize|login|token|revoke)$/.test(pathname) ||
+    /^\/api\/mcp\/[0-9a-f-]{36}$/.test(pathname) ||
+    /^\/\.well-known\/oauth-protected-resource\/api\/mcp\/[0-9a-f-]{36}$/.test(pathname)
+  if (mcpPath) return NextResponse.next({request})
+  if (process.env.ENABLE_ODEON_MCP_STAGING_ISSUER === 'true') return NextResponse.json({error:'Not found'},{status:404})
   // Import routes authenticate themselves: runner Bearer tokens for upload/status,
   // and an Owner/Admin membership for review/approval.
   if (pathname === '/api/imports/opus' || pathname.startsWith('/api/imports/opus/')) return NextResponse.next({ request })

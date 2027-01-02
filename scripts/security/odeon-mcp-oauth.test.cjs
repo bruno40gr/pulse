@@ -90,3 +90,24 @@ test('staging resource lookup requires exact tenant, client and existing members
   assert.equal((await call(HEAD)).context.tenantId,HEAD)
   assert.equal(await call(DEMO),null)
 })
+test('OAuth login uses verified academy-specific membership, never the legacy app login',async()=>{
+  const nonce='Q'.repeat(43), p=params(), canonical=params();canonical.sort()
+  p.set('csrf',nonce);p.set('email','fictional@example.invalid');p.set('password','test-only-password')
+  const headers={origin:base,cookie:'__Host-mcp-consent='+digest(nonce+':'+canonical.toString())}
+  let signIns=0
+  const h=setup({serverClient:(_url,_key,{cookies})=>({auth:{signInWithPassword:async({email,password})=>{
+    signIns++;assert.equal(email,'fictional@example.invalid');assert.equal(password,'test-only-password')
+    cookies.setAll([{name:'sb-test',value:'test-only-session',options:{path:'/'}}])
+    return {data:{user:{id:user}},error:null}
+  }}})})
+  const login=h.load('app/api/mcp-oauth/login/route.ts')
+  assert.equal((await login.POST(request('/api/mcp-oauth/login',p))).status,400)
+  assert.equal(signIns,0)
+  const success=await login.POST(request('/api/mcp-oauth/login',p,headers))
+  assert.match(success.headers.get('location'),/\/api\/mcp-oauth\/authorize\?/)
+  assert.match(success.headers.get('set-cookie'),/sb-test=test-only-session; Path=\/; HttpOnly/)
+  const foreign=params(DEMO), foreignCanonical=params(DEMO);foreignCanonical.sort();foreign.set('csrf',nonce)
+  foreign.set('email','fictional@example.invalid');foreign.set('password','test-only-password')
+  const denied=await login.POST(request('/api/mcp-oauth/login',foreign,{origin:base,cookie:'__Host-mcp-consent='+digest(nonce+':'+foreignCanonical.toString())}))
+  assert.equal(denied.status,403);assert.equal(denied.headers.get('set-cookie'),null)
+})

@@ -10,9 +10,9 @@ export async function GET(request:Request) {
     const url=new URL(request.url), params=url.searchParams, config=authorization(params)
     if(!config || url.search.length>8192) return errorResponse('invalid_request')
     if(!await getSupabaseAuthUserId(request)) {
-      const login=new URL('/login',config.issuer)
-      login.searchParams.set('next','/api/mcp-oauth/authorize'+url.search)
-      return new Response(null,{status:303,headers:{...privateHeaders,Location:login.href}})
+      const nonce=randomToken()
+      const fields=[...params.entries(),['csrf',nonce]].map(([k,v])=>'<input type="hidden" name="'+escapeHtml(k)+'" value="'+escapeHtml(v)+'">').join('')
+      return new Response('<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Sign in to Odeon staging</title><main><h1>Sign in to Odeon staging</h1><p>Use your fictional academy test account. Only read-only ChatGPT access is supported.</p><form method="post" action="/api/mcp-oauth/login">'+fields+'<label>Email <input type="email" name="email" autocomplete="username" required></label><label>Password <input type="password" name="password" autocomplete="current-password" required></label><button>Sign in</button></form></main></html>',{headers:{...privateHeaders,'Content-Type':'text/html; charset=utf-8','Content-Security-Policy':"default-src 'none'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'",'Set-Cookie':cookie+'='+consentDigest(params,nonce)+'; Secure; HttpOnly; SameSite=Strict; Path=/; Max-Age=300'}})
     }
     const actor=await member(request,config.tenant)
     if(!actor) return errorResponse('access_denied',403)
