@@ -9,7 +9,7 @@ const family = {
   credits: [], billingComplete: true, invoices: [{ id: 'lesson', accountId: 'family', date: '2028-01-01',
     due: '2028-01-20', total: 15000, paid: 5000, recipient: 'Sam Example', description: 'Piano tuition' }],
   subscriptions: [{ id: 'piano', studentId: student.id, program: 'Piano', rate: 15000, cadence: 'Monthly', starts: '2028-01-01', ends: null }], students: [student, { ...student, id: 'sibling', firstName: 'Casey', canEdit: false }],
-  lessons: [{ id: 'one', date: '2028-02-03', time: '15:30', duration: 30, studentId: student.id,
+  lessons: [{ id: 'one', date: '2028-02-03', time: '15:30', duration: 30, studentId: student.id, enrollmentId: 'piano',
     program: 'Piano', teacher: 'Teacher', room: 'Studio', makeup: false, timezone: 'America/Los_Angeles',
     options: { move: true, timely: true, credit: true, cancel: true, notice: 24, version: 'd'.repeat(64) } }],
 }
@@ -110,8 +110,13 @@ async function check(browser, width) {
     if (tab === 'Makeups') await page.getByText('No available or upcoming private makeups.').waitFor()
   }
   assert.equal(await page.getByText(/Notes shared with your family/).count(), 0)
-  await button('Account').click()
+  await button('Home').click()
+  assert.equal(await page.getByRole('navigation', { name: 'Parent portal navigation' }).getByRole('button', { name: 'Account', exact: true }).count(), 0)
   const child = page.getByRole('region', { name: 'Alex Example contact details' })
+  await child.getByText('Piano · 30 min', { exact: true }).waitFor()
+  await child.getByText('Birthday', { exact: true }).waitFor()
+  assert.equal(await child.locator('[data-field-grid]').count(), 2)
+  assert.equal(await page.getByRole('region', { name: 'Casey Example contact details' }).getByRole('button', { name: 'Edit contact' }).count(), 0)
   await child.getByRole('button', { name: 'Edit contact' }).click()
   const phone = child.getByLabel('Phone', { exact: true })
   await phone.fill('202-555-0101')
@@ -145,7 +150,7 @@ async function check(browser, width) {
   await page.getByText('Waiting for the proposed payer to accept.').waitFor()
   assert.equal(await page.locator('input[autocomplete^="cc-"]').count(), 0)
   assert.ok(await portal.evaluate(el => el.scrollWidth <= el.clientWidth + 1))
-  await button('Account').click()
+  await button('Home').click()
   assert.equal(await phone.inputValue(), '202-555-0101')
   assert.equal(reads, initial)
   assert.ok(await portal.evaluate(el => el.scrollWidth <= el.clientWidth + 1))

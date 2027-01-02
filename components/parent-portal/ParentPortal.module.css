@@ -6,7 +6,7 @@
 .identity { font-size: 13px; color: #6b7280; }
 .topbarInner { padding-bottom: 0; }
 .nav { background: white; padding-block: 0; border-bottom: 1px solid #e5e7eb; }
-.accountSection:not([hidden]) { display: contents; }
+.homeFamily:not([hidden]) { display: flex; flex-direction: column; gap: 18px; min-width: 0; }
 .lessonTime { color: #1a1a1a; font-size: 14px; font-weight: 600; }
 .content { display: flex; flex-direction: column; gap: 24px; box-sizing: border-box; }
 .heading { min-width: 0; }

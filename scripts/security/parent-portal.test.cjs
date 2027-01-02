@@ -130,6 +130,6 @@ test('the product owns all six portal tabs and Beta provides the simulation adap
   }
   const portal = read(product+'/ParentPortal.tsx')
   assert.deepEqual(Array.from(portal.matchAll(/key: '[^']+', label: '([^']+)'/g), match => match[1]),
-    ['Home','Lessons','Makeups','Notes','Billing','Account'])
+    ['Home','Lessons','Makeups','Notes','Billing'])
   assert.doesNotMatch(read('components/contacts/LiveFamilyManagement.tsx'), /Approve portal access|Revoke portal access/)
 })

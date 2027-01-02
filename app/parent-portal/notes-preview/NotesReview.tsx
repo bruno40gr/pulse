@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react'
 import { ParentPortal } from '@/components/parent-portal/ParentPortal'
 import { LoadingSkeleton } from '@/components/ui/LoadingSkeleton'
 import { portalRecords, type FamilyRecords } from '@/lib/academy/parent-portal-records'
+import type { FamilyAction } from '@/lib/academy/academy-family-preview'
 import type { PreviewNote } from '@/lib/academy/academy-student-preview'
 import { CURRICULUM_LINK, type NoteAttachment } from '@/lib/note-links'
 
@@ -11,11 +12,11 @@ const holder = { id: 'review-holder', firstName: 'Alex', lastName: 'Adams', emai
 const seed: FamilyRecords = {
   familyOnly: true, emailSession: true, holderName: 'Alex Adams', accountId: 'review-family', today: '2027-01-01', holder,
   students: [
-    { id: 'review-student-1', firstName: 'Emma', lastName: 'Adams', email: null, phone: null, birthday: '2015-04-12', self: false, notes: [
+    { id: 'review-student-1', firstName: 'Emma', lastName: 'Adams', email: null, phone: null, birthday: '2015-04-12', self: false, canEdit: true, notes: [
       { id: 'review-note-1', text: 'Great work keeping a steady pulse today! Practice the first four exercises slowly before our next lesson.', timestamp: '2027-01-01T16:00:00Z', actor_name: 'Ms. Taylor', actor_id: 'review-teacher', audience: 'family', program: 'Piano', read_at: null, links: [CURRICULUM_LINK] },
       { id: 'review-note-2', text: 'We worked on the left-hand pattern and played it hands together for the first time.', timestamp: '2026-12-28T16:00:00Z', actor_name: 'Ms. Taylor', actor_id: 'review-teacher', audience: 'family', program: 'Piano', read_at: '2026-12-28T20:00:00Z' },
     ] },
-    { id: 'review-student-2', firstName: 'Noah', lastName: 'Adams', email: null, phone: null, birthday: '2013-09-21', self: false, notes: [
+    { id: 'review-student-2', firstName: 'Noah', lastName: 'Adams', email: null, phone: null, birthday: '2013-09-21', self: false, canEdit: true, notes: [
       { id: 'review-note-3', text: 'Excellent rehearsal with the band! Keep practicing the transitions between sections.', timestamp: '2026-12-30T18:00:00Z', actor_name: 'Mr. Jordan', actor_id: 'review-band-teacher', audience: 'family', program: 'Band', read_at: null },
     ] },
   ],
@@ -69,5 +70,25 @@ export function NotesReview() {
     setRecords(current => ({ ...current, students: current.students.map(row => row.id !== studentId ? row : { ...row, notes: row.notes.map(note => note.id === noteId && note.read_at === null ? { ...note, read_at: new Date().toISOString() } : note) }) }))
     return true
   }
-  return <ParentPortal live={{ ...portalRecords(records), session: null, booking: null, canWriteNotes: true, markNoteRead }} onSaveNote={saveNote} />
+  async function saveContact(action: FamilyAction) {
+    if (action.kind !== 'contact-details' || action.accountId !== records.accountId || action.contact.id !== holder.id) return 'Contact not available.'
+    const { firstName, lastName, phone, birthday } = action.contact
+    setRecords(current => ({ ...current, holderName: [firstName, lastName].join(' '), holder: { ...current.holder, firstName, lastName, phone: phone || null, birthday: birthday || null } }))
+    return null
+  }
+  async function saveDependent(action: FamilyAction) {
+    if (action.accountId !== records.accountId) return 'Contact not available.'
+    if (action.kind === 'contact-details' && records.students.some(row => row.id === action.contact.id && row.canEdit)) {
+      const { id, firstName, lastName, phone, email, birthday } = action.contact
+      setRecords(current => ({ ...current, students: current.students.map(row => row.id === id ? { ...row, firstName, lastName, phone: phone || null, email: email || null, birthday: birthday || null } : row) }))
+      return null
+    }
+    if (action.kind === 'child') {
+      const { id, firstName, lastName, phone, email, birthday } = action
+      setRecords(current => ({ ...current, students: [...current.students, { id, firstName, lastName, phone: phone || null, email: email || null, birthday: birthday || null, self: false, canEdit: true, notes: [] }] }))
+      return null
+    }
+    return 'Contact not available.'
+  }
+  return <ParentPortal live={{ ...portalRecords(records), session: null, booking: null, canWriteNotes: true, markNoteRead, saveContact, saveDependent }} onSaveNote={saveNote} />
 }
