@@ -10,6 +10,7 @@ export async function readDesk(
   question: string,
   tool: string,
   prior?: DeskState,
+  analysis?: { member: string; previous: unknown },
 ) {
   const unavailable = {
     status: 'unavailable',
@@ -34,6 +35,17 @@ export async function readDesk(
       !Array.isArray(data.occurrences)
     )
       return unavailable
+    if (tool === 'analysis' && analysis) {
+      const zone = state.setup.school?.[0]?.values.timezone
+      if (!zone) return unavailable
+      const today = new Intl.DateTimeFormat('sv-SE', { timeZone: zone }).format(new Date())
+      const policy = JSON.parse(state.setup.calendarPolicy?.[0]?.values.policy || '{}')
+      const { reason } = await import('./reasoning.mjs')
+      return await reason({
+        question, prior: analysis.previous, calendar: data.occurrences, policy, today,
+        member: analysis.member, signal: request.signal,
+      })
+    }
     if (tool === 'attendanceHistory') {
       const { computeAttendanceSignals } = await import('../attendance-signals')
       const { isNonStudentBooking } = await import('../contact-kind')

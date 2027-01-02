@@ -739,6 +739,11 @@ test('private desk checks owner and school before model use and forwards only a 
   process.env.ODEON_AGENT_PILOT_TENANT=TENANT
   const result=await (await ask('How many are in groups?')).json()
   assert.equal(result.tool,'students')
+  for (const q of ['Who is the busiest teacher', 'Who is our busiest teacher meaning who has more lessons']) {
+    const routed=await (await ask(q)).json()
+    assert.equal(routed.tool,'analysis')
+    assert.equal(routed.tenant,TENANT)
+  }
   assert.equal(result.day,'2027-01-02')
   assert.equal(plans.length,1)
   assert.equal(plans[0].store,false)

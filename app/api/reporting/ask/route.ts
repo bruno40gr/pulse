@@ -111,6 +111,13 @@ async function answer(request: Request, agent: boolean) {
           } catch { return unavailable() }
         }
       }
+      const { useLessonAnalysis } = await import('@/lib/agent/desk-plan.mjs')
+      if (useLessonAnalysis(question, body.analysis, body.schedule)) {
+        const { readDesk } = await import('@/lib/agent/desk-server')
+        return reply(await readDesk(request, access.tenantId, question, 'analysis', undefined, {
+          member: actor.membershipId, previous: body.analysis,
+        }))
+      }
       const { interpretInquiry } = await import('@/lib/agent/inquiry-plan.mjs')
       const intent = await interpretInquiry(question, body.schedule?.kind === 'inquiry', actor.membershipId, request.signal)
       if (intent === 'inquiry' || intent === 'continue') {

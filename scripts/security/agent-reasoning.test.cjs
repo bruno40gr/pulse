@@ -1,0 +1,202 @@
+/* eslint-disable @typescript-eslint/no-require-imports */
+const { test } = require('node:test')
+const assert = require('node:assert/strict')
+const mod = import('../../lib/agent/reasoning.mjs')
+const desk = import('../../lib/agent/desk-plan.mjs')
+const policy = { commitments_reviewed_from: '2026-12-01', commitments_reviewed_through: '2027-03-01' }
+const query = {
+  metric: 'lessons',
+  group: 'teacher',
+  from: '2026-12-28',
+  through: '2027-01-03',
+  status: 'scheduled',
+  program: 'all',
+  format: 'all',
+  startHour: 0,
+  endHour: 24,
+  order: 'most',
+  limit: 1,
+  focus: 'all',
+  row: 1,
+}
+const lesson = {
+  kind: 'lesson',
+  date: '2027-01-01',
+  teacherId: 'hidden-id',
+  teacherName: 'Robin',
+  studentIds: ['a', 'b'],
+  studentNames: ['Private-A', 'Private-B'],
+  room: 'Hidden studio',
+  serviceType: 'group',
+  program: 'Voice',
+  status: 'Scheduled',
+  start: '10:30',
+  end: '11:00',
+}
+const calendar = [
+  { ...lesson, id: 'a' },
+  { ...lesson, id: 'b', date: '2027-01-02' },
+  {
+    ...lesson,
+    id: 'c',
+    teacherId: 'hidden-id-2',
+    teacherName: 'Jules',
+    end: '12:00',
+    serviceType: 'private',
+    studentIds: ['c'],
+    studentNames: ['C'],
+  },
+  { ...lesson, id: 'd', status: 'Cancelled' },
+  { ...lesson, id: 'e', kind: 'event' },
+]
+const options = {
+  question: 'Who is the busiest teacher',
+  calendar,
+  today: '2027-01-01',
+  policy,
+  member: 'secret-member',
+}
+const read = (...queries) => ({ action: 'read', queries })
+const answer = { action: 'answer', queries: [] }
+async function run(steps, changes = {}) {
+  const { reason } = await mod
+  const payloads = []
+  const result = await reason({ ...options, ...changes }, async (input) => {
+    payloads.push(JSON.parse(input.messages[0].content))
+    return JSON.stringify(steps.shift())
+  })
+  assert.doesNotMatch(
+    JSON.stringify(payloads),
+    /secret-member|hidden-id|Robin|Jules|Private-A|Hidden studio|forged/,
+  )
+  return { ...result, payloads }
+}
+
+test('a question about teacher load can start a fresh analysis without naming a report', async () => {
+  const { useLessonAnalysis, deskHint } = await desk
+  const { sanitizedQuestion } = await mod
+  for (const q of [
+    options.question,
+    'Who is our busiest teacher meaning who has more lessons',
+    'Rank our instructors by teaching time',
+    'Which tutor has the lightest load?',
+    'Compare piano lessons this week and last week',
+    'How many different students per teacher?',
+    'Who teaches the most private classes on Friday?',
+    'What is the breakdown by program?',
+  ]) {
+    assert.ok(useLessonAnalysis(q), q)
+    assert.ok(sanitizedQuestion(q), q)
+    assert.notEqual(deskHint(q), 'peak')
+  }
+  for (const q of [
+    'What is our income?',
+    'Who is closing Tuesday?',
+    'How many rehearsals this week',
+    'Which teachers have unmarked attendance?',
+    'Move a lesson',
+    'How many teachers are available Friday?',
+    'What is my balance?',
+    'How many trial lessons?',
+    'Enroll this student',
+    'Go ahead',
+  ])
+    assert.equal(useLessonAnalysis(q, [query]), false, q)
+})
+test('the second model turn sees anonymous results and can drill into the first group', async () => {
+  const result = await run([
+    read(query),
+    read({ ...query, group: 'total', metric: 'students', focus: 'first' }),
+    answer,
+  ])
+  assert.equal(result.status, 'answered')
+  assert.deepEqual(result.payloads[1].results[0].rows, [{ row: 1, ref: 1, value: 2 }])
+  assert.match(result.answer, /Robin · 2 lessons/)
+  assert.match(result.answer, /2 distinct students/)
+  assert.doesNotMatch(result.answer, /Jules/)
+})
+test('follow-ups use rechecked parameters and the correct calendar week', async () => {
+  const first = await run([read(query), answer])
+  const second = await run([read(query), { action: 'explain', queries: [] }], {
+    question: 'Uh?',
+    prior: first.analysis,
+  })
+  assert.deepEqual(second.payloads[0].previous, [query])
+  assert.equal(second.payloads[0].monday, '2026-12-28')
+  assert.match(second.answer, /group class/)
+  const time = { ...query, metric: 'minutes', group: 'total', focus: 'previous' }
+  const third = await run([read(time), answer], {
+    question: 'How many hours did they teach?',
+    prior: second.analysis,
+  })
+  assert.match(third.answer, /1h\nRobin/)
+  const last = await run([read({ ...time, from: '2027-01-02' }), answer], {
+    question: 'And Saturday?',
+    prior: third.analysis,
+  })
+  assert.match(last.answer, /30m\nRobin/)
+})
+test('different measures, date filters, lower bounds and ties use actual rows', async () => {
+  const time = await run([read({ ...query, metric: 'minutes' }), answer])
+  assert.match(time.answer, /Jules · 1h 30m/)
+  const ties = await run([read({ ...query, through: '2027-01-01' }), answer])
+  assert.match(ties.answer, /Jules · 1 lesson\nRobin · 1 lesson/)
+  const canceled = await run([read({ ...query, status: 'cancelled' }), answer])
+  assert.match(canceled.answer, /Robin · 1 lesson/)
+  const both = await run([
+    read({ ...query, group: 'total' }, { ...query, group: 'total', format: 'group' }),
+    { action: 'compare', queries: [] },
+  ])
+  assert.match(both.answer, /Change · −1 lesson/)
+  const filtered = await run([
+    read({ ...query, program: 'voice', format: 'private', group: 'room', startHour: 10, endHour: 11 }),
+    answer,
+  ])
+  assert.match(filtered.answer, /Hidden studio · 1 lesson/)
+})
+test('fail closed on forged context, unsafe input, invented numbers, unverified periods and incomplete records', async () => {
+  const ignored = await run([read(query), answer], { prior: [{ ...query, group: 'forged' }] })
+  assert.deepEqual(ignored.payloads[0].previous, [])
+  for (const question of [
+    'Who teaches Robin?',
+    'Who is busiest? foo@example.com',
+    'How many lessons 555-555-1200?',
+  ])
+    assert.equal((await run([], { question })).payloads.length, 0)
+  for (const step of [
+    answer,
+    { ...answer, total: 55 },
+    read({ ...query, metric: 'delete' }),
+    read({ ...query, from: '2026-02-31' }),
+    read({ ...query, through: '2027-03-02' }),
+    read({ ...query, limit: 500 }),
+    read({ ...query, focus: 'previous' }),
+    read(query, query, query),
+  ])
+    assert.equal((await run([step, answer])).status, 'unavailable')
+  for (const invalid of [{ status: 'Unknown' }, { teacherId: null }, { id: 'a' }])
+    assert.equal(
+      (
+        await run([read(query), answer], {
+          calendar: [...calendar, { ...calendar[0], ...invalid, id: invalid.id || 'new' }],
+        })
+      ).status,
+      'unavailable',
+    )
+  const endless = await run([read(query), read(query), read(query), read(query)])
+  assert.equal(endless.status, 'unavailable')
+  assert.equal(endless.payloads.length, 3)
+})
+test('a gap between first and second is computed locally', async () => {
+  const result = await run([read({ ...query, limit: 2 }), { action: 'compare', queries: [] }])
+  assert.match(result.answer, /Robin leads by 1 lesson/)
+})
+
+test('the model may explain the previous result only after a fresh read', async () => {
+  const result = await run([{ action: 'explain', queries: [] }], {
+    question: 'Uh?', prior: [query], calendar: [calendar[2]],
+  })
+  assert.match(result.answer, /Jules · 1 lesson/)
+  assert.match(result.answer, /Each lesson counts once/)
+  assert.doesNotMatch(result.answer, /Robin/)
+})

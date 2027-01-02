@@ -1,6 +1,7 @@
 // Opt-in verification for a single approved production revision. No database access.
 // Only fixed generic prompts, no conversation logs, customer data or free-form output.
-import { deskPlan } from '../../lib/agent/desk-plan.mjs'
+import { reason } from '../../lib/agent/reasoning.mjs'
+import { deskPlan, useLessonAnalysis } from '../../lib/agent/desk-plan.mjs'
 import { cases } from './desk-cases.mjs'
 
 const env = process.env
@@ -10,6 +11,33 @@ if (
   env.VERCEL_GIT_COMMIT_SHA &&
   env.VERCEL_GIT_COMMIT_SHA === env.ODEON_DESK_CHECK_SHA
 ) {
+  // Exercise the actual OpenAI loop in the existing SHA-scoped build check.
+  // Four turns, at most twelve completions. No app route or persistent data.
+  const calendar = [1, 1, 2].map((teacher, index) => ({
+    id: String(index), kind: 'lesson', date: '2027-01-02', status: 'Scheduled',
+    teacherId: String(teacher), teacherName: 'Instructor ' + teacher,
+    start: '10:00', end: teacher === 1 ? '10:30' : '11:30',
+    program: 'Piano', serviceType: 'private',
+  }))
+  let prior
+  const checks = [
+    ['Who is the busiest teacher', 'Instructor 1 · 2 lessons'],
+    ['Uh?', 'Instructor 1 · 2 lessons'],
+    ['Who is our busiest teacher meaning who has more lessons', 'Instructor 1 · 2 lessons'],
+    ['Who has the most teaching time this week?', 'Instructor 2 · 1h 30m'],
+  ]
+  for (const [index, [question, expected]] of checks.entries()) {
+    const result = await reason({
+      question, prior, calendar, today: '2027-01-01', member: 'build',
+      policy: { commitments_reviewed_from: '2026-12-01', commitments_reviewed_through: '2027-02-01' },
+    })
+    if (!useLessonAnalysis(question, prior) || result.status !== 'answered' ||
+        !result.answer.startsWith(expected) || !result.analysis?.some(q =>
+          q.group === 'teacher' && q.from === '2026-12-28' && q.through === '2027-01-03'))
+      throw Error('Lesson analysis verification failed at turn ' + (index + 1))
+    prior = result.analysis
+  }
+  console.log('Odeon lesson analysis verified for all four questions')
   if (cases.length !== 25) throw Error('Unexpected model test count')
   // Keep each conversation sequential. Never feed the expected labels to the model.
   const results = Array(cases.length).fill('unavailable')
