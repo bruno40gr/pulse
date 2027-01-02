@@ -89,5 +89,16 @@ test('a lead sharing a member address never adds a second inbox row', () => {
   assert.deepEqual(ids([member, lead]), ['person:ana'])
   assert.deepEqual(ids([routed, lead, member]), ['person:ana'])
   assert.deepEqual(ids([lead]), ['lead:crm-ana'])
-  assert.deepEqual(ids([member, { ...member, id: 'person:ana-two' }]), ['person:ana'])
+})
+
+// Each person's own record stays a row of its own, never merged into another person's.
+test('separate people sharing one address each keep their own inbox row', () => {
+  const member = { id: 'person:ana', profileType: 'contact', currentMember: true, email: 'home@example.org' }
+  const partner = { id: 'person:jo', profileType: 'contact', currentMember: true, email: 'home@example.org' }
+  const lead = { id: 'lead:ewan', profileType: 'lead', email: 'family@example.org' }
+  const secondLead = { id: 'lead:amy', profileType: 'lead', email: 'family@example.org' }
+  const ids = rows => Array.from(inboxEmailPeople(rows), p => p.id)
+  assert.deepEqual(ids([member, partner]), ['person:ana', 'person:jo'])
+  assert.deepEqual(ids([lead, secondLead]), ['lead:ewan', 'lead:amy'])
+  assert.deepEqual(ids([lead, member, partner, secondLead, { ...member, id: 'person:child', accountRouted: true }]), ['lead:ewan', 'person:ana', 'person:jo', 'lead:amy'])
 })

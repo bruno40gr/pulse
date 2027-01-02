@@ -36,26 +36,25 @@ type EmailAudiencePerson = { profileType?: string | null; aliases?: string[]; cu
 
 const audienceAddress = (person: EmailAudiencePerson) => (person.email || '').trim().toLowerCase()
 
-/** The row that owns an address outranks a lead record, which outranks a borrowed student row. */
-function audienceRank(person: EmailAudiencePerson) {
-  if (person.accountRouted) return 2
-  return person.profileType === 'lead' ? 1 : 0
-}
-
 /**
- * The inbox email audience: one row per address. A lead record is the same person
- * as the member it shares an address with, and a student row routed to the account
- * holder borrows that account's address, so only the owning row is listed.
+ * The inbox email audience. A person's own contact record is the record: it is
+ * never replaced by a lead or by a student row. Two records that keep their own
+ * address both stay. Only rows that repeat another record's address go: a CRM lead
+ * that is the same person as the member sharing its address, and a student row
+ * routed to the account holder that borrows that account's address.
  */
 export function inboxEmailPeople<Person extends EmailAudiencePerson>(people: Person[]): Person[] {
   const audience = people.filter(isInboxEmailContact)
-  const chosen = new Map<string, Person>()
-  for (const person of audience) {
+  const owned = new Set(audience.filter(person => !person.accountRouted && person.profileType !== 'lead')
+    .map(audienceAddress).filter(Boolean))
+  const borrowed = new Set<string>()
+  return audience.filter(person => {
+    if (!person.accountRouted && person.profileType !== 'lead') return true
     const address = audienceAddress(person)
-    if (!address) continue
-    const current = chosen.get(address)
-    if (!current || audienceRank(person) < audienceRank(current)) chosen.set(address, person)
-  }
-  const kept = new Set(chosen.values())
-  return audience.filter(person => !audienceAddress(person) || kept.has(person))
+    if (!address) return true
+    if (person.profileType === 'lead') return !owned.has(address)
+    if (owned.has(address) || borrowed.has(address)) return false
+    borrowed.add(address)
+    return true
+  })
 }
