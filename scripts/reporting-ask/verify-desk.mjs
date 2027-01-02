@@ -1,7 +1,7 @@
 // Opt-in verification for a single approved production revision. No database access.
 // Only fixed generic prompts, no conversation logs, customer data or free-form output.
 import { reason } from '../../lib/agent/reasoning.mjs'
-import { deskPlan, useLessonAnalysis } from '../../lib/agent/desk-plan.mjs'
+import { deskPlan, shouldAnalyzeLessons } from '../../lib/agent/desk-plan.mjs'
 import { cases } from './desk-cases.mjs'
 
 const env = process.env
@@ -31,7 +31,7 @@ if (
       question, prior, calendar, today: '2027-01-01', member: 'build',
       policy: { commitments_reviewed_from: '2026-12-01', commitments_reviewed_through: '2027-02-01' },
     })
-    if (!useLessonAnalysis(question, prior) || result.status !== 'answered' ||
+    if (!shouldAnalyzeLessons(question, prior) || result.status !== 'answered' ||
         !result.answer.startsWith(expected) || !result.analysis?.some(q =>
           q.group === 'teacher' && q.from === '2026-12-28' && q.through === '2027-01-03'))
       throw Error('Lesson analysis verification failed at turn ' + (index + 1))

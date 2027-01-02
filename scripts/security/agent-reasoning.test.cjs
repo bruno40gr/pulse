@@ -73,7 +73,7 @@ async function run(steps, changes = {}) {
 }
 
 test('a question about teacher load can start a fresh analysis without naming a report', async () => {
-  const { useLessonAnalysis, deskHint } = await desk
+  const { shouldAnalyzeLessons, deskHint } = await desk
   const { sanitizedQuestion } = await mod
   for (const q of [
     options.question,
@@ -85,7 +85,7 @@ test('a question about teacher load can start a fresh analysis without naming a 
     'Who teaches the most private classes on Friday?',
     'What is the breakdown by program?',
   ]) {
-    assert.ok(useLessonAnalysis(q), q)
+    assert.ok(shouldAnalyzeLessons(q), q)
     assert.ok(sanitizedQuestion(q), q)
     assert.notEqual(deskHint(q), 'peak')
   }
@@ -101,7 +101,7 @@ test('a question about teacher load can start a fresh analysis without naming a 
     'Enroll this student',
     'Go ahead',
   ])
-    assert.equal(useLessonAnalysis(q, [query]), false, q)
+    assert.equal(shouldAnalyzeLessons(q, [query]), false, q)
 })
 test('the second model turn sees anonymous results and can drill into the first group', async () => {
   const result = await run([

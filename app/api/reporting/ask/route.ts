@@ -111,8 +111,8 @@ async function answer(request: Request, agent: boolean) {
           } catch { return unavailable() }
         }
       }
-      const { useLessonAnalysis } = await import('@/lib/agent/desk-plan.mjs')
-      if (useLessonAnalysis(question, body.analysis, body.schedule)) {
+      const { shouldAnalyzeLessons } = await import('@/lib/agent/desk-plan.mjs')
+      if (shouldAnalyzeLessons(question, body.analysis, body.schedule)) {
         const { readDesk } = await import('@/lib/agent/desk-server')
         return reply(await readDesk(request, access.tenantId, question, 'analysis', undefined, {
           member: actor.membershipId, previous: body.analysis,
