@@ -46,9 +46,32 @@ export function AvailabilityAnswer({ openings, latest }: {
   </div>
 }
 
+export function EvidenceAnswer({ blocks }: { blocks: NonNullable<ReportingAskAnswer['blocks']> }) {
+  return <div style={stack}>
+    {blocks.map((block, index) => <div key={index} style={stack}>
+      {block.items.length ? <ResponsiveDataTable
+        ariaLabel={block.title + ' by ' + block.label}
+        minDesktopWidth={0} stickyHeader={false} density="compact" style={{ border: 0 }}
+        rows={block.items} getRowKey={row => String(block.items.indexOf(row))} emptyContent={null}
+        columns={[
+          { id: 'label', header: block.title, width: '2fr', render: row => row.label },
+          { id: 'value', header: block.label, align: 'right', width: '1fr', render: row => <strong>{row.value}</strong> },
+        ]}
+      /> : block.prose ? <FieldValue>
+        {block.prose.map((part, i) => part.bold ? <strong key={i}>{part.text}</strong> : part.text)}
+      </FieldValue> : <FieldValue>
+        {block.subject && <><strong>{block.subject}</strong>{block.phrase || ' · '}</>}
+        <strong>{block.summary}</strong>{block.phrase && ').'}
+      </FieldValue>}
+      <div style={secondary}>{block.caption}</div>
+      {block.notes.map(note => <div key={note}>{note}</div>)}
+    </div>)}
+  </div>
+}
+
 export function FinancialAnswer({ result }: { result: ReportingAskAnswer }) {
   const { financial, metrics } = result
-  if (!financial || !metrics?.[financial.primary] || metrics[financial.primary].value === 'Unavailable') return <div>{result.answer}</div>
+  if (!financial || !metrics?.[financial.primary] || metrics[financial.primary].value === 'Unavailable') return <div style={{ whiteSpace: 'pre-line' }}>{result.answer}</div>
   const main = metrics[financial.primary]
   const label = main.label === 'Accounts with failed payments' && main.value === '1'
     ? 'account with failed payments' : main.label.toLowerCase()

@@ -11,34 +11,69 @@ if (
   env.VERCEL_GIT_COMMIT_SHA &&
   env.VERCEL_GIT_COMMIT_SHA === env.ODEON_DESK_CHECK_SHA
 ) {
-  // Exercise the actual OpenAI loop in the existing SHA-scoped build check.
-  // Four turns, at most twelve completions. No app route or persistent data.
-  const calendar = [1, 1, 2].map((teacher, index) => ({
-    id: String(index), kind: 'lesson', date: '2027-01-02', status: 'Scheduled',
-    teacherId: String(teacher), teacherName: 'Instructor ' + teacher,
-    start: '10:00', end: teacher === 1 ? '10:30' : '11:30',
-    program: 'Piano', serviceType: 'private',
+  // The opt-in check runs the deployed planner and validates every displayed
+  // block, including follow-ups. Never print prompts, model text or records.
+  const calendar = [1, 1, 2, 3].map((teacher, index) => ({
+    id: String(index),
+    kind: 'lesson',
+    date: '2027-01-02',
+    status: 'Scheduled',
+    teacherId: String(teacher),
+    teacherName: 'Instructor ' + teacher,
+    start: '10:00',
+    end: teacher === 2 ? '11:30' : '10:30',
+    program: 'Piano',
+    serviceType: 'private',
   }))
-  let prior
   const checks = [
-    ['Who is the busiest teacher', 'Instructor 1 · 2 lessons'],
-    ['Uh?', 'Instructor 1 · 2 lessons'],
-    ['Who is our busiest teacher meaning who has more lessons', 'Instructor 1 · 2 lessons'],
-    ['Who has the most teaching time this week?', 'Instructor 2 · 1h 30m'],
+    ['Who is the busiest teacher', 'lessons'],
+    ['Uh?', 'lessons'],
+    ['Who is our busiest teacher meaning who has more lessons', 'lessons'],
+    ['thats not an answer. this should be scannable.', 'lessons'],
+    ['the most classes per week', 'lessons'],
+    ['Show everyone in a table', 'list'],
+    ['Who has the most teaching time this week?', 'minutes'],
   ]
+  let prior
+  const history = []
   for (const [index, [question, expected]] of checks.entries()) {
     const result = await reason({
-      question, prior, calendar, today: '2027-01-01', member: 'build',
+      question,
+      prior,
+      history,
+      calendar,
+      today: '2027-01-01',
+      member: 'build',
       policy: { commitments_reviewed_from: '2026-12-01', commitments_reviewed_through: '2027-02-01' },
     })
-    if (!shouldAnalyzeLessons(question, prior) || result.status !== 'answered' ||
-        (index === 1 && !result.answer.includes('Each lesson counts once')) ||
-        !result.answer.startsWith(expected) || !result.analysis?.some(q =>
-          q.group === 'teacher' && q.from === '2026-12-28' && q.through === '2027-01-03'))
-      throw Error('Lesson analysis verification failed at turn ' + (index + 1) + ' (' + result.status + ')')
+    const block = result.blocks?.[0]
+    const query = result.analysis?.[0]?.at(-1)?.args
+    const time = expected === 'minutes'
+    if (
+      !shouldAnalyzeLessons(question, prior) ||
+      result.status !== 'answered' ||
+      result.blocks?.length !== 1 ||
+      query?.group !== 'teacher' ||
+      query.from !== '2026-12-28' ||
+      query.through !== '2027-01-03' ||
+      query.metric !== (time ? 'minutes' : 'lessons') ||
+      query.status !== 'scheduled' ||
+      (index === 1 && !result.answer.includes('Each lesson counts once')) ||
+      (expected === 'list'
+        ? block.items.map((r) => r.value).join() !== '2,1,1'
+        : block.items.length ||
+          block.subject !== (time ? 'Instructor 2' : 'Instructor 1') ||
+          block.summary !== (time ? '1h 30m' : '2') ||
+          result.answer.length > 200 ||
+          result.answer.split(block.subject).length !== 2)
+    )
+      throw Error(
+        'Agent conversation verification failed at turn ' + (index + 1) + ' (' + result.status + ')',
+      )
+    history.push(question)
     prior = result.analysis
   }
-  console.log('Odeon lesson analysis verified for all four questions')
+  console.log('Odeon verified seven complete conversation turns')
   if (cases.length !== 25) throw Error('Unexpected model test count')
   // Keep each conversation sequential. Never feed the expected labels to the model.
   const results = Array(cases.length).fill('unavailable')

@@ -114,9 +114,10 @@ async function answer(request: Request, agent: boolean) {
       const { shouldAnalyzeLessons } = await import('@/lib/agent/desk-plan.mjs')
       if (shouldAnalyzeLessons(question, body.analysis, body.schedule)) {
         const { readDesk } = await import('@/lib/agent/desk-server')
-        return reply(await readDesk(request, access.tenantId, question, 'analysis', undefined, {
-          member: actor.membershipId, previous: body.analysis,
-        }))
+        const result = await readDesk(request, access.tenantId, question, 'analysis', undefined, {
+          member: actor.membershipId, previous: body.analysis, history: body.history,
+        })
+        if (result.status !== 'specialist') return reply(result)
       }
       const { interpretInquiry } = await import('@/lib/agent/inquiry-plan.mjs')
       const intent = await interpretInquiry(question, body.schedule?.kind === 'inquiry', actor.membershipId, request.signal)

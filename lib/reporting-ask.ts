@@ -45,6 +45,11 @@ export type ReportingAskAnswer = {
   }
   financial?: { primary: number; caption: string }
   analysis?: unknown[]
+  blocks?: {
+    prose?: {text: string; bold: boolean}[]
+    subject: string; phrase: string; summary: string; caption: string; title: string; label: string
+    items: { label: string; value: string }[]; notes: string[]
+  }[]
   schedule?: import('./agent/billing').BillingContext | import('./agent/desk').DeskState | import('./agent/availability').SlotContext | { kind: 'roster'; day: string }
   status: 'answered' | 'clarify' | 'unavailable'
   question: string

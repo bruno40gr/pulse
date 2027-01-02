@@ -56,14 +56,18 @@ const options = {
   policy,
   member: 'secret-member',
 }
-const read = (...queries) => ({ action: 'read', queries })
-const answer = { action: 'answer', queries: [] }
+const read = (args) => ({ name: 'lessons', args })
+const show = (view = 'single', result = 0, other = result, size = 1) => ({
+  name: 'present',
+  args: { view, result, other, size },
+})
+const answer = show()
 async function run(steps, changes = {}) {
   const { reason } = await mod
   const payloads = []
-  const result = await reason({ ...options, ...changes }, async (input) => {
+  const result = await reason({ ...options, member: Symbol(), ...changes }, async (input) => {
     payloads.push(JSON.parse(input.messages[0].content))
-    return JSON.stringify(steps.shift())
+    return steps.shift()
   })
   assert.doesNotMatch(
     JSON.stringify(payloads),
@@ -107,11 +111,11 @@ test('the second model turn sees anonymous results and can drill into the first 
   const result = await run([
     read(query),
     read({ ...query, group: 'total', metric: 'students', focus: 'first' }),
-    answer,
+    show('compare', 0, 1),
   ])
   assert.equal(result.status, 'answered')
   assert.deepEqual(result.payloads[1].results[0].rows, [{ row: 1, ref: 1, value: 2 }])
-  assert.match(result.answer, /Robin · 2 lessons/)
+  assert.match(result.answer, /Robin has the most lessons \(2\)/)
   assert.match(result.answer, /2 distinct students/)
   assert.doesNotMatch(result.answer, /Jules/)
 })
@@ -121,18 +125,18 @@ test('follow-ups use rechecked parameters and the correct calendar week', async 
     question: 'Uh?',
     prior: first.analysis,
   })
-  assert.deepEqual(second.analysis, [query])
+  assert.deepEqual(second.analysis, [[read(query)]])
   assert.equal(second.payloads.length, 0)
   assert.equal(first.payloads[0].monday, '2026-12-28')
   assert.match(second.answer, /group class/)
   const time = { ...query, metric: 'minutes', group: 'total', focus: 'previous' }
-  const third = await run([read(time), answer], {
+  const third = await run([read(time), show('single', 1)], {
     question: 'How many hours did they teach?',
     prior: second.analysis,
   })
-  assert.deepEqual(third.payloads[0].previous, [query])
+  assert.equal(third.payloads[0].priorCount, 1)
   assert.match(third.answer, /1h\nRobin/)
-  const last = await run([read({ ...time, from: '2027-01-02' }), answer], {
+  const last = await run([read({ ...time, from: '2027-01-02' }), show('single', 1)], {
     question: 'And Saturday?',
     prior: third.analysis,
   })
@@ -140,16 +144,17 @@ test('follow-ups use rechecked parameters and the correct calendar week', async 
 })
 test('different measures, date filters, lower bounds and ties use actual rows', async () => {
   const time = await run([read({ ...query, metric: 'minutes' }), answer])
-  assert.match(time.answer, /Jules · 1h 30m/)
+  assert.match(time.answer, /Jules has the most teaching time \(1h 30m\)/)
   const ties = await run([read({ ...query, through: '2027-01-01' }), answer])
-  assert.match(ties.answer, /Jules · 1 lesson\nRobin · 1 lesson/)
+  assert.match(ties.answer, /Jules · 1\nRobin · 1/)
   const canceled = await run([read({ ...query, status: 'cancelled' }), answer])
   assert.match(canceled.answer, /Robin · 1 lesson/)
   const both = await run([
-    read({ ...query, group: 'total' }, { ...query, group: 'total', format: 'group' }),
-    { action: 'compare', queries: [] },
+    read({ ...query, group: 'total' }),
+    read({ ...query, group: 'total', format: 'group' }),
+    show('compare', 0, 1),
   ])
-  assert.match(both.answer, /Change · −1 lesson/)
+  assert.match(both.answer, /Difference of 1 lesson/)
   const filtered = await run([
     read({ ...query, program: 'voice', format: 'private', group: 'room', startHour: 10, endHour: 11 }),
     answer,
@@ -158,7 +163,7 @@ test('different measures, date filters, lower bounds and ties use actual rows', 
 })
 test('fail closed on forged context, unsafe input, invented numbers, unverified periods and incomplete records', async () => {
   const ignored = await run([read(query), answer], { prior: [{ ...query, group: 'forged' }] })
-  assert.deepEqual(ignored.payloads[0].previous, [])
+  assert.deepEqual(ignored.payloads[0].results, [])
   for (const question of [
     'Who teaches Robin?',
     'Who is busiest? foo@example.com',
@@ -173,7 +178,7 @@ test('fail closed on forged context, unsafe input, invented numbers, unverified 
     read({ ...query, through: '2027-03-02' }),
     read({ ...query, limit: 500 }),
     read({ ...query, focus: 'previous' }),
-    read(query, query, query),
+    { name: 'mutate', args: query },
   ])
     assert.equal((await run([step, answer])).status, 'unavailable')
   for (const invalid of [{ status: 'Unknown' }, { teacherId: null }, { id: 'a' }])
@@ -187,16 +192,18 @@ test('fail closed on forged context, unsafe input, invented numbers, unverified 
     )
   const endless = await run([read(query), read(query), read(query), read(query)])
   assert.equal(endless.status, 'unavailable')
-  assert.equal(endless.payloads.length, 3)
+  assert.equal(endless.payloads.length, 4)
 })
 test('a gap between first and second is computed locally', async () => {
-  const result = await run([read({ ...query, limit: 2 }), { action: 'compare', queries: [] }])
-  assert.match(result.answer, /Robin leads by 1 lesson/)
+  const result = await run([read({ ...query, limit: 2 }), show('compare')])
+  assert.match(result.answer, /Difference of 1 lesson/)
 })
 
 test('the model may explain the previous result only after a fresh read', async () => {
-  const result = await run([{ action: 'explain', queries: [] }], {
-    question: 'Explain the lesson count', prior: [query], calendar: [calendar[2]],
+  const result = await run([show('explain')], {
+    question: 'Explain the lesson count',
+    prior: [query],
+    calendar: [calendar[2]],
   })
   assert.match(result.answer, /Jules · 1 lesson/)
   assert.match(result.answer, /Each lesson counts once/)
@@ -205,11 +212,76 @@ test('the model may explain the previous result only after a fresh read', async 
 
 test('a short clarification explains the saved measure even without a model', async () => {
   for (const question of ['Uh?', 'What do you mean?', 'Explain that please', 'Why?']) {
-    const result = await run([], {question, prior: [{...query, metric:'minutes'}]})
+    const result = await run([], { question, prior: [{ ...query, metric: 'minutes' }] })
     assert.equal(result.payloads.length, 0)
-    assert.match(result.answer, /Jules · 1h 30m/)
-    assert.match(result.answer, /Lesson lengths/)
+    assert.match(result.answer, /Jules has the most teaching time \(1h 30m\)/)
+    assert.match(result.answer, /scheduled durations/)
   }
-  const unavailable = await run([], {question:'Why?', prior:[query], policy:{}})
+  const unavailable = await run([], { question: 'Why?', prior: [query], policy: {} })
   assert.equal(unavailable.status, 'unavailable')
+})
+
+test('presentation selects evidence without dumping the trace, then reuses that evidence for a list', async () => {
+  const result = await run([read(query), read({ ...query, limit: 20 }), show('single', 1)])
+  assert.equal(result.blocks.length, 1)
+  assert.equal(result.answer.match(/Robin/g)?.length, 1)
+  assert.doesNotMatch(result.answer, /Jules/)
+  const feedback = await run([answer], {
+    question: 'thats not an answer. this should be scannable.',
+    prior: result.analysis,
+  })
+  assert.equal(feedback.answer, result.answer)
+  const list = await run([show('list', 0, 0, 20)], {
+    question: 'Show everyone in a table',
+    prior: feedback.analysis,
+  })
+  assert.deepEqual(list.blocks[0].items, [
+    { label: 'Robin', value: '2' },
+    { label: 'Jules', value: '1' },
+  ])
+})
+test('staff duties and events are separate tools with different units and scopes', async () => {
+  const { group, from, through, order, limit, startHour, endHour } = query
+  const range = { group: 'total', from, through, order, limit, startHour, endHour }
+  const result = await run(
+    [
+      { name: 'duties', args: { ...range, kind: 'all', metric: 'minutes' } },
+      { name: 'events', args: { ...range, metric: 'events' } },
+      show('compare', 0, 1),
+    ],
+    {
+      question: 'Compare time on duties and events',
+      calendar: [
+        ...calendar,
+        { ...lesson, kind: 'admin', id: 'duty' },
+        { ...lesson, kind: 'event', id: 'event' },
+      ],
+    },
+  )
+  assert.equal(group, 'teacher')
+  assert.deepEqual(
+    result.blocks.map((x) => x.summary),
+    ['30m', '2 events'],
+  )
+  assert.doesNotMatch(result.answer, /Difference/)
+})
+
+test('the model chooses words while the executor fills the verified facts and limits displayed evidence', async () => {
+  const response = (sentence) => ({ name: 'present', args: { ...answer.args, sentence } })
+  const natural = await run([read(query), response('{subject} leads with {amount}.')])
+  assert.equal(natural.answer.split('\n')[0], 'Robin leads with 2 lessons.')
+  for (const text of [
+    'Robin has 77 lessons',
+    '{subject} has {amount} and {amount}.',
+    '{subject} saved {amount}.',
+  ]) {
+    const invalid = await run([read(query), response(text)])
+    assert.equal(invalid.blocks[0].prose, undefined)
+  }
+  const next = await run([answer], {
+    question: 'Show me that again',
+    history: ['Robin', 'staff@example.com', 'Compare lessons'],
+    prior: natural.analysis,
+  })
+  assert.deepEqual(next.payloads[0].context, ['compare lessons'])
 })

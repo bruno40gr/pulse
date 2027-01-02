@@ -13,7 +13,7 @@ import { answerParams, buildReportLink, reportContext } from '@/lib/reporting-as
 import { getActiveTenantId } from '@/lib/tenant'
 import { colors, typography } from '@/lib/tokens'
 import { canUseAgent } from '@/lib/work-area-navigation'
-import { AvailabilityAnswer, FinancialAnswer } from './AgentAnswers'
+import { AvailabilityAnswer, EvidenceAnswer, FinancialAnswer } from './AgentAnswers'
 import styles from './Agent.module.css'
 
 const theme = {
@@ -32,7 +32,7 @@ function Answer({ result, latest }: { result: ReportingAskAnswer; latest: boolea
   const period = result.interpretedPeriod
   return <article className={styles.turn}>
     <div className={styles.prompt}>{result.question}</div>
-    {result.openings ? <AvailabilityAnswer openings={result.openings} latest={latest} /> :
+    {result.blocks?.length ? <EvidenceAnswer blocks={result.blocks} /> : result.openings ? <AvailabilityAnswer openings={result.openings} latest={latest} /> :
       <FinancialAnswer result={result} />}
     {latest && result.status === 'answered' && (result.openCalendar || result.openEnrollment) && (
       <Link href={result.openCalendar ? '/dashboard/calendar' : enrollmentListPath} prefetch={false} style={{ color: colors.text, textDecoration: 'underline' }}>{result.openCalendar ? 'Open Calendar' : 'Open enrollment'}</Link>
@@ -118,7 +118,8 @@ export function ReportingAgent() {
       const response = account.tenantId === getActiveTenantId() ? await fetch('/api/reporting/ask?' + params, {
         method: 'POST', cache: 'no-store', signal: controller.signal,
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ q, membershipId: account.membershipId, schedule, analysis: previous?.analysis }),
+        body: JSON.stringify({ q, membershipId: account.membershipId, schedule, analysis: previous?.analysis,
+          history: previous?.analysis ? answers.slice(-3).filter(a => a.analysis).map(a => a.question) : undefined }),
       }) : null
       if (request.current !== controller) return
       if (!response || account.tenantId !== getActiveTenantId() || [401, 403].includes(response.status)) {

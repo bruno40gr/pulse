@@ -10,7 +10,7 @@ export async function readDesk(
   question: string,
   tool: string,
   prior?: DeskState,
-  analysis?: { member: string; previous: unknown },
+  analysis?: { member: string; previous: unknown; history: string[] },
 ) {
   const unavailable = {
     status: 'unavailable',
@@ -42,7 +42,7 @@ export async function readDesk(
       const policy = JSON.parse(state.setup.calendarPolicy?.[0]?.values.policy || '{}')
       const { reason } = await import('./reasoning.mjs')
       return await reason({
-        question, prior: analysis.previous, calendar: data.occurrences, policy, today,
+        question, history: analysis.history, prior: analysis.previous, calendar: data.occurrences, policy, today,
         member: analysis.member, signal: request.signal,
       })
     }
