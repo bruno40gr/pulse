@@ -117,18 +117,20 @@ test('the second model turn sees anonymous results and can drill into the first 
 })
 test('follow-ups use rechecked parameters and the correct calendar week', async () => {
   const first = await run([read(query), answer])
-  const second = await run([read(query), { action: 'explain', queries: [] }], {
+  const second = await run([], {
     question: 'Uh?',
     prior: first.analysis,
   })
-  assert.deepEqual(second.payloads[0].previous, [query])
-  assert.equal(second.payloads[0].monday, '2026-12-28')
+  assert.deepEqual(second.analysis, [query])
+  assert.equal(second.payloads.length, 0)
+  assert.equal(first.payloads[0].monday, '2026-12-28')
   assert.match(second.answer, /group class/)
   const time = { ...query, metric: 'minutes', group: 'total', focus: 'previous' }
   const third = await run([read(time), answer], {
     question: 'How many hours did they teach?',
     prior: second.analysis,
   })
+  assert.deepEqual(third.payloads[0].previous, [query])
   assert.match(third.answer, /1h\nRobin/)
   const last = await run([read({ ...time, from: '2027-01-02' }), answer], {
     question: 'And Saturday?',
@@ -194,9 +196,20 @@ test('a gap between first and second is computed locally', async () => {
 
 test('the model may explain the previous result only after a fresh read', async () => {
   const result = await run([{ action: 'explain', queries: [] }], {
-    question: 'Uh?', prior: [query], calendar: [calendar[2]],
+    question: 'Explain the lesson count', prior: [query], calendar: [calendar[2]],
   })
   assert.match(result.answer, /Jules · 1 lesson/)
   assert.match(result.answer, /Each lesson counts once/)
   assert.doesNotMatch(result.answer, /Robin/)
+})
+
+test('a short clarification explains the saved measure even without a model', async () => {
+  for (const question of ['Uh?', 'What do you mean?', 'Explain that please', 'Why?']) {
+    const result = await run([], {question, prior: [{...query, metric:'minutes'}]})
+    assert.equal(result.payloads.length, 0)
+    assert.match(result.answer, /Jules · 1h 30m/)
+    assert.match(result.answer, /Lesson lengths/)
+  }
+  const unavailable = await run([], {question:'Why?', prior:[query], policy:{}})
+  assert.equal(unavailable.status, 'unavailable')
 })

@@ -32,9 +32,10 @@ if (
       policy: { commitments_reviewed_from: '2026-12-01', commitments_reviewed_through: '2027-02-01' },
     })
     if (!shouldAnalyzeLessons(question, prior) || result.status !== 'answered' ||
+        (index === 1 && !result.answer.includes('Each lesson counts once')) ||
         !result.answer.startsWith(expected) || !result.analysis?.some(q =>
           q.group === 'teacher' && q.from === '2026-12-28' && q.through === '2027-01-03'))
-      throw Error('Lesson analysis verification failed at turn ' + (index + 1))
+      throw Error('Lesson analysis verification failed at turn ' + (index + 1) + ' (' + result.status + ')')
     prior = result.analysis
   }
   console.log('Odeon lesson analysis verified for all four questions')
