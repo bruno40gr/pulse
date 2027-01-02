@@ -78,7 +78,7 @@ export async function runConversationEmailJob(deadline = Date.now() + 20000) {
       const search = conversationEmailQuery(job.addresses, job.checkpoint.cursor || null)
       if (search.empty) complete = true
       else {
-        const query = new URLSearchParams({ maxResults: '10', q: `-in:trash -in:spam after:${Date.parse(job.range_start) / 1000 - 1} before:${Date.parse(job.range_end) / 1000} ${search.audience}` })
+        const query = new URLSearchParams({ maxResults: '50', q: `-in:trash -in:spam after:${Date.parse(job.range_start) / 1000 - 1} before:${Date.parse(job.range_end) / 1000} ${search.audience}` })
         if (search.page) query.set('pageToken', search.page)
         const page = await read<{ messages?: { id: string }[]; nextPageToken?: string }>(`messages?${query}`)
         ids = (page.messages || []).map(item => item.id)
@@ -115,19 +115,43 @@ export async function runConversationEmailJob(deadline = Date.now() + 20000) {
         if (complete) history = page.historyId
       }
     }
+    const storedIds = new Set<string>()
+    if (job.kind === 'import' && ids.length) {
+      // Overlapping date ranges skip messages already saved in this mailbox;
+      // history scans still fetch every ID to apply unread and label changes.
+      const existing = await db.from('conversation_email_messages').select('provider_message_id').eq('tenant_id', job.tenant_id).eq('connection_id', job.connection_id).in('provider_message_id', ids)
+      if (!existing.error) {
+        for (const row of (existing.data || []) as { provider_message_id: string }[]) storedIds.add(row.provider_message_id)
+      }
+    }
     const messages: StoredEmail[] = []
     let consumed = 0
-    for (const id of ids) {
-      // Leave time for the fenced commit. Persist the rest of a large history
-      // page, not just its next-page cursor, so yielding cannot skip messages.
+    const chunkSize = job.kind === 'import' ? 5 : 1
+    while (consumed < ids.length) {
+      // Leave time for the fenced commit. Persist the rest of a large page,
+      // not just its next-page cursor, so yielding cannot skip messages.
       if (Date.now() + 5000 >= deadline) break
-      try {
-        const raw = await read<GmailConversationMessage>(`messages/${encodeURIComponent(id)}?format=full`)
-        const stored = storeConversationMessage(raw, connection.data.email, addresses)
-        if (stored && (job.kind !== 'import' || (Date.parse(stored.sent_at) >= Date.parse(job.range_start) && Date.parse(stored.sent_at) < Date.parse(job.range_end)))) messages.push(stored)
-        else if (!stored) deleted.push(id)
-      } catch (error) { if (error instanceof GmailReadError && error.status === 404) deleted.push(id); else throw error }
-      consumed++
+      const chunk = ids.slice(consumed, consumed + chunkSize)
+      const fetched = chunk.filter(id => !storedIds.has(id))
+      const results = await Promise.all(fetched.map(async id => {
+        try {
+          const raw = await read<GmailConversationMessage>(`messages/${encodeURIComponent(id)}?format=full`)
+          const stored = storeConversationMessage(raw, connection.data.email, addresses)
+          if (stored && (job.kind !== 'import' || (Date.parse(stored.sent_at) >= Date.parse(job.range_start) && Date.parse(stored.sent_at) < Date.parse(job.range_end)))) {
+            return { message: stored, deleted: null as string | null }
+          }
+          if (!stored) return { message: null as StoredEmail | null, deleted: id }
+          return { message: null as StoredEmail | null, deleted: null as string | null }
+        } catch (error) {
+          if (error instanceof GmailReadError && error.status === 404) return { message: null as StoredEmail | null, deleted: id }
+          throw error
+        }
+      }))
+      for (const item of results) {
+        if (item.message) messages.push(item.message)
+        else if (item.deleted) deleted.push(item.deleted)
+      }
+      consumed += chunk.length
     }
     if (consumed < ids.length) {
       checkpoint = { batch: { ids: ids.slice(consumed), deleted: [], next: checkpoint, complete, history: job.kind === 'history' ? history : null } }
@@ -142,7 +166,7 @@ export async function runConversationEmailJob(deadline = Date.now() + 20000) {
     return { processed: messages.length, complete }
   } catch (error) {
     const reconnect = (error instanceof GmailReadError && error.status === 401) || (error instanceof GoogleTokenError && error.reconnect)
-    const delay = Math.min(3600000, 15000 * 2 ** Math.min(job.attempts, 8)) + Math.floor(Math.random() * 5000)
+    const delay = Math.min(600000, 15000 * 2 ** Math.min(job.attempts, 6)) + Math.floor(Math.random() * 5000)
     await db.from('conversation_email_jobs').update({ status: reconnect ? 'reconnect' : 'delayed', attempts: job.attempts + 1, last_error: reconnect ? 'reconnect_required' : 'provider_delayed', next_attempt_at: new Date(Date.now() + delay).toISOString(), lease_token: null, lease_until: null, updated_at: new Date().toISOString() }).eq('tenant_id', job.tenant_id).eq('id', job.id).eq('lease_token', job.lease_token)
     return { delayed: true }
   }

@@ -48,10 +48,19 @@ function executingWorker(kind, provider, options = {}) {
   const job = { id: 'job', tenant_id: 'tenant', connection_id: 'box', kind, range_start: '2026-10-01T00:00:00Z', range_end: '2026-11-01T00:00:00Z', addresses: [person.email], checkpoint: {}, lease_token: 'lease', attempts: 0 }
   if (options.checkpoint) job.checkpoint = options.checkpoint
   if (options.addresses) job.addresses = options.addresses
+  if (options.attempts !== undefined) job.attempts = options.attempts
   const db = {
     async rpc(name, args) { await options.onDatabase?.(name); if (name === 'conversation_email_claim') return { data: [job] }; commits.push(args); return { data: options.rejectCommit ? false : true } },
     from(table) {
       const q = { select() { return q }, eq(field, value) { reads.push([table, field, value]); return q }, update(value) { writes.push([table, value]); return q },
+        async in(field, values) {
+          reads.push([table, field, values])
+          if (table === 'conversation_email_messages') {
+            const existing = (options.existingIds || []).filter(id => values.includes(id))
+            return { data: existing.map(id => ({ provider_message_id: id })), error: null }
+          }
+          return { data: [], error: null }
+        },
         async single() { await options.onDatabase?.(table); return { data: { email: mailbox.email, refresh_token_ciphertext: 'encrypted', connected_by: 'member' } } },
         async maybeSingle() { await options.onDatabase?.(table); return { data: table === 'tenant_memberships' ? { status: options.revoked ? 'inactive' : 'active', role_id: 'role' } : table === 'roles' ? { key: 'owner' } : kind === 'history' && !options.noBaseline ? { history_id: 'old' } : null } },
         then(resolve, reject) { return Promise.resolve(options.onDatabase?.(`cleanup:${table}`)).then(() => ({ error: null })).then(resolve, reject) },
@@ -332,4 +341,50 @@ test('an unfinished import is reported while it runs and is not queued again', a
   const key = await queueStoredEmailImport('tenant', 'box', ['a@example.com', 'b@example.com'], range)
   assert.equal(key, running.job_key)
   assert.equal(writes.flat().some(row => row.kind === 'import'), false)
+})
+
+test('import requests pages of 50, skips already-stored messages, and fetches new messages in parallel', async () => {
+  const fetched = []
+  let maxResults = ''
+  let active = 0
+  let peak = 0
+  const message = id => ({
+    id, threadId: `t-${id}`, internalDate: String(Date.parse('2026-10-20T12:00:00Z')),
+    payload: { headers: [{ name: 'From', value: person.email }, { name: 'To', value: mailbox.email }] },
+  })
+  const fixture = executingWorker('import', async (token, path) => {
+    if (path === 'profile') return { historyId: 'baseline' }
+    if (path.startsWith('messages?')) {
+      maxResults = new URLSearchParams(path.slice('messages?'.length)).get('maxResults')
+      return { messages: ['already', 'm1', 'm2', 'm3', 'm4', 'm5'].map(id => ({ id })) }
+    }
+    const id = path.slice('messages/'.length, path.indexOf('?'))
+    fetched.push(id)
+    active++
+    peak = Math.max(peak, active)
+    await new Promise(resolve => setTimeout(resolve, 10))
+    active--
+    return message(id)
+  }, { existingIds: ['already'] })
+  const result = await fixture.run.runConversationEmailJob()
+  assert.equal(maxResults, '50')
+  assert.equal(result.complete, true)
+  assert.equal(result.processed, 5)
+  assert.equal(fetched.includes('already'), false, 'already-stored message must not be re-downloaded')
+  assert.equal(fixture.commits[0].p_deleted.length, 0, 'skipped already-stored message must not be deleted')
+  assert.ok(peak > 1 && peak <= 5, `expected bounded parallel import fetches (2..5), got ${peak}`)
+})
+
+test('retry backoff caps at 10 minutes instead of stalling for an hour', async () => {
+  const now = Date.parse('2027-01-02T03:00:00Z')
+  class Clock extends Date { static now() { return now } }
+  const fixture = executingWorker('import', async () => { throw new ProviderError(429) }, {
+    attempts: 10,
+    globals: { Date: Clock },
+  })
+  const result = await fixture.run.runConversationEmailJob(now + 20000)
+  assert.equal(result.delayed, true)
+  const retryAt = Date.parse(fixture.writes[0][1].next_attempt_at)
+  const waitMs = retryAt - now
+  assert.ok(waitMs >= 600000 && waitMs < 605000, `expected 10m backoff cap with jitter, got ${waitMs}ms`)
 })
