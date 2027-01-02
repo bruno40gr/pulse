@@ -2,7 +2,7 @@ import { crmSupabaseAdmin as db } from '@/lib/supabase/crm-admin'
 import { supabaseAdmin } from '@/lib/supabase/admin'
 import { PERMISSIONS } from '@/lib/permissions'
 import { conversationDirectory } from '@/lib/conversations-directory'
-import { isLeadEmailContact } from '@/lib/conversation-email-range'
+import { isInboxEmailContact } from '@/lib/conversation-email-range'
 import { conversationEmailQuery } from '@/lib/conversation-email-query'
 import { decryptToken } from './security'
 import { gmailGet, googleToken, GmailReadError, GoogleTokenError } from './google'
@@ -31,12 +31,12 @@ async function permitted(tenant: string, memberId: string) {
   if (member.error || !member.data || (member.data.status !== 'active' && !(member.data.legacy_access_enabled && ['invited', 'unclaimed'].includes(member.data.status)))) return false
   const role = await supabaseAdmin.from('roles').select('key').eq('tenant_id', tenant).eq('id', member.data.role_id).maybeSingle()
   if (role.error || !role.data) return false
-  if (role.data.key === 'owner') return true
+  if (role.data.key === 'owner') return { contacts: true }
   const mappings = await supabaseAdmin.from('role_permissions').select('permission_id').eq('role_id', member.data.role_id)
   if (mappings.error || !mappings.data?.length) return false
   const permissions = await supabaseAdmin.from('permissions').select('key').in('id', mappings.data.map(row => row.permission_id))
   const keys = new Set((permissions.data || []).map(row => row.key))
-  return !permissions.error && keys.has(PERMISSIONS.communicationsConfigure) && keys.has(PERMISSIONS.leadsManage)
+  return !permissions.error && keys.has(PERMISSIONS.communicationsConfigure) && keys.has(PERMISSIONS.leadsManage) && { contacts: keys.has(PERMISSIONS.contactsRead) }
 }
 
 /** One provider page per claim. Data and checkpoint commit in one fenced transaction. */
@@ -50,11 +50,12 @@ export async function runConversationEmailJob(deadline = Date.now() + 20000) {
     const checkDeadline = () => { if (Date.now() + 3000 >= deadline) throw new GmailReadError(0) }
     checkDeadline()
     const connection = await db.from('gmail_connections').select('email,refresh_token_ciphertext,connected_by').eq('tenant_id', job.tenant_id).eq('id', job.connection_id).single()
-    if (connection.error || !connection.data || !await permitted(job.tenant_id, connection.data.connected_by)) throw new Error('Mailbox access revoked.')
+    const access = !connection.error && connection.data && await permitted(job.tenant_id, connection.data.connected_by)
+    if (!connection.data || !access) throw new Error('Mailbox access revoked.')
     checkDeadline()
     const token = await googleToken({ grant_type: 'refresh_token', refresh_token: decryptToken(connection.data.refresh_token_ciphertext) }, deadline - 3000)
     const read = <T>(path: string) => gmailGet<T>(token.access_token, path, deadline - 3000)
-    const people = (await conversationDirectory(job.tenant_id, false, true)).filter(isLeadEmailContact)
+    const people = (await conversationDirectory(job.tenant_id, access.contacts, true)).filter(isInboxEmailContact)
     const addresses = new Set(people.map(person => person.email.trim().toLowerCase()).filter(validEmail))
     let checkpoint: Checkpoint = {}, complete = false, history: string | null = null
     let ids: string[] = [], deleted: string[] = []
@@ -73,7 +74,7 @@ export async function runConversationEmailJob(deadline = Date.now() + 20000) {
       }
       // Provider cursors belong to the original query, including its address
       // groups. Directory changes must not shift those groups during a resume.
-      // Current lead eligibility is still enforced when materializing messages.
+      // Current lead and member eligibility is still enforced when materializing messages.
       const search = conversationEmailQuery(job.addresses, job.checkpoint.cursor || null)
       if (search.empty) complete = true
       else {

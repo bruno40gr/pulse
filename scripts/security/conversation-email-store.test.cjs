@@ -62,7 +62,7 @@ function executingWorker(kind, provider, options = {}) {
   const run = worker(db, {
     '@/lib/supabase/admin': { supabaseAdmin: db },
     '@/lib/conversations-directory': { conversationDirectory: async tenant => { assert.equal(tenant, 'tenant'); return options.people || [person] } },
-    '@/lib/conversation-email-range': { isLeadEmailContact: () => true },
+    '@/lib/conversation-email-range': { isInboxEmailContact: () => true },
     '@/lib/conversation-email-query': options.realQuery ? emailQuery : { conversationEmailQuery: () => ({ audience: person.email, empty: false, nextCursor: () => null }) },
     './security': { decryptToken: () => 'refresh' },
     './google': { googleToken: options.token || (async () => ({ access_token: 'access' })), GmailReadError: ProviderError, GoogleTokenError: TokenError, gmailGet: provider },

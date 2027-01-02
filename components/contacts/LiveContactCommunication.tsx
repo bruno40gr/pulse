@@ -8,7 +8,7 @@ import PrototypeEmailComposer from '@/components/inbox/PrototypeEmailComposer'
 import { colors, spacing, typography } from '@/lib/tokens'
 import { Button, Notice, Select } from '@/components/ui'
 import { mergeEmailPages } from '@/lib/conversation-email-merge'
-import { currentEmailMonth } from '@/lib/conversation-email-range'
+import { recentConversationDates, localEmailBounds } from '@/lib/conversation-email-range'
 import { personThread, type LiveThread, type ConversationPerson } from '@/lib/conversations-live'
 import { smsDestination, type RecipientResolution } from '@/lib/communication-recipients'
 import { formatPhoneNumber } from '@/lib/phone'
@@ -123,16 +123,15 @@ export default function LiveContactCommunication({ tenantId, channel, contactIds
   const contact = { name: target?.name || name, phone: channel === 'sms' ? formatPhoneNumber(target?.address || destination) : '', email: channel === 'email' ? destination : '' }
   const smsThread = { ...personThread({ ...contact, id: prefix, student: '', stage: '', profileType: null, profileId: null, smsContactId: null }), messages: history.messages }
   const [emails, setEmails] = useState<LiveThread[]>()
-  const [page, setPage] = useState({ month: 0, cursor: '' })
+  const [page, setPage] = useState({ period: 0, cursor: '' })
   const [nextCursor, setNextCursor] = useState('')
   const [fetching, setFetching] = useState(false)
   const historyMailbox = mailbox ?? mailboxes[0]
   useEffect(() => {
     if (!historyOnly || channel !== 'email' || !target || !historyMailbox) return
     const controller = new AbortController()
-    const now = new Date()
-    const range = currentEmailMonth(new Date(now.getFullYear(), now.getMonth() - page.month, 1))
-    const params = new URLSearchParams({ tenant: tenantId, mailbox: historyMailbox.id, person: target.id, ...range })
+    const range = recentConversationDates(new Date(), page.period)
+    const params = new URLSearchParams({ tenant: tenantId, mailbox: historyMailbox.id, person: target.id, ...range, ...localEmailBounds(range.from, range.to) })
     if (page.cursor) params.set('cursor', page.cursor)
     setFetching(true)
     void json<{ threads: LiveThread[]; nextCursor?: string }>(`/api/conversations/email?${params}`, { signal: controller.signal })
@@ -166,7 +165,7 @@ export default function LiveContactCommunication({ tenantId, channel, contactIds
           if (thread.providerThreadId) onReply?.({ id: thread.providerThreadId, subject: thread.subject || '', mailboxId: mailbox.id, personId: target.id })
         }}>Reply</Button>}
       </details>)}
-      <Button style={{ marginTop: spacing.md }} variant="secondary" disabled={fetching} onClick={() => setPage({ month: page.month + (nextCursor ? 0 : 1), cursor: nextCursor })}>{fetching ? 'Loading…' : 'Load older email'}</Button>
+      <Button style={{ marginTop: spacing.md }} variant="secondary" disabled={fetching} onClick={() => setPage({ period: page.period + (nextCursor ? 0 : 1), cursor: nextCursor })}>{fetching ? 'Loading…' : 'Load older email'}</Button>
     </>
   }
   return <CommunicationCanvas composeInPlace person={contact} channel={channel} smsThread={smsThread} threads={[]} draftPrefix={prefix} drafts={reply ? { [`${prefix}:subject`]: 'Re: ' + reply.subject.replace(/^re:\s*/i, ''), ...drafts } : drafts} onDraft={onDraft}
