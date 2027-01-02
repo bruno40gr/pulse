@@ -272,3 +272,64 @@ test('database pages of the same thread merge without dropping messages or dupli
   assert.equal(result[0].messages[0].id, 'older')
   assert.equal(result[0].unread, true)
 })
+function storeQueue(rows) {
+  const writes = []
+  const db = { from() {
+    const filters = []
+    const q = {
+      select() { return q }, eq(key, value) { filters.push([key, value]); return q },
+      order() { return q }, limit() { return Promise.resolve({ data: rows.filter(row => filters.every(([key, value]) => row[key] === value)), error: null }) },
+      async upsert(list) { writes.push(list); return { error: null } },
+    }
+    return q
+  } }
+  const { queueStoredEmailImport } = load('lib/gmail/conversation-store.ts', { '@/lib/supabase/crm-admin': { crmSupabaseAdmin: db }, '@/lib/organisation-email': {}, '@/lib/conversations-live': live, './conversations': conversations })
+  return { queueStoredEmailImport, writes }
+}
+const range = { start: Date.parse('2026-12-01T00:00:00Z'), end: Date.parse('2027-01-01T00:00:00Z') }
+const job = (status, addresses) => ({ job_key: `import:${range.start}:${range.end}:${status}`, status, addresses, tenant_id: 'tenant', connection_id: 'box', kind: 'import', range_start: new Date(range.start).toISOString(), range_end: new Date(range.end).toISOString() })
+
+test('a new range queues one import for its whole audience and the shared history job', async () => {
+  const { queueStoredEmailImport, writes } = storeQueue([])
+  const key = await queueStoredEmailImport('tenant', 'box', ['b@example.com', 'A@example.com'], range)
+  assert.match(key, /^import:1796083200000:1798761600000:[0-9a-f]{64}$/)
+  assert.equal(writes.length, 1)
+  assert.equal(writes[0][0].addresses.join(','), 'a@example.com,b@example.com')
+  assert.equal(writes[0][1].job_key, 'history')
+  assert.equal(writes[0][1].addresses.length, 0)
+})
+
+test('reopening a finished range queues no import, so the page stops reporting an import', async () => {
+  const finished = job('complete', ['a@example.com', 'b@example.com'])
+  const { queueStoredEmailImport, writes } = storeQueue([finished])
+  const key = await queueStoredEmailImport('tenant', 'box', ['a@example.com', 'b@example.com'], range)
+  assert.equal(key, finished.job_key)
+  assert.equal(writes.flat().some(row => row.kind === 'import'), false)
+})
+
+test('a member added later imports only their own address instead of restarting the range', async () => {
+  const finished = job('complete', ['a@example.com', 'b@example.com'])
+  const { queueStoredEmailImport, writes } = storeQueue([finished])
+  const key = await queueStoredEmailImport('tenant', 'box', ['a@example.com', 'b@example.com', 'c@example.com'], range)
+  const queued = writes.flat().filter(row => row.kind === 'import')
+  assert.equal(queued.length, 1)
+  assert.equal(queued[0].addresses.join(','), 'c@example.com')
+  assert.notEqual(key, finished.job_key)
+  assert.equal(queued[0].job_key, key)
+})
+
+test('a former member leaving the audience does not requeue anything', async () => {
+  const finished = job('complete', ['a@example.com', 'b@example.com', 'c@example.com'])
+  const { queueStoredEmailImport, writes } = storeQueue([finished])
+  const key = await queueStoredEmailImport('tenant', 'box', ['a@example.com', 'b@example.com'], range)
+  assert.equal(key, finished.job_key)
+  assert.equal(writes.flat().some(row => row.kind === 'import'), false)
+})
+
+test('an unfinished import is reported while it runs and is not queued again', async () => {
+  const running = job('pending', ['a@example.com', 'b@example.com'])
+  const { queueStoredEmailImport, writes } = storeQueue([running])
+  const key = await queueStoredEmailImport('tenant', 'box', ['a@example.com', 'b@example.com'], range)
+  assert.equal(key, running.job_key)
+  assert.equal(writes.flat().some(row => row.kind === 'import'), false)
+})

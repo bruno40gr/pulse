@@ -8,6 +8,7 @@ Opening Conversations must read saved lead emails rather than rebuild the select
 
 - `lib/gmail/conversation-preload.ts` discovers connected mailboxes in pages, resolves each tenant's lead audience once, and queues the default calendar month. It shares the same deterministic import key as API reads, so recurring schedules preserve completed imports and unfinished checkpoints.
 - `lib/gmail/conversation-store.ts` exposes the shared queue operation. Stored-mode reads do not call Gmail. Existing worker permission checks still guard provider access.
+- An import is keyed by its date range, and every import for that range covers the addresses it was queued for, finished or not. Adding a lead or current member after a range is imported queues only their own address; a member leaving the audience queues nothing. Reopening an imported range therefore keeps reporting complete instead of restarting the whole range as still importing. December 2026 had re-queued the same range 22 times, once per audience change.
 - `app/api/internal/gmail-sync/route.ts` queues preloads before processing conversation jobs, within the existing work budget and only with `CONVERSATION_EMAIL_STORE=1`. Preload failure does not prevent existing queued jobs or legacy note capture.
 - `components/inbox/Conversations.tsx` publishes each completed saved-list read together instead of publishing individual pages with changing counts and attention indicators. Saved results remain visible during refreshes.
 
