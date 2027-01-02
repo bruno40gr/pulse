@@ -11,8 +11,8 @@ release gates. No production configuration or records changed. See
 
 The focused HTTP and security fixtures exercise two populated fictional
 academies. A separate de-identified, read-only Headliner calendar replay
-through the actual adapter matched the independent aggregate; private
-source counts remain in Linear. Native attendance and payment/income source
+through the actual adapter matched the independent aggregate; detailed
+source counts remain outside the public repository. Native attendance and payment/income source
 coverage is limited. This is not authenticated live endpoint acceptance.
 
 ### Contacts › ODE-120 · Parent Portal migration under review

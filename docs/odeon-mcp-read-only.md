@@ -119,9 +119,8 @@ the real authorization server, hosted endpoint or ChatGPT UI.
 
 Real-school read-only source checks were separately run with the authorized
 database connector: calendar RPC, scoped enrollments/staff/attendance and
-native billing RPC counts for all three existing tenants. Exact aggregate
-results are recorded in the private Linear issue, not committed to the public
-repository. No school records were changed. A de-identified calendar replay also ran through the actual MCP calendar reader and matched the independent aggregate. This is source and adapter evidence, not a signed-in endpoint acceptance test.
+native billing RPC counts for all three existing tenants. Detailed aggregate
+results remain outside the public repository and were not posted in Linear. No school records were changed. A de-identified calendar replay also ran through the actual MCP calendar reader and matched the independent aggregate. This is source and adapter evidence, not a signed-in endpoint acceptance test.
 
 ## Future assisted actions
 
