@@ -12,18 +12,23 @@ import styles from '@/components/enrollment/enrollment.module.css'
 import layout from '@/components/enrollment/CalendarBookingLayout.module.css'
 import { ButtonBase } from '@/components/ui/ButtonBase'
 import { Button } from '@/components/ui/Button'
+import { MakeupCreditCard } from '@/components/ui/MakeupCreditCard'
 import { DenseSectionPanel } from '@/components/ui/DenseSectionPanel'
 import { Input } from '@/components/ui/Input'
+import { LoadingSkeleton } from '@/components/ui/LoadingSkeleton'
+import { SectionTitle } from '@/components/ui/SectionTitle'
 import { Notice } from '@/components/ui/Notice'
 import { colors, spacing, typography } from '@/lib/tokens'
 
-type Credit = {
+export type MakeupCredit = {
   credit: string; studentId: string; student: string; subject: string; minutes: number
   missed: string; expires: string | null; booking: string | null; scheduled: string | null
   timezone: string; location: string
 }
+type Credit = MakeupCredit
+export type MakeupTransport = (body: Record<string, unknown>, signal?: AbortSignal) => Promise<any>
 type OnChanged = (bookedOccurrence: string | null) => void
-type Scope = { filterStudent?: string; tenant: string; onChanged?: OnChanged } & (
+type Scope = { filterStudent?: string; tenant: string; onChanged?: OnChanged; transport?: MakeupTransport; todayOverride?: string } & (
   { view: 'self' | 'parent' } | { view: 'staff'; enrollment: string } | { view: 'staff'; account: string; student?: string }
 )
 type Review = { outcome: 'booked' | 'available' | 'expired' | 'forfeited'; start: string; timezone: string }
@@ -56,42 +61,50 @@ async function send(tenant: string, body: object, signal?: AbortSignal) {
 }
 
 export function PrivateMakeups(props: Scope) {
-  const { tenant, onChanged, filterStudent, ...scope } = props
+  const { tenant, onChanged, filterStudent, transport, todayOverride, ...scope } = props
   const query = JSON.stringify(scope)
-  return <List filterStudent={filterStudent} key={tenant + query + (filterStudent || "")} tenant={tenant} query={query} onChanged={onChanged} />
+  return <List filterStudent={filterStudent} key={tenant + query + (filterStudent || "")} tenant={tenant} query={query} onChanged={onChanged} transport={transport} todayOverride={todayOverride} />
 }
 
-function List({ tenant, query, onChanged, filterStudent }: { filterStudent?: string; tenant: string; query: string; onChanged?: OnChanged }) {
+function List({ tenant, query, onChanged, filterStudent, transport, todayOverride }: { transport?: MakeupTransport; todayOverride?: string; filterStudent?: string; tenant: string; query: string; onChanged?: OnChanged }) {
   const [version, setVersion] = useState(0)
   const [credits, setCredits] = useState<Credit[] | null>(null)
   const [error, setError] = useState('')
   const [scheduling, setScheduling] = useState<Credit | null>(null)
   const refresh = () => { setScheduling(null); setError(''); setCredits(null); setVersion(v => v + 1) }
   useEffect(() => {
-    const controller = new AbortController()
-    send(tenant, { ...JSON.parse(query), action: 'list' }, controller.signal)
+    const controller = new AbortController();
+    (transport ?? ((body, signal) => send(tenant, body, signal)))({ ...JSON.parse(query), action: 'list' }, controller.signal)
       .then(data => {
         if (!Array.isArray(data.credits)) throw new Error()
         if (!controller.signal.aborted) setCredits(data.credits.filter((item: Credit) => !filterStudent || item.studentId === filterStudent))
       }).catch(() => { if (!controller.signal.aborted) setError('Could not load makeups for this account.') })
     return () => controller.abort()
-  }, [query, tenant, version, filterStudent])
+  }, [query, tenant, version, filterStudent, transport])
+  const renderRow = (item: Credit) => <CreditRow key={item.credit} item={item} tenant={tenant} view={JSON.parse(query).view}
+    scheduling={scheduling !== null} onSchedule={setScheduling} transport={transport} todayOverride={todayOverride}
+    onRefresh={refresh} onSaved={id => { refresh(); onChanged?.(id) }} />
+  const parent = JSON.parse(query).view === 'parent'
+  // Keep each credit keyed in the same list when switching to its calendar, so its review token survives.
+  const rendered = !credits ? [] : scheduling ? [renderRow(scheduling)] : parent ? [
+    ...(credits.some(item => !item.booking) ? [<SectionTitle key="available-heading" as="h2" variant="card">Available makeup credits</SectionTitle>, ...credits.filter(item => !item.booking).map(renderRow)] : []),
+    ...(credits.some(item => item.booking) ? [<SectionTitle key="booked-heading" as="h2" variant="card">Booked makeups</SectionTitle>, ...credits.filter(item => item.booking).map(renderRow)] : []),
+  ] : credits.map(renderRow)
   return <div style={stack}>
     {error ? <Notice variant="error">{error} <Button variant="secondary" size="sm" onClick={refresh}>Retry</Button></Notice>
-      : !credits ? <span role="status">Loading makeups…</span>
+      : !credits ? <LoadingSkeleton label="Loading makeups" variant="cards" />
       : !credits.length ? <span style={muted}>No available or upcoming private makeups.</span>
-      : (scheduling ? [scheduling] : credits).map(item => <CreditRow key={item.credit} item={item} tenant={tenant} view={JSON.parse(query).view}
-          scheduling={scheduling !== null} onSchedule={setScheduling}
-          onRefresh={refresh} onSaved={id => { refresh(); onChanged?.(id) }} />)}
+      : rendered}
   </div>
 }
 
-function CreditRow({ item, tenant, view, scheduling, onSchedule, onSaved, onRefresh }: {
+function CreditRow({ item, tenant, view, scheduling, onSchedule, onSaved, onRefresh, transport, todayOverride }: {
+  transport?: MakeupTransport; todayOverride?: string;
   scheduling: boolean; onSchedule: (credit: Credit | null) => void
   item: Credit; tenant: string; view: Scope['view']; onSaved: OnChanged; onRefresh: () => void
 }) {
   const last = item.expires ? dayAt(item.expires, item.timezone) : undefined
-  const today = dayAt(new Date().toISOString(), item.timezone)
+  const today = todayOverride ?? dayAt(new Date().toISOString(), item.timezone)
   const [start, setStart] = useState('')
   const [reviewingCancellation, setReviewingCancellation] = useState(false)
   const [editingExpiry, setEditingExpiry] = useState(false)
@@ -106,7 +119,7 @@ function CreditRow({ item, tenant, view, scheduling, onSchedule, onSaved, onRefr
   const student = item.student.trim() || 'The student'
   const self = view !== 'staff'
   const action = self
-    ? cancelling ? 'Cancel your makeup' : 'Book a makeup'
+    ? view === 'parent' ? cancelling ? 'Cancel makeup' : 'Schedule makeup' : cancelling ? 'Cancel your makeup' : 'Book a makeup'
     : cancelling ? `Cancel ${student}’s makeup` : `Book makeup for ${student}`
   const cancellationCopy = {
     available: self ? 'You’ll get this makeup credit back.' : `${student} will get this makeup credit back.`,
@@ -120,7 +133,7 @@ function CreditRow({ item, tenant, view, scheduling, onSchedule, onSaved, onRefr
     setError(''); setBusy(true)
     try {
       if (chosen) { setStart(chosen); setReview(null) }
-      const result = await send(tenant, {
+      const result = await (transport ?? ((body, signal) => send(tenant, body, signal)))({
         view, action: confirming ? 'confirm' : 'preview', credit: item.credit, requestId,
         ...(cancelling ? { cancel: item.booking } : { start: chosen ?? start }), ...(confirming ? { review } : {}),
       })
@@ -161,7 +174,7 @@ function CreditRow({ item, tenant, view, scheduling, onSchedule, onSaved, onRefr
   }
   const expiry = last && 'Expires ' + new Intl.DateTimeFormat('en-US', { timeZone: 'UTC', dateStyle: 'medium' }).format(new Date(last + 'T00:00Z'))
   function resetSelection() { setReview(null); setStart(''); setError('') }
-  if (scheduling) return <MakeupWeek item={item} tenant={tenant} view={view} busy={busy}
+  if (scheduling) return <MakeupWeek transport={transport} todayOverride={todayOverride} item={item} tenant={tenant} view={view} busy={busy}
     selected={review ? start : ''} onReset={resetSelection} onChoose={time => void submit(time)}>
     <DenseSectionPanel title={item.student}>
       <div className={layout.moveSummary} aria-live="polite">
@@ -180,7 +193,7 @@ function CreditRow({ item, tenant, view, scheduling, onSchedule, onSaved, onRefr
     <Button type="button" variant="ghost" disabled={busy} onClick={() => onSchedule(null)}>Cancel</Button>
   </MakeupWeek>
   const panelIdle = !reviewingCancellation && !editingExpiry && !removingCredit
-  return <DenseSectionPanel title={[item.student, item.subject].filter(Boolean).join(' · ')}
+  return <MakeupCreditCard compact={view === 'parent'} status={view === 'parent' ? cancelling ? 'Booked' : 'Awaiting scheduling' : undefined} title={[item.student, item.subject].filter(Boolean).join(' · ')}
     actions={panelIdle && <Button variant="secondary" size="sm" style={{ whiteSpace: 'normal', overflowWrap: 'anywhere' }} onClick={() => {
       setRequestId(crypto.randomUUID())
       if (cancelling) setReviewingCancellation(true)
@@ -265,7 +278,7 @@ function CreditRow({ item, tenant, view, scheduling, onSchedule, onSaved, onRefr
         </div>
       </form>}
     </div>
-  </DenseSectionPanel>
+  </MakeupCreditCard>
 }
 
 type Reference = { id: string; studentId: string; name: string; subject: string; start: string; minutes: number; makeup: boolean }
@@ -273,7 +286,8 @@ const minutes = (time: string) => Number(time.slice(0, 2)) * 60 + Number(time.sl
 const timeString = (minute: number) =>
   String(Math.floor(minute / 60)).padStart(2, '0') + ':' + String(minute % 60).padStart(2, '0')
 
-export function MakeupWeek({ reschedule, item, tenant, view, busy, selected, onChoose, onReset, children }: {
+export function MakeupWeek({ reschedule, item, tenant, view, busy, selected, onChoose, onReset, children, transport, todayOverride }: {
+  transport?: MakeupTransport; todayOverride?: string;
   reschedule?: { lessons: Reference[]; times: (start: string, signal: AbortSignal) => Promise<string[]> }
   item: Credit; tenant: string; view: Scope['view']; busy: boolean; selected: string
   onChoose: (time: string) => void; onReset: () => void; children: React.ReactNode
@@ -301,7 +315,7 @@ export function MakeupWeek({ reschedule, item, tenant, view, busy, selected, onC
     const { signal } = controller
     async function load() {
       const scope = { view, credit: item.credit }
-      const result = reschedule ? { lessons: reschedule.lessons } : await send(tenant, { ...scope, action: 'week', start: week + 'T00:00' }, signal)
+      const result = reschedule ? { lessons: reschedule.lessons } : await (transport ?? ((body, signal) => send(tenant, body, signal)))({ ...scope, action: 'week', start: week + 'T00:00' }, signal)
       if (signal.aborted) return
       if (!Array.isArray(result.lessons)) throw new Error()
       setReferences(result.lessons)
@@ -311,7 +325,7 @@ export function MakeupWeek({ reschedule, item, tenant, view, busy, selected, onC
         const date = shiftDate(week, i)
         if (date < today || (last && date > last)) continue
         const start = date + 'T' + timeString(from)
-        const data = reschedule ? { times: await reschedule.times(start, signal) } : await send(tenant, { ...scope, action: 'times', start }, signal)
+        const data = reschedule ? { times: await reschedule.times(start, signal) } : await (transport ?? ((body, signal) => send(tenant, body, signal)))({ ...scope, action: 'times', start }, signal)
         if (signal.aborted) return
         if (!Array.isArray(data.times)) throw new Error()
         slots.push(...data.times)
@@ -321,7 +335,7 @@ export function MakeupWeek({ reschedule, item, tenant, view, busy, selected, onC
     }
     const timer = setTimeout(() => { void load().catch(() => { if (!signal.aborted) setStatus('failed') }) }, 150)
     return () => { clearTimeout(timer); controller.abort() }
-  }, [tenant, view, item.credit, today, last, week, from, attempt, reschedule])
+  }, [tenant, view, item.credit, today, last, week, from, attempt, reschedule, transport])
   const roster = [item.studentId, ...references.map(ref => ref.studentId)]
   return <div style={{ containerType: 'inline-size', minWidth: 0 }}>
     <div className={layout.layout}>

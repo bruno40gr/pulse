@@ -244,7 +244,7 @@ export default function StudentWorkspaceV2({ inlineTasks = false, teacherContext
     </div>
   </>
   if (!ready) return <div style={{ padding: spacing.xl }}>Loading preview…</div>
-  if (parent && account && !invalid) return <ParentPortal notes={notes} onSaveNote={(studentId, text, id, links) => { try { setNotes(applyParentNote(data, account.id, notes, { studentId, text, id: id || `preview:note:${crypto.randomUUID()}`, edit: Boolean(id), links })); return true } catch { return false } }} data={data} account={account} makeups={makeups} onData={setData} onMakeups={setMakeups} onExit={() => {
+  if (parent && account && !invalid) return <ParentPortal notes={notes} onSaveNote={(studentId, text, id, links, replyTo) => { try { setNotes(applyParentNote(data, account.id, notes, { studentId, text, id: id || `preview:note:${crypto.randomUUID()}`, edit: Boolean(id), links, replyTo })); return true } catch { return false } }} data={data} account={account} makeups={makeups} onData={setData} onMakeups={setMakeups} onExit={() => {
     const params = new URLSearchParams(window.location.search)
     params.delete('portal')
     window.history.replaceState(window.history.state, '', `${window.location.pathname}?${params}`)

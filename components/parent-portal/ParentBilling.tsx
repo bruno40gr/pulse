@@ -1,7 +1,8 @@
 'use client'
 
 import { familyBalance } from '@/lib/academy/parent-ask'
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
+import { BackControl } from '@/components/academy/ui/BackControl'
 import { Download, ListFilter, X } from 'lucide-react'
 import { Button, DenseSectionPanel, FieldGrid, Input, Select } from '@/components/academy/ui'
 import { ControlButton } from '@/components/ui/ControlButton'
@@ -26,6 +27,7 @@ type Activity = {
   transactions: { id: string; invoice: string; date: string; method: string; cents: number }[]
   requests: { id: string; kind: string; summary: string; payer: string; date: string; mine: boolean; status: keyof typeof states }[]
 }
+export type ReviewBilling = { activity: Activity; defaultCard?: string; renderCards: (back: () => void) => ReactNode; renderPayment: (ids: string[], back: () => void, manage: () => void) => ReactNode }
 const money = (cents: number) => previewMoney(cents, 'USD')
 async function exchange(tenant: string, command: Record<string, string>): Promise<Activity> {
   const response = await fetch('/api/academy/parent-portal/billing?' + new URLSearchParams({ tenant }), {
@@ -35,7 +37,7 @@ async function exchange(tenant: string, command: Record<string, string>): Promis
   return response.json()
 }
 
-export function ParentBilling({ family, tenant, askTarget }: { family: PortalRecords; tenant?: string; askTarget?: { invoice?: string } }) {
+export function ParentBilling({ family, tenant, askTarget, review }: { family: PortalRecords; tenant?: string; askTarget?: { invoice?: string }; review?: ReviewBilling }) {
   const { account, children, data: { invoices }, billingComplete } = family
   const compact = useIsMobile(1120)
   const [invoiceLimit, showInvoices] = useState(3)
@@ -48,7 +50,10 @@ export function ParentBilling({ family, tenant, askTarget }: { family: PortalRec
     if (askTarget) select(askTarget.invoice ?? '')
   }, [askTarget])
   const [form, edit] = useState('')
-  const [activity, setActivity] = useState<Activity>()
+  const [liveActivity, setActivity] = useState<Activity>()
+  const activity = review?.activity ?? liveActivity
+  const [reviewPanel, setReviewPanel] = useState<'cards' | 'pay' | null>(() => review && new URLSearchParams(window.location.search).get('billing') === 'methods' ? 'cards' : null)
+  const [payIds, setPayIds] = useState<string[]>([])
   const [retry, reload] = useState(0)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -94,25 +99,33 @@ export function ParentBilling({ family, tenant, askTarget }: { family: PortalRec
   const requests = activity?.requests
   const rows = activity?.transactions.filter(t => (!from || t.date >= from) && (!to || t.date <= to) &&
     (filter === 'all' || (filter === 'payments' ? t.cents > 0 : t.cents < 0)))
+  function startPay(ids: string[]) { setPayIds(ids); setReviewPanel('pay') }
+  if (review && reviewPanel) return <><BackControl label="Back to billing" showLabel onClick={() => setReviewPanel(null)} /><PortalHeading title={reviewPanel === 'cards' ? 'Payment methods' : 'Review payment'} />
+    <p className={styles.muted}>Demo only · No real payments or card details.</p>
+    {reviewPanel === 'cards' ? review.renderCards(() => setReviewPanel(null)) : review.renderPayment(payIds, () => setReviewPanel(null), () => setReviewPanel('cards'))}</>
   return <>
-    {invoice && <InvoicePreview invoice={invoice} onBack={() => select('')} />}
-    <div hidden={!!invoice} className={styles.accountSection}>
+    {invoice && <InvoicePreview invoice={invoice} onBack={() => select('')} onPay={review && invoice.status === 'Open' ? () => startPay([invoice.id]) : undefined} />}
+    <div hidden={!!invoice} className={invoice ? undefined : styles.stack}>
       <PortalHeading title="Billing" />
-      {!tenant ? <p className={styles.muted}>Sign in with your family email code to see transactions and manage billing requests.</p> :
+      {!tenant && !review ? <p className={styles.muted}>Sign in with your family email code to see transactions and manage billing requests.</p> :
         error ? <div role="alert">{error} <Button variant="secondary" size="sm" onClick={() => reload(n => n + 1)}>Refresh requests</Button></div> :
         !activity ? <div role="status">Loading billing activity…</div> : null}
       {notice && <div role="status">{notice}</div>}
       <div className={styles.accountGrid}>
-        <div className={styles.stack}>
           <NotificationCard fullWidth label="Amount due" value={billingComplete ? money(due) : 'Unavailable'}
             tone={overdue ? 'danger' : 'neutral'}
-            caption={!billingComplete ? undefined : overdue ? money(overdue) + ' overdue' :
-              open.length ? 'Next due · ' + formatScheduleDate(open[0].due, { dateStyle: 'medium' }) : 'No outstanding invoices'} />
+            caption={!billingComplete ? undefined : <>{overdue ? money(overdue) + ' overdue' : open.length ? 'Next due · ' + formatScheduleDate(open[0].due, { dateStyle: 'medium' }) : 'No outstanding invoices'}{review && due > 0 && <div className={styles.lessonActions}><Button size="sm" onClick={() => startPay(open.map(item => item.id))}>Pay balance</Button></div>}</>} />
+          <DenseSectionPanel title="Payment methods" headingLevel="h2" actions={review && <Button size="sm" variant="secondary" onClick={() => setReviewPanel('cards')}>Manage</Button>}>
+            {review ? <>{review.defaultCard || 'No default payment method'}{review.defaultCard && <div className={styles.muted}>Default payment method</div>}</> : <div className={styles.muted}>Online card management is unavailable.</div>}
+          </DenseSectionPanel>
+      </div>
+      <div className={styles.accountGrid}>
+        <div className={styles.stack}>
           <SectionHeader compactActions actions={<><Select aria-label="Invoice status" controlSize="toolbar" fullWidth={false} value={view}
             onChange={event => { setView(event.target.value as InvoiceHistoryView); showInvoices(3) }}>
             <option value="all">All invoices</option><option value="unpaid">Unpaid</option><option value="past">Past invoices</option>
           </Select>
-            {activity && children.length > 0 && !form && <OverflowMenu label="Invoice actions"
+            {tenant && activity && children.length > 0 && !form && <OverflowMenu label="Invoice actions"
               items={[{ label: 'Request custom invoice', onSelect: () => edit('invoice') }]} />}
           </>}>
             <SectionHeading>Invoices</SectionHeading>
@@ -188,12 +201,11 @@ export function ParentBilling({ family, tenant, askTarget }: { family: PortalRec
           </DenseSectionPanel>}
         </div>
         <aside className={styles.stack} aria-label="Payers and requests">
-          <DenseSectionPanel title="Payers & payment methods" headingLevel="h2" contentStyle={{ display: 'grid', gap: 16 }}
-            actions={activity && plans.length > 0 && <Button variant="secondary" size="sm" aria-expanded={payerOpen}
+          <DenseSectionPanel title="Payers" headingLevel="h2" contentStyle={{ display: 'grid', gap: 16 }}
+            actions={tenant && activity && plans.length > 0 && <Button variant="secondary" size="sm" aria-expanded={payerOpen}
               onClick={() => togglePayer(!payerOpen)}>{payerOpen ? 'Cancel' : 'Change payer'}</Button>}>
             <div><div className={styles.muted}>Billed to</div>{account.holderName}</div>
             {activity && <div><div className={styles.muted}>Verified payers</div>{activity.payers.join(', ') || 'None verified'}</div>}
-            <div className={styles.muted}>Online card management is unavailable.</div>
             {activity && payerOpen && (!activity.holders.length ? 'Contact the school to add another eligible account holder.' :
               <form className={styles.stack} onSubmit={event => {
                 event.preventDefault()

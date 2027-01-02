@@ -29,6 +29,14 @@ export async function middleware(request: NextRequest) {
     ].includes(request.nextUrl.pathname)
     || request.nextUrl.pathname.startsWith('/auth/')
   )) return NextResponse.json({ error: 'This review is read-only.' }, { status: 403 })
+  // This exact review route contains only fictional fixtures and local UI actions.
+  // Vercel deployment protection still applies; real portal/API routes remain unchanged.
+  if (process.env.VERCEL_ENV === 'preview' && request.nextUrl.pathname === '/parent-portal/notes-preview' && ['GET', 'HEAD'].includes(request.method)) {
+    const response = NextResponse.next({ request })
+    response.headers.set('X-Robots-Tag', 'noindex, nofollow')
+    response.headers.set('Cache-Control', 'private, no-store')
+    return response
+  }
   const startedAt = Date.now()
   const host = (
     request.headers.get('x-forwarded-host') ||

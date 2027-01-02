@@ -7,6 +7,9 @@ export type ContactNoteEntry = {
   actor_name?: string | null
   actor_membership_id?: string | null
   completed_at?: string | null
+  audience?: 'family' | 'internal'
+  family_account_id?: string | null
+  reply_to?: string
 }
 
 export type ContactNoteHistoryField = 'notes_history' | 'student_notes_history'
@@ -70,10 +73,14 @@ export async function appendContactNote(input: {
   field: ContactNoteHistoryField
   note: ContactNoteEntry
 }) {
-  return updateHistory(input.tenantId, input.contactId, input.field, (history) => ({
-    note: input.note,
-    history: [input.note, ...history],
-  }))
+  return updateHistory(input.tenantId, input.contactId, input.field, (history) => {
+    if (input.note.reply_to) {
+      const root = history.find(entry => entry.id === input.note.reply_to && !entry.reply_to &&
+        entry.audience === 'family' && (!entry.family_account_id || entry.family_account_id === input.note.family_account_id))
+      if (input.field !== 'student_notes_history' || !root) return null
+    }
+    return { note: input.note, history: [input.note, ...history] }
+  })
 }
 
 export async function toggleContactNoteCompletion(input: {

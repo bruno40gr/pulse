@@ -8,11 +8,14 @@ type Lesson = {
   id: string; studentId: string; enrollmentId: string; program: string | null; date: string; time: string
   duration: number; teacher: string; room: string | null; makeup: boolean
 }
+export type AttendanceStatus = 'Present' | 'No-show' | 'Excused absence' | 'Cancelled' | 'Not recorded'
+export type PastLesson = { id: string; studentId: string; program: string; date: string; time: string; duration: number; teacher: string; makeup: boolean; status: AttendanceStatus }
 export type FamilyRecords = {
   emailSession?: boolean; familyOnly: boolean; holderName: string; accountId: string | null; today: string; holder: Contact
   students: (Contact & { self: boolean; canEdit?: boolean; notes: PreviewNote[] })[]
-  subscriptions: { id: string; studentId: string; program: string; starts: string; ends: string | null; cadence: string; rate: number; perLesson: boolean }[]
+  subscriptions: { id: string; studentId: string; program: string; starts: string; ends: string | null; cadence: string; rate: number; perLesson: boolean; format?: string; status?: { key: string; label: string } }[]
   lessons: Lesson[]
+  lessonHistory?: PastLesson[] | null
   credits: { id: string; studentId: string; date: string; program: string; duration: number; expires: string | null }[]
   billingComplete: boolean
   invoices: { id: string; accountId: string; date: string; due: string; description: string; total: number; paid: number
@@ -73,7 +76,8 @@ export function portalRecords(record: FamilyRecords) {
   }))
   const data: FamilyPreviewData = { accounts: [account], students, contacts: [holder], invoices, cards: [], lessons: [] }
   const credits = record.credits.filter(item => account.studentIds.includes(item.studentId))
-  return { account, data, children, lessons, credits, today: record.today, billingComplete: record.billingComplete,
+  const lessonHistory = Array.isArray(record.lessonHistory) ? record.lessonHistory.filter(row => account.studentIds.includes(row.studentId)) : null
+  return { account, data, children, lessons, lessonHistory, credits, today: record.today, billingComplete: record.billingComplete,
     editableChildren: record.students.filter(row => row.canEdit && !row.self).map(row => row.id),
     dependents: students.filter(student => !record.students.some(row => row.id === student.id && row.self)) }
 }

@@ -1,0 +1,6 @@
+.container { display: flex; flex-direction: column; gap: var(--lesson-toolbar-gap); min-width: 0; }
+.toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--lesson-toolbar-gap); min-width: 0; }
+.dates { min-width: 0; max-width: 100%; }
+.range { display: grid; grid-template-columns: minmax(0, max-content) auto minmax(0, max-content); align-items: center; gap: var(--lesson-toolbar-gap); max-width: 100%; }
+.range input { field-sizing: content; }
+.container > :global([data-table-results]) { margin-bottom: 0; }

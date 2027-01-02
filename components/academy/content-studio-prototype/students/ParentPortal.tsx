@@ -7,6 +7,8 @@ import { absenceEligible, expandPreviewCalendar, previewCalendarLessons, makeupP
 import { Cards, PayInvoiceForm } from './WorkspaceManagement'
 import { ParentEnrollmentQueue } from './ParentEnrollmentQueue'
 import { MakeupWorkspace } from './MakeupWorkspace'
+import { FamilyReschedule } from './FamilyReschedule'
+import { cancelFamilyLessons, commitFamilyMoves } from '@/lib/academy/family-reschedule'
 import { MoveLesson } from './MoveLesson'
 
 export function ParentPortal(props: PreviewProps) {
@@ -14,6 +16,6 @@ export function ParentPortal(props: PreviewProps) {
   return <Portal {...props} preview={{
     resolveSlots, applyParentPortalAction, applyParentScheduleAction, parentPortalProjection,
     absenceEligible, expandPreviewCalendar, previewCalendarLessons, makeupPreviewNow, recordPreviewAbsence,
-    Cards, PayInvoiceForm, ParentEnrollmentQueue, MakeupWorkspace, MoveLesson,
+    Cards, PayInvoiceForm, ParentEnrollmentQueue, MakeupWorkspace, MoveLesson, FamilyReschedule, cancelFamilyLessons, commitFamilyMoves,
   }} />
 }

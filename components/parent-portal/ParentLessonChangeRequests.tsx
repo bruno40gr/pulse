@@ -12,6 +12,7 @@ import {
   lessonChangeStatusLabel,
   type LessonChangeRequestRecord,
 } from '@/lib/academy/parent-lesson-changes'
+import { parentLessonTransport, type ParentLessonTransport } from '@/lib/academy/parent-lesson-client'
 import { colors, radius, spacing, typography } from '@/lib/tokens'
 
 function formatSlot(start: string) {
@@ -22,10 +23,12 @@ export function ParentLessonChangeRequests({
   tenant,
   studentId,
   onChanged,
+  transport,
 }: {
   tenant: string
   studentId?: string
   onChanged?: () => void
+  transport?: ParentLessonTransport
 }) {
   const [requests, setRequests] = useState<LessonChangeRequestRecord[]>([])
   const [loaded, setLoaded] = useState(false)
@@ -34,10 +37,7 @@ export function ParentLessonChangeRequests({
 
   const load = useCallback(async (signal?: AbortSignal) => {
     try {
-      const response = await fetch(`/api/academy/parent-portal/lesson-changes?tenant=${encodeURIComponent(tenant)}`, {
-        cache: 'no-store',
-        signal,
-      })
+      const response = await parentLessonTransport(tenant, transport)('lesson-changes', undefined, signal)
       const body = await response.json().catch(() => null)
       if (!response.ok || !body?.ok) {
         if (!signal?.aborted) setLoaded(true)
@@ -50,7 +50,7 @@ export function ParentLessonChangeRequests({
     } catch {
       if (!signal?.aborted) setLoaded(true)
     }
-  }, [tenant])
+  }, [tenant, transport])
 
   useEffect(() => {
     const controller = new AbortController()
@@ -65,11 +65,7 @@ export function ParentLessonChangeRequests({
     setBusyId(requestId)
     setError('')
     try {
-      const response = await fetch(`/api/academy/parent-portal/lesson-changes?tenant=${encodeURIComponent(tenant)}`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'withdraw', requestId }),
-      })
+      const response = await parentLessonTransport(tenant, transport)('lesson-changes', { action: 'withdraw', requestId })
       const body = await response.json().catch(() => null)
       if (!response.ok || !body?.ok) {
         setError(body?.error || 'Could not withdraw this request.')

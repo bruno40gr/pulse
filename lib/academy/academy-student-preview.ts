@@ -23,7 +23,7 @@ export type PreviewEnrollment = {
 }
 export type AttendanceOutcome = 'Present' | 'No-show' | 'Excused absence'
 export type PreviewLesson = { id: string; enrollmentId: string; occurrenceId?: string; attendance?: AttendanceOutcome; date: string; time: string; room: string; status: string; teacher?: string; originalDate?: string; cancellation?: { reason: string; credited: boolean; charged: boolean; at: string } }
-export type PreviewNote = { id: string; text: string; timestamp: string; actor_name: string; actor_id?: string; audience?: 'family' | 'internal'; edited_at?: string; links?: NoteAttachment[]; completed_at?: string | null; mentions?: string[] }
+export type PreviewNote = { id: string; text: string; timestamp: string; actor_name: string; actor_id?: string; audience?: 'family' | 'internal'; edited_at?: string; links?: NoteAttachment[]; completed_at?: string | null; mentions?: string[]; reply_to?: string; read_at?: string | null; from_family?: boolean; program?: string }
 export type PreviewMessage = { id: string; channel: 'email' | 'sms'; direction: 'inbound' | 'outbound'; timestamp: string; subject?: string; text: string }
 export type PreviewStudent = {
   id: string; firstName: string; lastName: string; email: string; phone: string; birthday?: string

@@ -11,7 +11,7 @@ import { Select } from '@/components/ui/Select'
 import { DenseSectionPanel } from '@/components/academy/ui'
 import { formatScheduleDate, formatScheduleTime } from '@/lib/academy/academy-enrollment-schedule'
 import { previewStudentName } from '@/lib/academy/academy-student-preview'
-import type { PortalRecords } from '@/lib/academy/parent-portal-records'
+import { parentLessonTransport, parentLessonTimes, type ParentLessonChanges, type ParentLesson } from '@/lib/academy/parent-lesson-client'
 import {
   formatFeeCents,
   lessonChangeScopeLabel,
@@ -24,22 +24,14 @@ import {
 import { colors, radius, spacing, typography } from '@/lib/tokens'
 import { SectionHeader, SectionHeading } from './SectionHeader'
 
-type Lesson = PortalRecords['lessons'][number]
-type Changes = { tenant: string; refresh: () => void }
+type Lesson = ParentLesson
+type Changes = ParentLessonChanges
 
-async function request(tenant: string, lesson: Lesson, action: 'times' | 'cancel', start?: string, signal?: AbortSignal) {
-  const result = await fetch('/api/academy/parent-portal/lessons?tenant=' + encodeURIComponent(tenant), {
-    method: 'POST', headers: { 'Content-Type': 'application/json' }, signal,
-    body: JSON.stringify({ action, lesson: lesson.occurrenceId, version: lesson.options?.version, start }),
-  })
-  if (!result.ok) throw Error()
-  return result.json()
-}
-
-export async function changeLesson({ tenant, refresh }: Changes, lesson: Lesson, action: 'cancel') {
+export async function changeLesson({ tenant, refresh, transport }: Changes, lesson: Lesson, action: 'cancel') {
   try {
-    const saved = await request(tenant, lesson, action)
-    if (saved.action !== action) throw Error()
+    const response = await parentLessonTransport(tenant, transport)('lessons', { action, lesson: lesson.occurrenceId, version: lesson.options?.version })
+    const saved = await response.json().catch(() => null)
+    if (!response.ok || saved?.action !== action) throw Error()
     refresh()
     return null
   } catch { return 'Couldn’t confirm this change. Reload your lessons before trying again.' }
@@ -56,7 +48,7 @@ const REQUEST_TIMES = Array.from({ length: 47 }, (_, index) => {
   return `${hh}:${mm}`
 })
 
-export function ParentMoveLesson({ backLabel, tenant, refresh, lesson, lessons, onBack }: Changes & {
+export function ParentMoveLesson({ backLabel, tenant, refresh, transport, todayOverride, lesson, lessons, onBack }: Changes & {
   backLabel: string; lesson: Lesson; lessons: Lesson[]; onBack: () => void
 }) {
   const timely = Boolean(lesson.options?.timely)
@@ -81,8 +73,8 @@ export function ParentMoveLesson({ backLabel, tenant, refresh, lesson, lessons, 
       id: item.id, studentId: item.studentId, name: previewStudentName(item.student), subject: item.program,
       start: item.date + 'T' + item.time, minutes: item.duration, makeup: item.makeup,
     })),
-    times: async (start: string, signal: AbortSignal) => (await request(tenant, lesson, 'times', start, signal)).times,
-  }), [tenant, lesson, lessons])
+    times: async (start: string, signal: AbortSignal) => parentLessonTimes({ tenant, refresh, transport }, lesson, start, signal),
+  }), [tenant, transport, lesson, lessons, refresh])
 
   const original = lesson.date + 'T' + lesson.time
   const name = previewStudentName(lesson.student)
@@ -93,17 +85,13 @@ export function ParentMoveLesson({ backLabel, tenant, refresh, lesson, lessons, 
     setError('')
     setStaleConflict(false)
     try {
-      const response = await fetch(`/api/academy/parent-portal/lesson-changes?tenant=${encodeURIComponent(tenant)}`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
+      const response = await parentLessonTransport(tenant, transport)('lesson-changes', {
           action: 'preview',
           lesson: lesson.occurrenceId,
           scope,
           changeType: 'move',
           proposedStart,
           note,
-        }),
       })
       const body = await response.json().catch(() => null)
       if (!response.ok || !body?.ok) {
@@ -127,10 +115,7 @@ export function ParentMoveLesson({ backLabel, tenant, refresh, lesson, lessons, 
     const token = clientRequestId || crypto.randomUUID()
     if (!clientRequestId) setClientRequestId(token)
     try {
-      const response = await fetch(`/api/academy/parent-portal/lesson-changes?tenant=${encodeURIComponent(tenant)}`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
+      const response = await parentLessonTransport(tenant, transport)('lesson-changes', {
           action: 'submit',
           clientRequestId: token,
           lesson: lesson.occurrenceId,
@@ -139,7 +124,6 @@ export function ParentMoveLesson({ backLabel, tenant, refresh, lesson, lessons, 
           proposedStart: preview.proposedStart,
           version: preview.version,
           note,
-        }),
       })
       const body = await response.json().catch(() => null)
       if (response.status === 409) {
@@ -330,6 +314,7 @@ export function ParentMoveLesson({ backLabel, tenant, refresh, lesson, lessons, 
       {useInstantGrid ? (
         <MakeupWeek
           reschedule={source}
+          todayOverride={todayOverride}
           tenant={tenant}
           view="parent"
           busy={busy}

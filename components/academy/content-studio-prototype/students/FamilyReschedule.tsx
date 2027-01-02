@@ -3,16 +3,16 @@
 import { useRescheduleAvailability } from '@/components/academy/odeon-demo/CalendarEnrollmentContext'
 
 import { useState } from 'react'
-import { Button, DenseSectionPanel } from '@/components/academy/ui'
-import { formatScheduleDate, formatScheduleTime, weekStart } from '@/lib/academy/academy-enrollment-schedule'
+import { weekStart } from '@/lib/academy/academy-enrollment-schedule'
 import type { MakeupPreviewState } from '@/lib/academy/academy-makeup-preview'
 import type { FamilyPreviewData } from '@/lib/academy/academy-family-preview'
 import { projectFamilyMoves, type FamilyMoves } from '@/lib/academy/family-reschedule'
 import { MoveLesson } from './MoveLesson'
-import { ControlButton } from '@/components/academy/ui/ControlButton'
-import { colors, spacing, typography } from '@/lib/academy/tokens'
+import { spacing } from '@/lib/academy/tokens'
 import { ConfirmActionButton } from './ConfirmActionButton'
 import type { ScheduledClassItem } from './ScheduledClass'
+import { FamilyRescheduleCards } from '@/components/ui/FamilyRescheduleCards'
+export { FamilyRescheduleCards } from '@/components/ui/FamilyRescheduleCards'
 import { familyBookingReferences } from '@/lib/academy/family-booking-calendar'
 
 export function FamilyReschedule({ items, data, state, accountName, week, onWeek, onBack, onConfirm }: {
@@ -48,28 +48,3 @@ export function FamilyReschedule({ items, data, state, accountName, week, onWeek
   </section>
 }
 
-/** Shared lesson cards for the slide panel and full-page planner. */
-export function FamilyRescheduleCards<T extends Pick<ScheduledClassItem, 'id' | 'student' | 'program' | 'date' | 'time' | 'teacher'>>({ items, activeId, moves, onFocus, onClear }: {
-  items: readonly T[]; activeId: string; moves: FamilyMoves; onFocus: (item: T) => void; onClear: (id: string) => void
-}) {
-  return <div role="group" aria-label="Lessons to reschedule" style={{ display: 'grid', gap: spacing.sm }}>
-      {items.map(item => {
-        const proposed = moves[item.id]
-        const focused = activeId === item.id
-        return <DenseSectionPanel key={item.id} style={{ position: 'relative', borderColor: focused ? colors.textSecondary : colors.border, background: focused ? colors.surfaceMuted : colors.surface, boxShadow: focused ? `inset 0 0 0 1px ${colors.textSecondary}` : undefined, padding: spacing.md, gap: spacing.md }} title={<strong style={{ ...typography.bodySmall, color: colors.text, fontWeight: typography.weightSemibold }}>{item.student.firstName} · {item.program}</strong>} actions={proposed && <Button variant="ghost" size="sm" style={{ position: 'relative', zIndex: 2 }} onClick={() => onClear(item.id)} aria-label={`Clear ${item.student.firstName} change`}>Clear</Button>}>
-          <ControlButton kind="row" aria-pressed={focused} onClick={() => onFocus(item)} aria-label={`Plan ${item.student.firstName} ${item.program}`} style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', padding: 0, zIndex: 1 }} />
-          <div style={{ display: 'grid', gap: spacing.md, pointerEvents: 'none' }}>
-            <div style={{ display: 'grid', gap: spacing.xs }}>
-              <span style={{ ...typography.helper, color: colors.textMuted }}>Original</span>
-              <strong style={{ ...typography.bodySmall, fontWeight: typography.weightSemibold, color: colors.text }}>{formatScheduleDate(item.date)} · {formatScheduleTime(item.time)}</strong>
-              <span style={{ ...typography.bodySmall, color: colors.textSecondary }}>{item.teacher}</span>
-            </div>
-            <div style={{ display: 'grid', gap: spacing.xs, borderTop: `1px solid ${colors.border}`, paddingTop: spacing.sm }}>
-              <span style={{ ...typography.helper, color: colors.textMuted }}>New time</span>
-              {proposed ? <><strong style={{ ...typography.bodySmall, fontWeight: typography.weightSemibold, color: colors.text }}>{formatScheduleDate(proposed.date)} · {formatScheduleTime(proposed.time)}</strong><span style={{ ...typography.bodySmall, color: colors.textSecondary }}>{proposed.teacher}</span></> : <span style={{ ...typography.bodySmall, color: colors.textMuted }}>Unchanged</span>}
-            </div>
-          </div>
-        </DenseSectionPanel>
-      })}
-    </div>
-}

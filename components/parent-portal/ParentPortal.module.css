@@ -3,10 +3,9 @@
 .topbarInner, .content, .nav { width: 100%; max-width: 1680px; box-sizing: border-box; margin: 0 auto; padding: clamp(16px, 2vw, 32px) clamp(16px, 4vw, 80px); }
 .topbarInner { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 18px; }
 .brand { display: flex; align-items: center; gap: 14px; }
-.identity { font-size: 13px; color: #6b7280; }
 .topbarInner { padding-bottom: 0; }
 .nav { background: white; padding-block: 0; border-bottom: 1px solid #e5e7eb; }
-.accountSection:not([hidden]) { display: contents; }
+.homeFamily:not([hidden]) { display: flex; flex-direction: column; gap: 18px; min-width: 0; }
 .lessonTime { color: #1a1a1a; font-size: 14px; font-weight: 600; }
 .content { display: flex; flex-direction: column; gap: 24px; box-sizing: border-box; }
 .heading { min-width: 0; }
@@ -32,7 +31,12 @@
 .makeupBlockText { display: grid; gap: 6px; min-width: 0; }
 .bookedBlock { padding: 12px 0; border-bottom: 1px solid #e5e7eb; }
 @container (max-width: 800px) { .makeupLayout { grid-template-columns: minmax(0, 1fr); } }
-@container (max-width: 760px) { .grid, .children { grid-template-columns: minmax(0, 1fr); } }
+@container (max-width: 760px) {
+  .grid { display: flex; flex-direction: column; align-items: stretch; }
+  .homeAside { display: contents; }
+  .homeProfile { order: -1; }
+  .children { grid-template-columns: minmax(0, 1fr); }
+}
 @container (max-width: 600px) {
   .brand { flex: 1; min-width: 0; flex-wrap: wrap; gap: 6px; }
   .nav button { flex: 1 0 auto; justify-content: center; padding-inline: 2px !important; font-size: 13px !important; }

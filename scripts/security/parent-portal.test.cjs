@@ -130,6 +130,25 @@ test('the product owns all six portal tabs and Beta provides the simulation adap
   }
   const portal = read(product+'/ParentPortal.tsx')
   assert.deepEqual(Array.from(portal.matchAll(/key: '[^']+', label: '([^']+)'/g), match => match[1]),
-    ['Home','Lessons','Makeups','Notes','Billing','Account'])
+    ['Home','Lessons','Makeups','Notes','Billing'])
   assert.doesNotMatch(read('components/contacts/LiveFamilyManagement.tsx'), /Approve portal access|Revoke portal access/)
+})
+
+test('attendance scope comes from the authorized schedule, not the caller', async () => {
+  const h = createHarness()
+  const student = '11111111-1111-4111-8111-111111111111'
+  h.setScenario({ authUser: { id: 'login' }, env: { ENABLE_PARENT_PORTAL: 'true' },
+    fixtures: { tenant_memberships: [{ id: 'member', tenant_id: HEAD, person_id: 'holder', auth_user_id: 'login', role_id: 'r', status: 'active' }],
+      roles: [{ id: 'r', tenant_id: HEAD, key: 'member' }] },
+    rpcResult: ({name}) => name === 'parent_attendance_for_students'
+      ? { data: [{ id: 'lesson', studentId: student, status: 'Present' }] }
+      : { data: { students: [{ id: student }], lessons: [] } } })
+  const get = h.load('app/api/academy/parent-portal/route.ts').GET
+  const response = await get(new Request('https://school.invalid/api/academy/parent-portal?tenant='+HEAD))
+  assert.equal(response.status,200)
+  assert.equal((await response.json()).lessonHistory[0].status,'Present')
+  const reads = h.getQueries().filter(q => q.operation === 'rpc')
+  assert.deepEqual(reads.map(q => q.table), ['parent_portal_schedule', 'parent_attendance_for_students'])
+  assert.equal(reads[1].payload.p_tenant,HEAD)
+  assert.deepEqual(Array.from(reads[1].payload.p_students),[student])
 })

@@ -16,7 +16,7 @@ export const CURRICULUM_LINK: NoteAttachment = {
 
 export function noteLinkKind(url: string): NoteLinkKind {
   const value = url.toLowerCase()
-  if (/youtube\.com|youtu\.be/.test(value)) return 'youtube'
+  try { if (['youtube.com', 'www.youtube.com', 'm.youtube.com', 'youtu.be'].includes(new URL(url).hostname)) return 'youtube' } catch { /* generic link */ }
   if (/\.pdf(\?|#|$)/.test(value)) return 'pdf'
   if (/\.(png|jpe?g|gif|webp|avif|svg|mp4|mov|webm|mp3|wav)(\?|#|$)/.test(value) || /vimeo\.com|loom\.com|soundcloud\.com/.test(value)) return 'media'
   return 'link'
@@ -44,4 +44,21 @@ export function noteAttachmentSource(link: NoteAttachment): string {
 export function noteAttachmentKindLabel(link: NoteAttachment): string {
   const kind = link.kind || noteLinkKind(link.url)
   return kind === 'youtube' ? 'YouTube' : kind === 'pdf' ? 'PDF' : kind === 'media' ? 'Media' : noteAttachmentSource(link)
+}
+
+
+/** Only public HTTP(S) link destinations; never persist client-supplied kinds. */
+export function validatedNoteAttachments(value: unknown): NoteAttachment[] | null {
+  if (value === undefined) return []
+  if (!Array.isArray(value) || value.length > 8) return null
+  const links: NoteAttachment[] = []
+  for (const item of value) {
+    if (typeof item?.url !== 'string' || item.url.length > 2048) return null
+    try {
+      const url = new URL(item.url)
+      if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password) return null
+      links.push({ ...toNoteAttachment(url.href), ...(typeof item.title === 'string' && item.title.trim() ? { title: item.title.trim().slice(0, 160) } : {}) })
+    } catch { return null }
+  }
+  return links
 }
