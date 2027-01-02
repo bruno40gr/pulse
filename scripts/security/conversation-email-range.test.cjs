@@ -78,3 +78,16 @@ test('one inbox row per address when only routed members carry the account email
   const holder = { id: 'holder', profileType: 'contact', currentMember: true, email: ' Family@Example.org ' }
   assert.deepEqual(Array.from(inboxEmailPeople([...rows, holder]), p => p.id), ['no-email', 'holder'])
 })
+
+// A lead record is the same person as the member whose address it shares.
+test('a lead sharing a member address never adds a second inbox row', () => {
+  const member = { id: 'person:ana', profileType: 'contact', currentMember: true, email: 'ana@example.org' }
+  const lead = { id: 'lead:crm-ana', profileType: 'lead', email: ' ANA@Example.org ' }
+  const routed = { id: 'person:child', profileType: 'contact', currentMember: true, accountRouted: true, email: 'ana@example.org' }
+  const ids = rows => Array.from(inboxEmailPeople(rows), p => p.id)
+  assert.deepEqual(ids([lead, member]), ['person:ana'])
+  assert.deepEqual(ids([member, lead]), ['person:ana'])
+  assert.deepEqual(ids([routed, lead, member]), ['person:ana'])
+  assert.deepEqual(ids([lead]), ['lead:crm-ana'])
+  assert.deepEqual(ids([member, { ...member, id: 'person:ana-two' }]), ['person:ana'])
+})

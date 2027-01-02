@@ -36,20 +36,26 @@ type EmailAudiencePerson = { profileType?: string | null; aliases?: string[]; cu
 
 const audienceAddress = (person: EmailAudiencePerson) => (person.email || '').trim().toLowerCase()
 
+/** The row that owns an address outranks a lead record, which outranks a borrowed student row. */
+function audienceRank(person: EmailAudiencePerson) {
+  if (person.accountRouted) return 2
+  return person.profileType === 'lead' ? 1 : 0
+}
+
 /**
- * The inbox email audience: one row per address. A student row routed to the
- * account holder carries that account's email, so it must not repeat the holder's row.
+ * The inbox email audience: one row per address. A lead record is the same person
+ * as the member it shares an address with, and a student row routed to the account
+ * holder borrows that account's address, so only the owning row is listed.
  */
 export function inboxEmailPeople<Person extends EmailAudiencePerson>(people: Person[]): Person[] {
   const audience = people.filter(isInboxEmailContact)
-  const owned = new Set(audience.filter(person => !person.accountRouted).map(audienceAddress).filter(Boolean))
-  const borrowed = new Set<string>()
-  return audience.filter(person => {
-    if (!person.accountRouted) return true
+  const chosen = new Map<string, Person>()
+  for (const person of audience) {
     const address = audienceAddress(person)
-    if (!address) return true
-    if (owned.has(address) || borrowed.has(address)) return false
-    borrowed.add(address)
-    return true
-  })
+    if (!address) continue
+    const current = chosen.get(address)
+    if (!current || audienceRank(person) < audienceRank(current)) chosen.set(address, person)
+  }
+  const kept = new Set(chosen.values())
+  return audience.filter(person => !audienceAddress(person) || kept.has(person))
 }
